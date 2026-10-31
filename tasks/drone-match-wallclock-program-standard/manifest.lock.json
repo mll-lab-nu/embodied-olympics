@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:10fc971f642f9721b1677658f112c261208db771a35766889a97660124e64455",
+   "digest": "sha256:625daf274618c1039e02262731bd992e71789ee1c2e3f92800038100daf17605",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:03e82c904a38236100b9a352fc022669c3ce8552ea52cbabb30624b5c799a82b",
+   "digest": "sha256:c30cf9e582a85958483ec8838869457c2c830897a9eebe57cd75866e6da88914",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:55a465fffd21ecf476d5c7c8854fa9db64242b7cb934c23fc345142a3787c114",
+   "digest": "sha256:5614b36cb52229c62f83592258d14010aa2e4fb8119bb4e3c0b25ace3ed07fd6",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -39,16 +39,16 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d10e3395d3ef79b0c564b9c9944cd05444ca7e913f1a7914924f00c139395853",
+   "digest": "sha256:807b1d0bde7df18b2938234b685fef5615d2e52b8b02face2f16dc98f6cc9019",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:e0bfc3812e0132ef5002fb78db1d5e302475af91bf17a52e970e4657873ab196",
+   "digest": "sha256:bfe6e84ae909e79c3e448a1005e083066f27ca0ced290466a4f0da53d8e06d54",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3b9f4cc6c739a239a7b099a7e82a8ac6abca776b7e5ad26d30fad7f087ed013d",
+   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:37246f1e31480e241e1e9e144e1ef93779451965fc9999b922a40bddfecb9e3d",
+  "digest": "sha256:b19d797b3bce6829f20ad23579b1009ef502b174a2e8b5dc9c1f146cb8ea5b56",
   "path": "instruction.md"
  },
  "private": {
@@ -88,6 +88,10 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -123,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:7c086106dbff57ed5ca6e72345366379c0d83a191fa04503c396017d4358272b",
+  "digest": "sha256:2c5a6c17a6542d3b34bf4a6112de74cd9b6a71f772e7d1c5b0192bbf570514b5",
   "path": "taskspec.json"
  }
 }

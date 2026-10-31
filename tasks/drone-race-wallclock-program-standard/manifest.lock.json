@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:10d64cf770f710b7bd8ba85ac4203c1d38e9c66195cc846d0a58e5950e155f5d",
+   "digest": "sha256:eed4d15aef38ee2518158ba957d2b4523df0978ed985a05213a79515db246c04",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:3385db1c40854e3f7b99b1f29fcc2e4039134f7fd9b5492f9fff21cf464cda34",
+   "digest": "sha256:3746110226eaaf8cd24fca62f2ea6bde04fc82ce859b789fc47e110d9ea50192",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:77b9758db16ab15c698aa4b2c3bfe47199ef429364e9e9c069f40bc3275ad075",
+   "digest": "sha256:895553ae5ca4b1e28030d4e467ad1ce2f42b73da6915cd0e8b3626a5fa3cc225",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:6b68ff9f48dd5485688884cf1e0d35f766bc02f38181572c76dcb61d01c14be4",
+   "digest": "sha256:5948de9d861c095843938fc97fa8280f4602cdaae5488d07a73a7dd84f4e865b",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3b9f4cc6c739a239a7b099a7e82a8ac6abca776b7e5ad26d30fad7f087ed013d",
+   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c511265646722b59531c28743b0251dd014c3cdf2d7c800b8d4a6fb8a9c6c9bf",
+  "digest": "sha256:482b98072052e60485b0e529fe962eca2a11fd9fd43e3c5c5c89b631cd69ab65",
   "path": "instruction.md"
  },
  "private": {
@@ -79,6 +79,10 @@
    {
     "path": "scoring.points",
     "why": "no points table declared for the ranking"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -114,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:6446efe2543f2861b7dd5324faf1876dee8d2670517fccfeddc5f69b2a01dfb2",
+  "digest": "sha256:dd32bd7208fc1c15a5853f35e3f93dc3978ce3c4ad06b3d276934211d2947fae",
   "path": "taskspec.json"
  }
 }

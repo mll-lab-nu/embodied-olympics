@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:96734d740cadbd1f19cd4c5c0c1a8e30ab322529d57d4ce841aa75aa84e7871b",
+   "digest": "sha256:49b559c5b92f833f1c3ae9233290f1f1e56f72e2d7c7c9005adc9880b9177d84",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:b50871448b6dbfb9dce3bb01d6858f5b8fcac99f340dafa1867fb1933c814aa8",
+   "digest": "sha256:93fd94de784041541facb19a45b2a2d3242a60f115dc192640e26efdef69d368",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a2a014d2348323002f4d6644b8a0036a267467c5ef86a43588d8e1c816db518d",
+   "digest": "sha256:e2c8c359386cacd9dc466a874e583dda4dd323e9f95314e395f134f5486a2927",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4254c95daf00f06ee6d331f349d7f66be21d9705f09301bb1139b35978d22a1a",
+   "digest": "sha256:f6f742b91c118a52c092606da666eed542de62576ada3899f5b8b2fde1023677",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:5271e3412a7ceff8864c07473ccb22dce11a8a2a736bbc8ccd21d282b334bb90",
+   "digest": "sha256:edd694a97048e65c4b0eec70abb7c0ad36d02df7d6e4463bb5c1d0598af035cd",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:d58c6e36ad570739e7715a6f0f82edfcb3973dfe0d3dcad005829678226c1809",
+   "digest": "sha256:b30fd13d985c73d3a1779a9749cec613105311b2b54cfac266093bad1d43146a",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8c8c73cbf1b3570e080da3144492603b5ac949533f6eade3c861c2fb128848ee",
+  "digest": "sha256:75793d4004f2554c70e5d2cf585f8296409a54a1af82c18e3bca96ad598fd8bb",
   "path": "instruction.md"
  },
  "private": {
@@ -92,6 +92,10 @@
    {
     "path": "sensors.cameras",
     "why": "the probe found no camera of the seat"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -127,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1cc1e82f1c4fe4b55b47b56586e92fd890b8f7ace2c299fa070562b354c317f3",
+  "digest": "sha256:90e24ba477ad462b2df20a29ee7f6714d1b20225a6b36a76f742e7cf6ecae968",
   "path": "taskspec.json"
  }
 }

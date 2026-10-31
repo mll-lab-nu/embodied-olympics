@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6dfbfc40203ec012e24fa228b0bfa0edf24987e7f5e2c72d1f3607f404394273",
+   "digest": "sha256:b9eac730ed21b2fc584c8417a1d880d47be709d47eb635098887ef95c0c8bd3a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:03b92ab36cda1dd22e6d30570d60883af5ea4eeae9c46bc9367aa5253d9e1822",
+   "digest": "sha256:e08c4849f6605460d62c064259039c08347032901795f23f26d241788fee55f6",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "racing-full-time-trial-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ae0acb8d19c013cbaa4253f2fcdaa27fee821ed215b9e43b2cef8bda57e26b98",
+   "digest": "sha256:bd13e8e3a4fc0f66071c0ca051c15d3f686e436ade1902942738538d76272dcb",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:7b717afeda630733fbebc3b4289db7ff6fa4ff8bb69d96db5d9f0568e6d3b7ca",
+   "digest": "sha256:a43d0bbe85430f0e32adf88135b674d232b3fd514c60cfbe985a4439b2578e89",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:48180d6aaafe6452aa4bab9113cbd2596c6b43af98c47d4102008c1b70825179",
+   "digest": "sha256:1422f93adbccd9df144c9c05790d5567f9be8fcb31492cf1a297eb4831155801",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-2+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c7d5075778fde5b7ebbc58b8b2b965329d59f9ff6095deff563c883eca04bd5b",
+  "digest": "sha256:3586e690167e6d2a380de3399e2e6f469e0778cf2a2e2cffdbb491a899a8733e",
   "path": "instruction.md"
  },
  "private": {
@@ -87,6 +87,10 @@
    {
     "path": "sensors.cameras[front].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -126,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:204ce4a12268547615a1e05b8c9305d12d03d1250f90139ab59fd484001ee995",
+  "digest": "sha256:5640c37f291bafc8c21a09575cb2459130b1afde47fbb1707e96f168d93e2d2e",
   "path": "taskspec.json"
  }
 }

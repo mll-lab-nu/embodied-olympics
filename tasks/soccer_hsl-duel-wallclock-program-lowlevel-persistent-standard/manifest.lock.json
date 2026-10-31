@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:8baeaa32d6776ff13d2b9736cf89cf3cfc4dc7c470b52720f9b0fd8f9513021f",
+   "digest": "sha256:2e1ea9cd67b8c1d46f768ea9aad8cf6b564067a81f2a2b4ddb8e221ef40efec5",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:bfb18959b65a2906a882624c655b1d1d6c67a64fee2743a64b061e8f03059863",
+   "digest": "sha256:01d2de144c7dbbab5cf35f8011a24383581e1bee4cc128c055e7e5ff25e31951",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:acbd54d4481a0763756936ffde79155c84d9fc25b8ac7f3dce49c5db44ddb7da",
+   "digest": "sha256:c17635b8377442ef12a8472a4a6966c1ef2ba8ea3e9a0d1dc9006f5490b21c27",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:565759fedb32fe02ffd0acbcb584d90964697243d5721262365de029d176b0a5",
+   "digest": "sha256:d16230417f438ae0ff4d171724fd3fe920ee5e814e074ed11f2254e46bcc4ffd",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ac066167a928ed8248a34ee604352595771e1862ad213ec7139ede5aa06f5273",
+   "digest": "sha256:3f97780f1effe5c8d37cc2c6ef98986c283b817eb296211b505cb053b976bd93",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cbe520fba52695d30055e0b01b61100deb9ea37d0805194afc9660afb4bf6a7e",
+   "digest": "sha256:ef28bd6d8ae119a2ac66f0bb37068f5ce4f96b4cea2c20bb2518a59dd3a66cac",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:33d29d9a787fed6e5eeff02525efdb50caa0aa5403c187e354a72e51778f2cc4",
+  "digest": "sha256:19bbf7a1da1d611b792e908bfde0186e927eb60ebbf664416c6b4647ca9ceaba",
   "path": "instruction.md"
  },
  "private": {
@@ -90,6 +90,10 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -124,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:1146d731d7bb34b60b0b67110e2999fbdd1c246ea83a0b911ab524cf5ad5bb8c",
+  "digest": "sha256:6ae95e51a6f85ac3cda5fab11a156772e007313b635775d6e25a8234accbec1c",
   "path": "taskspec.json"
  }
 }

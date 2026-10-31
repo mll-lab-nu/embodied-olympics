@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d7fd174673ad786bde857819283fd717fba78d3fbd14f5436658e8bcb3329349",
+   "digest": "sha256:ef6dcbdf55129eebf787c6e0c7a41fa999250e6777bf067a418f625f2659336f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:5763f389cad7698643ef19f4733b5f9d80e3a443f0151a85641ec35f455466ca",
+   "digest": "sha256:212f9a8b644f98c87eb384283da10f319a79f728e75b1e204b0e320219c4e43c",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2f73d8dddbafde3e390503a876895f6b31db23a58c78856c4d41cbde6007c2dd",
+   "digest": "sha256:ca15fcda1904667772071837bf127984a5ceb50e60542764e1f519b1f500bd1c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ae83e4da785f6e1129e3306275ca1233a3a5437f9ccc69a59a9fb86da2a146c8",
+   "digest": "sha256:2f5ec4ef767626fd2113780bf86730d93d1889d3865f18bd9314e33b369a9cd8",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cbe520fba52695d30055e0b01b61100deb9ea37d0805194afc9660afb4bf6a7e",
+   "digest": "sha256:ef28bd6d8ae119a2ac66f0bb37068f5ce4f96b4cea2c20bb2518a59dd3a66cac",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8fe3489271893aa77edf541b8218c44b1be4537d25c2cf722ee5f4dfc66ecee1",
+  "digest": "sha256:bb1ad072e898911f62cd240efbbeb3e83c9cbfb581ea996c57b81b02d9ac5352",
   "path": "instruction.md"
  },
  "private": {
@@ -80,6 +80,10 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -114,7 +118,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer",
  "taskspec": {
-  "digest": "sha256:08fdf837fa88d4dfe86e3a67062f1ee58aa200ca1eb6ea9e3a9b18688087b4d0",
+  "digest": "sha256:7cebf4ded3566856184c24f1f636e6a45435aabc9a61835acde91ce430ce4525",
   "path": "taskspec.json"
  }
 }

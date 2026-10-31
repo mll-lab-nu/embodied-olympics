@@ -59,7 +59,6 @@ file = "/app/output/controller.toml"   # window_s fits inside timing.grace_s (sp
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
 uid = 1000
 disk = "40GiB"                     # the draft's seat disk; no quota is enforced today (always a gap)
-gpu_class = "rtx4090"              # the platform's one GPU tier
 game_call_ms = 15                  # the measured wall time of one `game` command (a new process each call; the
                                    # instruction's high-frequency control line, 10-30): CLIFAST (#471) on the official
                                    # CPU tier, p50 12.7-13.9 ms (observe / status / act), p99 about 14-15 ms. 0 = not
@@ -67,6 +66,20 @@ game_call_ms = 15                  # the measured wall time of one `game` comman
 game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`: about 70-75 calls/s (CLIFAST, #471);
                                    # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
+
+[seat.cpus]                        # Chi 10-31: the seat's CPU budget, one per track and the same for every sport. The
+athlete = 4                        # unit is the vCPU: one hardware thread (a logical CPU; a physical core with SMT has
+engineer = 8                       # two). All of a seat's containers (player, practice service, skill) share these
+                                   # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) gets the same budget as its track's seats
+
+[seat.gpu]                         # Chi 10-31: the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
+class = "rtxpro6000/mig-2g.48gb+gfx"   # half an NVIDIA RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance. `class`
+model = "NVIDIA RTX PRO 6000 Blackwell"   # is the TaskSpec's seat_resources.gpu_class ("<model>/mig-<profile>":
+mig_profile = "2g.48gb+gfx"        # framework/backends/base.py gpu_class_matches; a whole card is not of the class)
+memory_gb = 48                     # the instance's GPU memory
+equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
+                                   # one whole RTX 4090 with 24 GB per seat)
 
 [safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
 realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force

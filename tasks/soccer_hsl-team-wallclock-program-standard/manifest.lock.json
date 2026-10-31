@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:4112da02ab090e3e96ec57e5124974c03b360ea5c783d3be726d53f8912f386a",
+   "digest": "sha256:cb519f8b187f565f93b882bd73ab0907f0fba2b41df2932cdf59d54ab3ec07c1",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:8c1ee0a817adf058fb41f98044d8c850eb0488dfc6deea2c3aafdf8956d2fc32",
+   "digest": "sha256:327c295dddbcb1cfdd0eeed5491cd6c83c5f3409b1811ea86e27dcb13ca4d266",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cbe520fba52695d30055e0b01b61100deb9ea37d0805194afc9660afb4bf6a7e",
+   "digest": "sha256:ef28bd6d8ae119a2ac66f0bb37068f5ce4f96b4cea2c20bb2518a59dd3a66cac",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2ba6d5e6bd2ca976c9e5ecda44b750c29a362baedc8cbcd69efe933323c3a52e",
+  "digest": "sha256:b0b125470b51708c55e8b6e6b3d0913621e5ac146ff08fb293864f7f19ea1f97",
   "path": "instruction.md"
  },
  "private": {
@@ -79,6 +79,10 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -113,7 +117,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:b21d103269c6bd99bf4c05fc9309b1ba2a01d5c337f8a2a693d49f7201247434",
+  "digest": "sha256:6ffa359275f2e3d417b69b127ed8b4cac8207a1df5c075ae32b3b93e301354e5",
   "path": "taskspec.json"
  }
 }

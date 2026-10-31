@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:542373d028f2e4a373e1f2e7414433bd2c1f25b3821c5de9a77be1fd78d37d96",
+   "digest": "sha256:26e1ebc045c7db759c3d8b7b9976d86079c40f25390a2e35d6216e0ef8583a61",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:e196a1bfcb6bd9c1c64bdcbeeed052f2814f7e2f76c873a18693ac8dd10a33ce",
+   "digest": "sha256:6e5988ef85b1f0bd4b1ae76ee00c3ac26d4c3e0d1af1a4c54cafc3d69e631ecb",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "baseball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa405ba1963681bfaebc5fe5fba8d3b96d607bb8edd4a61a24190c6f2af63361",
+   "digest": "sha256:7c0940a5332ad34fa10348ae7147d0caf10ae48bb29857587186fe8c287c4a5b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0864fee5ef9e973c23f2c50f5bb5c6545674045c66ecb9f552d15ff5d4216969",
+   "digest": "sha256:82efda286a3dcd7971afb2df2737ea1fe8968b1c3b2074ad98b42ea78748a2d0",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-wallclock-3+duel-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ff01d6c9b00679cdeb32515b78142c78055fd8da8168a42dd3f173a58c8e757f",
+   "digest": "sha256:43eca8b2c7c952edcf5b58e5dcdfd10bac85fa9268ae2f5490b31b5ae3796e88",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-wallclock-3+duel-2+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a15849903e908a30ddab1066c5e761797fc3e8f0afd58a6dcc577cec6e82de47",
+  "digest": "sha256:7ed7dcbad8a1863e4869b83b8a959513634caf5080abdde3947e1b530e26c2a0",
   "path": "instruction.md"
  },
  "private": {},
@@ -84,6 +84,10 @@
    {
     "path": "sensors.cameras[side].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -119,7 +123,7 @@
   "legacy_task_id": "baseball-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:739ace1e5cc5b6d3a9aa9f963b263c95b8e65a6785f511b86b811b2d391bdc54",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-wallclock-3+duel-2+core-0.2"
@@ -127,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:4f522d2c2aebdda67dfc33649de6e760a9f99660d783a08a15a06a809aa2a6c3",
+  "digest": "sha256:930aac2b0b888d1d8d3a83e1c3b3212e8205580e51c5afe1d4a442517bbe1616",
   "path": "taskspec.json"
  }
 }

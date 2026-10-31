@@ -194,3 +194,11 @@ b1 = 2                                # the count, strike zone, fair/foul, the f
 b2 = 2                                # duel: pitch selection against the batter, reading the pitcher's mix
 b3 = 0
 physics = ["spin_bounce", "drag", "collision"]
+
+[machine]                             # the match machine's parts, each declared on its own (Chi 10-31; vCPU = one
+                                      # hardware thread): player seats (the track's budget, framework/task/defaults.toml
+                                      # [seat.cpus]), world, platform seat, plan workers per seat; `tools/generate.py
+                                      # machine` prints every task's parts and total
+world_vcpu = "VCPUMIN"                # PLACEHOLDER (not measured yet): the world's vCPU from the VCPUMIN measurement, a
+                                      # number or a table ({format = n, "format.track" = n}); until it is filled the world keeps its interim
+                                      # sim_cpus ([formats.<f>] / [observation], else 4) and the TaskSpecs carry a gap

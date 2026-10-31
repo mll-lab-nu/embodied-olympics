@@ -39,6 +39,30 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "plan": {
+   "vcpu_per_seat": 0,
+   "workers_per_seat": 0
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 2,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 2,
+   "vcpu_each": 8
+  },
+  "total_vcpu": 34,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "status": "placeholder",
+   "vcpu": 16
+  }
+ },
  "practice": {
   "access": "throughout",
   "package": "open",
@@ -107,7 +131,13 @@
  "seat_resources": {
   "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": "rtx4090",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
   "gpus": 1,
   "memory": "16GiB",
   "network": {

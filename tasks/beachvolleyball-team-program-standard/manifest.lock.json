@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7b05cbc1d9231d7f5aecf3403fb654b0b7cd52794e9bf71978b1541030e81c60",
+   "digest": "sha256:4d59a989f8c14d3d4beada9e93c4c11ec1fa842fa50bf136958077a42887ab02",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:eb7820bcba9414edb3bd2050b809d974bea288b63379d23ec2afc739038bf8b5",
+   "digest": "sha256:b16f0cbb8fe0bef05f1d7d7d2153cdbf1732e0f6df0d871a5ced69721b2518c4",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -34,16 +34,16 @@
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a31dc7179fdb368db7a7d9b28f2d4424d7888f788c112fea1e4d64e519b82969",
+   "digest": "sha256:9bb70650fb2053f233c23eaf4b19861e5f183c088ab8b074eda7d2ccd948d105",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d58ea8c852372017d020bfe77d568581eb80ae5078ed6fa491b3f86fe3444c97",
+   "digest": "sha256:59719ae5bef4aa80d88359cac8e343486acb80089ca6a51e7c9fd7b840469842",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:0f9bd5b9cc71ebeb4af9fcee6bb47c034f3f99daabb0a0e6affca39cc217ad84",
+   "digest": "sha256:3e3ba34bbe8388ee97dd06dbc8166703d5d595cf01596794c102ef6ba8389ad3",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:33d0c562d95dcaab845e835b91a141d4777cef1f7d76bd76099e0849964c7a86",
+  "digest": "sha256:17ce231994918e811f483c1566abc7e296131f632cbd5a70a435d0fce9a3dc53",
   "path": "instruction.md"
  },
  "private": {
@@ -97,6 +97,10 @@
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
+    "path": "machine.world.vcpu",
+    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
+   },
+   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -130,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:9cadfcfac4a5e1bc9560cb867b024da7f2eaf98f66125c849f200adbf7532bde",
+  "digest": "sha256:f1af3ecca2321ac4487a9a2944b085f4069af2afaebe94cc4a9122ec5a8c72d1",
   "path": "taskspec.json"
  }
 }

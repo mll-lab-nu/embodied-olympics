@@ -189,3 +189,11 @@ b1 = 1                                # the tiebreak chain
 b2 = 0
 b3 = 0
 physics = ["ballistics", "friction_rolling"]
+
+[machine]                             # the match machine's parts, each declared on its own (Chi 10-31; vCPU = one
+                                      # hardware thread): player seats (the track's budget, framework/task/defaults.toml
+                                      # [seat.cpus]), world, platform seat, plan workers per seat; `tools/generate.py
+                                      # machine` prints every task's parts and total
+world_vcpu = "VCPUMIN"                # PLACEHOLDER (not measured yet): the world's vCPU from the VCPUMIN measurement, a
+                                      # number or a table ({format = n, "format.track" = n}); until it is filled the world keeps its interim
+                                      # sim_cpus ([formats.<f>] / [observation], else 4) and the TaskSpecs carry a gap

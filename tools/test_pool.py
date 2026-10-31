@@ -66,13 +66,56 @@ class Pool(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_with({"cores": 6}, True, g.pool)
 
+    def test_seat_cpus_are_the_track_budget(self):
+        """Chi 10-31: a seat's vCPUs are its track's budget (Athlete 4, Engineer 8), with or without a pool; a [pool]
+        that declares cpus is refused."""
+        self.assertEqual(self.run_with({}, True, g.pool)["cpus"], 8)               # an Engineer task
+        self.assertEqual(self.run_with(None, True, g.resource)["cpus"], 8)
+        with self.assertRaises(ValueError):
+            self.run_with({"cpus": 6}, True, g.pool)
+        d = sportlib.decl("tabletennis")
+        for tid, t in g.tasks_of("tabletennis"):
+            self.assertEqual(g.resource(d, t)["cpus"], {"athlete": 4, "engineer": 8}[g.track(d, t)], tid)
+
+    def test_machine_parts(self):
+        """Chi 10-31: the match machine's parts are declared on their own and add up; the sim container holds the
+        world, the platform seat and the plan workers."""
+        d = sportlib.decl("tabletennis")
+        for tid, t in g.tasks_of("tabletennis"):
+            m = g.machine(d, t)
+            n = m["seats"]["count"]
+            self.assertEqual(m["total_vcpu"], n * m["seats"]["vcpu_each"] + m["world"]["vcpu"] +
+                             m["platform_seat"]["vcpu"] + n * m["plan"]["vcpu_per_seat"] +
+                             m["practice_players"]["count"] * m["practice_players"]["vcpu_each"], tid)
+            self.assertEqual(g.sim_cpus(d, t), m["world"]["vcpu"] + m["platform_seat"]["vcpu"] +
+                             n * m["plan"]["vcpu_per_seat"], tid)
+        t = dict(g.tasks_of("tabletennis"))[TID]
+        self.assertEqual(g.world_vcpu(d, t), (6, "placeholder"))          # VCPUMIN pending: the interim sim_cpus
+        d2 = {**d, "machine": {"world_vcpu": 5}}
+        with self.assertRaises(ValueError):                                # measured: the interim sim_cpus must go
+            g.world_vcpu(d2, t)
+        d3 = {**d2, "observation": {k: v for k, v in d["observation"].items() if k != "sim_cpus"}}
+        self.assertEqual(g.world_vcpu(d3, t), (5, "measured"))
+        d4 = {**d, "machine": {"world_vcpu": {t["format"]: 7, "default": "VCPUMIN"}}}   # by format: the others wait
+        self.assertEqual(g.world_vcpu(d4, t), (7, "measured"))
+        other = next(x for _, x in g.tasks_of("tabletennis") if x["format"] != t["format"])
+        self.assertEqual(g.world_vcpu(d4, other), (6, "placeholder"))
+        d5 = {**d, "machine": {"world_vcpu": {f"{t['format']}.{g.track(d, t)}": 3, t["format"]: 7,
+                                              "default": "VCPUMIN"}}}        # by format and track
+        self.assertEqual(g.world_vcpu(d5, t), (3, "measured"))
+        same_fmt = [x for _, x in g.tasks_of("tabletennis") if x["format"] == t["format"] and g.track(d, x) != g.track(d, t)]
+        for x in same_fmt:
+            self.assertEqual(g.world_vcpu(d5, x), (7, "measured"))
+        with self.assertRaises(ValueError):
+            g.world_vcpu({**d, "machine": {}}, t)                          # every sport declares it
+
     def test_one_cpuset_per_seat(self):
         f = lambda d, t: {(r, s): g.pool_lines(d, t, r, s, []) for r in ("player", "practice", "skill") for s in "AB"}
         lines = self.run_with({}, True, f)
         cs = {k: [x for x in v if "cpuset" in x][0] for k, v in lines.items()}
         self.assertEqual(len({cs[(r, "A")] for r in ("player", "practice", "skill")}), 1)
-        self.assertIn("RCB_POOL_CPUS_A:-6-11", cs[("player", "A")])
-        self.assertIn("RCB_POOL_CPUS_B:-12-17", cs[("skill", "B")])
+        self.assertIn("RCB_POOL_CPUS_A:-6-13", cs[("player", "A")])      # the Engineer seat budget: 8 vCPUs
+        self.assertIn("RCB_POOL_CPUS_B:-14-21", cs[("skill", "B")])
         sim = self.run_with({}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 6"]))
         self.assertEqual(sim, ["    cpus: 6", '    cpuset: "${RCB_SIM_CPUS:-0-5}"'])
         for v in lines.values():

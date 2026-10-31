@@ -510,21 +510,21 @@ id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
-pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
+pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30): 30 min preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (wall cap ~11 450 s); up to 2026-10-30 5 h at x10
-pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
+pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
-pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
+pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -532,7 +532,7 @@ id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
-pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
+pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }   # Chi 2026-10-30 (D5, review doc realtime1): 4 CPUs, no GPU (was the player container's 2 CPUs / 4 GB); the reference and three model-written Athlete programs measured busy 0.2-1.0 CPU at x1, no gain from 2 to 8
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
 
 [[tasks]]                             # the Engineer track (Chi 2026-10-21): coach format (one seat, the three robots of team A) against the scripted team, joint level
@@ -542,7 +542,7 @@ format = "match"
 action_level = "low"
 agent_timeout_s = 18000                # 5 h at x1: the Engineer standard's 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (Chi 2026-10-30: x1; the 30 min tasks: 12 600 s)
 timing = { start_timeout_s = 7200 }   # the Engineer standard (Chi 2026-10-29 / 10-30): 2 h of preparation (the Athlete tasks: [timing] 30 min)
-pool = { cpus = 8, memory = "16g", gpus = 1, pids = { player = 4096 } }   # Chi 2026-10-30: 8 CPUs + 1 GPU (was 6 CPUs, no GPU); the seat's controller, its camera perception, its own training and its practice share them
+pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }   # Chi 2026-10-30: 8 CPUs + 1 GPU (was 6 CPUs, no GPU); the seat's controller, its camera perception, its own training and its practice share them
 [[tasks]]                             # the Engineer track, decentralized 3 v 3 (PREVIEW, format team: one seat per robot, six seats; teammates talk only through the team channel, HSL Law 3.9's 512 bytes, one message per robot every 0.2 s)
 track = "engineer"
 id = "soccer_hsl-team-wallclock-program-lowlevel-standard"
@@ -550,7 +550,7 @@ format = "team"
 action_level = "low"
 agent_timeout_s = 18000
 slowdown = 10                         # PREVIEW format: stays at x10 (one camera tile per seat, six seats)
-pool = { cpus = 3, memory = "8g", pids = { player = 4096 } }
+pool = { memory = "8g", pids = { player = 4096 } }
 [[tasks]]                             # the Engineer track: coach format duel (seat A team A, seat B team B), joint level
 track = "engineer"
 id = "soccer_hsl-duel-wallclock-program-lowlevel-standard"
@@ -558,7 +558,7 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 18000                # 5 h at x1: the Engineer standard's 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (Chi 2026-10-30: x1; the 30 min tasks: 12 600 s)
 timing = { start_timeout_s = 7200 }   # the Engineer standard (Chi 2026-10-29 / 10-30): 2 h of preparation (the Athlete tasks: [timing] 30 min)
-pool = { cpus = 8, memory = "16g", gpus = 1, pids = { player = 4096 } }   # Chi 2026-10-30: 8 CPUs + 1 GPU (was 6 CPUs, no GPU); the seat's controller, its camera perception, its own training and its practice share them
+pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }   # Chi 2026-10-30: 8 CPUs + 1 GPU (was 6 CPUs, no GPU); the seat's controller, its camera perception, its own training and its practice share them
 # the Championship's releases (decided 10-27 / 10-21: fresh and persistent are two releases; the Championship round
 # robin carries each entrant's work from match to match): the coach duel of both tracks, persistent
 [[tasks]]
@@ -568,7 +568,7 @@ format = "duel"
 action_level = "high"
 continuity = "persistent"
 agent_timeout_s = 12600                # 3.5 h at x1 (Chi 2026-10-30)
-pool = { cpus = 4, memory = "8g", gpus = 0, pids = { player = 1024 } }
+pool = { memory = "8g", gpus = 0, pids = { player = 1024 } }
 [[tasks]]
 track = "engineer"
 id = "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard"
@@ -577,7 +577,7 @@ action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 18000                # 5 h at x1: the Engineer standard's 2 h of preparation + 2 x 10 min halves (+ added time) + the ready / set phases and the reviews (Chi 2026-10-30: x1; the 30 min tasks: 12 600 s)
 timing = { start_timeout_s = 7200 }   # the Engineer standard (Chi 2026-10-29 / 10-30): 2 h of preparation (the Athlete tasks: [timing] 30 min)
-pool = { cpus = 8, memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
 
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5
@@ -605,3 +605,11 @@ text = "the scripted team knows its own robots' exact poses (as the coach format
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[machine]                             # the match machine's parts, each declared on its own (Chi 10-31; vCPU = one
+                                      # hardware thread): player seats (the track's budget, framework/task/defaults.toml
+                                      # [seat.cpus]), world, platform seat, plan workers per seat; `tools/generate.py
+                                      # machine` prints every task's parts and total
+world_vcpu = "VCPUMIN"                # PLACEHOLDER (not measured yet): the world's vCPU from the VCPUMIN measurement, a
+                                      # number or a table ({format = n, "format.track" = n}); until it is filled the world keeps its interim
+                                      # sim_cpus ([formats.<f>] / [observation], else 4) and the TaskSpecs carry a gap
