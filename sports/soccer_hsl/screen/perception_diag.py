@@ -48,6 +48,7 @@ def main(argv=None):
     ap.add_argument("--out")
     ap.add_argument("--team", default="A")
     ap.add_argument("--hit-m", type=float, default=0.5)
+    ap.add_argument("--frames-out", help="also write every frame's truth and detections (JSON lines; fusion studies)")
     a = ap.parse_args(argv)
     import numpy as np
     import mujoco
@@ -95,6 +96,7 @@ def main(argv=None):
             v = R.T @ (b - c)                         # MuJoCo camera frame: x right, y up, looks along -z
             z = -v[2]
             st["dist"] = float(np.hypot(*(rb.xy(d) - b[:2])))
+            st["xy"] = [round(float(x), 3) for x in S.to_team(team, rb.xy(d))]
             if z <= 0.05:
                 st["why"] = "behind"
             else:
@@ -120,6 +122,12 @@ def main(argv=None):
         truth[k] = out
 
     E.replay(sport, rows, observer=observe)
+    if a.frames_out:
+        with open(a.frames_out, "w") as fo:
+            for k, f in sorted(frames.items()):
+                if k in truth:
+                    fo.write(json.dumps({"k": k, "t": f.get("t"), "dets": f.get("dets"), "est": f.get("est"),
+                                         "truth": truth[k]}) + "\n")
     per_robot = {c: 0 for c in CATS}
     per_frame = {c: 0 for c in CATS}
     band_r = {}

@@ -112,10 +112,11 @@ TRUNK_TOP_Z = 0.85                            # overhead formats: the height at 
 # HEAD_SEND_RAD. REF_HEAD=hold (screening: the head held as up to soccer-rc-10, no look commands)
 HEAD_TRACK_S, HEAD_RECALL_S, HEAD_SEND_RAD, HEAD_SCAN_V = 0.5, 1.5, 0.04, 2.5
 # the robust fusion of the robots' ball detections (Reference.fuse, HEADLOOK 10-31; REF_FUSE=mean: the plain mean of
-# every detection, as up to then): track gate radius (m) + growth per second of track age, the track age beyond which
-# any detection is taken, the group radius, the range weight's d0 (m^2)
+# every detection, as up to then): track gate radius (m) + growth per second of track age (the strong kick's 6 m/s),
+# the track age beyond which any detection is taken, the group radius, the range weight's d0 (m^2); a first version
+# (0.7 m + 2 m/s, 1.0 s) rejected the re-sighted ball after kicks (Athlete vs L1 7 / 18 wins against 16 / 20)
 FUSE_ON = __import__("os").environ.get("REF_FUSE", "robust") != "mean"
-FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 0.7, 2.0, 1.0, 0.6, 0.5
+FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 1.0, 6.0, 0.5, 0.6, 0.5
 HEAD_SCAN = ((1.0, 0.15), (-1.0, 0.15), (-1.0, 0.7), (1.0, 0.7))
 HEAD_OBS_POSE = {"booster_t1_23dof": (0.0, 0.64), "booster_t2": (0.0, 0.325)}   # soccer_scene BODY_WORLD skill_head_obs
 
@@ -986,29 +987,33 @@ class Reference:
 
     def fuse(self, est, t_frame):
         """The ball from the robots' detections [(ground point, robot position)] of one frame (HEADLOOK 10-31, robust
-        fusion; up to then the plain mean, which one false blob pulled off in 20 % of frames): (1) gated against the
-        track (the last estimate carried to the frame by its velocity, radius FUSE_GATE_M + FUSE_GATE_V x its age;
-        a track older than FUSE_REACQUIRE_S takes any detection), (2) against each other (the largest group within
-        FUSE_GROUP_M of one member, ties to the robot nearest its detection), (3) weighted by 1 / (FUSE_D0 + d^2), d the
-        robot's distance to its detection (the ground projection's error grows with the range). None: nothing kept."""
+        fusion; up to then the plain mean, which a false blob pulled off in 20 % of frames): (1) two or more detections
+        within FUSE_GROUP_M of one of them: that group; (2) else single detections gated against the track (the last
+        estimate carried to the frame by its velocity; radius FUSE_GATE_M + FUSE_GATE_V x its age, the strong kick's
+        speed; a track older than FUSE_REACQUIRE_S gates nothing), the one nearest its robot; (3) weighted by 1 / (FUSE_D0 + d^2), d the robot's distance to its detection (the ground projection's error
+        grows with the range). None: nothing kept (the track goes on predicted). Offline on 7 matches' frames
+        (headlook_1031_data/fusion_eval.py): ball in view, fused within 0.5 m 69 -> 77 %, off 23 -> 10 %."""
         if not est:
             return None
         pts = [(np.asarray(b, float), float(np.hypot(*(np.asarray(b, float) - rp)))) for b, rp in est]
-        if self.ball is not None and FUSE_ON:
-            age = t_frame - self.ball[1]
-            if age <= FUSE_REACQUIRE_S:
-                v = getattr(self, "ball_v", None)
-                pred = self.ball[0] + (v * min(max(age, 0.0), BALL_PREDICT_S) if v is not None else 0.0)
-                gate = FUSE_GATE_M + FUSE_GATE_V * max(age, 0.0)
-                pts = [x for x in pts if float(np.hypot(*(x[0] - pred))) <= gate]
-                if not pts:
-                    return None
-        if len(pts) > 1 and FUSE_ON:
-            groups = [[y for y in pts if float(np.hypot(*(y[0] - x[0]))) <= FUSE_GROUP_M] for x in pts]
-            best = max(range(len(pts)), key=lambda i: (len(groups[i]), -pts[i][1]))
-            pts = groups[best]
         if not FUSE_ON:
             return np.mean([x[0] for x in pts], axis=0)
+        inside = None                                   # the detections within the track's gate (None: no track)
+        if self.ball is not None and t_frame - self.ball[1] <= FUSE_REACQUIRE_S:
+            age = max(t_frame - self.ball[1], 0.0)
+            v = getattr(self, "ball_v", None)
+            pred = self.ball[0] + (v * min(age, BALL_PREDICT_S) if v is not None else 0.0)
+            inside = [x for x in pts if float(np.hypot(*(x[0] - pred))) <= FUSE_GATE_M + FUSE_GATE_V * age]
+        groups = [[y for y in pts if float(np.hypot(*(y[0] - x[0]))) <= FUSE_GROUP_M] for x in pts]
+        best = max(range(len(pts)), key=lambda i: (len(groups[i]), -pts[i][1]))
+        if len(groups[best]) >= 2:                     # two or more robots agree: their group
+            pts = groups[best]
+        elif inside is not None:                       # single detections: those on the track
+            if not inside:
+                return None
+            pts = [min(inside, key=lambda x: x[1])] if len(inside) > 1 else inside
+        else:                                          # no track: the robot nearest its detection
+            pts = [pts[best]]
         w = np.array([1.0 / (FUSE_D0 + d * d) for _, d in pts])
         return (np.array([x[0] for x in pts]) * w[:, None]).sum(0) / w.sum()
 
