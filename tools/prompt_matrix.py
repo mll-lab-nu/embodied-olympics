@@ -39,8 +39,8 @@ SOLO_BOARD = dict(BOARD, aggregate={"rule": "mean_score@1", "primary": "table", 
 
 
 def build(sport: str, tid: str, continuity: str | None = None) -> dict:
-    d = sportlib.decl(sport)
     t = dict(dict(g.tasks_of(sport))[tid])
+    d = g.task_decl(sportlib.decl(sport), t)      # the entry's own [[tasks]] timing over [timing], as tools/generate.py
     if continuity:
         t["_continuity"] = continuity
     ctx = g.task_context(d, t, tid)

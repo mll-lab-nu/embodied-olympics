@@ -108,7 +108,7 @@ def test_exploit_real_limits_hold():
         {"type": "plan", "groups": ["arms"], "q": [q.tolist(), far.tolist()]},
         {"type": "plan", "groups": ["arms"], "q": [far.tolist()]},  # continuity
         {"type": "plan", "groups": ["arms"], "q": [out_of_range.tolist()]},
-        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": 5000.0},
+        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": -1.0},  # (any gain >= 0 is taken)
         {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "tau": [[100.0] * 14]},
     ]
     for cmd in bad:
