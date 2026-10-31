@@ -220,15 +220,16 @@ def leave_platform_cpus() -> list | None:
     """core 0.5.6 (core/platform_seat.py): called by the world process's main thread before it starts any thread or
     process: records the container's CPUs (RO_CPUS_ALL, inherited by every process started afterwards; kept when
     already given) and moves the calling thread, so every thread and process started afterwards, off the platform
-    seat's CPUs (RO_PLATFORM_CPUS): the platform seat's program alone runs on them, as a player seat's program alone
-    runs on its container's. -> the CPUs left to the world (sorted), or None (no platform seat CPUs)."""
+    seat's CPUs (RO_PLATFORM_CPUS) and every seat's plan CPUs (RO_PLAN_CPUS): the platform seat's program and the
+    plan workers alone run on them (they pin themselves there), as a player seat's program alone runs on its
+    container's. -> the CPUs left to the world (sorted), or None (none reserved)."""
     try:
         aff = set(os.sched_getaffinity(0))
     except (AttributeError, OSError):
         return None
     from . import taskspec
     taskspec.process_default("RO_CPUS_ALL", ",".join(str(c) for c in sorted(aff)))
-    p = platform_cpus()
+    p = platform_cpus() | set().union(*plan_cpus().values())      # (and every seat's plan CPUs)
     keep = aff - p
     if not p or not keep:
         return None

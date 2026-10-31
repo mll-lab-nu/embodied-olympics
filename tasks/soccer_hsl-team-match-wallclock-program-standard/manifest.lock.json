@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0fc2f5dbe62e0ef4ef356ed84538cf633e183bc482b96a78c7e010a4f1ea6865",
+   "digest": "sha256:64fc68226d61014db0ed72a772411f719512c0cd24a19e87ade1ee699f654a15",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d9e0cffaa0dbb6740756646c471f11a1ee1e1dc99f0f75ccb2a0c5e394777884",
+   "digest": "sha256:4987273739f9f5198c48dbf4a4dfca30d9df6863983e63939fe6e012982c18ba",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:c016b450139b8aeb95747fcb3fbf9c70b966a2c84b21d31b71a19e0e21bae1c5",
+   "digest": "sha256:2037ec8dcb4b70859bf80504f8a8085db7cf26ab1f50e72efe0e98d8301b5807",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:05374c36ca012d4f0c6807bf2406a45d12206d9b49da835034f4065bef680ff0",
+   "digest": "sha256:1c2755681abf56abaca6b5bbc532fb6dfdd67166fc8ca3945f3a0f6cef267bda",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
