@@ -14,7 +14,7 @@ The task (one policy step = 2 control steps = 20 ms, 50 Hz):
   * the action takes effect 0, 1 or 2 control steps after the state it answers (the seat's HTTP loop: state at step
     k, the plan in force from k + 1, sometimes k + 2), pushes, observation noise.
 
-Rewards: Unitree rl_gym's G1 set (velocity tracking, contact pattern, swing height, hip / orientation / height /
+Rewards (clipped at 0 per step, legged_gym only_positive_rewards): Unitree rl_gym's G1 set (velocity tracking, contact pattern, swing height, hip / orientation / height /
 action-rate / limit / torque terms) plus a standing-still pose term and waist / feet-distance terms.
 
     /opt/train/bin/python diag/train_walk.py --out OUT [--envs 4096] [--iters 1500] [--seed 0] [--resume CKPT]
@@ -332,8 +332,8 @@ class G1Walk(RL.TwinEnv):
             "feet_dist": -5.0 * torch.clamp(0.16 - feet_rel[:, 1], min=0.0),
             "torque": -1e-5 * (st["tau"][:, :N_ACT] ** 2).sum(-1),
         }
-        r = sum(terms.values()) * dt
-        return r, terms
+        r = torch.clamp(sum(terms.values()) * dt, min=0.0)   # legged_gym's only_positive_rewards: early on the
+        return r, terms                                         # penalties outweigh "alive" and a fall would pay
 
     def terminated(self):
         return (self.st["root_pos"][:, 2] < 0.45) | (self.tw.tilt_deg() > 60.0)
@@ -398,6 +398,7 @@ def main(argv=None):
     ap.add_argument("--resume", default=None)
     ap.add_argument("--export_every", type=int, default=100)
     a = ap.parse_args(argv)
+    torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "12")))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     t_start = time.time()

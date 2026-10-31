@@ -5,7 +5,7 @@
 
 [toolkit]
 id = "badminton_g1-g1-racket-low"
-version = "2.0.1"   # 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+version = "2.0.2"   # 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
 sport = "badminton_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
@@ -49,7 +49,7 @@ name = "execution_chain"
 kind = "data"
 file = "/opt/robot/g1_badminton_chain.json"
 source = "seat/g1_badminton_chain.json"
-sha256 = "0d35bb6f54a34a8626e26da46b4022b4eacc4a89e28bbf720ea83be55e7596f2"
+sha256 = "350e42d721fb506ee2979dbcf9a50cad15f96540d800ebdff61d3f435b0d5c3d"
 api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of all 29 joints through world.JointArbiter (10 ms rows saturated at the ranges and speed limits, the default gains and the drivers' caps, feed-forward), Unitree's torque-speed curves, no action delay; nothing held; written by seat/make_twin.py"]
 
 [[tools]]
@@ -57,7 +57,7 @@ name = "gpu_twin"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/twin.py"
 source = "../../bodies/gpu/twin.py"
-sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
 version = "0.1.0"
 api = ["GpuTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs).reset(...) / .step(rows, n, qd, tau, kp, kd) / .state()", "throughput(twin)"]
 module = "bodies.gpu.twin"
@@ -68,7 +68,7 @@ name = "gpu_twin_chain"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/chain.py"
 source = "../../bodies/gpu/chain.py"
-sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
 version = "0.1.0"
 api = ["Chain.from_json(path)", "CpuChain(model, chain): the robot-only simulator: the same chain on MuJoCo C (the match's MuJoCo 3.3.7 with the system python3, float64) for one robot: reset / step / state"]
 
@@ -86,7 +86,7 @@ name = "gpu_mjlab"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
 source = "../../bodies/gpu/mjlab_compat.py"
-sha256 = "4478066983b12e754eb6b0be659dc0aa46af640db0a496826fa3d4c831d4fb30"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
 version = "0.1.0"
 api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "ChainActuatorCfg"]
 
@@ -95,7 +95,7 @@ name = "gpu_parity"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/parity.py"
 source = "../../bodies/gpu/parity.py"
-sha256 = "052b6ee0cfc5707bf3b3503ab4da98221b6e607a3a738a0168b4282b6b35fa31"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
 version = "0.1.0"
 api = ["run(model, chain, cpu='chain', seconds=4.0) -> report"]
 
