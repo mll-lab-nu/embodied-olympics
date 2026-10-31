@@ -109,7 +109,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 - 每项运动一页**运动发布卡**，五个部分：做什么 / 哪些能力重要 / 证据 / 阻塞 / 人的决定。
 
 框架页：http://host-1.example.org:8042/agent-sports-site/release/framework/
-示例发布卡：http://host-1.example.org:8042/agent-sports-site/release/
+发布总览：http://host-1.example.org:8042/agent-sports-site/release/ 。上面的发布卡都是审核中的草稿；HSL 的示例卡等 Chi 审完再补。现在就按五个部分写自己的卡，不用等示例。
 
 ## 2. 已更新
 
@@ -133,7 +133,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 - 座位 vCPU：工程师 8 还是 16（运动员 4 还是 8）正在测；先按 8 / 4 做。最坏 16 + 16 + 12 + 2 = 46，仍放得下一台机器。
 - MIG 分配器（把半卡分给座位）：后续 PR。
 - 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU；6 × 8 + 12 + 2 = 62 放不进 48。团队赛现在用教练格式（一队一个座位）。
-- soccer_hsl 的发布卡还在审，审完会作为示例补上。
+- HSL 的示例发布卡不在 v0.1 里，Chi 审完后再补；各运动现在按五个部分的模板写。
 - 发布流程文档（RELEASING / CHANGELOG / CONTRIBUTING，#501）还没合并。
 
 ## 4. 你要做什么（release PR 清单，按顺序）
@@ -146,7 +146,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 6. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3；改变比赛的就升 revision。
 7. `python3 tools/prompt_matrix.py <sport>`：0 个问题。
 8. 跑你的运动测试：`tools/ci/runner/sport_tests.sh --only <sport>`（先把文件加进 `FILES`）。
-9. 写运动发布卡，放在 `docs/release/<sport>_zh.md`（英文 `docs/release/<sport>_zh.en.md` 可选）。五个部分和示例卡相同，示例见 http://host-1.example.org:8042/agent-sports-site/release/ 。不要放进 `sports/<sport>/`：那里的每个文件都会拷进仿真目录、算进任务的 world_plugin 摘要，改一次卡就会改变任务标识。
+9. 写运动发布卡，放在 `docs/release/<sport>_zh.md`（英文 `docs/release/<sport>_zh.en.md` 可选）。按五个部分写（做什么 / 哪些能力重要 / 证据 / 阻塞 / 人的决定），不用等示例卡；发布总览里的卡是审核中的草稿，可以参考：http://host-1.example.org:8042/agent-sports-site/release/ 。不要放进 `sports/<sport>/`：那里的每个文件都会拷进仿真目录、算进任务的 world_plugin 摘要，改一次卡就会改变任务标识。
 10. PR 描述：按设计 / 实现 / 验证 / 发布四步各写一份自审清单（对照第 1 节逐条打勾），并点名一位队友做审核人。
 11. 做不到的要求写进发布卡的“阻塞”（原因、负责人、下一步），**照样按时提交**。
 

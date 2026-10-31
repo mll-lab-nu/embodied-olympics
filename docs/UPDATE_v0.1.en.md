@@ -109,7 +109,7 @@ CI now runs each sport's own test files (`tools/ci/runner/sport_tests.sh`). socc
 - One **sport release card** per sport, five parts: what it is / which capabilities matter / evidence / blockers / human decision.
 
 Framework page: http://host-1.example.org:8042/agent-sports-site/release/framework/
-Example cards: http://host-1.example.org:8042/agent-sports-site/release/
+Release overview: http://host-1.example.org:8042/agent-sports-site/release/ . The cards there are drafts under review; the HSL example follows after Chi's review. Write your own card in the five parts now, without waiting for an example.
 
 ## 2. Updated
 
@@ -133,7 +133,7 @@ Example cards: http://host-1.example.org:8042/agent-sports-site/release/
 - Seat vCPUs: Engineer 8 or 16 (Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
 - The MIG allocator (handing half cards to seats): a follow-up PR.
 - Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them, and 6 × 8 + 12 + 2 = 62 does not fit 48. Team play uses the coach format (one seat per team) for now.
-- The soccer_hsl release card is still under review; it will be added as the example once reviewed.
+- The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
 - The release-process docs (RELEASING / CHANGELOG / CONTRIBUTING, #501) are not merged yet.
 
 ## 4. What you do (release PR checklist, in order)
@@ -146,7 +146,7 @@ Example cards: http://host-1.example.org:8042/agent-sports-site/release/
 6. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3; anything that alters play bumps the revision.
 7. `python3 tools/prompt_matrix.py <sport>`: 0 issues.
 8. Run your sport's tests: `tools/ci/runner/sport_tests.sh --only <sport>` (add the files to `FILES` first).
-9. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), with the same five parts as the example cards: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
+9. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), in the five parts (what it is / which capabilities matter / evidence / blockers / human decision), without waiting for an example card; the cards on the release overview are drafts under review and may help: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
 10. PR description: one self-review checklist per step (design / implementation / validation / release), ticking section 1 rule by rule, and one named teammate as reviewer.
 11. Any rule you cannot meet goes into the card's "Blockers" (reason, owner, next step). **Submit on time anyway.**
 
