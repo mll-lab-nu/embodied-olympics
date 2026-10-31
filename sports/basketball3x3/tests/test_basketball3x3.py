@@ -1720,6 +1720,62 @@ def test_exploit_scripted_team_is_a_camera_peer():
         coach.PROCESS = saved
 
 
+def test_levels_walk_in_from_the_check_ball():
+    """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
+    standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the
+    placement (the placement's decision grid: phase 0 of its programs' data), and shoots a two-point shot within the
+    shot clock; L1 and L2's other robots stand. L1 walks its facing's bin's program and throws that program's nominal
+    throw (coarse_throw: the builder's grid centre, never re-aimed); L2 and L3 the reference's walk-in shot (its
+    program choice, its plan for the stance reached: planned P >= 0.9), and score it here (seed 1). (No renderer on the
+    test host: the players play without images; the holder needs none.)"""
+    import dataclasses
+
+    import builtin_players as bp
+    import coach
+
+    saved = coach.PROCESS
+    coach.PROCESS = False  # a thread of this process: its players are reachable
+    data = bp.walkin_data(W.C.RIM_Z)
+    place_k = int(round(bp.PLACE_S / W.CONTROL_DT))
+    try:
+        for level in (1, 2, 3):
+            m = SPORT.build(dataclasses.replace(MATCH, level=level, first="B"))
+            init = m.platform_init
+            m.platform_init = lambda init=init: {**init(), "scene": None}
+            w = m.w
+            mates0 = {r: w.xy(w.idx[r]).copy() for r in ("B2", "B3")}
+            first_walk = None
+            while m.k < 520 and m.phase().state == "playing" and not any(e["ev"] == "basket" for e in w.events):
+                for side, cmd in m.platform_commands(m.k, wait=True):
+                    if first_walk is None and cmd.get("entity") == "1" and cmd.get("type") == "walk" and any(cmd["v"]):
+                        first_walk = m.k
+                        xy, yaw = w.xy(w.idx["B1"]), w.yaw(w.idx["B1"])
+                        bear = bp.wrap(math.atan2(-xy[1], -xy[0]) - yaw)  # the ring's bearing from the holder
+                    m.apply(side, cmd)
+                m.step()
+            assert first_walk == place_k, (level, first_walk)
+            rel = next((e for e in w.events if e["ev"] == "release" and e["robot"] == "B1"), None)
+            assert rel is not None and rel["kind"] == "shoot" and rel["two_point"] and not rel["slipped"], (level, rel)
+            assert 6.8 <= math.hypot(*rel["at"]) <= 7.3 and rel["t"] < W.CHECK["live_s"] + W.SHOT_CLOCK_S - 1.5, rel
+            plan = m.scripted.brain.impl.players[1].walkin_last
+            assert plan is not None and plan["phase"] == 0, (level, plan)
+            if level == 1:
+                yc = [float(pr["yc"]) for pr in data["meta"]["programs"]]  # its facing's bin: the nearest centre
+                assert abs(yc[plan["p"]] + bear) <= min(abs(y + bear) for y in yc) + 0.005, (plan, bear)
+                x, dl, n, _ = coach.coarse_throw(data, plan["p"], 0)
+                assert (plan["dl"], plan["ca"], plan["n"]) == (round(dl, 4), round(float(x[0]), 4), n), plan
+                assert all(np.hypot(*(w.xy(w.idx[r]) - xy)) < 0.1 for r, xy in mates0.items())
+            else:
+                assert plan["P"] >= 0.9, (level, plan)
+                assert any(e["ev"] == "basket" and e["robot"] == "B1" for e in w.events), (level, plan)
+                if level == 2:
+                    assert all(np.hypot(*(w.xy(w.idx[r]) - xy)) < 0.1 for r, xy in mates0.items())
+            if hasattr(m, "close"):
+                m.close()
+    finally:
+        coach.PROCESS = saved
+
+
 def test_exploit_floor_ball_is_live():
     """E28 (D22 dropped in low-10): a ball on the floor is live and a closed hand within reach takes it off the floor
     (D18's hand rule): a robot squats to a ball lying beside its right foot on its own 29 joint targets (study C's
