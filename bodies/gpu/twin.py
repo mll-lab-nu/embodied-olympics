@@ -305,7 +305,7 @@ class GpuTwin:
                     vel = self.qvel[:, self.jv].float()
                     self.tau = motor_output(t, vel, self.tau_max, self.env, self.tau, self.step_max)
                     if self.implicit:      # chain step 5: the damping on the actuator where the stage left it free
-                        k = implicit_gain(t, self.tau, vel, cur[..., 4], self.inertia, c.physics_dt)
+                        k = implicit_gain(t, self.tau, vel, cur[..., 4], self.inertia, self.c.physics_dt)
                         self.biasprm[:, self.act, 2] = (-k).to(self.biasprm.dtype)
                         self.ctrl[:, self.act] = (self.tau + k * vel).to(self.ctrl.dtype)
                     else:
