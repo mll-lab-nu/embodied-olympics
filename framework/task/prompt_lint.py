@@ -106,7 +106,7 @@ def _expected(ts, f) -> dict:
     """Stated value -> the exact text the instruction must use for it."""
     tm, res = ts["timing"], ts["seat_resources"]
     out = {"prepare": f"You have {ins.minutes(tm['prepare_s'])} before the match starts",
-           "cpus": f"{res['cpus']} CPU cores", "memory": f"{f['memory']} of memory"}
+           "cpus": ins.cpu_text(res["cpus"]), "memory": f"{f['memory']} of memory"}
     if f["realtime"]:
         if tm.get("slowdown"):
             out["speed"] = f"1/{tm['slowdown']:g} of real speed"
@@ -131,6 +131,8 @@ def _expected(ts, f) -> dict:
         out["chars"] = f"up to {f['review_chars']} characters each"
     if f["gpus"]:
         out["gpus"] = f"{ins.plural(f['gpus'], 'GPU')}"
+        if res.get("gpu_slice"):                   # Chi 10-31: the official seat GPU and its equivalence
+            out["gpu_slice"] = ins.gpu_text(res["gpu_slice"])
     if f["track"] == "engineer" and f["joints"]:
         out["joints"] = f"with {f['joint_text']}"
     if f["realtime"] and f["action_latency_ms"]:

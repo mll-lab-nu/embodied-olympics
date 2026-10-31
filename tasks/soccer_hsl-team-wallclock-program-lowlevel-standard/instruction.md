@@ -87,7 +87,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - The twin is one robot alone on the turf: the ball, the other robots, the referee and the cameras are in the match's simulator (and its practice copy, where your task has one).
 
 ### Compute and workspace
-- Your seat has 3 CPU cores, 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 vCPUs (hardware threads), 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

@@ -304,7 +304,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                                                                              obs.get("reply_images"))
                                     else {"enabled": False})},
         "seat_resources": {"cpus": int(res["cpus"]), "memory": _size(res["memory"]), "gpus": gpus,
-                           "gpu_class": defaults.get("seat.gpu_class") if gpus else None,
+                           "gpu_class": defaults.get("seat.gpu.class") if gpus else None,
+                           "gpu_slice": gpu_slice() if gpus else None,       # Chi 10-31: the official seat GPU
                            "disk": (f"{defaults.get('series.snapshot_cap_gb')}GiB"   # persistent: the snapshot cap
                                     if ctx.get("continuity") == "persistent" else defaults.get("seat.disk")),
                            "pids": int((pool or {}).get("pids", {}).get("player", 128)),
@@ -347,6 +348,8 @@ def build(ctx: dict) -> tuple[dict, list]:
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
         "deliverables": deliverables(opts.get("final_program", "optional")),
+        # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
+        **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
     gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                  "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
@@ -366,6 +369,54 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+def gpu_slice() -> dict:
+    """TaskSpec seat_resources.gpu_slice of a seat with a GPU (Chi 10-31): the official seat GPU, framework/task/
+    defaults.toml [seat.gpu] (half an RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance, and its equivalence)."""
+    g = defaults.get("seat.gpu")
+    return {"model": str(g["model"]), "mig_profile": str(g["mig_profile"]), "memory": f"{int(g['memory_gb'])}GB",
+            "equivalent": str(g["equivalent"])}
+
+
+def machine_problems(ts: dict) -> list[str]:
+    """The TaskSpec's `machine` block against itself and seat_resources: the parts add up to the total, the world's
+    split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is a
+    player seat's size and the seat count is the slots' entrant seats."""
+    m = ts.get("machine")
+    if not m or m.get("status") == "not_set":      # Chi 10-31: an untuned per-robot team format, left blank
+        return [] if not m or ts["seat_resources"]["gpus"] == 0 else ["machine not set: the task gives no GPU"]
+    out = []
+    parts = machine_parts(m)
+    if sum(parts.values()) != m.get("total_vcpu"):
+        out.append(f"machine: the parts {parts} add up to {sum(parts.values())}, not total_vcpu {m.get('total_vcpu')}")
+    w = m["world"]
+    if w["physics_referee"] + w["render"] + w["plan"] != w["vcpu"]:
+        out.append(f"machine.world: physics_referee + render + plan != vcpu {w['vcpu']}")
+    if w["plan"] != m["seats"]["count"] * w["plan_vcpu_per_seat"]:
+        out.append("machine.world.plan != seats x plan_vcpu_per_seat")
+    if m["seats"]["vcpu_each"] != ts["seat_resources"]["cpus"]:
+        out.append(f"machine.seats.vcpu_each {m['seats']['vcpu_each']} != seat_resources.cpus "
+                   f"{ts['seat_resources']['cpus']}")
+    if m["platform_seat"]["vcpu"] not in (0, m["seats"]["vcpu_each"]):
+        out.append("machine.platform_seat.vcpu: a player seat's size (or 0: none)")
+    n = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
+    if m["seats"]["count"] != n:
+        out.append(f"machine.seats.count {m['seats']['count']} != the slots' {n} entrant seats")
+    mw = m.get("min_world") or {}
+    if mw.get("vcpu") is not None and mw["vcpu"] > w["vcpu"]:
+        out.append(f"machine.min_world.vcpu {mw['vcpu']} > the official world {w['vcpu']}")
+    return out
+
+
+def machine_parts(m: dict) -> dict:
+    """{part: vCPUs} of a TaskSpec `machine` block: player seats, world container (its plan workers inside it),
+    platform seat, system, practice players (all seats)."""
+    return {"seats": int(m["seats"]["count"]) * int(m["seats"]["vcpu_each"]),
+            "world": int(m["world"]["vcpu"]),
+            "platform_seat": int(m["platform_seat"]["vcpu"]),
+            "system": int(m["system"]["vcpu"]),
+            "practice_players": int(m["practice_players"]["count"]) * int(m["practice_players"]["vcpu_each"])}
 
 
 def deliverables(final_program: str) -> dict:
@@ -617,7 +668,9 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
         warns.append(f"practice {p['access']} / {p['package']}: a research variant, never an official task")
     if not KEY_RX.match(ts["task_key"]):
         errs.append(f"task_key {ts['task_key']!r} is not a TaskKey")
+    errs += machine_problems(ts)
     return errs, warns
 
 
-__all__ = ["build", "validate", "derive_format", "task_key", "format_title", "team_size", "body_name", "SCHEMA"]
+__all__ = ["build", "validate", "derive_format", "task_key", "format_title", "team_size", "body_name", "SCHEMA",
+           "gpu_slice", "machine_parts"]

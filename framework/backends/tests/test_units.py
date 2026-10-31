@@ -290,6 +290,30 @@ class DevWaivers(unittest.TestCase):
         self.assertIsNone(rows[0].get("waived"))
         self.assertTrue(base.gpu_class_matches("rtx4090", "NVIDIA GeForce RTX 4090"))
         self.assertFalse(base.gpu_class_matches("rtx4090", "NVIDIA A40"))
+        # Chi 10-31: the official class is one MIG 2g.48gb+gfx instance of an RTX PRO 6000; a whole card or another
+        # slice is not of it
+        half = "rtxpro6000/mig-2g.48gb+gfx"
+        card = "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+        self.assertTrue(base.gpu_class_matches(half, f"{card} MIG 2g.48gb+gfx"))
+        for other in (card, f"{card} MIG 2g.48gb", f"{card} MIG 4g.96gb+gfx", "NVIDIA GeForce RTX 4090"):
+            self.assertFalse(base.gpu_class_matches(half, other), other)
+
+    def test_mig_instances_are_the_gpu_models(self):
+        """nvidia-smi -L's MIG lines: one device name per instance, "<GPU name> MIG <profile>" (Chi 10-31)."""
+        from framework.run import admission
+        listing = ("GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-a)\n"
+                   "  MIG 2g.48gb+gfx Device  0: (UUID: MIG-0)\n  MIG 2g.48gb+gfx Device  1: (UUID: MIG-1)\n"
+                   "GPU 1: NVIDIA GeForce RTX 4090 (UUID: GPU-b)\n")
+        migs = admission.mig_table(listing)
+        self.assertEqual([(m["gpu"], m["profile"], m["uuid"]) for m in migs],
+                         [("0", "2g.48gb+gfx", "MIG-0"), ("0", "2g.48gb+gfx", "MIG-1")])
+        table = [{"index": "0", "uuid": "GPU-a", "name": "NVIDIA RTX PRO 6000 Blackwell Server Edition"},
+                 {"index": "1", "uuid": "GPU-b", "name": "NVIDIA GeForce RTX 4090"}]
+        with mock.patch.object(admission, "gpu_table", lambda: table), \
+                mock.patch.object(admission, "mig_table", lambda: migs):
+            names = base.Backend.gpu_models(self.be())
+        self.assertEqual(names, ["NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb+gfx"] * 2 +
+                         ["NVIDIA GeForce RTX 4090"])
 
     def test_never_waived_in_dev(self):
         iso_ok = {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"}

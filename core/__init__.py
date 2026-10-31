@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.6"   # 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #482 / #483's 0.5.5, whose
+VERSION = "0.5.7"   # 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
+# #482's 0.5.5): core/machine.py, the one place for the official match machine: one match per MACHINE_VCPU (48, a
+# g4-standard-48) = the player seats + the world container (WORLD_VCPU 12 for every sport, split physics + referee 2 /
+# rendering 8 / plan workers 2: PLAN_VCPU_PER_SEAT 1 per Athlete seat, a task without plan workers gives them to
+# rendering) + the platform seat (a player seat's size) + SYSTEM_VCPU 2. The generator sizes the world's container
+# from it (sport.toml sim_cpus / plan_cpus are refused) and records the parts in the TaskSpec's `machine`; the world's
+# own behaviour is unchanged (no replay differs).
+# 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #482 / #483's 0.5.5, whose
 # core/workers.py CPU helpers and RO_WORLD_CPU / RO_HOST_CPUS / RO_CPUS_ALL / RO_PLATFORM_CPUS declarations it carries
 # verbatim). (1) Platform seats (core/platform_seat.py): a platform opponent (the official scripted levels L1-L3, any
 # platform-side opponent) plays as a player seat: its program in a process of its own on CPUs of its own
@@ -20,8 +27,8 @@ VERSION = "0.5.6"   # 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #
 # in dedicated per-seat plan workers: RO_PLAN_WORKERS per seat (Service.plan_call: the first free one), pinned to the
 # seat's own RO_PLAN_CPUS CPUs (core/workers.plan_cpus: the same N for every seat, below a platform seat's, exclusive:
 # no render worker, world thread or other seat there); a plan back after r + L is a late act (plan_miss), its lowered
-# command recorded as before (replays unchanged); sport.toml plan_workers / plan_cpus (0: no planner; the Engineer
-# track none); they count toward the world's vCPU budget (tools/generate.py sim_cpus); final.json
+# command recorded as before (replays unchanged); sport.toml plan_workers (0: no planner; the Engineer track none),
+# N = core/machine.py PLAN_VCPU_PER_SEAT inside the world's cap (tools/generate.py sim_cpus); final.json
 # integrity.plan_workers
 # 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
 # Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),

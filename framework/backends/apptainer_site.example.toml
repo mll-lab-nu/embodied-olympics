@@ -62,7 +62,9 @@ azure_sol = []
                                         # its own step (the scheduler's gres), its containers run with --nv
 per_node = 4                            # GPUs on one node of the partition (the pre-start check's capacity)
 model = "NVIDIA A100-SXM4-40GB"         # the name nvidia-smi gives (the pre-start check's gpu_model row against
-                                        # the TaskSpec's gpu_class; the model a seat really got is recorded)
+                                        # the TaskSpec's gpu_class; the model a seat really got is recorded). A MIG
+                                        # site names the instance a seat gets: the official class (Chi 10-31) is
+                                        # "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb+gfx"
 gres = "gpu:{n}"                        # the scheduler's request for n GPUs, e.g. "gpu:a100:{n}"
 min_driver = 525                        # the lowest NVIDIA driver the seat images' CUDA stacks need (CUDA 12: 525);
                                         # checked inside every GPU seat at provisioning
