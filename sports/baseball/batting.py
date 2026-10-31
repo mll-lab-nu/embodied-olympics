@@ -17,6 +17,11 @@ the power over the cap), so blends are checked offline (calibrate.py swings-vali
 the strike zone of whether the blend at each node keeps every limit); where the map's cell around the contact has a
 node that does not, the stored swing nearest to the contact is used instead (its own contact and time: the swing
 started so that its contact is at t).
+
+bail(): the batter out of a pitch's way (D18: a pitch touching a batter that tried to avoid it is a hit by pitch): the
+pelvis back from the plate and down with the feet where they stand, the waist leaning forward for the balance, the
+arms where they are; its legs' offsets from the stance calibrated by leg IK (calibrate.py bail: bail.json), held,
+then the legs to the walker.
 """
 from __future__ import annotations
 
@@ -61,6 +66,19 @@ def load_valid() -> dict | None:
 
 GRID = load()
 VALID = load_valid()
+BAIL_PATH = os.path.join(HERE, "bail.json")
+
+
+def load_bail() -> dict | None:
+    """The calibrated bail (calibrate.py bail): its legs' offsets from the stance and the waist's lean per row, the
+    seconds it holds them after; None if there is none."""
+    if not os.path.exists(BAIL_PATH):
+        return None
+    with open(BAIL_PATH) as f:
+        return json.load(f)
+
+
+BAIL = load_bail()
 
 
 def usable(valid: dict, height: float, y: float) -> bool:
@@ -150,6 +168,16 @@ def plan(t: float, height: float, y: float, arb, now) -> dict:
     if legs is not None:
         out["legs"] = np.vstack([np.zeros((lead, 12)), legs])
     return out
+
+
+def bail_plan(arb, now, k0: int, data: dict | None = None) -> dict:
+    """The bail as a plan for Players.lower from control step k0: the upper body's targets `now` held, the waist's
+    pitch along the bail's lean; the legs' offsets along its rows; both held `hold` s after."""
+    b = BAIL if data is None else data
+    lean = np.asarray(b["lean"], float)
+    Q = np.repeat(np.asarray(now, float)[None], len(lean) + int(round(b["hold"] / arb.dt)), axis=0)
+    Q[:, 2] += np.r_[lean, np.full(len(Q) - len(lean), lean[-1])]
+    return {"goal": None, "face": None, "wait": False, "rows": Q, "k0": int(k0), "legs": np.asarray(b["legs"], float)}
 
 
 def commands(team, i, plan: dict) -> list[dict]:

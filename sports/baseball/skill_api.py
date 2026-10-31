@@ -122,7 +122,13 @@ SWING = SkillContract(
     feasible="every API-test request is one our implementation (the platform's swing) delivers within the tolerances",
     replaces="a new swing's plan replaces the one under way from its own start step; refused when that start is past",
 )
+BAIL = SkillContract(name="bail", call="bail()", args={},
+                    returns="the batter's low-level commands (plan, release) from its stance in the box: its pelvis "
+                    "0.05 m back from the plate and 0.09 m down in 0.3 s, its feet where they stand, the waist leaning "
+                    "0.3 rad forward, the arms where they are; held 0.8 s, then the legs released (its trunk about "
+                    "0.11 m from where it stood by 0.4 s: out of a pitch's way, D18)",
+                    measured=HIGH_ONLY)
 
 CONTRACTS = {"move": MOVE, "glove": GLOVE, "scoop": SCOOP, "crouch": CROUCH, "stand": STAND, "align": ALIGN,
-             "throw": THROW, "pitch": PITCH, "swing": SWING}
-ENTITY_FREE = ("align", "pitch", "swing")       # acts without an entity (the batter's, the pitcher's, the side's)
+             "throw": THROW, "pitch": PITCH, "swing": SWING, "bail": BAIL}
+ENTITY_FREE = ("align", "pitch", "swing", "bail")   # acts without an entity (the batter's, the pitcher's, the side's)

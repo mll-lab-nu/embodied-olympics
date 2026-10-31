@@ -7,9 +7,12 @@ name = "baseball"
 title = "Robot baseball"
 summary = "baseball by Unitree G1 humanoids, five a side, on a diamond scaled to the robot (bases 10 m apart, the pitcher 6.5 m from the plate) under Little League Majors rules over MLB's: the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth gloves on the left hands, a Dex3-1 throwing hand) against the batting side's lineup of five (the batter with a youth bat; the runners on the bases are real robots: force, tag, tag-up, overrunning first, the infield fly, the dropped third strike), the umpire automatic; two innings, a half-inning over at 3 outs, the 4th run or 286 s of match time, then more hits, then a lot; you play the batting and the fielding side in turn, seeing only your robots' head cameras and the broadcast's two cameras (behind the backstop and behind the pitcher); at the high level the platform pitches, swings, fields and throws for you, at the low level you drive every joint of your robots yourself (open robot control: your gains within the caps and feed-forward torques; FALCON an optional walking service for the legs)"
 protocol = "realtime"
-revision = "baseball-g1-9+core-0.4"   # bump on any change that alters play (plugin.REVISION; g1-9, 2026-10-31, the
-                                      # user's decision: delay of game (D10) from the 4th in a row awards the batter
-                                      # first base instead of the forfeit, the match played to its end; g1-8, 2026-10-30, the
+revision = "baseball-g1-10+core-0.4"  # bump on any change that alters play (plugin.REVISION; g1-10, 2026-10-31, the
+                                      # user's decision: the platform's batters (the reference, the peers, the BOSS)
+                                      # bail (skills bail) from a pitch out of the zone that would meet their body;
+                                      # g1-9, 2026-10-31, the user's decision: delay of game (D10) from the 4th in a
+                                      # row awards the batter first base instead of the forfeit, the match played to
+                                      # its end; g1-8, 2026-10-30, the
                                       # user's decisions: every exploit closed by the real rules: delay of game (D10,
                                       # OBR 7.03(a)(2)) warned at 2 pitches in a row, forfeited at 4; a ball slipping
                                       # from the pitcher's hand (D17) a ball over a foul line, else no pitch or a balk;
@@ -171,7 +174,7 @@ plays = ["program"]
 b9_test = "test_b9_feasible"          # robot and mode rule 2: the platform's pitch and swing are physically feasible
 
 [modes.high]                          # Agent as Athlete: the platform implements the acts (skills.py)
-skills = ["move", "glove", "scoop", "crouch", "stand", "align", "throw", "pitch", "swing"]
+skills = ["move", "glove", "scoop", "crouch", "stand", "align", "throw", "pitch", "swing", "bail"]
 contract = "skill_api.py"             # CONTRACTS: one per act; the high level's act schema is built from it
 implementation = "plugin.py:HighLayer"
 
@@ -424,9 +427,9 @@ shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "robot_model.py", "
 public_practice = ["devworld.py", "seat", "lowlevel/cases/public.jsonl"]   # the practice world's hooks (situations, the pitching machine, truth), the seat's low-level toolkit, the public skill-test requests
 private_official = ["skills.py", "batting.py", "throwing.py", "fielding.py", "tactics.py", "scripted.py", "poses.py",
                     "calibrate.py", "b9.py", "builtin_players.py", "reference_check.py", "grade.py", "swings.json",
-                    "throws.json", "throws_fielder.json", "throws_quick.json", "receiving.py", "receiver.npz", "lowlevel/evaluator.py", "lowlevel/practice_world.py",
+                    "bail.json", "throws.json", "throws_fielder.json", "throws_quick.json", "receiving.py", "receiver.npz", "lowlevel/evaluator.py", "lowlevel/practice_world.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
-                    "lowlevel/cases/hidden.jsonl", "runner", "catching.py", "catcher.npz"]   # the platform's skills (pitch, swing, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice NPC's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, Chi question 7; tests/test_npc.py checks the digests)
+                    "lowlevel/cases/hidden.jsonl", "runner", "catching.py", "catcher.npz"]   # the platform's skills (pitch, swing, bail, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice NPC's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, Chi question 7; tests/test_npc.py checks the digests)
 lazy_private = ["plugin.py:builtin_players", "plugin.py:skills", "match.py:scripted", "world.py:fielding"]   # Sport.players() (the built-in players), the high level's layer (the skills), format single's scripted team, the platform's reach in the world (world.reacher: NoReach where fielding.py is withheld)
 
 [[tasks]]

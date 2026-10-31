@@ -1,7 +1,9 @@
 """The platform's swing (batting.py) with and without its legs' offsets: a swing that does not move the legs lowers to
 the held legs exactly as before; one that does lowers to the held stance plus its offsets (within the joints' ranges,
-their speeds fed forward), and the arbiter takes it. Run alone: pytest with framework on the path."""
+their speeds fed forward), and the arbiter takes it. The bail, and the platform's batters' choice to bail. Run alone:
+pytest with framework on the path."""
 import copy
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -78,3 +80,61 @@ def test_blend_falls_back_to_the_nearest_stored_swing_where_the_map_says_unsafe(
         if not safe:
             s = batting.nearest(z, yy)
             assert np.array_equal(rows, np.asarray(s["rows"])) and batting.contact(z, yy)["t"] == t == s["contact"]["t"]
+
+
+def test_bail_lowered_from_the_held_stance():
+    """bail(): the arms' targets held, the waist's pitch along the calibrated lean, the legs' offsets along their rows
+    then held; the arbiter takes it and releases the legs after the rows."""
+    w = _batter()
+    team, arb = w.team, w.team.arbs[R.BATTER]
+    now = arb.target()[12:29]
+    plan = batting.bail_plan(arb, now, team.k + 2)
+    b, n = batting.BAIL, len(plan["rows"])
+    assert n == len(b["lean"]) + round(b["hold"] / arb.dt) and len(b["legs"]) == len(b["lean"])
+    cmds = batting.commands(team, R.BATTER, plan)
+    q = np.asarray(cmds[0]["q"])
+    held = np.asarray(batting.commands(team, R.BATTER, {**plan, "legs": np.zeros((n, 12))})[0]["q"])
+    assert np.allclose(q[:, 12:], held[:, 12:]) and np.allclose(q[:, 15:], now[3:], atol=1e-4)
+    assert np.allclose(q[-1, 12 + 2] - now[2], b["lean"][-1], atol=1e-3)
+    assert np.allclose(q[:len(b["legs"]), :12] - held[:len(b["legs"]), :12], b["legs"], atol=2e-4)
+    assert np.allclose(q[-1, :12] - held[-1, :12], b["legs"][-1], atol=2e-4)
+    assert all(team.command(R.BATTER, c) is None for c in cmds)
+    assert b["measured"]["platform"]["moved"] >= calibrate.BAIL_M and not b["measured"]["platform"]["fell"]
+
+
+def _pitch_at(x, y, z, tf=0.7):
+    """A pitch from the rubber reaching (x, y, z) in tf s under gravity: its release (position, velocity)."""
+    import field as F
+    p = np.array([F.PITCH - 0.5, y, 1.2])
+    return p, np.array([(x - p[0]) / tf, (y - p[1]) / tf, (z - p[2] + 4.905 * tf * tf) / tf])
+
+
+def test_batters_bail_from_a_pitch_into_them():
+    """The platform's batters (the peers' and the BOSS's scripted.Team.bat, the reference's Reference.bat) bail from
+    a pitch out of the strike zone that would meet the batter's body, and not from one in the zone or wide of it."""
+    import builtin_players as BP
+    import field as F
+    import scripted
+    from core.sport import MatchConfig
+    x0, y0 = F.BATTER_SPOT[:2]
+    cases = ((y0 - 0.05, 0.6, True), (y0, 1.0, True), (0.0, 0.5, False), (-0.6, 0.5, False))   # y, z: bail
+    base = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=2, first="opponent",
+                                   action_level="low"))
+    for y, z, want in cases:
+        m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+        t = m.scripted
+        assert m.batting() == t.side and m.game.batter is not None
+        p, v = _pitch_at(x0, y, z)
+        m.stage, t.done, t.sent = "pitch", set(), {}
+        t.pitch_seen = lambda: (p, v, np.zeros(3))
+        t.bat()
+        assert ("bail" in t.sent) is want, (y, z, t.sent)
+        ref = BP.Reference(SPORT.spec(MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1,
+                                                  first="A", action_level="high"), "A", None), "A")
+        ref.swung, ref.t_rel, ref.pitch_fl = False, 0.0, BP.Flight()
+        for k in range(4):
+            s = 0.05 * k
+            ref.pitch_fl.add(s, p + v * s + np.array([0.0, 0.0, -4.905 * s * s]))
+        a = ref.bat({"strikes": 0}, 0.15, "pitch")
+        assert ((a or {}).get("type") == "bail") is want, (y, z, a)
+    assert isinstance(base.scripted, scripted.PeerTeam)

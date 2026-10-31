@@ -116,6 +116,7 @@
   ],
   "deny": [
    "sports/baseball/b9.py",
+   "sports/baseball/bail.json",
    "sports/baseball/batting.py",
    "sports/baseball/builtin_players.py",
    "sports/baseball/calibrate.py",

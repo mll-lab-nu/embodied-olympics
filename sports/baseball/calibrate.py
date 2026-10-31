@@ -12,6 +12,8 @@
     python3 calibrate.py swings-valid [WORKERS]                    # the blends' validity map (swings.json "valid")
     python3 calibrate.py throws-check hand PART PARTS WORKERS OUT  # a part of throws.json's cells run again (an array)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
+    python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
+                                                                   # reference's tables' "bail")
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
     python3 calibrate.py quick [WORKERS]                           # the quick throw's releases (throws_quick.json)
     python3 calibrate.py hop [WORKERS]                             # the turf's bounce fitted (throws_quick.json)
@@ -113,6 +115,12 @@ LEG_ZERO = np.array([0.0] * 11 + [0.2])         # the legs held: no turn, shift,
 LEG_BACK_S = 0.5                                # s: after the follow-through the pelvis back square over the feet
                                                 # (minimum jerk; the arms held) before the walker takes the legs
 BOX_RECT = (F.BOX_X[0], F.BOX_X[1], F.BOX_IN, F.BOX_OUT)   # m: x from, to, y from, to (the batter's box's lines)
+BAIL_BACK, BAIL_DOWN, BAIL_S = 0.05, 0.09, 0.3  # m, m, s: the batter's bail (bail): its pelvis back from the plate
+                                                # and down over this (minimum jerk), the feet where they stand (0.07
+                                                # back fell in 5 of 8 runs; rising instead of dropping fell in all 4)
+BAIL_LEAN, BAIL_HOLD = 0.3, 0.8                 # rad, s: the waist pitched forward with it (the balance), then held
+BAIL_M, BAIL_BY = 0.1, 0.4                      # m, s: the trunk at least this far from where it stood by then
+BAIL_POST = 250                                 # control steps watched from the bail's first row (a fall counts)
 FALL_PEN, BOX_PEN = 20.0, 500.0                 # a fall's penalty; a foot outside the box's, per m
 
 
@@ -1486,6 +1494,63 @@ def _ref_swing(args) -> dict:
                     "power_w": r["power_w"]}
 
 
+def _bail_watch(w: World, i: int) -> dict:
+    """Robot i's trunk in world w over BAIL_POST steps: how far it moved from where it stood by BAIL_BY (back from the
+    plate, down), and a fall."""
+    torso, back = w.team.torso[i], -np.array([math.cos(w.team.heading(i)), math.sin(w.team.heading(i)), 0.0])
+    p0, d, fell = w.data.xpos[torso].copy(), None, False
+    for k in range(1, BAIL_POST + 1):
+        w.step()
+        fell |= w.fallen(i)
+        if k == round(BAIL_BY / DT):
+            d = w.data.xpos[torso] - p0
+    return {"moved": round(float(np.linalg.norm(d)), 3), "back": round(float(d @ back), 3),
+            "down": round(float(-d[2]), 3), "fell": fell}
+
+
+def bail():
+    """bail.json and the open reference's tables' "bail": the batter's bail (batting.bail_plan) by leg IK from its
+    stance in the box (Swing's world: placed, at its load), its pelvis BAIL_BACK back from the plate and BAIL_DOWN
+    down over BAIL_S, the waist leaning BAIL_LEAN forward; run as the platform lowers it and as the open reference
+    does (open control), each standing with its trunk BAIL_M from where it stood by BAIL_BY, or nothing is written."""
+    import gzip
+    w = platform_world(1)
+    w.place(R.BATTER, *STAND)
+    w.settle()
+    w.stand_ready()
+    K, h, n = LegIK(w, R.BATTER), w.team.heading(R.BATTER), int(round(BAIL_S / DT))
+    move = np.array([-BAIL_BACK * math.cos(h), -BAIL_BACK * math.sin(h), -BAIL_DOWN])
+    q, legs, lean = K.q0.copy(), [], []
+    for r in range(n):
+        s = float(minjerk((r + 1) / n))
+        q = K.solve(K.p0 + s * move, K.quat0, K.foot0, q)
+        legs.append(np.round(q - K.q0, 4).tolist())
+        lean.append(round(BAIL_LEAN * s, 4))
+    data = {"legs": legs, "lean": lean, "hold": BAIL_HOLD,
+            "pelvis": {"back": BAIL_BACK, "down": BAIL_DOWN, "s": BAIL_S, "lean": BAIL_LEAN}}
+    team, arb = w.team, w.team.arbs[R.BATTER]
+    plan = batting.bail_plan(arb, arb.target()[12:29], team.k + 2, data)
+    why = next(filter(None, (team.command(R.BATTER, c) for c in batting.commands(team, R.BATTER, plan))), None)
+    platform = {"why": why} if why else _bail_watch(w, R.BATTER)
+    B = RefBase("batter")
+    path = os.path.join(REF, "tables.json.gz")
+    with gzip.open(path, "rt") as f:
+        T = json.load(f)
+    T["bail"] = {"legs": legs, "lean": lean, "hold": BAIL_HOLD}
+    B.mod.T = T
+    w, i, st = B.world()
+    why = B.send(w, i, B.mod.bail(state=st, spec=None))
+    reference = {"why": why} if why else _bail_watch(w, i)
+    print("platform", platform, "reference", reference)
+    if any(r.get("why") or r["fell"] or r["moved"] < BAIL_M for r in (platform, reference)):
+        raise RuntimeError("the bail falls or moves too little: nothing written")
+    with open(batting.BAIL_PATH, "w") as f:
+        json.dump({**data, "measured": {"platform": platform, "reference": reference}}, f, separators=(",", ":"))
+    with gzip.open(path, "wt") as f:
+        json.dump(T, f, separators=(",", ":"))
+    print("written", batting.BAIL_PATH, path)
+
+
 def reference_tables(workers: int):
     """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
     grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the nine
@@ -1526,6 +1591,9 @@ if __name__ == "__main__":
     kind = sys.argv[1]
     if kind == "reference":
         reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        sys.exit()
+    if kind == "bail":
+        bail()
         sys.exit()
     if kind == "swings-check":
         swings_check(int(sys.argv[2]) if len(sys.argv) > 2 else 4)

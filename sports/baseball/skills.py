@@ -9,6 +9,8 @@ release, a swing the bat's contact time and place, a glove or a scoop a point fo
                                         the glove goes to the hand there: hands.py)
   swing(t, height, y?)                  the sweet spot's contact at match time t (s), at height (m), y across the
                                         plate (m, + towards the batter) (batting.py)
+  bail()                                the batter out of the pitch's way: its pelvis back from the plate and down,
+                                        its feet where they stand (batting.py)
   move(entity, x, y, face?, speed?)     walk there around the other robots (avoid.py), the upper body eased to the
                                         ready pose, once a motion under way has run (the batter-runner drops its bat)
   glove(entity, x, y, z)                the glove's pocket to a point in REACH_S (fielding.Reacher: the IK closed on
@@ -57,7 +59,7 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
     kind = cmd["type"]
     if kind == "align":
         return {"type": "align", "stations": cmd["stations"]}, {}
-    if kind == "swing":
+    if kind in ("swing", "bail"):
         b = match.game.batter
         if side != match.batting() or b is None:
             return {"type": "noop"}, {"not_done": "you have no batter at the plate now"}
@@ -79,6 +81,11 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
         if plan["k0"] <= match.k:
             return {"type": "noop"}, {"not_done": "too late: the swing takes "
                                                   f"{(match.k - plan['k0']) * DT:.2f} s more than there is"}
+        return {"type": "batch", "cmds": [{**c, "entity": ent} for c in batting.commands(team, i, plan)]}, {}
+    if kind == "bail":
+        if batting.BAIL is None:
+            return {"type": "noop"}, {"not_done": "no calibrated bail"}
+        plan = batting.bail_plan(arb, now, match.k + 1)
         return {"type": "batch", "cmds": [{**c, "entity": ent} for c in batting.commands(team, i, plan)]}, {}
     if kind in ("pitch", "throw"):
         held = W.hands.holder

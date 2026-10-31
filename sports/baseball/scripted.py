@@ -18,7 +18,8 @@ nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); j
 Legs: the platform's runner (runner_legs: by level, RUNNER); it stops with one foot ahead, so before a scoop a
 staggered fielder squares its stance (skills square: FALCON stands it, then the runner again).
 Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
-strike (errors in time and height by level), then runs through first base.
+strike (errors in time and height by level), then runs through first base; a pitch out of the zone that would meet its
+body it bails from (skills bail: BODY_Y, BODY_Z).
 Running: a runner forced by the batter-runner runs to the next base once the batted ball is on the ground (a fly:
 it waits; caught, it goes back to its base); the others hold; from level 2 every runner takes the next base while a
 fair ball is free beyond the infield.
@@ -70,6 +71,10 @@ SPOTS = {    # the pitcher's spots at the zone's plane (y, z)
     "edges": tuple((y, z) for y in (OUT_EDGE, AWAY) for z in (LOW, MID, HIGH) if (y, z) != (AWAY, MID)),
 }
 CHASE = (OUT_EDGE, F.ZONE_LO - 0.10)            # low and away below the zone: ahead in the count, a pitch to chase
+BODY_Y, BODY_Z = (0.25, 0.68), (0.0, 1.35)     # m: a pitch through the batter's plane (F.BATTER_SPOT's x) within
+                                                # these meets its body standing in the box (its geoms' extent): out
+                                                # of the strike zone, the batter bails (D18: else a ball, not a hit by
+                                                # pitch)
 LEARNT = 0.5                                    # the share of pitches at the speed the batters did worst against
 LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m rubber: 8-10.5 m/s, about Little League's
     #          flight time at the fastest), spots (SPOTS), the share of chase pitches when ahead (CHASE), spread (m)
@@ -489,6 +494,10 @@ class Team:
             return
         t, q, _ = hit
         strike = F.in_zone(q[1], q[2], BL.RADIUS)
+        at = None if strike else BL.fly_to_x(p, v, w, x_stop=F.BATTER_SPOT[0])
+        if at is not None and BODY_Y[0] < at[1][1] < BODY_Y[1] and BODY_Z[0] < at[1][2] < BODY_Z[1]:
+            self.send({"type": "bail"})
+            return
         if self.rng.random() > self.lv["swing"][0 if strike else 1]:
             return
         self.send({"type": "swing", "t": m.k * DT + t + float(self.rng.normal(0.0, self.lv["dt"])),

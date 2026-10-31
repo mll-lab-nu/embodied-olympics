@@ -6,7 +6,8 @@
              batting   from the pitch's release (the stage turns to "pitch") it triangulates the ball in every view,
                        fits its flight under gravity and swings when the crossing it predicts is in the zone, at the
                        last view that still leaves the swing its time; with no fit by then it swings at a guess only
-                       with two strikes; after a contact the batter runs through first base
+                       with two strikes; a crossing out of the zone that would meet its body it bails from; after
+                       a contact the batter runs through first base
              fielding  the pitcher pitches at the zone's middle (away), the elevation and heading solved from where its
                        pitches were seen to leave the hand and corrected by where they were seen to cross; after a hit
                        the robot nearest the ball goes where the ball (rolling slowly) lies by its glove side
@@ -55,6 +56,10 @@ PITCH_SPEEDS = (8.0, 8.5)               # m/s (from the 6.5 m rubber; the slower
                                         # the platform's pitch table starts at 8)
 PITCH_AIM = (-0.15, 0.53)               # (y, z) at the zone's plane: its middle, 0.15 m away from the batter (who
                                         # stands close to the plate: 5 cm away hit it in 3-5 of 8 plate appearances)
+BODY_X = 0.14                           # m: the batter's pelvis's x in the box (a pitch's plane there)
+BODY_Y, BODY_Z = (0.25, 0.68), (0.0, 1.35)   # m: a pitch through it within these meets the batter's body: out of
+                                        # the strike zone it bails (a pitch touching a batter that did not try to
+                                        # avoid it is a ball, not a hit by pitch)
 DEEP_M = 19.0                           # m from home: a fair ball seen beyond (past second base) sends every runner on
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
 GAIN = 0.5                              # of a pitch's seen miss corrected in the next aim
@@ -444,6 +449,10 @@ class Reference:
                 y, z = 0.0, 0.5 * sum(ZONE_Z)
             else:
                 y, z = float(hit[1][1]), float(hit[1][2])
+                body = None if abs(y) <= ZONE_Y and ZONE_Z[0] <= z <= ZONE_Z[1] else \
+                    self.pitch_fl.cross_x(BODY_X, fit)
+                if body is not None and BODY_Y[0] < body[1][1] < BODY_Y[1] and BODY_Z[0] < body[1][2] < BODY_Z[1]:
+                    return {"type": "bail"}
                 m = MARGIN[1] if g.get("strikes", 0) >= 2 else MARGIN[0]
                 if abs(y) > ZONE_Y + m or not ZONE_Z[0] - m <= z <= ZONE_Z[1] + m:
                     return None         # a ball: taken
@@ -606,7 +615,7 @@ class Reference:
 class SkillReference:
     """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class): the Reference's decisions, its
     pitches and swings sent as skill calls, which the simulator lowers with the seat's own pitch.py (solution/skill =
-    lowlevel/reference), its moves as walk_plan goals; its scoops, gloves, stands and throws are dropped (no
+    lowlevel/reference), its moves as walk_plan goals; its scoops, gloves, stands, throws and bails are dropped (no
     low-level command does them for it: its fielders go to the ball and cover first, its holder never gets one)."""
 
     def __init__(self, spec, seat, seed=0):
@@ -666,9 +675,9 @@ OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before i
 
 class OpenReference:
     """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's decisions
-    as raw commands from its own program: its pitches and swings made in its own process by our reference skills
-    (LocalSkill: joint plans from the toolkit, at the platform's gains, the hand's opening) and sent as plan commands
-    from their control step (k0), its moves as walk_plan goals (the walker, an optional service: the world's
+    as raw commands from its own program: its pitches, swings and bails made in its own process by our reference
+    skills (LocalSkill: joint plans from the toolkit, at the platform's gains, the hand's opening) and sent as plan
+    commands from their control step (k0), its moves as walk_plan goals (the walker, an optional service: the world's
     navigation walks it); its scoops, gloves, stands and throws dropped, as the skill in the loop's oracle did (its
     fielders go to the ball and cover first)."""
 
@@ -685,14 +694,15 @@ class OpenReference:
         a = self.ref.act(view)
         if a is None:
             return None
-        if a["type"] in ("pitch", "swing"):
+        if a["type"] in ("pitch", "swing", "bail"):
             st = view.get("state") or {}
             role = "pitcher" if a["type"] == "pitch" else (st.get("game") or {}).get("batter")   # the batter: b1-b5
             me = (st.get("robots") or {}).get(role)
             if me is None or "step" not in st:
                 return None
             state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3), "k": int(st["step"])}
-            args = (a["speed"], a["elevation"], a["azimuth"]) if a["type"] == "pitch" else (a["t"], a["height"], a["y"])
+            args = (a["speed"], a["elevation"], a["azimuth"]) if a["type"] == "pitch" else () if a["type"] == "bail" \
+                else (a["t"], a["height"], a["y"])
             return entity_of(self.skill.call(a["type"], *args, state=state), role)
         if a["type"] == "move":
             return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],

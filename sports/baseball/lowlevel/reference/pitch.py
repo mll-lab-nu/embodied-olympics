@@ -1,6 +1,6 @@
-"""baseball's low-level reference skills (robot and mode rule 4): pitch(speed, elevation, azimuth) and swing(t, height,
-y) from the toolkit only, the way a low-level player would, under open robot control (the waist and arms at the
-platform's PD gains with their torques as target offsets, the placed legs' hold kept; no platform skill).
+"""baseball's low-level reference skills (robot and mode rule 4): pitch(speed, elevation, azimuth), swing(t, height,
+y) and bail() from the toolkit only, the way a low-level player would, under open robot control (the waist and arms at
+the platform's PD gains with their torques as target offsets, the placed legs' hold kept; no platform skill).
 
 The tables (tables.json.gz, beside this file): the pitcher's hand throws and the batter's swings calibrated offline on
 the match's world (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched, pitched and turned
@@ -17,7 +17,8 @@ that hold (the targets, gains and torques in force: state gains, tau_ff) in a pl
 at the held targets plus its offsets (within the joints' ranges and speed limits), and hands the legs to the walker
 (FALCON) after its rows (a pitch's LEGS_BACK after the opening); legs on the walker stay on it (no offsets). A pitch's plan carries `open` (the hand's opening).
 The tables were measured on the match's world under open robot control (calibrate.py reference). numpy + mujoco +
-the toolkit."""
+the toolkit. bail(): the batter's legs' offsets from the stance (the pelvis back from the plate and down, the feet
+where they stand) and the waist's lean as calibrated (calibrate.py bail), held, the arms where they are."""
 from __future__ import annotations
 
 import gzip
@@ -231,3 +232,14 @@ def swing(t, height, y, *, state, spec):
     k0 = max(int(round((t - t_contact) / DT)) - lead, int(state["k"]) + 1)
     off = None if legs is None else np.vstack([np.zeros((SLACK + lead, 12)), legs])
     return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK, legs=off)
+
+
+def bail(*, state, spec):
+    """The batter out of the pitch's way from the next step: the arms held where they are, the waist's pitch along the
+    table's lean and the legs' offsets along its rows, both held its `hold` s, then the legs to the walker."""
+    b = T["bail"]
+    now = np.asarray(state["targets"], float)[UPPER]
+    lean = np.asarray(b["lean"], float)
+    rows = np.repeat(now[None], len(lean) + int(round(b["hold"] / DT)), axis=0)
+    rows[:, 2] += np.r_[lean, np.full(len(rows) - len(lean), lean[-1])]
+    return _batch("batter", state, rows, int(state["k"]) + 1, legs=np.asarray(b["legs"], float))

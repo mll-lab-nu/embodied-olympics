@@ -333,6 +333,44 @@ def test_avoiding_the_pitch_is_moving_the_trunk_away_from_its_line():
         assert u._avoided(m.W, b) is want, moved
 
 
+def test_bail_avoids_a_pitch_at_the_batter():
+    """D18 with the platform's bail (skills bail: calibrate.py bail): a pitch from the rubber into the batter's hip out
+    of the zone, the batter bailing at its release: the trunk moves calibrate.BAIL_M within BAIL_BY and the batter
+    stays up; touched, the pitch is a hit by pitch (the trunk moved referee.AVOID_M away from its line). Standing
+    still, the same pitch is a ball."""
+    import batting
+    assert batting.BAIL is not None
+    for bail in (False, True):
+        m = match()
+        b, side = m.batter_slot(), m.batting()
+        x, y = m.W.team.pos(b)
+        p, tf = np.array([F.PITCH - 0.5, y - 0.05, 1.2]), 0.7
+        v = np.array([(x - p[0]) / tf, 0.0, (0.6 - p[2] + 4.905 * tf * tf) / tf])     # 0.6 m up at the batter
+        m.report(t(m), "pitch_released")
+        m.ump.released, m.stage = m.k, "pitch"
+        m.W.hands.reset()
+        m.W.put_ball(p, v)
+        q0 = m.W.data.xpos[m.W.team.torso[b]].copy()
+        m.ump.at_release = (b, q0, p, v)
+        if bail:
+            low, why = skills.lower(m, side, {"type": "bail"})
+            assert not why and not m.do(side, low).get("rejected"), why
+        moved, fell = 0.0, False
+        for k in range(int(1.5 / DT)):
+            m.ump.step(m.k, m.W, m.W.step())
+            m.k += 1
+            fell = fell or m.W.fallen(b)
+            if k + 1 == round(0.4 / DT):
+                moved = float(np.linalg.norm(m.W.data.xpos[m.W.team.torso[b]] - q0))
+        e = m.ump.info
+        assert not fell and m.ump.judged, e
+        if bail:
+            assert moved >= 0.1 and (e["result"] == "hbp" and e["avoid_m"] >= referee.AVOID_M or
+                                     e["result"] == "ball" and not e.get("touched")), (moved, e)
+        else:
+            assert e["result"] == "ball" and e.get("touched"), e
+
+
 def test_batted_ball_fair_foul_and_caught():
     """Definitions: Fair Ball, Foul Ball; 5.09(a)(1): a batted ball first landing beyond the bases in fair territory is
     fair, in foul territory foul; one a glove catches before it touched anything is caught (the batter out)."""
