@@ -149,7 +149,7 @@ class Game:
         self.seed, self.first = int(seed), first
         self.fixed_server = fixed_server        # practice only (sport.toml [devworld] none_server): this side serves
                                                 # every point (halves alternating as usual); None: the tie-break order
-        self.W = world or GW.World(SIDES)
+        self.W = world or GW.World(SIDES, sensing_seed=self.seed)   # the joint sensors' noise from the match seed
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
         self.events: list[dict] = []

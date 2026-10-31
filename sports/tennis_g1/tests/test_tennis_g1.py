@@ -109,8 +109,9 @@ def test_exploit_bad_commands_are_refused():
 
 
 def test_exploit_targets_are_saturated():
-    """A target far from the target in force is followed at the joints' speed limits; gains above the caps are
-    refused; feed-forward torques are refused."""
+    """A target far from the target in force is followed at the joints' speed limits; negative gains are refused, a kp
+    above the simulator's stability bound is clipped to it and reported (#417: no realism cap on the gains);
+    feed-forward torques are refused."""
     S, m = _build()
     g = m.g
     R = g.W.robots["A"]
@@ -121,7 +122,10 @@ def test_exploit_targets_are_saturated():
     m.step()
     step = np.abs(R.arb.q_b - q0)
     assert (step <= R.arb.speed * 0.01 + 1e-9).all(), step.max()
-    assert "rejected" in m.apply("A", {"type": "joints", "q": q0.tolist(), "kp": float(R.arb.kp_max.max() * 2)})
+    assert "rejected" in m.apply("A", {"type": "joints", "q": q0.tolist(), "kp": -1.0})
+    assert m.apply("A", {"type": "joints", "q": q0.tolist(), "kp": float(R.arb.kp_max.max() * 2)}).get("command")
+    m.step()
+    assert np.allclose(R.arb.kp, R.arb.kp_max) and sum(R.arb.gain_clipping()["kp"].values()) >= 1
     assert R.arb.command(g.d, q=q0, tau=np.zeros(29)) is not None
 
 

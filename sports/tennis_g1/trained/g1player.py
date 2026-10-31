@@ -4,7 +4,7 @@ world's plugin, sim/platform_side.py) and our reference program (builtin_players
 Each decision (every 2 control steps, 50 Hz) it reads what a seat reads: the state of the observation (its robot's
 joints, IMU, pelvis, racket position, the referee's serve and point fields; state latency 0) and the camera frames a
 seat's observe delivers (the newest taken camera_latency_steps before the decision), or, for the BOSS only, the
-ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (gains within the body's caps)
+ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (the policies' own gains)
 and its drop serve's toss {pos, height 0}.
 
     Player(spec, rally="rally_f3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=L)   (rally: the level's network)
@@ -56,9 +56,11 @@ class Player:
         self.L, self.W = float(court["half_length"]), float(court["singles_half_width"])
         self.S = float(court["service_line"])
         self.r = float(spec["ball"]["radius_m"])
-        pd = spec["interface"]["pd"]
-        self.kp = np.minimum(self.pol.kp, np.array(pd["kp_max"], float))
-        self.kd = np.minimum(self.pol.kd, np.array(pd["kd_max"], float))
+        pd = spec["interface"]["pd"]                 # the policies' own gains (ATHLETE's m14_11: kp = armature (2 pi
+        cap = lambda x: np.inf if x is None else np.array(x, float)   # 10 Hz)^2, kd 0.9-6.3), sent with every joints
+        self.kp = np.minimum(self.pol.kp, cap(pd.get("kp_max")))      # command: the body's defaults never apply to
+        self.kd = np.minimum(self.pol.kd, cap(pd.get("kd_max")))      # them; the caps (#417: kp_max the stability
+                                                                        # bound, kd_max none) are far above them
         self.kin = kin
         self.lead = int(ball_lead_steps)
         self.rng = np.random.default_rng(int(seed))

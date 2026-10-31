@@ -1,8 +1,10 @@
 """Your G1 alone on a flat court, exactly as tennis_g1 mounts and drives it (no net, no ball, no opponent): the robot
 library's G1 (bodies/unitree_g1) with the match's racket rigidly on its right wrist (rackets/tennis_racket_athlete.xml:
 ATHLETE's connector-mounted racket, mounted by g1_racket.py), the same 1 ms physics, the same open-control arbiter (bodies/control/opencontrol.py OpenArbiter,
-gains "capped": your kp / kd within the body's caps, targets saturated at the ranges and speed limits, the motors'
-torque-speed curves) and FALCON as the optional walker of the legs. Use it to develop and test your control
+gains "capped": any non-negative kp / kd, a kp above the simulator's stability bound clipped to it, the damping
+integrated implicitly, targets saturated at the ranges and speed limits, the motors' torque-speed curves; the joint
+sensors' noise and quantum as in the match, bodies/sensing.py: sensing=seed, None for the exact state) and FALCON as
+the optional walker of the legs. Use it to develop and test your control
 (standing, stepping, the swing) off the match. Numpy and MuJoCo only.
 
     import sys; sys.path[:0] = ["/opt/ro", "/opt/ro/lib"]
@@ -53,13 +55,13 @@ def robot_xml(x=0.0, y=0.0, yaw=math.pi / 2, self_collision=True) -> str:
 
 
 class RobotSim:
-    def __init__(self, x=0.0, y=0.0, yaw=math.pi / 2, xml: str | None = None):
+    def __init__(self, x=0.0, y=0.0, yaw=math.pi / 2, xml: str | None = None, sensing=0):
         from bodies import load_body
         from bodies.control.opencontrol import OpenArbiter
         self.model = m = mj.MjModel.from_xml_string(xml or robot_xml(x, y, yaw))
         self.data = d = mj.MjData(m)
         self.rig = load_body("unitree_g1").rig(m, "", arm=ARM, hand=None, walker=WALKER)   # the racket: g1_racket
-        self.arb = OpenArbiter(self.rig, gains="capped")
+        self.arb = OpenArbiter(self.rig, gains="capped", sensing=sensing)   # the match: its seed, stream 0
         self.site = mj.mj_name2id(m, mj.mjtObj.mjOBJ_SITE, "hand_center")
         self.hand = mj.mj_name2id(m, mj.mjtObj.mjOBJ_BODY, "hand")
         j = self.rig.fqadr
@@ -134,7 +136,8 @@ class RobotSim:
         d, j, v = self.data, self.rig.fqadr, self.rig.fvadr
         R = d.xmat[self.rig.base_body].reshape(3, 3)
         c, cv, n, s = self.racket()
-        return {"q": d.qpos[self.arb.qadr].copy(), "qd": d.qvel[self.arb.vadr].copy(),
+        q, qd = self.arb.measured(d)                     # the joint sensors' reading, as the match's observation
+        return {"q": q, "qd": qd, "tau": self.arb.act.applied(d),
                 "imu": {"quat": d.qpos[j + 3:j + 7].copy(), "gyro": d.qvel[v + 3:v + 6].copy(),
                         "gravity": R.T @ np.array([0.0, 0.0, -1.0])},
                 "pelvis": {"pos": d.qpos[j:j + 3].copy(), "vel": d.qvel[v:v + 3].copy()},

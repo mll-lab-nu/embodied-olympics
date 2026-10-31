@@ -57,7 +57,8 @@ IMAGE_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your baseline looking 
                 "was played (observation.view_steps, view_times). The ball is drawn at its true size.")
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
             "17 (waist and arms; the legs keep their owner), optional 'kp', 'kd' (one number or one per column of q, "
-            "within limits.kp_max / kd_max), 'qd' (velocity targets, q's shape), 'walk':[vx,vy,wz]} | "
+            "any non-negative values; a kp above interface.pd.kp_max, the simulator's stability bound, is clipped), "
+            "'qd' (velocity targets, q's shape), 'walk':[vx,vy,wz]} | "
             "{'type':'walk','v':[vx,vy,wz]} (the walking service on the legs) | "
             "{'type':'toss','pos':[x,y,z],'height':H} (your service)")
 
@@ -343,6 +344,7 @@ class TennisG1(MatchBase):
                "robots": {self.side_names[s]: dict(W.robots[s].status(),
                                                     selfcol_peak_n=round(W.robots[s].selfcol_peak, 1),
                                                     saturation=W.robots[s].arb.saturation(),
+                                                    gain_clipping=W.robots[s].arb.gain_clipping(),
                                                     walker_usage=W.robots[s].arb.walker_usage())
                           for s in GW.SIDES},
                "physics_steps": int(W.sim_steps_total)}
@@ -539,7 +541,7 @@ class TennisG1Sport:
         side = _side(seat)
         R = g.W.robots[side]
         out = dict(
-            robot=("Unitree G1 humanoid (1.32 m; 29 joints; the robot library's g1-5: MuJoCo Menagerie's model, "
+            robot=("Unitree G1 humanoid (1.32 m; 29 joints; the robot library's g1-7: MuJoCo Menagerie's model, "
                    "Unitree's armature per motor, Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves, physical "
                    f"self-collision) holding a tennis racket ({GW.RACKET['name']}) rigidly on its right wrist; it "
                    "stands behind your baseline facing +y"),

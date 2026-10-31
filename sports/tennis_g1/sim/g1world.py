@@ -11,11 +11,15 @@ bounce, net cord and racket law are ball.py's.
     W.robots["A"].command(W.d, q=..., kp=..., kd=..., walk=...)   # the joint interface (OpenArbiter)
     W.step(scan)                             # one 10 ms control step: 10 physics steps of 1 ms, the ball beside them
 
-The robot (rule G1): bodies/unitree_g1 g1-5 (MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's URDF limits and motor torque-speed
-curves, self-collision pairs of body.toml [self_collision], the racket included) driven through the library's open-
-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": PD at 1 kHz, targets held over the 10 ms
-step, saturated at the joint ranges and speed limits, the player's gains within body.toml [lowlevel] kp_max / kd_max,
-no feed-forward, every torque through the motor curves), FALCON's walking policy an optional service for the legs.
+The robot (rule G1): bodies/unitree_g1 g1-7 (MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's URDF
+limits and motor torque-speed curves, self-collision pairs of body.toml [self_collision], the racket included) driven
+through the library's open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": PD at 1 kHz,
+targets held over the 10 ms step, saturated at the joint ranges and speed limits; the player's kp / kd any
+non-negative values, a kp above the simulator's stability bound clipped to it ([lowlevel.stability]; #417), the
+damping integrated implicitly ([controller] pd_damping); no feed-forward; every torque through the motor curves), the
+joints' sensors as the real robot's (bodies/sensing.py, body.toml [sensing]: the encoder quantum, position and velocity
+noise; the PD and the robot's observed q / qd read the same sample; seeded by the match seed, the same stream for both
+robots: World(sensing_seed=)), FALCON's walking policy an optional service for the legs.
 
 The venue's solid parts: the floor, the net (two boxes whose top follows the cord from the posts to the strap) and
 the posts collide with the robots and their rackets (every robot geom: contype 4 against conaffinity 5; the feet
@@ -236,7 +240,9 @@ class Robot:
         m = W.m
         self.W, self.side, self.prefix = W, side, PREFIX[side]
         self.rig = W.B.rig(m, self.prefix, arm=ARM, hand=None, walker=WALKER)   # the racket: g1_racket.mount
-        self.arb = OpenArbiter(self.rig, gains="capped")
+        # the joint sensors (bodies/sensing.py): the match seed, stream 0 for both robots (parity: the same noise
+        # sequence; one draw per robot per 1 ms PD step, held or not, so the two streams stay aligned)
+        self.arb = OpenArbiter(self.rig, gains="capped", sensing=(int(W.sensing_seed), 0))
         self.JOINTS = list(self.arb.JOINTS)
         self.qadr, self.vadr = self.arb.qadr, self.arb.vadr
         self.root_q, self.root_v = self.rig.fqadr, self.rig.fvadr
@@ -332,9 +338,11 @@ class Robot:
     def apply(self, d, j):
         if self.hold is None:
             self.arb.apply(d, j)
-        else:
-            q, qd = d.qpos[self.qadr], d.qvel[self.vadr]
-            self.arb.act.write(d, self.arb.kp * (self.hold - q) - self.arb.kd * qd)
+        else:                                          # the hold of a reflex or a fall: the PD on the sensors'
+            q, qd = d.qpos[self.qadr], d.qvel[self.vadr]   # reading (one draw per step, as arbiter.apply), the damping
+            if self.arb.sense is not None:                 # integrated as the body's ([controller] pd_damping)
+                q, qd = self.arb.sense.measure(q, qd)
+            self.arb.act.write(d, self.arb.kp * (self.hold - q) - self.arb.kd * qd, self.arb.kd)
         x = d.xfrc_applied[self.hand]
         x[:] = 0.0
         if self.impulse is not None:                   # the hit's reaction on the racket at the contact point
@@ -406,7 +414,8 @@ class Robot:
         c, Rr = self.racket_pose(d)
         v6 = np.zeros(6)
         mj.mj_objectVelocity(self.W.m, d, mj.mjtObj.mjOBJ_SITE, self.site, v6, 0)
-        return dict(q=d.qpos[self.qadr].copy(), qd=d.qvel[self.vadr].copy(), tau=d.ctrl[self.arb.aid].copy(),
+        q, qd = self.arb.measured(d)                     # the joint sensors' latest reading (bodies/sensing.py)
+        return dict(q=q, qd=qd, tau=self.arb.act.applied(d),
                     target=self.arb.q_b.copy(), kp=self.arb.kp.copy(), kd=self.arb.kd.copy(),
                     pelvis=own(s, d.qpos[j:j + 3]), pelvis_vel=own(s, d.qvel[v:v + 3]), quat=quat,
                     gyro=d.qvel[v + 3:v + 6].copy(), gravity=R.T @ np.array([0.0, 0.0, -1.0]),
@@ -441,8 +450,9 @@ class World:
     """The venue with the robots of `sides` (module docstring) and the ball (b_p, b_v, b_w; mode parked | held |
     live)."""
 
-    def __init__(self, sides=SIDES, self_collision=True):
+    def __init__(self, sides=SIDES, self_collision=True, sensing_seed: int = 0):
         self.B = g1_body()
+        self.sensing_seed = int(sensing_seed)          # the joint sensors' noise stream (the match seed)
         self.sides = tuple(sides)
         self.m = m = model(self.sides, self_collision)
         self.d = mj.MjData(m)

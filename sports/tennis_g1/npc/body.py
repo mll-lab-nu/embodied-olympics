@@ -27,7 +27,7 @@ SWV = [12, 22, 23, 24, 25, 26]                      # the joints that carry the 
                                                     # motors give 5 N m: they hold the racket's angle, not swing it)
 FF = [12, 22, 23, 24, 25]                           # the joints whose targets carry the inverse dynamics' offset
 UPPER = list(range(12, 29))                          # a 17-column joints command: waist and both arms
-# the stroke's gains (within the body's caps: waist 500 / 15, arms 400 / 10)
+# the stroke's gains (the old caps' values, waist 500 / 15, arms 400 / 10; far below the stability bound since #417)
 KP17 = np.array([500.0, 500.0, 500.0] + [200.0] * 4 + [100.0, 60.0, 60.0] + [400.0, 400.0, 400.0, 400.0, 150.0, 60.0, 60.0])
 KD17 = np.array([15.0, 15.0, 15.0] + [5.0] * 4 + [2.0, 1.0, 1.0] + [10.0, 10.0, 10.0, 10.0, 3.0, 1.5, 1.5])
 W_IK_J = {12: 0.8, 13: 2.5, 14: 2.5, 22: 1.0, 23: 1.0, 24: 1.0, 25: 1.0, 26: 1.5, 27: 3.0, 28: 3.0}   # the cost of
