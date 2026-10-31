@@ -213,12 +213,17 @@ class Tracker:
 
 
 def tiles(obs):
+    """[frame][camera] tiles of an observation's image: the request views (2 rows = the cameras x N columns = the
+    frames, oldest left) or the every-step camera's one frame (1 row: the cameras side by side)."""
     from PIL import Image
     if not obs.get("image_png_b64"):
         return None
     img = np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB"))
     h, w = TILE[1], TILE[0]
-    return [[img[r * h:(r + 1) * h, c * w:(c + 1) * w] for c in range(4)] for r in range(2)]
+    rows, cols = img.shape[0] // h, img.shape[1] // w
+    if rows == 1:                                       # one frame, its cameras left to right
+        return [[img[0:h, c * w:(c + 1) * w] for c in range(cols)]]
+    return [[img[r * h:(r + 1) * h, c * w:(c + 1) * w] for r in range(rows)] for c in range(cols)]
 
 
 # serves a G1 delivered legally from its spot with its feet still (the feasibility gate's serve sets, diag/gate.py):
@@ -320,14 +325,14 @@ class Reference:
         T = tiles(obs)
         if T is None:
             return
-        for col in range(4):
+        for col in range(min(len(T), len(steps), len(cams))):
             k = int(steps[col])
             if k in self.seen_frames or k < k_from:
                 continue
             self.seen_frames.add(k)
             rays = []
-            for row in range(2):
-                uv = detect(T[row][col])
+            for row in range(min(len(T[col]), len(cams[col]))):
+                uv = detect(T[col][row])
                 if uv is not None:
                     rays.append(ray(cams[col][row], uv, self.f))
             if rays:

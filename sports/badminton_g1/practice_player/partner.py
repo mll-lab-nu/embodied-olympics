@@ -102,12 +102,14 @@ class Partner:
             return
         from PIL import Image
         img = np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB"))
+        one_row = img.shape[0] // TILE[1] == 1          # the every-step camera: one frame, its cameras side by side
         for col, k in enumerate(steps):
             if k in self.seen or k < k_from:
                 continue
             self.seen.add(k)
-            for row in range(2):
-                uv = _cork(img[row * TILE[1]:(row + 1) * TILE[1], col * TILE[0]:(col + 1) * TILE[0]])
+            for row in range(len(cams[col])):
+                r, c = (0, row) if one_row else (row, col)
+                uv = _cork(img[r * TILE[1]:(r + 1) * TILE[1], c * TILE[0]:(c + 1) * TILE[0]])
                 if uv is None:
                     continue
                 cam = cams[col][row]
