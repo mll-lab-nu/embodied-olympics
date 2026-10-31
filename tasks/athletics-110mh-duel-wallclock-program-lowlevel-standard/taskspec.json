@@ -39,6 +39,41 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 0,
+   "vcpu_each": 0
+  },
+  "seats": {
+   "count": 2,
+   "vcpu_each": 8
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 30,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
  "practice": {
   "access": "throughout",
   "package": "api",
@@ -88,16 +123,22 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 2,
+  "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpus": 0,
-  "memory": "4GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "16GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 4096,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -115,11 +156,12 @@
     "height": 270,
     "history": 1,
     "id": "head",
-    "latency_steps": 3,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -189,10 +231,10 @@
   "max_unit_sim_s": 154.3,
   "max_units": 3,
   "rule": {
-   "ref": "athletics/110mh-duel@athletics-9",
+   "ref": "athletics/110mh-duel@athletics-10",
    "text": "The winner: the duel: the side that won more races wins (each race: the faster finisher, else the robot that got farther without finishing, a disqualified robot last); if level (races without a winner), the better best valid time; then the farther best distance; then (last resort, not from the rulebook) a draw fixed by the seed; there are no draws."
   },
-  "wall_bound_s": 11958.2
+  "wall_bound_s": 8563.1
  },
  "timing": {
   "clock_s": null,
@@ -201,18 +243,19 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
-  "prepare_s": 1800.0,
-  "slowdown": 20.0,
+  "period_s": 0.01,
+  "prepare_s": 7200.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 12557.0
+  "wall_cap_s": 8992.0
  },
  "title": "Athletics: 100 m and 110 m hurdles (humanoid robots) · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

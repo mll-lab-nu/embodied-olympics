@@ -280,6 +280,90 @@ def build_model(event: str, lanes: tuple[int, ...], lod: str = LOD) -> mujoco.Mj
     return mujoco.MjModel.from_xml_string(scene_xml(event, lanes, lod))
 
 
+def _box_faces(c, R, h):
+    """The 24 vertices and 12 triangles of a box (centre c, rotation R, half sizes h); four vertices per face, so each
+    face keeps its own normal (flat shading, as MuJoCo draws a box)."""
+    verts, faces = [], []
+    for ax in range(3):
+        for s in (-1.0, 1.0):
+            u, v = [a for a in range(3) if a != ax]
+            quad = []
+            for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                p = np.zeros(3)
+                p[ax], p[u], p[v] = s * h[ax], a * h[u], b * h[v]
+                quad.append(c + R @ p)
+            n0 = len(verts)
+            verts += quad
+            nrm = R[:, ax] * s                     # outward winding (counter-clockwise seen from outside)
+            if np.dot(np.cross(quad[1] - quad[0], quad[2] - quad[0]), nrm) < 0:
+                faces += [(n0, n0 + 2, n0 + 1), (n0, n0 + 3, n0 + 2)]
+            else:
+                faces += [(n0, n0 + 1, n0 + 2), (n0, n0 + 2, n0 + 3)]
+    return verts, faces
+
+
+KEEP_DRAWN = ("track", "start_line", "finish_line")   # drawn as they are (their shading, the lines the players find)
+CAMERA_LOD = "25k"                            # the robots in the camera scene: the library's players' level of detail
+
+
+def _merged(ET_parent, asset, name, rgba, boxes):
+    """One mesh geom (contact-free) of `boxes` [(centre, R, half sizes)] in the parent's frame, under ET_parent."""
+    verts, faces = [], []
+    for c, R, h in boxes:
+        v, f = _box_faces(c, R, h)
+        faces += [(a + len(verts), b + len(verts), d + len(verts)) for a, b, d in f]
+        verts += v
+    ET.SubElement(asset, "mesh", name=name, inertia="shell", vertex=" ".join(f"{x:.5f}" for p in verts for x in p),
+                  face=" ".join(str(x) for t in faces for x in t))
+    ET.SubElement(ET_parent, "geom", name=name, type="mesh", mesh=name, contype="0", conaffinity="0", group="0",
+                  rgba=" ".join(f"{x:g}" for x in rgba))
+
+
+@functools.lru_cache(maxsize=16)
+def camera_scene_xml(event: str, lanes: tuple[int, ...], lod: str = CAMERA_LOD) -> str:
+    """The players' (and the video's) scene (athletics-10, the x1 camera; the simulation never reads it): scene_xml with
+    its geometry merged for drawing. Every world-fixed, contact-free box or capsule (the distance boards and their
+    seven-segment digits, the lane numbers, the other lanes' hurdles, the finish posts; not the track's surface and
+    lines, KEEP_DRAWN) becomes part of one mesh per colour (a capsule segment as the box around it), each hurdle's
+    boxes one mesh per colour on the hurdle's body, and the robots are drawn at the library's players' level of detail
+    (CAMERA_LOD), so that a head-camera frame costs ~20 draw calls of scenery instead of ~460 (docs/release/
+    athletics_zh.md). The same bodies and joints (nq): the renderer draws the match's qpos; the same picture up to the
+    digits' rounded ends and the meshes' level of detail."""
+    xml = scene_xml(event, lanes, lod)
+    m = mujoco.MjModel.from_xml_string(xml)
+    box, cap = int(mujoco.mjtGeom.mjGEOM_BOX), int(mujoco.mjtGeom.mjGEOM_CAPSULE)
+    groups: dict = {}                            # (body name, rgba) -> boxes in the body's frame
+    for g in range(m.ngeom):
+        typ, name, bid = int(m.geom_type[g]), m.geom(g).name, int(m.geom_bodyid[g])
+        bname = m.body(bid).name
+        hurdle = bid != 0 and bname.startswith("H") and bname[1:2].isdigit()
+        if not name or typ not in (box, cap) or name in KEEP_DRAWN or name.startswith("laneline_"):
+            continue
+        if not hurdle and (bid != 0 or m.geom_contype[g] or m.geom_conaffinity[g]):
+            continue
+        R = np.empty(9)
+        mujoco.mju_quat2Mat(R, m.geom_quat[g])
+        size = np.array(m.geom_size[g], float)
+        h = size if typ == box else np.array([size[0], size[0], size[1] + size[0]])
+        key = (bname if bid else "", tuple(round(float(x), 4) for x in m.geom_rgba[g]))
+        groups.setdefault(key, []).append((np.array(m.geom_pos[g], float), R.reshape(3, 3), h, name))
+    root = ET.fromstring(xml)
+    asset = root.find("asset")
+    if asset is None:
+        asset = ET.SubElement(root, "asset")
+    bodies = {"": root.find("worldbody")}
+    for el in root.iter("body"):
+        bodies[el.get("name")] = el
+    drop = {x[3] for v in groups.values() for x in v}
+    for parent in bodies.values():
+        for el in list(parent):
+            if el.tag == "geom" and el.get("name") in drop:
+                parent.remove(el)
+    for i, ((bname, rgba), boxes) in enumerate(sorted(groups.items())):
+        _merged(bodies[bname], asset, f"drawn_{bname or 'world'}_{i}", rgba, [x[:3] for x in boxes])
+    return camera_planes(ET.tostring(root, encoding="unicode"))
+
+
 # ------------------------------------------------------------------------------------------------ the world
 class Runner:
     """One lane's robot: the library rig and arbiter, index helpers, the race state."""

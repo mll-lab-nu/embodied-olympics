@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "3.0.0"                     # 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
+version = "3.1.0"                     # 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
 sport = "athletics"
 level = "low"
 configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
@@ -62,7 +62,7 @@ name = "execution_chain"
 kind = "data"
 file = "/opt/robot/g1_chain.json"
 source = "seat/g1_chain.json"
-sha256 = "275c152edd845508a687206d74fa62fc90518ca8a3a11812a431c5fa84e9680a"
+sha256 = "cee7a5c00b91d14a3824a26e59e6bb9fcb290cd4b55194ae7dbdecdea93fe8fd"
 api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of the legs, the waist and the arms through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, the plan gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, no action latency; written by seat/make_twin.py"]
 license = "the repository's"
 
@@ -71,7 +71,7 @@ name = "gpu_twin"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/twin.py"
 source = "../../bodies/gpu/twin.py"
-sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
 version = "0.1.0"
 api = ["GpuTwin('/opt/robot/g1_twin.xml', '/opt/robot/g1_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
 module = "bodies.gpu.twin"
@@ -86,7 +86,7 @@ kind = "library"
 version = "0.1.0"
 file = "/opt/robot/lib/bodies/gpu/chain.py"
 source = "../../bodies/gpu/chain.py"
-sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
 api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's arbiter: tests/test_gpu_kit.py)"]
 module = "bodies.gpu.chain"
 license = "the repository's"
@@ -108,7 +108,7 @@ kind = "library"
 version = "0.1.0"
 file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
 source = "../../bodies/gpu/mjlab_compat.py"
-sha256 = "4478066983b12e754eb6b0be659dc0aa46af640db0a496826fa3d4c831d4fb30"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
 api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
 module = "bodies.gpu.mjlab_compat"
 license = "the repository's"
@@ -119,7 +119,7 @@ kind = "library"
 version = "0.1.0"
 file = "/opt/robot/lib/bodies/gpu/parity.py"
 source = "../../bodies/gpu/parity.py"
-sha256 = "052b6ee0cfc5707bf3b3503ab4da98221b6e607a3a738a0168b4282b6b35fa31"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
 api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
 module = "bodies.gpu.parity"
 license = "the repository's"

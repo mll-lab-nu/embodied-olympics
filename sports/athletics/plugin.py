@@ -450,7 +450,7 @@ class Athletics:
         from renderers.base import Scene
         ev = event_of(cfg.format)
         lanes = tuple(sorted(SPEC["lanes"][:len(cfg.side_list())]))
-        return Scene(xml=T.scene_xml(ev, lanes))
+        return Scene(xml=T.camera_scene_xml(ev, lanes))   # the static scenery merged for drawing (athletics-10)
 
     def spec(self, cfg, seat, m):
         ev = T.EVENTS[m.event]

@@ -16,9 +16,9 @@
              trained over the match's hurdles), whose BAR input (the next standing hurdle's distance and height) is
              HurdleSight's estimate from the head camera, odometry, /spec and the hurdle_down events. Over HTTP (the
              task's oracle) act() runs the race in its own loop (act, wait one control step, act: each plan from the
-             state one step before its effect; the head camera asked every IMAGE_EVERY plans in its own thread, CameraFeed:
-             the service holds a frame until its latency has passed), since core/client.py's
-             loop acts every 50 ms of game time at best. In-process (core/local.py: an act every 5 control steps)
+             state one step before its effect; the head camera asked and processed every IMAGE_EVERY plans in its
+             own thread, CameraLoop, athletics-10: the every-step camera returns at once the frame taken L steps
+             before), since core/client.py's loop acts every 50 ms of game time at best. In-process (core/local.py: an act every 5 control steps)
              each act sends 5 rows from 3 calls of the skill on that one observation: too stale for this gait,
              which leaves its lane within a few metres (README). High level, 110 m hurdles: PLACEHOLDER (the high
              level has no hurdle skill): it stands and withdraws 1 s after the gun (did not finish).
@@ -227,6 +227,8 @@ class HurdleSight:
         self.fixed, self.t_fix, self.knocked, self.log = False, None, set(), []
 
     def _advance(self, t, vx):
+        if self.t is not None and t < self.t:        # an older state (the camera thread's): the odometry is ahead
+            return
         if self.t is not None:
             dt = min(max(t - self.t, 0.0), 0.2)
             self.v = min(vx, self.v + self.RAMP * dt) if vx >= self.v else max(vx, self.v - self.RAMP * dt)
@@ -336,6 +338,45 @@ class CameraFeed:
         return v
 
 
+class CameraLoop:
+    """The head camera AND its processing off the control loop (over HTTP; athletics-10, x1): a thread with its own
+    client observes every IMAGE_EVERY x SKILL_EVERY control steps (the service returns at once the frame taken L steps
+    before: the every-step camera) and turns the image into the run command (Reference.steer: PNG decoding, the lane
+    lines, HurdleSight's fix), which the control loop reads (player.cmd) for its next plan. At x20 the plan loop drew and
+    decoded the image itself every third plan; at x1 those 10-20 ms put 3-4 control steps between its plans (the gait
+    wants 2) and the robot left its lane (docs/release/athletics_zh.md). `over` once the race is over for this robot."""
+
+    def __init__(self, client, player):
+        import threading
+        import time
+        self.client, self.player, self.time = client, player, time
+        self.stop, self.over, self.images = threading.Event(), False, 0
+        self.thread = threading.Thread(target=self._run, daemon=True, name="athletics-camera")
+        self.thread.start()
+
+    def _run(self):
+        period = IMAGE_EVERY * SKILL_EVERY * CONTROL_DT          # game seconds between images (x1: wall seconds)
+        while not self.stop.is_set():
+            t0 = self.time.monotonic()
+            try:
+                v = self.client.call("observe", {})
+            except Exception:                         # noqa: BLE001  (a lost camera reply: the next one is asked)
+                v = None
+            if v is not None:
+                now = v.get("now") or {}
+                if not _running(now):
+                    self.over = True
+                    return
+                cmd = self.player.steer({"state": now, "observation": v.get("observation") or {}})
+                self.player.cmd = cmd                 # one assignment: the control loop reads a whole command
+                self.images += 1
+            self.stop.wait(max(0.0, period - (self.time.monotonic() - t0)))
+
+    def close(self):
+        self.stop.set()
+        self.thread.join(timeout=2.0)
+
+
 class Stand:
     def __init__(self, spec, seat, seed=0):
         self.spec = spec
@@ -372,6 +413,9 @@ class Reference:
         self.skill, self.step, self.cmd = None, None, None
         self.act_every = LOCAL_EVERY                 # in-process: the control steps between its acts (core/local.py)
         self.stats = []                              # the low level's races: plans, steps between plans, rejections
+        import threading
+        self.lock = threading.Lock()                 # over HTTP: the camera thread (steer) and the plan loop share
+                                                     # torso_at and HurdleSight
 
     def act(self, view):
         st = view["state"]
@@ -396,9 +440,10 @@ class Reference:
         """Over HTTP: the torso IMU of each control step the race loop sees, by step (frame_torso)."""
         k, q = state.get("step"), ((state.get("robot") or {}).get("imu_torso") or {}).get("quat_wxyz")
         if k is not None and q is not None:
-            self.torso_at[int(k)] = q
-            if len(self.torso_at) > 64:
-                del self.torso_at[min(self.torso_at)]
+            with self.lock:
+                self.torso_at[int(k)] = q
+                if len(self.torso_at) > 64:
+                    del self.torso_at[min(self.torso_at)]
 
     def frame_torso(self, view, tq):
         """The torso orientation at the step the newest camera frame was taken (observation.frames[].step): with a
@@ -410,8 +455,9 @@ class Reference:
         if not steps or not self.torso_at:
             return tq
         c = max(steps)
-        known = [k for k in self.torso_at if k <= c]
-        return self.torso_at[max(known)] if known else tq
+        with self.lock:
+            known = [k for k in self.torso_at if k <= c]
+            return self.torso_at[max(known)] if known else tq
 
     def steer(self, view):
         """The run command (vx, 0, wz) toward the lane's centre from the head camera and the IMUs."""
@@ -433,7 +479,8 @@ class Reference:
             ref = 0.0 if self.offset is None else self.offset
             self.offset = e + LANE_W * round((ref - e) / LANE_W)
             if self.sight is not None:               # the 110 m hurdles: a camera fix of the next hurdle's distance
-                self.sight.see(img, st, self.fovy, self.pitch, tq, cam["h"], -self.offset - CAM_LEFT, self.vx)
+                with self.lock:
+                    self.sight.see(img, st, self.fovy, self.pitch, tq, cam["h"], -self.offset - CAM_LEFT, self.vx)
         wz = -K_YAW * yaw - K_GYRO * gyro_z
         if self.offset is not None:
             # the lane centre ahead, seen from the torso's heading (the camera's): with the pelvis's heading here the
@@ -489,19 +536,22 @@ class Reference:
         camera (an observation between an act and the next step) for the lane keeping. Returns None when the race is
         over for this robot; the client's loop then reviews."""
         c = self.seat_client                         # (tests: the service's timing in-process)
-        cam = None                                   # over HTTP: the camera in its own thread (CameraFeed)
-        if c is None:
-            cl = sys.modules.get("ro_client") or sys.modules.get("core.client")   # the client that runs this player
-            c = cl.Seat(os.environ.get("SIM_URL", "http://sim:8000"), self.seat)
-            cam = CameraFeed(c)
+        cam = None                                   # over HTTP: the camera in its own thread (CameraLoop)
         skill = _Skill(self.skill_name)
         self.cmd = self.steer(view)
+        if c is None:
+            cl = sys.modules.get("ro_client") or sys.modules.get("core.client")   # the client that runs this player
+            url = os.environ.get("SIM_URL", "http://sim:8000")
+            c = cl.Seat(url, self.seat)
+            cam = CameraLoop(cl.Seat(url, self.seat), self)
+            sys.setswitchinterval(0.001)             # the plan loop is not held 5 ms by the camera thread's Python
         now = view["state"]
         n, last_k, gaps, rejected, ages = 0, None, [], 0, []
         while _running(now):
             self.remember(now)
             if self.sight is not None:               # the hurdle's distance at the plan's effect step (next step)
-                skill.set_bar(self.sight.bar(now, self.vx))
+                with self.lock:
+                    skill.set_bar(self.sight.bar(now, self.vx))
             r = c.call("act", skill.run(self.cmd, now, self.spec))
             if r.get("http_status"):
                 if r["http_status"] == 409:          # the race (the world) has stopped
@@ -515,21 +565,18 @@ class Reference:
                 ages.append(k - int(now.get("step", k)))
                 last_k = k
             n += 1
-            if cam is not None:                      # the newest camera reply, if one came; the next one asked for
-                v = cam.poll()
-                if v is not None:
-                    if not _running(v.get("now") or {}):
-                        break
-                    self.cmd = self.steer({"state": v["now"], "observation": v.get("observation") or {}})
-                if n % IMAGE_EVERY == 0:
-                    cam.ask()
+            if cam is not None:                      # the camera thread steers (self.cmd); its race may be over
+                if cam.over:
+                    break
             elif n % IMAGE_EVERY == 0:                # (in-process: the camera at once, while this plan runs)
                 v = c.call("observe", {})
                 if not _running(v.get("now") or {}):
                     break
                 self.cmd = self.steer({"state": v["now"], "observation": v.get("observation") or {}})
             now = c.call("wait", {"dt": CONTROL_DT}).get("now") or {}
-        self.stats.append({"race": self.race, "plans": n, "rejected": rejected,
+        if cam is not None:
+            cam.close()
+        self.stats.append({"race": self.race, "plans": n, "rejected": rejected, "images": cam.images if cam else None,
                            "steps_between_plans": {str(g): gaps.count(g) for g in sorted(set(gaps))},
                            "state_age_steps": {str(g): ages.count(g) for g in sorted(set(ages))}})
         print(json.dumps({"reference_low_race": self.stats[-1]}), file=sys.stderr, flush=True)
