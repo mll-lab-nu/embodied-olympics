@@ -1,6 +1,6 @@
 """DIAG: one in-process match of a camera-reference row (screen/diag_variants.py) against a scripted level, through the
 real plugin and core's in-process loop (core/local.py: the whitelisted observation, the four camera tiles drawn by
-core's renderer, the skill layer, the declared reaction delay D = 2), with the frozen official settings (overhead
+core's renderer, the skill layer, acts in effect at once), with the frozen official settings (overhead
 cameras, frozen levels, full halves unless --half). Writes OUT/episode.jsonl.gz (the episode the diagnostics replay)
 and OUT/result.json. Screening only (not imported by the match path).
 

@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:193159125f14fea58ffc0b9e1d73ab1ec5ec92b2175451d6ef61069f7b78cd72",
+   "digest": "sha256:3b0858b416666cd768a0245577a6b9f97e39de5afced380a1df49cb78436abbe",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:1b7f82dec7cd011b1fc495141a37f9cd46fa556ad40d6f0d09f2f027f92fc262",
-   "ref": "racing_full-judge@racing-full-3.1+core-0.2"
+   "digest": "sha256:9d4bc75c2cb5e616046d2583b0ff4a290e604f95633b7b4809c6ff27a8dd6e72",
+   "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -29,23 +29,23 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:71298f6431d8c220cadd6183b1dc26d68cdfbd8c5febb87471783be643e34aed",
+   "digest": "sha256:4c294e1be707a94c29a4a9966c87fe4c8f71e8253fdacfcf0eb0ac07bc78b4ac",
    "in": "seat_runtime",
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:928d789b277f30495e29b6c745f11e5d57e1511f2d2bcd5124fd035deef52588",
+   "digest": "sha256:55bbb7324dca9e4b24675f5714ba8981cef44a2f14a985226aa57c5694092671",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:0f114c32d2aaed97b117afbfc418db8c7052a8e8785d287fcf68a7dc0d2214ea",
+   "digest": "sha256:d517cbe3cc4d663ed2e19f4db4f7111f8aa9e0ce50d5b1df4b32b6edcf812f6a",
    "in": "official_runtime",
-   "ref": "racing_full-world-decl@racing-full-3.1+core-0.2"
+   "ref": "racing_full-world-decl@racing-full-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:2c7b73acc7a0715b060743f7c7b6030272061c43597f1996cc147606dd1ab1d6",
+   "digest": "sha256:a986999432a34ec5a63b89b1b97d908cefdfeb0704a36584fa103b79e6e291d9",
    "in": "official_runtime",
-   "ref": "racing_full-world@racing-full-3.1+core-0.2"
+   "ref": "racing_full-world@racing-full-2+core-0.2"
   }
  },
  "compat": {
@@ -54,27 +54,27 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a6c166cd08030bd6f7dce94b89de8d70f6374d10199b767f1854a5ae1ea172b8",
+  "digest": "sha256:16da9fc1dc145d5885db321f701b530207d86979ec9c9d7960a878bd2fec80cb",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:dac4781b794bc5bf9eba8c681bc90b324bb2a78730617ef70d69ea783d14b0c6",
+   "digest": "sha256:c2ff114f1340ed7fa33718456ab281adedf51650427caadfb6f4158165c008ae",
    "ref": "private://racing_full/opponent"
   },
   "seed_pool": {
    "commitment": {
     "cell": "passing",
     "count": 80,
-    "published": "sha256:a029151b8532aa9a3c43c8f548a52a8ef91f8c736af5617b0c651caddc5e5e28",
+    "published": "sha256:9aacb05ad1881739680a519f72ccb3215f33aa050043dd33f9deb4c892ea7808",
     "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
    },
-   "digest": "sha256:d157b7860a3ba6fa7778f7e845847db18df4c80c7fc8e59acd6b4101380ee605",
+   "digest": "sha256:87ad5ca56713c1068457434f11a4cc1363f8dd1c96a9f3bafe44ef3b4a2fff80",
    "ref": "private://racing_full/hidden-seeds"
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -83,6 +83,18 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+   },
+   {
+    "path": "sensors.cameras[front].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -113,16 +125,16 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:0e99741e6bbd95f76c45a57f646dd366b88213d07d92b0d58dbd8ec7267ab07a",
-   "stale": null
+   "source": "sha256:7acef8f02a59d044c35a66a6053439a795eb440b63eec033e243733e8a9ebdfa",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "racing-full-3.1+core-0.2"
+  "sport_revision": "racing-full-2+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:c14328c5a0d8bb5f80d372e553f1d7d3d5029cd5dd0184a3203c938970620c8e",
+  "digest": "sha256:7842d6e22d18ceb6a74dfb746ff2585e409c8d7b654bbabb0e04ac23dc213aac",
   "path": "taskspec.json"
  }
 }

@@ -261,7 +261,7 @@ class World:
                 self.def_queue.append(cmd)
                 if len(self.def_queue) > 1:
                     q = self.def_queue.pop(0); B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
-            else:                                      # decided now, in effect at k + D + L (D = 3), as the attacker's
+            else:                                      # decided now, in effect at k + L (L = 0), as the attacker's
                 link.submit(self.k, [cmd], {'truth': self.k})   # its true state and the attacker's (no seat channel)
                 for q in link.due(self.k):
                     B.command(q['throttle'], q['brake'], q['steer'], q['gear'])

@@ -81,7 +81,7 @@ definitions:
         required: [kind, ref]
         properties:
           kind: {const: hidden, description: "隐藏种子：只写引用，种子值和盐不进任何公开记录。"}
-          ref: {type: string, pattern: "^hidden-pool/[a-z0-9/_-]+/[0-9]{1,4}$", description: "隐藏池的格子和序号，例如 hidden-pool/fixed-l1/3。"}
+          ref: {type: string, pattern: "^hidden-pool/[a-z0-9/_-]+/[0-9]{1,4}$", description: "隐藏池的格子和序号（从 0 起，到格子的种子数减 1，同 core.seeds.resolve），例如 hidden-pool/fixed-l1/3。"}
       - type: object
         additionalProperties: false
         required: [kind, value]
