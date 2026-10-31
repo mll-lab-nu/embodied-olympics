@@ -7,9 +7,11 @@
 [body]
 name = "booster_t2"
 title = "Booster T2 (31 DoF)"
-revision = "t2-2"                      # bump on any change that alters behaviour (model.xml, limits, motors, PD)
+revision = "t2-3"                      # bump on any change that alters behaviour (model.xml, limits, motors, PD)
                                        # t2-2: [lowlevel] the real low-level command (gains + torque) with the simulator's
                                        # stability bound (#417 option 4'), [sensing] the joint sensing model (bodies/sensing.py; issue #416)
+                                       # t2-3: [controller] pd_damping implicit: the PD's damping integrated
+                                       # implicitly (bodies/servo.py Actuators), no kd stability bound
 kind = "model"                         # a full vendor model entry (bodies/vendor_body.py): no rig, no walking policy yet
 status = "training"                    # not used by a sport yet
 model = "model.xml"                    # tools/make_model.py from S1 (bodies/vendor_body.py make_model: what changed)
@@ -102,6 +104,9 @@ ankle_roll = "B6025_ankle_roll"
 natural_freq_hz = 8.0                  # kp = J (2 pi f)^2, kd = 2 zeta J (2 pi f), J the joint's armature
 damping_ratio = 2.0
 physics_dt_s = 0.005                   # the PD rate (200 Hz)
+pd_damping = "implicit"                # the PD's damping term integrated implicitly (bodies/servo.py Actuators: the
+                                       # actuator carries -kd qd, MuJoCo implicitfast), as Isaac Lab ImplicitActuator
+                                       # and mjlab position actuators; stable for any kd (bodies/gainbound.py)
 policy_dt_s = 0.02                     # the policy rate (50 Hz)
 [controller.source]
 natural_freq_hz = "S2 (actuator.py: every T2 joint model natural_freq = 8)"
@@ -115,13 +120,13 @@ interface = "gains+torque"             # per motor in custom mode (S4; rt/joint_
                                        # may send any non-negative kp / kd and tau (JointPD gains="capped",
                                        # feedforward=True; #417 option 4'); without them: [controller]'s armature PD
 [lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
-                                       # (bodies/gainbound.py): the PD is explicit at the physics step h, stable while
-                                       # h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint
-                                       # (5 ms: the wrist yaw's kd_max 3.13, kp_max 1251); I: the lowest effective inertia
+                                       # (bodies/gainbound.py): the damping is implicit ([controller] pd_damping), so kd
+                                       # has no bound; the stiffness is explicit at the physics step h, kp_max = 4 I / h^2
+                                       # per joint; I: the lowest effective inertia
 inertia_kg_m2 = { aa_head_yaw = 0.0121, head_pitch = 0.0146, shoulder_pitch = 0.0203, shoulder_roll = 0.0435, elbow_pitch = 0.0154, elbow_yaw = 0.0256, wrist_pitch = 0.0081, wrist_yaw = 0.00782, wrist_roll = 0.00904, waist_pitch = 0.0933, waist_roll = 0.127, waist_yaw = 0.0745, hip_pitch = 0.0407, hip_roll = 0.0761, hip_yaw = 0.0346, knee_pitch = 0.065, ankle_pitch = 0.0378, ankle_roll = 0.0136 }
 [lowlevel.source]
 interface = "S4 (MotorCmd q, dq, tau, kp, kd, weight; rt/joint_ctrl supported models K1, T1, T2)"
-stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound booster_t2)"
+stability = "DERIVED (bodies/gainbound.py: the stability edge of the explicit stiffness term, kp_max = 4 I / h^2, from the model's effective joint inertia and the physics step; the damping is implicit, no kd bound; python -m bodies.gainbound booster_t2)"
 real_gains = "S5: the gains booster_deploy sends to the T2 (the walking policy: head 20 / 30, arms 54-67, wrists 2 / 0.1, waist 111-207, legs 111 / 3.53, ankles 142 / 53; the prepare state: up to 500 / 3, wrists 55-70 / 1.5); none is a cap; all within the stability bound at the 5 ms step (bodies/tests/test_gain_bounds.py)"
 
 [sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416). Booster

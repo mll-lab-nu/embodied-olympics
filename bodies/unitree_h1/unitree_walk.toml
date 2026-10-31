@@ -1,0 +1,23 @@
+# A walker's parameters (bodies/unitree_h1/body.py: loaded into the body declaration's [walk] only where this file
+# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+[walk]                                 # the walking policy (policy/): Unitree unitree_rl_gym deploy/pre_train/h1_2/motion.pt
+policy = "policy/motion.pt"            # an LSTM actor (64 units) trained in Isaac Gym on h1_2_12dof (the upper body
+                                       # fixed), validated sim-to-sim in MuJoCo by Unitree (deploy/deploy_mujoco,
+                                       # configs/h1_2.yaml); 50 Hz; observation 47 (angular velocity, gravity, command,
+                                       # leg joints, velocities, last action, gait phase): the G1 policy's interface
+sha256 = "ea3003268d5d2e4b5004eb26d0969fbfdedced265ceeec7bf0b335309259cc80"
+weights = "policy/motion.npz"          # its weights as arrays (tools/export_policy.py): the simulator runs it in numpy
+rate_hz = 50
+gait_period_s = 0.8
+# leg joint order of the policy (Unitree's MJCF / URDF): hip yaw, hip pitch, hip roll, knee, ankle pitch, ankle roll
+default_angles = [0.0, -0.16, 0.0, 0.36, -0.2, 0.0, 0.0, -0.16, 0.0, 0.36, -0.2, 0.0]
+kp = [200, 200, 200, 300, 40, 40, 200, 200, 200, 300, 40, 40]
+kd = [2.5, 2.5, 2.5, 4, 2, 2, 2.5, 2.5, 2.5, 4, 2, 2]
+action_scale = 0.25
+obs_scales = { ang_vel = 0.25, dof_pos = 1.0, dof_vel = 0.05, cmd = [2.0, 2.0, 0.25] }
+command_max = [1.0, 1.0, 1.0]          # the policy's training range (lin_vel_x, lin_vel_y, ang_vel_yaw; S5); measured
+                                       # in MuJoCo (tools/smoke.py, steady state): 0.46 / 0.89 m/s forward for 0.5 /
+                                       # 1.0, -0.49 for -0.5, 0.46 / 0.79 m/s sideways for 0.5 / 1.0, 0.45 rad/s for
+                                       # 0.5; drift at 0: under 0.05 m/s; with the arms at a rest pose that moves the
+                                       # centre of mass it drifts (shoulders 0.3, elbows 0.6: 0.13 m/s backwards)
+command_accel = [2.0, 2.0, 4.0]        # how fast a command may change (per second): our rule, not the policy's

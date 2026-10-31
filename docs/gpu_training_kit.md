@@ -16,6 +16,19 @@ tiers. On a CPU-only seat the same code runs on the CPU.
           COPY --from (generator)           └───────────────────────────────────────┘   └──────────────────────────┘
 ```
 
+## The official seat GPU
+
+A seat that gets a GPU (`sport.toml [pool] gpus = 1`; today the Engineer humanoid tasks) gets **half an NVIDIA RTX
+PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory** (Chi 10-31). Equivalence: about 1.1 × an
+RTX 4090 (the class before 10-31 was one whole RTX 4090 with 24 GB per seat). One place holds it:
+`framework/task/defaults.toml [seat.gpu]`; the TaskSpec writes `seat_resources.gpu_class =
+"rtxpro6000/mig-2g.48gb+gfx"` and `seat_resources.gpu_slice` (model, MIG profile, memory, equivalence), and chapter 5
+of the instruction states it. The pre-start check (`framework/backends/base.py gpu_class_matches`) accepts only an
+instance of that profile: a whole card or another slice is not of the class (a dev Run waives the row). The `+gfx`
+profile is the MIG profile with graphics support (EGL rendering in the slice). The kit's torch build has sm_120 kernels
+(below), so the same image runs there. The throughput and PPO numbers in section 5 were measured on A100, A40 and RTX
+4090 cards, not yet on the official slice.
+
 ## 1. What is pinned
 
 | Package | Version | License |
@@ -73,8 +86,9 @@ library's own controller objects:
 |---|---|---|
 | 1. Row limiter | a non-finite value keeps the previous row's; then the joint ranges; then the body's rate limit (saturated and counted) | the model's ranges; the arbiter's speed limits |
 | 2. Latency | the row acts `latency_physics_steps` later (a queue) | JointPD's delay; the sport's D |
-| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (agent gains clipped only at the simulator's stability bound, bodies/gainbound.py), feed-forward |
+| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (an agent kp clipped only at the simulator's stability bound, bodies/gainbound.py; kd unbounded), feed-forward |
 | 4. Motors | torque-rate limit, the vendor's torque-speed envelope, the torque limit | `servo.Actuators` |
+| 5. Damping | `damping = "implicit"` (every legged body since g1-7 / h1-7 / t1f-3 / t2-3): the actuator carries `-kd qd` as its velocity bias, per world (`actuator_biasprm` batched), so MuJoCo Warp's implicitfast integrates it implicitly, as the match's MuJoCo C does; a clipped motor gets its clipped torque, except one braking its joint to a stop within the step | `servo.Actuators` (`implicit`, `inertia`) |
 
 Joints the rows do not command are held at `hold_q` with their gains, e.g. a walking policy's stance. The twin also
 supports the referee's hold of the free root (`reset(..., hold_root_s=...)`), batched resets, sensors and sites.
@@ -138,9 +152,18 @@ subprocess with the match's Python). It has three trials:
 | held | closed loop (`row = q_ref + 0.5 (q_ref - q)`), root held 0.5 m above the floor: the chain alone | 4 s: joints ≤ 0.002 rad, tracking error within 5 % |
 | closed | the same controller, root free | 1 s: root ≤ 1 cm, joints ≤ 0.05 rad |
 
-The held and closed trials compare strictly only until the first self-contact. Contacts make single trajectories
-diverge, and MuJoCo Warp is not bit-reproducible: with the feet on the floor, two GPU runs of the same trial differed
-by up to 0.02 rad.
+Each trial compares strictly only until the first impact the CPU side sees: the first landing (a robot–floor contact
+pair back after 0.1 s without it, e.g. a foot set down again) in the open and closed trials, the first self-contact in
+the held and closed trials. One MuJoCo Warp step agrees with one MuJoCo C step to float32 rounding (about 1e-6 rad/s on
+the G1, damping implicit or explicit) in free motion and in resting contact, but the two contact solvers resolve an
+impact differently (1e-2 rad/s in one step), so single trajectories diverge after it. MuJoCo Warp is also not
+bit-reproducible: with the feet on the floor, two GPU runs of the same trial differed by up to 0.02 rad.
+
+The strict trials run with the chain's joint sensing off on both sides. The twin draws its noise from torch's
+generator and the CPU from numpy's, so with sensing on they would compare two noise samples: two seeds of the same CPU
+chain on a G1 standing on its legs differ by 0.02–0.05 rad within 2 s. A chain with sensing gets a fourth check,
+`sensing`, on the twin alone: its measured-minus-true joint angles and speeds (256 worlds, 0.5 s of physics steps, at
+rest and at 2 rad/s) have the chain's standard deviations within 10 %.
 
 ```
 /opt/train/bin/python -m bodies.gpu.parity --model M.xml --chain C.json [--cpu module:factory] --out report.json
@@ -149,22 +172,22 @@ by up to 0.02 rad.
 `--cpu` defaults to `chain` (CpuChain). A sport may pass its own CPU robot simulator, e.g. soccer's
 `robot_sim:parity_reference`.
 
-Results on an RTX 4090 (largest deviation within the strict window):
+Results on cluster B (an A40 and an A100-SXM4-40GB, driver 595, the kit image plus the match's MuJoCo under
+apptainer; largest deviation within the strict window, the window in brackets; the A40's numbers, the A100's where
+they differ):
 
-| Robot (sport) | open: joints / root | held: joints | closed: joints / root (window) |
+| Robot (sport) | open: joints / root | held: joints | closed: joints / root |
 |---|---|---|---|
-| Booster T1 (soccer_hsl), vs robot_sim | 1.0e-3 rad / 7.5 µm (4 s) | 4.3e-7 rad (4 s) | 4.7e-3 rad / 0.10 mm (4 s, falling) |
-| Booster T2 (soccer_hsl), vs robot_sim | 3.7e-3 rad / 0.14 mm (4 s) | 2.1e-6 rad (4 s) | 7e-5 rad / 7 µm (2.16 s, to the first self-contact) |
-| Unitree G1 + racket (badminton_g1), vs CpuChain | 4e-4 rad / 0.17 mm (1 s), 0.014 rad / 2 mm (2 s) | 6.2e-4 rad (0.54 s, to the first arm–body contact) | 6.3e-4 rad / 49 µm (0.54 s) |
+| Booster T1 (soccer_hsl), vs robot_sim | 7e-6 rad / 8 µm (1.74 s, to the first landing) | < 1e-6 rad (4 s) | 1.0e-4 rad / 0.10 mm (2.24 s; A100 1.9e-5 rad) |
+| Booster T2 (soccer_hsl), vs robot_sim | 5e-6 rad / 27 µm (2.0 s) | 1.3e-4 rad (4 s) | 1.1e-4 rad / 22 µm (2.0 s) |
+| Unitree G1 + racket (badminton_g1), vs CpuChain | 1.7e-4 rad / 5 µm (0.96 s; A100 1.5e-3 rad / 64 µm) | < 1e-6 rad (0.47 s, to the first arm–body contact) | < 1e-6 rad (0.27 s) |
+| Unitree G1 + paddle (`tests/test_twin_gpu.py`), vs CpuChain | 1e-6 rad / 15 µm (3 s) | 6.8e-4 rad (0.47 s) | 3.3e-4 rad / 4 µm (0.34 s) |
 
-The same tests on cluster B passed on both GPU types: an A100-SXM4-40GB and an A40, driver 595, run in the kit image
-plus the match's MuJoCo under apptainer. The A100 numbers were within 2× of the 4090's above (G1 open loop by 2 s:
-0.022 rad).
-
-The CUDA 13.0 build (kit 0.2.0) gives the same numbers on the RTX 4090 (driver 580), against CpuChain: T1 open
-1.0e-3 rad / 7.5 µm, held 4.3e-7 rad, closed 4.7e-3 rad / 0.11 mm (4 s); T2 open 4.3e-3 rad / 0.14 mm, held
-2.1e-6 rad, closed 1.4e-5 rad / 2 µm (2.16 s, to the first self-contact); G1 (`tests/test_twin_gpu.py`) open
-9.5e-7 rad.
+The badminton chain commands all 29 joints: its open-loop rows set the standing G1 rocking, and a foot lands again
+at about 1 s. Compared over the whole 2 s with sensing on, as before the strict windows above, the same twin and
+chain gave 0.014 rad (RTX 4090) and 0.022 rad (A100) with the damping explicit, and 0.093 rad with it implicit. That
+comparison measured the two noise samples and the landing, not the twin. The same chain with the damping explicit
+passes the strict windows by the same margins (open 4e-4 rad).
 
 ### Throughput
 

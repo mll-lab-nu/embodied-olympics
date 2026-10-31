@@ -409,7 +409,7 @@ def check_limits(B, R: Report):
 
     def torque_ok(rr, dd):
         along, against = act.limit(dd.qvel[act.vadr])
-        t = dd.ctrl[act.aid]
+        t = act.tau                     # the stage's torque (d.ctrl also carries kd qd with implicit damping)
         L = np.where(t * dd.qvel[act.vadr] > 0, along, against)
         bad_tau[0] = max(bad_tau[0], float(np.max(np.abs(t) / np.maximum(L, 1e-9))))
 

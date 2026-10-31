@@ -13,6 +13,9 @@ CURRENT core and sport code must reproduce the recorded result exactly (state ha
 
 A case is sports/SPORT/golden/CASE/episode.jsonl[.gz] + expected.json ({"expect": {state_sha, scores, winner, k}}).
 The episode header holds the match configuration (the opponent level too), so a replay needs no options.
+A replay that takes longer than sport.toml [golden] case_timeout_s (default 900) is stopped (its container stopped and
+removed by name) and reported as {"ok": false, "error": "timeout"}; the next case runs. Every case reports its seconds
+("s"). Container names start with golden-$RO_CI_TAG- when that is set (fw-ci.yml: one tag per CI job).
 Each replay runs in a fresh process in the sport's simulator image, without network. For a migrated sport, a
 converter sports/SPORT/golden/convert.py (convert(old_dir, out_dir) -> expected dict) turns the matches recorded by
 the legacy task (the golden-data store, RO_GOLDEN_DATA or --external) into core episodes, which must replay to the
@@ -26,9 +29,11 @@ import importlib.util
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -38,12 +43,58 @@ import sportlib  # noqa: E402
 KEYS = ("state_sha", "scores", "winner", "k")
 
 
-def docker(sport, sim, case, cmd, name):
-    return subprocess.run(["docker", "run", "--rm", "--name", name, "--network", "none", *docker_limits.args(sport),
-                           "-v", f"{sim}:/srv:ro",
-                           "-v", f"{case}:/ep", "-w", "/srv", "-e", "MUJOCO_GL=osmesa", "-e", "PYOPENGL_PLATFORM=osmesa",
-                           "--user", f"{os.getuid()}:{os.getgid()}", sportlib.image(sport), "sh", "-c", cmd],
-                          capture_output=True, text=True, timeout=sportlib.stage_timeout(sport))
+DEFAULT_CASE_TIMEOUT_S = 900
+
+
+class CaseTimeout(Exception):
+    pass
+
+
+def case_timeout(sport) -> float:
+    """Seconds one golden replay may take: $RO_GOLDEN_CASE_TIMEOUT_S (an operator, a test), else sport.toml [golden]
+    case_timeout_s, else 900."""
+    return float(os.environ.get("RO_GOLDEN_CASE_TIMEOUT_S")
+                 or (sportlib.decl(sport).get("golden") or {}).get("case_timeout_s") or DEFAULT_CASE_TIMEOUT_S)
+
+
+def container_name(*parts) -> str:
+    """golden-[<$RO_CI_TAG>-]<parts>-<pid>: unique per case; RO_CI_TAG (fw-ci.yml: the run id and attempt) lets
+    a CI job remove exactly its own containers afterwards (the `if: always()` step of the golden job)."""
+    tag = os.environ.get("RO_CI_TAG", "")
+    return "-".join(["golden", *([tag] if tag else []), *map(str, parts), str(os.getpid())])
+
+
+def remove_container(name):
+    """Stop and remove the container `name` (only that one, by its exact name). Killing the docker client (what
+    subprocess.run(timeout) does) leaves the container running: 10-30, two diverged replays ran 6-9 h past their CI
+    runs."""
+    subprocess.run(["docker", "stop", "-t", "5", name], capture_output=True, timeout=120)
+    subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=120)
+
+
+def docker(sport, sim, case, cmd, name, timeout=None):
+    """Run `cmd` in the sport's image as container `name`; on a timeout (CaseTimeout) or any other exception (an
+    interrupt, the job's SIGTERM) the container is stopped and removed before the exception goes on."""
+    argv = ["docker", "run", "--rm", "--name", name, "--network", "none", *docker_limits.args(sport),
+            "-v", f"{sim}:/srv:ro",
+            "-v", f"{case}:/ep", "-w", "/srv", "-e", "MUJOCO_GL=osmesa", "-e", "PYOPENGL_PLATFORM=osmesa",
+            "--user", f"{os.getuid()}:{os.getgid()}", sportlib.image(sport), "sh", "-c", cmd]
+    t = timeout if timeout is not None else sportlib.stage_timeout(sport)
+    p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = p.communicate(timeout=t)
+    except subprocess.TimeoutExpired:
+        remove_container(name)
+        p.kill()
+        p.communicate()
+        remove_container(name)          # once more: a container the daemon was still creating when the client died
+        raise CaseTimeout(f"{name}: no result after {t:g} s")
+    except BaseException:
+        remove_container(name)
+        p.kill()
+        remove_container(name)
+        raise
+    return subprocess.CompletedProcess(argv, p.returncode, out, err)
 
 
 def replay_case(sport, sim, src: Path, work: Path) -> dict:
@@ -56,14 +107,22 @@ def replay_case(sport, sim, src: Path, work: Path) -> dict:
         with gzip.open(src / "episode.jsonl.gz", "rb") as f:
             (case / "episode.jsonl").write_bytes(f.read())
     want = json.loads((src / "expected.json").read_text())["expect"]
-    r = docker(sport, sim, case, "python3 -m core.episode /srv/sport/plugin.py /ep",
-               f"golden-{sport}-{src.name}-{os.getpid()}")
+    t0, limit = time.monotonic(), case_timeout(sport)
+    try:
+        r = docker(sport, sim, case, "python3 -m core.episode /srv/sport/plugin.py /ep",
+                   container_name(sport, src.name), timeout=limit)
+    except CaseTimeout as e:
+        return {"case": src.name, "ok": False, "error": "timeout", "detail": str(e), "s": round(time.monotonic() - t0)}
+    except Exception as e:                       # e.g. docker itself missing: this case fails, the next one runs
+        return {"case": src.name, "ok": False, "error": f"{type(e).__name__}: {e}"[-600:],
+                "s": round(time.monotonic() - t0)}
+    s = round(time.monotonic() - t0)
     if r.returncode != 0:
-        return {"case": src.name, "ok": False, "error": (r.stderr or r.stdout)[-600:]}
+        return {"case": src.name, "ok": False, "error": (r.stderr or r.stdout)[-600:], "s": s}
     got = json.loads((case / "replay_check.json").read_text())
     diff = {k: {"want": want[k], "got": got.get(k)} for k in want if got.get(k) != want[k]}
     return {"case": src.name, "ok": not diff, "diff": diff, "state_sha": got["state_sha"][:16],
-            "scores": got["scores"], "winner": got["winner"], "k": got["k"]}
+            "scores": got["scores"], "winner": got["winner"], "k": got["k"], "s": s}
 
 
 def replay(sport: str, external: str | None = None) -> list[dict]:
@@ -139,14 +198,14 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None, p
         work = Path(tmp) / "rec"
         work.mkdir()
         (work / "record.py").write_text(code)
-        r = docker(sport, sim, work, "python3 /ep/record.py", f"golden-rec-{sport}-{os.getpid()}")
+        r = docker(sport, sim, work, "python3 /ep/record.py", container_name("rec", sport))
         if r.returncode != 0:
             raise SystemExit(r.stderr[-2000:])
         live = json.loads(r.stdout.strip().splitlines()[-1])
         dst.mkdir(parents=True, exist_ok=True)         # only once the recording ran (a refused level leaves nothing)
         shutil.copy2(work / "episode.jsonl", dst / "episode.jsonl")
         r = docker(sport, sim, work, "python3 -m core.episode /srv/sport/plugin.py /ep",
-                   f"golden-rep-{sport}-{os.getpid()}")
+                   container_name("rep", sport))
         if r.returncode != 0:
             raise SystemExit("the fresh-process replay failed: " + (r.stderr or r.stdout)[-2000:])
         got = json.loads((work / "replay_check.json").read_text())
@@ -157,7 +216,14 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None, p
     return exp
 
 
+def _term(signum, frame):
+    """SIGTERM (a cancelled CI job, a timeout of golden.sh's caller) unwinds like an interrupt, so docker() removes the
+    running case's container."""
+    raise SystemExit(128 + signum)
+
+
 def main(argv):
+    signal.signal(signal.SIGTERM, _term)
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=("replay", "record"))
     ap.add_argument("sport")
