@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:6efa1ddd6f2a5a718e21b4dad2e2abb7a43431362a6b67f93bc30cbd6d317046",
+   "digest": "sha256:5dfaae792be26c7caf336d50fb5e999a8f7c038bd847b0ea4429c095be2c2c90",
    "in": "seat_runtime",
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:39515857d62f95db8043926c5c01a50137fbf4a4cf904f54f33bc0cd9d6fe463",
+   "digest": "sha256:d343b16ee297451d08040ad72af4fe9eea9ba2bbc415931c39ab18abdfea267a",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:a6e48f76ceffb8c5feece73996748c5a2a2aded893e68ec9adb9583ac9b0ba3b",
+   "digest": "sha256:26b8df879faa062a18a1855391a3c949e506b71b30a0f7be421d41103cbf8d88",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b6be5c9d33a806bfa6318db0c80bbe32211ea297d77e4fed46366d73b35098e6",
+   "digest": "sha256:a262b723c63eb3c3518e5a4dd12a9314a315a7b0bf43c121c11705913811185b",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
@@ -117,8 +117,8 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:0acd2249fb62f4fdf132c32f50f5e90457d6ac4ca0e14d23f882ccf33476d03f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f5c420665d025ab8f9d004a7a2afdcc8d5c27f17b71b36c2e0f81e0456958345",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-9"

@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:d9c3f32a59bd94a635da87a83186bf12778e7d02e03c630f92b59028113553af",
+   "digest": "sha256:26335416553c1a7526624e107f435e4ec35bbf0270d37547d767858fbe8b2a99",
    "in": "seat_runtime",
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:21d4e9b84e02e17baee3c70a226659ed5b9ca75440d160d14be5458eefd606ef",
+   "digest": "sha256:9f6d555ad7705a81795e168f6add9b6adaba4a223ec7daa50ee7c797dc8c9d4e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4ffeef1dfb8d991d853f1af7e33a3747c3d4eae4701203f85fc44bd78ed4b08d",
+   "digest": "sha256:a9a0eae8dd26349d3278b4093f3ec782947cb8696366484d583316729d49804d",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b6be5c9d33a806bfa6318db0c80bbe32211ea297d77e4fed46366d73b35098e6",
+   "digest": "sha256:a262b723c63eb3c3518e5a4dd12a9314a315a7b0bf43c121c11705913811185b",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
@@ -117,8 +117,8 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:0acd2249fb62f4fdf132c32f50f5e90457d6ac4ca0e14d23f882ccf33476d03f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f5c420665d025ab8f9d004a7a2afdcc8d5c27f17b71b36c2e0f81e0456958345",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-9"
