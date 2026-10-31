@@ -636,9 +636,12 @@ class Team:
         if b is not None and b["nxt"] == nxt:
             return self.fix_block(b)
 
+        swing = self.tech.get("swing", 0.0)                # (tech "swing": an active block, plan.block_push)
+
         def plan(arm, az, stand_trunk):
             got = P.block_plan(m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], stand_trunk,
-                               self.role(nxt) == 3, RISE, az, self.tech.get("iters", BEST_ITERS))
+                               self.role(nxt) == 3, self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
+                               swing)
             return None if got is None or got[0] < 0.3 else got
 
         walk, truth = self.rx_walk, (W.ball.p, W.ball.v) if BEST_BALL else None
@@ -663,14 +666,14 @@ class Team:
             st = W.robot_state(i)
 
             def rows_of(t_, q, arms=st["arm_targets"], arm=arm):
-                return P.block_rows(m.body, arms, t_, arm, q)
+                return P.block_push(m.body, arms, t_, arm, q, swing) if swing else P.block_rows(m.body, arms, t_, arm, q)
             near = [x for x in path if abs(x[0] - t) <= 0.15]
             aim = self.aimed_block(i, arm, n, (tp, tR), near, [walk(i, goal, yaw)], rows_of, st, v, truth)
             for _ in range(BEST_REAIM):                        # its goal moved by its heel's miss of the path
                 if aim is not None and aim[3] < 0.02 and aim[4]:
                     break
                 tR2, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
-                d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (tp, tR2), near)
+                d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (tp, tR2), near, swing=swing)
                 if d is None or math.hypot(d[0], d[1]) < 0.01:
                     break
                 goal2, stand2 = goal + d[:2], np.asarray(stand, float) + d[:2]
@@ -725,7 +728,9 @@ class Team:
         path = [x for x in self.flight.path(ball.p, ball.v, t_max=left / P.RATE + 0.3, dt=0.005)
                 if x[0] >= max(0.04, left / P.RATE - 0.12)]
         got = self.aimed_block(b["who"], b["arm"], b["n"], trunk, path, [],
-                               lambda t, q: P.block_fix(m.body, now["arm_targets"], t, b["arm"], q), now,
+                               lambda t, q: P.block_push(m.body, now["arm_targets"], t, b["arm"], q, self.tech["swing"],
+                                                         True) if self.tech.get("swing") else
+                               P.block_fix(m.body, now["arm_targets"], t, b["arm"], q), now,
                                (st["vx"], st["vy"]), (ball.p, ball.v) if BEST_BALL else None)
         why = "no normal near the planned one meets the ball and passes" if got is None else None
         if got is not None:                                   # the contact where the arm meets the ball
