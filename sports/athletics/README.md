@@ -27,6 +27,27 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
+### The hurdle height from the G1's ability (2026-10-31, owner's decision; no change to the game: athletics-9)
+
+The owner asked to set the 110 m hurdles' height from what the G1 can really do (the official height scaled by the
+G1's leg length or stature; if that is out of reach, the highest height a realistic gait clears with margin). It stays
+0.08 m (sport.toml D3; the derivation in docs/screening/athletics.md section 8.3):
+
+- **Scaled:** 1.067 m (TR 22, men) x 0.689 / 0.977 (the G1's hip joint above the sole, standing straight / a male
+  hurdler's lower-limb length, Iskra & Walaszczyk 2003) = **0.75 m**; by stature 1.067 x 1.32 / 1.843 = 0.76 m. That is
+  above the G1's own hip joint (a human hurdle is 1.09 leg lengths, cleared by a hurdle stride at 8-9 m/s).
+- **What the G1 can clear** (bodies/unitree_g1 g1-5 in MuJoCo, Unitree's torque-speed curves and torque limits, the
+  plan interface's gain caps; a random and local search over a crouch, push, tuck and landing): a standing two-leg
+  tuck jump lifts the robot's lowest point to 0.75 m only if it need not land (it collapses); landed upright 1.5 s
+  later, **at most 0.62 m**; neither runs. So the scaled height is out of reach for any racing gait.
+- **What a running gait clears:** our hurdle skill (lowlevel/reference_110mh, h11) at 2.5 m/s, true hurdle distance,
+  seeds 1-8 x 3 attempts per height: 0.08 m 24/24 finished (6.8 hurdles down of 10), 0.10 m 23/24 (9.4 down: it no
+  longer clears, it runs through), 0.12 m 2/24 (21 left the lane), 0.14-0.30 m 0/24 (falls at 15-25 m). The highest
+  height it finishes with margin is 0.08 m; real humanoids step over 0.30 m foam bars at walking pace (World Humanoid
+  Robot Games 2026 rules, 100 m obstacle race), which needs a step-over skill we do not have.
+- The distances stay official, not scaled (13.72 / 9.14 / 14.02 m); the toppling force stays 17.4 N (the official
+  3.6-4.0 kg scaled by mass).
+
 ### Revision athletics-7.1 (2026-10-19): the cameras' near plane 0.1 m
 
 - **The head camera's near plane is 0.1 m** (`track.camera_planes`: `vis.map.znear` = 0.1 m / the model's extent,

@@ -65,7 +65,10 @@ EVENTS = {
 # The hurdle (TR 22, scaled to the robot: see sport.toml D3). The bar's take-off-side face is at the hurdle's mark;
 # the feet point towards the approaching runner; the counterweights set the toppling force at the bar's centre.
 HURDLE_H = 0.08                               # top of the bar above the track (official 1.067 m; athletics-7, owner
-                                              # 2026-10-15: 0.08 m, was 0.20 m; at 0.05 m a hurdle is mostly run through)
+                                              # 2026-10-15: 0.08 m, was 0.20 m; at 0.05 m a hurdle is mostly run through).
+                                              # Re-derived 2026-10-31 from the G1's ability (D3): the official height
+                                              # scaled to the G1 is 0.75 m, above its hip; our running gait finishes
+                                              # every race at 0.08 m, 23/24 at 0.10 m, 2/24 at 0.12 m: kept
 BAR = dict(width=1.18, height=0.04, depth=0.02, mass=0.30)   # the bar's face: half the hurdle's height (at most 0.07 m)
 UPRIGHT = dict(half=0.015, mass=0.10)
 TOPPLE_N = 17.41                              # the toppling force at the bar's top centre (D3), kept from the 0.20 m
