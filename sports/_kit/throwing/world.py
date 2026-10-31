@@ -7,8 +7,8 @@ beyond the line; at TRIAL_CAP_S without a release; or FLIGHT_CAP_S after the rel
 
 The robot is the robot library's Unitree G1 (bodies/unitree_g1, mounted without a hand; robot.py) and every motor
 torque goes through the library's arbiter (bodies/control/arbiter.py) and servo: a plan is the arbiter's plan of all
-three joint groups (rows held over their 10 ms step, the agent's gains within the caps, optional joint speeds and
-torques), its limits and the motors' torque-speed curves are the library's; physics steps of the body's own
+three joint groups (rows held over their 10 ms step, the agent's gains, clipped only at the simulator's stability
+bound, optional joint speeds and torques), its limits and the motors' torque-speed curves are the library's; physics steps of the body's own
 (body.toml [controller.step]: 1 ms, 10 per control step). Standing ready, the robot holds its stand (a one-row plan of
 the sport's, at READY_GAINS) for the arbiter's plan interval before the whistle, so the athlete may plan at once.
 
@@ -143,13 +143,32 @@ class FallWatch:
         return None
 
 
+# The ready stand's gains are the kit's own (a platform stance, unchanged since g1-5): bounded per group by these
+# numbers, the values the arbiter's estimated gain caps had then. They are not caps on the athlete's gains (those are
+# any non-negative values, #417 option 4', clipped only at the simulator's stability bound: the arbiter's kp_max /
+# kd_max, bodies/gainbound.py); the open-loop stand needs them (at Unitree's deployment gains, ankle pitch 40, the G1
+# does not stand still).
+READY_KP_BOUND = {"legs": 1000.0, "waist": 500.0, "arms": 400.0}
+READY_KD_BOUND = {"legs": 20.0, "waist": 15.0, "arms": 10.0}
+
+
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
-    """The gains a plan without its own runs at: each motor's stiffness reaching its peak torque at 0.1 rad, damping 3 %
-    of it, within the arbiter's caps (body.toml [lowlevel])."""
-    kp_cap = np.concatenate([[LL["kp_max"][g]] * len(R.GROUPS[g]) for g in GROUPS])
-    kd_cap = np.concatenate([[LL["kd_max"][g]] * len(R.GROUPS[g]) for g in GROUPS])
+    """The gains a plan without its own runs at (the ready stand's): each motor's stiffness reaching its peak torque at
+    0.1 rad, damping 3 % of it, within READY_KP_BOUND / READY_KD_BOUND per group."""
+    kp_cap = np.concatenate([[READY_KP_BOUND[g]] * len(R.GROUPS[g]) for g in GROUPS])
+    kd_cap = np.concatenate([[READY_KD_BOUND[g]] * len(R.GROUPS[g]) for g in GROUPS])
     kp = np.minimum([j.torque / 0.1 for j in R.joints()], kp_cap)
     return kp, np.minimum(0.03 * kp, kd_cap)
+
+
+def gain_bounds() -> tuple[np.ndarray, np.ndarray]:
+    """The arbiter's kp_max / kd_max in the columns' order: the simulator's numerical-stability bound at the physics
+    step (bodies/gainbound.py, body.toml [lowlevel.stability])."""
+    S = LL["stability"]
+    keys = [R.short(R.JOINTS[i]) for g in GROUPS for i in R.GROUPS[g]]
+    I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
+    floor = [np.array([float((S.get(f) or {}).get(k, 0.0)) for k in keys]) for f in ("kp_floor", "kd_floor")]
+    return np.maximum(4.0 * I / (DT * DT), floor[0]), np.maximum(2.0 * I / DT, floor[1])
 
 
 READY_GAINS = default_gains()

@@ -45,7 +45,7 @@ import numpy as np
 
 import looks as LOOKS
 
-VERSION = "drone-race/8.0"         # revision 9: the peer pilot (npc.PeerPilot), the failsafe (FAILSAFE_S)
+VERSION = "drone-race/8.0"         # revision 9: the peer pilot (opponent_pilot.PeerPilot), the failsafe (FAILSAFE_S)
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
 G = 9.81
@@ -144,7 +144,7 @@ RACE_GRACE_S = 10.0        # race: a heat ends this long after the first finish 
 MAX_UNITS = 10             # heats including restarts (a round number seeds the wind, gusts and shutters)
 FAILSAFE_S = 1.5           # the flight controller's failsafe (Betaflight failsafe_delay, stage 2 "drop"): no command in
                            # force for this long after the last one ran out -> the motors are disarmed, the flight ends
-NPC = "opponent"           # the match format's scripted pilot (npc.py), a drone of the shared world
+OPP = "opponent"           # the match format's scripted pilot (opponent_pilot.py), a drone of the shared world
 SHARED_BACK = 10.0         # shared heats: the start line this far before gate 1 (less if the hall needs it)
 SLOT_SPACING = 1.5         # m between start slots
 WARNINGS_OUT = 3           # at-fault collisions in one event that disqualify the seat from it
@@ -155,8 +155,8 @@ OBSTRUCT_S, OBSTRUCT_M, OBSTRUCT_V = 3.0, 0.5, 1.0   # obstruction (D5): this lo
                                                       # (either side, inside its frame) below this speed
 HISTORY = 60               # control steps of velocity history per drone
 FPV_COLOURS = {"A": (0.15, 0.95, 0.25), "B": (0.95, 0.85, 0.1), "C": (0.1, 0.9, 0.7), "D": (0.6, 0.95, 0.1),
-               NPC: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
-FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", NPC: "yellow"}   # hue bands
+               OPP: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
+FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", OPP: "yellow"}   # hue bands
 STATE_SPEC = mujoco.mjtState.mjSTATE_INTEGRATION
 
 # ------------------------------------------------------------------------------------------------ the FPV camera
@@ -405,7 +405,7 @@ def drone_xml(dressed=False, name="drone", pos=None):
 
 
 SEAT_COLOURS = {"A": "1.0 0.32 0.2", "B": "0.25 0.62 1.0", "C": "0.2 0.9 0.35", "D": "0.95 0.85 0.15",
-                NPC: "0.92 0.92 0.92"}       # the replay video's beacons
+                OPP: "0.92 0.92 0.92"}       # the replay video's beacons
 
 
 def players_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
@@ -779,7 +779,7 @@ def slot_offsets(count):
 class Race:
     """One round or heat in one MuJoCo world. Single player (seats None): one drone, revision 6's Race (a heat of the
     racing format holds one Race per seat). Shared airspace (seats given): one drone per seat (and the scripted
-    pilot's, seat NPC) in the same world, side by side on a start line before gate 1 (slots: seat -> slot index, 0 =
+    pilot's, seat OPP) in the same world, side by side on a start line before gate 1 (slots: seat -> slot index, 0 =
     leftmost); they see and can hit each other: a contact between two drones ends both flights and the referee
     names the drone at fault (`blame`)."""
 
@@ -1240,22 +1240,22 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, npc=None, index=None):
+    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, pilot=None, index=None):
         self.number, self.kind, self.seed = number, kind, seed
         self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
-        self.npc = npc
+        self.pilot = pilot
         if kind == "single":
             self.world = None
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
-            everyone = self.seats + ((NPC,) if npc is not None else ())
+            everyone = self.seats + ((OPP,) if pilot is not None else ())
             self.slots = heat_slots(kind, everyone, self.index, seed)
             self.world = Race(seed, level, number, seats=everyone, slots=self.slots)
             self.races = dict(self.world.crafts)
-            if npc is not None:
-                npc.start(self.world)
+            if pilot is not None:
+                pilot.start(self.world)
         self.k = 0
         self.done = False
         self.end = "running"
@@ -1276,8 +1276,8 @@ class Heat:
                     if r.tick % 50 == 0 or r.done:
                         self.checkpoints[s][str(r.tick)] = r.state_hash()
         else:
-            if self.npc is not None and not self.races[NPC].done:
-                self.npc.control(self.world)
+            if self.pilot is not None and not self.races[OPP].done:
+                self.pilot.control(self.world)
             self.world.step()
             if self.world.tick % 50 == 0:
                 for s, r in self.races.items():
@@ -1351,12 +1351,12 @@ class Heat:
 
 class Event:
     """The whole contest. single (racing): ROUNDS qualifying rounds, one world per round. duel (A, B), match (A against
-    the scripted pilot NPC) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
+    the scripted pilot) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
     race: RACE_HEATS heats with rotated slots, F9U C.6.5.3 points (1, 2, 3, 4 per place, fewer is better). A heat
     restarted after a mid-air collision before gate 1 does not count (the restart does). Every at-fault collision is a
     warning; the WARNINGS_OUT-th disqualifies the seat from the event (duel, match: it loses; race: retired)."""
 
-    def __init__(self, seed, level, seats=("A",), kind=None, npc=None, first=None):
+    def __init__(self, seed, level, seats=("A",), kind=None, pilot=None, first=None):
         self.seed, self.level, self.seats = seed, level, tuple(seats)
         i = self.seats.index(first) if first in self.seats else 0
         self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
@@ -1367,10 +1367,10 @@ class Event:
         if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", RACE_SEATS), ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
-        self.npc = npc if kind == "match" else None
-        if kind == "match" and npc is None:
+        self.pilot = pilot if kind == "match" else None
+        if kind == "match" and pilot is None:
             raise ValueError("a match needs the scripted pilot")
-        self.sides = self.seats + ((NPC,) if kind == "match" else ())
+        self.sides = self.seats + ((OPP,) if kind == "match" else ())
         self.warnings = {s: 0 for s in self.sides}
         self.retired = {}                            # race: seat -> (heat number, why)
         self.out = None                              # duel / match: the seat disqualified from the event
@@ -1387,7 +1387,7 @@ class Event:
         if self.kind == "single":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
-        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.npc, index)
+        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.pilot, index)
 
     def counted(self):
         """The closed heats that count (not the ones restarted)."""

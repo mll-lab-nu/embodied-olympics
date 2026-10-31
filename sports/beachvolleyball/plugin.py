@@ -1,7 +1,8 @@
 """beachvolleyball: 2 v 2 beach volleyball by Unitree G1 humanoids, real time. The four groups of contract ②
 (core/sport.py):
   world        World (world.py): four G1s of the robot library in MuJoCo, each driven only through its joint-group
-               arbiter (FALCON walking the legs); the ball (court.py) by impulses on the palms, bodies and the net
+               arbiter (FALCON walking the legs); the ball (court.py) by impulses on the palms, bodies and the net; a
+               practice world of opponent "none" has your two robots only (the other side off the field: not built)
   actions      low: the arbiter's own commands for a robot: walk (FALCON's velocity command), plan (rows of joint
                targets for some of legs / waist / arms), release (a group back), walk_plan (a walk: v, v as rows or a
                goal the world walks to; with a plan), and toss; high: move / hit / toss, lowered by plan.py into
@@ -44,6 +45,13 @@ if OPEN:                                                     # of 2026-10-18): i
     DECL["spec"]["open_walker"] = LOW.get("walker", "falcon_legs")   # with this walker (FALCON on the legs only)
 PRACTICE_SEED0 = 1_000_000                                   # D1: practice seed S runs world seed 1 000 000 + S
 PRACTICE_OPPONENTS = {"none": None, "L1": 1}                 # sport.toml [devworld] opponents -> the scripted level
+
+
+def robots_on_field(cfg) -> int:
+    """The robots the world is built with: four; two in a practice world of opponent "none" (core/practice.py: the
+    other side's robots are off the field, not built: your side alone with the ball launcher)."""
+    alone = len(cfg.side_list()) == 1 and ((cfg.params or {}).get("practice") or {}).get("opponent") == "none"
+    return 2 if alone else 4
 
 
 def _service_defaults():
@@ -95,11 +103,12 @@ class Volley(MatchBase):
         self.team = {0: self.order[0], 1: self.order[0], 2: self.order[1], 3: self.order[1]}
         self.practice = dict((cfg.params or {}).get("practice") or {})     # a practice world (D1; core/practice.py)
         self.no_opponent = self.single and self.practice.get("opponent") == "none"   # the launcher only
+        self.n = robots_on_field(cfg)                        # 2 without an opponent: robots 2 and 3 are not built
         self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
-        players = [i for i in range(4) if self.team[i] != "scripted"] if self.open else []
-        self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, open_robots=players)
+        players = [i for i in range(self.n) if self.team[i] != "scripted"] if self.open else []
+        self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, n=self.n, open_robots=players)
         self.launches = 0                                    # practice: balls launched (practice_set)
-        self.fall = R.Falls(4, FALL_UP_S)                    # D11
+        self.fall = R.Falls(self.n, FALL_UP_S)               # D11
         self.score = {s: 0 for s in self.order[:2]}
         self.half = {self.order[0]: -1, self.order[1]: 1}
         self.serving, self.last_server = self.order[0], {self.order[0]: None, self.order[1]: None}
@@ -121,7 +130,7 @@ class Volley(MatchBase):
     # ------------------------------------------------------------------ seats and robots
     def robots_of(self, seat) -> list[int]:
         side = self.cfg.side_of(seat)
-        own = [i for i in range(4) if self.team[i] == side]
+        own = [i for i in range(self.n) if self.team[i] == side]
         if len(self.cfg.seats_of(side)) == 2:                # team format: one robot per seat
             return [own[self.cfg.seats_of(side).index(seat)]]
         return own
@@ -141,12 +150,10 @@ class Volley(MatchBase):
         srv_side, rcv_side = self.serving, [s for s in self.order[:2] if s != self.serving][0]
         self.last_server[srv_side] = self.server
         h = self.half[srv_side]
-        for i in range(4):
+        for i in range(self.n):                              # (without an opponent: your two robots only)
             hi = self.half[self.team[i]]
             yaw = 0.0 if hi < 0 else math.pi
-            if self.no_opponent and self.team[i] == "scripted":     # practice without an opponent: parked away
-                self.W.place(i, hi * PARK[0], PARK[1] * (1 if i == 2 else -1), yaw)
-            elif i == self.server:                             # holding the ball forward on its right palm
+            if i == self.server:                             # holding the ball forward on its right palm
                 self.W.place(i, hi * (HALF_L + 0.6), 0.0, yaw, SERVER_ARMS)
             elif self.team[i] == srv_side:
                 self.W.place(i, hi * 1.2, 0.6, yaw)
@@ -199,7 +206,7 @@ class Volley(MatchBase):
             h = self.side_of_robot(i)
             p = W.ground_xy(i)
             p[0] = h * max(STAND_UP_NET, h * p[0])
-            p = R.stand_spot(p, [W.ground_xy(j) for j in range(4) if j != i], STAND_UP_APART)
+            p = R.stand_spot(p, [W.ground_xy(j) for j in range(self.n) if j != i], STAND_UP_APART)
             self.W.place(i, float(p[0]), float(p[1]), 0.0 if h < 0 else math.pi)
 
     def toss(self, i, height):
@@ -333,7 +340,8 @@ class Volley(MatchBase):
     def render_state(self):
         d, W = self.W.data, self.W
         ball = [float(x) for x in W.ball.p]
-        shadows = [scenery.shadow_at(d.xpos[W.pelvis[i]], 0.45) for i in range(4)]
+        shadows = [scenery.shadow_at(d.xpos[W.pelvis[i]], 0.45) if i < self.n else [0.0, 0.0, -5.0]
+                   for i in range(4)]                        # (a robot not on the field: its disc under the sand)
         shadows.append(scenery.shadow_at(ball) if ball[2] > 0 else [0.0, 0.0, -5.0])
         pos = [list(p) for p in WIND_POLES] + [ball] + shadows
         quat = [windmod.sock_quat(W.wind)] * 2 + [[1.0, 0.0, 0.0, 0.0]] * (1 + len(shadows))
@@ -360,7 +368,7 @@ class Volley(MatchBase):
         for side in self.order[:2]:
             if side == "scripted":
                 continue
-            mine = [i for i in range(4) if self.team[i] == side]
+            mine = [i for i in range(self.n) if self.team[i] == side]
             out[side] = {str(n + 1): self.W.walker_usage(i) for n, i in enumerate(mine)}
         return out
 
@@ -382,10 +390,6 @@ class Volley(MatchBase):
             return {"tossed": self.W.ball.held is None}
         why = self.W.command(i, cmd)
         return {"refused": why} if why else {"effect_step": self.k}
-
-
-PARK = (6.5, 4.0)                                            # practice without an opponent: the other pair stands
-                                                             # here (x times its half's sign, y +-), out of the play
 
 
 def head_camera(m, d, i, name):
@@ -628,7 +632,7 @@ class VolleySport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        return Scene(xml=scene_xml(S, WIND_POLES))
+        return Scene(xml=scene_xml(S, WIND_POLES, n=robots_on_field(cfg)))
 
     def spec(self, cfg, seat, match):
         """/spec: the cameras, the robot, the windsocks; the skill API's contract at both levels; at the low level also
@@ -664,9 +668,10 @@ class VolleySport:
 
     # ------------------------------------------------------------------ the development world (D1, core/practice.py)
     def practice_config(self, cfg, seat, opponent, seed, scene=None):
-        """The practice world's config: the single format (your side A against nothing but the launcher, or the
-        public scripted L1 as a black box), world seed PRACTICE_SEED0 + seed, the task's action level (the same
-        robots, arbiters and walker as your match's); a duel seat practises as side A of a single world."""
+        """The practice world's config: the single format (opponent "none": your side A alone with the ball launcher,
+        the other side's robots off the field, not built: robots_on_field; or the public scripted L1 as a black box),
+        world seed PRACTICE_SEED0 + seed, the task's action level (the same robots, arbiters and walker as your
+        match's); a duel seat practises as side A of a single world."""
         from core.sport import MatchConfig
         if opponent not in PRACTICE_OPPONENTS:
             raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)}")

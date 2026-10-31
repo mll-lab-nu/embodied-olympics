@@ -64,7 +64,7 @@ SCHEMA = {
             "unit": "[m/s, m/s, rad/s]",
             "doc": "FALCON's velocity command in the robot's frame [vx forward, vy left, wz counter-clockwise], held "
             "until replaced; clipped to [-0.8, 0.8] x [-0.5, 0.5] x [-1, 1] (the G1's real joystick range "
-            "and FALCON's training range) and rate-limited; the legs and the waist go (back) to FALCON",
+            "and FALCON's training range), no rate limit (as Unitree's deployment); the legs and the waist go (back) to FALCON",
         },
         "waist": {
             "type": "vector",
@@ -95,8 +95,8 @@ SCHEMA = {
             "unit": "N m",
             "doc": "optional feed-forward torques",
         },
-        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kp_max]"},
-        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kd_max]"},
+        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (above kp_max, the stability bound: clipped)"},
+        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (above kd_max, the stability bound: clipped)"},
         "grip": {
             "type": "list",
             "doc": "optional hand events [[t_s, hand, state], ...]: hand left | right | both, "

@@ -29,7 +29,7 @@ api = ["act walk {v: [vx, vy, wz], waist: [yaw, 0, 0]}: FALCON's velocity comman
 rate = "commands take effect at the next 20 ms world step; plan rows every 10 ms; the PD at 1 kHz; one plan per 20 ms"
 checks = ["joint ranges (the model's)", "consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml)",
           "the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON or a hold)",
-          "kp, kd within [0, kp_max], [0, kd_max] (body.toml [lowlevel]); tau rows within the URDF effort; qd within the speed limits"]
+          "kp, kd >= 0 (above kp_max / kd_max, the simulator's numerical-stability bound, clipped); tau rows within the URDF effort; qd within the speed limits"]
 servo = "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row (plans), the hold gains with gravity compensation (held groups), FALCON's gains (FALCON's groups); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
@@ -37,7 +37,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
-sha256 = "ee0d7ce7a7bfdf3c83d4ee2dbbd290bb0ba98bb777a453f2f6b13567d48023c0"
+sha256 = "c30ce388c8c83520bd639435a12bcf50c3aa7125085b0994df9467fac57a74c0"
 api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -63,8 +63,8 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "39448535fa5ce098247c947383f89f2f529f40b3419753bbfb4edf394445a2f9"
-api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
+sha256 = "41db635db169ab4ee4108e6742db582e2223d90ee1baaaa3b5c6164033e09537"
+api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules, the default gains and the simulator's numerical-stability bound, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
 name = "falcon_policy"
@@ -102,14 +102,14 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "4562d36e3521e0afce6c39bb42043b025087fee57da78ab642975f38298abc12"
+sha256 = "a73b4e435d3fa0004b166378cacce2fffdab02a5c49e6a484f66646f0529e179"
 version = "1.0.0"
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and gain caps ([lowlevel]), the real joystick range of the walking command ([limits.walk])"
+source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and the simulator's numerical-stability bound on the gains ([lowlevel]), the real joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/arbiter.py (the plan checks) and bodies/servo.py (Actuators: the motor curves and the URDF effort; WalkCommand's limits through the arbiter): the shared limit / servo path of the robot library"
 
 [forbidden]

@@ -104,6 +104,8 @@ class ShowcaseRenderer(MujocoRenderer):
             raise RuntimeError(f"{self.name}: not the same scene as the default renderer: {bad[:8]}")
         self.scene_diffs = bad
 
+    parallel_tiles = False                 # its own render() (supersampling, stamp) draws whole jobs only
+
     def render(self, state, cameras):
         from ..base import as_cameras
         cams = as_cameras(cameras)

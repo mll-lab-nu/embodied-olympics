@@ -35,7 +35,9 @@ def _log(name, w, t0, **kw):
 
 def test_smoke_idle_half():
     """both teams stand still: the kick-off is in play after 10 s (§5.4), no progress every 10 s (§8.1) restarts with
-    a force start, nothing else happens, and the half ends after 300 s of playing time with 0:0."""
+    a force start, nothing else happens but the kicker, which stands 0.25 m from the ball, being moved away at the end
+    of the first stop (it does not keep the stop's 0.5 m, §5.1.1, S1: one foul), and the half ends after 300 s of
+    playing time with 0:0."""
     half = float(os.environ.get("RCB_SSL_SMOKE_HALF_S", "300"))
     t0 = time.time()
     w = world(seed=11, half_s=half)
@@ -45,8 +47,11 @@ def test_smoke_idle_half():
     kinds = {e["type"] for e in R.events}
     _log("smoke_idle_half", w, t0, kinds=sorted(kinds))
     assert events(w, "HALF_TIME") and R.score == {"blue": 0, "yellow": 0}
-    assert kinds <= {"KICKOFF", "BALL_IN_PLAY", "NO_PROGRESS_IN_GAME", "FORCE_START", "HALF_TIME"}, kinds
-    assert R.fouls == {"blue": 0, "yellow": 0}
+    assert kinds <= {"KICKOFF", "BALL_IN_PLAY", "NO_PROGRESS_IN_GAME", "FORCE_START", "HALF_TIME",
+                     "ROBOT_MOVED_BY_HANDLER", "ROBOTS_OUT_OF_POSITION"}, kinds
+    oop = events(w, "ROBOTS_OUT_OF_POSITION")
+    assert all(e.get("procedure") == "stop" for e in oop) and len(oop) <= 2, oop
+    assert R.fouls == {t: sum(1 for e in oop if e["team"] == t) for t in ("blue", "yellow")}, R.fouls
 
 
 def _shooter(w, rid, goal=(4.5, -0.25), carry=0.6, kick_speed=5.0, log=None):

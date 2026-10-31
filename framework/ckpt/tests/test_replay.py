@@ -152,6 +152,7 @@ class FakeRun:
         (self.rd / "world").mkdir()
         self.n = 0
         self.deploys = []
+        self.clock = None
 
     def blob(self, text: str) -> list:
         b = text.encode()
@@ -161,8 +162,9 @@ class FakeRun:
         f.write_bytes(b)
         return [sha, len(b), 0o644, "small"]
 
-    def snap(self, why, files: dict, procs: list, config_files=(), reads=(), atime=False):
-        """reads: [(path, proc, how)] the process read since the previous snapshot (the content of this one)."""
+    def snap(self, why, files: dict, procs: list, config_files=(), reads=(), atime=False, **extra):
+        """reads: [(path, proc, how)] the process read since the previous snapshot (the content of this one); extra:
+        more manifest keys (written_by_program, high_frequency)."""
         self.n += 1
         fl = {p: self.blob(t) for p, t in files.items()}
         out_sha = hashlib.sha256(json.dumps(sorted((p, v[0]) for p, v in fl.items()
@@ -171,11 +173,13 @@ class FakeRun:
         man = {"n": self.n, "why": why, "digest": f"sha256:{self.n}", "output_sha": out_sha, "files": fl,
                "links": {}, "unstored": {}, "procs": procs, "config_files": sorted(config_files),
                "reads": [{"path": f, "proc": [p["nspid"], p["start"]], "how": how, "sha": fl[f][0]}
-                         for f, p, how in reads], "read_evidence": {"open": True, "atime": atime}}
+                         for f, p, how in reads], "read_evidence": {"open": True, "atime": atime}, **extra}
         (self.seat / f"snap_{self.n:03d}.json").write_text(json.dumps(man))
         row = {"n": self.n, "why": why, "digest": man["digest"], "output_sha": out_sha, "k": self.n * 100,
                "procs": [{"nspid": p["nspid"], "pid": p["pid"], "start": p["start"], "argv": p["argv"]}
                          for p in procs], "manifest": f"snap_{self.n:03d}.json"}
+        if self.clock is not None:                  # the snapshot's time (only the tests that need it)
+            row["t"] = self.clock + 100.0 * self.n
         with open(self.seat / "index.jsonl", "a") as f:
             f.write(json.dumps(row) + "\n")
         return out_sha
@@ -315,6 +319,220 @@ class LaunchTarget(unittest.TestCase):
         self.assertEqual((row["playable"], row["launch"], row["files"], row["deploy"], row["snapshot"]),
                          ("yes", "deploy", "final", 1, 4))
         self.assertEqual(row["argv"], [RUNNER])
+
+
+STATE_FILES = {"/app/output/course_map.json": '{"gates": [[1, 2]]}', "/app/output/memo.json": '{"seen": 3}',
+               "/app/output/logs/run.json": "{}", "/app/output/progress.txt": "lap 3", "/tmp/gates.json": "{}",
+               "/app/output/notes.txt": "the agent's notes", "/app/output/weights.npz": "W"}
+
+
+class ReplayState(unittest.TestCase):
+    """--state fresh (the re-test's default) leaves the program's own runtime state out of the restored files and says
+    which; restore puts it back and says which came along (principle A23)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.r = FakeRun(self.tmp)
+        r = self.r
+        r.snap(["start"], {}, [])
+        sha = r.snap(["files", "proc"], FILES, [P_RUN], config_files=["/app/output/plan.json"])
+        r.deploy(2, P_RUN, sha)
+        # the program wrote memo.json (held open for writing, seen at snapshot 3 only) and kept rewriting
+        # course_map.json; the agent wrote notes.txt; the weights are the agent's
+        r.snap(["files"], dict(FILES, **STATE_FILES), [P_RUN], written_by_program=["/app/output/memo.json"],
+               config_files=["/app/output/plan.json", "/app/output/course_map.json", "/app/output/notes.txt"],
+               high_frequency=["/app/output/course_map.json"])
+        r.snap(["end"], dict(FILES, **STATE_FILES), [],
+               config_files=["/app/output/plan.json", "/app/output/course_map.json", "/app/output/notes.txt"])
+        os.environ["EO_RUNS_DIR"] = str(self.tmp / "runs")
+
+    def tearDown(self):
+        os.environ.pop("EO_RUNS_DIR", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def entry(self, **kw):
+        ev = replay.controller_entry(self.r.rd, "A", **kw)
+        d = Path(ev.record["harness"]["args"]["controller"]["dir"])
+        return ev, json.loads((d / "launch.json").read_text()), json.loads((d / "manifest.json").read_text())
+
+    def test_state_files_by_evidence(self):
+        man = link.manifest(self.r.seat, 4)
+        sf = replay.state_files(self.r.seat, 4, man)
+        self.assertEqual(sf, {"/app/output/course_map.json": "high_frequency",
+                              "/app/output/logs/run.json": "written_name",
+                              "/app/output/memo.json": "written_by_program",
+                              "/app/output/progress.txt": "written_name", "/tmp/gates.json": "tmp"})
+        sf = replay.state_files(self.r.seat, 4, man, drop=("*/runner.py", "*/weights.npz"))
+        self.assertEqual((sf["/app/output/runner.py"], sf["/app/output/weights.npz"]), ("drop", "drop"))
+        self.assertEqual(replay.state_files(self.r.seat, 2, link.manifest(self.r.seat, 2)), {})
+
+    def test_fresh_is_the_default_and_leaves_the_state_out(self):
+        ev, la, man = self.entry()
+        self.assertEqual(la["state"], "fresh")
+        self.assertEqual(sorted(la["state_dropped"]), ["/app/output/course_map.json", "/app/output/logs/run.json",
+                                                       "/app/output/memo.json", "/app/output/progress.txt",
+                                                       "/tmp/gates.json"])
+        self.assertNotIn("/app/output/memo.json", man["files"])
+        for kept in ("/app/output/runner.py", "/app/output/plan.json", "/app/output/notes.txt",
+                     "/app/output/weights.npz"):
+            self.assertIn(kept, man["files"])
+        args = ev.record["harness"]["args"]["controller"]
+        self.assertEqual((args["state"], len(args["state_files"])), ("fresh", 5))
+
+    def test_restore_restores_and_says_so(self):
+        ev, la, man = self.entry(state="restore")
+        self.assertEqual(la["state"], "restore")
+        self.assertEqual(la["state_restored"]["/app/output/memo.json"], "written_by_program")
+        self.assertNotIn("state_dropped", la)
+        self.assertIn("/app/output/course_map.json", man["files"])
+        fresh, _, _ = self.entry()
+        self.assertNotEqual(ev.record["harness"]["args"]["controller"]["dir"],
+                            fresh.record["harness"]["args"]["controller"]["dir"])   # two replays, two /solution
+        with self.assertRaises(ValueError):
+            self.entry(state="warm")
+
+    def test_drop_globs_are_recorded(self):
+        _, la, man = self.entry(drop=("*/weights.npz",))
+        self.assertEqual(la["state_dropped"]["/app/output/weights.npz"], "drop")
+        self.assertEqual(la["state_drop_globs"], ["*/weights.npz"])
+        self.assertNotIn("/app/output/weights.npz", man["files"])
+
+    def test_outputs_record_the_state(self):
+        tv = mock.Mock(dev_seeds=[1])
+        got = []
+
+        def one(run_dir, seat, ev, seed, **kw):
+            got.append(kw.get("state"))
+            return {"joined": True, "applied": 30, "valid": True, "won": True, "score_share": 0.6}
+        with mock.patch.object(replay, "_task_of", return_value=(tv, False)), \
+                mock.patch.object(replay, "one_match", side_effect=one):
+            res = replay.run_matches(self.r.rd, "A", seeds=[5], out=self.tmp / "out")
+            row = replay.playable(self.r.rd, "A")
+        self.assertEqual((res["state"], sorted(res["state_files"])[0]), ("fresh", "/app/output/course_map.json"))
+        saved = json.loads((self.tmp / "out" / "metrics.json").read_text())
+        self.assertEqual(saved["state"], "fresh")
+        self.assertEqual((row["state"], row["state_files"]["/app/output/memo.json"]), ("restore", "written_by_program"))
+        self.assertEqual(got, ["fresh", "restore"])          # passed on to the match (a controller --vs follows it)
+        self.assertIn("1 distinct seed(s) < 6", saved["seed_warning"])
+
+    def test_few_seeds_warn_but_run(self):
+        """A pooled re-test on fewer than 6 distinct seeds warns (stderr, metrics.json seed_warning) and still runs;
+        6 or more: no warning."""
+        import contextlib  # noqa: PLC0415
+        import io  # noqa: PLC0415
+        tv = mock.Mock(dev_seeds=[1])
+        one = mock.Mock(return_value={"joined": True, "applied": 30, "valid": True, "won": True, "score_share": 0.6})
+        with mock.patch.object(replay, "_task_of", return_value=(tv, False)), \
+                mock.patch.object(replay, "one_match", one):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                few = replay.run_matches(self.r.rd, "A", seeds=[121, 131, 141, 141], out=self.tmp / "few")
+            self.assertIn("WARNING [replay-controller]", err.getvalue())
+            self.assertIn("3 distinct seed(s) < 6", few["seed_warning"])
+            self.assertEqual(len(few["matches"]), 4)
+            many = replay.run_matches(self.r.rd, "A", seeds=list(range(121, 127)), out=self.tmp / "many")
+        self.assertNotIn("seed_warning", many)
+        self.assertNotIn("seed_warning", json.loads((self.tmp / "many" / "metrics.json").read_text()))
+        self.assertIsNone(replay.seed_warning(range(6)))
+
+
+def call(t, ua, session=None, model_call=True, **kw):
+    return dict({"t0": t, "user_agent": ua, "session": session or {}, "model_call": model_call, "status": 200}, **kw)
+
+
+class Gateway(unittest.TestCase):
+    """The snapshot's gateway flag (link.gateway_use: requests that were not the harness's, by snapshot and deploy)
+    and the replay's gateway cut (principle A23, task T16)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.r = FakeRun(self.tmp)
+        r = self.r
+        r.clock = 1000.0
+        r.snap(["start"], {}, [])                                         # t 1100
+        sha = r.snap(["files", "proc"], FILES, [P_RUN])                   # t 1200: deploy 1
+        r.deploy(2, P_RUN, sha)
+        sha2 = r.snap(["files", "proc"], CTL2, [P_RUN])                   # t 1300: deploy 2
+        r.deploy(3, P_RUN, sha2)
+        r.snap(["end"], CTL2, [])                                         # t 1400
+        calls = [call(1150, "claude-cli/2.1 (external, cli)", {"x-claude-code-session-id": "s1"}),  # harness
+                 call(1210, "minish/0.3"),                                # harness (by its shell marker)
+                 call(1250, "Python-urllib/3.12"),                        # the program, while deploy 1 is live
+                 call(1260, "anthropic-python/0.40", model_call=False, status=403, blocked="path"),
+                 call(1450, "Python-urllib/3.12")]                        # after the end: deploy 2's window
+        (r.rd / "world" / "think_calls_A.jsonl").write_text("".join(json.dumps(c) + "\n" for c in calls))
+
+    def tearDown(self):
+        os.environ.pop("EO_RUNS_DIR", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_harness_requests_are_set_apart(self):
+        h = link.harness_request
+        self.assertTrue(h({"session": {"originator": "x"}, "user_agent": "codex_exec/1"}, []))
+        self.assertTrue(h({"user_agent": "minish/0.3"}, ["minish"]))
+        self.assertTrue(h({"user_agent": "Claude-CLI/2"}, ["claude", "node"]))
+        self.assertFalse(h({"user_agent": "Python-urllib/3.12"}, ["claude", "node"]))
+        self.assertFalse(h({"user_agent": ""}, ["claude"]))
+
+    def test_requests_by_snapshot_and_deploy(self):
+        rows = link.rows_of(self.r.seat)
+        links = [{"deploy_n": 1, "snapshot": 2}, {"deploy_n": 2, "snapshot": 3}]
+        g = link.gateway_use(self.r.rd, "A", rows, links, markers=["minish"])
+        self.assertEqual((g["basis"], g["requests"], g["model_calls"], g["harness_requests"]), ("gateway_log", 3, 2, 2))
+        self.assertEqual(g["by_snapshot"], {"2": 2, "4": 1})
+        self.assertEqual(g["by_deploy"], {"1": 2, "2": 1})
+        self.assertEqual(g["user_agents"]["Python-urllib/3.12"], 2)
+        (self.r.rd / "world" / "think_calls_A.jsonl").unlink()
+        self.assertEqual(link.gateway_use(self.r.rd, "A", rows, links)["basis"], "none")
+
+    def test_finalize_records_the_flag(self):
+        summ = link.finalize(self.r.rd, self.r.store)["seats"]["A"]
+        deploys = json.loads((self.r.rd / "controllers" / "deploys.json").read_text())["deploys"]
+        self.assertEqual(summ["gateway"]["basis"], "gateway_log")
+        self.assertEqual({d["deploy_n"]: d.get("gateway_requests") for d in deploys}, {1: 2, 2: 1})
+        self.assertEqual([d["gateway_requests"] for d in summ["deploys"]], [2, 1])
+
+    def test_replay_cuts_the_gateway_by_default_and_records_it(self):
+        link.finalize(self.r.rd, self.r.store)
+        os.environ["EO_RUNS_DIR"] = str(self.tmp / "runs")
+        ev = replay.controller_entry(self.r.rd, "A", deploy=1)
+        la = json.loads((Path(ev.record["harness"]["args"]["controller"]["dir"]) / "launch.json").read_text())
+        self.assertEqual(la["gateway"], "cut")
+        self.assertEqual(la["gateway_contacted"], {"basis": "gateway_log", "requests": 2, "of": "deploy 1"})
+        self.assertIs(la["depends_on_online_model"], True)
+        self.assertEqual(replay.gateway_seat_env({"A": ev, "B": replay.opponent("oracle")}),
+                         {"A": {"THINK_MODEL_A": replay.GATEWAY_CUT}})
+        allow = replay.controller_entry(self.r.rd, "A", deploy=1, gateway="allow")
+        self.assertEqual(replay.gateway_seat_env({"A": allow}), {})
+        self.assertEqual(allow.record["harness"]["args"]["controller"]["gateway"], "allow")
+        with self.assertRaises(ValueError):
+            replay.controller_entry(self.r.rd, "A", gateway="open")
+
+    def test_no_gateway_log_means_no_online_model(self):
+        (self.r.rd / "world" / "think_calls_A.jsonl").unlink()
+        link.finalize(self.r.rd, self.r.store)
+        os.environ["EO_RUNS_DIR"] = str(self.tmp / "runs")
+        ev = replay.controller_entry(self.r.rd, "A")
+        args = ev.record["harness"]["args"]["controller"]
+        self.assertIs(args["depends_on_online_model"], False)
+        self.assertEqual(replay.gateway_contacted(self.tmp, "A", 1, None)["basis"], "not_recorded")
+
+    def test_the_cut_model_lock_refuses_every_model(self):
+        """The seat's metering proxy with the cut lock: no model is allowed, a listing (no model named) still is."""
+        code = ("import sys; sys.path.insert(0, 'players/metering'); import think_proxy as t; "
+                "print(t.model_allowed('anthropic/claude-opus-5-5'), t.model_allowed('openai/gpt-6-astra'), "
+                "t.model_allowed(None))")
+        env = dict(os.environ, THINK_MODEL=replay.GATEWAY_CUT, THINK_USAGE_FILE=str(self.tmp / "think_usage_A.json"))
+        out = subprocess.run([sys.executable, "-c", code], cwd=REPO, env=env, capture_output=True, text=True)
+        self.assertEqual(out.stdout.split(), ["False", "False", "True"], out.stderr[-500:])
+
+    def test_replay_gateway_counts_the_replay_log(self):
+        rd = self.tmp / "replay-run"
+        (rd / "world").mkdir(parents=True)
+        self.assertIsNone(replay.replay_gateway(rd, "A"))
+        (rd / "world" / "think_calls_A.jsonl").write_text(
+            json.dumps(call(1, "Python-urllib/3.12", status=403, blocked="model not allowed for this seat")) + "\n")
+        self.assertEqual(replay.replay_gateway(rd, "A"), {"requests": 1, "model_calls": 1, "refused": 1})
 
 
 CTL2 = dict(FILES, **{"/app/output/ctl.py": "K = 2\n"})
