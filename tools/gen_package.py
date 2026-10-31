@@ -286,6 +286,21 @@ def _imports(tree: ast.AST) -> list[dict]:
     return out
 
 
+# (file, text) -> its imports (or the SyntaxError): the generator reads one sport's files once per package group,
+# seat and practice service (some 15 times a task); parsing depends only on the text, so each text is parsed once
+_IMPORTS_OF_TEXT: dict[tuple[str, str], list[dict] | SyntaxError] = {}
+
+
+def _text_imports(rel: str, text: str) -> list[dict] | SyntaxError:
+    key = (rel, text)
+    if key not in _IMPORTS_OF_TEXT:
+        try:
+            _IMPORTS_OF_TEXT[key] = _imports(ast.parse(text, filename=rel))
+        except SyntaxError as exc:
+            _IMPORTS_OF_TEXT[key] = exc
+    return _IMPORTS_OF_TEXT[key]
+
+
 def _module_file(base: Path, dotted: str, sport_dir: Path) -> str | None:
     """The sport file of module `dotted` under directory `base` (a .py file or a package's __init__.py)."""
     if not dotted:
@@ -343,13 +358,12 @@ def import_graph(sport_dir, groups: dict | None = None, cut: list[str] | None = 
         text = (sport_dir / rel).read_text()
         if cut and rel in cut:
             text = sandbox_cut(text)
-        try:
-            tree = ast.parse(text, filename=rel)
-        except SyntaxError as exc:
-            edges.append({"file": rel, "line": exc.lineno or 0, "lazy": False, "module": "", "target": None,
-                          "error": f"syntax error: {exc.msg}"})
+        imps = _text_imports(rel, text)
+        if isinstance(imps, SyntaxError):
+            edges.append({"file": rel, "line": imps.lineno or 0, "lazy": False, "module": "", "target": None,
+                          "error": f"syntax error: {imps.msg}"})
             continue
-        for imp in _imports(tree):
+        for imp in imps:
             for t in resolve(sport_dir, rel, imp, roots):
                 if t != rel:
                     edges.append({"file": rel, "line": imp["line"], "lazy": imp["lazy"],

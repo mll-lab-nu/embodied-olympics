@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
@@ -195,8 +196,15 @@ class Git(unittest.TestCase):
         out = self.d / "gh_out"
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             scope.main([self.base, head2, "--github-output", str(out)])
-        self.assertEqual(out.read_text(), "text_only=false\ngolden=tennis\ngolden_any=true\nsmoke=tennis\n"
-                                          "smoke_any=true\n")
+        lines = out.read_text().splitlines()
+        self.assertEqual(lines[:6], ["text_only=false", "golden=tennis", "golden_any=true", "smoke=tennis",
+                                     "smoke_any=true", "static=tennis"])
+        got = dict(x.split("=", 1) for x in lines)
+        unit = json.loads(got["unit_tests"])                 # tools/ci/testmap.py: tennis's tasks, not tabletennis's
+        self.assertIn("tools/olympiad/test_program_play.py tasks/tennis-duel-wallclock-program-standard/", unit)
+        self.assertFalse([t for t in unit if "tasks/tabletennis-" in t])
+        self.assertEqual((got["unit_any"], got["core_tests"], got["core_any"], got["tested"]),
+                         ("true", '["core/tests/test_package.py"]', "true", "false"))
 
     def test_missing_or_zero_base_is_all(self):
         out = self.d / "gh_out"
@@ -206,7 +214,16 @@ class Git(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     scope.main([base, "HEAD", "--github-output", str(out)])
                 self.assertEqual(out.read_text(), "text_only=false\ngolden=all\ngolden_any=true\nsmoke=all\n"
-                                              "smoke_any=true\n")
+                                              "smoke_any=true\nstatic=all\nunit_tests=\"all\"\nunit_any=true\n"
+                                              "core_tests=\"all\"\ncore_any=true\ntested=false\n")
+
+    def test_already_tested_runs_nothing(self):
+        out = self.d / "gh_out"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            scope.main([self.base, "HEAD", "--tested", "tree of PR head x, fw-ci run 1", "--github-output", str(out)])
+        self.assertEqual(out.read_text(), "text_only=false\ngolden=\ngolden_any=false\nsmoke=\nsmoke_any=false\n"
+                                          "static=none\nunit_tests=[]\nunit_any=false\ncore_tests=[]\ncore_any=false\n"
+                                          "tested=true\n")
 
 
 if __name__ == "__main__":
