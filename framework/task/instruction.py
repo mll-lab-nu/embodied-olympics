@@ -721,7 +721,14 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         obs.append(f"- `game status` returns your {robots_pos} state at once, without images; `game observe` adds the "
                    "camera images.")
     lat = f["camera_latency_steps"]
-    if realtime and lat and tm.get("control_dt_s"):
+    if realtime and lat and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+        # core 0.5.4: the every-step camera (core/stream.py)
+        obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns at "
+                   f"once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
+                   "before, one frame per call (the newest you can have; at the start of play and after each placement "
+                   f"the first image comes {plural(lat, 'step')} later): an image shows the world as it was, so use its "
+                   "step stamp to account for the delay.")
+    elif realtime and lat and tm.get("control_dt_s"):
         line = (f"- Camera latency: an `observe` call takes its image at the control step it arrives and returns it "
                 f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) later")
         if tm.get("slowdown"):

@@ -113,7 +113,10 @@ def _expected(ts, f) -> dict:
         out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
         for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
             out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
-        if f["camera_latency_steps"] and tm.get("control_dt_s"):
+        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+            out["camera"] = (f"returns at once the frame taken {ins.plural(f['camera_latency_steps'], 'control step')} "
+                             f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
+        elif f["camera_latency_steps"] and tm.get("control_dt_s"):
             out["camera"] = (f"returns it {ins.plural(f['camera_latency_steps'], 'control step')} "
                              f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) later")
         out["duration"] = (f"the match takes {f['duration']} of real time" if f["duration"].startswith(("about", "up to"))
@@ -186,6 +189,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     # paths
     seat = set(ctx.get("seat_files") or [])
     allowed_paths = {"/app/output", "/app/output/", "/app/output/program.log"}
+    allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):

@@ -358,7 +358,7 @@ def robot_name(d) -> str:
     """the robot named in task.toml / README: the shared body ([body] name), the arm ([arm] body) or the legs ([legs]
     body), else none"""
     return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body") \
-        or "none"
+        or ((d.get("models") or {}).get("bodies") or ["none"])[0]
 
 
 def task_id(d, t) -> str:
@@ -588,7 +588,13 @@ def sim_env(d, t) -> dict:
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
-              if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+              if d.get("observation", {}).get("render_threads") else {}),         # process (osmesa)
+           **({"RO_CAMERA_PROCS": str(int(d["observation"]["render_procs"]))}      # render processes per seat's
+              if int(d.get("observation", {}).get("render_procs") or 1) > 1 else {}),   # camera worker (TilePool)
+           **({"RO_CAMERA_WORKERS": str(render_workers(d, t))}                     # the every-step camera: frames
+              if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
+           **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
+              if d.get("observation", {}).get("png_level") is not None else {})}
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))
@@ -1325,7 +1331,17 @@ def practice_readme(d, t, tree: Path) -> None:
                   "o = w.observe(truth=True)             # the match's observation, plus ground truth",
                   "w.truth(); w.reset(); w.close()",
                   "w.match                               # the world object itself (its MuJoCo model and data, its referee)",
+                  *(["r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # a world on the wall clock at your pace",
+                     "# then run your program with SIM_URL=r.url SEAT=r.seat; r.set(...), r.truth(), r.close()"]
+                    if realtime else []),
                   "```", "",
+                  *(["Speed: `w.step()` runs as fast as your CPUs allow (images only when you observe; ground truth "
+                     "any time). `rp.rehearsal(...)` runs the match's own service code on the wall clock at the "
+                     "slowdown you choose (1 = real time, 2 = half speed, ...). The match's cameras draw a frame at "
+                     "every control step, which at real time needs more CPUs than your seat has: rehearse real time "
+                     "with `cameras=False` (state only), or with cameras at a slowdown your CPUs keep up with (frames "
+                     "marked `late` mean they do not); a real-time rehearsal with cameras runs in the practice service "
+                     "below.", ""] if realtime else []),
                   f"Opponents here: {', '.join(names.get(x, '`' + x + '`') for x in sb)}. The code: "
                   "`/opt/practice/core/sandbox.py`. Every call is logged to `/var/log/ro_practice/usage.jsonl` "
                   "(a record for the platform's audit; it changes nothing in what you may do).", ""]
@@ -1335,7 +1351,8 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "true}'` (add `\"slowdown\": S` for 1/S of real time, `\"cameras\": false` for no images; "
+                     "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
                      if realtime else ""),
@@ -1515,6 +1532,16 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
 def official_image(d) -> str:
     """The official world's image as compose names it: by its pinned digest (tools/images/digests.json), never by tag."""
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
+
+
+def render_workers(d, t=None) -> int:
+    """The every-step camera's frames drawn at once per seat (core/stream.py, RO_CAMERA_WORKERS): the task's format's
+    own render_workers (sport.toml [formats.<f>]), else [observation] render_workers, else 1."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("render_workers")
+        if own is not None:
+            return int(own)
+    return int(d.get("observation", {}).get("render_workers") or 1)
 
 
 def sim_cpus(d, t=None) -> int:
