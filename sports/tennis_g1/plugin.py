@@ -607,7 +607,7 @@ class TennisG1Sport:
                        level=("the game ends level at 10:10 (each player has served 10 points) and at a level score "
                               "when a bound ends it (max_points_played, max_game_time_s; ahead, the player ahead "
                               "wins): a draw where this fixture allows one (result.draws), otherwise the last "
-                              "resort, a fair coin drawn from the match seed"),
+                              "resort, a fair coin toss fixed for this match before it starts"),
                        max_points_played=RF.MAX_UNITS, max_game_time_s=RF.MAX_SIM_S, point_cap_s=RF.UNIT_CAP_S,
                        first_server="you" if g.first == side else "opponent",
                        serves="the tie-break order: the first server serves point 1, then two each, from alternate "
