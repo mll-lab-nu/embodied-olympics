@@ -1,12 +1,12 @@
 """Practice worlds of tabletennis_g1 (core/practice.py serves them; practice shows public content plus the sport's
-declared non-official practice partner: never the official opponent). A practice world is the match's own world (the same two G1s, joint interface, physics and
+declared non-official practice player: never the official opponent). A practice world is the match's own world (the same two G1s, joint interface, physics and
 referee) with the world seed 1 000 000 + S (S the practice seed) and one of:
 
   opponent "none"  the ball machine (`/set`): robot B stands at its home and is never commanded; every unit one machine
                    ball from behind the far end line to your half, judged exactly as in the match (a good return is
                    your point, anything else the machine's); you never serve; the world never ends (no game score:
                    units go on as long as balls are loaded). Both formats (a duel seat practises as seat A).
-  opponent "npc"   the practice partner (sport.toml [devworld.npc]; npc/partner.py in its own container, core/npc.py):
+  opponent "practice_player"   the practice player (sport.toml [devworld.practice_player]; practice_player/partner.py in its own container, core/practice_player.py):
                    the duel's world (both robots players' robots, the players' serving rules); you play your robot
                    (format match: robot A; format duel: your seat's) and the partner the other one through the same
                    joint layer, from that robot's own observation and cameras only; a game to 5 under the duel's rules
@@ -32,8 +32,8 @@ import numpy as np
 import g1world as GW
 
 SEED0 = 1_000_000
-OPPONENTS = ("none", "npc", "self")
-NPC = "npc"                             # sport.toml [devworld.npc] name
+OPPONENTS = ("none", "practice_player", "self")
+PRACTICE_PLAYER = "practice_player"     # the practice player's opponent name (sport.toml [devworld.practice_player]; the framework's)
 DT = GW.CONTROL_DT
 BOUNDS = {"x0": (-0.70, 0.70),          # the machine's x behind the far end line (m)
           "y0": (1.40, 1.60),           # its distance behind the net (m)
@@ -76,17 +76,17 @@ def config(cfg, seat: str, opponent: str, seed: int, scene: dict | None, refused
     scene = dict(scene or {})
     duel = len(cfg.seats) > 1
     if set(scene) - {"first"}:
-        raise refused("scene: only {first: ...} (opponent npc: you | opponent; opponent self: A | B)")
+        raise refused("scene: only {first: ...} (opponent practice_player: you | opponent; opponent self: A | B)")
     params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
-    if opponent == NPC:                                         # the duel's world, the partner on the other robot
+    if opponent == PRACTICE_PLAYER:                                         # the duel's world, the partner on the other robot
         me = seat if duel and seat in ("A", "B") else "A"
         other = "B" if me == "A" else "A"
         first = scene.get("first", "you")
         if first not in ("you", "opponent"):
-            raise refused("scene.first must be you or opponent (opponent npc)")
+            raise refused("scene.first must be you or opponent (opponent practice_player)")
         return dataclasses.replace(cfg, format="duel", seats=("A", "B"), seed=SEED0 + S, level=None, sides=None,
                                    platform=None, first=me if first == "you" else other,
-                                   params={**params, "practice": {"opponent": NPC, "seat": me, "npc": other}})
+                                   params={**params, "practice": {"opponent": PRACTICE_PLAYER, "seat": me, "practice_player": other}})
     if opponent == "self":
         if not duel:
             raise refused("opponent self: only in format duel (both robots under your control)")
@@ -97,7 +97,7 @@ def config(cfg, seat: str, opponent: str, seed: int, scene: dict | None, refused
                                    params={**params, "practice": {"opponent": "self", "seat": seat}})
     if opponent != "none":
         raise refused(f"opponent must be one of {list(OPPONENTS if duel else OPPONENTS[:2])} (practice offers the "
-                      "ball machine, the practice partner and, in format duel, both robots yours; never the official "
+                      "ball machine, the practice player and, in format duel, both robots yours; never the official "
                       "opponent)")
     if scene:
         raise refused("opponent none: no scene (the machine feeds every ball)")
@@ -107,9 +107,9 @@ def config(cfg, seat: str, opponent: str, seed: int, scene: dict | None, refused
 
 
 def seats(cfg_p, seat) -> tuple[str, ...]:
-    """The seats the practising seat controls in its practice world (opponent npc: its own; the partner the other)."""
+    """The seats the practising seat controls in its practice world (opponent practice_player: its own; the partner the other)."""
     pr = (cfg_p.params or {}).get("practice") or {}
-    if pr.get("opponent") == NPC:
+    if pr.get("opponent") == PRACTICE_PLAYER:
         return (pr["seat"],)
     return ("A", "B") if pr.get("opponent") == "self" else ("A",)
 

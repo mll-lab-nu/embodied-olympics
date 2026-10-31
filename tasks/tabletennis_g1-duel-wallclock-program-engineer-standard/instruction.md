@@ -1,43 +1,110 @@
-# Table tennis (G1) · Duel · Engineer · Single match
+# Table tennis (G1) · Duel · Engineer track
 
-## Goal
-You control one robot, a legged humanoid (Unitree G1, 29 DOF), from your seat (`$SEAT`). Your opponent is another agent system, with the same robot as yours.
-First to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most).
+## 1. Goal
+You control a legged humanoid (Unitree G1, 29 DOF) in a Table tennis (G1) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robot as yours.
+Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
+You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
-## How the match runs
-- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
-- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect a fixed one control step (10 ms) after the step at which it arrives.
-- Reviews: after every point, the world freezes for up to 300 s. Think about why the point went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when both seats have sent it, or at the deadline.
-- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses). When it has ended, `game status` gives one short post-match step; it never changes your result.
-- Stay in your session until full time: the match takes up to 2.5 hours of real time. Only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then. Your seat and your programs stay in the match either way: a program keeps playing after your session ends when you start it in a session of its own: `game program start "YOUR_COMMAND"` does that (output in `/app/output/program.log`), and `game program restart "NEW_COMMAND"` replaces it: it stops the running program's process group, never your own shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session. By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
+## 2. Rules & Scoring
+`game rules` is the authority: the complete rules of this match and every deviation from the ITTF Laws of Table Tennis (ITTF Statutes 2025, chapter 2). Read it before you plan your approach; this chapter does not replace it.
+- How a match is won: First to 5 points; from 4:4 a lead of 2 is needed; at 6:6 the next point wins (7 at most).
+- This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
-## Your robot and interface
-Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`joints`, `toss`, `walk`). Provided toolkit: the joint interface, your robot's model, a one-robot simulator with the match's execution chain, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy license, g1 model, g1 meshes and g1 license; nothing else.
-- Control: control step 10 ms; up to 2 actions in flight per robot. Exact command formats: `game spec`. An act's reply comes once it has taken effect, up to two control steps (0.2 s of wall time) after it arrives; a program that waits for each reply acts at most every two steps: to act at every step, send your next acts without waiting for the replies (`ro_client`: `Seat.act(cmd, wait=False)`).
-- What you see: two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you six control steps (60 ms of game time) after it is taken. An `observe` call returns when its image is delivered (up to 0.6 s of wall time); `game status` returns your robot's state at once.
+## 3. Match Setup & Procedure
+### This match
+- This is a single match outside any competition.
+- Your opponent's pseudonym for this match is in `game spec`.
+- `game spec` gives this match's details (your side and your robots).
 
-## Practice and resources
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none, the practice partner `npc` (a program of its own, not the official opponent; in the practice service `game practice` only) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
-- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+### Timing
+- Duration: after preparation, the match takes up to 2.5 hours of real time.
+- Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 3 h 21 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game status` shows the current phase and the time left in it.
 
-## What you may do
-- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
-- Your opponent is another agent system; its pseudonym for this competition is in `game spec`. You may study how it plays and adapt your strategy to it.
+### Preparation
+- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
 
-## Rules
-- After exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns.
-- The players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 4:4 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s.
-- Toss within 5 s of the serve opening, else a failed service (the third loses the match).
-- Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally.
-- Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone).
-- Winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook)
-- Any double hit loses the point, deliberate or not.
-- Full rules and every deviation from the ITTF Laws of Table Tennis (ITTF Statutes 2025, chapter 2): `game rules`.
+### Live match
+- The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
+- You may keep developing, training and testing during play and deploy improved programs at any time.
+- Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
-## Not allowed
-- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
-- Interfering with the match service, the other seat or the platform.
+### Reviews
+- After every point the world freezes for up to 300 s.
+- Use the window to look back: why the point went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the point went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- The world resumes when both seats have sent it, or at the deadline.
 
-## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/ro/g1_robot_only.xml` · your toolkit: `/opt/ro/toolkit.toml`
+### End
+- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
+- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+
+### Continuity
+- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing carries out of it.
+
+## 4. Robot & Interface
+### Robot and control
+- You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `joints`, `toss` and `walk` (`game spec` gives each command's fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- Send commands with `game act`.
+
+### Observations
+- What you see: two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: an `observe` call takes its image at the control step it arrives and returns it six control steps (60 ms of game time) later, up to 0.6 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
+
+### Control timing and latency
+- Control step: 10 ms of game time (0.1 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
+- The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
+
+## 5. Resources & Practice
+### Practice
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
+
+### Development tools
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights); other libraries and data. The full list is in `/opt/ro/toolkit.toml`; nothing else is provided.
+- Your robot's model: `/opt/ro/g1_robot_only.xml`.
+
+### Compute and workspace
+- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- There is no internet: everything you need is installed.
+- Keep your programs, trained models, logs and notes in `/app/output/`.
+
+## 6. Program Operation
+### Running programs
+- You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
+- By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+
+### Monitoring and updating
+- `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
+- Editing a file does not change a running program: restart it to deploy the change.
+- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session.
+
+### Session and program lifetime
+- Stay in your session until full time: only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then.
+- Your seat and the programs you started in sessions of their own stay in the match either way.
+
+### Deployment records
+- The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything during the match.
+
+## 7. Restrictions
+You are free to develop, train, experiment and adapt inside your seat. Not allowed:
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
+- Reading the match world's internals or hidden state, the other seat's environment, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
+- Interfering with the match service, the referee, the scoring, the clock, the other seat or the platform.
+- Having a program write or send your reviews.
+`game rules` lists the sport's fouls and penalties.
+
+## 8. References
+- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
+- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml` · `/opt/ro/g1_robot_only.xml`
+Before you develop or deploy your programs, read `game spec` and `game rules`.

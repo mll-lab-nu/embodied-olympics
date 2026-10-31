@@ -2,8 +2,8 @@
 opponents: the same body, observations of the same kind and the same action interface as the track). It is a G1
 with the same racket in the same world, driven through the same joint interface (g1world.Robot.command: 29 joint
 targets at its own gains, the arbiter's limits) by the learned whole-body striker (lowlevel/reference/striker.py,
-50 Hz, its command taking effect DELAY control steps after the state it read, as a player's at the declared reaction
-delay); it decides with the planning of our reference player: the flight fit and the serve repertoire of
+50 Hz, its command taking effect L = 0 control steps after the step it decided at, as a player's act at the joint
+layer: core 0.5.0, e = r + L); it decides with the planning of our reference player: the flight fit and the serve repertoire of
 lowlevel/reference/ttplan.py and the capability-aware stroke choice of lowlevel/reference/rallyplan.py (contacts on
 the predicted arc x aims x outgoing speeds, ranked by the striker's own measured capability, g1tt_capnet.npz, with a
 preference for the level's aim). After each stroke it walks back to its ready stance (x within 0.6 m of the centre
@@ -24,19 +24,19 @@ perceives and how it decides, never its robot or controller:
           spin, no error (declared asymmetry TP2)
   (levels 2-4 re-plan every 0.05-0.06 s while the contact is more than 0.12 s away and correct the arc after its
   bounce; the truth levels roll the state out in the venue's own ball model sim/ballmodel.py; every level's commands
-  take effect at the seat's D + L)
+  take effect at the seat's L after their decision step)
 
 Serves: level 1 one central serve, level 2 two, levels 3-4 three (ttplan.SERVE_ORDER), levels 2-4 in the seed's order.
 Every number is drawn from the match seed: the match replays bit for bit (its state is in the digest).
 
-Timing and information (core 0.4.7, core/parity.py: a platform side plays under the seat's timing and information):
-every command of the opponent takes effect at the seat's D + L after the world state it answers (D = 1, L = 0: one
-control step), and it reads the ball through the seat's camera channel with the seat's declared camera latency
+Timing and information (core 0.4.7 / 0.5.0, core/parity.py: a platform side plays under the seat's timing and
+information): every command of the opponent takes effect at the seat's L after its decision step (L = 0 at the joint
+layer; core 0.5.0 removed the reaction delay D, which was 1 here up to g1tt-8), and it reads the ball through the seat's camera channel with the seat's declared camera latency
 (sport.toml [observation] latency_steps; a PlatformLink keeps the snapshots), its own robot through the state channel
 (latency 0). The world thread only perceives, steps the striker (a 0.2 ms network) and applies the commands due; the
 rally decisions (the flight fit and the stroke solve, up to ~130 ms) are planned off the world thread, in a process
 of their own, from a snapshot taken at the decision step, and handed to the Host through Match.platform_commands with
-their decision step (core 0.4.1 / 0.4.7: held until decided + D + L, recorded, never re-planned in a replay). A Game
+their decision step (core 0.4.1 / 0.5.0: held until decided + L, recorded, never re-planned in a replay). A Game
 used directly (the screens) plans them in line with the same timing.
 """
 from __future__ import annotations
@@ -63,8 +63,8 @@ import g1world as GW  # noqa: E402
 
 DT = GW.CONTROL_DT
 CAM_LAT = 6                         # control steps: the cameras' declared latency (sport.toml [observation]); the
-DELAY = 1                           # seat timing of the match (parity.seat_timing) overrides both: D + L from the state
-                                    # it read to its command, the camera channel's latency
+                                    # seat timing of the match (parity.seat_timing) overrides it: L (0 at the joint
+                                    # layer) from its decision to its command's effect, the camera channel's latency
 POLICY_EVERY = 2                    # the striker at 50 Hz
 SETTLE_S = 1.8                      # serve: s at the serve stance before the toss
 RECEIVE = (-0.15, -1.80)            # the receiver's stance (own frame): x offset from home, pelvis y (g1tt-7: from home,
@@ -110,7 +110,7 @@ REFINE_BEFORE_BOUNCE = 0.03         # s: levels 2-3 plan again this long before 
 def default_timing():
     """The seat timing of a Game built without a Host (the screens): the sport's declarations."""
     from core import parity
-    return parity.SeatTiming(react=DELAY, plan=0, camera=CAM_LAT, state=0)
+    return parity.SeatTiming(plan=0, camera=CAM_LAT, state=0)
 
 
 def _predict(samples, played_k, bounce_t):
@@ -417,7 +417,7 @@ class Opponent:
     # ------------------------------------------------------------------ one control step (before the world steps)
     def control(self, k):
         g = self.g
-        for c in self.link.due(k):                     # the commands decided at k - D - L (or earlier)
+        for c in self.link.due(k):                     # the commands decided at k - L (or earlier)
             self._apply(c, k)
         self._perceive(k)
         if g.rs["server"] == self.side and g.rs["serve_phase"] and not g.rs["serve"]["judge"]:
@@ -536,7 +536,7 @@ class Opponent:
                "pelvis": self.R.state(g.d)["pelvis"][:2].tolist(),
                "lv": {x: lv[x] for x in LV_JOB if x in lv}}
         self.n_jobs += 1
-        if self.inline:                                 # a Game used directly: plan now, in effect at k + D + L
+        if self.inline:                                 # a Game used directly: plan now, in effect at k + L
             t0 = time.perf_counter()
             res = decide(job)
             self.timing["plan_ms"].append(round(1000 * (time.perf_counter() - t0), 1))
@@ -558,7 +558,7 @@ class Opponent:
     # ------------------------------------------------------------------ platform mode (the Host)
     def due(self, k: int, wait: bool) -> list:
         """The rally decisions planned so far, as platform commands {type: racket, decided_step, info_steps, ...}
-        (Match.platform_commands; the core holds each until decided + D + L, applies it through Match.apply and
+        (Match.platform_commands; the core holds each until decided + L, applies it through Match.apply and
         records it; a replay applies the recorded ones and never plans). wait (no wall clock): every decision whose
         effect step has come is waited for, so the match is a function of its inputs; else only the finished ones
         (a late one takes effect at a later boundary: the core counts it)."""
@@ -634,7 +634,7 @@ class Opponent:
         if S["plan"] is None or S["tossed"] or k < sv["open_k"]:
             return
         pel = self.R.state(g.d)["pelvis"][:2]
-        lead = self.link.lead                          # the toss takes effect at k + D + L, as a seat's act: it is
+        lead = self.link.lead                          # the toss takes effect at k + L, as a seat's act: it is
         ke = k + lead                                  # decided that much ahead of the step it should happen at
         settled = (np.max(np.abs(pel - self.rest_base)) < 0.06 and ke - S["move_k"] >= int(round(SETTLE_S / DT)))
         if settled or ke >= sv["deadline_k"] - 150:

@@ -180,9 +180,7 @@ forbidden = ["hit"]                   # no task skill: no stroke, no striker, no
 
 [timing]
 slowdown = 10                         # as the Franka sport (x10): a 50 Hz control loop over HTTP has 200 ms of wall time
-reaction_delay_steps = 1              # D: an act takes effect at the state's step + 1 at the earliest (deterministic
-                                      # for a program that answers within one control step); B9 with D = 0 and D = 1: 92.1 %
-layer_delay_steps = { joint = 0 }     # the joint layer plans nothing
+layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the step it is received (core 0.5.0: e = r + L; the reaction delay D = 1 of g1tt-1 to g1tt-8 was removed)
 start_timeout_s = 1800
 ready_timeout_s = 300
 prepare_timeout_s = 1800
@@ -193,24 +191,22 @@ video_timeout_s = 1200
 cpus = 6
 memory = "16g"
 
-[devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents and the declared non-official practice partner only
-opponents = ["none", "npc", "self"]   # none = the ball machine (robot B stands); npc = the practice partner (the black-box practice NPC, [devworld.npc]); self = format duel: both robots yours. The official opponent (format match's robot B, any level) is never offered
+[devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents and the declared non-official practice player only
+opponents = ["none", "practice_player", "self"]   # none = the ball machine (the other side is off the field: robot B is not built); practice_player = the practice player ([devworld.practice_player]); self = format duel: both robots yours. The official opponent (format match's robot B, any level) is never offered
 set = "loads the ball machine (opponent none): {balls: 1-50, preset: easy | medium | hard (default medium), optional x0 / y0 / z0 (the machine behind the far end line), land_x / depth (the landing on your half), speed (m/s off the machine), spin (rad/s), each a number or [lo, hi], spin_kind (top | back | side | top_side | back_side or a list), gap_s (0.8-5 s)}; the balls queue, one per unit; reply {ok, queued}, no ball state"
-opponents_by_format = { match = ["none", "npc"], "duel.low" = ["none", "npc", "self"] }
+opponents_by_format = { match = ["none", "practice_player"], "duel.low" = ["none", "practice_player", "self"] }
 max_worlds = 4
 formats = ["match", "duel"]
 levels = ["low"]
-note = "The practice world is the match's world (the same two G1s, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); robot B stands at its home; you never serve; endless. Opponent npc: the practice partner, a player program of its own (not the official opponent, at none of its levels; weaker than the reference player, about as strong as level 1): the duel's world with you on your robot (format match: robot A) and the partner on the other G1 through the same joint layer, a game to 5 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies; synchronous worlds only (no realtime rehearsal against it). Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice runs as fast as your resources allow and never counts."
+note = "The practice world is the match's world (the same G1, joint interface, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: the other side is off the field (robot B is not built: the world holds your G1, the ball, the table and the net), and the ball machine feeds balls from /set to your half, each unit judged as in the match (a good return is your point); you never serve; endless. Opponent practice_player: the practice player, a program of the platform's (not the official opponent, at none of its levels; weaker than the reference player, about as strong as level 1): the duel's world with you on your robot (format match: robot A) and the practice player on the other G1 through the same joint layer, a game to 5 under the duel's rules (both players serve; scene {first: you | opponent}); you see the duel seat's observation fields and replies; synchronous worlds only (no realtime rehearsal against it). Format duel, opponent self: the duel itself with both robots yours (acts {A: [...], B: [...]}; scene {first: A | B}). The official opponent is never available for practice. Practice runs as fast as your resources allow and never counts."
 
-[devworld.npc]                        # the black-box practice NPC (decided 10-21, core/npc.py): a player program of its own in its own container, declared non-official
-name = "npc"                          # its practice opponent name (/new {opponent: npc})
-official = false                      # none of the official opponent's levels (sim/opponent.py) and not the reference player (builtin_players.py, lowlevel/reference); framework/task/practice.py refuses an NPC that is official or holds an official file
-dir = "npc"                           # sports/tabletennis_g1/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+[devworld.practice_player]            # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/tabletennis_g1/practice_player/ (never in the sim, the seat image or the practice tree)
+official = false                      # none of the official opponent's levels (sim/opponent.py) and not the reference player (builtin_players.py, lowlevel/reference); framework/task/practice.py refuses a practice player that is official or holds an official file
 player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
 level = "low"                         # its action level: the joint layer (joint targets through the robot's open-control arbiter), as every player of this sport
-every = 2                             # it observes every 2 control steps (its controller's 50 Hz) when it has no act in flight; its acts take effect with the match's timing (D + L = 1 + 0 steps)
-resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
-strength = "screen/npc_hooks.py"      # how its strength is measured (in-process games, core/local.py with D = 1, every player observing every 2 control steps; seeds 1-10, all games finished): vs L1 (format match, the partner on A) won 7/10 games (points 43:33); vs the camera reference (duel, the reference on A, the partner on B, first server alternating) 0/10 (6:50); its serves legal 70/70. For scale: the reference vs L1 10/10 (50:2). Weaker or stronger: AIM_Y / VP_CAP in npc/partner.py
+every = 2                             # it observes every 2 control steps (its controller's 50 Hz) when it has no act in flight; its acts take effect with the match's timing (e = r + L, L = 0 at the joint layer)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
+strength = "screen/practice_player_hooks.py"      # how its strength is measured (in-process games, core/local.py with D = 1 (the rule of its time, core 0.4), every player observing every 2 control steps; seeds 1-10, all games finished): vs L1 (format match, the practice player on A) won 7/10 games (points 43:33); vs the camera reference (duel, the reference on A, the practice player on B, first server alternating) 0/10 (6:50); its serves legal 70/70. For scale: the reference vs L1 10/10 (50:2). Weaker or stronger: AIM_Y / VP_CAP in practice_player/partner.py
 
 [devworld.numeric]
 seed = 3
@@ -304,7 +300,7 @@ text = "the robot cannot act while a reflex holds it or after it has fallen (ref
 test = "test_exploit_reflex_and_fall_refuse_commands"
 [[exploits]]
 id = "E7"
-text = "the official opponent is never reachable in practice: the practice world offers the ball machine, the practice partner (a non-official program of its own, [devworld.npc]) and self-play only"
+text = "the official opponent is never reachable in practice: the practice world offers the ball machine, the practice player (a non-official program of the platform's, [devworld.practice_player]) and self-play only"
 test = "test_exploit_practice_public_only"
 
 [players]

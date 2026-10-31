@@ -1,8 +1,8 @@
-"""tabletennis_g1's practice partner: the black-box practice NPC (sport.toml [devworld.npc]; core/npc.py serves it).
+"""tabletennis_g1's practice player (sport.toml [devworld.practice_player]; core/practice_player.py serves it).
 
 A player program of its own, written for practice only: it is none of the official opponent's levels (sim/opponent.py)
 and not the reference player (builtin_players.py, lowlevel/reference); it imports and copies nothing of either. It
-runs in its own container next to a seat's practice service and plays one G1 of a practice world (opponent "npc")
+runs in its own container next to a seat's practice service and plays one G1 of a practice world (opponent "practice_player")
 through the player's interface only: its seat's observation (the whitelisted state fields and the camera PNG) and
 /spec, acting through the joint layer (level low) every 2 control steps. No ground truth, no simulator import.
 
@@ -509,4 +509,4 @@ class Partner:
         return self._joints(st, k)
 
     def review(self, reply):
-        return "practice partner", "practice partner: same policy"
+        return "practice player", "practice player: same policy"

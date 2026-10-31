@@ -1,16 +1,16 @@
-"""The practice partner's strength check (sport.toml [devworld.npc] strength): in-process games (core/local.py, the
-match's boundary step with the declared reaction delay D = 1, every player observing every 2 control steps: the
-partner's and the reference's 50 Hz), seeds 1-10.
+"""The practice player's strength check (sport.toml [devworld.practice_player] strength): in-process games (core/local.py, the
+match's boundary step with the reaction delay D = 1 of its time (core 0.4; core 0.5 has none), every player observing
+every 2 control steps: the practice player's and the reference's 50 Hz), seeds 1-10.
 
-  npc         the practice partner (npc/partner.py), the black-box practice NPC
-  reference   the camera-only reference player (builtin_players.OpenReference)
+  practice_player  the practice player (practice_player/partner.py)
+  reference        the camera-only reference player (builtin_players.OpenReference)
 
-    python3 sports/tabletennis_g1/screen/npc_hooks.py L1 OUT.json [seeds]          the partner (seat A, format match)
+    python3 sports/tabletennis_g1/screen/practice_player_hooks.py L1 OUT.json [seeds]          the partner (seat A, format match)
                                                                                    against the platform's opponent L1
-    python3 sports/tabletennis_g1/screen/npc_hooks.py reference OUT.json [seeds]    format duel: the reference on A,
+    python3 sports/tabletennis_g1/screen/practice_player_hooks.py reference OUT.json [seeds]    format duel: the reference on A,
                                                                                    the partner on B, the first server
                                                                                    alternating (odd seeds A)
-    python3 sports/tabletennis_g1/screen/npc_hooks.py --summary OUT.json ...
+    python3 sports/tabletennis_g1/screen/practice_player_hooks.py --summary OUT.json ...
 
 (run from the repository root in the sport's image; seeds "1-10" or "1,3,5"). make_player / wants_images / summary
 are tools/screen/play.py's hooks for the same two variants.
@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SPORT = HERE.parent
 REPO = SPORT.parents[1]
-for _p in (SPORT / "npc", SPORT / "sim", SPORT, REPO):
+for _p in (SPORT / "practice_player", SPORT / "sim", SPORT, REPO):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -35,13 +35,13 @@ EVERY = 2
 
 
 def make_player(variant, spec, seat, seed, delay, opts):
-    if variant == "npc":
+    if variant == "practice_player":
         import partner
         return partner.Partner(spec, seat, seed)
     if variant == "reference":
         import builtin_players
         return builtin_players.OpenReference(spec, seat, seed)
-    raise ValueError(f"variant {variant!r}: npc or reference")
+    raise ValueError(f"variant {variant!r}: practice_player or reference")
 
 
 def wants_images(player, m, seat):
@@ -62,25 +62,25 @@ def play(vs: str, seed: int) -> dict:
     if vs.startswith("L"):
         cfg = MatchConfig(sport=S.name, format="match", seats=("A",), seed=seed, first="A", level=int(vs[1:]),
                           action_level=ACTION_LEVEL)
-        roles = {"A": "npc"}
+        roles = {"A": "practice_player"}
     else:
         cfg = MatchConfig(sport=S.name, format="duel", seats=("A", "B"), seed=seed, first="A" if seed % 2 else "B",
                           action_level=ACTION_LEVEL)
-        roles = {"A": vs, "B": "npc"}
+        roles = {"A": vs, "B": "practice_player"}
     m0 = S.build(cfg)
     players = {s: make_player(v, local.seat_spec(S, cfg, s, m0, path), s, seed, 1, {}) for s, v in roles.items()}
     del m0
     t0 = time.time()
     res = local.play(S, cfg, players, render=True, plugin=path, every=EVERY)
     ff = res["final_fields"]
-    npc = next(s for s, v in roles.items() if v == "npc")
+    pp = next(s for s, v in roles.items() if v == "practice_player")
     sc = res["scores"]
-    other = next(s for s in sc if s != npc)
-    serves = [x for x in ff.get("serves") or [] if x.get("server") == ("A" if npc == "A" else "B")]
-    return {"vs": vs, "seed": seed, "first": cfg.first, "finished": res["finished"], "npc_won": res["winner"] == npc,
-            "points": [sc[npc], sc[other]], "k": res["k"], "wall_s": round(time.time() - t0),
-            "npc_serves": [x.get("verdict") or "?" for x in serves],
-            "npc_serve_codes": [x.get("code") for x in serves if x.get("verdict") != "good"],
+    other = next(s for s in sc if s != pp)
+    serves = [x for x in ff.get("serves") or [] if x.get("server") == ("A" if pp == "A" else "B")]
+    return {"vs": vs, "seed": seed, "first": cfg.first, "finished": res["finished"], "pp_won": res["winner"] == pp,
+            "points": [sc[pp], sc[other]], "k": res["k"], "wall_s": round(time.time() - t0),
+            "pp_serves": [x.get("verdict") or "?" for x in serves],
+            "pp_serve_codes": [x.get("code") for x in serves if x.get("verdict") != "good"],
             "hows": [p["how"][:80] for p in ff["points"]], "robots": ff.get("robots")}
 
 
@@ -96,9 +96,9 @@ def report(paths) -> None:
         rows = json.loads(Path(p).read_text())
         if not rows:
             continue
-        won = sum(r["npc_won"] for r in rows)
+        won = sum(r["pp_won"] for r in rows)
         pts = [sum(r["points"][0] for r in rows), sum(r["points"][1] for r in rows)]
-        sv = [v for r in rows for v in r["npc_serves"]]
+        sv = [v for r in rows for v in r["pp_serves"]]
         print(f"{p}: partner vs {rows[0]['vs']}: games {won}/{len(rows)}, points {pts[0]}:{pts[1]}, its serves good "
               f"{sv.count('good')}/{len(sv)}, unfinished {sum(not r['finished'] for r in rows)}")
 
@@ -116,5 +116,5 @@ if __name__ == "__main__":
         r = play(vs, sd)
         rows.append(r)
         out.write_text(json.dumps(rows, default=float))
-        print(json.dumps({k: r[k] for k in ("vs", "seed", "npc_won", "points", "npc_serves", "wall_s")}), flush=True)
+        print(json.dumps({k: r[k] for k in ("vs", "seed", "pp_won", "points", "pp_serves", "wall_s")}), flush=True)
     report([out])

@@ -11,7 +11,9 @@ tools/check stage 5, screen/reference.py). Variants:
                    lowest toss, one joint trajectory) on its own services, and nothing else (it never returns a ball):
                    the simple-baseline check of a service the lowest level could not return (screening report §7)
 
-The effect delay is the sport's declared reaction delay (sport.toml [timing] reaction_delay_steps = 1): play.py then
+DELAY = 1 is the hooks' simulated program latency (tools/screen/play.py; core 0.5.0 has no declared reaction delay: an
+act takes effect at e = r + L, L = 0 at the joint layer). It keeps the setting the levels and B9 were calibrated at
+(the reaction delay D = 1 of core 0.4, g1tt-1 to g1tt-8; a program answering within a control step): play.py then
 observes every control step while nothing is in flight; the reference sends its joint targets at 50 Hz of game time
 (OpenReference: every 2 control steps, as its live control loop), so every observation cadence plays it the same way.
 """
@@ -21,6 +23,7 @@ import numpy as np
 
 import builtin_players as bp
 
+DELAY = 1                         # the simulated program latency (control steps; the docstring)
 FORMAT = "match"
 ACTION_LEVEL = "low"
 LEVELS = [1, 2, 3]

@@ -15,9 +15,9 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
                    the venue's motion capture, the racket's pose, the robot's status (reflex, fall, walker), score,
                    the serve, heard contacts; the cameras behind and beside the seat's robot (4 frames 40 ms apart,
                    drawn by the sport itself, the declared latency).
-  practice         sim/devworld.py: the ball machine (opponent none), the practice partner (opponent npc: the duel's
-                   world with a non-official program of its own on the other robot, npc/partner.py in its own
-                   container, core/npc.py) and, in format duel, both robots yours (self); never the official opponent.
+  practice         sim/devworld.py: the ball machine (opponent none), the practice player (opponent practice_player: the duel's
+                   world with a non-official program of its own on the other robot, practice_player/partner.py in its own
+                   container, core/practice_player.py) and, in format duel, both robots yours (self); never the official opponent.
 """
 from __future__ import annotations
 
@@ -203,7 +203,7 @@ class G1TT(MatchBase):
                 lv = c.get("level")
             level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
             self.level = level
-            # core 0.4.7 (core/parity.py): the opponent plays under the seat's timing (D + L, the camera latency);
+            # core 0.4.7 (core/parity.py): the opponent plays under the seat's timing (L, the camera latency; core 0.5.0);
             # its rally decisions are planned off the world thread and come back through platform_commands
             self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level,
                                  opponent_timing=parity.seat_timing(cfg, DECL), opponent_inline=False)

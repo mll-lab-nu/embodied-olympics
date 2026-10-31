@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:81f22b524814e7f1ebcf25237f56c9b4904c961732119a2156c4c8f244dfabdd",
+   "digest": "sha256:30ccbd0ae4096103f2ca73d91ba0f51109f68adb85fd0bb8fe6aecf23b960696",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:62cd515e85c03411cc56cd9474e6cf99dec9877bae4528c4c8f4111b01026e70",
+   "digest": "sha256:5b893893ad0b1e61e630659a44ad41a6b944f02353e7fe53a90213c7e05b8876",
    "ref": "tabletennis_g1-judge@g1tt-8+core-0.4"
   },
   "official_runtime": {
@@ -14,46 +14,51 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b0273cd7810cdef62492ecd83cff1c9be51ec6e3dbe3609f319703f2dd111201",
+   "digest": "sha256:734aecd26d364a6e04b201f7bb5de7b6a0c6b1a1c80b713d9cd551dabfef2b7c",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-8+core-0.4"
   },
-  "practice_npc": {
-   "digest": "sha256:14b66ee16edfd862f5625295d3233f85489f3448c9f1019a34292a7ffc9d62d0",
+  "practice_player": {
+   "digest": "sha256:97123f4877dfa3578b15a220d25abe867b70ff5bb1c25997bab7f02904ebd684",
    "in": "official_runtime",
-   "ref": "tabletennis_g1-practice-npc@g1tt-8+core-0.4"
+   "ref": "tabletennis_g1-practice-player@g1tt-8+core-0.4"
+  },
+  "practice_world": {
+   "digest": "sha256:13b3378314641882a71eab4a1634cd2effb86a5f1012282b9f96c37caef3dd56",
+   "in": "official_runtime",
+   "ref": "tabletennis_g1-practice-world@g1tt-8+core-0.4"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:cce5408d7d7354e56a03c91ee0d5e3a3257c3c9cea9595b43c5a37368448cfbf",
+   "digest": "sha256:5606443904941ac1a899dde8b547c43d985d4aadd0e6cc3f9d5570f5d2ec92f1",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:24fa7d90559f1c3a4c6262a7ae5d4a94efe2fa70ef31fb80e29c9dc7383e07fe",
+   "digest": "sha256:a68c1b449d32c304c20f383e40e299b88d4b3c3187d1a037d33b9bc7197421a4",
    "in": "seat_runtime",
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c73dcb553c9dedcb23952c12780443ef9a0af41e9dee4e2de196faa8dd7d6bf8",
+   "digest": "sha256:fa7377262d72ada36b5f12b80e7ff8f040012b676a4534f947f288cf464254cf",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:b841136ede3febc8cd64632f37ce303315ad1efc97897469447f5cc2166ba2c4",
+   "digest": "sha256:a00756f139ed521604f95b4fb993bbf985fe4222aa7afd58dfaed91146f1d71e",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-8+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:4ac0470666cfb4859966371fd946b9819edcec6118a7f966a901852beeacb44d",
+   "digest": "sha256:e6fe340b6576882985502f3fa4c2a022ddc8516e4c1f60e6f4a8052a393e22c1",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-8+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c20542364553e7011c677971aa2c55b989393dea182c542f0f1344fec4d5af8f",
+   "digest": "sha256:40473807a9b79e2e8ef79ac25a775d4bef350fa4f9543539afdab49858d28ca3",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-8+core-0.4"
   }
@@ -64,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8bf8bc2a20cbbc7279f4932c85082d440f4a7d965287288d240a52b2369d70ac",
+  "digest": "sha256:c55f771eb59414a7a8c14ad591fd0bc02bcfefb36c47501dc5fd5e383a966c50",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:120bbd2a440f630ea108ea1e5b3d2d44357cc67bc249dead41b9bf539e17ba13",
+   "digest": "sha256:3d74af5bee1aed98857d732697c20ec0930be31026ff00e930dc263073c6e4f7",
    "ref": "private://tabletennis_g1/opponent"
   },
   "seed_pool": {
@@ -84,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -124,7 +129,7 @@
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:0586bcbd38ef9be6422163d7a7b9b53a5b8910f7f0b968a3840edaa626fe56b7",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-8+core-0.4"
@@ -132,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:0a8d4cff87260d6aec8a74b61b7361c86bb3246f3a423bf0e615ee1d1fef999d",
+  "digest": "sha256:6e8e5bcbbbd959cf64b9efbfcd332ba6ea3cb6cc50e3bb330c21fa85c96bfa61",
   "path": "taskspec.json"
  }
 }
