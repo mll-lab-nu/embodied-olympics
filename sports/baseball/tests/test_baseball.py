@@ -829,6 +829,34 @@ def test_throws_reach_first_base():
     assert tried
 
 
+def test_a_throws_planning_is_the_flights_it_replaced():
+    """The throw's fast planning (the world's step: 0.3 s a plan before) answers bit for bit as the flights it
+    replaced: ball.beyond is ball.track's first point the distance across, tactics.throw_to's float flight the numpy
+    one (its norm, np.linalg.norm's)."""
+    import ball as BL
+    rng = np.random.default_rng(5)
+    for _ in range(200):
+        p, v, w = rng.uniform((-3, -3, 1.0), (3, 3, 2.0)), rng.normal(0, 8, 3), rng.normal(0, 30, 3)
+        dist = float(rng.uniform(0.0, 25.0))
+        P = BL.track(p, v, w, x_end=-1e9)[:, 1:]
+        far = np.hypot(P[:, 0] - p[0], P[:, 1] - p[1]) >= dist
+        got = BL.beyond(p, v, w, p, dist, x_end=-1e9)
+        assert (got is None) == (not far.any()) and (got is None or tuple(P[int(np.argmax(far))]) == got)
+    geo = fielding.geometry()
+    for _ in range(50):
+        frm, to, speed = (*rng.uniform(-30, 30, 2), 1.4), (*rng.uniform(-30, 30, 2), 1.0), float(rng.uniform(5, 11))
+        lo, hi, dist = -15.0, 40.0, math.dist(frm[:2], to[:2])
+        for _ in range(20):                       # the numpy flight throw_to had
+            el = 0.5 * (lo + hi)
+            v = np.array([speed * math.cos(math.radians(el)), 0.0, speed * math.sin(math.radians(el))])
+            q = np.array([0.0, 0.0, frm[2]])
+            while q[0] < dist and q[2] > 0:
+                v = v + 0.005 * (np.array([0.0, 0.0, -tactics.G]) - geo["drag"] * np.linalg.norm(v) * v)
+                q = q + 0.005 * v
+            lo, hi = (el, hi) if (q[2] if q[0] >= dist else -1.0) < to[2] else (lo, el)
+        assert tactics.throw_to(geo, frm, to, speed)[1] == el
+
+
 def test_cover_stands_on_the_inner_half_facing_the_thrower():
     """scripted.cover_spot: the coverer on first faces the thrower, its foul-side foot (FOOT_Y aside of the pelvis) on
     the bag's fair (inner) half, its pelvis farther inside the more its side is to the foul line (a thrower down the

@@ -96,6 +96,7 @@ def motion(base: list, swing_row: int, scale: float, tilt: float, yaw: float) ->
 
 
 _STACKED: dict = {}
+_COLUMNS: dict = {}
 
 
 def stacked(T: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -107,14 +108,25 @@ def stacked(T: dict) -> tuple[np.ndarray, np.ndarray]:
     return got[1], got[2]
 
 
+def _columns(T: dict) -> tuple:
+    """stacked(T)'s speed, elevation and azimuth columns (contiguous) and choose's soonness term (cached per table:
+    choose's err from strided columns was 5 ms)."""
+    got = _COLUMNS.get(id(T))
+    if got is None or got[0] is not T:
+        S = stacked(T)[0]
+        got = _COLUMNS[id(T)] = (T, *(np.ascontiguousarray(S[:, i]) for i in (1, 2, 3)),
+                                 SOON_W[T["side"]] * S[:, 0] / (SUB * 100))
+    return got[1:]
+
+
 def choose(speed: float, elevation: float, azimuth: float, T: dict) -> dict:
     """Table T's cell and physics step whose release is nearest to (speed, elevation, azimuth: deg from the robot's
     facing), and soonest (SOON_W), of the safe ones (safe): {scale, tilt, yaw, n (physics steps from the motion's
     first row), speed, elevation, azimuth, at (the release point: forward, left of the pelvis, height), spin (rad/s:
     forward, left, up)}."""
     S, cell = stacked(T)
-    err = ((S[:, 1] - speed) / SPEED_W) ** 2 + ((S[:, 2] - elevation) / ELEV_W) ** 2 + \
-        ((S[:, 3] - azimuth) / AZ_W) ** 2 + SOON_W[T["side"]] * S[:, 0] / (SUB * 100)
+    sp, el, az, soon = _columns(T)
+    err = ((sp - speed) / SPEED_W) ** 2 + ((el - elevation) / ELEV_W) ** 2 + ((az - azimuth) / AZ_W) ** 2 + soon
     j = int(np.argmin(err))                       # (the first cell's first of the nearest: as cell by cell)
     c, s = T["cells"][cell[j]], S[j]
     return {"scale": c["scale"], "tilt": c["tilt"], "yaw": c["yaw"], "n": int(s[0]), "speed": float(s[1]),

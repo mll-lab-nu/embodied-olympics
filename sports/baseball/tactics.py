@@ -142,20 +142,36 @@ def throw_heading(geo, frm, to, speed: float) -> float:
     return h
 
 
+_THROWS: dict = {}                               # throw_to's answers by their arguments' exact bits (throw_speed
+                                                 # and throw_for ask the same throw)
+
+
 def throw_to(geo, frm, to_xyz, speed: float) -> tuple[float, float, float]:
     """(speed, elevation deg, azimuth deg) of a throw from `frm` (x, y, release height) to land the ball at `to_xyz`
     (a teammate's glove): the elevation for the distance with drag (bisection on a point flight)."""
+    key = np.array([geo["drag"], *frm, *to_xyz, speed], float).tobytes()
+    got = _THROWS.get(key)
+    if got is None:
+        if len(_THROWS) >= 256:
+            _THROWS.clear()
+        got = _THROWS[key] = _throw_to(geo["drag"], frm, to_xyz, speed)
+    return (speed, *got)
+
+
+def _throw_to(drag: float, frm, to_xyz, speed: float) -> tuple[float, float]:
+    """throw_to's elevation and azimuth: the point flight in floats, its speed np.linalg.norm's (u.dot: BLAS's sum)."""
     dx, dy = to_xyz[0] - frm[0], to_xyz[1] - frm[1]
     dist, az = math.hypot(dx, dy), math.degrees(math.atan2(dy, dx))
-    lo, hi = -15.0, 40.0
+    lo, hi, u = -15.0, 40.0, np.zeros(3)
     for _ in range(20):
         el = 0.5 * (lo + hi)
         e = math.radians(el)
-        v = np.array([speed * math.cos(e), 0.0, speed * math.sin(e)])
-        p = np.array([0.0, 0.0, frm[2]])
-        while p[0] < dist and p[2] > 0:
-            v = v + 0.005 * (np.array([0.0, 0.0, -G]) - geo["drag"] * np.linalg.norm(v) * v)
-            p = p + 0.005 * v
-        z = p[2] if p[0] >= dist else -1.0
+        vx, vz, px, pz = speed * math.cos(e), speed * math.sin(e), 0.0, float(frm[2])
+        while px < dist and pz > 0:
+            u[0], u[2] = vx, vz
+            k = drag * math.sqrt(u.dot(u))
+            vx, vz = vx + 0.005 * (0.0 - k * vx), vz + 0.005 * (-G - k * vz)
+            px, pz = px + 0.005 * vx, pz + 0.005 * vz
+        z = pz if px >= dist else -1.0
         lo, hi = (el, hi) if z < to_xyz[2] else (lo, el)
-    return speed, el, az
+    return el, az

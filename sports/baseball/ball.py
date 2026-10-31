@@ -85,6 +85,24 @@ def track(p, v, w=(0.0, 0.0, 0.0), x_end: float = -0.5, h: float = 0.002, t_max:
     return np.asarray(out)
 
 
+def beyond(p, v, w, centre, dist: float, x_end: float = -0.5, h: float = 0.002, t_max: float = 2.0):
+    """track's first point (x, y, z) at least `dist` across from centre (x, y; np.hypot), or None: its steps, stopped
+    there (aim_throw's tries flown whole made a fielder's throw 0.3 s of the world's step)."""
+    (x, y, z), (vx, vy, vz), (wx, wy, wz) = (map(float, u) for u in (p, v, w))
+    cx, cy, t, hh = float(centre[0]), float(centre[1]), 0.0, 0.5 * h * h
+    near, far = (dist * (1.0 - 1e-9)) ** 2, (dist * (1.0 + 1e-9)) ** 2   # np.hypot only between (it is within an ulp)
+    while True:
+        dx, dy = x - cx, y - cy
+        d2 = dx * dx + dy * dy
+        if d2 >= near and (d2 > far or np.hypot(dx, dy) >= dist):
+            return x, y, z
+        if not (t < t_max and x > x_end and z > RADIUS):
+            return None
+        ax, ay, az = _accel(vx, vy, vz, wx, wy, wz)
+        x, y, z = x + h * vx + hh * ax, y + h * vy + hh * ay, z + h * vz + hh * az
+        vx, vy, vz, t = vx + h * ax, vy + h * ay, vz + h * az, t + h
+
+
 def cor(s: float, sweet: float) -> float:
     """The bat's coefficient of restitution at s m from the knob, the sweet spot `sweet` m from it."""
     return max(E_MIN, E0 - E_K * (s - sweet) ** 2)

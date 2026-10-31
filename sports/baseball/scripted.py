@@ -1413,11 +1413,25 @@ def throw_carry(v0: float) -> float:
     return off + vx * t + 0.5 * a * t * t
 
 
+_AIMS: dict = {}                                 # aim_throw's answers by their arguments' exact bits (throw_for's
+                                                 # rounds ask the same again once its release settles)
+
+
 def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     """(elevation, azimuth) deg of a throw released at `at` (world) at `speed` with its release's spin (rad/s in the
     thrower's frame: forward, left, up; a fielder's side-arm throw's lift drops it half a metre over 6 m) passing `to`:
     its flight (ball.track: drag and lift) bisected on the elevation, then its azimuth turned by the miss across, twice
     more."""
+    key = np.array([*at, *to, speed, *spin, facing], float).tobytes()
+    got = _AIMS.get(key)
+    if got is None:
+        if len(_AIMS) >= 256:
+            _AIMS.clear()
+        got = _AIMS[key] = _aim_throw(at, to, speed, spin, facing)
+    return got
+
+
+def _aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
     c, s = math.cos(facing), math.sin(facing)
     w = (c * spin[0] - s * spin[1], s * spin[0] + c * spin[1], spin[2])
     at, to = np.asarray(at, float), np.asarray(to, float)
@@ -1429,9 +1443,7 @@ def aim_throw(at, to, speed: float, spin, facing: float) -> tuple[float, float]:
             el = 0.5 * (lo + hi)
             e = math.radians(el)
             v = speed * np.array([math.cos(e) * math.cos(az), math.cos(e) * math.sin(az), math.sin(e)])
-            P = BL.track(at, v, w, x_end=-1e9)[:, 1:]
-            far = np.hypot(P[:, 0] - at[0], P[:, 1] - at[1]) >= dist
-            p = P[int(np.argmax(far))] if far.any() else None
+            p = BL.beyond(at, v, w, at, dist, x_end=-1e9)
             lo, hi = (el, hi) if p is None or p[2] < to[2] else (lo, el)
         if p is None:
             break

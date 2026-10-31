@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9fb6a20f33ca01f069019df0946c7627190eeaa1b3683f04710f5a740e9635f4",
+   "digest": "sha256:462632376ef9f274d6271a02770ed5db1ee956dfb90703ca06acc55cf4b07aac",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-7+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3ef3da261200093500ac670c8c7cbfbe4047c0710a9fc49bd63dbf82ac4b810f",
+   "digest": "sha256:4d30d247f92fdce7dab07775fb979990e5a197ff65db3c7a855d2c63485cc22c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "baseball-world-decl@baseball-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:21be47b66effd87643b643a40e1bf7464820b2349d1264186ac466f1eb9ba7d4",
+   "digest": "sha256:e184f8bead92fd7ea3185371758bbfa5c06e7f27568760d88eeea313d33e5d51",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-7+core-0.4"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:16472cde5e13cd831bafe7cbf1917d07a78df0ac55aa9233edd70c12461a9f46",
+   "source": "sha256:01ac3406eb38e1444239d9895d30586452542b9c143a212aa8789484687101c2",
    "stale": null
   },
   "resolver": "framework.task.lock",
