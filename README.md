@@ -8,6 +8,8 @@ play, runs them in the match, watches the result and improves them.
 Code ids keep the earlier names: the repository is `roboolympics`, the launcher is `./eo`, the simulator images are
 `eai-olympiad*`. Where the code came from: [NOTICE](NOTICE).
 
+**Sport owners**: framework v0.1 update and release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md) ([中文](docs/UPDATE_v0.1.md)).
+
 ## Two tracks
 
 | Track | The agent gets | It builds |
