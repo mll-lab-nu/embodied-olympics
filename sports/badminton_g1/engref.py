@@ -440,7 +440,7 @@ class EngReference:
     DEAD = 0.03                                  # m: closer than this, stand still
     SEND = 3                                     # the stroke's rows go out once the contact is ROW + SEND steps ahead
     MIN_RETIME_STEPS = 30                        # a running stroke is re-timed until this close to its contact
-    STROKE_SHIFT = float(os.environ.get("ENGREF_SHIFT", "-3.5"))   # steps: the face meets the shuttle this much before the
+    STROKE_SHIFT = float(os.environ.get("ENGREF_SHIFT", "-3"))     # steps: the face meets the shuttle this much before the
                                                  # table's contact row (drills, the shuttle's true flight, 10-31), at
                                                  # the time scale 1.7 (in proportion to the scale)
     STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
