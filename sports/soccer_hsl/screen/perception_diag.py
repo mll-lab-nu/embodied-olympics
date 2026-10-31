@@ -22,7 +22,6 @@ Run in the simulator image from the sport directory (PYTHONPATH=.:<repo>), with 
 """
 import argparse
 import json
-import math
 import os
 import sys
 
