@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "tabletennis_g1-g1-low"
-version = "1.1.0"                      # 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
+version = "2.0.0"                      # 2.0.0 (g1tt-9, 10-31 decision (a)): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and chain: sport.toml [seat.low.train_kit]); 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
                                        # deployment gains, the joint sensors, latency 0), bodies/sensing.py, the armature
 sport = "tabletennis_g1"
 level = "low"
@@ -269,6 +269,93 @@ file = "/opt/ro/bodies/unitree_g1/LICENSE"
 source = "../../bodies/unitree_g1/LICENSE"
 sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
+
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/ro/g1_tt_twin.xml"
+source = "seat/g1_tt_twin.xml"
+sha256 = "d8f8ad48fa7d6e1eddfbc9f8b9df65ad434af665f6dc10d59d9d9db7cdb0de83"
+api = ["MJCF of your G1 with the paddle exactly as the match models it, as one self-contained file for the GPU training kit (lib/g1_robot_sim.py robot_xml at the origin: the floor at z = -0.76 as in the match's frame, 1 ms implicit-fast, elliptic cones; collision meshes inline, visual meshes dropped, the same physics checked), written by seat/make_twin.py"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1: /opt/ro/bodies/unitree_g1/LICENSE)"
+notes = "the robot alone: no table, net or ball (the ball and the referee are the match's own Python physics, sim/ballmodel.py and sim/g1world.py)"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/ro/g1_tt_chain.json"
+source = "seat/g1_tt_chain.json"
+sha256 = "290fbb27bbc8f2802d975a38ec38519d433bd8645180ca6fe254636bc861f984"
+api = ["the match's execution chain of the joint interface as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): joint rows of all 29 joints through bodies/control/opencontrol.py OpenArbiter (10 ms rows held over the 1 ms physics steps, saturated at the ranges and speed limits, your kp / kd clipped at the stability bound, no feed-forward), Unitree's torque-speed curves and URDF torques, the joint sensors' noise in the PD (body.toml [sensing]), no action latency; written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
+version = "0.1.0"
+api = ["GpuTwin('/opt/ro/g1_tt_twin.xml', '/opt/ro/g1_tt_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name) (e.g. 'hand_center': the blade)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's OpenArbiter with the sensors' noise off: tests/test_gpu_kit.py)"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "4478066983b12e754eb6b0be659dc0aa46af640db0a496826fa3d4c831d4fb30"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "052b6ee0cfc5707bf3b3503ab4da98221b6e607a3a738a0168b4282b6b35fa31"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA build; the CPU without a GPU), NVIDIA Warp, MuJoCo 3.11, MuJoCo Warp, mjlab, rsl_rl (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
 
 [limits]
 source = "bodies/unitree_g1/body.toml (g1-6): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the simulator's stability bound on the gains ([lowlevel.stability]: not a realism value), the joint sensors ([sensing]), the G1's joystick range of the walking command ([limits.walk])"
