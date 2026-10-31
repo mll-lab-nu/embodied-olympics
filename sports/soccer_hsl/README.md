@@ -30,6 +30,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `soccer.py`, `soccer_scene.py`, `models/` | world (shared physics) | the world (the robots of the robot library through `bodies/vendor_body.py`: mount, JointPD), the skill layer, the referee and GameController; the scene, the soft nets and the head cameras; `models/ball_texture.png` (made by `models/make_ball_texture.py`) |
 | `skills.py`, `rl/skills/<body>/` | world (shared physics) | the Athlete track's learned skills in NumPy float64 (loco, getup; the ball skills kick / receive / dribble plug into the kick slot), trained in mjlab on the same body entries (RLSKILL; the trainers are kept outside the repository) |
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
+| `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (private_official) | `NatGait` (the GAITNAT P2M0 walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L3; the world imports it only for those teams |
 | `practice_player/team.py` | the practice player (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.practice_player]`; never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
 | `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused (Chi 10-27: no L4 on soccer-rc-9; one qualified reference opponent per event instead) |
@@ -128,14 +129,26 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
 
   No ball skill is in the toolkit.
 - **Opponents** (Chi 10-27): each event gets one qualified reference opponent (a Go-style anchor) and the Arena uses
-  Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 stay as they are (not recalibrated)
-  and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
+  Elo; the per-sport L1-L3 fine calibration has stopped. On soccer-rc-9 L1-L3 keep their plans and walking caps
+  (on the natural gait, below) and L4 (`rl_joint.py`) is refused. Once the skills are frozen, the next step is a qualified reference program for
   soccer-rc-9: it must beat the simple baselines and must not lose to model programs (soccer-rc-8's v2 did).
   On the T2 the scripted plan corrects for that body's walking skill (`coach.WALK_FIX`, HSLBUGS 10-29). The T2 steps
   about 0.13 m/s further forward than asked and hardly turns while a sideways command runs. So L1-L3 robots that faced
   their own goal walked into the posts and were removed for leaning on the goal (HSL Law 12.5). The plan now subtracts
   the drift, turns on the spot, and steps away from the goal frame (within 0.6 m) while it turns. In 12 L2 v L2 matches
   of 2 x 10 min, those removals fell from 73 to 21 on the T2, against 9 on the T1. The T1's plan is unchanged.
+- **L1-L3 walk on a natural gait** (L3GAIT 10-30, Chi; review doc l3gait): `nat_gait.NatGait`, the
+  GAITNAT P2M0 walking policy (written by an Opus 5.5 agent in the gait-only experiment; `loco_nat.npz` "source"), on
+  the T1. Against the Athlete track's Loco in the same execution chain: tracking error 0.04 vs 0.18 m/s, standing drift
+  0.005 vs 0.37 m in 10 s, foot slip 4.6 vs 46 mm per step, trunk roll 1.9 vs 5.3 deg, arm swing 42 deg in anti-phase,
+  7 / 12 human-range gait items vs 5; slightly weaker under pushes (0.75 vs 0.63 falls/min in a push-heavy drill). The
+  kick stays the learned kick over Loco, which takes the joints for the kick itself (walk-up stand kicks: 48 / 60, launch
+  median 1.84 m/s, against 14 / 60 and 0.26 m/s on Loco), and for the first 2 s after a get-up. L1-L3 keep their own
+  head pose (CamView needs only the trunk). Their walking caps are unchanged (Chi 10-30): on the nat gait L1 / L2 / L3
+  beat the truth reference 7-5 / 12-0 / 12-0 (on Loco 0-12 / 2-10 / 3-9); their strength is brought back by weaker
+  decisions in the next recalibration. The practice player, the T2 (no nat gait yet), the truth reference and the
+  screening levels keep Loco; `SOCCER_SCRIPTED_GAIT=v1` restores Loco for screening; `screen/ladder.py --gait-a /
+  --gait-b` sets a team's gait.
 - **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or
   dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
   `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was
