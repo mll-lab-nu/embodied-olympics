@@ -71,7 +71,8 @@ def event_of(fmt: str) -> str:
 
 
 def _limits():
-    """Joint ranges, speed limits, torque limits and gain caps in the arbiter's joint order (the published copy)."""
+    """Joint ranges, speed limits, torque limits and the gains' stability bound in the arbiter's joint order (the
+    published copy)."""
     m = T.build_model("100m", (4,))
     r = T.Runner(m, 4, "A")
     a = r.arb
@@ -99,9 +100,11 @@ SCHEMA_LOW = {
                 "doc": "optional feed-forward torques, q's shape (default 0; a planned group gets no gravity "
                        "compensation from the platform)"},
         "kp": {"type": "vector", "unit": "N m / rad", "doc": "optional position gains, one per column (default: "
-                                                             "`default_kp`; at most `kp_max`)"},
+                                                             "`default_kp`; any >= 0, above `kp_max`, the "
+                                                             "simulator's stability bound, clipped to it)"},
         "kd": {"type": "vector", "unit": "N m s / rad", "doc": "optional velocity gains, one per column (default: "
-                                                               "`default_kd`; at most `kd_max`)"},
+                                                               "`default_kd`; any >= 0, above `kd_max`, the "
+                                                               "simulator's stability bound, clipped to it)"},
     },
     "withdraw": {},
 }
@@ -165,13 +168,12 @@ def validate_plan(body) -> dict:
             v = body[k]
             if not isinstance(v, list) or len(v) != n:
                 raise Refused(f"{k} must be a list of {n} numbers (one per column)")
-            cap = LIM[f"{k}_max"][ix]
-            vals = []
-            for c, x in enumerate(v):
+            vals = []                        # #417: any non-negative gain (the real LowCmd); the arbiter clips one
+            for c, x in enumerate(v):        # above the simulator's stability bound (kp_max / kd_max) and counts it
                 y = _num(f"{k}[{c}]", x)
-                if not -RANGE_SLACK <= y <= cap[c] + RANGE_SLACK:
-                    raise Refused(f"{k}[{c}] ({T.JOINTS[ix[c]]}) must be in [0, {cap[c]:g}]")
-                vals.append(min(max(round(y, 4), 0.0), float(cap[c])))
+                if y < -RANGE_SLACK:
+                    raise Refused(f"{k}[{c}] ({T.JOINTS[ix[c]]}) must be >= 0")
+                vals.append(max(round(y, 4), 0.0))
             cmd[k] = vals
     return cmd
 

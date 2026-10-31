@@ -66,7 +66,8 @@ def test_exploit_bad_commands_are_refused():
                {"type": "plan", "groups": ["legs"], "q": [legs[:11]]},
                {"type": "plan", "groups": ["legs"], "q": [[hi[0] + 0.1] + legs[1:]]},
                {"type": "plan", "groups": ["legs"], "q": [[float("nan")] + legs[1:]]},
-               {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [2000.0] * 12},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [-1.0] * 12},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [100.0] * 11},
                {"type": "plan", "groups": ["legs"], "q": [legs], "kd": [-1.0] * 12},
                {"type": "plan", "groups": ["legs"], "q": [legs] * (P.MAX_ROWS + 1)},
                {"type": "plan", "groups": ["legs"], "q": [legs], "speed": 3},
@@ -78,7 +79,7 @@ def test_exploit_bad_commands_are_refused():
                 {"type": "run", "vx": 1.0, "vy": 0.3}, {"type": "run", "vx": -0.5},
                 {"type": "run", "vx": "fast"}, {"type": "run", "vx": 0.5, "speed": 1},
                 {"type": "plan", "groups": ["legs"], "q": [[hi[0] + 0.1] + legs[1:]]},       # the low level's checks
-                {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [2000.0] * 12},
+                {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [-5.0] * 12},
                 {"type": "plan", "groups": ["arms", "legs"], "q": [target(m)[15:] + legs]}, {"type": "walk"}]
     for body in bad_high:
         assert refused(high, m, body), f"high accepted {str(body)[:90]}"
@@ -91,6 +92,8 @@ def test_exploit_bad_commands_are_refused():
     good = low.parse("A", {"type": "plan", "groups": ["legs", "arms"], "q": [legs + target(m)[15:]] * 300,
                            "kp": [100.0] * 26}, m, {})
     assert len(good["q"]) == 300 and "kd" not in good
+    big = low.parse("A", {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [1e7] * 12}, m, {})   # #417: any
+    assert big["kp"] == [1e7] * 12 and float(LIM["kp_max"][:12].max()) < 1e7     # gain >= 0; the arbiter clips it
     lo4 = [round(float(a), 4) for a in LIM["lo"][:12]]            # the ranges as /spec publishes them
     edge = low.parse("A", {"type": "plan", "groups": ["legs"], "q": [lo4]}, m, {})
     assert all(a <= x for x, a in zip(edge["q"][0], LIM["lo"][:12]))
@@ -242,8 +245,9 @@ def test_solo_result_is_the_mean_of_three_attempts():
     result), so the mean is always finite; the score is the distance / the mean time (m/s, the same order)."""
     m = SPORT.build(cfg())
     assert len(m.rounds) == 3
-    m.w.results = [{"A": {"status": "finished", "time": 20.0}}, {"A": {"status": "dq", "time": None}},
-                   {"A": {"status": "finished", "time": 25.0}}]
+    m.w.results = [{"A": {"status": "finished", "time": 20.0, "progress_m": 100.0}},
+                   {"A": {"status": "dq", "time": None, "progress_m": 40.0}},
+                   {"A": {"status": "finished", "time": 25.0, "progress_m": 100.0}}]
     assert m.attempt_times("A") == [20.0, 120.0, 25.0] and m.mean_time("A") == 55.0
     assert m.scores() == {"A": round(100 / 55.0, 6)} and m.continuous_score() == m.scores()
     assert m.final_fields()["countback_s"] == {"A": [20.0, 25.0, 120.0]}

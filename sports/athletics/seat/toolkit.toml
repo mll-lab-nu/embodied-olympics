@@ -43,12 +43,12 @@ api = ["the licence of the robot model"]
 [[tools]]
 name = "plan_interface"
 kind = "interface"
-api = ["act {type: plan, groups (some of legs, waist, arms, in order), q: 1..300 rows of joint targets, one per 10 ms control step, optional qd, tau (q's shape), kp, kd (one per column, capped)}: the robot's PD every 1 ms through the motor curves; rows within the joint ranges (else HTTP 400) and within the speed limits row to row and from the current target (else rejected at the effect step); at most one plan per 20 ms; a planned group gets no gravity compensation", "act {type: withdraw}"]
+api = ["act {type: plan, groups (some of legs, waist, arms, in order), q: 1..300 rows of joint targets, one per 10 ms control step, optional qd, tau (q's shape), kp, kd (one per column, any >= 0; above the simulator's stability bound clipped to it)}: the robot's PD every 1 ms through the motor curves; rows within the joint ranges (else HTTP 400) and within the speed limits row to row and from the current target (else rejected at the effect step); at most one plan per 20 ms; a planned group gets no gravity compensation", "act {type: withdraw}"]
 rate = "one plan per 20 ms at most (50 Hz)"
 notes = "no walking or running controller: until the first plan the robot stands on the stand gains (gravity support)"
 
 [limits]
-source = "bodies/unitree_g1/body.toml (the G1's joint ranges, speed and torque limits, Unitree's motor torque-speed curves; gain caps [lowlevel])"
+source = "bodies/unitree_g1/body.toml (the G1's joint ranges, speed and torque limits, Unitree's motor torque-speed curves; the gains' numerical-stability bound [lowlevel.stability], #417)"
 enforced_by = "bodies/servo.py through bodies/control/arbiter.py (every plan row is checked; every torque goes through the motor curves)"
 
 [forbidden]

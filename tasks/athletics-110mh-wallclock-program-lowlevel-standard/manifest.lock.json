@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:fb72507b9d9dd4385c97d6823d72c696fd734cd9661143dc9e65ef8f3014cd23",
+   "digest": "sha256:fd5df825fb1ca5133fb4f1b4e24a333814608a879130163d841b19f9a2ace10e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:3961bce15ead0ce9a43667730c70e8d4bcb66328372c71731b08837423d993e7",
+   "digest": "sha256:bedf0a151330bae4dcea26578342b0f464711df452f13cb994409345c9f4137c",
    "ref": "athletics-judge@athletics-9"
   },
   "official_runtime": {
@@ -19,36 +19,36 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:28aa0327fbe8026ed2f4db1de66e5c2b79b289b0234f8098db88bd69bcf0884f",
+   "digest": "sha256:399d33700780fc48351684c94ba4f82a3397d4502cb918f4a854c37d5b33c444",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a8a0ad5363d06d3bfafc59cf2d2cecdd3095603f227fe3f7d485284023f24041",
+   "digest": "sha256:8cae7d87a474d29d1ec41477073076aae8c7702eddedfc2d742ecd87cfaa7141",
    "in": "seat_runtime",
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d65f652b3cbcd8097db39ef8e73384f54e2ddc9b8246ecd5388df8c77388f458",
+   "digest": "sha256:dc7251ecfe1119d1e8f1212b0d9511c382af340690259068f828f0afc0336392",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:5e6c33ba2824e086d9f3c5be3109b1d3faea38a7001c00d43f8dfe29da23677e",
+   "digest": "sha256:cb8a46f8851fc060a84872da86e4e55f22d200d79d6bc9c2922fca7b1e427478",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-9"
   },
   "world_decl": {
-   "digest": "sha256:ea7a9474a952ff0a224ae9901bbf9ac56789ec8e04980fccc266cdf668450411",
+   "digest": "sha256:02b860f6233a4cc6eab847be7f7f56ebc7635abb9e02d9da778e864d8af3448e",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b58e7e4cf36b04ddd033a058d64c98e2b01a93d4cfa85798f85a7a026bd59676",
+   "digest": "sha256:4a086dc79779d0fbd566e8be7af1ffaee541308b925fe34022ec9adc12ccaf9a",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:171d59f9b0301c7b9221f157eded1ccf2618db408ba11672d27ce4bdbfe6accd",
+  "digest": "sha256:a3d4e57a00bb3230ed183a570c5310cefaadf203a92ff153c0f6d82825bb4621",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -118,8 +118,8 @@
   },
   "legacy_task_id": "athletics-110mh-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:4a63886359d602bd5f5b3039c22164abfa508c4ad2a0bfdee96d1d2b36e3bb79",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:0acd2249fb62f4fdf132c32f50f5e90457d6ac4ca0e14d23f882ccf33476d03f",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-9"
