@@ -71,7 +71,9 @@ client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client li
 athlete = 4                        # unit is the vCPU: one hardware thread (a logical CPU; a physical core with SMT has
 engineer = 8                       # two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) gets the same budget as its track's seats
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size. The sizes wait
+                                   # for the SEATCPU measurement (Engineer 8 or 16, Athlete 4 or 8); the world
+                                   # container and the machine: core/machine.py
 
 [seat.gpu]                         # Chi 10-31: the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
 class = "rtxpro6000/mig-2g.48gb+gfx"   # half an NVIDIA RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance. `class`

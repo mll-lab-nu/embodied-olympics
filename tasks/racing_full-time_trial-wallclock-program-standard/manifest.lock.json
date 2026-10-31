@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b9eac730ed21b2fc584c8417a1d880d47be709d47eb635098887ef95c0c8bd3a",
+   "digest": "sha256:461f3faf1b6c560de7723b36bf259c791675487a5aef3c284d2fa5f5c99dc89d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:a43d0bbe85430f0e32adf88135b674d232b3fd514c60cfbe985a4439b2578e89",
+   "digest": "sha256:58e528c41fe28be3c8380b74b6a9a80904f419e93e908f30c0e7bc6bb7c6950e",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:1422f93adbccd9df144c9c05790d5567f9be8fcb31492cf1a297eb4831155801",
+   "digest": "sha256:821aba568e242b9f438b57e7ced45e6a1ca809a7697c6545d82fcb02a3c6c6ec",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-2+core-0.2"
   }
@@ -89,10 +89,6 @@
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -130,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:5640c37f291bafc8c21a09575cb2459130b1afde47fbb1707e96f168d93e2d2e",
+  "digest": "sha256:f9e6faf34cdba89cb7dbf2897424d153e5833795bffb2728f93c33dc57388adf",
   "path": "taskspec.json"
  }
 }

@@ -20,8 +20,8 @@ VERSION = "0.5.6"   # 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #
 # in dedicated per-seat plan workers: RO_PLAN_WORKERS per seat (Service.plan_call: the first free one), pinned to the
 # seat's own RO_PLAN_CPUS CPUs (core/workers.plan_cpus: the same N for every seat, below a platform seat's, exclusive:
 # no render worker, world thread or other seat there); a plan back after r + L is a late act (plan_miss), its lowered
-# command recorded as before (replays unchanged); sport.toml plan_workers / plan_cpus (0: no planner; the Engineer
-# track none); they count toward the world's vCPU budget (tools/generate.py sim_cpus); final.json
+# command recorded as before (replays unchanged); sport.toml plan_workers (0: no planner; the Engineer track none),
+# N = core/machine.py PLAN_VCPU_PER_SEAT inside the world's cap (tools/generate.py sim_cpus); final.json
 # integrity.plan_workers
 # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
 # every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame

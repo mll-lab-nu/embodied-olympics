@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:625daf274618c1039e02262731bd992e71789ee1c2e3f92800038100daf17605",
+   "digest": "sha256:83607365c6774aa141160a2e374c9d77a8821e55bb284dba983fc1ec82485e2a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5614b36cb52229c62f83592258d14010aa2e4fb8119bb4e3c0b25ace3ed07fd6",
+   "digest": "sha256:aeeb1fb9ddfb4599cb912cf0a660faa2c1921280eb1e2072342867109d103575",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -39,16 +39,16 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:807b1d0bde7df18b2938234b685fef5615d2e52b8b02face2f16dc98f6cc9019",
+   "digest": "sha256:b23b44ffae20cec2376e91a6a8a488f8cc11803303fba3c60c51e115f324d704",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:bfe6e84ae909e79c3e448a1005e083066f27ca0ced290466a4f0da53d8e06d54",
+   "digest": "sha256:f8e8e3f778211bac728f6cdca55089e355f2ac4c46727a760be9101ffa7f8712",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
+   "digest": "sha256:a0330cb99be651d225efbcbaeeb0e38e53bec2c27faae1e139dd15c7462dd0cd",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -90,10 +90,6 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -127,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:2c5a6c17a6542d3b34bf4a6112de74cd9b6a71f772e7d1c5b0192bbf570514b5",
+  "digest": "sha256:4c85eb524506265cd942b7c89a746a3dd90ca5faae14754244558cc62f201af1",
   "path": "taskspec.json"
  }
 }

@@ -314,8 +314,8 @@ definitions:
   Machine:
     type: object
     additionalProperties: false
-    required: [unit, unit_is, seats, world, platform_seat, plan, practice_players, total_vcpu]
-    description: "一场比赛的机器（Chi 10-31）：参赛座位 + 世界 + 平台座位 + 每座位规划核 + 练习选手，各部分分开写，total_vcpu 是它们的和（tools/generate.py machine）。"
+    required: [unit, unit_is, seats, world, platform_seat, system, practice_players, machine_vcpu, total_vcpu, fits, min_world]
+    description: "一场比赛的机器（Chi 10-31，所有运动一套上限，core/machine.py）：参赛座位 + 世界容器 + 平台座位 + 系统 + 练习选手，各部分分开写，total_vcpu 是它们的和；min_world 是任务声明的最少稳定世界，只给外部用户参考（tools/generate.py machine）。"
     properties:
       unit: {const: vCPU, description: "单位：vCPU。"}
       unit_is: {type: string, description: "单位的含义：1 vCPU = 1 个硬件线程（逻辑 CPU）。"}
@@ -330,26 +330,29 @@ definitions:
       world:
         type: object
         additionalProperties: false
-        required: [vcpu, status]
-        description: "世界（世界线程、服务、渲染 / 相机 worker），不含平台座位和规划核。status placeholder：VCPUMIN 实测还没填，暂用运动的 sim_cpus（锁里记成 gap，不能冻结）。"
+        required: [vcpu, physics_referee, render, plan, plan_workers_per_seat, plan_vcpu_per_seat]
+        description: "世界容器：官方上限（所有运动 12 vCPU），内部固定分成 物理+裁判 / 画图 / 规划 worker（运动员赛道每座位独占 plan_vcpu_per_seat；没有规划 worker 的任务把规划这份给画图）。"
         properties:
           vcpu: {type: integer, minimum: 1}
-          status: {enum: [measured, placeholder]}
+          physics_referee: {type: integer, minimum: 1}
+          render: {type: integer, minimum: 0}
+          plan: {type: integer, minimum: 0}
+          plan_workers_per_seat: {type: integer, minimum: 0}
+          plan_vcpu_per_seat: {type: integer, minimum: 0}
       platform_seat:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）的独占 vCPU；0 = 没有。"
+        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑），和选手座位同大小；0 = 没有。"
         properties:
           vcpu: {type: integer, minimum: 0}
-      plan:
+      system:
         type: object
         additionalProperties: false
-        required: [workers_per_seat, vcpu_per_seat]
-        description: "每个座位的规划 worker（核心 0.5.6，只有运动员赛道）和它们的独占 vCPU；0 = 没有。"
+        required: [vcpu]
+        description: "留给系统（操作系统、运行时、Host 的线程）。"
         properties:
-          workers_per_seat: {type: integer, minimum: 0}
-          vcpu_per_seat: {type: integer, minimum: 0}
+          vcpu: {type: integer, minimum: 0}
       practice_players:
         type: object
         additionalProperties: false
@@ -358,7 +361,25 @@ definitions:
         properties:
           count: {type: integer, minimum: 0}
           vcpu_each: {type: integer, minimum: 0}
-      total_vcpu: {type: integer, minimum: 1, description: "各部分之和：seats.count × seats.vcpu_each + world + platform_seat + seats.count × plan.vcpu_per_seat + practice_players。"}
+      machine_vcpu: {type: integer, minimum: 1, description: "一场比赛一台机器的 vCPU（g4-standard-48：48）。"}
+      total_vcpu: {type: integer, minimum: 1, description: "各部分之和：seats.count × seats.vcpu_each + world + platform_seat + system + practice_players。"}
+      fits: {type: boolean, description: "total_vcpu ≤ machine_vcpu。"}
+      min_world:
+        type: object
+        additionalProperties: false
+        required: [vcpu, render, status]
+        description: "任务声明的最少稳定世界 vCPU（VCPUMIN 实测）和那时的画图配置，只给外部用户参考，不是正式配置；没测时 vcpu、render 为 null。"
+        properties:
+          vcpu: {type: [integer, "null"], minimum: 1}
+          render:
+            type: [object, "null"]
+            additionalProperties: false
+            required: [workers, procs, threads]
+            properties:
+              workers: {type: integer, minimum: 1, description: "RO_CAMERA_WORKERS"}
+              procs: {type: integer, minimum: 1, description: "RO_CAMERA_PROCS"}
+              threads: {type: integer, minimum: 1, description: "LP_NUM_THREADS"}
+          status: {enum: [measured, not_measured]}
   Practice:
     type: object
     additionalProperties: false

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eed4d15aef38ee2518158ba957d2b4523df0978ed985a05213a79515db246c04",
+   "digest": "sha256:f8a8e44a7b0c5c0a25f60bfb2a6268eb4841e9c30838ba7a0276de6d973f4f53",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:5948de9d861c095843938fc97fa8280f4602cdaae5488d07a73a7dd84f4e865b",
+   "digest": "sha256:7aefa16d430705a9ae139de5ee98acf7990fb061d295d3f2ce9399463d690308",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
+   "digest": "sha256:a0330cb99be651d225efbcbaeeb0e38e53bec2c27faae1e139dd15c7462dd0cd",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -81,10 +81,6 @@
     "why": "no points table declared for the ranking"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -118,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:dd32bd7208fc1c15a5853f35e3f93dc3978ce3c4ad06b3d276934211d2947fae",
+  "digest": "sha256:609e3b52263d8bf0a056253d2ae02bb88df42807c74aa3bf3d512e4e360ad14b",
   "path": "taskspec.json"
  }
 }

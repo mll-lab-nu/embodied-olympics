@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b72f19d9b02b8bae3c7b4ce7eb59453b6bbffde166d9d4c82a27b78f22ec2c7e",
+   "digest": "sha256:e159a53ce84f8cbdf8a453ea59879837b3240061bb88d11d238d544090feeff7",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:c2c2e5adf16d7796ea01c170a516e1f5f407e6afc39a37819a78584a9b525bd4",
+   "digest": "sha256:9a607ea9143f41c94595fefa6425760609860f6f5f9662e8a19c77f73bf01a4b",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6bf7c23739567ffd64b82f806e86933a1c68a40412c6d9464d5b6a9cb792bf91",
+   "digest": "sha256:bc5da37e51c01616574a1e5abb4adcf4ac35090715c50deec0ea516271d9ff83",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:a7b87f01878d7c60a5f689bbf69a94384fc2efad7b23e95c9ef3ccaa269aba09",
+   "digest": "sha256:e9675c81114ba72b889583e9de7fbbfa279d24f742e4cb070c086fb2a9d21e4a",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
@@ -44,16 +44,16 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:99a4a1a170232917cd581c8f43054fa22a4fae1badd058a3f4482a0a77fcb365",
+   "digest": "sha256:60b18b760a0155616dd0f502d2e3e31ed0d250259162e6dff6b238a8f07a5135",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:29aca05c20cd07cf18a64230c41289db5e61ef7806380751bfd15a50aa3f0a7f",
+   "digest": "sha256:a4577e45a14b77bdb6fe684f7a6bae0f0f5ee718b08f0f1a87acc884833c6b1b",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:b30fd13d985c73d3a1779a9749cec613105311b2b54cfac266093bad1d43146a",
+   "digest": "sha256:dd89c9f60d3701b9db4d3e982ffae9fa57981ebf1d12894cac0c7d8f6c15aad4",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
@@ -103,10 +103,6 @@
     "why": "the probe found no camera of the seat"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -140,7 +136,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-engineer",
  "taskspec": {
-  "digest": "sha256:fcc48ebfdc88abd65bb978a14926a04c7df78b98d64fcc6cba2848b9caafea05",
+  "digest": "sha256:157969f3da7510fa072594cd82e4f1eebd50d7aa22227c2300c9361a6f114c2d",
   "path": "taskspec.json"
  }
 }

@@ -345,10 +345,6 @@ def build(ctx: dict) -> tuple[dict, list]:
         # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
-    if (ctx.get("machine") or {}).get("world", {}).get("status") == "placeholder":
-        gaps.append({"path": "machine.world.vcpu", "why": "a placeholder: the world's vCPU comes from the VCPUMIN "
-                     "measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with "
-                     "the sport's interim sim_cpus until then"})
     gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
                  "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
                  "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"})
@@ -378,8 +374,9 @@ def gpu_slice() -> dict:
 
 
 def machine_problems(ts: dict) -> list[str]:
-    """The TaskSpec's `machine` block against itself and seat_resources: the parts add up to the total, the seats'
-    vCPUs are the seat budget (seat_resources.cpus) and the seat count is the slots' entrant seats."""
+    """The TaskSpec's `machine` block against itself and seat_resources: the parts add up to the total, the world's
+    split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is a
+    player seat's size and the seat count is the slots' entrant seats."""
     m = ts.get("machine")
     if not m:
         return []
@@ -387,22 +384,32 @@ def machine_problems(ts: dict) -> list[str]:
     parts = machine_parts(m)
     if sum(parts.values()) != m.get("total_vcpu"):
         out.append(f"machine: the parts {parts} add up to {sum(parts.values())}, not total_vcpu {m.get('total_vcpu')}")
+    w = m["world"]
+    if w["physics_referee"] + w["render"] + w["plan"] != w["vcpu"]:
+        out.append(f"machine.world: physics_referee + render + plan != vcpu {w['vcpu']}")
+    if w["plan"] != m["seats"]["count"] * w["plan_vcpu_per_seat"]:
+        out.append("machine.world.plan != seats x plan_vcpu_per_seat")
     if m["seats"]["vcpu_each"] != ts["seat_resources"]["cpus"]:
         out.append(f"machine.seats.vcpu_each {m['seats']['vcpu_each']} != seat_resources.cpus "
                    f"{ts['seat_resources']['cpus']}")
+    if m["platform_seat"]["vcpu"] not in (0, m["seats"]["vcpu_each"]):
+        out.append("machine.platform_seat.vcpu: a player seat's size (or 0: none)")
     n = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
     if m["seats"]["count"] != n:
         out.append(f"machine.seats.count {m['seats']['count']} != the slots' {n} entrant seats")
+    mw = m.get("min_world") or {}
+    if mw.get("vcpu") is not None and mw["vcpu"] > w["vcpu"]:
+        out.append(f"machine.min_world.vcpu {mw['vcpu']} > the official world {w['vcpu']}")
     return out
 
 
 def machine_parts(m: dict) -> dict:
-    """{part: vCPUs} of a TaskSpec `machine` block: player seats, world, platform seat, plan workers (all seats),
-    practice players (all seats)."""
+    """{part: vCPUs} of a TaskSpec `machine` block: player seats, world container (its plan workers inside it),
+    platform seat, system, practice players (all seats)."""
     return {"seats": int(m["seats"]["count"]) * int(m["seats"]["vcpu_each"]),
             "world": int(m["world"]["vcpu"]),
             "platform_seat": int(m["platform_seat"]["vcpu"]),
-            "plan": int(m["seats"]["count"]) * int(m["plan"]["vcpu_per_seat"]),
+            "system": int(m["system"]["vcpu"]),
             "practice_players": int(m["practice_players"]["count"]) * int(m["practice_players"]["vcpu_each"])}
 
 

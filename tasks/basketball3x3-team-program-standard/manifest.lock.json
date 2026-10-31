@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a76fa968cf24f40c0b9f7228309243dfffa3b0d63001a373279eb78680ce188e",
+   "digest": "sha256:bfd81a5c0a9bf9704f122b465ed3da5e6c9b559ececbb58390407d5e8bb05979",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:bfe5a437e7a69cc91003e351ca91068860c00d02754918f59d99d23a0f171b5c",
+   "digest": "sha256:c775fcdc466a5df9d690d5df365136398eeced820e109da27f8b0a2abf4dac34",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5cdf8b7873d77e67b749470234153bb98ca84887cb78e2208b3c5dabc9b1e033",
+   "digest": "sha256:b5e76dccb0179abb8d43e025ecd3b33c23f54cab16287b857a9095481f4e455e",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -94,10 +94,6 @@
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -135,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:e5a9935c2c4fb97d8a9aca799edea09236c3e0ba195e3985dc2ddcb872bee422",
+  "digest": "sha256:720aecf82da4e5984dfaaebe078faa76ce5317e61e3d564c0a9188adb3602540",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b2680bdaceca74980e56edbac57981ff95950adbed364b98855bbd286fdba6da",
+   "digest": "sha256:38e5acf49fcdaaf0150b629741f4385808a9b95ce3c5bf90287b062063cafe7b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:cb519f8b187f565f93b882bd73ab0907f0fba2b41df2932cdf59d54ab3ec07c1",
+   "digest": "sha256:2f224db90a4f3b2da081826cc12cd03e55feeef1b5cb0a7e1c10af7a96dec504",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:327c295dddbcb1cfdd0eeed5491cd6c83c5f3409b1811ea86e27dcb13ca4d266",
+   "digest": "sha256:4766952be5c8df89e0479daaa7e52588b46ce9d6b4d0414e2fb756bcf075e5bc",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ef28bd6d8ae119a2ac66f0bb37068f5ce4f96b4cea2c20bb2518a59dd3a66cac",
+   "digest": "sha256:a06414a41c7da00ce7f805495b87cfa9ee3b0396fd84e586c9fff8485012b6a2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -81,10 +81,6 @@
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -117,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:6ffa359275f2e3d417b69b127ed8b4cac8207a1df5c075ae32b3b93e301354e5",
+  "digest": "sha256:97cf376bf9c01c41535b8798cd3ade33d97733d78966acf355a2ee4c55a69be2",
   "path": "taskspec.json"
  }
 }

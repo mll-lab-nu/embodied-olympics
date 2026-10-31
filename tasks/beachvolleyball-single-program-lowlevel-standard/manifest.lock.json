@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cc185ca83524a0fc5ab6cf5867e8ca39fa167490760149a0712f2b383120f0c6",
+   "digest": "sha256:e2b98cbf1b7dde0f41641cef2979b3855aef9f6d9385f4b34db8d02b002a56ce",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:33b063c67804e72e02ae9d03b05614d03f7b984e5deef2f04e095d7cc56e1063",
+   "digest": "sha256:d78c96f6dfa27687c91dbb02c483d4e1542001da17f20be6e5ac1d4cecc0d535",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:9a09cb38ccf018311620550601d7de173b966ecc6b2672a19d76c20c817c3a01",
+   "digest": "sha256:8efdcab42245c504c99f6cb7400afbe704a37c1211908a35e4bb03c34fa9d8aa",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9541c22f49893bc43c429ab2b50de82ad0083313c2379dbb6d94b758b49f1f72",
+   "digest": "sha256:d72cbf298a541939418e2cf959ef82e41dfc25157e787666f0a24015defde7bc",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
   "world_decl": {
-   "digest": "sha256:098aaf1559912ea79e6554158e2c6a4bb4af5263e2a2781703261306d8199ee8",
+   "digest": "sha256:1572198882e3bf7754f970a14f8d073608bb3ccb3b21c694cb98d9a6122bb936",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:3e3ba34bbe8388ee97dd06dbc8166703d5d595cf01596794c102ef6ba8389ad3",
+   "digest": "sha256:af73f3e87d05438ac12e61e621550ae3ee3ed259c2ca2485792d0519d3bb9672",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -119,10 +119,6 @@
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -156,7 +152,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:d2b7ac1daa68829d86c85897851e5776a16719793d786c8ab7ed3dc47494ef9d",
+  "digest": "sha256:98b86f73a67ca9b0fb27525cfd581ab681f22b75fe474dc4a9eeb16580ec85d5",
   "path": "taskspec.json"
  }
 }

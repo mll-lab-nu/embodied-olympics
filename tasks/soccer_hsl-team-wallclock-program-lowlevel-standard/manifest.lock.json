@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ef6dcbdf55129eebf787c6e0c7a41fa999250e6777bf067a418f625f2659336f",
+   "digest": "sha256:4612f40f87737361247429a35ae0d91e0408edcfb7e603d7c52e03d4307b2a6b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:212f9a8b644f98c87eb384283da10f319a79f728e75b1e204b0e320219c4e43c",
+   "digest": "sha256:d449b9d12b09ae036f1b6bb39143dea849c6ab657908e3de42ed152556439dbd",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:2f5ec4ef767626fd2113780bf86730d93d1889d3865f18bd9314e33b369a9cd8",
+   "digest": "sha256:297b5f367f60db2b0119d5df2f8bbfbc65e76f66e5551522a38615b1ed65b9ad",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ef28bd6d8ae119a2ac66f0bb37068f5ce4f96b4cea2c20bb2518a59dd3a66cac",
+   "digest": "sha256:a06414a41c7da00ce7f805495b87cfa9ee3b0396fd84e586c9fff8485012b6a2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -80,10 +80,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -118,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer",
  "taskspec": {
-  "digest": "sha256:7cebf4ded3566856184c24f1f636e6a45435aabc9a61835acde91ce430ce4525",
+  "digest": "sha256:abc26ff38c1b3a9b3b04f7cc209cf1d03897c743f93efbac4fae4f39878b97ea",
   "path": "taskspec.json"
  }
 }

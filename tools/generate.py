@@ -22,8 +22,9 @@ set scan); this file decides what goes where.
     python3 tools/generate.py ensure TID [TID ...] the Runner's step before a match: write the task's package if it is
                                                    missing or does not match the task's lock, then check it (exit 1:
                                                    do not start); --variant continuity=persistent: the Series release
-    python3 tools/generate.py machine [SPORT ...]  every task's match machine (vCPU): player seats, world, platform
-                                                   seat, plan workers, practice players and the total (Chi 10-31)
+    python3 tools/generate.py machine [SPORT ...]  every task's match machine (vCPU): player seats, the world cap and
+                                                   its split, platform seat, system, practice players, the total and
+                                                   the declared minimum stable world (Chi 10-31)
     python3 tools/generate.py --out DIR SPORT      write into DIR (the checks' build directory)
     python3 tools/generate.py [--out DIR] --task TID[,TID...] SPORT    only these tasks
     python3 tools/generate.py --out DIR --task TID --variant KEY=VALUE [--variant ...] SPORT
@@ -510,6 +511,22 @@ def inloop_note(d, t) -> str:
     return skill_gen.readme_note(d, t) if legacy(d, t) else ""
 
 
+def readme_machine(d, t) -> str:
+    """The README's compute section (Chi 10-31): the official machine's parts and the task's declared minimum stable
+    world for outside users (informational)."""
+    m = machine(d, t)
+    w, mw = m["world"], m["min_world"]
+    gpu = f"; seat GPU: {resource(d, t)['gpus']} x `{task_defaults.get('seat.gpu.class')}`" if resource(d, t)["gpus"] else ""
+    low = (f"{mw['vcpu']} vCPU" + (f" with render workers {mw['render']['workers']}, render procs "
+                                   f"{mw['render']['procs']}, render threads {mw['render']['threads']}"
+                                   if mw["render"] else "") + " (VCPUMIN measurement)"
+           if mw["vcpu"] else "not measured yet")
+    return (f"## Compute\nOfficial machine (vCPU = one hardware thread): {machine_line(m).split(';')[0]}{gpu}. The world "
+            f"container is the platform's one cap ({w['vcpu']} vCPU: physics + referee {w['physics_referee']}, "
+            f"rendering {w['render']}, plan workers {w['plan']}).\nMinimum stable world (informational, for running "
+            f"outside the official setting): {low}.\n")
+
+
 def readme(d, t, tid) -> str:
     rb = d.get("rulebook", {})
     devs = "\n".join(f"| {x['id']} | {x['rule']} | {x['text']} |" for x in d.get("deviations", [])) or "| - | - | - |"
@@ -539,6 +556,7 @@ Deviations from the rulebook:
 |---|---|---|
 {devs}
 
+{readme_machine(d, t)}
 ## Difficulty
 Set at run time: the seed (`RO_SEED`; it draws the match's random conditions){' and the first player (`FIRST_PLAYER`; play both orders)' if not solo_seat(d, t['format']) else ''}.
 {hidden_note(d)}{score_note(d)}
@@ -1710,83 +1728,123 @@ def render_workers(d, t=None) -> int:
     return int(d.get("observation", {}).get("render_workers") or 1)
 
 
+def core_machine():
+    """core/machine.py (standard library only): the official match machine and the world's fixed split (Chi 10-31)."""
+    core_taskspec()
+    from core import machine as core_machine_mod
+    return core_machine_mod
+
+
 def sim_cpus(d, t=None) -> int:
-    """The sim container's CPUs. For a task (machine): the world's vCPU plus its platform seat's and its seats' plan
-    workers' (core 0.5.6: exclusive CPUs inside the world's container, core/workers.py). Without a task: sport.toml
-    [observation] sim_cpus, else 4 (the interim world value)."""
+    """The sim container's CPUs: the official world container (core/machine.py WORLD_VCPU, the same for every sport;
+    its plan workers inside it) plus, for a task, its platform seat's (core 0.5.6: exclusive CPUs inside the world's
+    container, core/workers.py). sport.toml declares no world size (world_size_problem)."""
+    world_size_problem(d)
+    n = int(core_machine().WORLD_VCPU)
     if t is not None:
-        m = machine(d, t)
-        return m["world"]["vcpu"] + m["platform_seat"]["vcpu"] + m["seats"]["count"] * m["plan"]["vcpu_per_seat"]
-    return int(d.get("observation", {}).get("sim_cpus", 4))
+        n += int(platform_seat_cpus(d, t) or 0)
+    return n
 
 
-WORLD_VCPU_PLACEHOLDER = "VCPUMIN"     # sport.toml [machine] world_vcpu until the VCPUMIN measurement fills it
+def world_size_problem(d) -> None:
+    """Chi 10-31: one world cap for every sport; a sport.toml sim_cpus (anywhere) or plan_cpus is refused."""
+    name = d["sport"]["name"]
+    srcs = [("[observation]", d.get("observation") or {})] + \
+           [(f"[formats.{f}]", v) for f, v in (d.get("formats") or {}).items() if isinstance(v, dict)] + \
+           [(f"[[tasks]] {x.get('id')}", x) for x in d.get("tasks") or [] if isinstance(x, dict)] + \
+           [(f"[[tasks]] {x.get('id')} observation", x.get("observation") or {}) for x in d.get("tasks") or []
+            if isinstance(x, dict)]
+    for where, src in srcs:
+        for key in ("sim_cpus", "plan_cpus"):
+            if isinstance(src, dict) and src.get(key) is not None:
+                raise ValueError(f"{name}: {where} {key} = {src[key]}: the world container is the platform's one cap "
+                                 "for every sport (core/machine.py, Chi 10-31): delete it; the sport's own minimum "
+                                 "goes in [machine] min_world_vcpu")
 
 
-def interim_world_cpus(d, t) -> int:
-    """The world's CPUs before the VCPUMIN measurement: the task's format's own sim_cpus (sport.toml [formats.<f>]),
-    else [observation] sim_cpus, else 4."""
-    own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus")
-    return int(own) if own is not None else int(d.get("observation", {}).get("sim_cpus", 4))
+MIN_WORLD_PLACEHOLDER = "VCPUMIN"      # sport.toml [machine] min_world_vcpu: not measured yet
 
 
-def world_vcpu(d, t) -> tuple[int, str]:
-    """(vCPUs, status) of the task's world: the world thread, its service and its render / camera workers, without the
-    platform seat or plan workers (Chi 10-31). sport.toml [machine] world_vcpu = N, or a table by format and track
-    ({match = 8, duel = 12, "duel.athlete" = 4, default = "VCPUMIN"}: "<format>.<track>" over "<format>" over
-    `default`); "VCPUMIN" is the placeholder until the measurement gives the
-    number: status "placeholder" (a TaskSpec gap: no freeze), the world then keeps its interim sim_cpus. A measured
-    number replaces sim_cpus, which is then deleted."""
+def _by_task(v, d, t):
+    """A [machine] value for a task: the value itself, or a table's "<format>.<track>", else "<format>", else
+    `default` entry (None when none applies)."""
+    if isinstance(v, dict) and not {"workers", "procs", "threads"} & set(v):
+        return v.get(f"{t['format']}.{track(d, t)}", v.get(t["format"], v.get("default")))
+    return v
+
+
+def min_world(d, t) -> dict:
+    """The task's declared minimum stable world (Chi 10-31; informational, for outside users, never the official
+    setting): sport.toml [machine] min_world_vcpu (the VCPUMIN measurement's fewest vCPU; "VCPUMIN" = not measured)
+    and min_render ({workers, procs, threads}: RO_CAMERA_WORKERS, RO_CAMERA_PROCS, LP_NUM_THREADS at that minimum;
+    absent for a world without player cameras). {"vcpu": n | None, "render": {...} | None, "status"}."""
     m = d.get("machine")
     name = d["sport"]["name"]
-    if not isinstance(m, dict) or "world_vcpu" not in m:
-        raise ValueError(f"{name}: sport.toml [machine] world_vcpu is missing (Chi 10-31: every sport declares its "
-                         f"world's vCPU; {WORLD_VCPU_PLACEHOLDER!r} until the VCPUMIN measurement fills it)")
-    v = m["world_vcpu"]
-    if isinstance(v, dict):                        # "<format>.<track>" over "<format>" over "default"
-        v = v.get(f"{t['format']}.{track(d, t)}", v.get(t["format"], v.get("default")))
-    if v == WORLD_VCPU_PLACEHOLDER:
-        return interim_world_cpus(d, t), "placeholder"
-    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-        raise ValueError(f"{name}: [machine] world_vcpu for format {t['format']!r} is {v!r}: a whole number of "
-                         f"vCPUs >= 1 or {WORLD_VCPU_PLACEHOLDER!r}")
-    if (d.get("formats", {}).get(t.get("format"), {}) or {}).get("sim_cpus") is not None or (
-            not isinstance(m["world_vcpu"], dict) and d.get("observation", {}).get("sim_cpus") is not None):
-        raise ValueError(f"{name}: [machine] world_vcpu is measured for format {t['format']!r}: delete its interim "
-                         "sim_cpus")
-    return v, "measured"
+    if not isinstance(m, dict) or "min_world_vcpu" not in m:
+        raise ValueError(f"{name}: sport.toml [machine] min_world_vcpu is missing (Chi 10-31: every sport declares its "
+                         f"minimum stable world vCPU; {MIN_WORLD_PLACEHOLDER!r} until it is measured)")
+    unknown = set(m) - {"min_world_vcpu", "min_render"}
+    if unknown:
+        raise ValueError(f"{name}: [machine]: unknown keys {sorted(unknown)} (the world's size is the platform's cap)")
+    v = _by_task(m["min_world_vcpu"], d, t)
+    if v is None or v == MIN_WORLD_PLACEHOLDER:
+        return {"vcpu": None, "render": None, "status": "not_measured"}
+    cap = int(core_machine().WORLD_VCPU)
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= cap:
+        raise ValueError(f"{name}: [machine] min_world_vcpu for {t['format']} / {track(d, t)} is {v!r}: a whole "
+                         f"number of vCPUs from 1 to the official world cap {cap}, or {MIN_WORLD_PLACEHOLDER!r}")
+    r = _by_task(m.get("min_render"), d, t)
+    if r is not None:
+        if not isinstance(r, dict) or set(r) != {"workers", "procs", "threads"} or \
+                not all(isinstance(x, int) and x >= 1 for x in r.values()):
+            raise ValueError(f"{name}: [machine] min_render for {t['format']} / {track(d, t)} is {r!r}: "
+                             "{workers, procs, threads}, each >= 1")
+        r = {k: int(r[k]) for k in ("workers", "procs", "threads")}
+    return {"vcpu": v, "render": r, "status": "measured"}
 
 
 def machine(d, t) -> dict:
-    """The match machine's vCPUs (one vCPU = one hardware thread), each part declared on its own (Chi 10-31): the
-    player seats (seat_cpus each: the track's budget), the world (world_vcpu: VCPUMIN), the platform seat (core 0.5.6:
-    a scripted opponent's program, the track's budget unless [platform_seat] cpus), the plan workers' CPUs of each
-    seat (core 0.5.6, Athlete only) and the practice players' containers (one per seat whose practice offers one).
-    The sim container holds world + platform seat + plan; the TaskSpec's `machine` block records it all."""
+    """The match machine's vCPUs (one vCPU = one hardware thread), each part on its own (Chi 10-31, one cap for every
+    sport, core/machine.py): the player seats (seat_cpus each: the track's budget), the world container (WORLD_VCPU,
+    its fixed split: physics + referee, rendering, the Athlete seats' plan workers), the platform seat (core 0.5.6: a
+    scripted opponent's program, a player seat's size), the system's vCPUs and the practice players' containers (one
+    per seat whose practice offers one). The task's declared minimum stable world (min_world) rides along, for
+    outside users. The TaskSpec's `machine` block records it all."""
+    cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
-    wv, status = world_vcpu(d, t)
     pw, pc = plan_layout(d, t)
+    split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
          "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t)},
-         "world": {"vcpu": wv, "status": status},
+         "world": {"vcpu": int(cm.WORLD_VCPU), "physics_referee": split["physics_referee"], "render": split["render"],
+                   "plan": split["plan"], "plan_workers_per_seat": pw, "plan_vcpu_per_seat": split["plan_per_seat"]},
          "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0)},
-         "plan": {"workers_per_seat": pw if pw else 0, "vcpu_per_seat": pc if pw else 0},
+         "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
-                              "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0}}
+                              "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
+         "machine_vcpu": int(cm.MACHINE_VCPU),
+         "min_world": min_world(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
+    m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
     return m
 
 
 def machine_line(m: dict) -> str:
-    """One line of a task's machine: its parts and the total (tools/generate.py prints it for every task written)."""
+    """One line of a task's machine: its parts, the total and the declared minimum world (tools/generate.py prints it
+    for every task written)."""
+    w = m["world"]
     parts = [f"{m['seats']['count']} seat(s) x {m['seats']['vcpu_each']}",
-             f"world {m['world']['vcpu']}" + (" (placeholder: VCPUMIN)" if m["world"]["status"] == "placeholder" else ""),
-             f"platform seat {m['platform_seat']['vcpu']}",
-             f"plan {m['seats']['count']} x {m['plan']['vcpu_per_seat']}"]
+             f"world {w['vcpu']} (physics+referee {w['physics_referee']}, render {w['render']}, plan {w['plan']})",
+             f"platform seat {m['platform_seat']['vcpu']}", f"system {m['system']['vcpu']}"]
     if m["practice_players"]["count"]:
         parts.append(f"practice players {m['practice_players']['count']} x {m['practice_players']['vcpu_each']}")
-    return " + ".join(parts) + f" = {m['total_vcpu']} vCPU"
+    mw = m["min_world"]
+    low = (f"min world {mw['vcpu']}" + (f" (K{mw['render']['workers']} P{mw['render']['procs']} "
+                                        f"LP{mw['render']['threads']})" if mw["render"] else "")
+           if mw["vcpu"] else "min world not measured")
+    return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
+            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}")
 
 
 def _task_obs(d, t, key):
@@ -1801,21 +1859,26 @@ def _task_obs(d, t, key):
 
 def plan_layout(d, t) -> tuple[int, int]:
     """core 0.5.6 (Chi 10-31): (plan workers per seat, CPUs per seat) of the task's platform skill planning: sport.toml
-    plan_workers / plan_cpus (like render_workers; [[tasks]], [formats.<f>] or [observation]); the Engineer track has
-    none (0, 0), nor a sport that declares none (a layer without a planner: 0)."""
+    plan_workers (like render_workers; [[tasks]], [formats.<f>] or [observation]); the CPUs per seat are the official
+    split's (core/machine.py PLAN_VCPU_PER_SEAT, inside the world container); the Engineer track has none (0, 0), nor a
+    sport that declares none (a layer without a planner: 0)."""
     if track(d, t) != "athlete":
         return 0, 0
-    w, c = _task_obs(d, t, "plan_workers"), _task_obs(d, t, "plan_cpus")
-    w, c = int(w or 0), int(c or 0)
-    if w <= 0 or c <= 0:
+    w = int(_task_obs(d, t, "plan_workers") or 0)
+    if w <= 0:
         return 0, 0
-    return w, c
+    return w, int(core_machine().PLAN_VCPU_PER_SEAT)
 
 
 def platform_seat_cpus(d, t) -> int | None:
     """core 0.5.6 (core/platform_seat.py, Chi 10-31): the CPUs of the task's platform seat (its scripted opponent's
-    program), None without one: sport.toml [platform_seat] for the task's format; the seat budget of its track."""
-    return core_platform_seat().cpus_for(d, t["format"], track(d, t))
+    program), None without one: sport.toml [platform_seat] for the task's format; a player seat's size (seat_cpus):
+    a [platform_seat] cpus of another size is refused."""
+    n = core_platform_seat().cpus_for(d, t["format"], track(d, t))
+    if n is not None and int(n) != seat_cpus(d, t):
+        raise ValueError(f"{d['sport']['name']}: the platform seat has {n} vCPUs, a player seat of the {track(d, t)} "
+                         f"track {seat_cpus(d, t)}: the platform seat is a player seat's size (Chi 10-31)")
+    return n
 
 
 def compose(d, t) -> str:
@@ -2305,18 +2368,24 @@ def ensure(tids: list[str]) -> int:
 
 def machine_table(names) -> int:
     """`tools/generate.py machine [SPORT ...]`: every task's match machine, one row per task (Chi 10-31: player seats,
-    world, platform seat, plan workers and practice players declared on their own, and the total; unit vCPU)."""
-    print(f"{'task':62} {'track':8} {'seats':>7} {'world':>6} {'platf':>5} {'plan':>6} {'pplay':>5} {'total':>5}")
+    the world container and its split, platform seat, system, practice players, the total against the machine, and
+    the task's declared minimum stable world; unit vCPU)."""
+    print(f"{'task':62} {'track':8} {'seats':>6} {'world(p/r/pl)':>13} {'platf':>5} {'sys':>3} {'pplay':>5} "
+          f"{'total':>5} {'fits':>4}  min world")
     for s in generated_sports(names):
         d = sportlib.decl(s)
         for tid, t in tasks_of(s):
             m = machine(d, t)
-            w = f"{m['world']['vcpu']}{'*' if m['world']['status'] == 'placeholder' else ''}"
-            print(f"{tid:62} {track(d, t):8} {m['seats']['count']}x{m['seats']['vcpu_each']:<5} {w:>6} "
-                  f"{m['platform_seat']['vcpu']:>5} {m['seats']['count']}x{m['plan']['vcpu_per_seat']:<4} "
-                  f"{m['practice_players']['count'] * m['practice_players']['vcpu_each']:>5} {m['total_vcpu']:>5}")
-    print("vCPU = one hardware thread; * = the world's vCPU is a placeholder (VCPUMIN measurement pending: the interim "
-          "sim_cpus)")
+            w, mw = m["world"], m["min_world"]
+            low = (f"{mw['vcpu']}" + (f" K{mw['render']['workers']} P{mw['render']['procs']} LP{mw['render']['threads']}"
+                                      if mw["render"] else "") if mw["vcpu"] else "-")
+            print(f"{tid:62} {track(d, t):8} {m['seats']['count']}x{m['seats']['vcpu_each']:<4} "
+                  f"{w['vcpu']:>3} ({w['physics_referee']}/{w['render']}/{w['plan']}) {m['platform_seat']['vcpu']:>5} "
+                  f"{m['system']['vcpu']:>3} {m['practice_players']['count'] * m['practice_players']['vcpu_each']:>5} "
+                  f"{m['total_vcpu']:>5} {'yes' if m['fits'] else 'NO':>4}  {low}")
+    print("vCPU = one hardware thread; world = the official cap (core/machine.py), split physics+referee / render / "
+          "plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
+          "informational")
     return 0
 
 

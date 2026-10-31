@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:320b4e851650a0dc5c712dad6d91f9eb6cc97e5dff716a4ea820ba3726050a9a",
+   "digest": "sha256:8015b0c3272e6568e538ce560563a9fb5100aebf3d283a1ee09cc85006bba3f2",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:1caccc9f770e5fd2719c59e5e6177c4069b14a56b0c2dcab703bf246d8474f11",
+   "digest": "sha256:890f85a1366ea63f512655af4264f2fa7f4c15231d2be05e2fc9f04522e2c3a1",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-wallclock-3+duel-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:43eca8b2c7c952edcf5b58e5dcdfd10bac85fa9268ae2f5490b31b5ae3796e88",
+   "digest": "sha256:04c523967a4354c095a020810d1791e8fc18022c6af0bbe641e4352e5b1440a8",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-wallclock-3+duel-2+core-0.2"
   }
@@ -84,10 +84,6 @@
    {
     "path": "sensors.cameras[side].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -131,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:703f8974d313f8a2fff02bbecb878e38eb7daa6c58e55c7c8c86822ada9d05e1",
+  "digest": "sha256:a23e5ec06aa17e5d60a1009729521a37002a1b5b1fe58f76bc47e60088d0e659",
   "path": "taskspec.json"
  }
 }

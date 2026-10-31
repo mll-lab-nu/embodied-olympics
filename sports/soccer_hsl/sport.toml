@@ -105,8 +105,6 @@ levels = [1, 2, 3]                    # the scripted team's level (RCB_LEVEL; de
 [formats.duel]                        # format A: one player per team
 seats = ["A", "B"]
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
-sim_cpus = 16                         # two seats' cameras: the world busy 8.4 CPUs at x1 (Chi 2026-10-30; physical cores, ~32
-                                      # vCPUs on a hyper-threaded rental; with two 8-CPU seats 32 cores on one machine)
 # match_overhead / duel_overhead stay on soccer-2v2-11 (user decision Q8, 2026-10-17)
 [formats.team]                        # format B: one player per robot, sides = the teams; PREVIEW (not official: no hidden seed cell, owner 2026-10-13)
 preview = true                        # the declaration of that (core 0.2.21: official_config = 0; tools/seeds.py: no cell)
@@ -114,7 +112,6 @@ seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
 sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
 first = ["A", "B"]
 render_workers = 1                    # one tile per seat at x10 (the [[tasks]] entries keep slowdown 10): one camera worker
-sim_cpus = 16                         # six seats
 [formats.team_match]                  # format B against the scripted team: one player per robot of team A (one side).
                                       # PREVIEW, not official (user decision 2026-10-13): official in a later soccer revision,
                                       # once a model camera win is registered and the freeze checks pass; no hidden seeds,
@@ -261,9 +258,6 @@ render_workers = 4                    # frames of a seat drawn at once (RO_CAMER
 render_procs = 3                      # each frame's three tiles drawn side by side (RO_CAMERA_PROCS, core/observe.TilePool)
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS)
 png_level = 1                         # zlib level of the images (lossless; level 6 cost ~15 ms of a frame's ~35 ms)
-sim_cpus = 8                          # the world's container (world thread + the seat's camera workers) against a scripted team:
-                                      # busy 3.6-3.9 CPUs at x1, 8 keep up (Chi 2026-10-30; physical cores, ~16 vCPUs on a
-                                      # hyper-threaded rental); a duel 16 ([formats.duel] sim_cpus)
 columns = 3                           # one tile per own robot, side by side
 robot_camera = "egocentric"                # each robot's head camera moves with its head (the prompt's active-view sentence for Engineer tasks)
 
@@ -606,10 +600,12 @@ text = "the scripted team knows its own robots' exact poses (as the coach format
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
 
-[machine]                             # the match machine's parts, each declared on its own (Chi 10-31; vCPU = one
-                                      # hardware thread): player seats (the track's budget, framework/task/defaults.toml
-                                      # [seat.cpus]), world, platform seat, plan workers per seat; `tools/generate.py
-                                      # machine` prints every task's parts and total
-world_vcpu = "VCPUMIN"                # PLACEHOLDER (not measured yet): the world's vCPU from the VCPUMIN measurement, a
-                                      # number or a table ({format = n, "format.track" = n}); until it is filled the world keeps its interim
-                                      # sim_cpus ([formats.<f>] / [observation], else 4) and the TaskSpecs carry a gap
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = { match = 6, duel = 8, default = "VCPUMIN" }   # VCPUMIN 10-31 on main 404505390, both tracks
+                                      # (8 also with K2 P3 LP1 only); team / team_match not measured
+min_render = { match = { workers = 2, procs = 3, threads = 1 }, duel = { workers = 2, procs = 3, threads = 1 } }

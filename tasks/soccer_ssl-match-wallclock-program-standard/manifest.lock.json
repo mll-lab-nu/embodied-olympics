@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c603a7367dae3042ba91f26adc6a00d4eec9de47bb018fba8a993ca210b11d2b",
+   "digest": "sha256:bdce4e003a610b9ee074583067195928298ed421827620439edced4957939932",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:f2858b9bd8e57f6b186a0553bfe9006bc9ef999f023629166386c11d1d2a1fea",
+   "digest": "sha256:8c5150ea8bc68d08ceb9f756d5474a346dfa7056c755800b5a0fdf06ff42a9d2",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cdf30223536ef555fbf68e5ad7f8441c72d16b74a7ce315fd3b1b4339aa1c4d3",
+   "digest": "sha256:173293a4db820f8f5d96728226e00e66a1a923e3bdbf779dc577430d231de9e8",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3c3ca2f1723219c112e18fc90350b76d64cc062fb7feb45aedb583d7d4340288",
+   "digest": "sha256:db8d30c1c398bb99b867f4c2fb4f3a5afcdb064ed149c89b4a608fd16d8ab269",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:0f303fcf58c53bb2d9783007edbe9c6c88e503d469afef6fbd11dde1ef8b5dea",
+   "digest": "sha256:8ea1bfd2dbf1f87133a7f60463e5ad7981e56706e15fa2e17169a85ed26eeec9",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:b30fd13d985c73d3a1779a9749cec613105311b2b54cfac266093bad1d43146a",
+   "digest": "sha256:dd89c9f60d3701b9db4d3e982ffae9fa57981ebf1d12894cac0c7d8f6c15aad4",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
@@ -102,10 +102,6 @@
     "why": "the probe found no camera of the seat"
    },
    {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
-   },
-   {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
@@ -139,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:c188da485d65e4fcb17f4e909eb95a135430c5423932cd9d3a022c693bf68a60",
+  "digest": "sha256:b35942c44401acc00d5b9371f34fd9357a8dd2bd18437cfb4dc9f309c4439a69",
   "path": "taskspec.json"
  }
 }

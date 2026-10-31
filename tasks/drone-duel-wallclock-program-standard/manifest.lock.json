@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7893a2ce9834399adf92c178db7ee4b8970843943403d1b2f5e3bfec43fb5046",
+   "digest": "sha256:b4121e992d136241719f243686d365e6f6f93f53c23e1a19bb4bededae52f97a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e3899a882c30319c22257aa0cad193c9d54e3318d003c68686da1a7eb07ec00e",
+   "digest": "sha256:c9d758e0b6a9f78872c90475d8cceb422c8f220f785aebe33282cf2ca382ec51",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -39,16 +39,16 @@
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4897f5df43143576dd7da4af6d91b67df58a819cfc52bb3abe0213fd3bfe533c",
+   "digest": "sha256:d68fe120e5ee7353958ceae7a76142fe6c3856d76883418bcac2e116b060361d",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:3704ab3ce554cfe876a309dcf26d42f9328c225ac96f00a70d6abbc91f2f042b",
+   "digest": "sha256:8842dea1e982ac05e71b770b082d36229475017a90c9f0174439a7a11f662810",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
+   "digest": "sha256:a0330cb99be651d225efbcbaeeb0e38e53bec2c27faae1e139dd15c7462dd0cd",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -80,10 +80,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -119,7 +115,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-athlete",
  "taskspec": {
-  "digest": "sha256:aa01113003e959cfecdb5ba1e034e778031f022a34bb5ae8d7b1e3b9db30f87a",
+  "digest": "sha256:c0a112401f6299536b37f90a3e75a7e5c976b8697087423bbc5a727129973fa0",
   "path": "taskspec.json"
  }
 }

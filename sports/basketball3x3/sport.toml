@@ -317,10 +317,10 @@ physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "cont
 [isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (Chi 10-30; framework/task/practice.py kind "skills")
 
-[machine]                             # the match machine's parts, each declared on its own (Chi 10-31; vCPU = one
-                                      # hardware thread): player seats (the track's budget, framework/task/defaults.toml
-                                      # [seat.cpus]), world, platform seat, plan workers per seat; `tools/generate.py
-                                      # machine` prints every task's parts and total
-world_vcpu = "VCPUMIN"                # PLACEHOLDER (not measured yet): the world's vCPU from the VCPUMIN measurement, a
-                                      # number or a table ({format = n, "format.track" = n}); until it is filled the world keeps its interim
-                                      # sim_cpus ([formats.<f>] / [observation], else 4) and the TaskSpecs carry a gap
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c5125476901730b20482072a439f574784255650b89baccb44f59e97ccca5534",
+   "digest": "sha256:29b51aedef3f0799c1516f25e215ae39d24f3ce7a7439a7fc9905135e0c5c09a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4c601d6450af1e20f7e350c87810db6f589c5dc7fd27c4af11fb6b2188b56766",
+   "digest": "sha256:36a54a5ad4fc5de42fbc5b64653e522c1afb327904da1c78873f128f83ec8ca2",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:366759895fa54ba7145d62abeb84019b7b9383a9bf5a6226258a00d007bd5a5e",
+   "digest": "sha256:cc92f74a4f3aae9b9b8535716cf43a3156f07056d2ef6e92faf8633a2516ddc8",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:87328a2a435c1fa648560b51a7c7e0f6e61b632941c9715621bc9d96ab509b1a",
+   "digest": "sha256:914a6a3bd65262a89937d936072f8c60c8d29d738debb12384d4e36043e58162",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-11+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:ed1af51e6c189edc7dbd8b9d0454097c1701d66e6091a04dace551539c463e8b",
+   "digest": "sha256:f2313adbe4aceb32769fd0579bca44a1dfed1e9fee88999a0b9c98038cc02331",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:206966d374634b9b6d889482c293bbd4c7f7b260fa0772a24872a900abc46e2d",
+   "digest": "sha256:a0330cb99be651d225efbcbaeeb0e38e53bec2c27faae1e139dd15c7462dd0cd",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -85,10 +85,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "machine.world.vcpu",
-    "why": "a placeholder: the world's vCPU comes from the VCPUMIN measurement (Chi 10-31), not filled yet (sport.toml [machine] world_vcpu); the world runs with the sport's interim sim_cpus until then"
    },
    {
     "path": "integrity.tolerance",
@@ -124,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-engineer",
  "taskspec": {
-  "digest": "sha256:8217511e460c8496f282f19ea0a4b6e75ef273251810a926a7ff72f8f4a72366",
+  "digest": "sha256:f9af44984fb02220d5adfa7aeb281ab7be8b5b0b26a13dc068d00962285512f2",
   "path": "taskspec.json"
  }
 }

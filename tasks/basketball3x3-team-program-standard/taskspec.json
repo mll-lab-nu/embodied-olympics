@@ -40,9 +40,12 @@
   }
  },
  "machine": {
-  "plan": {
-   "vcpu_per_seat": 0,
-   "workers_per_seat": 0
+  "fits": false,
+  "machine_vcpu": 48,
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
   },
   "platform_seat": {
    "vcpu": 0
@@ -55,12 +58,19 @@
    "count": 6,
    "vcpu_each": 8
   },
-  "total_vcpu": 52,
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 62,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
-   "status": "placeholder",
-   "vcpu": 4
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {

@@ -9,7 +9,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-sys.path.insert(0, str(TOOLS))
+sys.path.insert(0, str(TOOLS.parent))
 import generate as g  # noqa: E402
 import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402
@@ -78,46 +78,50 @@ class Pool(unittest.TestCase):
             self.assertEqual(g.resource(d, t)["cpus"], {"athlete": 4, "engineer": 8}[g.track(d, t)], tid)
 
     def test_machine_parts(self):
-        """Chi 10-31: the match machine's parts are declared on their own and add up; the sim container holds the
-        world, the platform seat and the plan workers."""
+        """Chi 10-31: one world cap for every sport (core/machine.py), the machine's parts declared on their own and
+        adding up; the sim container holds the world and the platform seat; the declared minimum world is
+        informational and checked."""
+        from core import machine as cm
         d = sportlib.decl("tabletennis")
         for tid, t in g.tasks_of("tabletennis"):
             m = g.machine(d, t)
             n = m["seats"]["count"]
+            self.assertEqual(m["world"]["vcpu"], cm.WORLD_VCPU, tid)
+            self.assertEqual(m["world"]["physics_referee"] + m["world"]["render"] + m["world"]["plan"], cm.WORLD_VCPU)
             self.assertEqual(m["total_vcpu"], n * m["seats"]["vcpu_each"] + m["world"]["vcpu"] +
-                             m["platform_seat"]["vcpu"] + n * m["plan"]["vcpu_per_seat"] +
+                             m["platform_seat"]["vcpu"] + m["system"]["vcpu"] +
                              m["practice_players"]["count"] * m["practice_players"]["vcpu_each"], tid)
-            self.assertEqual(g.sim_cpus(d, t), m["world"]["vcpu"] + m["platform_seat"]["vcpu"] +
-                             n * m["plan"]["vcpu_per_seat"], tid)
+            self.assertEqual(g.sim_cpus(d, t), cm.WORLD_VCPU + m["platform_seat"]["vcpu"], tid)
         t = dict(g.tasks_of("tabletennis"))[TID]
-        self.assertEqual(g.world_vcpu(d, t), (6, "placeholder"))          # VCPUMIN pending: the interim sim_cpus
-        d2 = {**d, "machine": {"world_vcpu": 5}}
-        with self.assertRaises(ValueError):                                # measured: the interim sim_cpus must go
-            g.world_vcpu(d2, t)
-        d3 = {**d2, "observation": {k: v for k, v in d["observation"].items() if k != "sim_cpus"}}
-        self.assertEqual(g.world_vcpu(d3, t), (5, "measured"))
-        d4 = {**d, "machine": {"world_vcpu": {t["format"]: 7, "default": "VCPUMIN"}}}   # by format: the others wait
-        self.assertEqual(g.world_vcpu(d4, t), (7, "measured"))
-        other = next(x for _, x in g.tasks_of("tabletennis") if x["format"] != t["format"])
-        self.assertEqual(g.world_vcpu(d4, other), (6, "placeholder"))
-        d5 = {**d, "machine": {"world_vcpu": {f"{t['format']}.{g.track(d, t)}": 3, t["format"]: 7,
-                                              "default": "VCPUMIN"}}}        # by format and track
-        self.assertEqual(g.world_vcpu(d5, t), (3, "measured"))
+        self.assertEqual(g.min_world(d, t)["status"], "not_measured")
+        with self.assertRaises(ValueError):                                # a sport sizes no world of its own
+            g.sim_cpus({**d, "observation": {**d["observation"], "sim_cpus": 6}}, t)
+        d5 = {**d, "machine": {"min_world_vcpu": {f"{t['format']}.{g.track(d, t)}": 3, t["format"]: 7,
+                                                  "default": "VCPUMIN"},
+                               "min_render": {t["format"]: {"workers": 2, "procs": 3, "threads": 1}}}}
+        self.assertEqual(g.min_world(d5, t), {"vcpu": 3, "render": {"workers": 2, "procs": 3, "threads": 1},
+                                              "status": "measured"})
         same_fmt = [x for _, x in g.tasks_of("tabletennis") if x["format"] == t["format"] and g.track(d, x) != g.track(d, t)]
         for x in same_fmt:
-            self.assertEqual(g.world_vcpu(d5, x), (7, "measured"))
+            self.assertEqual(g.min_world(d5, x)["vcpu"], 7)
+        with self.assertRaises(ValueError):                                # above the official cap
+            g.min_world({**d, "machine": {"min_world_vcpu": cm.WORLD_VCPU + 1}}, t)
         with self.assertRaises(ValueError):
-            g.world_vcpu({**d, "machine": {}}, t)                          # every sport declares it
+            g.min_world({**d, "machine": {}}, t)                           # every sport declares it
+        self.assertEqual(cm.world_split(0), {"physics_referee": 2, "render": 10, "plan": 0, "plan_per_seat": 0})
+        self.assertEqual(cm.world_split(2), {"physics_referee": 2, "render": 8, "plan": 2, "plan_per_seat": 1})
+        with self.assertRaises(ValueError):
+            cm.world_split(3)
 
     def test_one_cpuset_per_seat(self):
         f = lambda d, t: {(r, s): g.pool_lines(d, t, r, s, []) for r in ("player", "practice", "skill") for s in "AB"}
         lines = self.run_with({}, True, f)
         cs = {k: [x for x in v if "cpuset" in x][0] for k, v in lines.items()}
         self.assertEqual(len({cs[(r, "A")] for r in ("player", "practice", "skill")}), 1)
-        self.assertIn("RCB_POOL_CPUS_A:-6-13", cs[("player", "A")])      # the Engineer seat budget: 8 vCPUs
-        self.assertIn("RCB_POOL_CPUS_B:-14-21", cs[("skill", "B")])
-        sim = self.run_with({}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 6"]))
-        self.assertEqual(sim, ["    cpus: 6", '    cpuset: "${RCB_SIM_CPUS:-0-5}"'])
+        self.assertIn("RCB_POOL_CPUS_A:-12-19", cs[("player", "A")])    # after the world cap (12); Engineer seats 8
+        self.assertIn("RCB_POOL_CPUS_B:-20-27", cs[("skill", "B")])
+        sim = self.run_with({}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 12"]))
+        self.assertEqual(sim, ["    cpus: 12", '    cpuset: "${RCB_SIM_CPUS:-0-11}"'])
         for v in lines.values():
             self.assertTrue(any(x.startswith("    memswap_limit:") for x in v))
             self.assertTrue(any(x.startswith("    pids_limit:") for x in v))
