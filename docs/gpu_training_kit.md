@@ -73,8 +73,9 @@ library's own controller objects:
 |---|---|---|
 | 1. Row limiter | a non-finite value keeps the previous row's; then the joint ranges; then the body's rate limit (saturated and counted) | the model's ranges; the arbiter's speed limits |
 | 2. Latency | the row acts `latency_physics_steps` later (a queue) | JointPD's delay; the sport's D |
-| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (agent gains clipped only at the simulator's stability bound, bodies/gainbound.py), feed-forward |
+| 3. PD | `tau = kp (q_t - q) + kd (qd_t - qd) + tau_ff` every physics step, on the sensed state if the body declares sensing | JointPD / Arbiter gains (an agent kp clipped only at the simulator's stability bound, bodies/gainbound.py; kd unbounded), feed-forward |
 | 4. Motors | torque-rate limit, the vendor's torque-speed envelope, the torque limit | `servo.Actuators` |
+| 5. Damping | `damping = "implicit"` (every legged body since g1-7 / h1-7 / t1f-3 / t2-3): the actuator carries `-kd qd` as its velocity bias, per world (`actuator_biasprm` batched), so MuJoCo Warp's implicitfast integrates it implicitly, as the match's MuJoCo C does; a clipped motor gets its clipped torque, except one braking its joint to a stop within the step | `servo.Actuators` (`implicit`, `inertia`) |
 
 Joints the rows do not command are held at `hold_q` with their gains, e.g. a walking policy's stance. The twin also
 supports the referee's hold of the free root (`reset(..., hold_root_s=...)`), batched resets, sensors and sites.

@@ -468,7 +468,7 @@ class G1Rig:
             lt = kp * (self.leg_targets - d.qpos[self.lqadr]) - kd * d.qvel[self.lvadr]
             if self.mode == "kick":
                 lt = lt + self.kicker.ff
-            self.legs_act.write(d, lt)
+            self.legs_act.write(d, lt, kd)
 
     def self_collisions(self) -> dict:
         """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):

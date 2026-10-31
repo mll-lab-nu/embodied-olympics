@@ -98,11 +98,34 @@ class Actuators:
     power (optional; [motors.bus]): (groups, watts): per group of motors (one robot's), the summed positive
     mechanical power tau * qd is capped at watts; above it the torques doing positive work are scaled down together
     (the battery and the drives cannot deliver more).
+    implicit (body.toml [controller] pd_damping = "implicit", implicit_damping()): the PD's damping term is integrated
+    implicitly, as Isaac Lab's ImplicitActuator and mjlab's MuJoCo position actuators do (bodies/README.md "PD
+    integration"). write(d, tau, kd) takes the servo torque tau = kp (q* - q) + kd (qd* - qd) + ... and the damping
+    kd it contains; on every motor whose torque passes the output stage unchanged, the actuator carries the damping as
+    its own velocity bias (gain 1, bias -kd qd: biasprm[2] = -kd, ctrl = tau + kd qd), so the force at the start of
+    the step is exactly tau and MuJoCo's implicitfast integrator treats -kd qd implicitly (stable for any kd >= 0). A
+    motor the stage clips (envelope, torque limit, ...) is saturated: its force does not change with the speed, so it
+    gets the clipped torque explicitly (bias 0), as MuJoCo >= 3.4 and MuJoCo Warp skip a clamped actuator's velocity
+    derivative; except when the clipped torque brakes the joint and would stop it within the step (|qd| I < h |tau|,
+    I: the joint's lowest effective inertia, `inertia`, [lowlevel.stability]): the saturation ends inside the step,
+    and holding the full torque over it would reverse the joint (a bang-bang chatter at the torque limit when kd
+    saturates a weak motor, e.g. the G1's 5 N m wrist at kd 20 above 0.25 rad/s); there the clipped torque keeps the
+    implicit damping (bias -kd, ctrl = tau_clipped + kd qd): the force starts at the limit and falls as the joint
+    slows, which never reverses it and meets the unclipped law where the clip ends. The model's actuators of this
+    stage become affine-bias motors without MuJoCo's ctrl clamp (the stage is the clamp); the world must use the
+    implicitfast (or implicit) integrator (checked).
     """
 
-    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None, thermal=None, power=None):
+    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None, thermal=None, power=None,
+                 implicit: bool = False, inertia=None):
         self.aid, self.vadr = np.asarray(aid, int), np.asarray(vadr, int)
         n = len(self.aid)
+        self.m = model
+        self.implicit = bool(implicit)
+        if self.implicit:
+            implicit_actuators(model, self.aid)
+        # the joints' lowest effective inertia (kg m^2; inf: unknown, the saturated torque always explicit)
+        self.inertia = None if inertia is None else np.broadcast_to(np.asarray(inertia, float), (n,)).copy()
         self.dt = float(dt)
         self.tau_max = np.minimum(np.asarray(tau_max, float), model.actuator_ctrlrange[self.aid, 1])
         self.step_max = None if dtau is None else np.asarray(dtau, float) * float(dt)
@@ -147,8 +170,21 @@ class Actuators:
         k = np.where(a < X1, 1.0, fall)
         return np.minimum(Y1 * k, self.tau_max), np.minimum(Y2, self.tau_max)
 
-    def write(self, d, tau):
-        t = np.asarray(tau, float)
+    def applied(self, d) -> np.ndarray:
+        """The torque each motor applied over the last physics step: the explicit torque, or with implicit damping
+        the force MuJoCo integrated, ctrl + bias qd' (qd' the speed at the end of the step: tau - kd (qd' - qd))."""
+        t = np.asarray(d.ctrl[self.aid], float).copy()
+        if self.implicit:
+            t += self.m.actuator_biasprm[self.aid, 2] * d.qvel[self.vadr]
+        return t
+
+    def write(self, d, tau, kd=None):
+        """One physics step: tau (the servo torque) through the stage into the motors; returns the torque at the start
+        of the step. kd: the damping in tau (per motor), integrated implicitly when the stage is implicit (the class);
+        ignored otherwise."""
+        t = t_in = np.asarray(tau, float)
+        if self.implicit and kd is not None:
+            kd = np.broadcast_to(np.asarray(kd, float), t.shape)
         st = self.stats
         st["steps"] += 1
         if self.step_max is not None:
@@ -186,8 +222,49 @@ class Actuators:
             rated, T, _ = self.thermal
             self.h = self.h + self.dt * ((t / rated) ** 2 - self.h) / T
         self.tau = t
-        d.ctrl[self.aid] = t
+        if self.implicit:
+            # the damping on the actuator (implicit) where the stage left the torque unchanged, and where a clipped
+            # torque brakes the joint to a stop within the step; else the clipped torque, explicit (the class)
+            qd = d.qvel[self.vadr]
+            if kd is None:
+                k = np.zeros(len(t))
+            else:
+                free = t == t_in
+                if self.inertia is not None and not free.all():
+                    free |= (t * qd < 0) & (np.abs(qd) * self.inertia < self.dt * np.abs(t))
+                k = np.where(free, kd, 0.0)
+            self.m.actuator_biasprm[self.aid, 2] = -k
+            d.ctrl[self.aid] = t + k * qd
+        else:
+            d.ctrl[self.aid] = t
         return t
+
+
+def implicit_damping(decl: dict) -> bool:
+    """True when the body integrates its PD's damping implicitly (body.toml [controller] pd_damping = "implicit"; the
+    default "explicit": the torque held over the physics step)."""
+    v = str((decl.get("controller") or {}).get("pd_damping", "explicit"))
+    if v not in ("explicit", "implicit"):
+        raise ValueError(f"[controller] pd_damping must be 'explicit' or 'implicit', not {v!r}")
+    return v == "implicit"
+
+
+def implicit_actuators(model, aid) -> None:
+    """Turn a stage's motors into affine-bias motors (gain 1, bias 0 until Actuators.write sets the damping) without
+    MuJoCo's ctrl clamp (Actuators.write is the clamp: ctrl = tau + kd qd may exceed the torque limit while the force
+    tau does not). Needs the implicitfast or implicit integrator, the only ones that take the actuators' velocity
+    derivative into the step."""
+    import mujoco as mj
+    if int(model.opt.integrator) not in (int(mj.mjtIntegrator.mjINT_IMPLICITFAST), int(mj.mjtIntegrator.mjINT_IMPLICIT)):
+        raise ValueError("implicit PD damping needs the implicitfast (or implicit) integrator")
+    aid = np.asarray(aid, int)
+    if (model.actuator_gaintype[aid] != int(mj.mjtGain.mjGAIN_FIXED)).any() or \
+            (model.actuator_dyntype[aid] != int(mj.mjtDyn.mjDYN_NONE)).any() or \
+            (np.abs(model.actuator_gainprm[aid, 0] - 1.0) > 0).any() or (model.actuator_gear[aid, 0] != 1.0).any():
+        raise ValueError("implicit PD damping needs plain torque motors (gain 1, gear 1, no dynamics)")
+    model.actuator_biastype[aid] = int(mj.mjtBias.mjBIAS_AFFINE)
+    model.actuator_biasprm[aid, :] = 0.0
+    model.actuator_ctrllimited[aid] = 0
 
 
 def unitree_envelope(decl: dict, joint_keys: list):
@@ -507,7 +584,7 @@ class Servo:
             tau = tau + self._f[self.vadr]
         if extra_tau is not None:
             tau = tau + extra_tau
-        return self.act.write(d, tau)
+        return self.act.write(d, tau, self.kd)
 
 
 def check_row(u, u_prev, u_prev2, LO, HI, VEL, ACC, dt, base: BaseLimits | None = None, tol=1e-6):
@@ -602,12 +679,17 @@ def legged_layout(model, rig, decl: dict, phys_dt: float, upper_keys: list, leg_
                           float(planar["yaw_rate_rad_s"]), float(planar["yaw_accel_rad_s2"]),
                           25.0 * float(planar["yaw_accel_rad_s2"]), "norm")
     env = unitree_envelope(decl, upper_keys)
-    act = Actuators(model, rig.aid, rig.vadr, rig.tau_lim, phys_dt, envelope=env)
+    imp = implicit_damping(decl)            # [controller] pd_damping: the PD's damping integrated implicitly
+    I = ((decl.get("lowlevel") or {}).get("stability") or {}).get("inertia_kg_m2") or {}
+    inertia = lambda keys: [float(I.get(k, np.inf)) if k is not None else np.inf for k in keys]  # noqa: E731
+    act = Actuators(model, rig.aid, rig.vadr, rig.tau_lim, phys_dt, envelope=env, implicit=imp,
+                    inertia=inertia(upper_keys))
     servo = Servo(model, rig.qadr, rig.vadr, act, rig.M, rig.c, rig.kp, rig.kd, phys_dt, lim, jix=jix, base=base,
                   bix=(0, 1, 2) if base is not None else ())
     legs = None
     if leg_keys:
-        legs = Actuators(model, rig.laid, rig.lvadr, rig.ltau, phys_dt, envelope=unitree_envelope(decl, leg_keys))
+        legs = Actuators(model, rig.laid, rig.lvadr, rig.ltau, phys_dt, envelope=unitree_envelope(decl, leg_keys),
+                         implicit=imp, inertia=inertia(leg_keys))
     acc = np.full(12, np.inf)
     if base is not None:
         acc[0:2], acc[2] = base.accel, base.yaw_accel

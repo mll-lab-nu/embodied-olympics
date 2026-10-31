@@ -20,7 +20,12 @@ The chain, per control step (control_dt; the rows of a seat), for the joints the
      (encoder quantum, Gaussian noise: bodies/sensing.py's model);
   4. the motors (bodies/servo.py Actuators.write): the torque-rate limit where declared, the vendor's torque-speed
      envelope (X1, X2, Y1, Y2: full torque below X1 rad/s, falling to 0 at X2 along the motion, Y2 braking), the
-     torque limit -> the actuators.
+     torque limit -> the actuators;
+  5. the PD's damping (`damping`): "implicit" (the bodies' [controller] pd_damping): on every motor left unclipped by
+     step 4, and on a clipped one whose torque brakes the joint to a stop within the step (|qd| inertia < h |tau|),
+     the actuator carries -kd qd as its velocity bias (ctrl = tau + kd qd, biasprm[2] = -kd) and MuJoCo's
+     implicitfast integrator treats it implicitly; the other clipped motors get the clipped torque (bias 0);
+     "explicit": the torque, held over the physics step.
 Joints the rows do not command are held: their target `hold_q` at `hold_kp` / `hold_kd` (e.g. a walking policy's
 stance), through the same motors.
 
@@ -37,7 +42,7 @@ import numpy as np
 
 SCHEMA = "eo-gpu-chain/1"
 ARRAYS = ("lo", "hi", "kp", "kd", "tau_max", "rate_limit_rad_s", "kp_max", "kd_max", "hold_q", "hold_kp", "hold_kd",
-          "torque_rate_nm_s", "rest_q")
+          "torque_rate_nm_s", "rest_q", "inertia")
 
 
 @dataclass
@@ -71,6 +76,8 @@ class Chain:
     sensing: dict | None = None                 # {"quantum", "q_std", "q_std_v", "qd_std"} per joint, or None
     rest_q: np.ndarray | None = None            # the entry's rest pose (a reset's default)
     base_z: float | None = None                 # the stand height of the free root at the rest pose
+    damping: str = "explicit"                   # the PD's damping: "implicit" (step 5) or "explicit"
+    inertia: np.ndarray | None = None           # the joints' lowest effective inertia (kg m^2; step 5's braking test)
     source: str = ""                            # where the numbers came from (the library objects)
     prefix: str = ""                            # the robot's name prefix in the model the chain was read from
 
@@ -90,6 +97,8 @@ class Chain:
                                                                                        "qd_std")}
         self.agent = [bool(x) for x in (self.agent or [True] * n)]
         self.gravity_comp = [bool(x) for x in (self.gravity_comp or [False] * n)]
+        if self.damping not in ("explicit", "implicit"):
+            raise ValueError('damping must be "explicit" or "implicit"')
         if self.gains not in ("fixed", "capped"):
             raise ValueError('gains must be "fixed" or "capped"')
         if self.gains == "capped" and (self.kp_max is None or self.kd_max is None):
@@ -122,7 +131,7 @@ class Chain:
                 "rate_limit": self.rate_limit_rad_s is not None, "gains": self.gains, "feedforward": self.feedforward,
                 "velocity_targets": self.velocity_targets, "envelope": self.envelope is not None,
                 "torque_rate_limit": self.torque_rate_nm_s is not None, "sensing": self.sensing is not None,
-                "gravity_comp_joints": int(sum(self.gravity_comp)), "source": self.source}
+                "gravity_comp_joints": int(sum(self.gravity_comp)), "damping": self.damping, "source": self.source}
 
     # ------------------------------------------------------------------ JSON (the seat's copy)
     def to_dict(self) -> dict:
@@ -221,6 +230,14 @@ def _sensing(sense):
             "q_std_v": np.asarray(sense.q_std_v, float).copy(), "qd_std": np.asarray(sense.qd_std, float).copy()}
 
 
+def _damping(act) -> dict:
+    """The output stage's PD damping (bodies/servo.py Actuators: implicit or explicit) and its inertia."""
+    imp = bool(getattr(act, "implicit", False))
+    inertia = getattr(act, "inertia", None)
+    return {"damping": "implicit" if imp else "explicit",
+            "inertia": None if inertia is None else np.asarray(inertia, float).copy()}
+
+
 def _torque_rate(act):
     sm = getattr(act, "step_max", None)
     return None if sm is None else np.asarray(sm, float) / float(act.dt)
@@ -252,8 +269,9 @@ def from_joint_pd(pd, model, joints, body=None, prefix: str = "", control_dt: fl
         kd_max=getattr(pd, "kd_max", None) if gains == "capped" else None,
         feedforward=bool(getattr(pd, "feedforward", False)), velocity_targets=True,
         torque_rate_nm_s=_torque_rate(act), sensing=_sensing(getattr(pd, "sense", None)), rest_q=rest, base_z=base_z,
+        **_damping(act),
         source="bodies/vendor_body.py JointPD (gains from the armature, the action latency queue) + bodies/servo.py "
-               "Actuators (torque-speed envelope, torque limit)")
+               "Actuators (torque-speed envelope, torque limit, the PD's damping)")
 
 
 def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int = 0, hold_legs=None,
@@ -261,7 +279,7 @@ def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int
     """The chain of a legged rig's joint-group arbiter (bodies/control/arbiter.py Arbiter or opencontrol.py OpenArbiter)
     for plan rows of `groups`: rows held over the control step (zero-order hold), saturated at the joint ranges and
     speed limits (the arbiter refuses what the twin saturates and counts), the plan's gains (the walker's for the legs,
-    the servo's for waist and arms; agent gains up to the simulator's stability bound (kp_max / kd_max,
+    the body's default for waist and arms, [lowlevel.default]; agent gains up to the simulator's stability bound (kp_max / kd_max,
     bodies/gainbound.py; no sourced caps) and feed-forward torques where the arbiter takes them: the plain arbiter's
     plan always, open control as the sport set it), the motors through bodies/servo.py Actuators. Groups not in `groups`
     are held: the legs at the walking policy's stance and gains (hold_legs: other leg targets), waist and arms at their
@@ -274,8 +292,9 @@ def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int
     for g in groups:
         agent[G[g]] = True
     open_kp = getattr(arb, "open_kp", None)
-    plan_kp = np.r_[arb.walk_kp, arb.servo_kp[len(G["legs"]):]] if open_kp is None else open_kp
-    plan_kd = np.r_[arb.walk_kd, arb.servo_kd[len(G["legs"]):]] if open_kp is None else arb.open_kd
+    nl = len(G["legs"])                   # a plan without gains: the walker's on the legs, [lowlevel.default] above
+    plan_kp = np.r_[arb.walk_kp, arb.default_kp[nl:]] if open_kp is None else open_kp
+    plan_kd = np.r_[arb.walk_kd, arb.default_kd[nl:]] if open_kp is None else arb.open_kd
     hold_q = arb.rest.copy()
     if hold_legs is not None:
         hold_q[G["legs"]] = np.asarray(hold_legs, float)
@@ -301,8 +320,9 @@ def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int
         feedforward=ff, velocity_targets=True, gravity_comp=list(grav),
         hold_q=hold_q, hold_kp=hold_kp, hold_kd=hold_kd, torque_rate_nm_s=_torque_rate(arb.act),
         sensing=_sensing(getattr(arb, "sense", None)), rest_q=arb.rest.copy(), base_z=base_z, prefix=pre,
+        **_damping(arb.act),
         source="bodies/control/arbiter.py (plan rows, zero-order hold, the plan / hold gains, hold with gravity "
-               "compensation) + bodies/servo.py Actuators (torque-speed envelope, URDF effort)")
+               "compensation) + bodies/servo.py Actuators (torque-speed envelope, URDF effort, the PD's damping)")
 
 
 # ------------------------------------------------------------------------------------------------ the CPU copy
@@ -326,7 +346,8 @@ class CpuChain:
             raise ValueError(f"the model's timestep {model.opt.timestep} is not the chain's physics_dt {chain.physics_dt}")
         env = None if chain.envelope is None else tuple(chain.envelope[f] for f in ("X1", "X2", "Y1", "Y2"))
         dtau = chain.torque_rate_nm_s
-        self.act = SV.Actuators(model, self.aid, self.vadr, chain.tau_max, chain.physics_dt, dtau=dtau, envelope=env)
+        self.act = SV.Actuators(model, self.aid, self.vadr, chain.tau_max, chain.physics_dt, dtau=dtau, envelope=env,
+                                implicit=chain.damping == "implicit", inertia=chain.inertia)
         root = [j for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
         self.rq = int(model.jnt_qposadr[root[0]]) if root else None
         self.rv = int(model.jnt_dofadr[root[0]]) if root else None
@@ -424,7 +445,7 @@ class CpuChain:
                 t = tkp * (tq - q) + tkd * (tqd - v) + tff
                 if grav.any():
                     t = t + np.where(grav, d.qfrc_bias[self.vadr], 0.0)
-                self.act.write(d, t)
+                self.act.write(d, t, tkd)
                 self.mj.mj_step(m, d)
                 if self.held_pose is not None and self.k < self.held_steps:
                     d.qpos[self.rq:self.rq + 7] = self.held_pose
@@ -435,7 +456,7 @@ class CpuChain:
     def state(self) -> dict:
         d = self.d
         out = {"joint_pos": d.qpos[self.qadr].copy(), "joint_vel": d.qvel[self.vadr].copy(), "row": self.row.copy(),
-               "tau": d.ctrl[self.aid].copy(), "step": self.k}
+               "tau": self.act.tau.copy(), "step": self.k}
         if self.rq is not None:
             out["root_pos"] = d.qpos[self.rq:self.rq + 3].copy()
             out["root_quat"] = d.qpos[self.rq + 3:self.rq + 7].copy()

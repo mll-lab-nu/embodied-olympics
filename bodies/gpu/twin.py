@@ -1,8 +1,9 @@
 """The official GPU twin of a match robot: thousands of copies of the robot alone in its match model, batched on a
 GPU with MuJoCo Warp, each driven through the match's own execution chain (bodies/gpu/chain.py: the row limiter, the
-action latency, the platform's PD at the body's rate, the vendor's torque-speed curves and torque limits, the gains'
-numerical-stability bound (bodies/gainbound.py; no sourced caps), feed-forward and joint sensing where the body has
-them). Optional: a seat may train however it likes.
+action latency, the platform's PD at the body's rate with its damping integrated as the match integrates it (implicit:
+the actuators' velocity bias per world, MuJoCo Warp's implicitfast), the vendor's torque-speed curves and torque
+limits, the gains' numerical-stability bound (bodies/gainbound.py; no sourced caps), feed-forward and joint sensing
+where the body has them). Optional: a seat may train however it likes.
 
 Run it with the kit's Python (/opt/train/bin/python: PyTorch, NVIDIA Warp, MuJoCo Warp, mjlab, rsl_rl):
 
@@ -76,6 +77,16 @@ def motor_output(tau, qd, tau_max, env=None, prev=None, step_max=None):
     return torch.maximum(torch.minimum(t, tau_max), -tau_max)
 
 
+def implicit_gain(tau_in, tau, qd, kd, inertia=None, h: float = 0.0):
+    """bodies/servo.py Actuators.write's implicit damping on tensors: kd where the output stage left the torque
+    unchanged, or where the clipped torque brakes the joint to a stop within the step (|qd| inertia < h |tau|), else
+    0 (the clipped torque, explicit)."""
+    free = tau == tau_in
+    if inertia is not None:
+        free = free | ((tau * qd < 0) & (qd.abs() * inertia < h * tau.abs()))
+    return torch.where(free, kd, torch.zeros_like(kd))
+
+
 class GpuTwin:
     """num_envs copies of a robot under its chain (module docstring). model: an MjModel, MJCF path or string (the
     sport's robot-only model, the match robot with the match's contact parameters); chain: bodies/gpu/chain.py Chain
@@ -87,6 +98,13 @@ class GpuTwin:
         self.m = m = load_model(model)
         self.c = c = chain if isinstance(chain, Chain) else Chain.from_json(chain)
         prefix = c.prefix if prefix is None else prefix
+        self.implicit = c.damping == "implicit"
+        aid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, prefix + a) for a in c.actuators]
+        if min(aid) < 0:
+            raise ValueError("chain actuators missing from the model")
+        if self.implicit:                  # the chain's motors as affine-bias motors without MuJoCo's ctrl clamp
+            from ..servo import implicit_actuators
+            implicit_actuators(m, aid)     # (bodies/servo.py: the same as the match's output stage)
         if abs(float(m.opt.timestep) - c.physics_dt) > 1e-12:
             raise ValueError(f"the model's timestep {m.opt.timestep} is not the chain's physics_dt {c.physics_dt}")
         self.n_envs, self.device, self.prefix = int(num_envs), torch.device(device), prefix
@@ -100,6 +118,9 @@ class GpuTwin:
             njmax = max(256, 6 * nconmax)
         with wp.ScopedDevice(self.wp_device):
             self.wm = mjw.put_model(m)
+            if self.implicit:              # the damping per world: actuator_biasprm batched (nworld, nu)
+                bp = np.tile(m.actuator_biasprm[None].astype(np.float32), (self.n_envs, 1, 1))
+                self.wm.actuator_biasprm = wp.array(bp, dtype=self.wm.actuator_biasprm.dtype)
             self.wd = mjw.put_data(m, d0, nworld=self.n_envs, nconmax=int(nconmax), njmax=int(njmax))
             self._stream = wp.get_stream(self.wp_device) if self.wp_device.is_cuda else None
         self.ts = torch.cuda.ExternalStream(self._stream.cuda_stream) if self._stream is not None else None
@@ -117,10 +138,8 @@ class GpuTwin:
         L = torch.long
         self.jq = torch.tensor([int(m.jnt_qposadr[j]) for j in jid], device=dev, dtype=L)
         self.jv = torch.tensor([int(m.jnt_dofadr[j]) for j in jid], device=dev, dtype=L)
-        aid = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, prefix + a) for a in c.actuators]
-        if min(aid) < 0:
-            raise ValueError("chain actuators missing from the model")
         self.act = torch.tensor(aid, device=dev, dtype=L)
+        self.biasprm = t(self.wm.actuator_biasprm) if self.implicit else None    # (nworld, nu, 10)
         free = [j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
         self.has_root = bool(free)
         if free:
@@ -142,6 +161,7 @@ class GpuTwin:
         self.tau_max = torch.minimum(tt(c.tau_max), tt(m.actuator_ctrlrange[aid, 1]))
         self.env = None if c.envelope is None else tuple(tt(c.envelope[f]) for f in ("X1", "X2", "Y1", "Y2"))
         self.step_max = None if c.torque_rate_nm_s is None else tt(c.torque_rate_nm_s) * c.physics_dt
+        self.inertia = None if c.inertia is None else tt(c.inertia)
         self.grav = torch.as_tensor(np.asarray(c.gravity_comp, bool), device=dev)
         self.any_grav = bool(np.any(c.gravity_comp))
         self.sense = None if c.sensing is None else {k: tt(v) for k, v in c.sensing.items()}
@@ -284,7 +304,12 @@ class GpuTwin:
                         t = t + torch.where(self.grav, self.qfrc_bias[:, self.jv].float(), 0.0)
                     vel = self.qvel[:, self.jv].float()
                     self.tau = motor_output(t, vel, self.tau_max, self.env, self.tau, self.step_max)
-                    self.ctrl[:, self.act] = self.tau.to(self.ctrl.dtype)
+                    if self.implicit:      # chain step 5: the damping on the actuator where the stage left it free
+                        k = implicit_gain(t, self.tau, vel, cur[..., 4], self.inertia, c.physics_dt)
+                        self.biasprm[:, self.act, 2] = (-k).to(self.biasprm.dtype)
+                        self.ctrl[:, self.act] = (self.tau + k * vel).to(self.ctrl.dtype)
+                    else:
+                        self.ctrl[:, self.act] = self.tau.to(self.ctrl.dtype)
                     self._phys()
                     if any_held:
                         self.qpos[:, self.rq7] = torch.where(held[:, None], self.held_pose, self.qpos[:, self.rq7])
@@ -411,4 +436,4 @@ def throughput(tw: GpuTwin, seconds: float = 5.0, rows=None) -> dict:
             "sim_seconds_per_s": n * tw.c.control_dt * tw.n_envs / dt}
 
 
-__all__ = ["GpuTwin", "Chain", "load_model", "motor_output", "throughput", "yaw_quat", "math"]
+__all__ = ["GpuTwin", "Chain", "load_model", "motor_output", "implicit_gain", "throughput", "yaw_quat", "math"]
