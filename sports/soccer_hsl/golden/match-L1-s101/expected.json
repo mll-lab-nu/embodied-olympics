@@ -1,16 +1,16 @@
 {
  "expect": {
-  "state_sha": "65ef9bd4440317a66185b84a32426bb12bad5bf02f225deb208acae42828ec0a",
+  "state_sha": "d0928211c79472316de08269b7f71fda46ea4ac284df20b6ecaff69dd8865c37",
   "scores": {
-   "A": 1,
+   "A": 0,
    "opponent": 1
   },
   "winner": "opponent",
-  "k": 65822
+  "k": 70700
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
  "re_recorded": {
-  "why": "soccer-rc-11 (HEADLOOK 10-31): the head moves (look; held against its weight; the skills read the trained head pose) and the camera reference tracks the ball with the head: 0:6, k 73700 -> 1:1, k 65822",
+  "why": "soccer-rc-11 (HEADLOOK 10-31): the head moves (look; held against its weight; the skills read the trained head pose); the camera reference tracks the ball with the head, perceives off the control lock and fuses its detections robustly: 0:6, k 73700 -> 0:1, k 70700",
   "previous": {
    "expect": {
     "state_sha": "fc1bc7ab3dfb28a1d59ebf78efbe9e8dc51debde0f2126e7b6f295b94b7c92a8",
