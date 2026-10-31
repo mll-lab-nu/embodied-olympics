@@ -604,9 +604,9 @@ class JointLayer:
             if isinstance(v, list):
                 if len(v) != width:
                     raise Refused(f"{key} must be one number or {width} numbers (one per joint of the groups)")
-                out[key] = [_num({key: x}, key, 0.0, 1000.0) for x in v]
-            else:
-                out[key] = _num(body, key, 0.0, 1000.0)
+                out[key] = [_num({key: x}, key, 0.0) for x in v]      # #417 4': the world refuses only gains beyond
+            else:                                                       # the simulator's stability bound
+                out[key] = _num(body, key, 0.0)
         return out
 
     def lower(self, seat, cmd, prepared, match):

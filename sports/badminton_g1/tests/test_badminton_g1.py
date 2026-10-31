@@ -99,14 +99,15 @@ def test_exploit_joint_limits():
     assert "rejected" not in m.apply("A", c)
     m.step()
     assert abs(a.target()[arms[10]] - before) <= a.speed[arms[10]] * a.dt + 1e-9
-    c = lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()], "kp": 5000}, m, None) \
-        if not refused(lambda: lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()],
-                                              "kp": 5000}, m, None)) else None
-    assert c is None or "rejected" in m.apply("A", c)
+    assert refused(lambda: lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()],
+                                          "kp": -1}, m, None))                 # a negative gain: malformed
     c = lo.parse("A", {"type": "plan", "groups": ["legs"], "q": [a.target()[:12].tolist()], "kp": 900}, m, None)
-    assert "rejected" not in m.apply("A", c)              # within the legs' cap (1000)
+    assert "rejected" not in m.apply("A", c)              # #417 4': any gain within the stability bound
     c = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [a.target()[arms].tolist()], "kp": 900}, m, None)
-    assert "rejected" in m.apply("A", c)                  # beyond the arms' cap (400)
+    assert "rejected" not in m.apply("A", c)              # (the drivers' caps of 1000 / 500 / 400 are gone)
+    kmax = float(a.kp_max[arms].min())
+    c = lo.parse("A", {"type": "plan", "groups": ["arms"], "q": [a.target()[arms].tolist()], "kp": 2 * kmax}, m, None)
+    assert "rejected" in m.apply("A", c)                  # beyond the simulator's stability bound
     for b in ({"type": "walk", "v": [0.3, 0.0, 0.0]}, {"type": "walk_to", "goal": [0.0, -1.2]},
               {"type": "release", "group": "arms"}):
         assert refused(lambda: lo.parse("A", b, m, None)), b

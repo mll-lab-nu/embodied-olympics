@@ -132,10 +132,9 @@ LOW_SCHEMA = {
              "qd": dict(_ROWS, optional=True, doc="target velocities (rad/s), optional (as many rows as q)"),
              "tau": dict(_ROWS, optional=True, doc="feed-forward torques (N m), optional (as many rows as q)"),
              "kp": {"type": "number or list", "optional": True, "doc": "PD stiffness: one number or one per joint of "
-                    "the groups, within the drivers' caps (legs 1000, waist 500, arms 400; default: legs Unitree's "
-                    "deployment PD, waist and arms the body's servo gains)"},
-             "kd": {"type": "number or list", "optional": True, "doc": "PD damping, the same way (caps legs 20, waist "
-                    "15, arms 10)"}},
+                    "the groups, any non-negative value up to the simulator's numerical-stability bound (game "
+                    "spec joints; default: Unitree's deployment gains)"},
+             "kd": {"type": "number or list", "optional": True, "doc": "PD damping, the same way"}},
     "toss": {"pos": {"type": "vector", "len": 3}, "height": {"type": "number", "optional": True}},
     "none": {},
 }

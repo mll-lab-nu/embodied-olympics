@@ -40,7 +40,7 @@ name = "twin_model"
 kind = "model"
 file = "/opt/robot/g1_badminton_robot_only.xml"
 source = "seat/g1_badminton_robot_only.xml"
-sha256 = "7e6f49c0fc46590bd550f92f9410d83de63779df3a4d0b82e86cab747bb8d014"
+sha256 = "5efabd2472918c8b74cd5da065d7d8ae59331d1bbb4c2329ea24b2c20be33910"
 api = ["MJCF of your robot exactly as the match models it (world.scene_xml(): the G1 with the racket on the floor, the sport's self-collision pairs, 1 ms implicit-fast; names prefixed r0_), written by seat/make_twin.py"]
 license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie; bodies/unitree_g1/LICENSE)"
 
@@ -49,7 +49,7 @@ name = "execution_chain"
 kind = "data"
 file = "/opt/robot/g1_badminton_chain.json"
 source = "seat/g1_badminton_chain.json"
-sha256 = "26509ac7baf0987b60d6609c745b1fadff5c8b5671336dcbbdf1fa5b0bd97704"
+sha256 = "0d35bb6f54a34a8626e26da46b4022b4eacc4a89e28bbf720ea83be55e7596f2"
 api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of all 29 joints through world.JointArbiter (10 ms rows saturated at the ranges and speed limits, the default gains and the drivers' caps, feed-forward), Unitree's torque-speed curves, no action delay; nothing held; written by seat/make_twin.py"]
 
 [[tools]]
