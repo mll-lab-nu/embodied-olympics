@@ -1,27 +1,27 @@
 {
  "expect": {
-  "state_sha": "ae17ee57354c5b6d784b59df846f2de9fd179146e2543c4e6af082c621f1d17e",
+  "state_sha": "119d018cec65fa19635ffa2ef93388ce6b71e2c4ff1cdfb6bca0c72a29a61406",
   "scores": {
-   "A": 3,
-   "B": 0
+   "A": 2,
+   "B": 2
   },
   "winner": "A",
-  "k": 91700
+  "k": 95800
  },
- "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-6, recorded with docker on host-1, pids/memory-limited)",
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}",
  "re_recorded": {
-  "why": "world soccer-rc-5 (sport revision soccer-rc-6): the Law 7.6 allowance for time lost after either kind of global game stuck: this duel has 7 calls, 4 + 5 min added, k 64700 -> 91700; the result stays 3:0",
+  "why": "world soccer-rc-7 (sport soccer-rc-8): the ball at 0.30 m/s^2, the in-walk kick at a target ball speed (rl/kick/v3), its direction scattered by 7 deg: 4:2 -> 2:2, k 91700 -> 95800",
   "previous": {
    "expect": {
-    "state_sha": "99e1acbb6b3b902c79f46aa3dac27724dda001eeb878f30ccba3c42a02baf9da",
+    "state_sha": "2172cc4282432a59665921ae3c77aacea3e26e358e2d91b1ddf971b2741046fc",
     "scores": {
-     "A": 3,
-     "B": 0
+     "A": 4,
+     "B": 2
     },
     "winner": "A",
-    "k": 64700
+    "k": 91700
    },
-   "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-5, recorded with docker on host-1, pids/memory-limited)"
+   "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
   }
  }
 }

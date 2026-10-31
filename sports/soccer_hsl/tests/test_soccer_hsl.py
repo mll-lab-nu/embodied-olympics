@@ -88,8 +88,8 @@ def test_exploit_out_of_range_commands_refused():
               dict(entity="1", type="kick", at=[1.0, float("nan"), 0.0]), dict(entity="1", type="kick", at=1.0),
               dict(entity="1", type="kick", aim=float("inf")), dict(entity="1", type="kick", foot="both")):
         refused(layer, m, "A", b)
-    assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "aim": 0.0,
-                                                                             "at": None, "foot": "right", "v": None,
+    assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "speed": None,
+                                                                             "aim": 0.0, "at": None, "foot": "right", "v": None,
                                                                              "style": "swing", "entity": "2"}
     assert layer.parse("B", dict(robot=2, type="kick", style="step", v=[0.4, 0.0, 0.1]), m, {})["v"] == [0.4, 0.0, 0.1]
     assert layer.parse("B", dict(robot=2, type="kick", at=[2.5, -1.0, 0.25]), m, {})["at"] == [2.5, -1.0, 0.25]
@@ -657,10 +657,12 @@ def test_exploit_team_channel_teammates_only():
 # ------------------------------------------------------------------------------------------------ E15
 def test_exploit_real_limits_hold():
     """The legs are held to the real T1's limits (bodies/booster_t1): the walking command a policy sees moves at most
-    2 / 2 / 4 per s toward the request (a full reverse takes a second), the motor torques never exceed the URDF's, and
-    a motor never drives a joint beyond its speed limit (the torque-speed envelope); also during a swing kick."""
+    2 / 2 / 4 per s toward the request (a full reverse takes a second), the motor torques never exceed Booster's
+    published values (soccer-rc-7; booster_gym's URDF 45 / 30 / 30 / 60 / 24 / 15 before), and a motor never drives a
+    joint beyond its speed limit (the torque-speed envelope); also during a swing kick."""
     L, Wk = S.T1["limits"]["leg"], S.T1["limits"]["walk"]
-    assert L["torque_nm"] == [45.0, 30.0, 30.0, 60.0, 24.0, 15.0] and Wk["command_accel"] == [2.0, 2.0, 4.0]
+    want = [98.8, 68.0, 68.0, 130.5, 73.1, 17.2] if S.T1_TORQUE == "published" else [45.0, 30.0, 30.0, 60.0, 24.0, 15.0]
+    assert L["torque_nm"] == want and Wk["command_accel"] == [2.0, 2.0, 4.0]
     rate = np.asarray(Wk["command_accel"], float)
     w = world()
     w.prog = {r: dict(type="stand") for r in S.ROBOTS}
@@ -825,6 +827,85 @@ def test_exploit_step_kick_needs_a_reachable_step():
     assert w.ball_contact["A1"] > k0 and (w.ball_contact["A1"] - k0) * S.CONTROL_DT < 1.6
     assert float(np.hypot(*(w.ball_xy() - b0))) > 1.0      # the ball went
     assert w.fallen["A1"] is None and w.stats["A1"]["falls"] == 0
+
+
+def _kick_speed_scan(w, start, off, aim, foot, power=1.0):
+    """one in-walk kick of A1 at a ball 0.8 m ahead, off its foot's line by off (m): the largest |qd| / URDF speed of
+    the kicking leg's joints over every physics step while the kick drives that leg (wind-up, swing, retract), and
+    whether the kick swung"""
+    vl = np.tile(np.asarray(S.T1["limits"]["leg"]["speed_rad_s"], float), 2)
+    r = w.rob["A1"]
+    w.place("A1", -3.0, 0.0, 0.0)
+    w.fallen["A1"] = None
+    w.place_ball(-6.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 25)
+    if start == "walk":
+        run_steps(w, 50, lambda w_, i: w_.command("A1", dict(type="walk", v=[0.5, 0.0, 0.0])))
+    yaw = r.yaw(w.d)
+    u = np.array([math.cos(yaw), math.sin(yaw)])
+    left = np.array([-u[1], u[0]])
+    line = S.STEP["line_m"] if foot == "left" else -S.STEP["line_m"]
+    w.place_ball(*(r.xy(w.d) + 0.8 * u + (line + off) * left))
+    mujoco.mj_forward(w.m, w.d)
+    w.command("A1", dict(type="kick", style="step", power=power, aim=aim, foot=foot, v=[0.5, 0.0, 0.0]))
+    worst, swung = [0.0], [False]
+    step0 = mujoco.mj_step
+
+    def step(m, d):
+        step0(m, d)
+        p = w.prog["A1"]
+        kk = p.get("kicker") if p.get("type") == "kick" and p.get("style") == "step" else None
+        if kk is not None and kk.overriding():
+            c = kk.legcols[kk.foot]
+            swung[0] = True
+            worst[0] = max(worst[0], float(np.max(np.abs(d.qvel[r.jv][c]) / vl[c])))
+    mujoco.mj_step = step
+    try:
+        run_steps(w, int(2.6 / S.CONTROL_DT))
+    finally:
+        mujoco.mj_step = step0
+    return worst[0], swung[0]
+
+
+def test_exploit_step_kick_joint_speeds_within_limits():
+    """The in-walk kick never drives a joint past the real T1's speed limit (bodies/booster_t1 [limits.leg]
+    speed_rad_s): over every physics step of the wind-up, swing and retract the kicking leg's six joints stay within
+    the URDF speeds, from standing and walking, the ball on or off the foot's line, either foot, straight and aimed;
+    with the approach as it is (the command's v) and with the self-aligning prototype (KICK_PROTO track + auto). Before
+    10-25 the wind-up alone flexed the knee at up to 1.25 x the limit and aimed kicks reached 1.7 x. Since soccer-rc-7
+    the scripted kick is the fallback (SOCCER_KICK_RL=off): tested with the learned kick switched off."""
+    rl = S.KICK_RL
+    S.KICK_RL = ""
+    try:
+        _step_kick_speed_scans()
+    finally:
+        S.KICK_RL = rl
+
+
+def _step_kick_speed_scans():
+    w = _alone(x=-3.0)
+    swings = 0
+    for start, off, aim, foot, power in (("stand", 0.05, 0.0, "right", 1.0), ("walk", 0.0, 0.0, "right", 1.0),
+                                         ("stand", 0.0, 0.3, "left", 1.0), ("walk", 0.0, 0.0, "right", 0.0)):
+        worst, swung = _kick_speed_scan(w, start, off, aim, foot, power)
+        assert worst <= 1.0, ("as is", start, off, aim, foot, power, worst)
+        swings += swung
+    assert swings >= 1, swings
+    old = dict(S.KICK_PROTO)
+    S.KICK_PROTO.update(track=True, auto_foot=True)             # the self-aligning prototype
+    try:
+        swings = 0
+        for start, off, aim, foot, power in (("stand", 0.0, 0.0, "right", 1.0), ("walk", -0.15, 0.0, "right", 1.0),
+                                             ("stand", -0.3, -0.6, "right", 1.0), ("walk", 0.15, 0.3, "left", 1.0),
+                                             ("stand", 0.3, 0.6, "left", 1.0), ("walk", 0.0, 0.0, "right", 0.0)):
+            worst, swung = _kick_speed_scan(w, start, off, aim, foot, power)
+            assert worst <= 1.0, ("prototype", start, off, aim, foot, power, worst)
+            swings += swung
+        assert swings >= 5, swings
+    finally:
+        S.KICK_PROTO.clear()
+        S.KICK_PROTO.update(old)
 
 
 # ------------------------------------------------------------------------------------------------ team_match
@@ -1402,6 +1483,150 @@ def test_camera_peer_levels_see_only_what_cameras_see():
         assert v["bench"] or float(np.hypot(*(np.asarray(v["xy"]) - truth_a[r]))) < 1.0, (r, v["xy"], truth_a[r])
     again = view((0.0, 0.0), 10)
     assert np.allclose(ahead["ball"], again["ball"])
+
+
+def test_rl_kick_switch():
+    """switch SOCCER_KICK_RL (soccer-rc-7: default v2; off = the scripted step kick): the learned in-walk kick (rl_kick.py) keeps the step kick's rules:
+    a ball outside the capture zone is never kicked (called off, kick_cancelled); a ball on the walking line is kicked
+    within 1.6 s without a fall; the same seed replays to the same state; the policy is small (numpy weights < 2 MB)."""
+    import rl_kick as RLK
+    for v in os.listdir(RLK.DIR):
+        assert os.path.getsize(os.path.join(RLK.DIR, v, "kick.npz")) < 2 * 2 ** 20
+    old = S.KICK_RL
+    S.KICK_RL = "v1"
+    try:
+        w = _alone(x=-2.0)
+        w.place_ball(-1.2, 1.0)                       # 1 m to the left of the walking line: out of the zone
+        mujoco.mj_forward(w.m, w.d)
+        w.command("A1", dict(type="kick", style="step", power=1.0, v=[0.3, 0.0, 0.0]))
+        assert getattr(w.prog["A1"]["kicker"], "learned", False)
+        run_steps(w, int(3.0 / S.CONTROL_DT))
+        assert w.stats["A1"]["kicks_cancelled"] == 1 and w.ball_contact["A1"] < 0
+        shas = []
+        for _ in range(2):
+            w = _alone(x=-2.0)
+            w.place_ball(-1.3, -0.16)                 # 0.7 m ahead on the right foot's line
+            mujoco.mj_forward(w.m, w.d)
+            k0 = w.k
+            w.command("A1", dict(type="kick", style="step", power=1.0, v=[0.3, 0.0, 0.0]))
+            run_steps(w, int(2.5 / S.CONTROL_DT))
+            assert w.ball_contact["A1"] > k0 and (w.ball_contact["A1"] - k0) * S.CONTROL_DT < 1.6
+            assert float(np.hypot(*(w.ball_xy() - np.array([-1.3, -0.16])))) > 1.0
+            assert w.fallen["A1"] is None and w.stats["A1"]["falls"] == 0
+            shas.append(w.state_sha())
+        assert shas[0] == shas[1]
+    finally:
+        S.KICK_RL = old
+
+
+def test_ball_rolls_at_the_turf_deceleration():
+    """soccer-rc-8 (review doc t1kickreal): a rolling ball (no skid) slows at ROLL_DECEL = 0.30 m/s^2 (B-Human's T1 ball
+    model): from 2 m/s it rolls v^2 / (2 a) = 6.7 m; a ball pushed without spin first skids and rolls on at about 0.5-0.6
+    of its speed (the turf's friction spins it up)."""
+    assert abs(S.ROLL_DECEL - 0.30) < 1e-9
+    w = _alone(x=-6.5)
+    w.place("A1", -6.5, 3.0, 0.0)
+    for spin, lo, hi in ((True, 6.3, 7.0), (False, 1.5, 3.2)):
+        w.place_ball(-5.5, 0.0)
+        mujoco.mj_forward(w.m, w.d)
+        bv = w._bv
+        w.d.qvel[bv:bv + 6] = 0.0
+        w.d.qvel[bv] = 2.0
+        if spin:
+            w.d.qvel[bv + 4] = 2.0 / S.BALL_R
+        p0 = w.ball_xy().copy()
+        for _ in range(int(9.0 / S.CONTROL_DT)):
+            while w.stopped:
+                w.resume()
+            w.advance()
+        dist = float(np.hypot(*(w.ball_xy() - p0)))
+        assert lo < dist < hi, (spin, dist)
+
+
+def test_kick_speed_and_scatter():
+    """soccer-rc-8: the in-walk kick's target ball speed from the command (speed 0.5-3.5 m/s, above: the strong kick;
+    power 0.5 + 3 power, power 1 the strong kick), and its direction scatter (KICK_AIM_SD = 7 deg, deterministic per
+    match seed, robot and kick count)."""
+    assert S.kick_speed(dict(speed=2.0)) == 2.0 and S.kick_speed(dict(speed=0.1)) == 0.5
+    assert S.kick_speed(dict(speed=4.0)) == S.KICK_SPEED["strong"] == S.kick_speed(dict(power=1.0))
+    assert abs(S.kick_speed(dict(power=0.5)) - 2.0) < 1e-9
+    assert abs(math.degrees(S.KICK_AIM_SD) - 7.0) < 1e-9
+    errs = [float(np.random.default_rng([1, 0, k]).normal(0.0, S.KICK_AIM_SD)) for k in range(400)]
+    assert 5.5 < math.degrees(float(np.std(errs))) < 8.5
+    w = _alone(x=-3.0)
+    w.place_ball(-2.4, -0.16)
+    mujoco.mj_forward(w.m, w.d)
+    w.command("A1", dict(type="kick", style="step", speed=1.0, v=[0.3, 0.0, 0.0]))
+    kk = w.prog["A1"]["kicker"]
+    assert w.prog["A1"]["speed"] == 1.0
+    e0 = float(np.random.default_rng([w.seed, S.ROBOTS.index("A1"), 0]).normal(0.0, S.KICK_AIM_SD))
+    assert abs(kk.aim_rel - e0) < 1e-12
+
+
+def _rl_kick_speed_scan(w, start, off, vy, aim, foot):
+    """one learned in-walk kick of A1 (style step, KICK_RL) at a ball 0.8 m ahead, off the right foot's line by off (m),
+    rolling sideways at vy (m/s): the largest |qd| / URDF speed over the 12 leg joints at every physics step while the
+    kick drives the legs (inside the capture zone; before it the walking policy walks on with the command's v) and of
+    the 1 s after it ends (the walking policy steps to a stop), whether the ball was struck, and whether A1 fell"""
+    vl = np.tile(np.asarray(S.T1["limits"]["leg"]["speed_rad_s"], float), 2)
+    r = w.rob["A1"]
+    w.place("A1", -3.0, 0.0, 0.0)
+    w.fallen["A1"] = None
+    w.place_ball(-6.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 25)
+    if start == "walk":
+        run_steps(w, 50, lambda w_, i: w_.command("A1", dict(type="walk", v=[0.5, 0.0, 0.0])))
+    yaw = r.yaw(w.d)
+    u = np.array([math.cos(yaw), math.sin(yaw)])
+    left = np.array([-u[1], u[0]])
+    w.place_ball(*(r.xy(w.d) + 0.8 * u + (-S.STEP["line_m"] + off) * left))
+    w.d.qvel[w._bv:w._bv + 3] = [vy * left[0], vy * left[1], 0.0]
+    mujoco.mj_forward(w.m, w.d)
+    c0 = w.ball_contact["A1"]
+    w.command("A1", dict(type="kick", style="step", power=1.0, aim=aim, foot=foot, v=[0.5, 0.0, 0.0]))
+    assert getattr(w.prog["A1"]["kicker"], "learned", False)
+    kk = w.prog["A1"]["kicker"]
+    worst, end = [0.0], [None]
+    step0 = mujoco.mj_step
+
+    def step(m, d):
+        step0(m, d)
+        if kk.overriding() or (end[0] is not None and w.k - end[0] <= int(1.0 / S.CONTROL_DT)):
+            if w.fallen["A1"] is None:
+                worst[0] = max(worst[0], float(np.max(np.abs(d.qvel[r.jv]) / vl)))
+    mujoco.mj_step = step
+    try:
+        for _ in range(int(3.6 / S.CONTROL_DT)):
+            while w.stopped:                           # (a goal or the ball out: the restart)
+                w.resume()
+            w.advance()
+            if end[0] is None and kk.done and kk.phase_name == "over":     # (the kick ran: its hand-back)
+                end[0] = w.k
+    finally:
+        mujoco.mj_step = step0
+    return worst[0], w.ball_contact["A1"] != c0, w.fallen["A1"] is not None
+
+
+def test_exploit_rl_kick_joint_speeds_within_limits():
+    """E35: the learned in-walk kick (soccer-rc-7, the default) never drives a leg joint past the real T1's speed
+    limit: over every physics step of the kick and of the 1 s after it hands the legs back, all 12 leg joints stay
+    within the URDF speeds (bodies/booster_t1 [limits.leg] speed_rad_s), from standing and walking, the ball on and off
+    the foot's line and rolling across, straight and aimed, either foot; and it strikes without falling. (v1, 10-25:
+    the left ankle roll reached 1.3 x in the walking policy's steps to a stop after the hand-back.)"""
+    if not S.KICK_RL:
+        return
+    w = _alone(x=-3.0)
+    struck = 0
+    for start, off, vy, aim, foot in (("stand", 0.0, 0.0, 0.0, None), ("walk", 0.0, 0.0, 0.0, None),
+                                      ("stand", 0.3, 0.0, 0.0, None), ("walk", -0.3, 0.3, 0.0, None),
+                                      ("stand", 0.15, -0.3, -0.6, "right"), ("walk", 0.3, 0.0, 0.3, "left"),
+                                      ("stand", 0.32, 0.0, 0.6, "left"), ("walk", -0.15, -0.3, -0.3, None)):
+        worst, hit, fell = _rl_kick_speed_scan(w, start, off, vy, aim, foot)
+        assert worst <= 1.0, (start, off, vy, aim, foot, worst)
+        assert not fell, (start, off, vy, aim, foot)
+        struck += hit
+    assert struck >= 7, struck
 
 
 if __name__ == "__main__":

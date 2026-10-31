@@ -30,6 +30,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `coach.py` | the official fixed opponent (private_official) | the scripted coach split from soccer.py on 2026-10-21: the levels L1-L3 (`COACH_LEVELS`), `Coach`, `plan_robot`, the ready formations, the truth reference; the world imports it only for a scripted team, so the practice sandbox and the practice service build the world without it |
 | `practice_player/team.py` | the practice player (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.practice_player]`; never in the sim, a seat or the practice sandbox |
 | `swing_kick.py`, `step_kick.py` | world | the swing-leg kick (style `swing`) and the in-walk kick (style `step`) |
+| `rl_kick.py`, `rl/kick/` | world | the learned in-walk kick (style `step`, the default since soccer-rc-7): a small MLP (NumPy float64) on top of the walking policy; `v2` on the published torques, `v1` (booster_gym's torques) kept for comparisons |
 | `../../bodies/booster_t1/body.toml` | world (robot library) | the T1's leg limits with their sources, a limits-only legged entry (`bodies/__init__.py` LEGS, `sport.toml [legs] body`); enforced by the library's `bodies/servo.py` `Actuators` (motor curves `[motors]`, torque limit) and `WalkCommand` (the generator copies them into the sim) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
@@ -38,6 +39,62 @@ same field; the tasks are 3 v 3. Four tasks:
 
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
+
+## Real-robot ball and kick (soccer-rc-8, Chi 2026-10-26)
+
+World soccer-rc-7 (review doc `t1kickreal`: the real T1 and its peers against our skills):
+- **The ball rolls at 0.30 m/s^2** (`soccer.ROLL_DECEL`, a world parameter; `SOCCER_ROLL_DECEL` for screening):
+  B-Human's ball model for the T1 / K1 fields of HSL 2026 (`Config/Locations/Default/T1/ballSpecification.cfg`,
+  coderelease2026). Before: 0.52, the low end of the FIFA turf roll test. A kicked ball still first skids (the turf's
+  friction spins it up in about 0.1 s; it rolls on at about 0.55 of its speed off the foot), then this deceleration:
+  off the foot at 3.5 m/s it rolls about 6.5 m, the strong kick (5.5 m/s) about 15 m.
+- **The in-walk kick sets the ball's speed off the foot**: `speed` 0.5-3.5 m/s for passes, above that the strong
+  kick (about 5.5 m/s); from `power`: 0.5 + 3 power m/s, power 1 = the strong kick. B-Human's T1 kick network takes
+  0.5-3.4 m/s, its strong kick 5.4 m/s. The learned kick v3 (`rl/kick/v3`) takes the target speed as its input; a
+  strike is any foot touch that changes the ball's velocity by 0.3 m/s (so soft passes count).
+- **The kick's direction scatters by 7 deg** (sd; `soccer.KICK_AIM_SD`): the kick's internal aim is the commanded aim
+  plus a Gaussian error drawn from the match seed, the robot and its kick count, so a replay is identical. Real T1
+  kicks: direction cosine 0.94-0.99 (UT Austin Villa, ICRA 2026), off by 10 deg misses (Tsinghua, Science Robotics
+  2026). The scripted fallback kick gets the same error. A body limit, listed in the game spec.
+- Tests: `test_ball_rolls_at_the_turf_deceleration`, `test_kick_speed_and_scatter`; E35 for v3.
+
+## The learned in-walk kick and the published torques (soccer-rc-7, Chi 2026-10-25)
+
+World soccer-rc-6 (review doc `rlkick`):
+- **The in-walk kick (style `step`) is learned.** `rl_kick.py` with `rl/kick/v2/kick.npz` keeps the command and the
+  interface of `step_kick.py` (`kick` style `step`: power, aim relative to the heading, an optional foot):
+  - The robot walks on with the command's `v` until the ball is inside the kick's capture zone: its centre at most
+    1 m ahead of the trunk and at most 0.35 m off the kicking foot's line. A ball outside the zone is not chased: walk
+    there yourself. No ball in the zone within 2 s: `kick_cancelled`.
+  - Inside the zone the skill aligns itself and kicks. Every 20 ms a 256-256-128 MLP gives the walking command
+    (through the world's command rate limit) and 12 joint-target offsets (at most 0.5 rad) on top of the released
+    walking policy's targets, with the same PD gains, motor model and limits.
+  - 0.4 s after the strike the kick hands back. The walking policy steps to a stop (0.6 s, `STEP` `recover_s`); v2's
+    residual still drives the legs through those steps.
+  - Trained with PPO on the joint level's GPU world (`tools/pilots/soccer_joint/train_mjlab`, mjlab / MuJoCo Warp)
+    with the released walking policy running there too. A joint over its URDF speed at any physics step of the kick
+    or of the 1 s after it ends the training episode as a failure. The last stages add the match's disturbances
+    (pushes on the trunk, the player's next command cutting the kick short); the script is
+    `tools/pilots/soccer_joint/train_mjlab/train_kick.py`.
+- `SOCCER_KICK_RL=off` gives the scripted kick of `step_kick.py` as the fallback, with the tactics study's
+  self-aligning approach (`SOCCER_KICK_PROTO=track,auto`; its kicking-leg targets at 0.7 x the URDF speeds on the
+  published torques). `SOCCER_KICK_PROTO=off` gives the soccer-rc-6a kick.
+- **The T1's leg torques are Booster's published values**, 98.8 / 68 / 68 / 130.5 / 73.1 / 17.2 N m (hip pitch /
+  roll / yaw, knee, ankle pitch / roll):
+  - Sources: `bodies/booster_t1` t1-3 `[limits.leg_published]`, `[motors_published]`; booster_assets T1_23dof,
+    booster_train's motor models; the HSL 2026 team specifications agree.
+  - Before: booster_gym's URDF, 45 / 30 / 30 / 60 / 24 / 15. `SOCCER_T1_TORQUE=booster_gym` gives the old table
+    for comparisons. The Engineer seat's `robot_sim` (toolkit 1.1.0) uses the same torques.
+  - The released walking policy walks as before under them: 0 falls, 0.80 m/s at the full command, 0.45 m in the
+    first second from standing, the torque at most 0.87 x the new limit.
+- Exploit E35 (`test_exploit_rl_kick_joint_speeds_within_limits`) scans every physics step of learned kicks from
+  standing and walking, balls on and off the line and rolling, straight and aimed, either foot.
+
+Drill (60 trials, published torques, every 2 ms): v2 kicks 58 / 60 out, 0 falls, 1.20 s to contact, 4.6 m/s, 0.8 deg,
+no joint over the URDF speed from the command to 1 s after the hand-back (scripted 35 / 60 trials over, the fallback
+44 / 60, from the walking policy's approach and stopping steps). Matches against L1-L3: the reference's call-off rate
+16-18 % (fallback 20-22 %, main's kick 49-51 %), falls 3.3 / 3.4 / 2.9 a match (fallback 2.5 / 3.4 / 2.5). Numbers and
+the comparisons: docs/screening/soccer_hsl.md, soccer-rc-7.
 
 ## Engineer track (joint level, 2026-10-21)
 
