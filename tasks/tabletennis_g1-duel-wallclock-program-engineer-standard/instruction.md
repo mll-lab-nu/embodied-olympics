@@ -17,9 +17,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes up to 2.5 hours of real time.
-- Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 3 h 21 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Duration: after preparation, the match takes up to 90 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 2 h 4 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -48,20 +48,20 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `joints`, `walk` and `toss` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `joints` and `toss` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
-- What you see: two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: two cameras (`behind`, `side`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
-- Camera latency: an `observe` call takes its image at the control step it arrives and returns it six control steps (60 ms of game time) later, up to 0.6 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.1 s of real time).
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.1 s of real time) after it arrives.
+- Control step: 10 ms of game time (0.01 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - Actuator latency: this robot adds no actuator delay after a command takes effect.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.1 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -70,12 +70,11 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights); a GPU training kit; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; a GPU training kit; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### GPU training kit
 - `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
-- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, much slower.
 - Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
 - The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/ro/g1_tt_twin.xml", "/opt/ro/g1_tt_chain.json", num_envs=4096)` (your G1 with its paddle) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you train in practice, which runs the match's own simulator.
 - The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
@@ -85,7 +84,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's MuJoCo 3.3.7 (sports/tabletennis_g1/tests/test_gpu_kit.py; the CPU chain steps the open-control arbiter bit for bit): the pelvis held in the air, tracking rows, the joints within 1e-3 rad up to the first self-contact (0.5 s; 4e-7 rad without the sensors' noise, which each side draws on its own: the same law, not the same numbers); on the floor, tracking, within 0.007 rad and 0.8 mm (0.47 s); open loop, falling, within 0.046 rad and 8 mm over the first 2 s (the kit's tolerance: 0.05 rad). After contacts single trajectories drift apart; statistics agree.
 
 ### Compute and workspace
-- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

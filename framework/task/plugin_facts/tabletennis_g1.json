@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:ac1dfb48c511cceeea66e8bd5fa849ae7e8e85970a08d7240c5ef9b36b891aad",
+ "source": "sha256:7872daafc66d2c371695488cde8331f58cb3a5357d9a699706ad7d19c3e49db8",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-wallclock-program-engineer-standard": {
@@ -11,12 +11,11 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-9+core-0.5",
+   "revision": "g1tt-10+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [
@@ -72,7 +71,6 @@
     "B": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [
@@ -146,12 +144,11 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-9+core-0.5",
+   "revision": "g1tt-10+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [
@@ -225,12 +222,11 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-9+core-0.5",
+   "revision": "g1tt-10+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [

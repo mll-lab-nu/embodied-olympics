@@ -39,6 +39,41 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 2,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 2,
+   "vcpu_each": 8
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 32,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
  "practice": {
   "access": "throughout",
   "package": "open",
@@ -98,10 +133,16 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 6,
+  "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpus": 0,
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
   "memory": "16GiB",
   "network": {
    "install": "egress",
@@ -123,21 +164,22 @@
   "cameras": [
    {
     "height": 360,
-    "history": 4,
+    "history": 1,
     "id": "behind",
-    "latency_steps": 6,
-    "rate_hz": 25.0,
+    "latency_steps": 2,
+    "rate_hz": 100.0,
     "width": 480
    },
    {
     "height": 360,
-    "history": 4,
+    "history": 1,
     "id": "side",
-    "latency_steps": 6,
-    "rate_hz": 25.0,
+    "latency_steps": 2,
+    "rate_hz": 100.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -207,10 +249,10 @@
   "max_unit_sim_s": 30.81,
   "max_units": 16,
   "rule": {
-   "ref": "tabletennis_g1/duel@g1tt-9+core-0.5",
+   "ref": "tabletennis_g1/duel@g1tt-10+core-0.5",
    "text": "The winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws."
   },
-  "wall_bound_s": 11529.8
+  "wall_bound_s": 7093.2
  },
  "timing": {
   "clock_s": null,
@@ -219,18 +261,19 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 12107.0
+  "wall_cap_s": 7448.0
  },
  "title": "Table tennis (G1) · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",
