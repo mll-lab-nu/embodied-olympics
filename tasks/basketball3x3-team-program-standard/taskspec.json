@@ -263,6 +263,9 @@
  "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [
+   "falcon_lowerbody"
+  ],
   "tier": "toolkit"
  },
  "track": "engineer",

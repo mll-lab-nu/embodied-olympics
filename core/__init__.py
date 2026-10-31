@@ -23,6 +23,9 @@ VERSION = "0.5.6"   # 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #
 # command recorded as before (replays unchanged); sport.toml plan_workers / plan_cpus (0: no planner; the Engineer
 # track none); they count toward the world's vCPU budget (tools/generate.py sim_cpus); final.json
 # integrity.plan_workers
+# 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
+# Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),
+# the extra camera workers are the sport's own render kind, and a stream observation carries the job's metadata.
 # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
 # every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
 # of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers

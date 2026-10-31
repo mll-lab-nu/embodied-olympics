@@ -149,10 +149,13 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
     return {"robots": robots, "sides": sides, "first": first}
 
 
-def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None) -> list:
+def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False) -> list:
     """The seat's cameras. latency_steps: sport.toml [observation] latency_steps (the frame of step c is delivered at
     step c + L; the Host holds it until then and counts a later frame as a render miss), measured per sport; not
-    declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late)."""
+    declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late). stream (the
+    every-step camera, core 0.5.4/0.5.5): one frame per control step and per observation (rate 1 / dt, history 1),
+    whatever the probe's on-request view showed (a sport that draws its own images keeps its request-path history
+    there; its tile size is the same)."""
     sf = (facts.get("seats") or {}).get(seat) or {}
     cams = sf.get("cameras") or []
     view = facts.get("view") or {}
@@ -165,12 +168,14 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
         if (w is None or h is None) and px and vs:          # a grid of cameras (rows) x frames (columns)
             w, h = px[0] // len(vs), px[1] // len(cams)
         rate = None
-        if len(vs) >= 2 and dt:
+        if stream and dt:
+            rate = round(1.0 / dt, 6)
+        elif len(vs) >= 2 and dt:
             rate = round(1.0 / ((vs[1] - vs[0]) * dt), 6)
         elif realtime and dt:
             rate = round(1.0 / dt, 6)                         # a fresh image at any control step, on request
         row = {"id": name, "rate_hz": rate, "width": int(w) if w else None, "height": int(h) if h else None,
-               "latency_steps": int(latency or 0), "history": len(vs) if vs else 1}
+               "latency_steps": int(latency or 0), "history": 1 if stream or not vs else len(vs)}
         for k in ("width", "height"):
             if row[k] is None:
                 gaps.append({"path": f"sensors.cameras[{name}].{k}", "why": "not declared, not visible to the probe"})
@@ -291,7 +296,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "in_flight_per_robot": in_flight(L),
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
-                    "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
+                    "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps"),
+                                          stream=realtime and obs.get("camera_model") == "stream"),
                     **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
@@ -311,7 +317,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                                  "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared practice player)
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
-        "tools": tools_of(d, t, track),
+        # the Engineer seat's preset platform policies (sport.toml [seat.low] policies; [] = none given)
+        "tools": {**tools_of(d, t, track),
+                  **({"policies": list(ctx["policies"])} if ctx.get("policies") is not None else {})},
         "review": {"after": "unit" if realtime else "action", "window_s": tm["review_s"] if realtime else 0,
                    # core 0.5.2: the windows of units that end for a named reason (sport.toml [timing.review_windows])
                    **({"windows_s": {r: float(w["window_s"]) for r, w in sorted(windows.items())}} if windows else {}),

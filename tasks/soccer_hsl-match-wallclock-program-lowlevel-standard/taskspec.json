@@ -270,6 +270,7 @@
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

@@ -288,16 +288,25 @@ class RealtimeService(Service):
         """core 0.5.4 (core/stream.py): with the task's camera model "stream" (TaskSpec sensors.delivery =
         every_step; a gen-1 task: sport.toml [observation] camera_model; RO_CAMERA_MODEL) and a declared latency L, one
         FrameStream per seat: K camera workers (RO_CAMERA_WORKERS), the seat's render worker the first of them."""
-        if (camera_model(self.ts, self.decl, self.environ) != "stream" or not self.cameras or self.obs_latency is None
+        if (camera_model(self.ts, self.decl, self.environ) != "stream" or self.obs_latency is None
                 or not self.draw_images):
             return {}
         from .stream import FrameStream
         from .workers import ProcessWorker
+        # core 0.5.5: a sport that draws its own images (Match.camera_job) streams too: its Match learns the camera model
+        # before its first camera job (Match.camera_model = "stream": a job of the current step's frame only), and the
+        # extra workers are the sport's own render kind (the core's camera kind cannot draw a sport's job)
+        if not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+        kind = CAMERA_KIND if self.cameras else "render"
         k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
         out = {}
         for s in self.cfg.seats:
             if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
-                make = (lambda i, s=s: ProcessWorker(self.plugin, CAMERA_KIND, s, self.cfg.to_json()))   # and warmed
+                make = (lambda i, s=s: ProcessWorker(self.plugin, kind, s, self.cfg.to_json()))   # and warmed
                 try:                                   # up now (the preparation), never at the first frame
                     warm = self.camera_job(s)[0]
                 except Exception:  # noqa: BLE001
@@ -325,11 +334,11 @@ class RealtimeService(Service):
         k, unit = self.m.k, self.m.unit()
         for s, fs in self.streams.items():
             try:
-                job, _ = self.camera_job(s)
+                job, meta = self.camera_job(s)
             except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
                 self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
                 continue
-            fs.submit(k, unit, job)
+            fs.submit(k, unit, job, meta)
 
     def platform_observe(self):
         """With the lock held, after a step (and when the world starts running): each platform seat's observation of
@@ -757,7 +766,9 @@ class RealtimeService(Service):
                               view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
                               **({"late": True} if late else {}))
                 self.acts.observed(seat, obs_id)
-            obs = {"obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
+            meta = fs.meta_of(k_f) if k_f is not None else {}      # a sport's own frame metadata (core 0.5.5:
+            meta.pop("wall_mono", None)                             # e.g. its cameras' poses at that frame)
+            obs = {**meta, "obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
                    "delivered_wall_s": round(wall_out, 3), "camera_model": "stream"}
             if k_f is None:
                 obs.update(frames=[], note=f"no frame yet: the first frame of this unit is delivered {L} control "
