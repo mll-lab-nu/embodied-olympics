@@ -8,8 +8,8 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
                    world for the reviews.
   actions          the joint layer (no skill): joints {q (rows of 29 targets, or 17 of the waist and arms), kp, kd,
                    qd, walk} and walk {v} through the robot's open-control arbiter (bodies/control/opencontrol.py:
-                   targets saturated at the ranges and speed limits, the gains within the body's caps, the motors'
-                   torque-speed curves; FALCON an optional walking service for the legs), toss {pos, height} (the
+                   targets saturated at the ranges and speed limits, the gains clipped at the simulator's stability
+                   bound, the PD on the joint sensors' reading, the motors' torque-speed curves; FALCON an optional walking service for the legs), toss {pos, height} (the
                    service); every position in the seat's own frame.
   observation      the robot's own sensors (joints, motor torques, the pelvis IMU), the pelvis's pose and velocity from
                    the venue's motion capture, the racket's pose, the robot's status (reflex, fall, walker), score,
@@ -59,7 +59,7 @@ IMAGE_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking dow
                 "robot is on the right.")
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
             "17 (waist and arms; the legs keep their owner), optional 'kp', 'kd' (one number or one per column of q, "
-            "within limits.kp_max / kd_max), 'qd' (velocity targets, q's shape), 'walk':[vx,vy,wz]} | "
+            "any non-negative value; above limits.kp_max / kd_max, the simulator's stability bound, clipped to it), 'qd' (velocity targets, q's shape), 'walk':[vx,vy,wz]} | "
             "{'type':'walk','v':[vx,vy,wz]} (the walking service on the legs) | "
             "{'type':'toss','pos':[x,y,z],'height':H} (your service)")
 
@@ -560,7 +560,7 @@ class TableTennisG1:
             cams.append(dict(c, fovy_deg=45.0, tile_px=[480, 360], focal_px=434.6, principal_point_px=[240, 180],
                              image_right="forward x up"))
         out = dict(
-            robot=("Unitree G1 humanoid (29 joints; the robot library's g1-5: MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's URDF "
+            robot=("Unitree G1 humanoid (29 joints; the robot library's g1-6: MuJoCo Menagerie's model, Unitree's armature per motor, the joint sensors' noise, Unitree's URDF "
                    "joint ranges, speeds and torques, the motors' torque-speed curves, physical self-collision) "
                    "holding a real racket (0.22 kg with its wrist connector) in its right hand; it stands behind your "
                    "end line facing +y"),

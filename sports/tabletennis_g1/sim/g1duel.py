@@ -73,7 +73,7 @@ class Game:
         if first not in SIDES:
             raise ValueError("first must be A or B")
         self.seed, self.first = int(seed), first
-        self.W = GW.World(sides)
+        self.W = GW.World(sides, sensing_seed=self.seed)
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
         self.events: list[dict] = []

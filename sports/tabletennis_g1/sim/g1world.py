@@ -7,12 +7,13 @@ table, net and floor of sports/tabletennis revision wallclock-15, realistic rest
     W.robots["A"].command(W.d, q=..., kp=..., kd=..., walk=...)   # the robot's joint interface (OpenArbiter)
     W.step()                                 # one 10 ms control step: 10 physics steps of 1 ms
 
-The robot (rule G1 in sport.toml): bodies/unitree_g1 (g1-4: MuJoCo Menagerie's model, Unitree's URDF limits and motor
-torque-speed curves, self-collision pairs of body.toml [self_collision]) with the library's paddle on the right wrist
+The robot (rule G1 in sport.toml): bodies/unitree_g1 (g1-6: MuJoCo Menagerie's model, Unitree's armature per motor, URDF limits and
+motor torque-speed curves, the joint sensors of body.toml [sensing], self-collision pairs of body.toml [self_collision]) with the library's paddle on the right wrist
 mount, re-weighed to a real racket (blade with rubbers 0.145 kg, handle and wrist connector 0.075 kg). Its 29 joints
 are driven through the library's open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": PD
-at 1 kHz, targets held over the 10 ms step, saturated at the joint ranges and speed limits, the agent's gains within
-body.toml [lowlevel] kp_max / kd_max, no feed-forward, every torque through the motor curves), FALCON's walking policy
+at 1 kHz on the joint sensors' reading (seeded by the match seed, both robots alike), targets held over the 10 ms
+step, saturated at the joint ranges and speed limits, the agent's gains any non-negative value clipped at the
+simulator's stability bound ([lowlevel.stability]), no feed-forward, every torque through the motor curves), FALCON's walking policy
 an optional service for the legs (walker "falcon_legs").
 
 The real-limit rules of the table-tennis family, applied to the G1 (rule G2):
@@ -178,7 +179,8 @@ class Robot:
         m = W.m
         self.W, self.side, self.prefix = W, side, PREFIX[side]
         self.rig = W.B.rig(m, self.prefix, arm="right", hand="paddle", walker=WALKER)
-        self.arb = OpenArbiter(self.rig, gains="capped")
+        self.arb = OpenArbiter(self.rig, gains="capped", sensing=(W.sensing_seed, 0))   # #417: the joint sensors, the
+        # match seed, stream 0 for both robots (bodies/sensing.py parity: the same noise sequence on both sides)
         self.JOINTS = list(self.arb.JOINTS)
         self.qadr, self.vadr = self.arb.qadr, self.arb.vadr
         self.root_q, self.root_v = self.rig.fqadr, self.rig.fvadr
@@ -299,7 +301,8 @@ class Robot:
         quat = own_quat(s, d.qpos[j + 3:j + 7])
         fwd = qrot(quat, np.array([1.0, 0.0, 0.0]))
         Rp = d.site_xmat[self.site].reshape(3, 3)
-        return dict(q=d.qpos[self.qadr].copy(), qd=d.qvel[self.vadr].copy(), tau=d.ctrl[self.arb.aid].copy(),
+        q, qd = self.arb.measured(d)          # the joint sensors' latest sample (#417: what the PD reads too)
+        return dict(q=q, qd=qd, tau=d.ctrl[self.arb.aid].copy(),
                     target=self.arb.q_b.copy(), kp=self.arb.kp.copy(), kd=self.arb.kd.copy(),
                     pelvis=own(s, d.qpos[j:j + 3]), pelvis_vel=own(s, d.qvel[v:v + 3]), quat=quat,
                     gyro=d.qvel[v + 3:v + 6].copy(), gravity=R.T @ np.array([0.0, 0.0, -1.0]),
@@ -322,8 +325,9 @@ class Robot:
 class World:
     """The venue with the robots of `sides` (module docstring). The ball's free joint is qpos[0:7]."""
 
-    def __init__(self, sides=SIDES, self_collision=True):
+    def __init__(self, sides=SIDES, self_collision=True, sensing_seed=0):
         self.B = g1_body()
+        self.sensing_seed = int(sensing_seed)   # the joint sensors' seed (#417; Game: the match seed)
         self.sides = tuple(sides)
         self.m = m = model(self.sides, self_collision)
         self.d = mj.MjData(m)

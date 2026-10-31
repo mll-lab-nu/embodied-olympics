@@ -284,6 +284,8 @@ def copy_body(spec: dict, dst: Path) -> Path:
     for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
         if (src / f).is_file():
             shutil.copy2(src / f, dst / f)
+    if spec.get("sensing"):                             # the joint sensors (#417): an arbiter built with sensing on
+        shutil.copy2(src / "sensing.py", dst / "sensing.py")   # imports bodies/sensing.py ([body] sensing = true)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
     shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
         x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])

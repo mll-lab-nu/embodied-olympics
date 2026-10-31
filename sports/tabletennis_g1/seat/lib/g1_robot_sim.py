@@ -1,7 +1,7 @@
 """Your G1 alone on a flat floor, exactly as tabletennis_g1 mounts and drives it (no table, net or ball): the robot
 library's G1 (bodies/unitree_g1) with the racket on its right wrist mount re-weighed to a real racket, the same
 1 ms physics, the same open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": your kp / kd
-within the body's caps, targets saturated at the ranges and speed limits, the motors' torque-speed curves) and FALCON
+clipped at the simulator's stability bound, the PD and your observation on the joint sensors' reading, targets saturated at the ranges and speed limits, the motors' torque-speed curves) and FALCON
 as the optional walker of the legs. Use it to develop and test your control (standing, stepping, the swing) off the
 match. Numpy and MuJoCo only; the match's world with the ball is the practice service's.
 
@@ -49,13 +49,13 @@ def robot_xml(x=-0.30, y=-1.52, yaw=math.pi / 2, self_collision=True) -> str:
 
 
 class RobotSim:
-    def __init__(self, x=-0.30, y=-1.52, yaw=math.pi / 2):
+    def __init__(self, x=-0.30, y=-1.52, yaw=math.pi / 2, sensing_seed=0):
         from bodies import load_body
         from bodies.control.opencontrol import OpenArbiter
         self.model = m = mj.MjModel.from_xml_string(robot_xml(x, y, yaw))
         self.data = d = mj.MjData(m)
         self.rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker="falcon_legs")
-        self.arb = OpenArbiter(self.rig, gains="capped")
+        self.arb = OpenArbiter(self.rig, gains="capped", sensing=(int(sensing_seed), 0))   # the match's joint sensors (#417)
         self.site = mj.mj_name2id(m, mj.mjtObj.mjOBJ_SITE, "hand_center")
         j, v = self.rig.fqadr, self.rig.fvadr
         geoms = [g for g in range(m.ngeom) if m.geom_type[g] == mj.mjtGeom.mjGEOM_SPHERE and m.geom_bodyid[g] > 0]
@@ -91,7 +91,8 @@ class RobotSim:
         d, j, v = self.data, self.rig.fqadr, self.rig.fvadr
         R = d.xmat[self.rig.base_body].reshape(3, 3)
         Rp = d.site_xmat[self.site].reshape(3, 3)
-        return {"q": d.qpos[self.arb.qadr].copy(), "qd": d.qvel[self.arb.vadr].copy(),
+        q, qd = self.arb.measured(d)          # the joint sensors' latest sample, as the match's observation
+        return {"q": q, "qd": qd,
                 "imu": {"quat": d.qpos[j + 3:j + 7].copy(), "gyro": d.qvel[v + 3:v + 6].copy(),
                         "gravity": R.T @ np.array([0.0, 0.0, -1.0])},
                 "pelvis": {"pos": d.qpos[j:j + 3].copy(), "vel": d.qvel[v:v + 3].copy()},

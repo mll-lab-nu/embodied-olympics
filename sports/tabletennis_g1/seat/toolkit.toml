@@ -1,4 +1,4 @@
-# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-5) with the library's
+# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-6) with the library's
 # paddle on the right wrist mount (re-weighed to a real racket), the Engineer track (open robot control; schema:
 # framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's model
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot, arbiter and walker without the venue), the
@@ -10,24 +10,25 @@
 
 [toolkit]
 id = "tabletennis_g1-g1-low"
-version = "1.0.0"
+version = "1.1.0"                      # 1.1.0 (g1tt-9): g1-6 (#417: gains clipped at the stability bound, Unitree's
+                                       # deployment gains, the joint sensors, latency 0), bodies/sensing.py, the armature
 sport = "tabletennis_g1"
 level = "low"
-configuration = "unitree_g1@g1-5 (the paddle on the right wrist mount, 0.22 kg) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
+configuration = "unitree_g1@g1-6 (the paddle on the right wrist mount, 0.22 kg) + arbiter + opencontrol: OpenArbiter with gains='capped' (any non-negative kp / kd, as Unitree's LowCmd; above the simulator's numerical-stability bound, body.toml [lowlevel.stability], clipped to it) on the joint sensors' reading (body.toml [sensing], seeded by the match seed), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control (2026-10-18)"
 optional = true
 
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act joints {q: 29 joint targets (all: the legs become yours) or 17 (waist and arms), one row or rows (one per 10 ms control step, <= 300; the last row held), kp / kd (one number or one per column, within the caps), qd (velocity targets), walk: [vx, vy, wz]}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits from the previous step's target",
+api = ["act joints {q: 29 joint targets (all: the legs become yours) or 17 (waist and arms), one row or rows (one per 10 ms control step, <= 300; the last row held), kp / kd (one number or one per column; any non-negative value, clipped at the stability bound), qd (velocity targets), walk: [vx, vy, wz]}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits from the previous step's target",
        "act walk {v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range, rate-limited); the legs go to FALCON at once",
        "act toss {pos, height}: the service's toss device",
        "observe: your robot (joints, motor torques, targets and gains in force, the pelvis IMU, the pelvis's pose and velocity, the racket's pose, reflex / fall status, the walker's state and its shadow leg targets, the groups' owners), the referee's information (+ the cameras)"]
-rate = "a command takes effect at the first 10 ms control step at least one step after the state it answers; rows every 10 ms; the PD at 1 kHz"
-checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; kp / kd above the caps refused; feed-forward refused; malformed commands refused",
+rate = "a command takes effect at the next 10 ms control step after it reaches the match server; rows every 10 ms; the PD at 1 kHz, no actuator delay (Unitree's action latency 0)"
+checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; kp / kd above the simulator's stability bound clipped to it (and counted); negative gains refused; feed-forward refused; malformed commands refused",
           "reflexes (sport rule G2): a joint above 1.05 x its speed or the robot pressing on the table with > 20 N stops it for 1 s (commands refused); a fall lasts until the point ends"]
-servo = "tau = kp (q_target - q) + kd (qd_target - qd) at your gains (default: the platform's: the legs at Unitree's walking PD, the waist and arms at the body's servo gains), no gravity compensation on the joints you command; FALCON's gains while it has the legs; then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+servo = "tau = kp (q_target - q_m) + kd (qd_target - qd_m) on the joint sensors' reading q_m, qd_m (encoder quantisation and noise, body.toml [sensing]) at your gains (default: the legs at Unitree's walking PD, the waist and arms at Unitree's deployment gains, body.toml [lowlevel.default]), no gravity compensation on the joints you command; FALCON's gains while it has the legs; then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model"
@@ -42,9 +43,9 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/g1_robot_sim.py"
 source = "seat/lib/g1_robot_sim.py"
-sha256 = "5c75447069e724bda19313ccc16d86f8ea63bcc0a8561cd7cbf16192446ddb97"
-version = "1.0.0"
-api = ["RobotSim(x, y, yaw): your G1 standing on flat ground as the match mounts and drives it (the robot library's rig, OpenArbiter with capped gains, FALCON on the legs, 1 ms physics, 10 ms control steps)", "command(q, walk, kp, kd, qd): as the joints / walk acts", "step(n)", "observe(): the robot's part of the match observation", "robot_xml(x, y, yaw): the model", "READY_Q: the ready pose of every point"]
+sha256 = "6061c63946506e85b98905798a121ceb33c1e0d8e9ac040430da2b5351f2d37c"
+version = "1.1.0"
+api = ["RobotSim(x, y, yaw): your G1 standing on flat ground as the match mounts and drives it (the robot library's rig, OpenArbiter with gains='capped' on the joint sensors' reading (sensing_seed), FALCON on the legs, 1 ms physics, 10 ms control steps)", "command(q, walk, kp, kd, qd): as the joints / walk acts", "step(n)", "observe(): the robot's part of the match observation", "robot_xml(x, y, yaw): the model", "READY_Q: the ready pose of every point"]
 
 [[tools]]
 name = "bodies_package"
@@ -96,9 +97,18 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
-version = "g1-5"
+sha256 = "8d7ae6c66ef27124f4d0143c51a09945d3a7bddb035612ac1d57cb68e62a69f3"
+version = "g1-6"
 api = ["the body-realism rule A + B + C (#403): the G1's body.py writes Unitree's armature per motor with it"]
+
+[[tools]]
+name = "bodies_sensing"
+kind = "library"
+file = "/opt/ro/bodies/sensing.py"
+source = "../../bodies/sensing.py"
+sha256 = "bc9a1f66cb89e89018a5bda510d01b79948078e06300c6aade543417792acde8"
+version = "g1-6"
+api = ["the joint sensors (#416 / #417, body.toml [sensing]): encoder quantisation through the gear and noise on q and qd; the arbiter's PD and your observation read them"]
 
 [[tools]]
 name = "bodies_assembly"
@@ -131,8 +141,8 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
-version = "g1-5"
+sha256 = "b5a5894890f8a22f87674344d23041ba7a2979fa7284f7670c5a84d5096bd7b0"
+version = "g1-6"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 
 [[tools]]
@@ -140,8 +150,8 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "d48fe86a0eadf2d1b41894574aed9a83cff59012597b1784162db331b5a0eb99"
-version = "g1-5"
+sha256 = "a17223ea87973653aefd46b7e58a1d7e4bd7c7a547180d8037c844a32a43f724"
+version = "g1-6"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 
 [[tools]]
@@ -167,7 +177,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "555207da505f8ab22e0d9b658e51445b78bf95ce1dd921de4b77557ac0999deb"
+sha256 = "7237a875e87bbbc1e97e743f9db6698754ba47aa52b93b56d68860bdbaf73d8a"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 
 [[tools]]
@@ -261,8 +271,8 @@ sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-5): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the gain caps ([lowlevel] kp_max / kd_max), the G1's joystick range of the walking command ([limits.walk])"
-enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, the gain caps) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
+source = "bodies/unitree_g1/body.toml (g1-6): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the simulator's stability bound on the gains ([lowlevel.stability]: not a realism value), the joint sensors ([sensing]), the G1's joystick range of the walking command ([limits.walk])"
+enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, gains clipped at the stability bound; bodies/sensing.py: the joint sensors) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
 
 [forbidden]
 skills = ["hit: no stroke skill at this level", "the learned whole-body striker of our reference player and the platform's opponent (lowlevel/reference/striker.py, g1tt_striker.npz): a pretrained task skill, not given"]
