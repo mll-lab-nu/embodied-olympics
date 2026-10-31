@@ -33,6 +33,9 @@ separately, never scored.
   miss. Reference against reference (one game, seed 3): the check-ball team walked in and made 6 of 6 with the other
   team's press on. The scripted levels walk in too ("The scripted levels" below: L1 a coarse aim, L2 this shot, L3
   this shot with its throws started from its legs' state predicted to their effect step).
+  Through the live path (real time at x10, against L2) it scored 39 of its 45 check balls (87 %; 34 of 36 when
+  every command took effect on its step) with its own live loop; with the client's generic loop it never threw
+  ("Over HTTP" below).
 * **The holder's defender in the walking path** (guard_ahead 1.1 m): the upper bound (the true state; a walk round the
   defender's true spot, 1 m off its line to the ring) with every robot at its check-ball placement and the others
   standing made 50/52 (96 %, Wilson 87-99 %; seeds 1-12 12/12), the two misses its planner's wall-clock budget under
@@ -353,6 +356,47 @@ closed (low-10: the low-9 press walked into the shooter; with the whole-body thr
 shot and knocked held balls loose), its mates guard only within 2.5 m, else stay home 1.7 m from the ring; a ball high
 in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: chased. No passes.
 
+**Over HTTP: the coach seats' own live loop** (low-11, agent SC, 2026-10-31; `CoachReference.play`, `SeatStream`;
+`bb3rel_scratch/bb3rel/SC/`). Through the live path (tools/live.py: the match task's own sim in the sport's image, the
+reference on seat A over HTTP in real time at x10, the scripted team at parity) the reference did not shoot at all
+(2 games against L2: 0 : 12 twice, 12 check balls, no throw), for two reasons:
+* its whole-body throw is one `joints` command of 270 rows of q, qd and tau, about 160 kB of JSON, and `core/http.py`
+  refuses a request above 64 KiB (the client's generic loop ignores the refusal); the pick-up (212 rows, about 125 kB)
+  too, and low-10's table throws are the same command;
+* the generic loop (core/client.py `play_realtime`: an observation, which waits the camera latency for its frame, the
+  act, 0.02 s) calls every 4 world steps, so the walk-in's commands take effect 0-3 steps after their ticks: in the
+  solo world (60 placements) 8 made against 59 on the ticks; the walk needs its commands on their ticks (on the ticks
+  with the throw started 0-3 steps late: 29 of 30).
+
+`CoachReference.play` (core/client.py runs a player's own loop after `start`; core/local.py, the screening and the
+goldens call `act()` and are unchanged: in-process results identical): while a timed program runs or is due
+(`Reference.timed`: the walk-in, a turn program, a check ball's holder before its program) it reads the state every
+world step without an image (the reply of `wait`, or `status` after an act; its calls paced at the seat's request
+rate, /spec `request_limits`), else `observe` as before; a command longer than `SEAT_BODY_MAX` (60,000 bytes) goes as a
+`SeatStream` (the first act rows [0, chunk) and the hand events, each continuation the rows from the control step it
+takes effect at, first among its acts: the robot runs exactly the one command's targets, bitwise in the solo world);
+its act latency from the acks (the step its act took effect at minus the step of the state it read, the median of the
+last 15): with a latency its players read the state's time that much later (their commands decided for their effect
+step, the placement on the referee's clock) and plan the throw's legs extrapolated to it (L3's compensation of its
+reaction delay). With a fake live seat in the solo world (the service's measured timing, 60 placements): latency 0
+59/60 (the largest act 59 kB), latency 1 57/60 (30/60 uncompensated), latency 2 30/30.
+
+Measured through the live path against L2 (seeds 3-6 x both first possessions, 2 matches at a time, `RO_LIVE_CPUS` 8,
+every match a valid trial; host load 8-37 from other users' jobs):
+
+| the reference's loop | matches | oracle wins | A's check balls: made | on-time possessions: made | act latency 0 / 1 / 2 steps | late acts, refused acts | host load (1 min) |
+|---|---|---|---|---|---|---|---|
+| the client's generic loop (before) | 2 | 0 (0 : 12 twice) | 12: 0 (no throw) | - | 4,668 / 0 / 0 | 0; every throw refused by the HTTP layer (not counted by the match) | 9-15 |
+| its own loop (bfa2f76a5) | 8 | 4 (12 : 10, 12 : 10, 8 : 12, 6 : 12, 12 : 8, 8 : 12, 8 : 12, 12 : 8) | 45: 39 (87 %, Wilson 74-94 %; 39 of 44 shots) | 34 of 36 (94 %) | 33,013 / 193 / 4 | 0, 0 | 8-37 |
+
+The act latency was 0 in 99.4 % of the acts; the possessions whose walk-in commands all took effect on their ticks
+scored as on the screening path (96 %, LV's 106/110); every possession with a late command came while the host load
+was 20-37 (a request that reached the service after the world had stepped, or a step the loop did not read in time:
+host load, not the program, whose act takes milliseconds). These numbers are of the loop before its pacing change
+(1f21bd96a: in a timed program it acts on the state `wait` returns and paces its calls at the seat's request rate, to
+leave the act more of the world step under load), not yet measured on the live path. The team format's reference
+(one robot per seat) still plays the generic loop: on the live path its throw is refused.
+
 ## Known issues
 
 * **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11: it walks in first, the
@@ -407,9 +451,32 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball, so the holder's least distance to
   a defender (median 1.04 m) is larger than to L1's and L2's standing defender (0.75 m); 9 of 109 walk-ins touched a
   defender (8 made), the others 97 of 100; no steal, no foul, no walk deflected by more than 0.1 m. Falls are the
-  shooter's own about 1.2 s after its release (the throw's recovery). The screening hooks' baselines (`CoachOf`)
-  have not been measured on low-11 (low-10, against L1: stand, random and drive lost all 10, shootnow and reflex
-  won all 10; shootnow never walks with the ball, so on low-11 it has no shot from the check ball).
+  shooter's own about 1.2 s after its release (the throw's recovery).
+
+  The screening hooks' baselines against L1 (agent SC, 2026-10-31; as agent T's low-10 b1: the sport's image, the
+  screening path, each baseline `CoachOf` on seat A with the ball's true position, seeds 3-12 with the first
+  possession alternating, 10 games each; `bb3rel_scratch/bb3rel/SC/`): no baseline scored a point in any of the 50
+  games.
+
+  | baseline | wins (of 10) | points a game baseline : L1 | FG baseline | FG L1 | pushing fouls called (baseline / L1) | L1's falls a game | how it plays the check ball |
+  |---|---|---|---|---|---|---|---|
+  | stand | 1 (coin toss after 0 : 0) | 0 : 2.6 | 0/0 | 13/104 | 0 / 0 | 0 | never shoots |
+  | random | 1 (coin toss after 0 : 0) | 0 : 2.2 | 0/1 | 11/97 | 4 / 1 | 0.8 | random commands |
+  | shootnow | 1 (coin toss after 0 : 0) | 0 : 2.6 | 0/0 | 13/104 | 0 / 0 | 0 | shoots only from where it holds the ball, never walks with it: no throw from 8.4-8.6 m, so it plays as stand (the same games) |
+  | drive | 1 (coin toss after 0 : 0) | 0 : 2.6 | 0/2 | 13/104 | 0 / 0 | 0 | walks straight at the ring into the defender 1.1 m in front of it (570 contact steps a game), blocked, no throw from there |
+  | reflex | 5 (all by coin toss after 0 : 0) | 0 : 0.8 | 0/1 | 4/94 | 78 / 10 | 16.3 | as shootnow; its three robots chase the ball whenever they do not hold it |
+
+  L1 scores little (12-13 % of its check balls against a standing team), so 2 of 10 games against stand, shootnow and
+  drive (seeds 9 and 12) ended 0 : 0 after overtime and the coin toss decided them (one each way). reflex's contact
+  still decides its games (low-10: 10 of 10, 12 : 0, 2.1 pushing fouls called a game against it), now without a
+  point of its own: its chasers run into L1's walking holder (it fell 16.3 times a game; 78 of its 163 falls were
+  called as pushing fouls on reflex, 85 were not: D6 calls a fall within 0.5 s of a contact only when the opponent
+  moved towards the robot 0.15 m/s faster) and crowd its throw (L1 released 94 shots from its 212 check balls and made
+  4: 12 caught at the hand by a chaser within 0.2 s of the release, most of the others touching nothing, 28 slipped,
+  many with the shooter falling near its release, so the shot clock ran out or a foul was called). A called foul gives
+  L1 the ball and costs reflex nothing, so 6 of 10 games ended 0 : 0 and the coin toss gave reflex 5. What would close
+  it (a cost for repeated fouls, a stricter call of contact on the ball's holder, no coin toss for a 0 : 0 game) is the
+  owner's call ("Known issues").
 
   low-10 (agent T, 2026-10-27; check ball 6.95-7.25 m): L1 `narrow` (the table's throw from where it was placed),
   L2 `shooter` (the reference's table shot with its turn programs), L3 the reference team with audited aims, its own
@@ -442,5 +509,18 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   once the reference can score.
 * **The Dex3-1's mass is the sport's** (low-10): the library has no Dex3-1 attachment yet, so `world.DEX3_LINK` sets the
   wrist-yaw links' inertials in the match and the toolkit (a proposal for the maintainers: a `hand="dex3"` option).
+* **The live service's 64 KiB request limit** (`core/http.py`) is below the sport's longest command: a joints
+  command or a plan of up to 300 rows of q, qd and tau is about 180 kB of JSON; such an act is refused (400
+  "request too large") before it reaches the match, and neither the instruction nor RULES.md states the limit
+  (Astra's agents met it in the 2026-10 screening, docs/screening/basketball3x3.md, and compacted their plans). The
+  reference streams its long commands ("Over HTTP" above); an entrant has to do the same. The owner's call: state the
+  limit in the instruction, or raise it (a core change).
+* **Contact without a cost** (D6; the baselines in "The scripted levels"): a team that only chases the ball
+  (reflex) keeps L1 from scoring by running into its walking holder and crowding its throw (7.8 pushing fouls
+  called a game against it, about as many of L1's falls not called) and wins half its games by the coin toss
+  after 0 : 0. Options for the owner: a cost for repeated fouls (FIBA 3x3 Art. 15: from a team's 7th foul two
+  free throws; here e.g. a point, or a free throw from 4.225 m, which the table's throws reach); a stricter call
+  (a fall of the ball's holder within 0.5 s of a contact with an opponent that moved towards it, whatever its
+  speed); no coin toss for a 0 : 0 game (a draw; in the screening a loss for both).
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).
