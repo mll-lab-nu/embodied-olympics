@@ -453,6 +453,7 @@ def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
 # (core/parity.py); the physics model and the spectators' video are unchanged.
 CAMERA_LITE = dict(plane_grid_m=2.0, offsamples=0, numslices=8, numstacks=4, numquads=2)   # numquads 2: a box face lit
 #                                     at 3 x 3 points (1: the corners only, a large panel close up turned paler)
+#                                     (4, MuJoCo's default: a race frame p99 15-16 ms even with more CPUs; review doc dronex1 2b)
 
 
 def camera_lite(xml: str, lite: dict = CAMERA_LITE) -> str:

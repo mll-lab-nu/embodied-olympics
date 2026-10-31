@@ -243,6 +243,9 @@ latency_steps = 2                     # L: the frame of step k is delivered at k
 render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS): 100 frames per second per seat at x1
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS); unset, each starts 2 x host cores
                                       # and the 4-seat race used up the sim's pids_limit 256 (step 5, 10-17)
+                                      # (a grid of K 2-6 x LP 2-6 on EPYC 7V13, review doc dronex1 2b: at most 1-2 ms
+                                      # either way, llvmpipe's vertex stage being serial; render_procs splits a frame by
+                                      # camera, so it cannot help one FPV camera per seat)
 png_level = 1                         # zlib level of the images (lossless; level 6 cost ~4 ms of a ~10 ms frame)
 render_backend = "osmesa"             # the official tier's renderer (Chi 2026-10-31, D4: one per tier; the CPU): core 0.5.5 (PR #483,
                                       # not on main yet) makes the world refuse another MuJoCo GL backend; on main the
