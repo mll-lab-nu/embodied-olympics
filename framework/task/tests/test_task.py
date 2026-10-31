@@ -185,7 +185,7 @@ class Instruction(unittest.TestCase):
         heads = [x for x in text.splitlines() if x.startswith("## ")]
         self.assertEqual(heads, list(instruction.CHAPTERS))
         for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores, 16 GB",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "8 vCPUs (hardware threads), 16 GB",
                   "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
                   "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
                   instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
@@ -221,6 +221,14 @@ class Instruction(unittest.TestCase):
         self.assertIsNone(instruction.opponent_kind(ts))
         _, _, _, ts, _ = built("soccer-team-wallclock-program-standard", "soccer")  # a team format: one seat per player
         self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
+
+    def test_seat_gpu_and_cpu_text(self):
+        """Chi 10-31: chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
+        g = spec.gpu_slice()
+        self.assertEqual((g["model"], g["mig_profile"], g["memory"]), ("NVIDIA RTX PRO 6000 Blackwell", "2g.48gb+gfx", "48GB"))
+        self.assertEqual(instruction.gpu_text(g), "Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx "
+                         "instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.")
+        self.assertEqual(instruction.cpu_text(4), "4 vCPUs (hardware threads)")
 
     def test_lint_catches(self):
         """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
