@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:037e72ffe6de3f7010278c913cde7df3d434d7f74730283f7a19c5e091c00c1a",
+   "digest": "sha256:3a69438d59e21e303076c0042c4d3467e01f6223f128ff65d4a4276d9ceff684",
    "in": "official_runtime",
    "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:fb4e69d678f268eb72728670fbe4926e72ca4bfbb633b05d47327763c1954d1f",
+   "digest": "sha256:387f30147dfa70a2d530f21f32f205f42ffddabe06348ae3b9e3afce5199d24e",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e788d41ec1eeb91084f25c36a0c9459053e2cc5d5612265e0dc6139af2c37e5d",
+   "digest": "sha256:3d8f29a6d80a78a367a20fa1500f4f5604ae6027be9f4cc7b57ff413ebb2cfa9",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:607755ddd3a8e88e214bdbb68f92bdbc13306c2f125f6a60f3cfa8b0e974661f",
+  "digest": "sha256:f5f5a447e44e9ea7cc8713f4f030dfb9aeea3cc5424ee3fdc4fb2513ded41cd7",
   "path": "instruction.md"
  },
  "private": {
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:e098dfe099b1f4a619e880614fb3f505970a21fc3a3ca91d81af185d6a941789",
+  "digest": "sha256:e3ac7287bf91e859e7a913440b251252001c5366864eb9c62bfa7c46bc48dce4",
   "path": "taskspec.json"
  }
 }

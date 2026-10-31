@@ -67,13 +67,18 @@ game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`:
                                    # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
-[seat.cpus]                        # Chi 10-31: the seat's CPU budget, one per track and the same for every sport. The
-athlete = 4                        # unit is the vCPU: one hardware thread (a logical CPU; a physical core with SMT has
-engineer = 8                       # two). All of a seat's containers (player, practice service, skill) share these
+[seat.cpus]                        # Chi 10-31 (SEATCPU option B): the seat's CPU budget, the same for every sport: one
+athlete = 16                       # whole L3 cache domain of the official machine (8 cores / 16 threads; core/machine.py
+engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
+                                   # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size. The sizes wait
-                                   # for the SEATCPU measurement (Engineer 8 or 16, Athlete 4 or 8); the world
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size; the world
                                    # container and the machine: core/machine.py
+
+[seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU, Chi 10-31): informational,
+athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may
+engineer = 8                       # declare its own: sport.toml [machine] min_seat_vcpu (a number or a table by
+                                   # "<track>", "<format>.<track>", default)
 
 [seat.gpu]                         # Chi 10-31: the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
 class = "rtxpro6000/mig-2g.48gb+gfx"   # half an NVIDIA RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance. `class`

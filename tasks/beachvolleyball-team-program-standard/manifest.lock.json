@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0386fa9380b43e56bf527bd289f4d0cd075e7f575d3085155718ced9e5c263d3",
+   "digest": "sha256:ed02774130cc79e746ef39c5abf22356d48875ce42c45e7432e96d8b001211d1",
    "in": "official_runtime",
    "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:657ab1b3f6e541b48e2f13926438277e51e8bb9b984d99f609f2f27b22e23fcd",
+   "digest": "sha256:cdbb9ac344180d1c964856ee855c0ab098e85fed53a24ae7cb959e68fb31adbf",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9bb70650fb2053f233c23eaf4b19861e5f183c088ab8b074eda7d2ccd948d105",
+   "digest": "sha256:99731e7b6929b39cae16ceb2bc4c17aea8dd69af489c77fe88eb43b3840c52a9",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:17ce231994918e811f483c1566abc7e296131f632cbd5a70a435d0fce9a3dc53",
+  "digest": "sha256:a4565b157863d49bfaa19d47ee734bcb50904e4534bd3ea6922be8f88618b0c3",
   "path": "instruction.md"
  },
  "private": {
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:745c1cc3a2045e4acb444abec861a665d6db861f1c6e97ed81137fc33ee08325",
+  "digest": "sha256:19edfba961ffb025f5fcf150820b3e1423925bebefb979d8cb83f9565759edae",
   "path": "taskspec.json"
  }
 }

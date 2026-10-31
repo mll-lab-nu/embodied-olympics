@@ -10,7 +10,9 @@ VERSION = "0.5.7"   # 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every spor
 # rendering 8 / plan workers 2: PLAN_VCPU_PER_SEAT 1 per Athlete seat, a task without plan workers gives them to
 # rendering) + the platform seat (a player seat's size) + SYSTEM_VCPU 2. The generator sizes the world's container
 # from it (sport.toml sim_cpus / plan_cpus are refused) and records the parts in the TaskSpec's `machine`; the world's
-# own behaviour is unchanged (no replay differs).
+# own behaviour is unchanged (no replay differs). Seats (SEATCPU option B, Chi 10-31): every player seat and the
+# platform seat 16 vCPU = one L3 domain of the machine (L3_DOMAINS x VCPU_PER_L3_DOMAIN); core/platform_seat.py
+# TRACK_CPUS 16 / 16; machine.fits.
 # 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #482 / #483's 0.5.5, whose
 # core/workers.py CPU helpers and RO_WORLD_CPU / RO_HOST_CPUS / RO_CPUS_ALL / RO_PLATFORM_CPUS declarations it carries
 # verbatim). (1) Platform seats (core/platform_seat.py): a platform opponent (the official scripted levels L1-L3, any
