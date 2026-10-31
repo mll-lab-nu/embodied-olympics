@@ -118,9 +118,20 @@ class _M:
 
 
 def clone(w):
-    """An exact copy of the world (MuJoCo state, arbiters, FALCON's history, the referee's state)."""
+    """An exact copy of the world (MuJoCo state, arbiters, FALCON's history, the referee's state). low-12: the robot
+    library's output stage (bodies/servo.py Actuators, the PD's implicit damping of g1-7) writes each physics step's
+    damping into a view of the model's actuator_biasprm; a deepcopy turns that view into an array of its own, so the
+    copy's motors would keep the damping of the moment of the copy (a throw at the torque limit braked to a crawl):
+    re-pointed at the copy's model."""
     memo = {id(m): m for m in list(sys.modules.values())}
-    return copy.deepcopy(w, memo)
+    wc = copy.deepcopy(w, memo)
+    for a in wc.arbs:
+        act = getattr(a, "act", None)
+        if act is not None and getattr(act, "implicit", False):
+            flat = act.m.actuator_biasprm.reshape(-1)
+            assert np.shares_memory(flat, act.m.actuator_biasprm)
+            act._bias = (flat, act._bias[1])
+    return wc
 
 
 def state(w):
