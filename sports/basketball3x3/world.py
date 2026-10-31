@@ -29,9 +29,10 @@ it inside the no-charge semicircle; TAKE_S: the low-9 referee's hand-over, off b
 the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a dribbled ball can be
 stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
 ball on the floor is live: a robot may pick it up, D22 dropped in low-10; a ball nobody took after a made basket: the
-check ball of the team that was to take it, low-11); game time, the winning score, overtime. A
-stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play
-resumes with a check ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11). The world ends at TIME_CAP_S of world time (D23).
+check ball of the team that was to take it, low-11); game time, the winning score, overtime. A stoppage freezes the
+world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play resumes with a check
+ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11). The world ends at TIME_CAP_S of world time
+(D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 

@@ -16,6 +16,11 @@ by contact (their robots without the ball stand, or play the reference's defence
                  with surer check-ball shots: only audited aim corrections, its own turn programs as well, its throws
                  timed as the table's (Level3)
 
+low-11 (the owner 2026-10-31: the check ball 8.4-8.6 m from the ring, beyond any standing throw; a ball nobody takes
+after a made basket is the other team's check ball): L1 and L2 never walk with the ball and L3's table throws aim only
+from the check ball's stance, so no level scores from the check ball until the reference's walk-in shot lands (agent
+R1); the levels above are low-10's.
+
 Every level is a camera-only peer of the entrant: each of its robots is played by its own player instance on what a
 team-format seat of that robot gets (its own state, the referee's information and the team's events of the unit; no
 ball or other robot coordinates) and that robot's head camera image (the players' scene, the task's renderer), and
