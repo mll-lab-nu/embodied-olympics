@@ -21,8 +21,7 @@
              each act sends 5 rows from 3 calls of the skill on that one observation: too stale for this gait,
              which leaves its lane within a few metres (README). High level, 110 m hurdles: PLACEHOLDER (the high
              level has no hurdle skill): it stands and withdraws 1 s after the gun (did not finish).
-             Alone (four races, the best valid time counts), once it has a valid time it withdraws from the remaining
-             races as they are called (banked): the same result in one race.
+             Alone (three attempts, the mean time counts: athletics-9) it runs every race.
              The task's oracle is reference_player.py: this file with the skill packed in (`pack`), because
              tools/generate.py copies only that one file into solution/.
   Stand      never commands: the robot stands on the stand gains (no false start, no result).
@@ -300,15 +299,6 @@ def _image(view):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB"))
 
 
-def banked(state) -> bool:
-    """A meeting alone (several races, the best valid time counts) in which the robot already has a valid time (a
-    finished race in the observation's `results`). The Reference then withdraws from the remaining races at once: its
-    result is the same, and its meetings (the oracle's, the generic tests' in-process ones) take one race, not four."""
-    res = state.get("results") or []
-    return (int(state.get("races") or 1) > 1 and bool(res) and all(r.get("places") == ["you"] for r in res)
-            and any((r.get("you") or {}).get("status") == "finished" for r in res))
-
-
 class Stand:
     def __init__(self, spec, seat, seed=0):
         self.spec = spec
@@ -352,8 +342,6 @@ class Reference:
             self.hist = []
             self.skill, self.step = None, None
             self.sight = HurdleSight(self.spec) if self.hurdles and not self.high else None
-        if banked(st):                               # alone, a valid time already: keep it, leave the other races
-            return {"type": "withdraw"} if (st.get("you") or {}).get("status") in ("marks", "running") else None
         if st.get("race_phase") != "running" or (st.get("you") or {}).get("status") != "running":
             return None
         if self.hurdles and self.high:               # no hurdle skill at the high level: the placeholder

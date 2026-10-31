@@ -2,7 +2,7 @@
 Reference on the platform's running policy, its truth twin, simple baselines and the capability-sensitivity variants.
 hooks_110mh.py reuses these classes for the 110 m hurdles at the low level (Agent as Robotics Engineer).
 
-Variants (one robot alone in lane 4; a meeting of four races, the Reference withdraws once it has a valid time):
+Variants (one robot alone in lane 4; a meeting of three attempts, the mean time counts: athletics-9):
   reference        builtin_players.Reference unchanged: lane keeping from the head camera and the IMUs, run at 4 m/s
   reference_truth  the same program with its perception replaced by the true state: the lane offset is the pelvis's
                    true distance from the lane's centre line (no images); for the hurdles also the true distance to the
@@ -15,8 +15,9 @@ Variants (one robot alone in lane 4; a meeting of four races, the Reference with
   a1_coarse4/16    A1 (where am I): the head camera's image block-averaged over 4 x 4 / 16 x 16 pixels
   a4_hold2/6       A4 (real time): a new decision only every 2nd / 6th observation (10 / 30 control steps), the
                    last command held in between (the start too: the reaction to the gun is as late)
-Score: `point_share` = the sport's continuous score `performance` (race distance / best valid time, m/s; 0 without a
-valid finish); `won` = a valid finish (the solo success line)."""
+Score: `point_share` = the sport's continuous score `performance` (alone: race distance / the mean time of the three
+attempts, a race without a valid finish counting its time limit, m/s); `won` = at least one valid finish (the solo success
+line)."""
 from __future__ import annotations
 
 import base64
@@ -112,9 +113,6 @@ class Variant(bp.Reference):
         if v in HOLD:
             self.n_obs += 1
             if (self.n_obs - 1) % HOLD[v]:
-                st = view["state"]
-                if bp.banked(st) and (st.get("you") or {}).get("status") in ("marks", "running"):
-                    return {"type": "withdraw"}
                 return None
         return super().act(view)
 
@@ -168,9 +166,9 @@ def summary(res, players):
     races = ff.get("results") or []
     me = [r.get("A") or {} for r in races]
     best = (ff.get("best_time") or {}).get("A")
-    dist = 110.0 if ff.get("event") == "110mh" else 100.0
-    perf = 0.0 if best is None else dist / float(best)
-    run = [x for x in me if x.get("reason") != "withdrew"]     # races it ran (not the ones it left once banked)
+    mt = (ff.get("mean_time_s") or {}).get("A")
+    perf = 0.0 if not mt else (110.0 if ff.get("event") == "110mh" else 100.0) / float(mt)
+    run = [x for x in me if x.get("reason") != "withdrew"]     # races it ran (not the ones it withdrew from)
     st = [x.get("status") for x in run]
     falls = sum(1 for x in run if str(x.get("reason") or "").startswith("down for"))
     return {"won": best is not None, "point_share": round(perf, 6), "scores": [int(best is not None), int(best is None)],

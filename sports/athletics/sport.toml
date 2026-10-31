@@ -7,9 +7,9 @@
 [sport]
 name = "athletics"
 title = "Athletics: 100 m and 110 m hurdles (humanoid robots)"
-summary = "the straight sprints for humanoid robots under the World Athletics rules: a simulated Unitree G1 humanoid (29 joints, real motor limits) in its own lane of a straight 8-lane track runs 100 m, or 110 m over ten hurdles; at the high level (100 m) your command is the velocity of the platform's G1 running policy (up to about 4 m/s before the robot falls), so you react to the gun, choose the speed and keep your lane from the camera, and you may take any joint groups over with your own joint-target plans at any time (a start posture, say), which hand back to the running policy when they run out; at the low level there is no walking or running controller: your commands are plans of joint position targets (10 ms rows, gains, feed-forward torques), so standing up to the gun, the start, the gait, steering and clearing a hurdle are your own program; you see the track only through the robot's head camera and know the robot only from its joint encoders, motor torques and two IMUs (no position, no velocity); the starter's commands (on your marks, set, the gun) come in the observation, a start movement less than 0.100 s after the gun is a false start; a meeting alone is four races (your best valid time counts), a duel three races; after each race the world freezes and you may revise your program before the next; format `100m` / `110mh`: alone, success = a valid finish within the time limit; `100m-duel` / `110mh-duel`: against another player in the next lane, the first to win two races wins"
+summary = "the straight sprints for humanoid robots under the World Athletics rules: a simulated Unitree G1 humanoid (29 joints, real motor limits) in its own lane of a straight 8-lane track runs 100 m, or 110 m over ten hurdles; at the high level (100 m) your command is the velocity of the platform's G1 running policy (up to about 4 m/s before the robot falls), so you react to the gun, choose the speed and keep your lane from the camera, and you may take any joint groups over with your own joint-target plans at any time (a start posture, say), which hand back to the running policy when they run out; at the low level there is no walking or running controller: your commands are plans of joint position targets (10 ms rows, gains, feed-forward torques), so standing up to the gun, the start, the gait, steering and clearing a hurdle are your own program; you see the track only through the robot's head camera and know the robot only from its joint encoders, motor torques and two IMUs (no position, no velocity); the starter's commands (on your marks, set, the gun) come in the observation, a start movement less than 0.100 s after the gun is a false start; a meeting alone is three attempts (races; your result is their mean time, an attempt without a valid finish counting the race's time limit), a duel three races; after each race the world freezes and you may revise your program before the next; format `100m` / `110mh`: alone, success = at least one valid finish within the time limit; `100m-duel` / `110mh-duel`: against another player in the next lane, the first to win two races wins"
 protocol = "realtime"
-revision = "athletics-8"                # athletics-8: four races alone (were six; a meeting whose every race runs to its time limit must end within the session cap: sport.toml [termination], 2026-10-28); athletics-7.1: the cameras' near plane 0.1 m (track.camera_planes; MuJoCo's default was 1.47-1.57 m here and cut the bottom of the head camera's picture, 2026-10-19); athletics-7: hurdles 0.08 m high (owner 2026-10-15; were 0.20 m), the low level's 110 m hurdles reference; athletics-6: the library G1 g1-4 (self-collision: arms x torso, legs x legs, shin x foot), after merging main (2026-10-10)
+revision = "athletics-9"                # athletics-9: alone three attempts ranked by their mean time (the competition format's single-player event, 2026-10-31; a failed attempt counts the race's time limit, owner 2026-10-31), ported to main (core 0.5.x: no declared reaction delay; the unified seat instruction; body realism A+B+C, #403); athletics-8: four races alone (were six; a meeting whose every race runs to its time limit must end within the session cap: sport.toml [termination], 2026-10-28); athletics-7.1: the cameras' near plane 0.1 m (track.camera_planes; MuJoCo's default was 1.47-1.57 m here and cut the bottom of the head camera's picture, 2026-10-19); athletics-7: hurdles 0.08 m high (owner 2026-10-15; were 0.20 m), the low level's 110 m hurdles reference; athletics-6: the library G1 g1-4 (self-collision: arms x torso, legs x legs, shin x foot), after merging main (2026-10-10)
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; Unitree G1 humanoids of the robot library (Menagerie meshes, foot contact spheres, the library's self-collision), joint PD through Unitree's motor torque-speed curves; hinged hurdles that tip over when hit)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -39,7 +39,7 @@ affects_result = true
 [[deviations]]
 id = "D4"
 rule = "TR 17.1, TR 20 (rounds, seeding, qualification)"
-text = "a meeting is a series of races between the same robots without qualification: four races alone (race 1 to race 4), three in the duel (heat, semi-final, final); the single format: the result is the best valid time of the four races; the duel: each race is won by the better result (a finisher's time, else the farther distance of a robot that did not finish, a disqualified robot last), the first to win two races wins; lanes 4 and 5, the first side in lane 4 in race 1, swapped in race 2, drawn from the seed in race 3"
+text = "a meeting is a series of races between the same robots without qualification: three attempts alone (race 1 to race 3), three in the duel (heat, semi-final, final); the single format (the competition format's single-player event, 2026-10-31: 3 attempts on the same seed, the placing by their mean, no qualifying round and no final): the result is the mean time of the three attempts, an attempt without a valid finish (did not finish within the time limit, disqualified, false start, withdrawn, not run) counting the race's time limit, the worst result (owner 2026-10-31), so the mean is always finite; equal means are separated by the better best attempt, then the better second-best (count-back, as in the field events, TR 25.22), then a lot drawn from the seed; the duel: each race is won by the better result (a finisher's time, else the farther distance of a robot that did not finish, a disqualified robot last), the first to win two races wins; lanes 4 and 5, the first side in lane 4 in race 1, swapped in race 2, drawn from the seed in race 3"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -72,14 +72,16 @@ rule = "TR 17 (aid), the athlete"
 text = "the athlete is a Unitree G1 humanoid robot (the robot library's model: 29 joints, Unitree's motor torque-speed curves); the player commands it through the library's arbiter (high: the velocity command of the platform's running policy, whose targets pass the same plan checks; low: plans of joint targets) and sees only its sensors and head camera; nobody may touch the robot; the robot collides with itself as the library model declares (bodies/unitree_g1 [self_collision], g1-4: arms x torso, legs x legs, shin x foot)"
 affects_result = false
 
-[formats.100m]                        # alone: the best valid time of four races against the time limit
+[formats.100m]                        # alone: three attempts, the mean time (a failed attempt counts the 120 s limit)
 seats = ["A"]
 opponent = false
-success = { score_at_most = 120.0 }   # a valid finish (the race time limit)
+objective = "maximize"                # the score is distance / the mean time: higher is better, no target to stop at
+success = { score_at_least = 0.8334 } # at least one valid finish: no finish scores 100 / 120 = 0.83333 m/s
 [formats.110mh]
 seats = ["A"]
 opponent = false
-success = { score_at_most = 150.0 }
+objective = "maximize"                # the score is distance / the mean time: higher is better, no target to stop at
+success = { score_at_least = 0.7334 } # at least one valid finish: no finish scores 110 / 150 = 0.73333 m/s
 [formats.100m-duel]                   # two players in lanes 4 and 5
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER's robot runs in lane 4 in race 1
@@ -94,7 +96,8 @@ first = ["A", "B"]
 [formats.100m-practice]
 seats = ["A"]
 opponent = false
-success = { score_at_most = 120.0 }
+objective = "maximize"
+success = { score_at_least = 0.8334 }
 preview = true
 [formats.100m-duel-practice]
 seats = ["A", "B"]
@@ -150,11 +153,11 @@ name = "unitree_g1"
 controllers = ["arbiter"]
 
 [seat.low]                            # the low level's information boundary: the toolkit (= the manifest's tools)
-files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_robot.xml" = "seat/g1_robot.xml", "/opt/robot/LICENSE.unitree_g1" = "seat/LICENSE.unitree_g1", "/opt/robot/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_robot_only.xml" = "seat/g1_robot.xml", "/opt/robot/LICENSE.unitree_g1" = "seat/LICENSE.unitree_g1", "/opt/robot/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
-run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/g1_robot.xml'); assert (m.nq, m.nu, m.ncam) == (36, 29, 2)\""]
-note = "Your robot's own model is /opt/robot/g1_robot.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
+run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/g1_robot_only.xml'); assert (m.nq, m.nu, m.ncam) == (36, 29, 2)\""]
+note = "Your robot's own model is /opt/robot/g1_robot_only.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
 
 [timing]
 slowdown = 20                         # RCB_SLOWDOWN: one 10 ms control step every 0.2 wall seconds (owner 2026-10-10:
@@ -162,19 +165,17 @@ slowdown = 20                         # RCB_SLOWDOWN: one 10 ms control step eve
                                       # running policy as a live low-level player finished 3/3 races at 20, 1/3 at 10)
 start_timeout_s = 1800
 ready_timeout_s = 300                 # each review (between races), as the other real-time sports (owner 2026-10-10)
-reaction_delay_steps = 0              # declared reaction delay D (core 0.2.18; CONTRIBUTING.md "Declare the reaction
-                                      # delay"): the median observe-to-effect latency of our programs through the
-                                      # service at x20 is 0 control steps (an act lands in the step it saw: a step
-                                      # is 200 ms of wall time): tools/live.py, final.json `reaction`, 2026-10-15: the
-                                      # low-level 110 m hurdles oracle (athletics-7, seed 1) 13184 acts, 99.7 %
-                                      # within 0, max 2; the high-level Reference (the same player, in 100m-race on
-                                      # athletics-heats) 452 acts, all within 0. Declaring 0 changes nothing: it is
-                                      # the rule of an undeclared sport (the next control-step boundary)
 
 [observation]
 fields = ["event", "race", "races", "round", "lane", "race_phase", "clock_s", "race_t_s", "you", "robot", "events", "results"]
 renderer = "mujoco"
 frame_budget_ms = 500                 # one head camera of 480 x 270 (the G1's meshes)
+latency_steps = 3                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
+                                      # step c + 3, never earlier; athletics-9): 30 ms, about one frame of the G1's head
+                                      # camera (a RealSense D435i at 30 fps), and at x20 600 ms of wall time, more than the
+                                      # 500 ms frame budget, so a drawing is not late (a late frame is a render miss, which
+                                      # can void a match). Undeclared before athletics-9 (delivered when drawn)
+robot_camera = "head_left"            # the robot model's camera the head camera is (torso_link: the waist joints turn it)
 columns = 1
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them
@@ -186,14 +187,14 @@ race = "your time runs from the gun to the instant the front of your robot's tor
 hurdles = "110 m hurdles: ten hurdles 0.08 m high in your lane at 13.72 m and then every 9.14 m (13.72, 22.86, ..., 95.98 m; 14.02 m from the last to the finish); the bar (1.18 m wide, 2 cm deep, its white face from 0.04 m to 0.08 m above the track with three black stripes) has its near face at the mark, its feet point back towards you; it tips forwards when pushed (17.4 N at the bar's centre); knocking hurdles down is allowed; disqualified: a foot or leg beside a hurdle below its top while passing it (TR 22.6.1), any hand, wrist or forearm contact with a hurdle (TR 22.6.2), touching another lane's hurdle"
 robot = "Unitree G1 (29 joints in the Unitree SDK order: legs 2 x 6, waist 3, arms 2 x 7), 33.3 kg, about 1.32 m: the robot library's bodies/unitree_g1 (its body.toml: real limits with sources); /spec `robot`: joint order, groups, ranges, speed and torque limits, the stand pose"
 actions = "withdraw = leave the race (did not finish; TR 17.6). High level (100 m): run = vx, vy, wz, the velocity command of the platform's G1 running policy in the robot frame (0 <= vx <= 5 m/s, |vy| <= 0.12 m/s, |wz| <= 0.5 rad/s, rate-limited: forward 1.5 m/s per second; the first run starts the policy from the stand at once; measured on this G1: 100 m in 27.1 s at vx 4.0, the robot falls within about 5 s at 5.1); plan (as the low level's, the same checks, at most one of the player's plans per 20 ms) takes its groups from the running policy until its rows run out or the next run, then the policy drives them again from the plan's last targets. Low level: plan = groups (some of legs, waist, arms, in order) and q: 1-300 rows of their joint targets, one per 10 ms control step (the last row held), optional qd, tau (q's shape), kp, kd (one per column, capped); every 1 ms the motors apply kp (q_row - q) + kd (qd_row - qd) + tau_row through their torque-speed curves; rows within the joint ranges (else HTTP 400) and within the speed limits row to row and from the current target (else the plan is rejected at its effect step); at most one plan per 20 ms; a planned group gets no gravity compensation; no walking policy. A command takes effect at the next control step"
-observation = "robot: joint positions q, velocities dq, motor torques tau, the joint targets now in effect q_target (29 each, `joints` order), who controls each joint group (owner: hold, plan; high level: control = run, player or stand) and the plans' progress, the running command now applied (high level), the pelvis and torso IMUs (orientation quaternion w x y z in the track frame, gyro rad/s, accelerometer m/s^2, all in the IMU's frame); the head camera (one tile, 480 x 270, 58 degree vertical field of view, the G1's head camera tilted 0.35 rad down, near plane 0.1 m; skip it with the observation query {\"images\": false}); race_phase (on_your_marks, set, running, finished), clock_s (since the gun), your status, the starter's commands and your own referee calls, the results of finished races (both robots); no position, velocity or ground truth"
-meeting = "alone: four races (race 1 to race 4); the duel: three races (heat, semi-final, final); after each race the world freezes and every player reviews: you may change, test and restart your program, then game ready WHY PLAN and the robots are placed for the next race (your lane may change: `your_lanes` in /spec)"
-single_format = "100m / 110mh (100m-practice: the same race, a practice task): your robot runs alone in lane 4; your result is your best valid time of the four races; success = a valid finish within the time limit"
+observation = "robot: joint positions q, velocities dq, motor torques tau, the joint targets now in effect q_target (29 each, `joints` order), who controls each joint group (owner: hold, plan; high level: control = run, player or stand) and the plans' progress, the running command now applied (high level), the pelvis and torso IMUs (orientation quaternion w x y z in the track frame, gyro rad/s, accelerometer m/s^2, all in the IMU's frame); the head camera (one tile, 480 x 270, 58 degree vertical field of view, the G1's head camera tilted 0.35 rad down, near plane 0.1 m; the image shows the world 3 control steps (30 ms) before the step it is delivered with; skip it with the observation query {\"images\": false}); race_phase (on_your_marks, set, running, finished), clock_s (since the gun), your status, the starter's commands and your own referee calls, the results of finished races (both robots); no position, velocity or ground truth"
+meeting = "alone: three attempts (race 1 to race 3); the duel: three races (heat, semi-final, final); after each race the world freezes and every player reviews: you may change, test and restart your program, then game ready WHY PLAN and the robots are placed for the next race (your lane may change: `your_lanes` in /spec)"
+single_format = "100m / 110mh (100m-practice: the same race, a practice task): your robot runs alone in lane 4; your result is the mean time of the three attempts; an attempt without a valid finish (you did not finish within the time limit, were disqualified, false-started or withdrew) counts the race's time limit (120 s / 150 s), so every attempt matters; your score is the race distance / that mean time (m/s); equal means: the better best attempt, then the better second-best, then a lot drawn from the seed; success = at least one valid finish within the time limit"
 duel_format = "100m-duel / 110mh-duel (100m-duel-practice: the same race, a practice task): two robots in lanes 4 and 5 (FIRST_PLAYER in lane 4 in race 1, swapped in race 2, drawn in race 3); each race is won by the faster finisher, else by the farther robot that did not finish (a disqualified robot is last); the first to win two races wins the meeting"
 
 [score]                               # the continuous score (core/score.py; CONTRIBUTING.md "Freeze a sport")
 name = "performance"
-text = "the best valid performance of the meeting, larger is better: the race distance divided by the best valid time, in m/s (0 without a valid finish)"
+text = "larger is better, in m/s: alone, the race distance divided by the mean time of the three attempts (an attempt without a valid finish counts the race's time limit); the duel, the race distance divided by the best valid time (0 without a valid finish)"
 from = "hook"                         # plugin.py continuous_score(): one definition per event
 forfeit = 0.0
 
@@ -295,19 +296,19 @@ episodes = "golden"
                                       # wall_bound, safety_cap): a race (one unit) ends at its time limit after the gun at
                                       # the latest, and the gun comes at most 4.2 s after "on your marks" (track.SET_AT_S +
                                       # GUN_HOLD_S): 124.2 s (100 m) and 154.2 s (110 m hurdles) of world time, + 0.1 s for
-                                      # the step that ends it; units = races (track.World.rounds: four alone, three in the duel)
+                                      # the step that ends it; units = races (track.World.rounds: three alone, three in the duel)
 [termination.100m]
-max_units = 4
+max_units = 3
 max_unit_sim_s = 124.3
-max_sim_s = 497.2
+max_sim_s = 372.9
 [termination.100m-practice]
-max_units = 4
+max_units = 3
 max_unit_sim_s = 124.3
-max_sim_s = 497.2
+max_sim_s = 372.9
 [termination.110mh]
-max_units = 4
+max_units = 3
 max_unit_sim_s = 154.3
-max_sim_s = 617.2
+max_sim_s = 462.9
 [termination.100m-duel]
 max_units = 3
 max_unit_sim_s = 124.3
@@ -322,17 +323,17 @@ max_unit_sim_s = 154.3
 max_sim_s = 462.9
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 1800 s start limit + the 0.2 s
-# barrier lead + a 300 s review per race + max_sim_s x slowdown 20: 12944.2 s (100 m), 15344.2 s (110 m hurdles),
-# 10158.2 s (100 m duel), 11958.2 s (110 m hurdles duel)); the Runner's safety cap is ceil(1.05 x that). A player that
-# joins and never moves (every race to its time limit, every review window in full) ends with a valid result of no
-# time (2026-10-28: with six races alone the worst case was 18516 s / 22116 s, over the 14400 s cap: such a meeting was
-# voided at the cap; tools/wallcap.py checks every task)
+# barrier lead + a 300 s review per race + max_sim_s x slowdown 20: 10158.2 s (100 m, alone and the duel), 11958.2 s
+# (110 m hurdles)); the Runner's safety cap is ceil(1.05 x that). A player that joins and never moves (every race to its
+# time limit, every review window in full) ends with a valid result of every attempt at its time limit (2026-10-28: with six races alone the
+# worst case was 18516 s / 22116 s, over the 14400 s cap: such a meeting was voided at the cap; athletics-9: three
+# attempts alone, the duel's bound; tools/wallcap.py checks every task)
 [[tasks]]
 track = "athlete"
 id = "athletics-100m-wallclock-program-standard"
 format = "100m-practice"            # practice (preview), not official
 action_level = "high"
-agent_timeout_s = 15000
+agent_timeout_s = 11700
 [[tasks]]
 track = "athlete"
 id = "athletics-100m-duel-wallclock-program-standard"
@@ -344,13 +345,13 @@ track = "engineer"
 id = "athletics-100m-wallclock-program-lowlevel-standard"
 format = "100m"
 action_level = "low"
-agent_timeout_s = 15000
+agent_timeout_s = 11700
 [[tasks]]
 track = "engineer"
 id = "athletics-110mh-wallclock-program-lowlevel-standard"
 format = "110mh"
 action_level = "low"
-agent_timeout_s = 17700
+agent_timeout_s = 13800
 [[tasks]]
 track = "engineer"
 id = "athletics-100m-duel-wallclock-program-lowlevel-standard"
@@ -374,6 +375,6 @@ a2 = 2                                # whole-body dynamics: balance, ground con
 a3 = 2                                # low: every motion of the robot is the player's own controller; high: start, pace, steering
 a4 = 2                                # real time (x20): 10 ms control steps, the gun and the 0.100 s reaction rule
 b1 = 1                                # false start, lanes, hurdle rules, the finish
-b2 = 1                                # risk: speed against falling, four attempts (three in the duel), the opponent's results
+b2 = 1                                # risk: speed against falling, three attempts alone or in the duel (a failed attempt counts the time limit in the mean), the opponent's results
 b3 = 0
 physics = ["locomotion", "contact", "inertia_latency"]

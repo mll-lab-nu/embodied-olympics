@@ -4,7 +4,6 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
@@ -111,7 +110,16 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 270,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 3,
+    "rate_hz": 100.0,
+    "width": 480
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -156,30 +164,30 @@
  "sport": "athletics",
  "task_key": "athletics-100m-practice-athlete",
  "termination": {
-  "max_sim_s": 497.2,
+  "max_sim_s": 372.9,
   "max_unit_sim_s": 124.3,
-  "max_units": 4,
+  "max_units": 3,
   "rule": {
-   "ref": "athletics/100m-practice@athletics-8",
-   "text": "You play alone; success is a valid, complete match with a score of at most 120.0."
+   "ref": "athletics/100m-practice@athletics-9",
+   "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
-  "wall_bound_s": 12944.2
+  "wall_bound_s": 10158.2
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.01,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.2,
   "prepare_s": 1800.0,
   "slowdown": 20.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 13592.0
+  "wall_cap_s": 10667.0
  },
  "title": "Athletics: 100 m and 110 m hurdles (humanoid robots) · Solo · Athlete",
  "tools": {

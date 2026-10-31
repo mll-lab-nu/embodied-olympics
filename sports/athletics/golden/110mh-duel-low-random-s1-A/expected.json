@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "0fb578da3355252f58c4f0b3a6ee2c040c8b5e963df2ca5f8965e66a73bd939d",
+  "state_sha": "41cf34cf8345a4db7a2f80b48401fd6cab81a5d0629153ae83c1df199655c812",
   "scores": {
    "A": 0,
    "B": 0
   },
   "winner": "A",
-  "k": 629
+  "k": 627
  },
  "source": "core/local.py, players {'A': 'random', 'B': 'random'}, cfg {'sport': 'athletics', 'format': '110mh-duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }

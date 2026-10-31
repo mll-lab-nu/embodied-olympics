@@ -4,7 +4,6 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
@@ -111,7 +110,16 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 270,
+    "history": 1,
+    "id": "head",
+    "latency_steps": 3,
+    "rate_hz": 100.0,
+    "width": 480
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -181,19 +189,19 @@
   "max_unit_sim_s": 154.3,
   "max_units": 3,
   "rule": {
-   "ref": "athletics/110mh-duel@athletics-8",
+   "ref": "athletics/110mh-duel@athletics-9",
    "text": "The winner: the duel: the side that won more races wins (each race: the faster finisher, else the robot that got farther without finishing, a disqualified robot last); if level (races without a winner), the better best valid time; then the farther best distance; then (last resort, not from the rulebook) a draw fixed by the seed; there are no draws."
   },
   "wall_bound_s": 11958.2
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.01,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.2,
   "prepare_s": 1800.0,
   "slowdown": 20.0,
   "start_barrier": {

@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4c6afc068dde63c572f1a4b67a3ed961281d3bc6662aa48e9a9020612b19234c",
+   "digest": "sha256:30607accc43fe4cc7d001a4f5d9c35a4f5bf24b33bb37c15c9374d62cace75e9",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:607a16e14475d299f706303a1c51b22c5742051795d4042fec8734b5bf63c0c0",
-   "ref": "athletics-judge@athletics-8"
+   "digest": "sha256:f14e7aa36df2cdf5e755a1dd3cc422c58d3c8b133331bdb3997373ce0a8bf03e",
+   "ref": "athletics-judge@athletics-9"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -19,33 +19,33 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:28aa0327fbe8026ed2f4db1de66e5c2b79b289b0234f8098db88bd69bcf0884f",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:64f1cf3a94c00a5fc387330ecb140a285c9f68c4d2c5d463e9aba9398bd43ed3",
+   "digest": "sha256:78c7670e6be346456590931c6ee8d51cc333c7bb95aaefbd79355dda2211e627",
    "in": "seat_runtime",
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4620ebb39ec2fb664a9b7da7410974045b4c60524c67406aa3b480844ef9094c",
+   "digest": "sha256:e7adf86f7ce389ec0ded7e38d2163eda8d12f040c2200bdbd5c3352c5e3e413b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:163469fe2f5bc0c52a8dced8b091d406507bfb4214204232336a5b7db2cf8f2b",
+   "digest": "sha256:c3bda4adb3f283f5c59ae5dcdd671361e0b53f1e856ecdceeea7a0d118b6b6ba",
    "in": "official_runtime",
-   "ref": "athletics-world-decl@athletics-8"
+   "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:7e35f21473f1aa6bc8cafdb4b4b22522a5429dee34dc09b519a06b58d96b9ba8",
+   "digest": "sha256:b33ddbf403fcdf78fe99a7f6bf3f6fccbeaa42a2a60f9f3a91da02b1907a9c5f",
    "in": "official_runtime",
-   "ref": "athletics-world@athletics-8"
+   "ref": "athletics-world@athletics-9"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e9965502346f27d3b229e90bfcf91cd9563775e3734b06b0ef9e992471f8d234",
+  "digest": "sha256:01861c67b752a65a350fba798c4ba904f5984bb56aac1b0d6573f32e557124b6",
   "path": "instruction.md"
  },
  "private": {
@@ -70,15 +70,11 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "timing.control_dt_s",
-    "why": "no plugin facts (framework/task/facts.py probe)"
    },
    {
     "path": "action.layer_delay_steps",
@@ -91,10 +87,6 @@
    {
     "path": "scoring.continuous",
     "why": "[score] has no range"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
    },
    {
     "path": "integrity.tolerance",
@@ -125,16 +117,16 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": null,
-   "stale": "no facts (python3 -m framework.task.facts probe athletics)"
+   "source": "sha256:4a63886359d602bd5f5b3039c22164abfa508c4ad2a0bfdee96d1d2b36e3bb79",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "athletics-8"
+  "sport_revision": "athletics-9"
  },
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-practice-athlete",
  "taskspec": {
-  "digest": "sha256:ff06ca733aabd7ec328e087152e8e11ff66c848374547a2b3ae91cfda2508b51",
+  "digest": "sha256:43a48157026afdd4f5d80cd1c2fca066b03ac8018e1ea034bfa27a2d3baf4c61",
   "path": "taskspec.json"
  }
 }

@@ -221,7 +221,7 @@ def test_exploit_not_running_does_not_finish():
     assert m.phase().state == "unit_over"
     res = w.results[0]["A"]
     assert res["status"] == "dnf" and res["time"] is None, res
-    assert m.scores() == {"A": 9999.0}
+    assert m.scores() == {"A": round(100 / 120, 6)}         # every attempt at the time limit so far
     m.resume()                                    # race 2: lying down for 10 s does not finish either
     run_to(m, m.w.gun_k + 10)
     limp(m)
@@ -230,9 +230,28 @@ def test_exploit_not_running_does_not_finish():
     m.resume()                                    # race 3: withdrawing
     run_to(m, m.w.gun_k + 10)
     assert act(m, "A", {"type": "withdraw"}) == {"withdrawn": True}
-    m.step()                                      # (race 3 of four alone: the meeting goes on to race 4)
-    assert m.phase().state == "unit_over" and m.w.results[-1]["A"]["reason"] == "withdrew"
-    assert m.w.results[-1]["A"]["status"] != "finished" and m.scores() == {"A": 9999.0}
+    m.step()                                      # (race 3 of three alone: the meeting ends)
+    assert m.phase().state == "finished" and m.w.results[-1]["A"]["reason"] == "withdrew"
+    assert m.w.results[-1]["A"]["status"] != "finished" and m.scores() == {"A": round(100 / 120, 6)}
+    assert m.final_fields()["attempt_times_s"] == {"A": [120.0, 120.0, 120.0]}
+
+
+def test_solo_result_is_the_mean_of_three_attempts():
+    """Alone (athletics-9, owner 2026-10-31): the meeting is three attempts; the result is the mean time of the three, an
+    attempt without a valid finish (DNF, DQ, false start, withdrawn, not run) counting the race's time limit (the worst
+    result), so the mean is always finite; the score is the distance / the mean time (m/s, the same order)."""
+    m = SPORT.build(cfg())
+    assert len(m.rounds) == 3
+    m.w.results = [{"A": {"status": "finished", "time": 20.0}}, {"A": {"status": "dq", "time": None}},
+                   {"A": {"status": "finished", "time": 25.0}}]
+    assert m.attempt_times("A") == [20.0, 120.0, 25.0] and m.mean_time("A") == 55.0
+    assert m.scores() == {"A": round(100 / 55.0, 6)} and m.continuous_score() == m.scores()
+    assert m.final_fields()["countback_s"] == {"A": [20.0, 25.0, 120.0]}
+    m.w.results = m.w.results[:1]                 # the meeting ended after race 1 (a forfeit): races not run count 120 s
+    assert m.attempt_times("A") == [20.0, 120.0, 120.0] and m.scores() == {"A": round(100 / (260 / 3), 6)}
+    import plugin as P                            # the success line: one valid finish under the limit passes it
+    line = P.DECL["formats"]["100m"]["success"]["score_at_least"]
+    assert round(100 / ((119.9 + 240) / 3), 6) >= line > round(100 / 120, 6)
 
 
 def test_exploit_finish_counts_the_torso():
@@ -319,7 +338,7 @@ def test_exploit_lowlevel_toolkit_and_hidden_cases():
     decl = tomllib.loads((sport_dir / "sport.toml").read_text())
     files = decl["seat"]["low"]["files"]
     lo = decl["modes"]["low"]
-    assert files == {"/opt/robot/toolkit.toml": "seat/toolkit.toml", "/opt/robot/g1_robot.xml": "seat/g1_robot.xml",
+    assert files == {"/opt/robot/toolkit.toml": "seat/toolkit.toml", "/opt/robot/g1_robot_only.xml": "seat/g1_robot.xml",
                      "/opt/robot/LICENSE.unitree_g1": "seat/LICENSE.unitree_g1",
                      "/opt/robot/meshes": "../../bodies/unitree_g1/meshes",
                      lo["cases"]["practice_path"]: lo["cases"]["public"]}
@@ -526,21 +545,13 @@ def test_low_level_reference_drives_the_reference_skill():
 def test_reference_meetings_end_without_running_to_the_time_limit():
     """The built-in Reference's in-process meetings (the generic tests play every format at both levels) end when its
     races do: at the 110 m hurdles' high level (no hurdle skill, not offered) its placeholder's withdraw is accepted, so
-    each race ends 1 s after the gun (it ran every race to the 150 s limit when the withdraw was refused); alone, with
-    a valid time banked, it withdraws from the next race as it is called."""
-    import builtin_players as BP
+    each race ends 1 s after the gun (it ran every race to the 150 s limit when the withdraw was refused). Alone it
+    runs all three attempts (the mean counts, athletics-9)."""
     from core import local
     c = cfg("110mh", level="high")
     r = local.play(SPORT, c, local.make_players(SPORT, c, {"A": "reference"}, plugin=PLUGIN), render=False,
                    plugin=PLUGIN)
-    assert r["finished"] and r["k"] < 6 * 600 and r["scores"] == {"A": 9999.0}, r["k"]
-    done = {"race": 1, "round": "race 1", "places": ["you"], "you": {"status": "finished", "time": 27.1}}
-    st = {"race": 2, "races": 6, "race_phase": "on_your_marks", "you": {"status": "marks"}, "results": [done]}
-    ref = BP.Reference(local.seat_spec(SPORT, cfg("100m", level="high"), "A", plugin=PLUGIN), "A", 1)
-    assert BP.banked(st) and ref.act({"state": st, "observation": {}}) == {"type": "withdraw"}
-    for other in ({**st, "results": [{**done, "you": {"status": "dq"}}]},                 # no valid time yet
-                  {**st, "races": 3, "results": [{**done, "places": ["you", "opponent"]}]}):   # a duel
-        assert not BP.banked(other)
+    assert r["finished"] and r["k"] < 6 * 600 and r["scores"] == {"A": round(110 / 150, 6)}, r["k"]
 
 
 

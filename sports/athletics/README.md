@@ -14,16 +14,16 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | | High: Agent as Athlete | Low: Agent as Robotics Engineer |
 |---|---|---|
 | command | `run {vx, vy, wz}`, executed by the platform's **G1 running policy** (`run_policy.py`; C1801SYQ/g1_running, Apache-2.0, `policy/NOTICE.md`): 50 Hz from the robot's own sensors, its targets through the arbiter's `plan` like any player's; **and** the player's own `plan` for any groups (below) | `plan {groups, q, qd?, tau?, kp?, kd?}`: rows of joint targets for the leg / waist / arm groups, 10 ms each, up to 300 |
-| the platform gives | the gait (any speed up to about 4 m/s; faster commands fall) | the robot model (`/opt/robot/g1_robot.xml` + meshes), the plan interface, standing on the stand gains until the first plan |
+| the platform gives | the gait (any speed up to about 4 m/s; faster commands fall) | the robot model (`/opt/robot/g1_robot_only.xml` + meshes), the plan interface, standing on the stand gains until the first plan |
 | the player does | react to the gun (anticipation against the false-start rule), choose the speed, keep the lane from the camera; optionally its own joint plans (a start posture, a hurdle step) | all of that **plus the gait** (no walking or running policy), and deliver `run` at `/app/output/skill/run.py` |
 | events | 100 m (the 110 m hurdles has no high level yet: below) | 100 m and 110 m hurdles |
 
 | task | format | level |
 |---|---|---|
-| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 120 s (best of four races) |
+| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; the mean time of three attempts (a failed attempt counts 120 s) |
 | `athletics-100m-duel-wallclock-program-standard` | `100m-duel` | high: A and B in lanes 4 and 5; the first to win two races |
 | `athletics-100m-wallclock-program-lowlevel-standard` | `100m` | low |
-| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; success = a valid finish within 150 s (best of four races) |
+| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; the mean time of three attempts (a failed attempt counts 150 s) |
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
@@ -115,7 +115,7 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
   meeting, in m/s (100 m in 27.093 s: 3.691), 0 without a valid finish and for a side that forfeits. Higher is
   better, as the time limit's success line; in a duel it follows the best time, which the race wins usually but not
   always agree with. The long jump (#111) uses the same name for its best mark in metres.
-- **`[timing] reaction_delay_steps = 0`**: measured through the service at x20 (tools/live.py, final.json
+- **`[timing] reaction_delay_steps = 0`** (removed in athletics-9: core 0.5.0 has no declared reaction delay; an act takes effect at the next control step): measured through the service at x20 (tools/live.py, final.json
   `reaction`): the low-level 110 m hurdles oracle's 13184 acts took effect 0 control steps after the state they
   answered in 99.7 % (max 2), the high-level Reference's 452 acts (the same player, 100m-race on athletics-heats) all
   at 0. A step is 200 ms of wall time, so a program answers within the step it saw; D = 0 is also what an undeclared
@@ -139,8 +139,13 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
 - **Reviews of 300 s** ([timing] ready_timeout_s, was 1800), as in the other real-time sports.
 - **Race time limits 120 s (100 m) and 150 s (110 m hurdles)** (were 240 / 300 s): at slowdown 20 a race at the limit
   takes 40-50 minutes of wall time; the running policy runs the 100 m in about 27 s.
-- **Four races alone** (race 1 to race 4, the best valid time counts; athletics-8, 2026-10-28; six from athletics-5,
-  three before): each race is followed by a review in which the player may change, test and restart its program.
+- **Three attempts alone, the mean time counts** (athletics-9, 2026-10-31: the competition format's single-player
+  event, docs/screening/athletics.md §8.2): the result is the mean time of the three races, an attempt without a valid
+  finish (DNF within the time limit, DQ, false start, withdrawn, not run) counting the race's time limit (120 s / 150
+  s), the worst result (owner 2026-10-31), so the mean is always finite; the score is the distance / the mean time
+  (m/s); equal means go to the better best attempt, then the second-best (count-back), then a seeded lot. The
+  Reference runs every attempt (it withdrew once it had a valid time while the best time counted). Before: **four races alone** (race 1 to race 4, the best valid
+  time counted; athletics-8, 2026-10-28; six from athletics-5, three before): each race is followed by a review in which the player may change, test and restart its program.
   **The duel keeps three races** (heat, semi-final, final; the first to win two): the duel is decided by race wins,
   not by one best attempt.
 - **Time bounds** (sport.toml [termination], athletics-8): a race lasts at most 124.2 s (100 m) or 154.2 s (110 m

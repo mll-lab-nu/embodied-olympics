@@ -1,0 +1,578 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:4a63886359d602bd5f5b3039c22164abfa508c4ad2a0bfdee96d1d2b36e3bb79",
+ "sport": "athletics",
+ "tasks": {
+  "athletics-100m-duel-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    },
+    "B": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  },
+  "athletics-100m-duel-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "run",
+      "withdraw",
+      "plan"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "running",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "takeover",
+      "tiebreaks",
+      "track",
+      "your_lanes"
+     ]
+    },
+    "B": {
+     "actions": [
+      "run",
+      "withdraw",
+      "plan"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "running",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "takeover",
+      "tiebreaks",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  },
+  "athletics-100m-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  },
+  "athletics-100m-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "run",
+      "withdraw",
+      "plan"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "running",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "takeover",
+      "tiebreaks",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  },
+  "athletics-110mh-duel-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    },
+    "B": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  },
+  "athletics-110mh-wallclock-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "athletics-9",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "withdraw"
+     ],
+     "cameras": [
+      {
+       "fovy_deg": 58.0,
+       "height": 270,
+       "name": "head",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "control",
+      "distance_m",
+      "duel_format",
+      "event",
+      "event_title",
+      "format",
+      "frame",
+      "hurdle_height_m",
+      "hurdles",
+      "hurdles_m",
+      "lanes",
+      "meeting",
+      "observation",
+      "opponent",
+      "plan",
+      "play",
+      "protocol",
+      "race",
+      "race_time_limit_s",
+      "races",
+      "revision",
+      "robot",
+      "robot_model",
+      "seat",
+      "side",
+      "single_format",
+      "skill_contract",
+      "start",
+      "tiebreaks",
+      "toolkit",
+      "track",
+      "your_lanes"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:293bb37d9ef42ea12bd77ab53b87d149a62b2bee16b24d9f96e0ec7203cbb010",
+   "digest": "sha256:3ff0e53e11d88fa79906599b3928aea35fb9ba059a4b321e5524c096dfe98fc0",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.3"
   },
   "judge": {
-   "digest": "sha256:3e4502d4c10d42df2dc93a0ac90c29443155131f0bb0a1905be5faa8386624df",
-   "ref": "athletics-judge@athletics-8"
+   "digest": "sha256:fc890731c240840d71bf6f1e33adcd2e6748b404ac0f4e69ca7703a8e5e45281",
+   "ref": "athletics-judge@athletics-9"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -19,33 +19,33 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.3"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:28aa0327fbe8026ed2f4db1de66e5c2b79b289b0234f8098db88bd69bcf0884f",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:17ecdd3f9b20d65dffde9952d8f60dd753eaca2c33ebf14c89e2b03ff433c6fb",
+   "digest": "sha256:8327ad01d0750e0e1452c4dbcd0b01c54f2b644b410609f5716c379c4ae115cb",
    "in": "seat_runtime",
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9b5a4241635ae49b64c8fca65ad1132cc5d892b81fcd4d109b9ecb24daa063ad",
+   "digest": "sha256:f61f6cba6a608ee9a5d405de4d759c4d6e2791a1e294217475170fc5867342dc",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:163469fe2f5bc0c52a8dced8b091d406507bfb4214204232336a5b7db2cf8f2b",
+   "digest": "sha256:a5e2fab5bd52b1a9d62d49c28d938f4b7342c3797c4d9e4abaaf35de44ed9ddf",
    "in": "official_runtime",
-   "ref": "athletics-world-decl@athletics-8"
+   "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:7e35f21473f1aa6bc8cafdb4b4b22522a5429dee34dc09b519a06b58d96b9ba8",
+   "digest": "sha256:b33ddbf403fcdf78fe99a7f6bf3f6fccbeaa42a2a60f9f3a91da02b1907a9c5f",
    "in": "official_runtime",
-   "ref": "athletics-world@athletics-8"
+   "ref": "athletics-world@athletics-9"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f7062f87f879ab7b9faeab616143284199aa1ce42f7cc9568555cc0f37c3166d",
+  "digest": "sha256:26cc850e99eade7b648ee9137c670b838fe3b700e41b395474618b92aa687136",
   "path": "instruction.md"
  },
  "private": {
@@ -70,15 +70,11 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.3",
   "gaps": [
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "timing.control_dt_s",
-    "why": "no plugin facts (framework/task/facts.py probe)"
    },
    {
     "path": "action.layer_delay_steps",
@@ -91,10 +87,6 @@
    {
     "path": "scoring.continuous",
     "why": "[score] has no range"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
    },
    {
     "path": "integrity.tolerance",
@@ -125,16 +117,16 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-standard",
   "plugin_facts": {
-   "source": null,
-   "stale": "no facts (python3 -m framework.task.facts probe athletics)"
+   "source": "sha256:4a63886359d602bd5f5b3039c22164abfa508c4ad2a0bfdee96d1d2b36e3bb79",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "athletics-8"
+  "sport_revision": "athletics-9"
  },
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-practice-athlete",
  "taskspec": {
-  "digest": "sha256:a750118025bbfec69535b091d74974eb610e06a6f4c35b685b86703bc5c233df",
+  "digest": "sha256:d1ffe9195cf6cccd9af4c0facc5349a9fe4be47475011065965d0a92b58dea1b",
   "path": "taskspec.json"
  }
 }

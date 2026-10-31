@@ -1,6 +1,7 @@
 """athletics: the straight sprints for humanoid robots (docs/framework_zh.md §4.2, §6.3, §8). Two events on one world
 (track.World), chosen by the format: `100m` / `110mh` (one seat alone against the success line) and `100m-duel` /
-`110mh-duel` (two seats in lanes 4 and 5). A single meeting is four races, a duel meeting three; each race is one unit, reviewed by every seat.
+`110mh-duel` (two seats in lanes 4 and 5). A single meeting is three attempts (races; the mean time counts, a failed race at its time limit), a duel meeting three races; each race is
+one unit, reviewed by every seat.
 
 Robot: the robot library's Unitree G1 (bodies/unitree_g1, 29 joints, real limits) through the library's joint-group
 arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes]):
@@ -20,7 +21,8 @@ The four groups of contract ②:
   world        AthleticsMatch.step() = World.advance() (one 10 ms control step); state_digest() = World.state_sha()
   actions      PlanLayer (low) / RunLayer (high); one act in flight per seat; applied at the next control step
   referee      phase(): each race's end is a unit end reviewed by every seat; resume() places the runners for the next
-               race; tiebreaks(): races won -> best time -> best progress -> seeded draw (duel); solo: best time
+               race; tiebreaks(): races won -> best time -> best progress -> seeded draw (duel); solo: the mean
+               time of the three attempts (a race without a valid finish counts its time limit)
   observation  observe(): own robot's sensors (joint encoders, motor torques, two IMUs, the joint targets and who
                controls each joint group; no position or linear velocity), the starter's commands, the race clock, own
                referee calls, results of finished races; cameras(): the head camera of the own robot
@@ -45,15 +47,15 @@ from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command  # noqa: E402
 from skill_api import RUN as RUN_CONTRACT  # noqa: E402
 
-ROUNDS_SINGLE = tuple(f"race {i}" for i in range(1, 5))   # alone: four attempts, the best valid time counts (athletics-8,
-                                                            # 2026-10-28: was six; four at their time limits fit the
-                                                            # session cap, sport.toml [termination])
+ROUNDS_SINGLE = tuple(f"race {i}" for i in range(1, 4))   # alone: three attempts, the mean time counts
+                                                            # (athletics-9, 2026-10-31: the competition format's
+                                                            # single-player event, 3 attempts ranked by their mean; was
+                                                            # four races, the best valid time, athletics-8)
 ROUNDS_DUEL = ("heat", "semi-final", "final")              # the duel: the first to win two races
 
 
 def rounds_of(sides) -> tuple:
     return ROUNDS_DUEL if len(sides) == 2 else ROUNDS_SINGLE
-NO_RESULT = 9999.0                                  # a solo meeting's score without a valid time
 RANGE_SLACK = 1e-4                                  # a value this close outside its range is clipped, not refused
 BD = T.BODY.decl
 LL = BD["lowlevel"]
@@ -257,15 +259,30 @@ class AthleticsMatch(MatchBase):
     def best_progress(self, side):
         return max([r[side]["progress_m"] for r in self.w.results if r[side]["status"] != "dq"] or [0.0])
 
+    def attempt_times(self, side):
+        """Each race's time in s, in race order (athletics-9, owner 2026-10-31): the valid time, or the race's time limit
+        (120 s / 150 s, the worst result) for a race without a valid finish (did not finish within the limit, disqualified,
+        false start, withdrew); a race not run (the meeting ended early: a forfeit, the session's end) counts the limit
+        too, so the list always has one entry per race and every entry is finite."""
+        cap = float(T.EVENTS[self.event]["limit_s"])
+        out = [float(r[side]["time"]) if r[side]["status"] == "finished" else cap for r in self.w.results]
+        return out + [cap] * (len(self.rounds) - len(out))
+
+    def mean_time(self, side):
+        ts = self.attempt_times(side)
+        return round(sum(ts) / len(ts), 6)
+
     def scores(self):
-        if len(self.sides) == 1:
-            s = self.sides[0]
-            t = self.best_time(s)
-            return {s: NO_RESULT if t is None else t}
+        if len(self.sides) == 1:               # alone: distance / the mean time of the three attempts (m/s, larger is
+            s = self.sides[0]                  # better; the same order as the mean time, finite: a race without a valid
+            return {s: round(T.EVENTS[self.event]["distance"] / self.mean_time(s), 6)}   # finish counts its limit)
         return dict(self.w.race_wins())
 
     def continuous_score(self):
-        """sport.toml [score] `performance`: the race distance / the best valid time (m/s), 0 without a valid finish."""
+        """sport.toml [score] `performance`: alone, the race distance / the mean time of the three attempts (a race
+        without a valid finish counts its time limit); the duel, the race distance / the best valid time (0 without)."""
+        if len(self.sides) == 1:
+            return self.scores()
         dist = T.EVENTS[self.event]["distance"]
         best = {s: self.best_time(s) for s in self.sides}
         return {s: 0.0 if t is None else round(dist / t, 6) for s, t in best.items()}
@@ -372,6 +389,10 @@ class AthleticsMatch(MatchBase):
                 "race_wins": w.race_wins() if len(self.sides) == 2 else None,
                 "best_time": {s: self.best_time(s) for s in self.sides},
                 "best_progress_m": {s: self.best_progress(s) for s in self.sides},
+                "attempt_times_s": ({s: self.attempt_times(s) for s in self.sides} if len(self.sides) == 1 else None),
+                "mean_time_s": ({s: self.mean_time(s) for s in self.sides} if len(self.sides) == 1 else None),
+                "countback_s": ({s: sorted(self.attempt_times(s)) for s in self.sides}     # equal means: the better
+                                if len(self.sides) == 1 else None),                         # best, then second-best
                 "world_revision": T.REVISION,
                 "owner_switches": {r.side: r.arb.switches() for r in w.runners.values()},
                 "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]}}
@@ -453,6 +474,8 @@ class Athletics:
                        "fovy_deg": round(LIM["fovy"], 2), "pitch_down_rad": T.HEAD_PITCH_RAD,
                        "mount": "the G1's head camera (head_left: 8 cm ahead of and 39 cm above torso_link, 2.5 cm to "
                                 "the left), fixed to the torso (after the waist joints)"},
+            "cameras": [{"name": "head", "width": T.HEAD_CAM["width"], "height": T.HEAD_CAM["height"],
+                         "fovy_deg": round(LIM["fovy"], 2)}],    # the seat's cameras (framework/task/facts.py)
         }
         plan_info = {
             "row_dt_s": float(LL["row_dt_s"]), "max_rows": MAX_ROWS,
@@ -501,7 +524,7 @@ class Athletics:
                           f'per {LL["min_plan_interval_steps"]} control steps')
             out["plan"] = {**plan_info,
                            "no_walking_policy": "the low level has no walking or running controller: the gait is yours"}
-            out["robot_model"] = ("/opt/robot/g1_robot.xml (+ meshes/): the robot alone on a flat floor with the "
+            out["robot_model"] = ("/opt/robot/g1_robot_only.xml (+ meshes/): the robot alone on a flat floor with the "
                                   "match's physics options, motors taking joint torques, its IMU sensors and head camera")
             lo = DECL["modes"]["low"]
             out["skill_contract"] = RUN_CONTRACT.describe(lo["deliverable"])
