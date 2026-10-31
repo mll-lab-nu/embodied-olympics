@@ -1,9 +1,9 @@
-"""Writes npc/g1_kin.xml, the practice partner's own model of its robot: the seat toolkit's robot-only G1 with the
+"""Writes practice_player/g1_kin.xml, the practice partner's own model of its robot: the seat toolkit's robot-only G1 with the
 match's racket (seat/lib/g1_robot_sim.py robot_xml, self-collision off), its mesh geoms and assets left out (the
 kinematic tree, joints, inertias and the racket's sites stay), so that the partner's container needs no meshes; then
 checks that its forward kinematics and gravity terms equal the toolkit model's at random poses.
 
-    python3 sports/tennis_g1/npc/mkkin.py      (repository root; MuJoCo; a development tool, not used at play)
+    python3 sports/tennis_g1/practice_player/mkkin.py      (repository root; MuJoCo; a development tool, not used at play)
 """
 from __future__ import annotations
 

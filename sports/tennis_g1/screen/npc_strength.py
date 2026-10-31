@@ -1,11 +1,12 @@
-"""The practice NPC's strength against the official levels (sport.toml [devworld.npc] strength; screen/: not part of a
+"""The practice player's strength against the official levels (sport.toml [devworld.practice_player] strength; "the
+practice NPC" until the framework's rename of 10-30; the record's keys keep the npc_ prefix; screen/: not part of a
 task's simulator): an official format-match world at level L (sim/platform_side.py: the trained player on robot B,
-its process, wait=True) and the NPC on seat A through the NPC path (core/npc.py Local: begin / act with the view a
-practice service gives an NPC seat: the match's observation state + the PNG of the frames a seat's observe delivers,
+its process, wait=True) and the practice player on seat A through its path (core/practice_player.py Local: begin /
+act with the view a practice service gives it: the match's observation state + the PNG of the frames a seat's observe delivers,
 camera_latency_steps old; its act parsed by the joint layer, held one act in flight, in effect at its receipt + L
 (L = 0: the step it observed, as core/practice.py's synchronous practice world takes it; core 0.5.0, no reaction
-delay), every [devworld.npc] every steps), whole games. Per point it records the NPC's serves with their kinds
-(flat / lob: npc/partner.json serve.kinds); the table counts them per kind, with the level's returns of each.
+delay), every [devworld.practice_player] every steps), whole games. Per point it records the NPC's serves with their kinds
+(flat / lob: practice_player/partner.json serve.kinds); the table counts them per kind, with the level's returns of each.
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/npc_strength.py --level 1 --seed 11 \
         --games 2 --out G.json        then: python3 sports/tennis_g1/screen/npc_strength.py table G.json ...
@@ -23,7 +24,7 @@ from pathlib import Path
 
 SPORT = Path(__file__).resolve().parents[1]
 REPO = SPORT.parents[1]
-sys.path[:0] = [str(REPO), str(SPORT), str(SPORT / "sim"), str(SPORT / "npc")]
+sys.path[:0] = [str(REPO), str(SPORT), str(SPORT / "sim"), str(SPORT / "practice_player")]
 
 
 def wilson(k, n, z=1.96):
@@ -40,13 +41,13 @@ def play_game(level: int, seed: int) -> dict:
     import numpy as np
     import plugin as P
     import referee as RF
-    from core import npc as npc_mod
+    from core import practice_player as npc_mod
     from core.local import seat_spec
     from core.sport import MatchConfig
     from core import parity
     from levels import outcomes
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
-    nd = decl["devworld"]["npc"]
+    nd = decl["devworld"]["practice_player"]
     every = int(nd.get("every", 5))
     mod, _, cls = nd["player"].partition(":")
     npc = npc_mod.Local(getattr(__import__(mod), cls))
@@ -158,7 +159,7 @@ def table(files):
                          "points_wilson95": wilson(X["won"], X["decided"]), "lets": X["lets"],
                          "npc_serves_good": [X["serves_good"], X["serves"]],
                          "npc_returns_of_serve": [X["ret_in"], X["ret_n"]], "npc_hits": X["npc_hits"]}
-        for kd in ("flat", "lob"):                       # the partner's two serves (npc/partner.json serve.kinds)
+        for kd in ("flat", "lob"):                       # the partner's two serves (practice_player/partner.json serve.kinds)
             if X[f"serves_{kd}"]:
                 out[f"L{lv}"][f"npc_serves_good_{kd}"] = [X[f"serves_good_{kd}"], X[f"serves_{kd}"]]
                 out[f"L{lv}"][f"level_returns_in_of_{kd}"] = [X[f"lv_ret_in_{kd}"], X[f"lv_ret_n_{kd}"]]

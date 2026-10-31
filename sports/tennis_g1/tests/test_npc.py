@@ -1,4 +1,5 @@
-"""tennis_g1's black-box practice NPC (sport.toml [devworld.npc], npc/partner.py): the practice opponent "npc" puts the
+"""tennis_g1's black-box practice player (sport.toml [devworld.practice_player], practice_player/partner.py; "the practice
+NPC" until the framework's rename of 10-30): the practice opponent "practice_player" puts the
 partner on robot B of the duel's world; it plays from a seat's observation (its robot's state + the two cameras'
 images, no ball state) through the joint layer only; its directory is no official file and imports no official module
 (framework/task/practice.py checks that over every task; a sport test may not import the framework).
@@ -16,7 +17,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT_DIR = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(SPORT_DIR))
-for d in (ROOT, os.path.join(SPORT_DIR, "sim"), SPORT_DIR, os.path.join(SPORT_DIR, "npc")):
+for d in (ROOT, os.path.join(SPORT_DIR, "sim"), SPORT_DIR, os.path.join(SPORT_DIR, "practice_player")):
     if d not in sys.path:
         sys.path.insert(0, d)
 
@@ -44,13 +45,13 @@ def _spec(m, cfg, seat):
 
 
 def test_practice_config_npc():
-    """match -> the duel's world (A = you, B = the NPC, no platform side); a duel task keeps its seats with the NPC on
+    """match -> the duel's world (A = you, B = the practice player, no platform side); a duel task keeps its seats with it on
     the other one; first: you / opponent; the official levels are never practice opponents; self only in duel."""
     sp = _sport()
-    c = sp.practice_config(_cfg(), "A", "npc", 4, None)
+    c = sp.practice_config(_cfg(), "A", "practice_player", 4, None)
     assert c.format == "duel" and c.seats == ("A", "B") and c.level is None and c.platform is None, c
     assert c.first == "A"
-    c = sp.practice_config(_cfg("duel", ("A", "B"), None), "B", "npc", 4, None, first="opponent")
+    c = sp.practice_config(_cfg("duel", ("A", "B"), None), "B", "practice_player", 4, None, first="opponent")
     assert c.format == "duel" and c.first == "A", c
     c = sp.practice_config(_cfg(), "A", "none", 4, None, first="opponent")
     assert c.first == "B" and c.level is None, c
@@ -65,23 +66,28 @@ def test_practice_config_npc():
 
 
 def test_npc_declared_non_official():
-    """[devworld.npc]: official = false, its directory npc/ with its player module, a name that is no level."""
+    """[devworld.practice_player]: official = false, the framework's name and directory (practice_player/, with its
+    player module; no name / dir keys), a name that is no level; the framework's own check finds no problem."""
     import tomllib
+    from framework.task import practice as fw_practice
     d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
-    n = d["devworld"]["npc"]
-    assert n["official"] is False and n["name"] == "npc" and n["dir"] == "npc"
+    assert "npc" not in d["devworld"]                     # the old key is refused (framework/task/practice.py)
+    n = d["devworld"]["practice_player"]
+    assert n["official"] is False and "name" not in n and "dir" not in n
     mod, _, cls = n["player"].partition(":")
-    assert os.path.isfile(os.path.join(SPORT_DIR, n["dir"], mod + ".py"))
-    assert "npc" in d["devworld"]["opponents"] and not any(str(x).startswith("L") for x in d["devworld"]["opponents"])
-    for f in os.listdir(os.path.join(SPORT_DIR, "npc")):  # its own code: no import of the sport's official modules
+    assert os.path.isfile(os.path.join(SPORT_DIR, "practice_player", mod + ".py"))
+    assert "practice_player" in d["devworld"]["opponents"]
+    assert not any(str(x).startswith("L") for x in d["devworld"]["opponents"])
+    assert fw_practice.practice_player_problems("tennis_g1", d) == []
+    for f in os.listdir(os.path.join(SPORT_DIR, "practice_player")):  # its own code: no import of the official modules
         if f.endswith(".py"):
-            src = open(os.path.join(SPORT_DIR, "npc", f)).read()
+            src = open(os.path.join(SPORT_DIR, "practice_player", f)).read()
             for bad in ("g1bot", "ballmodel", "platform_side", "builtin_players", "trained", "referee", "g1world"):
                 assert f"import {bad}" not in src and f"from {bad}" not in src, (f, bad)
 
 
 def test_partner_body_is_the_robot():
-    """The partner's own model of its robot (npc/g1_kin.xml) puts the racket where the world's robot has it."""
+    """The partner's own model of its robot (practice_player/g1_kin.xml) puts the racket where the world's robot has it."""
     import body as BD
     sp = _sport()
     m = sp.build(_cfg("duel", ("A", "B"), None))
@@ -120,15 +126,15 @@ def test_partner_reads_the_images():
 
 
 def test_npc_plays_practice_world():
-    """A practice world against the NPC (core/practice.py with the NPC in-process, core/npc.py Local) where the NPC
+    """A practice world against the practice player (core/practice.py with it in-process, core/practice_player.py Local) where it
     serves first: it observes every 5 steps (images included), none of its acts is refused, it drops the ball by
     the toss device (height 0, accepted) and strikes it; its decisions stay cheap."""
     from core import practice, taskspec
-    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
     taskspec.reset()
     try:
-        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "npc", 2, first="opponent")
-        assert w.mine == ("A",) and w.npc_seats == ("B",), (w.mine, w.npc_seats)
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 2, first="opponent")
+        assert w.mine == ("A",) and w.pp_seats == ("B",), (w.mine, w.pp_seats)
         g = w.m.g
         assert g.rs["server"] == "B"
         r = None
@@ -136,24 +142,24 @@ def test_npc_plays_practice_world():
             r = w.step({"acts": [], "n": 50})
             if g.serve_log and g.serve_log[0].get("verdict") is not None:
                 break
-        npc = r["npc"]
+        npc = r["practice_player"]
         assert npc["acts"] >= 3 and npc["refused"] == 0 and npc["faults"] == 0, npc
         log = g.serve_log[0]
         assert log["toss"]["height"] == 0.0 and log.get("verdict") in ("good", "fault", "let"), log
         assert log.get("code") != "undue_delay", log
-        partner = w.npc.players[(w.npc_world, "B")]
+        partner = w.pp.players[(w.pp_world, "B")]
         assert partner.stats["tosses"] >= 1 and partner.stats["strokes"] >= 1, partner.stats
         cost = sorted(partner.cost)
         assert cost[len(cost) // 2] < 0.25, cost[len(cost) // 2]
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 
 def test_practice_none_the_seat_serves_every_point():
     """[devworld] none_server = "seat": with opponent none nobody drives the other robot, so the seat serves every
-    point (halves alternating; MatchConfig.params server -> referee fixed_server); npc / self keep the rules' order;
+    point (halves alternating; MatchConfig.params server -> referee fixed_server); practice_player / self keep the rules' order;
     an official match has no fixed server."""
     import tomllib
     sp = _sport()
@@ -172,7 +178,7 @@ def test_practice_none_the_seat_serves_every_point():
             g._start_point(g.k)
             halves.append(g.rs["half"])
         assert halves == ["left", "right", "left", "right"], halves
-    assert "server" not in sp.practice_config(_cfg(), "A", "npc", 4, None).params
+    assert "server" not in sp.practice_config(_cfg(), "A", "practice_player", 4, None).params
     m = sp.build(_cfg())
     assert m.g.fixed_server is None
 
@@ -228,21 +234,21 @@ def test_partner_lob_aim():
 
 
 def _npc_serve(kind, half, seed=2):
-    """One serve of the partner in a practice world (core/practice.py, the NPC in-process) with the kind forced
+    """One serve of the partner in a practice world (core/practice.py, the practice player in-process) with the kind forced
     (serve.kinds); returns (serve log entry, the world's highest ball between the strike and the bounce, the kind
     the partner drew)."""
     import copy
     import partner as PT
     from core import practice, taskspec
-    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
     taskspec.reset()
     try:
-        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "npc", seed, first="opponent")
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", seed, first="opponent")
         g = w.m.g
         if half == "left":
             g.rs["half"] = "left"
             g._apply_reset()
-        partner = w.npc.players[(w.npc_world, "B")]
+        partner = w.pp.players[(w.pp_world, "B")]
         P = copy.deepcopy(PT.load_params())
         P["serve"]["kinds"] = {kind: 1.0}
         partner.P = P
@@ -260,7 +266,7 @@ def _npc_serve(kind, half, seed=2):
         w.close()
         return log, top, drawn
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 

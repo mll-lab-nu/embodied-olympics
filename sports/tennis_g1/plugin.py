@@ -500,17 +500,17 @@ class TennisG1Sport:
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         """Public practice opponents only (decided 10-21): none (the other robot stands at its spots: nobody drives
         it; with [devworld] none_server = "seat", the default, the seat serves every point, so the game never ends
-        on the absent robot's undue delays), npc (the practice partner, sport.toml [devworld.npc], in its own container, drives it) and, in format
+        on the absent robot's undue delays), practice_player (the practice partner, sport.toml [devworld.practice_player], in its own container, drives it) and, in format
         duel, self (both robots yours). Always the duel's world (robot A and robot B, no platform side): format match's
         platform opponent is official at every level and never built here. first: you | opponent | A | B (who serves
         the first point; default: the task's)."""
         import dataclasses
 
-        if opponent not in ("none", "npc", "self"):
-            raise Refused(f"unknown practice opponent {opponent!r}: none, npc or (format duel) self; the official "
+        if opponent not in ("none", "practice_player", "self"):
+            raise Refused(f"unknown practice opponent {opponent!r}: none, practice_player or (format duel) self; the official "
                           "opponent is never a practice opponent")
         if opponent == "self" and len(cfg.seats) < 2:
-            raise Refused("opponent self: format duel only (both robots yours); here: none or npc")
+            raise Refused("opponent self: format duel only (both robots yours); here: none or practice_player")
         me = seat if seat in SEATS else "A"
         if first in ("you", "opponent"):
             first = me if first == "you" else ("B" if me == "A" else "A")

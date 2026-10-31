@@ -1,5 +1,5 @@
-"""The practice partner's model of its own body (npc/g1_kin.xml: the seat toolkit's robot-only G1 with the match's racket,
-the meshes left out: the same kinematic tree, joints, inertias and racket site; written by npc/mkkin.py) and the
+"""The practice partner's model of its own body (practice_player/g1_kin.xml: the seat toolkit's robot-only G1 with the match's racket,
+the meshes left out: the same kinematic tree, joints, inertias and racket site; written by practice_player/mkkin.py) and the
 stroke it plays: a joints command for the waist and the right arm through a contact (position, face normal, racket
 velocity at a given step), from rest at the backswing to rest after the follow-through, the targets offset by the
 arm's own inverse dynamics (its base held still) so that the PD law tracks the plan. MuJoCo + numpy only.

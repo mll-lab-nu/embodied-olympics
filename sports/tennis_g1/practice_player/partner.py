@@ -1,13 +1,13 @@
-"""tennis_g1's practice partner (sport.toml [devworld.npc]): a scripted G1 player of its own, a black box in its own
-container (core/npc.py). Not the official opponent (the trained controllers of trained/ at levels 1-3) and not the
+"""tennis_g1's practice partner (sport.toml [devworld.practice_player]): a scripted G1 player of its own, a black box in its own
+container (core/practice_player.py). Not the official opponent (the trained controllers of trained/ at levels 1-3) and not the
 reference player: a different implementation (a planner with a few calibrated numbers, no learned policy), and it plays
 through the player's interface only: its robot's state and the two cameras' images of its observation (no ball state),
 the joint layer's acts (joints / walk / toss) with the match's act timing.
 
-How it plays (its own frame; npc/partner.json holds every number):
+How it plays (its own frame; practice_player/partner.json holds every number):
   serve    the drop serve (D13): at the serve's opening the waist and right arm go to the set pose; once its pelvis is
            still, the toss device drops the ball from rest (height 0) beside its right hip behind the baseline; on its
-           next call it plans the stroke for the drop's bounce (the published ball physics: npc/flight.py), the ball
+           next call it plans the stroke for the drop's bounce (the published ball physics: practice_player/flight.py), the ball
            met at the top of its bounce and sent cross-court into the service court, as one of two kinds drawn per
            serve from its seed (serve.kinds: flat or lob, 50/50): flat = the slowest ball that clears the net by
            serve.clear (about 9 m/s at 32 degrees, its top under 2 m); lob = a high ball at the half's elevation
@@ -15,14 +15,14 @@ How it plays (its own frame; npc/partner.json holds every number):
            about 3.7 m from the right half and 4.5 m from the left, a steep high bounce; the strings' friction gives
            it backspin, and from the right half a brush across the face (serve.lob.brush) adds the spin that carries
            it wide after the bounce), struck with the waist's roll and pitch held (no lean); the stroke's contact
-           point and aimed velocity carry corrections calibrated in the practice world (npc/partner.json
+           point and aimed velocity carry corrections calibrated in the practice world (practice_player/partner.json
            serve.cal.<half>, serve.lob.cal.<half>)
-  return   the ball found in both cameras' frames (npc/eyes.py), its flight fitted since the opponent's hit or the
+  return   the ball found in both cameras' frames (practice_player/eyes.py), its flight fitted since the opponent's hit or the
            bounce on its side; the contact on the ball's way down after the bounce at a reachable height; it walks
            (the walker, FALCON) to the stance that puts the contact beside its right hip, stops, and strokes the ball
            towards a spot of the opponent's court (a different spot each time, from its seed)
   between  back to its spot on the centre line, the racket to the ready pose
-The stroke (npc/body.py): the contact pose by inverse kinematics on its own model of the robot (npc/g1_kin.xml), the
+The stroke (practice_player/body.py): the contact pose by inverse kinematics on its own model of the robot (practice_player/g1_kin.xml), the
 racket velocity from the impact law, a joints command for the waist and the right arm from rest to the contact and a
 follow-through, the PD targets offset by its own inverse dynamics; the legs stay on the walker.
 """
