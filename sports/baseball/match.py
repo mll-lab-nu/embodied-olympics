@@ -24,12 +24,11 @@ from __future__ import annotations
 
 import math
 import os
-from types import SimpleNamespace
+from operator import itemgetter
 
 import numpy as np
 
-from bodies.control.arbiter import Arbiter
-from bodies.control.opencontrol import walker_usage
+from bodies.control.arbiter import OWNERS
 
 import field as F
 import robots as R
@@ -96,6 +95,51 @@ def compact(events: list) -> list:
     return out
 
 
+class LegsUsage:
+    """bodies/control/opencontrol.py walker_usage of owner logs given as parts ((a list, its first row) each, joined),
+    each part counted on from the rows counted before (the lists only grow): final.json is rewritten every second
+    under the world's lock, and the whole match's control steps counted again took 0.14 s of it by a duel's end."""
+
+    WALK, HANDOVER = OWNERS.index("walk"), OWNERS.index("handover")
+
+    def __init__(self):
+        self.done: dict = {}            # (id of the list, first row) -> [the list, rows counted, counts per owner,
+                                        # first and last owner (handover as walk), switches within]
+
+    def part(self, rows: list, a: int) -> list:
+        key = (id(rows), a)
+        c = self.done.get(key)
+        if c is None or c[0] is not rows or len(rows) < c[1]:
+            c = self.done[key] = [rows, a, np.zeros(len(OWNERS), np.int64), None, None, 0]
+        if len(rows) > c[1]:
+            codes = np.fromiter(map(itemgetter(0), rows[c[1]:]), np.int64)
+            seq = np.where(codes == self.HANDOVER, self.WALK, codes)
+            c[2] += np.bincount(codes, minlength=len(OWNERS))
+            c[5] += int(np.count_nonzero(seq[1:] != seq[:-1])) + int(c[4] is not None and c[4] != seq[0])
+            c[3] = int(seq[0]) if c[3] is None else c[3]
+            c[4], c[1] = int(seq[-1]), len(rows)
+        return c
+
+    def __call__(self, logs: list) -> list:
+        """walker_usage of each log (its parts); the parts not asked for again are dropped."""
+        old, self.done, out = self.done, {}, []
+        for parts in logs:
+            n, counts, switches, last = 0, np.zeros(len(OWNERS), np.int64), 0, None
+            for rows, a in parts:
+                key = (id(rows), a)
+                if key in old:
+                    self.done[key] = old[key]
+                c = self.part(rows, a)
+                if c[1] > a:
+                    n, counts = n + c[1] - a, counts + c[2]
+                    switches, last = switches + c[5] + int(last is not None and last != c[3]), c[4]
+            by = {o: int(counts[j]) for j, o in enumerate(OWNERS)}
+            w = by["walk"] + by["handover"]
+            out.append(dict(steps=n, legs_steps=by, walker_steps=w, agent_steps=by["plan"],
+                            walker_share=round(w / n, 6) if n else 0.0, used=by["walk"] > 0, switches=switches))
+        return out
+
+
 class Baseball(MatchBase):
     dt = DT
 
@@ -113,6 +157,7 @@ class Baseball(MatchBase):
         self.slots: dict = {}                                # the batting side's lineup id -> its offence slot
         self.commander: list = [None] * R.N                  # open control: (side, entity) commanding each robot
         self.usage: dict = {}                                # (side, entity) -> its robots' owner log (walker_usage)
+        self.legs = LegsUsage()                              # walker_usage's counts so far
         self.scatter = {s: stream(cfg, f"scatter/{s}") for s in self.sides}   # rule 11: one stream per side (D9:
                                                              # one draw per release, its timing scatter)
         self.stations = {s: [list(x) for x in F.default_stations()] for s in self.sides}
@@ -303,18 +348,16 @@ class Baseball(MatchBase):
     def walker_usage(self) -> dict:
         """Open robot control (S3, recorded only, not scored): per side and robot (its entity), whether the player
         used the walking policy for that robot's legs (bodies/control/opencontrol.py walker_usage over the control
-        steps it commanded it: steps, the legs' steps per owner, walker_share, used, switches)."""
-        logs = {k: list(v) for k, v in self.usage.items()}
+        steps it commanded it: steps, the legs' steps per owner, walker_share, used, switches; LegsUsage)."""
+        parts = {k: [(v, 0)] for k, v in self.usage.items()}
         for i, who in enumerate(self.commander):
             if who is not None:
-                logs.setdefault(who, []).extend(self.W.team.peek_log(i))
+                parts.setdefault(who, []).extend(self.W.team.log_parts(i))
+        keys = [(side, ent) for side in self.sides if side in self.seat_sides for ent in FIELDING + LINEUP
+                if (side, ent) in parts]
         out: dict = {}
-        for side in [s for s in self.sides if s in self.seat_sides]:
-            for ent in FIELDING + LINEUP:
-                if (side, ent) in logs:
-                    log = SimpleNamespace(owner_log=logs[(side, ent)])
-                    log.switches = lambda log=log: Arbiter.switches(log)
-                    out.setdefault(side, {})[ent] = walker_usage(log)
+        for (side, ent), u in zip(keys, self.legs([parts[k] for k in keys])):
+            out.setdefault(side, {})[ent] = u
         return out
 
     def align(self, side, stations) -> str | None:

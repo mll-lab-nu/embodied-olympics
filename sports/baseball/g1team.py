@@ -241,6 +241,10 @@ class Players:
         """take_log without taking it."""
         return self.owner_logs[i] + self._new_log(i)
 
+    def log_parts(self, i) -> list:
+        """peek_log as its parts, uncopied: (a list, its first row) each (the lists only grow)."""
+        return [(self.owner_logs[i], 0)] + ([(self.arbs[i].owner_log, self.log_from[i])] if i in self.open else [])
+
     def skip_log(self):
         """The control steps so far are none of the match's (frozen time: World.stand_still): left out of the logs."""
         self.log_from = [len(a.owner_log) for a in self.arbs]

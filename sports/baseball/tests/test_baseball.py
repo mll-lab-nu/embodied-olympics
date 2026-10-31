@@ -857,6 +857,35 @@ def test_a_throws_planning_is_the_flights_it_replaced():
         assert tactics.throw_to(geo, frm, to, speed)[1] == el
 
 
+def test_the_legs_usage_counted_on_is_the_kits():
+    """match.LegsUsage (each part counted on from its rows counted before: final.json every second) is
+    opencontrol.walker_usage of the joined log at every call, as the lists grow, a part's first row moves on
+    (take_log, skip_log) and a list is replaced."""
+    from types import SimpleNamespace
+    from bodies.control.arbiter import Arbiter
+    from bodies.control.opencontrol import walker_usage
+    import match as M
+    rng = np.random.default_rng(3)
+    legs, lists, starts = M.LegsUsage(), [[] for _ in range(4)], [0] * 4
+    for _ in range(80):
+        for L in lists:
+            o = int(rng.integers(5))
+            for _ in range(int(rng.integers(0, 30))):
+                o = int(rng.integers(5)) if rng.random() < 0.15 else o
+                L.append((o, int(rng.integers(5)), int(rng.integers(5))))
+        j = int(rng.integers(4))
+        if rng.random() < 0.3:
+            starts[j] = int(rng.integers(starts[j], len(lists[j]) + 1))
+        elif rng.random() < 0.1:
+            lists[j], starts[j] = [], 0
+        logs = [[(lists[0], 0), (lists[1], starts[1])], [(lists[2], starts[2])], [(lists[3], starts[3]), (lists[0], 0)],
+                []]
+        for parts, got in zip(logs, legs(logs)):
+            log = SimpleNamespace(owner_log=[r for rows, a in parts for r in rows[a:]])
+            log.switches = lambda log=log: Arbiter.switches(log)
+            assert got == walker_usage(log)
+
+
 def test_cover_stands_on_the_inner_half_facing_the_thrower():
     """scripted.cover_spot: the coverer on first faces the thrower, its foul-side foot (FOOT_Y aside of the pelvis) on
     the bag's fair (inner) half, its pelvis farther inside the more its side is to the foul line (a thrower down the
