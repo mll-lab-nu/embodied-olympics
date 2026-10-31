@@ -195,13 +195,14 @@ class HurdleSight:
     the torso IMU, the race clock, its own run command, /spec (the hurdles' marks and height) and its referee events
     (`hurdle_down`: a knocked hurdle is skipped, as the hurdle skill was trained). No position or speed is observed.
 
-    Odometry: the pelvis's distance along the track integrates the forward command (ramped as the skill ramps it, 1.5
-    m/s per s, from the first plan) plus a speed correction learned from the camera fixes. Camera fix (every image):
+    Odometry: the pelvis's distance along the track integrates the forward command (ramped at the robot's own start
+    acceleration, RAMP, from the first plan) plus a speed correction learned from the camera fixes. Camera fix (every image):
     the white pixels inside the own lane (the lane's centre from the lane keeping's offset) are projected through the
     camera model (orientation = torso IMU x the fixed mount, as `lane_phase`, whose lane lines give the camera's
     height) onto the plane of the bar's white face (3/4 of the hurdle's height: its face is the upper half, D3); the
     standing bar is the only white across the lane ahead, so their median forward distance near the predicted next
-    hurdle (within GATE_M) is the camera's distance to its near face; plus the camera's lead on the pelvis (CAM_AHEAD_M)
+    hurdle (within GATE_M, widening by JUMP_RATE per second without a fix up to GATE_M[0]) is the camera's distance
+    to its near face; plus the camera's lead on the pelvis (CAM_AHEAD_M)
     it fixes the pelvis's place, unless it disagrees with the odometry by more than JUMP_M (+ JUMP_RATE per second since
     the last fix: an arm or a half-visible bar). The bar leaves the image about 1.2 m before the hurdle: from NEAR_M on
     the odometry alone. `bar(state)` gives the skill's BAR input [distance, height] at the plan's effect step."""
@@ -215,7 +216,9 @@ class HurdleSight:
     START_X = -0.17               # the pelvis at the start (the stand pose, toes 2 cm behind the line)
     PASS_M = 0.45                 # a hurdle is the next one until the pelvis is this far past its near face
     GAIN, GAIN_V = 0.7, 0.3       # the fix's weight on the place and on the speed correction (per s of fix interval)
-    RAMP = 1.5                    # m/s per s: the skill's command ramp (lowlevel/reference_110mh/run.py RATE)
+    RAMP = 0.9                    # m/s per s: the robot's acceleration from the gun (g1-5, the skill at 2.5 m/s:
+                                  # 0.3 -> 2.25 m/s in 2.4 s; the skill's own command ramp, run.py RATE, is 1.5, which
+                                  # put the odometry 1.5 m ahead by the first hurdle and its bar outside the 1 m gate)
 
     def __init__(self, spec):
         self.xs = [float(x) for x in spec.get("hurdles_m") or []]
@@ -260,7 +263,10 @@ class HurdleSight:
         k = (cam_h - 0.75 * self.h) / -wv[2][down]
         X, Y = k * wv[0][down], k * wv[1][down]
         pred = self.xs[i] - self.s - self.CAM_AHEAD_M
-        X = X[(np.abs(Y - lane_c) < self.LANE_IN) & (np.abs(X - pred) < self.GATE_M[self.fixed])]
+        gate = self.GATE_M[0]
+        if self.fixed:
+            gate = min(max(self.GATE_M[1], self.JUMP_M + self.JUMP_RATE * (t - self.t_fix)), gate)
+        X = X[(np.abs(Y - lane_c) < self.LANE_IN) & (np.abs(X - pred) < gate)]
         if len(X) < self.MIN_PX:
             return None
         z = float(np.median(X))
