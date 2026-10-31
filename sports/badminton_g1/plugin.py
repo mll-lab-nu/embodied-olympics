@@ -700,14 +700,15 @@ class _TilePool:
 
     def __init__(self, lod, helpers):
         import multiprocessing as mp
-        # fork, not spawn: the plugin is loaded under another name (core.episode.load_plugin: ro_plugin), so a
-        # spawned child cannot unpickle _tile_proc; no renderer exists yet in this process (Views makes its pool
-        # first), so the children start clean
-        ctx = mp.get_context("fork")
+        # spawn (a fork of a process that already draws hangs llvmpipe); the child finds _tile_proc in the module
+        # "plugin" (the sport's directory is on sys.path: core.episode.load_plugin loads this file as ro_plugin, a
+        # name a spawned child cannot import)
+        ctx = mp.get_context("spawn")
+        target = _tile_proc if _tile_proc.__module__ == "plugin" else __import__("plugin")._tile_proc
         self.helpers, self.busy = [], []
         for _ in range(max(0, int(helpers))):
             a, b = ctx.Pipe()
-            p = ctx.Process(target=_tile_proc, args=(b, lod), daemon=True)
+            p = ctx.Process(target=target, args=(b, lod), daemon=True)
             p.start()
             b.close()
             self.helpers.append((p, a))
