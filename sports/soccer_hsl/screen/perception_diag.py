@@ -4,8 +4,8 @@ Input: a match's data directory (episode.jsonl) and the reference's per-frame lo
 builtin_players.Reference.perceive writes one line per perceived frame: the frame's step k, each own robot's ball
 detection on the ground (team frame) or null, its head angles, the fused estimate). The episode is replayed in this
 process (core.episode.replay, the recorded float mode); at every logged step the true ball (team A's frame) and, per
-own robot, whether the ball is in its head camera's image (its centre inside the tile, in front of the camera, not
-hidden: a ray from the camera to the ball centre meets the ball first) are computed from the replayed state.
+own robot, whether the ball is in its head camera's image (some of its disc inside the tile, in front of the camera,
+not hidden: a ray from the camera to the ball centre meets the ball first) are computed from the replayed state.
 
 Each (frame, robot) is one of:
     hit           the ball in view and a detection within --hit-m (default 0.5 m) of the truth
@@ -101,11 +101,12 @@ def main(argv=None):
             else:
                 u = K[0][2] + K[0][0] * v[0] / z
                 vv = K[1][2] - K[1][1] * v[1] / z
-                if vv > H:
+                rp = K[0][0] * S.BALL_R / max(float(np.linalg.norm(b - c)), 1e-6)   # the ball's radius in pixels
+                if vv > H + rp:
                     st["why"] = "below"
-                elif vv < 0:
+                elif vv < -rp:
                     st["why"] = "above"
-                elif u < 0 or u > W:
+                elif u < -rp or u > W + rp:
                     st["why"] = "beside"
                 else:
                     dirv = (b - c) / max(float(np.linalg.norm(b - c)), 1e-9)
