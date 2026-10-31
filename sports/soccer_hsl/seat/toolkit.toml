@@ -106,7 +106,7 @@ name = "motor_model"
 kind = "library"
 file = "/opt/robot/lib/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "5e763658e09404bf95aa1c9027e72c352d2c3089fb16f20b9de02c4118171911"
+sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
 version = "rc-9"
 api = ["Actuators(model, actuator ids, dof ids, torque limits, dt, envelope=...).write(d, tau): the output stage (the vendor's torque-speed curves and torque limits)"]
 module = "bodies.servo"

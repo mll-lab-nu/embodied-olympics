@@ -124,6 +124,10 @@ class Actuators:
         self.implicit = bool(implicit)
         if self.implicit:
             implicit_actuators(model, self.aid)
+            flat = model.actuator_biasprm.reshape(-1)          # a view: the damping of motor i at flat[aid * 10 + 2]
+            if not np.shares_memory(flat, model.actuator_biasprm):
+                raise ValueError("actuator_biasprm is not contiguous")
+            self._bias = (flat, self.aid * model.actuator_biasprm.shape[1] + 2)
         # the joints' lowest effective inertia (kg m^2; inf: unknown, the saturated torque always explicit)
         self.inertia = None if inertia is None else np.broadcast_to(np.asarray(inertia, float), (n,)).copy()
         self.dt = float(dt)
@@ -140,6 +144,8 @@ class Actuators:
             self.power = ([np.asarray(g, int) for g in groups], float(watts))
         self.h = np.zeros(n)
         self.tau = np.zeros(n)
+        self._nt = (None, None)              # (tau_max, -tau_max) for the tau_max in force
+        self._ce, self._cc = None, None      # the envelope's constants (limit()), for the envelope object in force
         self.stats = dict(steps=0, torque_clipped=0, rate_clipped=0, envelope_clipped=0, thermal_derated=0,
                           power_capped=0)
 
@@ -159,16 +165,28 @@ class Actuators:
         x = np.clip((self.h - frm) / np.maximum(1.0 - frm, 1e-9), 0.0, 1.0)
         return self.tau_max - (self.tau_max - rated) * x
 
+    def _curve(self):
+        """The envelope's constants (computed once per envelope object): X1, X1 and X2 - X1 (at least 1e-9) with the
+        joints without a curve (X1 = X2 = inf) at 0 and 1 (their limit is the torque limit: a < X1 always), Y1 and
+        min(Y2, tau_max)."""
+        if self._ce is not self.env:
+            X1, X2, Y1, Y2 = self.env
+            fin = np.isfinite(X1)
+            with np.errstate(invalid="ignore"):
+                D = np.maximum(X2 - X1, 1e-9)
+            self._cc = (X1, np.where(fin, X1, 0.0), np.where(fin, D, 1.0), Y1, np.minimum(Y2, self.tau_max))
+            self._ce = self.env
+        return self._cc
+
     def limit(self, qd):
         """The torque limit per motor at joint speeds qd for torques along (+) the motion: (along, against)."""
         if self.env is None:
             return self.tau_max, self.tau_max
-        X1, X2, Y1, Y2 = self.env
+        X1, X1s, D, Y1, Y2m = self._curve()
         a = np.abs(qd)
-        with np.errstate(invalid="ignore"):                 # X1 = X2 = inf: no curve for that joint
-            fall = np.clip(1.0 - (a - X1) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
+        fall = np.minimum(np.maximum(1.0 - (a - X1s) / D, 0.0), 1.0)
         k = np.where(a < X1, 1.0, fall)
-        return np.minimum(Y1 * k, self.tau_max), np.minimum(Y2, self.tau_max)
+        return np.minimum(Y1 * k, self.tau_max), Y2m
 
     def applied(self, d) -> np.ndarray:
         """The torque each motor applied over the last physics step: the explicit torque, or with implicit damping
@@ -183,23 +201,23 @@ class Actuators:
         of the step. kd: the damping in tau (per motor), integrated implicitly when the stage is implicit (the class);
         ignored otherwise."""
         t = t_in = np.asarray(tau, float)
-        if self.implicit and kd is not None:
-            kd = np.broadcast_to(np.asarray(kd, float), t.shape)
         st = self.stats
         st["steps"] += 1
+        qd = d.qvel[self.vadr] if (self.env is not None or self.implicit) else None
         if self.step_max is not None:
             c = np.clip(t, self.tau - self.step_max, self.tau + self.step_max)
             st["rate_clipped"] += int(np.any(c != t))
             t = c
         if self.env is not None:
-            qd = d.qvel[self.vadr]
             along, against = self.limit(qd)
             lim = np.where(t * qd > 0, along, against)
-            c = np.clip(t, -lim, lim)
-            st["envelope_clipped"] += int(np.any((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)))
+            c = np.minimum(np.maximum(t, -lim), lim)
+            st["envelope_clipped"] += int(((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)).any())
             t = c
-        c = np.clip(t, -self.tau_max, self.tau_max)
-        st["torque_clipped"] += int(np.any(c != t))
+        if self._nt[0] is not self.tau_max:
+            self._nt = (self.tau_max, -self.tau_max)
+        c = np.minimum(np.maximum(t, self._nt[1]), self.tau_max)
+        st["torque_clipped"] += int((c != t).any())
         t = c
         if self.thermal is not None:
             th = self.thermal_limit()
@@ -225,7 +243,6 @@ class Actuators:
         if self.implicit:
             # the damping on the actuator (implicit) where the stage left the torque unchanged, and where a clipped
             # torque brakes the joint to a stop within the step; else the clipped torque, explicit (the class)
-            qd = d.qvel[self.vadr]
             if kd is None:
                 k = np.zeros(len(t))
             else:
@@ -233,7 +250,8 @@ class Actuators:
                 if self.inertia is not None and not free.all():
                     free |= (t * qd < 0) & (np.abs(qd) * self.inertia < self.dt * np.abs(t))
                 k = np.where(free, kd, 0.0)
-            self.m.actuator_biasprm[self.aid, 2] = -k
+            flat, ix = self._bias
+            flat[ix] = -k
             d.ctrl[self.aid] = t + k * qd
         else:
             d.ctrl[self.aid] = t
