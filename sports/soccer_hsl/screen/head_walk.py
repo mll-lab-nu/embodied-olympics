@@ -60,6 +60,7 @@ def main(argv=None):
     w = S.World(level=0, seed=a.seed, absent=others)
     name, r, d = "A2", w.rob["A2"], w.d
     rng = np.random.default_rng([a.seed, 7, ["hold", "static", "jump", "sweep", "track", "kick", "pose"].index(a.pattern)])
+    wrng = np.random.default_rng([a.seed, 11])        # the walk commands and the ball: the same for every head pattern
     w.place(name, 0.0, 0.0, 0.0)
     w.place_ball(30.0, 30.0) if a.pattern != "kick" else None
     lo, hi = w.head_lo, w.head_hi
@@ -77,7 +78,7 @@ def main(argv=None):
                                                           or w.penalty[name] is not None):
             if w.penalty[name] is not None:              # kept on the field: back to the centre (not measured)
                 w._release(name)
-            w.place(name, 0.0, 0.0, float(rng.uniform(-math.pi, math.pi)))
+            w.place(name, 0.0, 0.0, float(wrng.uniform(-math.pi, math.pi)))
             replaced += 1
         if k % seg_k == 0:                            # a new segment
             if seg_v and len(seg_v) >= settle_k // 2:
@@ -86,17 +87,17 @@ def main(argv=None):
             if a.pattern == "kick":
                 if w.fallen[name] is None and w.penalty[name] is None:
                     yaw = r.yaw(d)
-                    dist, side = rng.uniform(0.5, 2.0), rng.uniform(-0.3, 0.3)
+                    dist, side = wrng.uniform(0.5, 2.0), wrng.uniform(-0.3, 0.3)
                     p = r.xy(d)
                     c, s_ = math.cos(yaw), math.sin(yaw)
                     w.place_ball(float(p[0] + c * dist - s_ * side), float(p[1] + s_ * dist + c * side))
-                    w.command(name, {"type": "kick", "speed": float(rng.uniform(1.0, 3.5)), "aim": 0.0})
+                    w.command(name, {"type": "kick", "speed": float(wrng.uniform(1.0, 3.5)), "aim": 0.0})
                     kicks += 1
                 cur_v = None
             else:
                 lim = {"full": 1.0, "slow": 0.3, "still": 0.0}[a.walk]
-                v = rng.uniform(-1, 1, 3) * lim
-                if rng.random() < 0.15:
+                v = wrng.uniform(-1, 1, 3) * lim
+                if wrng.random() < 0.15:
                     v[:] = 0.0
                 cur_v = S.walk_physical(v)
                 if w.fallen[name] is None and w.penalty[name] is None:
