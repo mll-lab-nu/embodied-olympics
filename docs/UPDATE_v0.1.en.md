@@ -10,7 +10,7 @@
 
 For: the teammates who own sports, and your coding agents. This page matches main `2fffc1768` plus today's integration chain #482 → #493 → #503 → #502 (core 0.5.7).
 
-**Deadline**: Monday morning, one release PR per sport (self-reviewed; the PR names one teammate as reviewer). The group meeting on Monday at 21:00 CT discusses only the "Blockers" of each sport's release card.
+**Deadline**: Monday 10:00 CT (Beijing: Tuesday 00:00), one release PR per sport (self-reviewed; the PR names one teammate as reviewer). Cross-review during Monday daytime; discussion at the Monday-evening meeting, which covers only the "Blockers" of each sport's release card.
 
 Section 1 lists the hard rules, each with what to do in the sport's code and how to check it; sections 2 and 3 cover L1–L3 and how each sport reached ×1; section 6 is the checklist, in order.
 
