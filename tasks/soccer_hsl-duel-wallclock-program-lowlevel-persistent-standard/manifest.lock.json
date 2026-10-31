@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8cd33ed2f46dfcc3f62d1e98f1ea1d78628f504153d5da510cdeb1610baecd18",
+   "digest": "sha256:ca16662c42bcaa5d4ed9a4b93c094add7f94cf9c3f8342d3f6cd0c80cfd18bb9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:72d9c96129f36f2d3f376ea968fd0db0aa0ffb32c1382867329bc2bbe1052559",
+   "digest": "sha256:f6123d43fc0c7c47a913e95d9e6c30f953ee29437efcb9f4ca75569bc41d41d3",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:f08c07025172dc734fd613f79c8bb1a47c7949553cd8903ff7848f82dcb69cfe",
+   "digest": "sha256:a5092d779abc2d69845421faa2e06fa707e996970c1606f6663b4dc05913f644",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:432a7a7045b9ab7e29eb846663bb8066bc6af580c8d382c3b76f9a6ae0e3a461",
+   "digest": "sha256:a03fc917f74d003ee4c2ed7e778ac50ff8019760cddbba7ce57a3dfe7dfac497",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.6"
   },
   "robot_assets": {
    "digest": "sha256:853ec36bf27957bc99a5998aaba908a9f1192f65654af05c9fdebf39cbb7258b",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0506aab47aa2da8a1c388af6e902ebba771026a6f447f4d5a56c6df8ece78815",
+   "digest": "sha256:f6a31abf87a8386c06596c83c66c33a4796863184ce40a81de20988a6075d1f1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.6",
   "gaps": [
    {
     "path": "slots.first.meaning",
