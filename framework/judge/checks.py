@@ -46,9 +46,10 @@ INTEGRITY_CODES = {"world_lag_p99_s": "world_lag_p99", "world_lag_max_s": "world
 
 
 def miss_counts(meas: dict, key: str) -> tuple[int, int] | None:
-    """(late, total) behind a miss fraction, from the Host's integrity block (core 0.4.x: plan misses = the seats'
-    late acts and the platform sides' late commands of all acts and commands; render misses = late observations of all
-    observations); None when the block has no counts (an older Host: the fraction is judged alone)."""
+    """(late, total) behind a miss fraction, from the Host's integrity block (core 0.5.0: plan misses = the seats'
+    late acts of all acts; a platform side's own planning time is its program latency, never a plan miss; render
+    misses = late observations of all observations); None when the block has no counts (an older Host: the fraction
+    is judged alone)."""
     def n(k):
         v = meas.get(k)
         return int(v) if _number(v) else None
@@ -56,7 +57,7 @@ def miss_counts(meas: dict, key: str) -> tuple[int, int] | None:
         late, total = n("late_acts"), n("acts")
         if late is None or total is None:
             return None
-        return late + (n("platform_late") or 0), total + (n("platform_commands") or 0)
+        return late, total
     if key == "render_miss_fraction":
         late, total = n("late_observations"), n("observations")
         return (late, total) if late is not None and total is not None else None

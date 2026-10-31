@@ -4,11 +4,10 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized or fallen robot stands until it may act again. When your side resigns the match ends."
+   "text": "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized robot stands until it may act again, a fallen one gets up by itself (its skill layer) and then stands. When your side resigns the match ends."
   }
  },
  "action_layer": "skill",
@@ -78,7 +77,10 @@
    ]
   },
   "why_max_chars": 2000,
-  "window_s": 120.0
+  "window_s": 120.0,
+  "windows_s": {
+   "half_time": 600.0
+  }
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -89,22 +91,26 @@
     10.0
    ]
   },
+  "draws": {
+   "after": "goals",
+   "allowed_by": "fixture"
+  },
   "hook": "judge",
   "points": null,
   "result": "winner"
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 2,
+  "cpus": 4,
   "disk": "40GiB",
   "gpu_class": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "8GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 1024,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -122,11 +128,12 @@
     "height": 360,
     "history": 1,
     "id": "robot1",
-    "latency_steps": 10,
+    "latency_steps": 2,
     "rate_hz": 50.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -146,27 +153,27 @@
   },
   "robots": [
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r1"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r2"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r3"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r4"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r5"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r6"
    }
   ],
@@ -240,10 +247,10 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/team@soccer-rc-6a+core-0.2",
-   "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
+   "ref": "soccer_hsl/team@soccer-rc-10+core-0.2",
+   "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
-  "wall_bound_s": 35570.2
+  "wall_bound_s": 36050.2
  },
  "timing": {
   "clock_s": null,
@@ -259,7 +266,7 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 37349.0
+  "wall_cap_s": 37853.0
  },
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Athlete",
  "tools": {

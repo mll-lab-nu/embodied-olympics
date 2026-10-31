@@ -126,6 +126,8 @@ class Practice:
         self.hold_kp, self.hold_kd = np.array(S["hold_gains"]["kp"]), np.array(S["hold_gains"]["kd"])
         P = S["plan"]
         self.kp_max, self.kd_max = np.array(P["kp_max"]), np.array(P["kd_max"])
+        self.default_kp = np.array(P.get("default_kp", S["hold_gains"]["kp"]))   # a plan without gains: waist, arms
+        self.default_kd = np.array(P.get("default_kd", S["hold_gains"]["kd"]))
         self.max_rows = P["max_rows"]
         self.dt = P["row_dt_s"]
         self.sub = int(round(self.dt / S["physics"]["timestep_s"]))
@@ -133,7 +135,8 @@ class Practice:
         self.min_plan = int(round(P["one_plan_per_s"] / self.dt))
         F = S["falcon"]
         self.fkp, self.fkd = np.array(F["kp"]), np.array(F["kd"])
-        self.cmd_max, self.cmd_step = np.array(F["command_max"]), np.array(F["command_accel"]) * self.dt
+        self.cmd_max = np.array(F["command_max"])
+        self.cmd_step = np.full(3, np.inf) if F.get("command_accel") is None else np.array(F["command_accel"]) * self.dt
         H = S["handover"]
         self.H = H
         self.stand_kp, self.stand_kd = np.array(H["stand_kp"] * 2, float), np.array(H["stand_kd"] * 2, float)
@@ -433,16 +436,16 @@ class Practice:
                 gains[k] = None
                 continue
             a = np.broadcast_to(np.asarray(v, float), (len(ix),)).copy()
-            if (a < 0).any() or (a > cap[ix] + 1e-9).any():
-                return f"{k} outside [0, {k}_max]"
-            gains[k] = a
+            if not np.all(np.isfinite(a)) or (a < 0).any():
+                return f"{k} must be >= 0"
+            gains[k] = np.minimum(a, cap[ix])        # above the simulator's stability bound: clipped (as the arbiter)
         if "legs" in groups:
             self.ho = self.settle = None
         for g in groups:
             sel = np.isin(ix, self.G[g])
             gi = self.G[g]
-            dkp = self.fkp[gi] if g == "legs" else self.hold_kp[gi]
-            dkd = self.fkd[gi] if g == "legs" else self.hold_kd[gi]
+            dkp = self.fkp[gi] if g == "legs" else self.default_kp[gi]
+            dkd = self.fkd[gi] if g == "legs" else self.default_kd[gi]
             self.plans[g] = dict(
                 Q=Q[:, sel],
                 QD=None if "qd" not in arrs else arrs["qd"][:, sel],

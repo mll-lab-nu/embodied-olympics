@@ -15,8 +15,8 @@
   OpenReference  the low level's open-control oracle (sport.toml [modes.low] oracle_class; 2026-10-18): the camera
              reference's decisions lowered to acro commands in the player's own process by our reference velocity skill
              (lowlevel/reference/fly.py, in a task solution/skill/fly.py, called as a library: Lowering), the drone's
-             state rolled forward over the reaction delay with the toolkit's quad_model first; with `truth` the
-             truth-perception variant.
+             state rolled forward over the act's lead (/spec action.layer_delay_steps, 0 at the low level) with the
+             toolkit's quad_model first; with `truth` the truth-perception variant.
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
 
@@ -1358,7 +1358,7 @@ CPA_S, CLEAR_M = 1.5, 0.6                     # look-ahead (s) and the closest a
 class Traffic:
     """Shared airspace (spec other_drones): the other drones from the FPV image (LED blobs in DRONE_HSV: bearing from
     the blob's centre, range from its width), tracked over the frames for a velocity, and the traffic rules the
-    reference keeps (as the scripted pilot, npc.py): never close faster than 1 m/s within 2 m (2 m/s more per metre
+    reference keeps (as the scripted pilot, opponent_pilot.py): never close faster than 1 m/s within 2 m (2 m/s more per metre
     beyond), back off inside 1.5 m. Drones outside the 110-degree view are unknown (the follower keeps clear)."""
 
     def __init__(self, cam):
@@ -1528,11 +1528,14 @@ class Lowering:
     def __init__(self, spec, path=None):
         self.spec, self.path = spec, path
         self.mod, self.heat, self.qm = None, None, None
-        self.delay = int((spec.get("timing") or {}).get("reaction_delay_steps", 3))   # game spec (sport.toml: 3)
+        # the act's lead (core 0.5.0: an act takes effect at r + L): game spec action.layer_delay_steps (+ the
+        # layer's effect delay), 0 at the low level; it used to be the declared reaction delay D = 3, now removed
+        act, tm = spec.get("action") or {}, spec.get("timing") or {}
+        self.delay = int(act.get("layer_delay_steps") or 0) + int(tm.get("effect_delay_steps") or 0)
 
     def predicted(self, st):
-        """The state the command will meet: the observed telemetry rolled out over the reaction delay with the acro
-        command in force (the toolkit's vehicle model, no wind), the step advanced by the delay."""
+        """The state the command will meet: the observed telemetry rolled out over the act's lead with the acro
+        command in force (the toolkit's vehicle model, no wind), the step advanced by the lead (none at lead 0)."""
         k = int(st.get("step", st.get("tick", 0)))
         if not self.PREDICT or not self.delay:
             return {**st, "step": k}
@@ -1570,7 +1573,7 @@ def flying(st) -> bool:
 class OpenReference(Reference):
     """The low level's open-control oracle (sport.toml [modes.low] oracle_class): the camera reference's decisions
     (Reference.act: a fly every CADENCE game seconds) lowered locally to acro commands by our reference velocity skill
-    (Lowering), one acro command at every decision point of the loop (every_s; in screening every D control steps).
+    (Lowering), one acro command at every decision point of the loop (every_s; in screening the hooks' period).
     With `truth` the truth-perception variant (screening calibration)."""
 
     every_s = 0.01                                # the client loop's wait after each decision (game seconds): one control
@@ -1593,7 +1596,7 @@ class OpenReference(Reference):
 class Persistent:
     """Traffic whose keep-clear factor takes effect only when the previous decision also called for one (a drone seen
     at two decisions in a row): a single-frame false detection close ahead (e.g. a lit part of a gate in the LED hue
-    band) no longer brakes the drone hard for one decision, which a program flying acro over the reaction delay does
+    band) no longer brakes the drone hard for one decision, which a program flying acro with its own latency does
     not ride out as smoothly as the platform's velocity controller does. A real drone in the way is kept clear of one
     decision (0.1 s) later."""
 
