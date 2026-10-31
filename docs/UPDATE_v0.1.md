@@ -1,0 +1,155 @@
+# Embodied Olympics 框架 v0.1：给各运动负责人的更新
+
+[English](UPDATE_v0.1.en.md)
+
+读者：负责运动的同学和你们的 coding agent。本文对应 main `2fffc1768` 加上今天合入的集成链 #482 → #493 → #503 → #502（core 0.5.7）。
+
+**截止**：周一上午，每项运动交一个 release PR（自审通过，PR 里点名一位队友做审核人）。周一 21:00（CT）组会只讨论各运动发布卡里的“阻塞”。
+
+第 1 节是硬性要求，每条写了在代码里做什么、怎么检查；第 4 节是按顺序做的清单。
+
+## 1. 硬性要求（MUST）
+
+### 1.1 硬件和 CPU 预算
+
+一场比赛 = 一台 48 vCPU 的机器（g4-standard-48）。vCPU 是硬件线程，1 个物理核 = 2 个 vCPU。
+
+| 部分 | vCPU | GPU |
+|---|---|---|
+| 工程师赛道座位 | 8（暂定，8 还是 16 在测） | 人形格式：半张 RTX PRO 6000（MIG `2g.48gb+gfx`，48 GB，约 1.1 张 RTX 4090）；非人形：无 |
+| 运动员赛道座位 | 4（暂定） | 无 |
+| 平台座位（脚本对手） | 和同赛道的选手座位相同 | 无 |
+| 世界容器 | 12，内部固定：物理+裁判 2 / 画图 8 / 规划 worker 2（工程师赛道没有规划 worker，这 2 个给画图） | 无（相机图用 CPU 画） |
+| 系统 | 2 | — |
+
+数字只在一个地方：座位在 `framework/task/defaults.toml` 的 `[seat.cpus]` / `[seat.gpu]`，世界和整机在 `core/machine.py`。
+
+**在代码里做什么**
+- `sport.toml` 里删掉所有 `sim_cpus`、`plan_cpus` 和 `[pool] cpus`。生成器会拒绝它们。
+- `[platform_seat] cpus` 只能等于选手座位大小（不写就是默认）。
+- 在 `[machine]` 里声明 `min_world_vcpu` 和 `min_render`：世界容器最少几个 vCPU 能稳定跑，以及那时的画图配置 `{workers, procs, threads}`。可以写一个数，也可以按 `"<格式>"` / `"<格式>.<赛道>"` / `default` 写表；没测过写 `"VCPUMIN"`。这两个值只给外部用户参考，正式测评一律用世界 12。示例：`sports/soccer_hsl/sport.toml`。
+
+**怎么检查**
+- `python3 tools/generate.py machine <sport>` 打印每个任务的整机表；每个任务都要 `fits`。
+- `python3 tools/generate.py check` 通过（没有被拒绝的字段）。
+
+### 1.2 实时 ×1 和相机
+
+- 每场比赛都按真实时间 ×1 跑，不慢放：正式格式 `slowdown = 1`。
+- 相机每个控制步出一帧（`camera_model = "stream"`），延迟 L = 2 个控制步（`latency_steps = 2`）：足球控制步 20 ms → 40 ms；羽毛球 10 ms → 20 ms。
+- 画图方式按正式配置固定一种，现在是 CPU。
+
+**怎么检查**：在世界 12 vCPU 下跑一场参考程序的比赛，`final.json` 满足：迟到帧 ≤ 0.05 %，世界落后时间表的 p99 < 10 ms，迟到生效的命令（`integrity.late_acts`）为 0，重放和比赛逐位相同。
+
+**×1 怎么做到的**：画图分给并行的 CPU worker（K 帧同时画 / 每帧 P 个进程 / 每个进程 LP 个线程，即 `RO_CAMERA_WORKERS` / `RO_CAMERA_PROCS` / `LP_NUM_THREADS`）；选手画面用简化网格（例如机器人约 20 % 面数、Panda 30 %）并关掉抗锯齿；脚本对手和规划器移出世界线程，各占自己的 CPU；座位里的 `game` 命令一次从约 100 ms 降到约 13 ms；世界容器统一 12 vCPU。实测各格式的最少稳定世界在 4–10 vCPU 之间，12 都能过。你的运动的画面太慢时，先用这几招，再报阻塞。
+
+### 1.3 真实性
+
+- 所有人形机器人（G1、H1、T1、T2）的 PD 阻尼改成隐式积分（`body.toml [controller] pd_damping = "implicit"`，已在 main）。在旧物理上调的增益、控制器和参考程序都要重新检查，必要时重调。
+- 真实限制 A+B+C 照旧适用（厂商模型、转子惯量、力矩—速度曲线）。
+
+**怎么检查**：你的参考程序在新物理上重跑，表现合理（不摔、能完成核心动作）；`tools/check <sport>` 通过；golden 有变化就重录并在 PR 里说明。
+
+### 1.4 脚本对手按选手座位跑
+
+平台的脚本对手（L1–L3 等）一律当一个选手座位：独立进程，和选手同样的 CPU 预算，观测同样晚 L 步，命令走同一条 act 路径、到达后的下一个控制步生效（core 0.5.6，`core/platform_seat.py`）。
+
+**在代码里做什么**：实现 `Match.platform_seats()`、`Match.platform_observe(side, k)`、`Sport.platform_program(side, cfg).decide(job)`，在 `sport.toml [platform_seat]` 里声明。然后在这套机制下重标 L1–L3。参考：`core/tests/test_platform_seat.py` 和它的 `fixture_seat`；运动里的例子见 SSL（#496）。
+
+**怎么检查**：`final.json` 的 `integrity.platform_seat` 有记录（观测、回复、丢弃的回复、接收步数）；L1–L3 重标结果写进发布卡。
+
+### 1.5 运动员赛道的规划 worker
+
+运动员赛道的平台技能规划（例如击球规划）放在每个座位独占的规划 worker 里：每座位独占固定 vCPU、各座位相同，规定步数内交回，结果记录下来，重放直接用。
+
+**在代码里做什么**：`sport.toml` 写 `plan_workers`（0 = 没有规划器；工程师赛道没有）。不写 `plan_cpus`。
+
+**怎么检查**：`final.json` 的 `integrity.plan_workers`；迟交（plan_miss）为 0 或写进阻塞。
+
+### 1.6 工程师赛道给哪些策略
+
+- `[seat.low] policies = []` 是默认：什么都不给。要给就从 `bodies/policies.toml` 里明确列出 id。生成器只把列出的策略文件放进座位，并只在提示词里写给了的策略。
+- G1 的走路策略不在 `body.py` 里了（各自成模块）。世界里用到 G1 走路 / 踢球技能的运动，要在 `[isolation] skill_code` 里列出这些文件。
+
+**怎么检查**：`python3 -m bodies.policies check`；`python3 tools/generate.py check` 不报 `policies` / `skills` 类错误。
+
+### 1.7 练习
+
+- 练习对手三种：`none`（对方不上场）/ `practice_player`（练习选手：黑盒，单独容器，只能经练习服务交互，权重隔离）/ `self`（自己的程序）。
+- 一律说“练习选手 / practice player”，代码、文档、提示词里都不出现 “NPC”。
+- 工程师座位只放 `seat/toolkit.toml` 声明过的文件（带 sha256），不放平台技能的权重和代码。
+
+**怎么检查**：`grep -rni npc sports/<sport>` 无结果；`python3 -m skilleval.toolkit check sports/<sport>/seat/toolkit.toml`；生成器的 `weights` / `skills` 检查通过。
+
+### 1.8 提示词
+
+座位说明由 TaskSpec 生成（8 章：目标 / 规则与计分 / 比赛流程 / 机器人与接口 / 资源与练习 / 程序运行 / 限制 / 参考），数字全部来自配置。不写手工的提示词文字；工程师赛道的说明只讲座位里有什么、怎么控制。
+
+**怎么检查**：`python3 tools/prompt_matrix.py <sport>` 报告 0 个问题。
+
+### 1.9 版本号
+
+任何会改变比赛的改动（物理、规则、观测、动作、时间、资源）都要升运动的 revision（`sport.toml [sport] revision` = `plugin.REVISION`）。
+
+**怎么检查**：PR 描述里写出新旧 revision 和改了什么。
+
+### 1.10 CI
+
+CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）。先接入 soccer_hsl，其他运动的测试在 main 上全绿后加入。
+
+**在代码里做什么**：让 `sports/<sport>/tests/` 全部通过，然后把文件加进 `sport_tests.sh` 的 `FILES`。已知失败写进 `SKIP` 并注明原因。
+
+**怎么检查**：`tools/ci/runner/sport_tests.sh --only <sport>` 全部通过。
+
+### 1.11 发布框架 v0.1
+
+- 四步：设计 / 实现 / 验证 / 发布。
+- 四条原则：P1 真实世界依据、P2 具身有效性、P3 能力相关性、P4 非退化竞技。
+- 证据门槛：E2 能力敏感性（每项主要能力有受控对照），加上人看真实 agent 比赛视频。
+- 每项运动一页**运动发布卡**，五个部分：做什么 / 哪些能力重要 / 证据 / 阻塞 / 人的决定。
+
+框架页：http://host-1.example.org:8042/agent-sports-site/release/framework/
+示例发布卡：http://host-1.example.org:8042/agent-sports-site/release/
+
+## 2. 已更新
+
+| PR | 改了什么 |
+|---|---|
+| #482 | core 0.5.5：自己画图的运动也每步出相机帧；只给相机用的简化网格；每帧分多个进程画 |
+| #493 | core 0.5.6：脚本对手按选手座位跑；运动员赛道每座位独占的规划 worker |
+| #503 | core 0.5.7：`core/machine.py` 统一上限（世界 12）；`defaults.toml [seat.gpu]` 半张 RTX PRO 6000、`[seat.cpus]` 运动员 4 / 工程师 8；`[machine] min_world_vcpu` / `min_render`；`sim_cpus` 删除 |
+| #502 | CI 跑各运动的测试文件；soccer_hsl 真实限制测试改读 `qfrc_actuator` |
+| #489 | 所有人形机器人隐式 PD 阻尼 |
+| #486 | 工程师赛道 `[seat.low] policies` 列表 + 策略目录 `bodies/policies.toml` |
+| #467 | G1 的走路策略移出 `body.py`，各自成模块、按名字导入 |
+| #480、#497 | CI 只跑改动影响的部分；单元测试拆成三个并行 job |
+| #461、#473 | 统一座位说明：8 章、从 TaskSpec 生成、提示词 lint |
+| #471 | 座位里的 `game` 命令约 100 ms → 约 13 ms |
+| #447、#455–#460、#462 | 练习选手（改名 + 框架机制 + 权重隔离）；练习对手 `none` 时对方不上场 |
+| #450–#453 | 循环赛平局（不加点球）；半场复盘 600 s |
+
+## 3. 还没更新 / 待定
+
+- 座位 vCPU：工程师 8 还是 16（运动员 4 还是 8）正在测；先按 8 / 4 做。最坏 16 + 16 + 12 + 2 = 46，仍放得下一台机器。
+- MIG 分配器（把半卡分给座位）：后续 PR。
+- 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU；6 × 8 + 12 + 2 = 62 放不进 48。团队赛现在用教练格式（一队一个座位）。
+- soccer_hsl 的发布卡还在审，审完会作为示例补上。
+- 发布流程文档（RELEASING / CHANGELOG / CONTRIBUTING，#501）还没合并。
+
+## 4. 你要做什么（release PR 清单，按顺序）
+
+1. 把 main 合进你的运动分支（普通 merge，不 rebase）。
+2. 重新生成：`python3 tools/generate.py`，再 `python3 tools/generate.py check`。
+3. 在 `sport.toml [machine]` 填 `min_world_vcpu` 和 `min_render`；没测过写 `"VCPUMIN"`。
+4. 删掉 `sim_cpus`、`plan_cpus`、`[pool] cpus`。
+5. 设置 `[seat.low] policies`（默认 `[]`），用 G1 技能的运动检查 `[isolation] skill_code`。
+6. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3；改变比赛的就升 revision。
+7. `python3 tools/prompt_matrix.py <sport>`：0 个问题。
+8. 跑你的运动测试：`tools/ci/runner/sport_tests.sh --only <sport>`（先把文件加进 `FILES`）。
+9. 写运动发布卡（五个部分，格式照示例卡），放在 `sports/<sport>/RELEASE_CARD.md`。
+10. PR 描述：按设计 / 实现 / 验证 / 发布四步各写一份自审清单（对照第 1 节逐条打勾），并点名一位队友做审核人。
+11. 做不到的要求写进发布卡的“阻塞”（原因、负责人、下一步），**照样按时提交**。
+
+## 5. 有困难找谁
+
+找 Chi。某条硬性要求在你的运动上做不到，尽早说。
