@@ -16,7 +16,8 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
   referee      venue.py judges each trial (stepped out, fell, sector, tip first, measure); series.py ranks; tiebreaks;
                after a player's trial the world freezes for that player's review; if the event declares a power
                cap (ThrowEvent.power_cap, opt-in) its robot's whole-body power in each trial is recorded with it
-               (world.PowerMeter; final.json power, not in the state digest): audited, never enforced
+               (world.PowerMeter; final.json power, not in the state digest): audited, not enforced unless the event
+               opts in (ThrowEvent.power_foul: every athlete's trial over the cap is a foul)
   observation  observe: the series (standings by bib, round, order), the trial (yours or not, its time, moving,
                released), the robot's own sensors during your trial (World.sensors: encoders, IMU, fallen, holding,
                who controls each joint group), your last release;
@@ -402,6 +403,11 @@ def judge(ev, r) -> tuple[float | None, str | None]:
                       + ("; it fell" if o["fell"] else ""))
     if rules.fell(r["fell"]):
         return None, "the robot fell: " + r["fell"].get("why", f"its {r['fell']['part']} touched the ground")
+    if ev.power_foul and r.get("power"):
+        over = [f"{k} {r['power'][k + '_kw']:.2f} kW (cap {cap:g})" for k, cap in ev.power_cap.items()
+                if r["power"][k + "_kw"] > cap]
+        if over:
+            return None, "the robot's whole-body power went over the cap: " + ", ".join(over)
     if r["release"] is None:
         return None, f"no release within {TRIAL_CAP_S:g} s"
     if ev.style and (why := ev.style.judge(r["style"])):

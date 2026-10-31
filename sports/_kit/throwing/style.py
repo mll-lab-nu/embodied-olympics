@@ -11,7 +11,10 @@ Each is measured on the robot ([deviation] in the sport's sport.toml):
                 (below where it was then: a crouch lowers both), nor go behind the vertical plane through the two
                 shoulders. One hand: the shot is held in the right hand and touches nothing else of the robot.
   OverShoulder  TR 38.1 (javelin): thrown over the shoulder or the upper part of the throwing arm, not slung or hurled:
-                as the hand lets go, the throwing hand (its wrist) is at least as high as the throwing shoulder.
+                as the hand lets go, the throwing hand (its wrist) is at least as high as the throwing shoulder, and
+                (min_arm_deg, opt-in) the arm at least min_arm_deg above horizontal out to the side: the wrist's height
+                above the shoulder against its reach square to the implement's horizontal heading (45: as high as it
+                is out to the side; a sidearm sling is low).
   Aligned       TR 38.1 (javelin): non-orthodox styles are not permitted, measured: as the hand lets go, the angle
                 between the javelin's axis (tail to tip) and its velocity is at most max_deg (not thrown sideways).
   Rules         several rules at once (their facts side by side; the first one broken is the reason).
@@ -81,29 +84,41 @@ class _PutWatch:
 class OverShoulder:
     hand: str                     # the throwing hand's body
     shoulder: str                 # the throwing arm's shoulder body
+    min_arm_deg: float | None = None   # the arm at least this far above horizontal out to the side (None: not judged)
 
     def facts(self) -> dict:
-        """How high the hand is above the shoulder as it lets go (m; None: no release)."""
-        return {"above": None}
+        """How high the hand is above the shoulder as it lets go (m) and how far the arm is above horizontal out to
+        the side (deg: atan2(above, the hand's reach from the shoulder square to the implement's horizontal heading));
+        None: no release."""
+        return {"above": None, "arm_deg": None}
 
     def watch(self, model, implement: int):
-        return _OverWatch(self, model)
+        return _OverWatch(self, model, implement)
 
     def judge(self, f: dict) -> str | None:
         if f["above"] is not None and f["above"] < 0.0:
             return "the javelin was not thrown over the shoulder"
+        if self.min_arm_deg is not None and f["arm_deg"] is not None and f["arm_deg"] < self.min_arm_deg:
+            return (f"the javelin was slung, not thrown over the shoulder (the arm {f['arm_deg']:.0f} deg above "
+                    f"horizontal out to the side)")
         return None
 
 
 class _OverWatch:
-    def __init__(self, rule: OverShoulder, model):
+    def __init__(self, rule: OverShoulder, model, implement: int):
         self.hand, self.shoulder = _body(model, rule.hand), _body(model, rule.shoulder)
+        self.dof = model.jnt_dofadr[model.body_jntadr[implement]]
 
     def step(self, data, f: dict) -> None:
         pass
 
     def release(self, data, f: dict) -> None:
-        f["above"] = round(float(data.xpos[self.hand][2] - data.xpos[self.shoulder][2]), 4)
+        a = data.xpos[self.hand] - data.xpos[self.shoulder]
+        v = data.qvel[self.dof:self.dof + 2]                         # the implement's horizontal velocity
+        h = v / max(float(np.linalg.norm(v)), 1e-9)
+        side = abs(float(a[0] * -h[1] + a[1] * h[0]))                # the hand's reach square to the heading
+        f["above"] = round(float(a[2]), 4)
+        f["arm_deg"] = round(math.degrees(math.atan2(float(a[2]), side)), 2)
 
 
 @dataclass(frozen=True)
