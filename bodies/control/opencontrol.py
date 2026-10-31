@@ -58,10 +58,11 @@ Limits kept (B0), never raw torque by default:
     over the 10 ms step (zero-order hold, as Unitree's LowCmd), at the platform gains (gains="fixed", the default):
     Unitree's real walking deployment, the legs at body.toml [walk] kp / kd and the waist and arms at
     [lowlevel.default] (the same deploy file); gains="capped" lets the agent send its own kp / kd, any non-negative
-    values as the real LowCmd takes (#417 option 4'; [lowlevel] interface "gains+torque"); the only bound is the
-    simulator's numerical-stability bound (bodies/gainbound.py, [lowlevel.stability]: kp_max = 4 I / h^2, kd_max =
-    2 I / h at the 1 ms step, not a realism value), and gains above it are clipped to it and reported (event
-    gain_clipped, gain_clipping()), as targets are saturated. Every torque still goes through the motor curves and
+    values as the real LowCmd takes (#417 option 4'; [lowlevel] interface "gains+torque"); the damping term is
+    integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators), stable for any kd; the only bound is
+    the simulator's numerical-stability bound on kp (bodies/gainbound.py, [lowlevel.stability]: kp_max = 4 I / h^2
+    at the 1 ms step, not a realism value), and a kp above it is clipped to it and reported (event gain_clipped,
+    gain_clipping()), as targets are saturated. Every torque still goes through the motor curves and
     torque limits, so no gain gives more torque than the motor has. No gravity compensation on the agent's joints
     (the agent may send it as tau when the sport enables feed-forward=True: kinematics.py bias()).
   - q and qd in that law are the joint sensors' reading (bodies/sensing.py, body.toml [sensing]: the encoder's
@@ -328,7 +329,7 @@ class OpenArbiter(Arbiter):
         R = d.xmat[rig.base_body].reshape(3, 3)
         q, qd = self.measured(d)                         # the encoders' reading (bodies/sensing.py when on)
         return dict(step=self.step_i, joints=list(self.JOINTS),
-                    q=q, qd=qd, tau=d.ctrl[self.aid].copy(),
+                    q=q, qd=qd, tau=self.act.applied(d),
                     target=self.q_b.copy(), owners=dict(self.owner),
                     walker=dict(name=getattr(rig, "walker", "unitree"), active=self.owner["legs"] == "walk",
                                 cmd=self.cmd.copy(), cmd_request=self.cmd_req.copy(), targets=self.walker_q.copy()),
@@ -356,12 +357,14 @@ class OpenArbiter(Arbiter):
             range_rad=[r(x) for x in zip(self.lo, self.hi)], speed_rad_s=r(self.speed), effort_nm=r(self.tau_max),
             pd=dict(law="tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff, 1 kHz, targets held over the 10 ms "
                         "step", gains=self.gains_mode, kp=r(self.open_kp), kd=r(self.open_kd),
-                    kp_max=r(self.kp_max), kd_max=r(self.kd_max), feedforward=self.feedforward,
-                    bound="kp_max / kd_max: the simulator's numerical-stability bound, not a realism value (the 1 ms "
-                          "PD is explicit: stable while h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h, "
-                          "I the joint's lowest effective inertia; bodies/gainbound.py); any non-negative gain "
-                          "below it is taken as the real LowCmd takes it, one above it is clipped to it and "
-                          "reported (event gain_clipped)",
+                    kp_max=r(self.kp_max), kd_max=None if np.isinf(self.kd_max).all() else r(self.kd_max),
+                    feedforward=self.feedforward, damping="implicit" if self.act.implicit else "explicit",
+                    bound="kp_max: the simulator's numerical-stability bound, not a realism value (the PD's damping "
+                          "is integrated implicitly, stable for any kd: kd_max null, no bound; the stiffness is "
+                          "explicit at the 1 ms step, stable while h^2 kp < 4 I; kp_max = 4 I / h^2, I the joint's "
+                          "lowest effective inertia; bodies/gainbound.py); any non-negative gain below it is taken "
+                          "as the real LowCmd takes it, a kp above it is clipped to it and reported (event "
+                          "gain_clipped)",
                     gravity_compensation="none on the agent's joints",
                     default_source=(self.D["lowlevel"].get("source") or {}).get("default"),
                     measured_state="the joint sensors' reading (bodies/sensing.py)" if self.sense is not None
