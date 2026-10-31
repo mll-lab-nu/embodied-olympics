@@ -2,8 +2,9 @@
 match scene builds it (soccer_scene.robot_root: the robot library's entry through bodies/vendor_body.py mount, the
 near-rigid foot contact, the sensors, the head camera, the foot sites) on the turf (the scene's floor contact), with
 nothing else of the world and without the visual meshes (every collision geom, mass and inertia is kept; the T2's
-collision meshes inline): the Engineer toolkit's robot models (seat/toolkit.toml). Run in the simulator image from the
-sport directory:
+collision meshes inline): the Engineer toolkit's robot models (seat/toolkit.toml), and seat/<body>_chain.json: the
+match's execution chain of that robot as data (bodies/gpu/chain.py from_joint_pd: the GPU twin's, robot_sim_gpu.py).
+Run in the simulator image from the sport directory:
 
     python3 seat/make_robot_only.py          (then python3 -m skilleval.toolkit check seat/toolkit.toml --fix)
 """
@@ -21,6 +22,19 @@ def out_path(body):
     return os.path.join(HERE, f"{body}_robot_only.xml")
 
 
+def chain_path(body):
+    return os.path.join(HERE, f"{body}_chain.json")
+
+
+def chain_of(body, model_path=None):
+    """The match's execution chain of a robot-only model (bodies/vendor_body.py JointPD at the entry's rates, the row
+    limiter of soccer.World: the joint ranges, no rate limit)."""
+    from bodies.gpu import chain as CH
+    B = SC.load_body(body)
+    m = mujoco.MjModel.from_xml_path(model_path or out_path(body))
+    return CH.from_joint_pd(B.pd(m, "", float(m.opt.timestep)), m, B.joint_names, body=B, control_dt=0.02)
+
+
 def main():
     for body in SC.BODIES:
         B = SC.load_body(body)
@@ -33,7 +47,8 @@ def main():
         with open(out_path(body), "w") as fh:
             fh.write(head + xml)
         m = mujoco.MjModel.from_xml_path(out_path(body))
-        print(f"wrote {out_path(body)}: nbody {m.nbody} njnt {m.njnt} nu {m.nu} ngeom {m.ngeom} "
+        chain_of(body).to_json(chain_path(body))
+        print(f"wrote {out_path(body)}, {chain_path(body)}: nbody {m.nbody} njnt {m.njnt} nu {m.nu} ngeom {m.ngeom} "
               f"mass {sum(m.body_mass):.3f}")
 
 

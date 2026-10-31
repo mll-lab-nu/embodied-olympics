@@ -131,3 +131,30 @@ class RobotSim:
                     held_s=round(max(0, self.held_k - self.k) * CONTROL_DT, 2),
                     pose=dict(x=float(d.qpos[self.rq]), y=float(d.qpos[self.rq + 1]), yaw=yaw),
                     trunk_height=float(d.site_xpos[self.imu][2]), fallen=self.fallen())
+
+
+class _ParityReference:
+    """RobotSim as the CPU reference of the GPU kit's parity test (bodies/gpu/parity.py, cpu="robot_sim:parity_reference")."""
+
+    def __init__(self, model_path, chain):
+        self.s = RobotSim(chain.body, xml=model_path)
+        self.m, self.d = self.s.m, self.s.d
+
+    def _st(self, st):
+        return dict(joint_pos=st["joint_pos"], root_pos=[float(v) for v in self.d.qpos[self.s.rq:self.s.rq + 3]])
+
+    def reset(self, q=None, hold_root_s=0.0, lift=0.0):
+        st = self.s.reset(q=q, hold_s=hold_root_s)
+        if lift:
+            self.s.held_pose[2] += lift
+            self.d.qpos[self.s.rq + 2] += lift
+            mujoco.mj_forward(self.m, self.d)
+            st = self.s.state()
+        return self._st(st)
+
+    def step(self, row):
+        return self._st(self.s.step(row))
+
+
+def parity_reference(model_path, chain):
+    return _ParityReference(model_path, chain)

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:ac293836843122b4e8a2739fd2a6545d1e8b992042f6ef7e15b9f09bfc74b5b4",
+   "digest": "sha256:86c139c6bea3bcb769cdef64b0a3ead9ce87e0164828aa2a8332af7ae5cb0a2c",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6b5f8f83687848143639deef0c5ead7a09bba8807fc09909cd4fa50c80cb2238",
+   "digest": "sha256:eedf89593a4e7cbe75f1e1a1bed85ceff381eec7c3e71da23d3abcc94130dca9",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
@@ -44,21 +44,21 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f2584b5a4a9029ba1ef6836fe56897c1a7bee39169c863dc291419fb661b1f97",
+   "digest": "sha256:4e348ad0640c4c2f7faafe5e9d99282eaab4bae52c595141e9da5488a0068ed6",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:a5116c34d8ffc172d405779bb1a648d9f043fcf8e3b77de64407e9926dd084e7",
+   "digest": "sha256:008e7040743f0ad7c41e9950638e732fa5fd7c4219b46c253cb087aed2852867",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:7411f0ef63ec47a9383d420ad1cfcf69da08e50d63b19eed89fbbd67ace52ddb",
+   "digest": "sha256:ef7684b798ebe11513d2a35c26bd4dab4cd89cc23243a5695e2288529db05bf9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:8b2d33a7fe320a3f8c8dd07c104b7bcb01ef1fe7d2239b8272212b5e7db64657",
+   "digest": "sha256:cabc07568c1e30ea5e33570948d63e01281d957c57f1c5ff24728bf17d252fec",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0a6e47b47d7c8b8d2f37e90a37462197911641b76f9b61e9802a705997f5b273",
+  "digest": "sha256:9825218372ed493c14891fa101f6f793f3aed60f3771797d6106ac3c851d8bf6",
   "path": "instruction.md"
  },
  "private": {

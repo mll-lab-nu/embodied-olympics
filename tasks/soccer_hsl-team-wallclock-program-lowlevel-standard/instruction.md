@@ -72,8 +72,19 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights). The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights); a GPU training kit. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
 - Your robot's model: `/opt/robot/booster_t1_23dof_robot_only.xml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, much slower.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/booster_t1_23dof_robot_only.xml", "/opt/robot/booster_t1_23dof_chain.json", num_envs=4096)` (the Booster T1) and `GpuTwin("/opt/robot/booster_t2_robot_only.xml", "/opt/robot/booster_t2_chain.json", num_envs=4096)` (the Booster T2) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- `/opt/robot/lib/robot_sim_gpu.py` (RobotBatch): robot_sim's batched twin on the kit's GpuTwin, with robot_sim's state fields (trunk, imu, the match's fall rule); `RobotBatch(body, num_envs=4096).twin` is the GpuTwin for `bodies.gpu.rl` and `bodies.gpu.mjlab_compat`.
+- Parity with robot_sim (the match's MuJoCo 3.3.7, float64): open loop for 4 s the trunk within 8 micrometres (T1) and 0.14 mm (T2), the joints within 0.004 rad; trunk held in the air for 4 s the joints within 2e-6 rad; closed loop the joints within 0.005 rad (T1, 4 s, falling) and 7e-5 rad (T2, up to its first self-contact at 2.2 s). After impacts single trajectories drift apart; statistics agree.
+- The twin is one robot alone on the turf: the ball, the other robots, the referee and the cameras are only in the practice world (`/opt/practice`), which runs the match's simulator.
 
 ### Compute and workspace
 - Your seat has 3 CPU cores, 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
@@ -109,5 +120,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program` · `game say` · `game team`
-- Development: `/opt/robot/toolkit.toml` · `/opt/robot/booster_t1_23dof_robot_only.xml`
+- Development: `/opt/robot/toolkit.toml` · `/opt/robot/booster_t1_23dof_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

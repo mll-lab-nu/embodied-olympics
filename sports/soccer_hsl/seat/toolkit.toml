@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "soccer_hsl-booster_full-low"
-version = "2.0.0"   # 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
+version = "2.1.0"   # 2.1.0: the GPU training kit (/opt/train, bodies/gpu, robot_sim_gpu.py, the chains); 2.0.0 (soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full robots (Booster T1 23 DoF, T2 31 DoF) of the robot library under the body-realism rule A + B: the robot-only models, the robot-only simulator with the match's execution chain (bodies/vendor_body.py JointPD), the platform's learned walking skill (skills.py) as an optional tool; 1.1.0 (soccer-rc-7): the T1 lower body's published leg torques; 1.0.0 (soccer-rc-1 Engineer tasks, 2026-10-21): the T1 lower body, the released walking policy
 sport = "soccer_hsl"
 level = "low"
 configuration = "the full Booster T1 (bodies/booster_t1_23dof revision t1f-1: head 2, arms 2 x 4, waist 1, legs 2 x 6 joints) or Booster T2 (bodies/booster_t2: 31 joints), the vendor's official model, joint ranges, armature and torque-speed curves, the platform's PD from the armature at 5 ms with a 20 ms action latency (bodies/realism.py rule A + B); three per team on the HSL M-Field, world revision soccer-rc-9"
@@ -39,7 +39,7 @@ name = "robot_model_t1"
 kind = "model"
 file = "/opt/robot/booster_t1_23dof_robot_only.xml"
 source = "seat/booster_t1_23dof_robot_only.xml"
-sha256 = "06be7a8832f3462557f492c534ab20c454c59497b4ae09b11818f319b4699b3d"
+sha256 = "40f5923f9bca50550150855035350ba03cdeffa0af1d16f49761e6e5e87382df"
 api = ["MJCF of one full Booster T1 (23 joints) on the turf, exactly the match robot (soccer_scene.robot_root: the vendor model through bodies/vendor_body.py mount, the self-collision pairs, the near-rigid feet, the head camera egocentric, the sensors torso_quat / torso_gyro / accelerometer, the sites left_foot / right_foot, one torque motor m_<joint> per joint) without its visual meshes; nothing of the world"]
 frame = "the robot's own: the trunk's free joint; place it where you like"
 license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t1_23dof/LICENSE)"
@@ -49,7 +49,7 @@ name = "robot_model_t2"
 kind = "model"
 file = "/opt/robot/booster_t2_robot_only.xml"
 source = "seat/booster_t2_robot_only.xml"
-sha256 = "ae7156da11926034e5bafc1db56fdd4243d02e0b7ffec6ba419fff57f9744921"
+sha256 = "8ccd6c407afa35e396a028787552b402bb28147b9b93d84e4ae1cdce6255b5bd"
 api = ["MJCF of one full Booster T2 (31 joints) on the turf, as robot_model_t1 (its collision meshes inline)"]
 license = "BSD-3-Clause (Booster Robotics booster_assets; bodies/booster_t2/LICENSE)"
 
@@ -58,7 +58,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/robot/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "d38ecc0b81d54df0efa2937410569f83cc54a0c818bffbd64a7a8e208ea617d4"
+sha256 = "838766e6b4784d6ab073207728c9cbb9e96625693595acfe3745d6c5cc37a412"
 version = "2.0.0"
 api = ["RobotSim(body).reset(x, y, yaw, q=None, hold_s=1.0) -> state", "RobotSim.step(row, n=1) -> state (one 20 ms control step: the match's row limiter, the platform's PD at 5 ms behind the 20 ms latency, the motors)", "RobotSim.state() -> the joint level's observation fields of the robot", "RobotSim.limit_row(row)"]
 module = "robot_sim"
@@ -257,3 +257,104 @@ image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 
 [boundary]
 none = "open robot control without a skill API test (sport.toml [modes.low] has no deliverable): the match result is the only score; the core-skill boundary is the [forbidden] list (no walk / stand / get-up / kick skill in the simulator for the Engineer seat)"
+
+[[tools]]
+name = "robot_sim_gpu"
+kind = "library"
+file = "/opt/robot/lib/robot_sim_gpu.py"
+source = "seat/lib/robot_sim_gpu.py"
+sha256 = "6f1abbd74a4e4851cc50925c91b2dcb18d6d1fc42ab0d90b921f42efd244e6fd"
+version = "1.0.0"
+api = ["RobotBatch(body, num_envs=1024, device='cuda:0').reset(env_ids=None, x, y, yaw, q=None, hold_s=1.0) -> state (torch tensors, num_envs first)", "RobotBatch.step(rows, n=1) -> state (one 20 ms control step of every robot through the match's execution chain)", "RobotBatch.twin: the GPU training kit's GpuTwin (bodies/gpu/twin.py)", "fidelity(body): the kit's parity test against robot_sim"]
+module = "robot_sim_gpu"
+class = "RobotBatch"
+needs = ["/opt/train/bin/python (the GPU training kit)", "/opt/robot/lib/bodies/gpu", "/opt/robot/<body>_robot_only.xml", "/opt/robot/<body>_chain.json"]
+algorithm = "robot_sim batched on the GPU: MuJoCo Warp 3.11 (float32) on the same robot-only model, the chain read from bodies/vendor_body.py JointPD (row limiter: the joint ranges; the platform's PD at 5 ms behind the 20 ms latency; the vendor's torque-speed curves and torque limits); the referee's hold after a placement"
+deterministic = "no: GPU results are not bit-reproducible; parity with robot_sim is in the task's instructions"
+license = "the repository's"
+
+[[tools]]
+name = "execution_chain_t1"
+kind = "data"
+file = "/opt/robot/booster_t1_23dof_chain.json"
+source = "seat/booster_t1_23dof_chain.json"
+sha256 = "8f3ee4db8b94db91e44f972f35ff65239ff67887f490d4f1c132fd7fef0e1be5"
+api = ["the match's execution chain of the T1 as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): joints, actuators, control and physics steps, the latency, ranges, gains, torque limits, the torque-speed envelope; written by seat/make_robot_only.py from bodies/vendor_body.py JointPD"]
+license = "the repository's"
+
+[[tools]]
+name = "execution_chain_t2"
+kind = "data"
+file = "/opt/robot/booster_t2_chain.json"
+source = "seat/booster_t2_chain.json"
+sha256 = "611600c6f792994257ee68457a8fa963d3d85e29059138ee205bc557d66f6a6f"
+api = ["the T2's execution chain, as execution_chain_t1"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
+version = "0.1.0"
+api = ["GpuTwin(model, chain, num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "4478066983b12e754eb6b0be659dc0aa46af640db0a496826fa3d4c831d4fb30"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "052b6ee0cfc5707bf3b3503ab4da98221b6e607a3a738a0168b4282b6b35fa31"
+api = ["run(model, chain, cpu='robot_sim:parity_reference', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.1.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 12.6 build; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
