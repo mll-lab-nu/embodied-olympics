@@ -954,8 +954,11 @@ class Basketball3x3:
                 "the others at "
                 + str([list(x) for x in W.CHECK["guards"]]),
                 "jitter_m": W.CHECK["jitter"],
-                "holder_pose": "robot 1 of the team with the ball, on a seeded spot outside the arc, its right "
-                "arm in carry_right_arm, the ball in its closed right hand",
+                "holder_pose": "robot 1 of the team with the ball, on a seeded spot "
+                f"{W.CHECK['holder_r'][0]:.2f}-{W.CHECK['holder_r'][1]:.2f} m from the ring (holder_distance_m: "
+                f"{W.CHECK['holder_r'][0] - C.ARC_R:.2f}-{W.CHECK['holder_r'][1] - C.ARC_R:.2f} m behind the arc, "
+                "beyond a standing throw's reach, so the holder walks in to shoot; low-11), its right arm in "
+                "carry_right_arm, the ball in its closed right hand",
             },
             "rules": {
                 "two_point": "a field goal counts 2 when the shooter's pelvis is outside the arc at the release",

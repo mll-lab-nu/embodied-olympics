@@ -30,7 +30,7 @@ the arc after a change of possession; the 12 s shot clock; walking with the ball
 stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
 ball on the floor is live: a robot may pick it up, D22 dropped in low-10); game time, the winning score, overtime. A
 stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play
-resumes with a check ball at the top of the arc. The world ends at TIME_CAP_S of world time (D23).
+resumes with a check ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11). The world ends at TIME_CAP_S of world time (D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
@@ -98,12 +98,21 @@ TIME_CAP_K = int(round(TIME_CAP_S / CONTROL_DT))  # the world step at which the 
 # world-time cap, so [termination] max_units would have to be re-derived)
 UNREVIEWED_RESTART = "in_step"
 CHECK = dict(
-    holder_r=(C.ARC_R + 0.20, C.ARC_R + 0.50),  # the holder's spot: this far from the ring's centre, 0.2-0.5 m behind
-    # the arc (FIBA 3x3: the check ball behind the arc at the top; low-9: 0.17-0.47 m behind its 2.53 m arc) ...
+    holder_r=(8.40, 8.60),  # the holder's spot: this far from the ring's centre, 1.65-1.85 m behind the arc (FIBA 3x3:
+    # the check ball behind the arc at the top), beyond any standing throw, so the holder walks in to shoot (low-11,
+    # the owner 2026-10-31): a standing throw from 8.5 m needs at least 11.9 m/s (from any release height 0.78-1.35 m
+    # at least 11.44), above the upper-bound thrower's about 11.6 m/s; an upper-bound walk-in player (the true state,
+    # FALCON's walk to about 7.05 m, a closed-loop aim under the 2 ms release jitter, the other robots on the
+    # sidelines) made 72 of 72 from 8.5 m (2026-10-31: the probe bb3rel_scratch/cbtest/RESULTS.md, the upper bound
+    # cbtest/ub/RESULTS_UB.md). low-10: ARC_R + 0.20 to + 0.50 (6.95-7.25 m, where a standing throw scored 0.95 and
+    # nothing made the holder move; low-9: 0.17-0.47 m behind its 2.53 m arc) ...
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
     holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
     guard_ahead=1.10,  # the holder's defender stands this far in front of it, towards the ring (screening step 4:
-    # pressing teams scored 4-7 % of the check-ball shots with it 0.95 m away, 54 % at 1.1 m, 70-80 % at 1.2 m or more)
+    # pressing teams scored 4-7 % of the check-ball shots with it 0.95 m away, 54 % at 1.1 m, 70-80 % at 1.2 m or more).
+    # low-11 kept it (and holder_angle, holder_yaw, live_s); OPEN: with the holder at 8.4-8.6 m this defender (7.3-7.5 m
+    # from the ring) stands in the holder's walking path to a 2-point shot (about 7.05 m); whether that matters is
+    # being measured (agent R1, 2026-10-31) and the owner may change it
     live_s=0.5,  # the ball is live this long after the placement: until then the holder's hand does not let it go,
     # it cannot be taken, and the game and shot clocks do not run (the defence sets, as at FIBA's check-ball exchange
     # with the defender; screening step 4: without it a shot at once went in 83 %, the defence only cost points; with
@@ -546,9 +555,10 @@ class World:
 
     def _check_ball(self, team, why):
         """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
-        a seeded spot just behind the arc (CHECK holder_r: 6.95-7.25 m from the ring, within 0.6 rad of the top, facing
-        the ring +- 0.35 rad), its mates on the wings behind the arc; the defence in front (its robot 1 1.1 m in front
-        of the holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
+        a seeded spot behind the arc (CHECK holder_r: 8.4-8.6 m from the ring, beyond a standing throw's reach: the
+        holder walks in to shoot, low-11; within 0.6 rad of the top, facing the ring +- 0.35 rad), its mates on the
+        wings behind the arc; the defence in front (its robot 1 1.1 m in front of the holder); positions jittered by
+        the seed. The ball is live CHECK live_s after the placement."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]
         o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]

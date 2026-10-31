@@ -25,9 +25,9 @@ separately, never scored.
   up to 11.7 m/s) scores at least 90 % under the 2 ms release jitter from 15 of the court's 16 spots. On this world
   (its scene with the hand mass, its official hoop, its ball physics and basket test, the elliptic friction cone; C's
   search re-run on it, 4000 evaluations from C's elites; agent L 2026-10-26): under the ring 0.6 m 0.96, 0.9 m 1.00;
-  mid-range 5.33 m 1.00; the arc 6.8 m 0.95; the corners 6.65 m 0.985; the 7.73 m spot fails (0.67); the check-ball
-  spots 6.95 and 7.25 m 0.95. With the 2.60 m ring 16 of 16 (the weakest 0.96). On MuJoCo's pyramidal cone (C's
-  physics) C's throws give C's rates here exactly (15/16, the weakest passing spot 0.96; 2.60 m: 16/16, 0.95). Release
+  mid-range 5.33 m 1.00; the arc 6.8 m 0.95; the corners 6.65 m 0.985; the 7.73 m spot fails (0.67); low-10's
+  check-ball spots 6.95 and 7.25 m 0.95 (low-11's check ball, 8.4-8.6 m, is beyond any standing throw: above). With
+  the 2.60 m ring 16 of 16 (the weakest 0.96). On MuJoCo's pyramidal cone (C's physics) C's throws give C's rates here exactly (15/16, the weakest passing spot 0.96; 2.60 m: 16/16, 0.95). Release
   speeds needed: 6.8-7.0 m/s under the ring, 9.5 m/s mid-range, 10.5-10.6 m/s from the arc, 11.1 m/s at 7.73 m. B9
   replays the 16 throws through the world's joint interface at the spots' real headings: 16/16 made (also with the
   2.60 m switch). The verdict rests on the grip's 30 N (an estimate, D18: at 20 N the 3.05 m ring fails everywhere)
@@ -49,7 +49,7 @@ separately, never scored.
   E28 does it through the joint interface with the world's hand rule, the pelvis at 0.47 m, 2 cm above the fall line);
   after a made basket nobody hands the ball over (FIBA Art. 9.1; a ball nobody takes is a held ball after 10 s, D11:
   `world.TAKE_S = None`, a number restores low-9's hand-over); a ball that rises up through the ring never counts
-  (FIBA's interference: a violation, E27); the check ball 6.95-7.25 m from the ring, just behind the arc (D5).
+  (FIBA's interference: a violation, E27); the check ball behind the arc (D5; low-11: 8.4-8.6 m from the ring, above).
 
 ## Formats, termination and the safe action (low-9)
 
@@ -166,8 +166,9 @@ separately, never scored.
   slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
   ring; the other team takes it there (from the floor if need be) and must clear it beyond the arc; the scoring team may
   not take it inside the no-charge semicircle; nobody takes it for 10 s: a held ball, the scorers' (D11). The start and
-  every dead ball restart with a check ball at the top of the arc (the holder 6.95-7.25 m from the ring), the holder's
-  defender 1.1 m in front of it, live 0.5 s after the referee's placement (the defence sets; until then the
+  every dead ball restart with a check ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11: beyond a
+  standing throw's reach, it walks in to shoot), the holder's defender 1.1 m in front of it (low-11: so in the holder's
+  path to a 2-point shot; open), live 0.5 s after the referee's placement (the defence sets; until then the
   holder's hand does not open, the ball cannot be taken and the clocks stop). Screening step 4: the G1's throw takes
   about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the defender
   0.95 m away pressing teams made 4-7 % of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an

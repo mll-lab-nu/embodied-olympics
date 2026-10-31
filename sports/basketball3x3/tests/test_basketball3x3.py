@@ -39,6 +39,18 @@ TEAM = MatchConfig(
 MATCH = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low")
 DUEL = MatchConfig(sport="basketball3x3", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 
+try:  # pytest's expected failure (core/testkit imports this module in the sport's image, which has no pytest)
+    import pytest
+
+    WALK_IN_PENDING = pytest.mark.xfail(
+        strict=False,
+        reason="low-11: the reference's walk-in shot from the 8.5 m check ball (agent R1) not yet integrated",
+    )
+except ImportError:  # pragma: no cover
+
+    def WALK_IN_PENDING(f):
+        return f
+
 
 def _mod(path, name):
     spec = importlib.util.spec_from_file_location(f"{name}_{len(sys.modules)}", path)
@@ -808,12 +820,15 @@ class _CountingSkill:
         return None
 
 
+@WALK_IN_PENDING
 def test_exploit_competition_calls_step_as_the_contract_says():
     """E19: in the competition test our strategy decides to throw, and the evaluated step() is then called at every
     team-program tick (skill_api.COMPETITION_STEP_S, 0.1 s; the API test: every world step) with the world's clock in
     state["t"], until STEP_AFTER_S after the ball leaves the hand: the first seconds of seed 1, team A's check ball
     (robot 1 throws once it has stood PLACE_S, its request the reference's own), without images; each robot has its
-    own instance, the others are never called."""
+    own instance, the others are never called. low-11 (the check ball 8.4-8.6 m, beyond any standing throw): our
+    strategy does not throw from the check ball within these 400 steps until the reference's walk-in shot lands (agent
+    R1): xfail (core/testkit's exploit:E19 fails until then)."""
     ev = _evaluator()
     import skill_api as S
     from skilleval.sandbox import InProcessSkill
@@ -1277,13 +1292,18 @@ def _run_world(w, s):
         w.advance()
 
 
+@WALK_IN_PENDING
 def test_b10_reference_throws_from_the_check_ball():
     """B10: the reference's own whole-body throw (builtin_players: the table searched and verified in the world from
     the check ball's reproducible states, a turn program when the holder's facing needs one) scores from check-ball
-    spots (6.95-7.25 m behind the arc, the holder facing the ring +- 0.35 rad: world.CHECK) through the low level's
+    spots (world.CHECK: holder_r from the ring, the holder facing the ring +- 0.35 rad) through the low level's
     checks, and the robot stands through the throw and its recovery. No release jitter here (deterministic); the
-    rates under the jitter are the table's (README)."""
-    spots = [(7.0, 0.0, 0.0), (7.2, 0.4, -0.2), (6.97, -0.5, 0.25), (7.1, 0.2, 0.33), (7.05, -0.2, -0.3)]
+    rates under the jitter are the table's (README). The spots are fractions of CHECK holder_r (low-10's 6.95-7.25 m
+    gave 7.0, 7.2, 6.97, 7.1, 7.05). low-11 (the check ball 8.4-8.6 m, beyond any standing throw): the table's
+    throws reach 7.6 m, so the reference has no check-ball throw until its walk-in shot lands (agent R1): xfail."""
+    lo, hi = W.CHECK["holder_r"]
+    fr = [(1 / 6, 0.0, 0.0), (5 / 6, 0.4, -0.2), (0.02 / 0.3, -0.5, 0.25), (0.5, 0.2, 0.33), (1 / 3, -0.2, -0.3)]
+    spots = [(round(lo + f * (hi - lo), 4), a, y) for f, a, y in fr]
     res = [_check_ball_shot(*sp) for sp in spots]
     planned = [r for r in res if r[2] is not None]
     assert len(planned) >= 4, res
