@@ -32,7 +32,7 @@ import numpy as np  # noqa: E402
 
 import world as W  # noqa: E402
 
-PARKED = ((-8.5, 4.5), (8.5, 4.5), (8.5, -4.5))      # the other robots, standing out of the way
+PARKED = ((-6.5, 4.5), (6.5, 4.5), (6.5, -4.5))      # the other robots, standing out of the way
 YOU = 0
 
 

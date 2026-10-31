@@ -9,9 +9,9 @@ Every unit is judged by the match's referee (referee.py) and ends as a rally doe
 are off; the drill ends after its last unit.
 
 Drill `receive` (the ball machine): each unit one machine ball of a fixed set (drill_feeds.json, built by
-`python3 drill.py build`, seed BUILD_SEED): your robots stand where the match's receivers stand (1.8 m off the net,
-y = -+0.75), the ball rests on the palm of a parked opponent robot (the observation reads as the opponent's service:
-situation "service", serving false); LAUNCH_S after the whistle the machine puts the ball in flight from its launch
+`python3 drill.py build`, seed BUILD_SEED): your robots stand where the match's receivers stand (WAIT: plugin
+RECEIVERS_X, RECEIVERS_Y), the ball rests on the palm of a parked opponent robot (the observation reads as the
+opponent's service: situation "service", serving false); LAUNCH_S after the whistle the machine puts the ball in flight from its launch
 point (plugin.Volley.launch, the practice world's launcher: the world's ball let go at p0 with velocity v0) towards your
 half: an opponent's ball in play (situation "rally"); you play it as in the match: up to three hits, then over the net. Ball
 set: easy / medium / hard x 10 (TIERS: services at the receivers, services anywhere and free balls, the L2 / L3
@@ -50,6 +50,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from court import SCALE
+
 HERE = Path(__file__).resolve().parent
 FEEDS_FILE = HERE / "drill_feeds.json"
 DRILLS = ("receive", "serve")
@@ -61,16 +63,16 @@ BUILD_SEED = 20261018
 RISE = 0.5                     # m: a first touch that lifts the ball at least this far is a reception (b9.RISE)
 NET_ROOM = 0.15                # m: every ball's bottom passes this far over the net's top (and inside the antennae)
 LINE_ROOM = 0.15               # m: every ball lands this far inside the lines
-WAIT = (3.6, 1.5)              # where the receivers stand (plugin.setup: RECEIVERS_X, RECEIVERS_Y)
+WAIT = (3.6 * SCALE, 1.5 * SCALE)   # where the receivers stand (plugin.setup: RECEIVERS_X, RECEIVERS_Y)
 
 # The ball set, for the receiving side on the half x < 0 (the launch from x > 0; mirrored for the other half). A tier
 # draws its balls from its kinds: (share, launch point ranges x0 (m from the net), y0, z0, apex range, landing: depth
 # (m from the net) and |y| range). serve: from behind the far end line, rising past 4 m as a match's services (the
 # scripted pair's 4.3-4.8 m); free: the L1 scripted pair's ball over (from its contact 1.6 m off the net at 1.3 m,
 # apex 3.2 m); drive: the L2 / L3 pair's (apex 2.9 m), faster and flatter. (Set at the 2.24 m net of revisions 8-14;
-# the net_clearance of drill_feeds.json is over today's net. Lengths: 2 x those of
-# the 6 x 3.05 m court the tiers were set on.)
-TIERS = {
+# the net_clearance of drill_feeds.json is over today's net. Lengths: set on the 12 x 6 m court, times
+# court.SCALE: TIERS.)
+_TIERS_12M = {
     "easy":   [dict(kind="serve", n=10, x0=(6.3, 6.7), y0=(-2.0, 2.0), z0=(0.7, 1.0), apex=(4.3, 4.8),
                     depth=(3.2, 4.2), y=(0.9, 2.1))],
     "medium": [dict(kind="serve", n=5, x0=(6.3, 6.7), y0=(-2.4, 2.4), z0=(0.7, 1.0), apex=(4.0, 4.6),
@@ -80,6 +82,8 @@ TIERS = {
     "hard":   [dict(kind="drive", n=10, x0=(1.2, 2.4), y0=(-1.6, 1.6), z0=(1.2, 1.4), apex=(2.75, 3.1),
                     depth=(2.6, 5.7), y=(0.0, 2.76))],
 }
+TIERS = {tier: [dict(c, **{k: tuple(SCALE * v for v in c[k]) for k in ("x0", "y0", "depth", "y")}) for c in kinds]
+         for tier, kinds in _TIERS_12M.items()}
 
 
 # ---------------------------------------------------------------------------------------------- the ball set
@@ -116,15 +120,15 @@ def feasible(sport, p0, v0, seed: int) -> tuple[bool, str]:
     import b9
     import referee as R
     from core.sport import MatchConfig
-    from plugin import PIN
+    from plugin import PIN, SERVER_ARMS
     cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
                       action_level="high", level=3, params=PIN)
     m = sport.build(cfg)
     m.W.wind = np.zeros(3)
     T = m.scripted
     T.lead = 0                                                   # (the robots' bound: every play at once)
-    for i, y in zip((0, 1), (3.5, -3.5)):                       # the other pair out of the ball's way
-        m.W.place(i, -b9.court.HALF_L - 2.0, y, 0.0)
+    for i, y in zip((0, 1), (3.5, -3.5)):                       # the other pair out of the ball's way (its server
+        m.W.place(i, -b9.court.HALF_L - 2.0, y, 0.0, SERVER_ARMS if i == m.server else None)   # holding it: b9)
     h = m.side_of_robot(T.robots[0])                             # +1: the ball set mirrored (x, y -> -x, -y)
     for i, y in zip(T.robots, (-WAIT[1], WAIT[1])):
         m.W.place(i, h * WAIT[0], y, 0.0 if h < 0 else math.pi)

@@ -25,8 +25,6 @@ import math
 
 import numpy as np
 
-from court import HALF_L
-
 C = np.array([0.010, 0.004, 0.022])                    # m at 10 m from the end camera: x (along the court), y, z
 Q = np.array([2.0, 1.0, 1.0])                          # how sigma grows with the distance
 SEEN = ((0.8, 0.9), (1.0, 0.9), (1.7, 0.72), (math.inf, 0.85))    # (up to t s since the last touch, share seen)
@@ -35,7 +33,9 @@ OUT, OUT_M = 0.02, 0.5                                 # a look's share that is 
                                                        # of its looks (median 0.4-0.6 m)
 SOCK = np.array([0.10, 0.13])                          # m/s: the windsocks' reading error per axis (x, y)
 EVERY = 2                                              # control steps between looks (50 Hz)
-END = (HALF_L + 5.5, 7.0)                              # the end camera behind a half (plugin END: back, up)
+END = (6.0 + 5.5, 7.0)                                 # the end camera behind a half before revision 16 (back, up:
+                                                       # 5.5 m behind the 12 m court's end line; the sight model's
+                                                       # fit and task 27's levels were measured from there)
 RESET, RECENT, WINDOW, SPAN = 0.4, 0.7, 1.5, 0.6       # m off its flight: a new one (a touch); s fit; s kept; s of a
                                                        # flight that measures the wind (the reference's Tracker)
 G = np.array([0.0, 0.0, -9.81])

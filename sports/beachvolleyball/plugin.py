@@ -32,7 +32,7 @@ import referee as R
 import robot as RB
 import scenery
 import wind as windmod
-from court import HALF_L
+from court import HALF_L, HALF_W, SCALE
 from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
@@ -77,9 +77,11 @@ def _service_defaults():
 _service_defaults()
 S = DECL["spec"]
 REVISION = DECL["sport"]["revision"]
-WIND_POLES = [[-4.0, 5.5, 3.6], [4.0, 5.5, 3.6]]         # in the far free zone, the socks above the net
-AREA = (9.5, 6.0)                                            # m: |x|, |y| within the boards (the free zone: 3.5 m
-                                                             # beyond the end lines, 3 m beyond the sidelines)
+WIND_POLES = [[-4.0 * SCALE, HALF_W + 2.5, 3.6], [4.0 * SCALE, HALF_W + 2.5, 3.6]]   # in the far free zone, the
+                                                             # socks above the net
+AREA = (HALF_L + 3.5, HALF_W + 3.0)                          # m: |x|, |y| within the boards (the free zone: 3.5 m
+                                                             # beyond the end lines, 3 m beyond the sidelines; not
+                                                             # scaled with the court: D7)
 HEAD = {"width": 640, "height": 360}                         # the head camera's image (16:9 as the D435i's colour
                                                              # modes; its optics: /spec robot)
 ROBOT = RB.spec(S["walking"], S["walker"])
@@ -103,10 +105,10 @@ SERVER_DOC = {"palm": "left", "palm_centre_trunk_m": list(SERVE_PALM), "arms": S
                       "angles (/spec robot joints order, left arm first), the right arm at rest"}
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
 STAND_UP_NET, STAND_UP_APART = 0.5, 0.7                      # m: where (off the net, off the other robots)
-RECEIVERS_X, RECEIVERS_Y = 3.6, 1.5                          # D4: the receivers' spots (off the net, either side)
+RECEIVERS_X, RECEIVERS_Y = 3.6 * SCALE, 1.5 * SCALE          # D4: the receivers' spots (off the net, either side)
 STALL_STEPS = 6000                                           # steps of a world frozen between rallies without a resume:
                                                              # a diverged replay (no harness steps a frozen world this long)
-MATE = (2.4, 1.2)                                            # D4: the server's partner's spot
+MATE = (2.4 * SCALE, 1.2 * SCALE)                            # D4: the server's partner's spot
 
 
 PIN = {"pin_first": True}                                   # MatchConfig params: the seat serves first (first_toss)
@@ -475,9 +477,9 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
               "(the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; the "
               "last row stays the target); walk = the walking service's command [vx, vy, wz] (the legs to the "
               "walker from the next step; with 29 targets their leg values are ignored); qd = optional velocity "
-              "targets (q's shape or one row); kp / kd = optional PD gains, one number or one per joint of q, within "
-              "/spec open_control kp_max / kd_max (beyond: refused; without them the platform's, /spec open_control "
-              "kp / kd); tau = optional feed-forward torques (q's shape or one row; with the PD torque saturated by "
+              "targets (q's shape or one row); kp / kd = optional PD gains, one number or one per joint of q, any "
+              ">= 0 (above /spec open_control pd kp_max / kd_max, the simulator's stability bound: clipped to it and "
+              "reported; without them /spec open_control pd kp / kd, Unitree's walking deployment's); tau = optional feed-forward torques (q's shape or one row; with the PD torque saturated by "
               "the motors' torque-speed curves and efforts). Targets are saturated at the joint ranges and speed "
               "limits, not refused; no gravity compensation on the joints you command (send it as tau)")
 
@@ -492,8 +494,8 @@ def low_schema(entities, open_control: bool = False):
                          "walk": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
                                   "doc": "the walking service's command (the legs to the walker)"},
                          "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets"},
-                         "kp": {"type": "number or list", "doc": "optional PD gains within kp_max (/spec open_control)"},
-                         "kd": {"type": "number or list", "doc": "optional PD gains within kd_max (/spec open_control)"},
+                         "kp": {"type": "number or list", "doc": "optional PD gains, any >= 0 (/spec open_control pd)"},
+                         "kd": {"type": "number or list", "doc": "optional PD gains, any >= 0 (/spec open_control pd)"},
                          "tau": {"type": "vector or rows", "unit": "N m", "doc": "optional feed-forward torques"}}}
     return ({**joints} if open_control else {}) | {"walk": {"entity": ent, "v": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
                                           "doc": "FALCON's velocity command [vx forward, vy left, wz] in the robot's "

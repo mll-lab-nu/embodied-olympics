@@ -42,15 +42,18 @@ import partner_body as body
 import partner_eyes as eyes
 
 DT = 0.01
-HALF_L, HALF_W, NET_TOP = 6.0, 3.0, 1.56
+HALF_L, HALF_W, NET_TOP = 4.2, 2.1, 1.56         # /spec court and net
 FACE = 0.026                                     # m: the palm box's half thickness (the face off its centre)
-BASE = (3.8, 0.75)                               # m: the spots it waits on (off the net, either side): where a
-                                                 # service coming down 3-5 m off the net is played
+BASE = (2.65, 0.55)                              # m: the spots it waits on (off the net, either side): where a
+                                                 # service coming down 2-3.5 m off the net is played
 SPEED = (0.8, 0.5, 1.0)                          # its walking commands at most (vx, vy, wz; /spec walker command_max)
+KP = [400.0] * 3 + [300.0, 300.0, 300.0, 300.0, 100.0, 60.0, 60.0] * 2   # its joints' gains (waist, arms: the G1
+KD = [10.0] * 3 + [6.0, 6.0, 6.0, 6.0, 2.0, 1.0, 1.0] * 2              # body's servo gains, which it was tuned at; a
+                                                 # command without gains gets Unitree's softer deployment gains)
 LAG = 0.35                                       # s: FALCON's lag it walks ahead of (its stopping distance)
 STILL = 0.15                                     # s: it stands still this long before a swing (as measured)
 TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the net when it plays a ball
-AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
+AIM = ((1.75, 3.15), (-1.05, 1.05))              # m: where its returns should land (off the net, across): one spot
                                                  # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
 MOVE_S, SETTLE_ROWS = 0.5, 20                    # s, control steps: the left palm to the recipe's start, held there
@@ -493,7 +496,8 @@ class Partner:
     def _joints(self, e, Q, V):
         Q = np.clip(Q, self.lo, self.hi)
         V = np.clip(V, -self.vmax, self.vmax)
-        return {"type": "joints", "entity": e, "q": Q[:300].round(4).tolist(), "qd": V[:300].round(3).tolist()}
+        return {"type": "joints", "entity": e, "q": Q[:300].round(4).tolist(), "qd": V[:300].round(3).tolist(),
+                "kp": KP, "kd": KD}
 
     def on_reply(self, reply):
         self.log = self.log[-200:] + [{"reply": reply}]

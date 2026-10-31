@@ -58,27 +58,33 @@ import referee as REF
 import strokes as S
 import tactics as T
 from core.rng import stream
-from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SERVICE_LINE
+from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SCALE, SERVICE_LINE
 from referee import in_service_flight
 from tactics import COLS, Flight
+from world import OPEN_ARM_GAINS
 
 SETTLE = 50                    # control steps from a placement to the server's first move (the robots settle)
 HIGH = 4.0                     # m: the levels' services rise their serve_high above this if a recipe can (a style: no
                                # apex minimum in the official rule)
-RECEIVERS = (3.6, 1.5)         # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
+# Court positions below: set on the 12 x 6 m court of revisions 8-17, times court.SCALE (D7; task 27's bench scaled
+# them so); the net's height, reach and aim errors are not scaled.
+RECEIVERS = (3.6 * SCALE, 1.5 * SCALE)   # m: where the rules put the receivers (plugin RECEIVERS_X, RECEIVERS_Y: D4)
 STEADY = (5, 0.15)             # a peer plays a flight once it has seen it this often and long (the camera reference's
                                # steady estimate: builtin_players.Reference.decide)
-READY = (4.0, 1.3)             # m: where the pair's receivers wait for a service (off the net, either side of the
+READY = (4.0 * SCALE, 1.3 * SCALE)
+                               # m: where the pair's receivers wait for a service (off the net, either side of the
                                # middle: b9.py WAIT; the runner goes forwards at 3 m/s, backwards at 1)
-READY_NEAR = (3.4, 1.3)        # m: L3's and the BOSS's (tech "ready"): a high service dropping short is reached (the
-                               # reference's, 40 matches against the BOSS: its first touch the body 10 of 61 from 4.0,
-                               # 0 of 52 from 3.4; 100 services of every kind: 28 points of the receive from 3.4, 19
-                               # from 4.0, 28 from 3.0, which misses more deep ones)
-READY_STAGGER = ((2.1, 1.3), (4.2, 1.3))   # m: staggered receivers (tech "ready" as two spots), one near the net for
-                               # the short services, one deep (beach volleyball has no positional fault: FIVB 7.4);
-                               # task 27's bench, 0.35 and 0.7 of the half (these: of a 6 m half; scale with the
-                               # court): the BOSS 19 of 60 short services received against 3 (0.7 court), any 34 of
-                               # 100 against 30; the old service limit (no short services) 29 of 60 against 31
+READY_NEAR = (3.4 * SCALE, 1.3 * SCALE)
+                               # m: L3's and the BOSS's (tech "ready"): a high service dropping short is reached (the
+                               # reference's, 40 matches against the BOSS on the 12 m court: its first touch the body
+                               # 10 of 61 from 4.0, 0 of 52 from 3.4; 100 services of every kind: 28 points of the
+                               # receive from 3.4, 19 from 4.0, 28 from 3.0, which misses more deep ones)
+READY_STAGGER = ((2.1 * SCALE, 1.3 * SCALE), (4.2 * SCALE, 1.3 * SCALE))
+                               # m: staggered receivers (tech "ready" as two spots), one near the net for the short
+                               # services, one deep (beach volleyball has no positional fault: FIVB 7.4); task 27's
+                               # bench, 0.35 and 0.7 of the half: the BOSS 19 of 60 short services received against 3
+                               # (0.7 court), any 34 of 100 against 30; the old service limit (no short services) 29 of
+                               # 60 against 31
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
                                # 0 of 4 services legal, 7 of 8 on FALCON)
@@ -98,16 +104,20 @@ PUSH_Z0 = (1.0, 1.3, 1.6)                              # m: a block back over th
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
-# and in the middle, plays every ball straight back. target: serves at the receiver that returns them worse. legs: each
+# and in the middle, plays every ball straight back. eyes: the level's sight, x the camera reference's noise
+# (revision 18, task 27's bench: the receive is limited by the sight, not the arm or the legs; L3 1 -> 0.25 received
+# 7 -> 17 of 100 legal services on the 0.7 court, 0.5: 11; L2 2 -> 1, L1 kept: the levels graded by sight). target:
+# serves at the receiver that returns them worse. legs: each
 # level's walker (World.give; the user's decisions of 10-22: the runner for every level and the BOSS, FALCON only for
 # the players; the server on SERVE_LEGS while it serves).
-LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0, 4.6),
-              "serve_y": 0.6, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",), **RX},
-          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 2.0, "serve_x": (2.0, 5.6),
-              "serve_y": 1.8, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
+LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": (3.0 * SCALE, 4.6 * SCALE),
+              "serve_y": 0.6 * SCALE, "serve_aim_m": 0.3, "serve_high": 0.6, "legs": "runner", "families": ("mid",),
+              **RX},
+          2: {"react": 15, "aim_m": 1.2, "touches": 2, "eyes": 1.0, "serve_x": (2.0 * SCALE, 5.6 * SCALE),
+              "serve_y": 1.8 * SCALE, "serve_aim_m": 0.8, "serve_high": 0.3, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), **RX},
-          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 1.0, "serve_x": (1.5, 5.6),
-              "serve_y": 2.3, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
+          3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 0.25, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
+              "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
               "ready": READY_NEAR, **RX}}
                                                        # serves: the level's service table (default serves.json; L3
@@ -115,11 +125,10 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
                                                        # L3 no apex wish: -HIGH)
 LATENCY = 6                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
-                                                       # (lengths: 2 x those of the 6 x 3.05 m court they were set on)
 BOSS = 4                                               # the BOSS's level (boss.py: non-peer, the strongest; team())
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 SET = (1.8, 0.0)                                       # where the pass goes (x from the net, y): the attack is made there
-DEFEND = 4.0                                           # m off the net: where the pair waits after its attack
+DEFEND = 4.0 * SCALE                                   # m off the net: where the pair waits after its attack
 GIVE = 0.8                                             # m: the partner keeps at least this far from where the hitter
                                                        # stands (two robots after one ball meet arm to arm)
 RISE = 0.8                                             # m: a block's pass rises at least this above the contact
@@ -209,6 +218,7 @@ class Team:
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
         self.control = "open" if robots[0] in match.W.open else "arbiter"   # its robots' arbiter: its strokes' table and
                                                         # its services' recipes measured on it
+        self.gains = OPEN_ARM_GAINS if self.control == "open" else {}   # its strokes' and services' gains (world.py)
         self.g = stream(match.cfg, f"scripted/{level}")
         ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
         if self.tech.get("eyes"):                       # a peer: its sight (peer.Eyes), the windsocks, then flights
@@ -924,7 +934,7 @@ class Team:
             if var[j] in tried or len(tried) >= PREVIEWS:
                 continue
             tried.add(var[j])
-            got = self.timed(i, path, target, judge, lambda q, qd: [dict(P.stroke_cmd(q, qd), k0=W.k + start)], ball,
+            got = self.timed(i, path, target, judge, lambda q, qd: [dict(P.stroke_cmd(q, qd), k0=W.k + start, **self.gains)], ball,
                              var[j], "right", arms, n_w[j], hold[j], k[j])
             if got:
                 return got
@@ -1072,7 +1082,7 @@ class Team:
         st = W.robot_state(i)
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
         B, k_c, v = o + R @ np.array(rec["ball_at"]), rec["k_c"], R @ np.array(rec["v_toss"])
-        gains = {} if i in W.open else dict(zip(("kp", "kd"), (x.tolist() for x in P.serve_gains(W.arbs[i]))))
+        gains = self.gains if i in W.open else dict(zip(("kp", "kd"), (x.tolist() for x in P.serve_gains(W.arbs[i]))))
         judge, close = self.legal(s["h"], s["apex"]), self.legal(s["h"], s["apex"], (0.0, 0.0))
         T_ = (k_c - rec["k_toss"]) / P.RATE - 0.1                # (about: from the release to the contact)
         p0, calm = W.ball.p + [0.0, 0.0, 0.1], copy.copy(self.flight)
@@ -1154,9 +1164,9 @@ class Team:
     def target(self, h) -> np.ndarray:
         """Our aim in the other half (the level's spread)."""
         aim = self.tech["aim_m"]
-        tx = -h * float(self.g.uniform(3.2, HALF_L - 0.8)) + float(self.g.normal(0, aim))
-        ty = float(np.clip(self.g.uniform(-HALF_W + 0.8, HALF_W - 0.8) + self.g.normal(0, aim), -HALF_W + 0.2,
-                           HALF_W - 0.2))
+        tx = -h * float(self.g.uniform(3.2 * SCALE, HALF_L - 0.8 * SCALE)) + float(self.g.normal(0, aim))
+        ty = float(np.clip(self.g.uniform(-HALF_W + 0.8 * SCALE, HALF_W - 0.8 * SCALE) + self.g.normal(0, aim),
+                           -HALF_W + 0.2, HALF_W - 0.2))
         return np.array([float(np.clip(tx, -HALF_L + 0.3, HALF_L - 0.3)), ty])
 
     @staticmethod
@@ -1187,7 +1197,7 @@ class Team:
     def defend(self, h):
         """After our attack: both back to defence."""
         yaw = 0.0 if h < 0 else math.pi
-        for i, y in zip(self.robots, (1.5, -1.5)):
+        for i, y in zip(self.robots, (1.5 * SCALE, -1.5 * SCALE)):
             self.intent(i, {"type": "move", "x": h * DEFEND, "y": y, "yaw": yaw})
 
     def coming(self, path, h) -> bool:

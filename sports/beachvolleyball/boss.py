@@ -21,23 +21,25 @@ import math
 import numpy as np
 
 import scripted as S
-from court import HALF_L, HALF_W
+from court import HALF_L, HALF_W, SCALE
 
 BOSS = S.BOSS
-TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6),
-        "serve_y": 2.3, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", "serves": "serves_fast.json",
+TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6 * SCALE, 5.6 * SCALE),
+        "serve_y": 2.3 * SCALE, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", "serves": "serves_fast.json",
         "swing": S.SWING, "rise": S.SWING_RISE, "ready": S.READY_NEAR,
         **S.RX}                                        # (its block search per play as the levels': scripted.receive;
                                                        # its services L3's: the flat, fast ones, scripted.recipes)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
 GOING_S = 1.0                                          # s: where their robots are going (their walking commands)
-SPOTS = [(1.2, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
+SPOTS = [(1.2 * SCALE, y * SCALE) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
                                                        # (m from the net, y): its services' spots (the receivers'
-                                                       # weak spots: b9's services, 12 x 6 m; short ones just behind
+                                                       # weak spots: b9's services, 12 x 6 m, scaled; short ones behind
                                                        # the net received in 0-26 %)
-BACKUP = [(x, y) for x in (4.2, 5.0) for y in (-1.5, 0.0, 1.5)]   # (m from the net, y): where no spot can be reached
-NEAR = 1.2                                             # m: a spot is served if a recipe's ball comes down this close
-OPEN = [(x, y) for x in np.arange(1.5, HALF_L - 0.45, 0.5) for y in np.arange(-HALF_W + 0.5, HALF_W - 0.45, 0.5)]
+BACKUP = [(x * SCALE, y * SCALE) for x in (4.2, 5.0) for y in (-1.5, 0.0, 1.5)]
+                                                       # (m from the net, y): where no spot can be reached
+NEAR = 1.2 * SCALE                                     # m: a spot is served if a recipe's ball comes down this close
+OPEN = [(x, y) for x in np.arange(1.5 * SCALE, HALF_L - 0.45, 0.5)
+        for y in np.arange(-HALF_W + 0.5, HALF_W - 0.45, 0.5)]
                                                        # (m from the net, y): the points its attacks may aim at
 
 

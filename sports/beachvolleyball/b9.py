@@ -31,18 +31,22 @@ import numpy as np
 import court
 import impact
 import referee as R
+import scripted
 from plan import BLOCK_HEEL
 from plugin import PIN, SERVER_ARMS
 from tactics import Flight
 
-BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6, 5.6), "serve_y": 2.3,
-        "serve_aim_m": 0.0, "serve_high": 0.2, "late": 0.15}   # late: its block's arm planned again until 0.15 s
-                                                                # before the contact (scripted.py block_best)
+BEST = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2,
+        "serve_x": (3.6 * court.SCALE, 5.6 * court.SCALE), "serve_y": 2.3 * court.SCALE, "serve_aim_m": 0.0,
+        "serve_high": 0.2, "late": 0.15, "swing": scripted.SWING, "rise": scripted.SWING_RISE}
+        # late: its block's arm planned again until 0.15 s before the contact (scripted.py block_best); swing, rise:
+        # the active pass (plan.block_push; task 27's bench, 0.7 court: 38 -> 56 of 100 legal services received)
 DEPTH = (court.SERVICE_LINE, court.HALF_L - 0.2)  # m off the net: where a service comes down (D12: past the line)
 APEX = (court.SERVICE_APEX, 4.6)                 # m: its arc's highest point (D12: at least SERVICE_APEX)
-CONTACT = ((0.25, 0.7), 2.4, (0.6, 0.95))        # the server's palm: this far behind the end line, |y| within, height
+CONTACT = ((0.25, 0.7), 2.4 * court.SCALE, (0.6, 0.95))   # the server's palm: this far behind the end line, |y|
+                                                           # within, height
 RISE = 0.5                                       # m: a good receive rises at least this far above the contact
-WAIT = (4.0, 1.3)                                # m: where the receivers wait (off the net, either side of the middle;
+WAIT = (4.0 * court.SCALE, 1.3 * court.SCALE)    # m: where the receivers wait (off the net, either side of the middle;
                                                  # D4's 3.6, 1.5: 93 of 100 received, 95 here, the runner stiller)
 STEPS = 450                                      # control steps a service is followed (4.5 s)
 AFTER = 100                                      # control steps after the receive a fall of a receiver spoils it

@@ -31,7 +31,7 @@ from core.sport import MatchConfig  # noqa: E402
 from plugin import PIN  # noqa: E402
 
 PLUGIN = str(HERE / "plugin.py")
-MIDDLE = (3.0, 1.2)                               # m: the middle of a half (off the net, either side of the axis)
+MIDDLE = (2.1, 0.85)                              # m: the middle of a half (off the net, either side of the axis)
 
 
 class Fixed(bp.Reference):

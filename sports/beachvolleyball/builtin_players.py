@@ -977,9 +977,9 @@ def meeting(flight, tab, pose, path, gap: float):
 
 # ------------------------------------------------------------------------------------------------ seeing the ball
 NEAR = 0.9                                       # m: a ball closer to a camera is not used
-RECEIVE_X = 4.2                                  # m off the net: where our receivers wait for a service (deep: a short
-                                                 # service is a high ball they walk forward to)
-DEFEND_X = 4.0                                   # m off the net: where our robots wait for the opponent's attack
+RECEIVE_X = 2.95                                 # m off the net: where our receivers wait for a service (deep: a short
+                                                 # service is a high ball they walk forward to; 0.7 of the half)
+DEFEND_X = 2.8                                   # m off the net: where our robots wait for the opponent's attack
 HIDE = 0.9                                       # m: a ball this close to one of our trunks is not used (our arms)
 
 
@@ -1029,7 +1029,7 @@ def yellow(img):
 
 
 SOCK_LENGTH, SOCK_STRIPES, SOCK_R, SOCK_TAPER, POLE_R = 1.8, 5, 0.18, 0.45, 0.05   # /spec windsocks
-NET_HALF, NET_LOW, NET_HIGH = 4.25, 0.54, 1.58                                      # /spec net (and a margin)
+NET_HALF, NET_LOW, NET_HIGH = 3.35, 0.54, 1.58                                      # /spec net (and a margin)
 
 
 def through_net(o, P):
@@ -1309,13 +1309,18 @@ REFRESH = (0.35, 0.45)                           # s before a contact: the hit i
 CORRECT = (0.4, 0.035)                           # s before a contact: low level: the swing planned again from the body
 CORRECT_EVERY = 0.04                             # now, every this many s (the arbiter takes a plan per 20 ms)
 WIND_READS = 4                                   # head-camera views of the windsocks before the server tosses
-HALF_L, HALF_W = 6.0, 3.0                        # /spec court
-COURT = (HALF_L, HALF_W, 1.56, 3.0, 0.0)         # /spec court and net: half length and width, the net's top, the
+HALF_L, HALF_W = 4.2, 2.1                        # /spec court (8.4 x 4.2 m)
+COURT = (HALF_L, HALF_W, 1.56, HALF_W, 0.0)         # /spec court and net: half length and width, the net's top, the
                                                  # antennae's y, the service line's distance from the net
-SPOT_Y = 1.5                                     # m: our two robots' spots either side of the middle
+SPOT_Y = 1.05                                    # m: our two robots' spots either side of the middle (/spec
+                                                 # receivers)
 LET_GO = 0.3                                     # m: the opponents' ball coming down out by more: let it
 NET_CLEAR = 0.45                                 # m: no hit from a trunk closer to the net (its arms touch it)
 ARM_KP, ARM_KD = 400.0, 10.0                     # low level: an arm plan's gains (within the arbiter's bound)
+OPEN_KP = [300.0, 300.0, 300.0, 300.0, 100.0, 60.0, 60.0] * 2   # open control: our arm plans' gains, both arms (the
+OPEN_KD = [6.0, 6.0, 6.0, 6.0, 2.0, 1.0, 1.0] * 2               # G1 body's servo gains, at which our strokes and
+                                                 # services were fitted; a command without gains gets Unitree's softer
+                                                 # deployment gains, /spec open_control)
 SEND_S = 0.02                                    # wall s an act takes to reach the service
 TAKEN_STEPS = 1.0                                # control steps from an observation's state to the step its act is
                                                  # taken at, beyond the thinking (measured on the live service)
@@ -1499,8 +1504,8 @@ class Reference:
         k0, rows = arms
         q = np.array(rows)
         qd = np.clip(np.diff(np.vstack([rob["arm_targets"], q]), axis=0) * RATE, -self.vmax, self.vmax)
-        gains = {} if self.spec.get("open_control") else {"kp": ARM_KP, "kd": ARM_KD}   # (open control: the
-        return {"type": "plan", "entity": e, "groups": ["arms"], "q": q.round(4).tolist(),             # platform's)
+        gains = {"kp": OPEN_KP, "kd": OPEN_KD} if self.spec.get("open_control") else {"kp": ARM_KP, "kd": ARM_KD}
+        return {"type": "plan", "entity": e, "groups": ["arms"], "q": q.round(4).tolist(),
                 "qd": qd.round(3).tolist(), **gains, "k0": int(k0)}
 
     def correct(self, st, e, t):
@@ -1741,7 +1746,8 @@ class Reference:
             return
         rob, tab = robots[who], self.tables["right"]
         g = np.random.default_rng([self.seed, *self.points, nxt])
-        target = np.array([-h * float(g.uniform(3.0, HALF_L - 0.8)), float(g.uniform(-HALF_W + 0.8, HALF_W - 0.8))])
+        target = np.array([-h * float(g.uniform(0.5 * HALF_L, HALF_L - 0.6)),
+                           float(g.uniform(-HALF_W + 0.6, HALF_W - 0.6))])
         lead = tab[:, COLS["k"]] / RATE + self.lead_s + LEAD / RATE + lag
 
         def can(rows, t, stand):
@@ -1855,7 +1861,7 @@ class Reference:
                                                        SERVE_APEX + SERVE_IN[1])
         if self.key is None:                                           # the recipe
             g = np.random.default_rng([self.seed, *self.points, 0])
-            aim = np.array([-h * float(g.uniform(3.0, 5.0)), float(g.uniform(-1.5, 1.5))])
+            aim = np.array([-h * float(g.uniform(2.1, 3.5)), float(g.uniform(-1.05, 1.05))])
 
             def legal(d):                                              # (as it faces now, the wind read d off)
                 fl = Flight(self.spec["ball"] | {"air_density_kg_m3": self.spec["air_density_kg_m3"]},
@@ -1887,7 +1893,8 @@ class Reference:
             return
         self.key, self.aimed = "serve", (h, s["aim"], t + rec["k_c"] / RATE)
         self.queue.append({"type": "plan", "entity": e, "groups": ["arms"], "q": np.round(Q, 4).tolist(),
-                           "qd": np.round(QD, 3).tolist()})
+                           "qd": np.round(QD, 3).tolist(),
+                           **({"kp": OPEN_KP, "kd": OPEN_KD} if self.spec.get("open_control") else {})})
 
     def serve(self, st, e, h, t):
         """Our service: the wind read first (a light ball drifts) and the robots settled; the server turns to aim a
@@ -1911,7 +1918,7 @@ class Reference:
                                                        SERVE_APEX)
         if self.key is None:                                           # where to aim, the heading
             g = np.random.default_rng([self.seed, *self.points, 0])
-            aim = np.array([-h * float(g.uniform(3.8, 5.0)), float(g.uniform(-1.5, 1.5))])
+            aim = np.array([-h * float(g.uniform(2.65, 3.5)), float(g.uniform(-1.05, 1.05))])
             ready = tab[:, COLS["k"]] / RATE + self.lead_s + (LEAD + 5) / RATE + self.lag()
             got = serve_aim(self.flight, tab, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0),
                             (rot_z(-rob["yaw"]) @ (rest - [rob["x"], rob["y"], 0.0]), rise, TOSS), SERVE_COLUMN,
@@ -2012,7 +2019,7 @@ class Random:
         rob, h = robots[e], st["half"]
         if rob["holding_ball"] and self.high:                        # (low level: no toss of the platform's)
             return {"type": "toss", "entity": e, "height": round(float(self.g.uniform(0.2, 0.6)), 3)}
-        x, y = h * float(self.g.uniform(1.0, 8.0)), float(self.g.uniform(-4.0, 4.0))
+        x, y = h * float(self.g.uniform(1.0, 7.5)), float(self.g.uniform(-4.0, 4.0))
         if self.high:
             return {"type": "move", "entity": e, "x": round(x, 3), "y": round(y, 3), "yaw": 0.0 if h < 0 else math.pi}
         if self.g.random() < 0.5:                                    # low level: a random walking command, or the

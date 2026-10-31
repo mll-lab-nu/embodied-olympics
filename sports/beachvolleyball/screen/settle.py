@@ -37,7 +37,8 @@ import numpy as np  # noqa: E402
 
 PRE_LOOKS = 12
 APEX, V_MAX = (4.0, 14.0), 18.6                  # m, m/s: the fit study's services (receive_model.sample_services)
-PARK = 8.5                                       # m from the net: the other two robots, behind the far end line
+PARK = 6.7                                       # m from the net: the other two robots, behind the far end line
+                                                 # (2.5 m: court.HALF_L 4.2)
 
 
 def settle(looks, t_down, tol):

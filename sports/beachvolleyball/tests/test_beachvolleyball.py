@@ -246,8 +246,8 @@ def test_exploit_faults():
     r = served()
     R.decide(r, touch(0, -1, 2.0, vx=5.0))
     assert R.decide(r, {"kind": "land", "t": 3.0, "point": [6.5, 0.0], "top": 3.0})[:2] == (1, "8.4.1")   # out:
-    assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-5.9, 2.9], "top": 4.5})[:2] == (1, "8.3")  # last
-    assert court.in_court([6.0, 3.0]) and not court.in_court([6.01, 0.0]) and not court.in_court([0.0, 3.01])  # in
+    assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-4.1, 2.0], "top": 4.5})[:2] == (1, "8.3")  # last
+    assert court.in_court([4.2, 2.1]) and not court.in_court([4.21, 0.0]) and not court.in_court([0.0, 2.11])  # in
     for ev in ({"kind": "land", "t": 3.0, "point": [-0.5, 0.0], "top": 2.6},    # the official rule: a short, low
                {"kind": "land", "t": 3.0, "point": [-4.0, 0.0], "top": 3.0}):   # service in the court is in
         assert R.decide(served(), ev)[:2] == (1, "8.3"), ev
@@ -276,7 +276,7 @@ def test_exploit_spec_matches_the_simulator():
     assert (b.r * 2, b.m, b.drag.cd) == (S["ball"]["diameter_m"], S["ball"]["mass_kg"], S["ball"]["cd"])
     assert (b.e_hand, b.e_body, b.e_net) == (S["ball"]["restitution_hand"], S["ball"]["restitution_body"],
                                              S["ball"]["restitution_net"])
-    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (1.56, 12.0, 6.0, 8.5)
+    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (1.56, 8.4, 4.2, 6.7)
     assert court.ANTENNA_TOP == court.NET_TOP + 0.8 and "its top 1.56 m up" in S["net"]
     assert (court.SERVICE_LINE, court.SERVICE_APEX, court.ANTENNA_Y) == (0.0, 0.0, court.HALF_W)   # (official)
     assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 16 and S["switch_every"] == 5
@@ -314,6 +314,7 @@ def test_exploit_spec_matches_the_simulator():
     assert np.allclose(radii, [bp.SOCK_R * (1 - bp.SOCK_TAPER * (i + 0.5) / bp.SOCK_STRIPES) for i in range(5)])
     assert np.allclose(model.opt.gravity, [0, 0, -S["gravity_m_s2"]])
     assert (bp.NET_HALF, bp.HALF_L, bp.HALF_W) == (court.NET_HALF, court.HALF_L, court.HALF_W)
+    assert {"kp": bp.OPEN_KP, "kd": bp.OPEN_KD} == world.OPEN_ARM_GAINS   # (the reference's open-control arm gains)
     assert bp.COURT[2] == court.NET_TOP and bp.NET_LOW < court.NET_TOP - court.NET_DEPTH < court.NET_TOP < bp.NET_HIGH
 
 

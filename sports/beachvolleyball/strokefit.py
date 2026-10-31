@@ -153,9 +153,10 @@ def rehearse(params, control: str) -> tuple[dict, list]:
 
 def command(w, control: str, Q, QD):
     """Arm rows for the robot: an arm plan at the body's servo gains (arbiter), or open control's joints (the waist
-    held at 0)."""
+    held at 0) at the same gains (world.OPEN_ARM_GAINS)."""
     if control == "open":
-        cmd = {"type": "joints", "q": np.c_[np.zeros((len(Q), 3)), Q], "qd": np.c_[np.zeros((len(Q), 3)), QD]}
+        cmd = {"type": "joints", "q": np.c_[np.zeros((len(Q), 3)), Q], "qd": np.c_[np.zeros((len(Q), 3)), QD],
+               **{k: W.SERVO[k]["waist"] + W.OPEN_ARM_GAINS[k] for k in ("kp", "kd")}}
     else:
         cmd = {"type": "plan", "groups": ["arms"], "q": Q, "qd": QD}
     why = w.command(0, cmd)

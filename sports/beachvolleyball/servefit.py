@@ -52,7 +52,7 @@ import strokefit as SF
 import strokes as S
 import tactics
 import world as W
-from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SERVICE_APEX, SERVICE_LINE
+from court import ANTENNA_Y, HALF_L, HALF_W, NET_TOP, SCALE, SERVICE_APEX, SERVICE_LINE
 
 HERE = Path(__file__).resolve().parent
 OPT = HERE / "serves_opt.json"
@@ -62,10 +62,12 @@ CONTROL = "open"                              # the low level's control (every r
 N_WINDUP, N_HOLD = 40, 10                     # control steps: the stroke's windup and hold
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
 MARGIN = (0.15, 0.1)                          # m: the scripted pair's (scripted.MARGIN)
-CASES = {"mid": (4.0, 0.0), "midL": (4.0, 1.4), "midR": (4.0, -1.4), "short": (2.0, 0.0), "shortL": (2.0, 1.6),
-         "shortR": (2.0, -1.6), "deep": (5.2, 0.0), "deepL": (5.2, 2.2), "deepR": (5.2, -2.2)}
+CASES = {k: (x * SCALE, y * SCALE) for k, (x, y) in {
+    "mid": (4.0, 0.0), "midL": (4.0, 1.4), "midR": (4.0, -1.4), "short": (2.0, 0.0), "shortL": (2.0, 1.6),
+    "shortR": (2.0, -1.6), "deep": (5.2, 0.0), "deepL": (5.2, 2.2), "deepR": (5.2, -2.2)}.items()}
                                               # (m from the net, m left of the middle): where a case's services come
-                                              # down (the server facing the net, no wind); family: the name's head
+                                              # down (the server facing the net, no wind; set on the 12 x 6 m court,
+                                              # times court.SCALE); family: the name's head
 FAMILIES = ("mid", "short", "deep")           # safe, aggressive just behind the net, aggressive deep
 FAMILY = "mid_30_55"                          # strokefit's box of the stroke's parameters (its widest)
 AIM = ((-0.045, 0.045), (-0.03, 0.03), (0.25, 0.8))   # m, m, s: the ball's centre along the hand and across it from
@@ -126,10 +128,10 @@ def frame(control: str):
 
 
 def command(w, control: str, Q, QD) -> None:
-    """The service's arm rows: under open control an arm plan at the platform's gains (as rehearsed: what the levels,
-    the BOSS and the players send); on the high level's arbiter its plan (plan.serve_gains)."""
+    """The service's arm rows: under open control an arm plan at the platform's gains (world.OPEN_ARM_GAINS: what the
+    levels, the BOSS and the reference send); on the high level's arbiter its plan (plan.serve_gains)."""
     if control == "open":
-        cmd = {"type": "plan", "groups": ["arms"], "q": Q, "qd": QD}
+        cmd = {"type": "plan", "groups": ["arms"], "q": Q, "qd": QD, **W.OPEN_ARM_GAINS}
     else:
         kp, kd = plan.serve_gains(w.arbs[0])
         cmd = {"type": "plan", "groups": ["arms"], "q": Q, "qd": QD, "kp": kp, "kd": kd}
