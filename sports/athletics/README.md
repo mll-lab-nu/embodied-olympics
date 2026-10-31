@@ -47,6 +47,11 @@ G1's leg length or stature; if that is out of reach, the highest height a realis
   Robot Games 2026 rules, 100 m obstacle race), which needs a step-over skill we do not have.
 - The distances stay official, not scaled (13.72 / 9.14 / 14.02 m); the toppling force stays 17.4 N (the official
   3.6-4.0 kg scaled by mass).
+- **The camera Reference's hurdle estimate re-calibrated** (`HurdleSight`, found by the step-4 batch): its odometry
+  ramped at the skill's command rate (1.5 m/s per s) while the g1-5 robot accelerates at about 0.9 m/s per s, so it
+  ran 1.5 m ahead by hurdle 1 and its 1 m gate after the first fix kept the real bar out: 10 of 30 races fell just
+  after hurdle 1. RAMP = 0.9 (measured) and a gate that widens by 0.5 m per second without a fix (at most 3 m): 30/30
+  races finished, 47.46-49.08 s (seeds 1-10, in-process).
 
 ### Revision athletics-7.1 (2026-10-19): the cameras' near plane 0.1 m
 
