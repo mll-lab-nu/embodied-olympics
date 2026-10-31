@@ -250,7 +250,7 @@
    "ref": "soccer_hsl/duel@soccer-rc-10+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
-  "wall_bound_s": 11381.2
+  "wall_bound_s": 16781.2
  },
  "timing": {
   "clock_s": null,
@@ -260,13 +260,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.02,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 11951.0
+  "wall_cap_s": 17621.0
  },
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Duel · Engineer",
  "tools": {

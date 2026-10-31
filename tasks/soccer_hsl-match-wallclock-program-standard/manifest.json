@@ -108,7 +108,6 @@
    "sports/soccer_hsl/seat/booster_t2_robot_only.xml",
    "sports/soccer_hsl/seat/lib/robot_sim.py",
    "sports/soccer_hsl/seat/lib/robot_sim_gpu.py",
-   "sports/soccer_hsl/seat/lib/skill_walk.py",
    "sports/soccer_hsl/seat/make_robot_only.py",
    "sports/soccer_hsl/seat/toolkit.toml",
    "sports/soccer_hsl/skills.py",
@@ -131,7 +130,8 @@
    "sports/soccer_hsl/rl/scripted/booster_t1_23dof/loco_nat.npz",
    "sports/soccer_hsl/rl/team/v1/plan.npz",
    "sports/soccer_hsl/rl_joint.py",
-   "sports/soccer_hsl/rl_team.py"
+   "sports/soccer_hsl/rl_team.py",
+   "sports/soccer_hsl/skill_walk.py"
   ]
  },
  "schema": "eo-task-manifest/1",

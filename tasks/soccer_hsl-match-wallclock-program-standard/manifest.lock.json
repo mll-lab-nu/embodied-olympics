@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:5e5fe5a874737710d7691c4a88d994640c33b8ce01097bd6f4de089aab5733a8",
+   "digest": "sha256:0e63eeaf0b992ab26e8ee229cfaf5185ae64a9747d938037be79d3446e23bbdc",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cabc07568c1e30ea5e33570948d63e01281d957c57f1c5ff24728bf17d252fec",
+   "digest": "sha256:bec0ac5b2f4b88ba5f4363ee63887220b37970225546410a7bc4e7397905a728",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:5ef1fbaf46446c8121c81368cc87269350b338ac1ef7af4811961eb81419be8a",
+   "digest": "sha256:1c2755681abf56abaca6b5bbc532fb6dfdd67166fc8ca3945f3a0f6cef267bda",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {

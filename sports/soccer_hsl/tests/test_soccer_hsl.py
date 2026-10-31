@@ -1227,9 +1227,10 @@ def test_exploit_self_collision_at_the_joint_level():
 
 def test_exploit_toolkit_is_the_manifest():
     """E25: the Engineer seat gets exactly the toolkit of seat/toolkit.toml (every file's sha256); the robot library's
-    files (the platform's PD, the motor model, the body entries) are the repository's own; the walking skill is the
-    Athlete track's (skills.py and its weights); the robot-only simulator executes rows as the match does (the same
-    rows open loop: the trunk within 2 mm after 1 s)."""
+    files (the platform's PD, the motor model, the body entries) are the repository's own; no learned skill is in it
+    (soccer-rc-9a: no walking or get-up skill, no skill runtime, no weights; [seat.low] files neither); the robot-only
+    simulator executes rows as the match does (the same rows open loop, from the platform's own walking skill: the
+    trunk within 2 mm after 1 s)."""
     import hashlib
     import tomllib
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework", "skilleval")) \
@@ -1243,12 +1244,16 @@ def test_exploit_toolkit_is_the_manifest():
     for t in man["tools"]:                                 # the robot library's own files, the skill runtime's own
         if t.get("kind") == "interface":
             continue
-        if t["source"].startswith("../../bodies/") or t["source"] in ("skills.py",) or t["source"].startswith("rl/"):
+        if t["source"].startswith("../../bodies/"):
             src = os.path.join(HERE, t["source"])
             if os.path.isfile(src):                        # a checkout (the sim has bodies/ next to sport/)
                 assert hashlib.sha256(open(src, "rb").read()).hexdigest() == t["sha256"], t["name"]
     assert {t["name"] for t in man["tools"]} == set(P.DECL["modes"]["low"]["tools"])
-    assert not any("kick" in t.get("file", "") for t in man["tools"])      # no Athlete ball skill in the toolkit
+    learned = (".npz", ".pt", ".pth", ".onnx", ".safetensors", ".ckpt")
+    seat = P.DECL["seat"]["low"]["files"]
+    for f in [t.get("file", "") for t in man["tools"]] + list(seat) + list(seat.values()):   # no learned skill
+        assert not f.endswith(learned) and "skill" not in os.path.basename(f) and "/rl/" not in f, f
+    assert "skill_walk.py" in P.DECL["package"]["private_official"]        # the platform's own (the oracle's)
     robot_sim, skill_walk = _seat_lib()
     w = world(seed=5, joint=("A",))
     for r in S.ROBOTS:
@@ -1277,10 +1282,11 @@ def test_exploit_toolkit_is_the_manifest():
 
 
 def test_b9_joint_level_feasibility():
-    """Robot and mode rule 2 (feasibility) at the joint level: with only the toolkit (the platform's walking skill run
-    by the player at the joint level), the robot walks from 2 m away to behind the ball and drives it toward the goal
-    by walking through it, without a fall (the test's controller knows the ball's position, as an upper bound of
-    perception). Waits for a walking checkpoint (gait_ok)."""
+    """Robot and mode rule 2 (feasibility) at the joint level: the platform's walking skill (skill_walk.py, the
+    oracle's; not in the Engineer toolkit since soccer-rc-9a) run by a player at the joint level, the robot walks from
+    2 m away to behind the ball and drives it toward the goal by walking through it, without a fall (the test's
+    controller knows the ball's position, as an upper bound of perception). Waits for a walking checkpoint
+    (gait_ok)."""
     if not gait_ok():
         return
     robot_sim, skill_walk = _seat_lib()
@@ -1905,6 +1911,7 @@ def test_walk_scale():
 
 
 def _seat_lib():
+    """The seat's robot_sim (seat/lib) and the platform's own walking skill (skill_walk.py: the oracle's, not a tool)."""
     if SEAT_LIB not in sys.path:
         sys.path.insert(0, SEAT_LIB)
     import robot_sim

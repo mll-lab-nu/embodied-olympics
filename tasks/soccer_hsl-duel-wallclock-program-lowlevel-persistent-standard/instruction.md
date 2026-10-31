@@ -19,11 +19,11 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Timing
 - Duration: after preparation, the match takes about 30 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 3 h 19 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 4 h 53 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 
@@ -75,7 +75,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights); a GPU training kit. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
 - Your robot's model: `/opt/robot/booster_t1_23dof_robot_only.xml`.
 
 ### GPU training kit
@@ -85,8 +85,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
 - `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
 - `/opt/robot/lib/robot_sim_gpu.py` (RobotBatch): robot_sim's batched twin on the kit's GpuTwin, with robot_sim's state fields (trunk, imu, the match's fall rule); `RobotBatch(body, num_envs=4096).twin` is the GpuTwin for `bodies.gpu.rl` and `bodies.gpu.mjlab_compat`.
-- Parity with robot_sim (the match's MuJoCo 3.3.7, float64): open loop for 4 s the trunk within 8 micrometres (T1) and 0.14 mm (T2), the joints within 0.004 rad; trunk held in the air for 4 s the joints within 2e-6 rad; closed loop the joints within 0.005 rad (T1, 4 s, falling) and 7e-5 rad (T2, up to its first self-contact at 2.2 s). After impacts single trajectories drift apart; statistics agree.
+- Parity with robot_sim (the match's MuJoCo 3.3.7, float64; the platform's parity test): open loop for 4 s the trunk within 8 micrometres (T1) and 0.14 mm (T2), the joints within 0.004 rad; trunk held in the air for 4 s the joints within 2e-6 rad; closed loop the joints within 0.005 rad (T1, 4 s, falling) and 7e-5 rad (T2, up to its first self-contact at 2.2 s). After impacts single trajectories drift apart; statistics agree.
 - The twin is one robot alone on the turf: the ball, the other robots, the referee and the cameras are only in the practice world (`/opt/practice`), which runs the match's simulator.
+- There is no walking controller and no other learned skill in this task: balance, walking, turning, getting up and kicking at the joint level are yours to build (at its rest pose on fixed targets the robot falls within about 3 s). One way, and what the GPU is here for: train a walking policy (velocity commands) with PPO on the twin, then check it in `/opt/robot/lib/robot_sim.py` and in the practice world. Make full use of your GPU during the preparation; the method is yours.
 
 ### Compute and workspace
 - Your seat has 8 CPU cores, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).

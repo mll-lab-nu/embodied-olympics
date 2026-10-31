@@ -1344,13 +1344,14 @@ class JointPush:
 class JointReference(Reference):
     """The Engineer track's reference program (joint level, open robot control; soccer_hsl Engineer tasks): the camera
     reference's perception and decisions (walk / stand / kick per robot, from the head-camera tiles, the own robots'
-    state and the referee) executed in this process at the joint level with the Engineer toolkit only: the platform's
-    learned walking skill (/opt/robot/lib/skill_walk.py SkillWalk over skills.py and rl/skills/<body>/loco.npz) turns
-    each robot's velocity command into its joint targets (every joint of the body) every 20 ms control step, sent as
-    one batch of `joints` acts; a kick decision walks the robot through the ball (JointPush, the camera's ball
-    estimate); a fallen robot gets up with the toolkit's learned get-up (SkillGetup) when the platform has one, else
-    it lies still (and is removed: HSL 2026 incapable robot). Reads no ball or opponent coordinates (none are served):
-    the ball and the opponents only from the cameras, as every player.
+    state and the referee) executed in this process at the joint level: the platform's learned walking skill
+    (skill_walk.py SkillWalk over skills.py and rl/skills/<body>/loco.npz, next to this module: the sport's checkout,
+    or solution/ through [modes.low] oracle_files; the Engineer seat has none of them since soccer-rc-9a) turns each
+    robot's velocity command into its joint targets (every joint of the body) every 20 ms control step, sent as one
+    batch of `joints` acts; a kick decision walks the robot through the ball (JointPush, the camera's ball estimate);
+    a fallen robot gets up with the platform's learned get-up (SkillGetup) when it has one for the body, else it lies
+    still (and is removed: HSL 2026 incapable robot). Reads no ball or opponent coordinates (none are served): the
+    ball and the opponents only from the cameras, as every player.
 
     Over HTTP (core/client.py main) it runs its own loop (play): a control thread reads `status` every control step
     and sends the batch, a perception thread observes the cameras as fast as they come. In process (act(view)) one
@@ -1365,9 +1366,9 @@ class JointReference(Reference):
         import os
         import sys
         import threading
-        for p in ("/opt/robot/lib", os.path.join(os.path.dirname(os.path.abspath(__file__)), "seat", "lib")):
-            if os.path.isdir(p) and p not in sys.path:
-                sys.path.insert(0, p)
+        here = os.path.dirname(os.path.abspath(__file__))     # the platform's skills next to this module
+        if here not in sys.path:
+            sys.path.insert(0, here)
         import skill_walk
         rob = spec.get("robot") or {}
         body = rob.get("body_id", "booster_t1_23dof")
@@ -1382,7 +1383,7 @@ class JointReference(Reference):
         try:
             self.getup = {r: skill_walk.SkillGetup(body, ranges) for r in self.robots}
         except (FileNotFoundError, OSError):
-            self.getup = {}                      # no get-up weights in the toolkit yet
+            self.getup = {}                      # no get-up weights for this body yet
         self.kicks = {}                          # robot -> JointPush under way
         self.want = {}                           # robot -> the last decision (walk / stand / kick)
         self.dec_t = -1.0
