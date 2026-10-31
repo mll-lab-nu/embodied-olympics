@@ -21,12 +21,13 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1）、`opencontrol.py`（G1 / H1-2 的开放全身关节控制，行走策略变成可选服务，§5 第 7 条） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），`body.py` 只有机体（模型、限位、驱动、rig），不含任何策略代码；行走策略各在独立模块，rig 用到时才按名字导入：Unitree 行走策略 `unitree_walk.py`、可选的 FALCON / AGILE（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条），踢球 `kick.py`。运动在 `[package] skill_code` 里声明它们，工程师座位只在 toolkit 声明时才有 |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），`body.py` 只有机体（模型、限位、驱动、rig），不含任何策略代码；行走策略各在独立模块，rig 用到时才按名字导入：Unitree 行走策略 `unitree_walk.py`、可选的 FALCON / AGILE（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条），踢球 `kick.py`。运动在 `[package] skill_code` 里声明它们；工程师座位只拿 `sport.toml [seat.low] policies` 列出的那些（§5.1，`policies.toml`） |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
 | `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
+| `policies.toml`、`policies.py` | **预置策略目录**（§5.1）：工程师座位可以拿到的平台策略、适用机体、提示词里的一句话、指令、来源、进座位的文件和 sha256 |
 | `realism.py` | **机体真实度规则 A + B + C**（§3.1）：每个机体在 `body.toml [realism]` 声明自己的部分和来源，`problems()` 检查（CI L6），`set_armature()` 把厂商 armature 写进模型 |
 | `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台 PD（带默认动作延迟；运动可开有上限的增益和前馈、关节测量噪声）；`mount`、`robot_only_xml`、`pd` |
 | `gainbound.py` | **仿真增益稳定上限**（#417 选 4′，不是真实度数值）：显式 PD 的稳定条件 h² kp + 2 h kd < 4 I，I 取每个关节的最小有效惯量 1 / (M⁻¹)ⱼⱼ（含 armature，静止姿态 + 200 个带种子的随机姿态）；`python -m bodies.gainbound <机体>` 打印，`--check` 和 `body.toml [lowlevel.stability]` 对照 |
@@ -332,6 +333,52 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
      （`kinematics.export_robot_only`，浮动基座、带腿）。
    - 测试与可行性：`python bodies/tests/test_opencontrol.py`（只有行走指令时和 `Arbiter` 逐位一致；归属；限位；
      智能体站立 + 下蹲；智能体照抄影子行走不爆；行走 → 智能体 → 行走切换不倒；确定性），`--report` 给出数字。
+
+### 5.1 工程师座位的预置策略：一张清单（Chi 10-31）
+
+工程师赛道的座位拿到哪些平台预置策略（行走、踢球、学来的技能），由运动在 `sport.toml` 里用一个列表声明：
+
+```toml
+[seat.low]
+policies = []          # 默认：空 = 什么都不给
+```
+
+它只是工程师赛道的一个设置：不新增模式、赛道或单独的榜单。可选的条目都在库里的目录
+`bodies/policies.toml`（读取：`bodies/policies.py`，`python3 -m bodies.policies check | table`）。每个条目写明：id、
+适用的机体、给提示词的一句话（有什么、怎么用）、它提供的指令和字段、来源（仓库 + commit + 许可证，或"平台训练"+
+训练记录，或平台自己写的基于模型的代码）、进座位的文件和各自的 sha256、需要的世界侧服务。
+
+生成器（`tools/generate.py` `policy_problems` / `policy_context`）按清单执行：
+
+- 每个 id 必须在目录里、适合这项运动的机体，`requires` 也要列上。
+- 座位里恰好有列出策略的文件：列出策略的文件缺一个，或者座位里有未列出策略的文件（按内容比对，许可证文本不算），
+  生成就停；发布检查（`framework/task/practice.py`，kind `policies`）再查一遍整份座位镜像。
+- 工程师动作层提供的指令里，只要有一条只由未列出的策略提供（例如 `walk`），生成就停：要么列上策略，要么在动作层里
+  拒绝这条指令（像今天的 soccer_hsl 一样，在这条赛道上是禁止的）。
+- 提示词第 5 章：清单为空时不提策略；不为空时每个策略一行（`- Platform policy: ` + 目录里的那句话）。只写有的，
+  不写没有的。`prompt_lint` 检查这些行和清单一一对应。
+- 任务记下清单：`taskspec.json` `tools.policies`、`environment/sim/taskspec.json` `policies`、`manifest.json`
+  `sources.policies`（每个策略的来源和文件 sha256），每场比赛的判定 `verdict.json` `diagnostics.policies`；空清单记成 `[]`。
+- 实验分支（#474 的 `--variant controller=NAME`，`sports/<sport>/variants/NAME/arm.toml [decl]` 盖在 sport.toml
+  上）可以用 `[decl.seat.low] policies = [...]` 换一份清单，走同一套检查。
+
+可选的策略（从目录生成，改目录后用 `python3 -m bodies.policies table` 重新生成）：
+
+<!-- policies table: python3 -m bodies.policies table -->
+| id | policy | bodies | commands | source | files in the seat |
+|---|---|---|---|---|---|
+| `falcon` | FALCON (G1 walking and balance) | unitree_g1 | `walk` | LeCAR-Lab/FALCON @ `a967a6d84`, MIT | LICENSE.falcon, falcon.py, falcon.toml, falcon_g1_29dof.npz |
+| `falcon_lowerbody` | FALCON lower-body actor (basketball3x3's port) | unitree_g1 | `walk` | LeCAR-Lab/FALCON @ `a967a6d84`, MIT | LICENSE.FALCON, falcon_g1_29dof.npz, falcon_policy.py |
+| `agile` | AGILE (G1 velocity-height walking) | unitree_g1 | `walk` | nvidia-isaac/WBC-AGILE @ `6830cf995`, Apache-2.0 | LICENSE.agile, agile.py, agile.toml, agile_g1_velocity_height.npz |
+| `unitree_walk` | Unitree RL walking (unitree_rl_gym) | unitree_g1, unitree_h1 | `walk` | unitreerobotics/unitree_rl_gym @ `276801e46`, BSD-3-Clause | LICENSE.unitree_rl_gym, g1_deploy_mujoco.yaml, h1_2_deploy_mujoco.yaml, motion.npz, unitree_walk.py, unitree_walk.toml |
+| `g1_kick` | G1 model-based kick | unitree_g1 | `kick` | platform code: model-based | kick.py |
+| `sai_t1_walk` | T1 lower-body walking (booster_soccer_models) | booster_t1 | `walk`, `stand` | SaiResearch/booster_soccer_models @ `c742ca866`, MIT | NOTICE.md, lower_t1.yaml, lower_t1_control.pt |
+| `hsl_loco` | T1 / T2 learned walking (RLSKILL loco) | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: RLSKILL (handoff rlskill_1027.md) | loco.npz, skills.py |
+| `hsl_getup` | T1 / T2 learned get-up (RLSKILL getup) | booster_t1_23dof, booster_t2 | none | platform-trained: RLSKILL (handoff rlskill_1027.md) | getup.npz, skills.py |
+| `hsl_kick` | T1 / T2 learned kick (RLSKILL kick) | booster_t1_23dof, booster_t2 | `kick` | platform-trained: RLSKILL (handoff rlskill_1027.md) | kick.npz, skills.py |
+| `hsl_receive` | T1 / T2 learned receive (RLSKILL receive) | booster_t1_23dof, booster_t2 | `receive` | platform-trained: RLSKILL (handoff rlskill_1027.md) | receive.npz, skills.py |
+| `hsl_dribble` | T1 / T2 learned dribble (RLSKILL dribble) | booster_t1_23dof, booster_t2 | `dribble` | platform-trained: RLSKILL (handoff rlskill_1027.md) | dribble.npz, skills.py |
+<!-- /policies table -->
 
 ## 6. 怎么加一个机器人（准入）
 

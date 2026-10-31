@@ -249,6 +249,11 @@
  "title": "Beach volleyball 2 v 2 · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [
+   "falcon",
+   "agile",
+   "unitree_walk"
+  ],
   "tier": "toolkit"
  },
  "track": "engineer",

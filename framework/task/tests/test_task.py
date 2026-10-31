@@ -701,6 +701,56 @@ class WeightsIsolation(unittest.TestCase):
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
 
 
+class PolicyIsolation(unittest.TestCase):
+    """[seat.low] policies (Chi 10-31): in an Engineer Task's seat image a listed preset policy's files are allowed and
+    an unlisted one's are refused (kind "policies"), whatever the toolkit declares; a Task without tools.policies keeps
+    the earlier checks only."""
+    SPORT = "discus"
+
+    def test_listed_allowed_unlisted_refused(self):
+        from framework.task import practice
+        d = sportlib.decl(self.SPORT)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.SPORT) if x.get("track") == "engineer")
+        kinds = ("weights", "skills", "policies")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(self.SPORT, tid, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual(ts["tools"]["policies"], d["seat"]["low"]["policies"])
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
+            # the same seat with g1_kick taken off the list: its kick.py is refused although the toolkit declares it
+            ts["tools"]["policies"] = [x for x in ts["tools"]["policies"] if x != "g1_kick"]
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
+            self.assertTrue(hits and all("g1_kick" in v["what"] for v in hits), hits)
+            self.assertTrue(any(v["where"].endswith("bodies/unitree_g1/kick.py") for v in hits), hits)
+            with self.assertRaises(release.ReleaseError):
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            # an empty list: every walker's and the kick's files are refused (their licences are not counted)
+            ts["tools"]["policies"] = []
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
+            named = {p for v in hits for p in ("falcon", "agile", "unitree_walk", "g1_kick") if p in v["what"]}
+            self.assertEqual(named, {"falcon", "agile", "unitree_walk", "g1_kick"})
+            self.assertFalse([v for v in hits if "LICENSE" in v["where"]], hits)
+            # no tools.policies (a Task generated before 10-31): the earlier checks only (the toolkit declares them)
+            del ts["tools"]["policies"]
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
+
+
+class VerdictPolicies(unittest.TestCase):
+    def test_recorded_from_the_taskspec(self):
+        from framework.judge import verdict
+
+        class Ev:
+            task = {"taskspec": {"schema": "eo-taskspec/1", "tools": {"tier": "toolkit", "policies": []}}}
+        self.assertEqual(verdict.task_policies(Ev), [])
+        Ev.task = {"taskspec": {"schema": "ro-taskspec/1", "policies": ["falcon"]}}
+        self.assertEqual(verdict.task_policies(Ev), ["falcon"])
+        Ev.task = {"taskspec": {"schema": "eo-taskspec/1", "tools": {"tier": "baseline"}}}
+        self.assertIsNone(verdict.task_policies(Ev))
+
+
 def canon_sha(p: Path) -> str:
     import hashlib
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()

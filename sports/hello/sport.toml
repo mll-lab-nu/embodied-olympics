@@ -72,6 +72,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our 
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
 files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/flight.py" = "seat/lib/flight.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]

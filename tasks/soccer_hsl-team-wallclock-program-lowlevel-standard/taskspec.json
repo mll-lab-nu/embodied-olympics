@@ -271,6 +271,7 @@
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

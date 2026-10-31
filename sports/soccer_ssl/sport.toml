@@ -463,3 +463,6 @@ physics = ["friction_rolling", "spin_bounce", "collision", "inertia_latency"]
 # (the preview formats, where it read the truth, are archived; core/testkit t_parity fails on any).
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[seat.low]
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given

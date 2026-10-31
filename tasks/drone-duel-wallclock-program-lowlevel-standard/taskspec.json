@@ -223,6 +223,7 @@
  "title": "Drone racing · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

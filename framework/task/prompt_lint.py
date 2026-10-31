@@ -22,6 +22,8 @@ Checks (each problem names what is wrong):
   fixture       the winner line is the fixture's: a Task with a draw point says "ends as a draw" (and names no
                 shoot-out, penalty, sudden death or coin toss, nor "no draws") exactly in a fixture that allows a draw;
                 every other fixture keeps the tiebreaks
+  policies      Chi 10-31: chapter 5 has one "Platform policy" line per id of the TaskSpec's tools.policies (the
+                catalog sentence of bodies/policies.toml, in the list's order) and none for an empty list
   10-30 lines   each only where it applies, from config and `game spec`: the movable camera (Engineer, the sport's
                 robot camera on a link actuated joints move; those joints named), the Engineer's command names (the
                 action types `game spec` gives), the Athlete's skills (available ones listed, the others marked not
@@ -88,7 +90,7 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
              " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
-             str(ctx.get("robot_model") or "")]
+             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx))]
     if f.get("train_kit"):                     # the GPU training kit's chapter-5 bullets (versions, tolerances, notes)
         parts += ins.kit_lines(f["train_kit"], f["gpus"], True)
     decl = ctx.get("decl") or d
@@ -369,6 +371,16 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         ids = [x for x in ctx.get("toolkit") or [] if "_" in x and x != "joint_interface" and kit and x in kit[0]]
         if ids:
             bad.append(f"tool ids in the toolkit line: {ids}")
+    # the preset platform policies (Chi 10-31): exactly one line per listed policy, the catalog's sentence, in the
+    # list's order; none for an empty list or an Athlete task (state only what is there)
+    pol = [x for x in lines if x.startswith(ins.POLICY_LEAD)]
+    want_pol = ins.policy_lines(ctx) if f["track"] == "engineer" else []
+    listed = list(((ts.get("tools") or {}).get("policies")) or [])
+    if pol != want_pol:
+        bad.append(f"platform policy lines {len(pol)} are not the listed policies' {len(want_pol)} catalog lines "
+                   f"([seat.low] policies {listed})")
+    if f["track"] == "engineer" and len(want_pol) != len(listed):
+        bad.append(f"the TaskSpec lists {len(listed)} platform policies but the instruction has {len(want_pol)} lines")
     # the learned-skills ban stays off (Chi 10-30: no skill weights or code in Engineer seats)
     if "Running the platform's learned skills" in text:
         bad.append("the learned-skills ban is rendered (Chi 10-30: off)")
