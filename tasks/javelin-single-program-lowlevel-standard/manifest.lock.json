@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3e7eac5a2a37b59377f18316bd89803137f108e687198c2e3131d875e247ae60",
+   "digest": "sha256:bb6800b56c7230ed0a4514b9c9e2cb23c0a5f15d025b52c1ff3b6773d742434b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
@@ -24,31 +24,31 @@
    "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:e91ade9f8320ae5f17131bf4df1592bc266c750d240f894c1ba76a47c5e4c86b",
+   "digest": "sha256:f54facabec670c90ea08fc18f0918ed91afbecc9bd8d9fe8983ccb6c199ca7ce",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9d18518699bd42c1f32ee15a0912493e32b79b76d6d377886f30f2d267e9c81a",
+   "digest": "sha256:885e8d304514768699b2df0e0eeebf818246801d73a809718566e546c35ff43f",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1c642f53747345eb04c5816c1c9bd82f4dfff1ec16fc07e767444affdd06e40c",
+   "digest": "sha256:3cfad139880826425bf88464e4bae975b28c3c5a49236601a3bb5b04d3e99a7a",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:b69b9e93faa72368744537a961c5b7da663c4300ced16628b5bf880bb504a24f",
+   "digest": "sha256:b030cd0f4a0b7d9db1ade2160f26e48661d75c1f5cef1d99b0745f3f36005553",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
   "world_decl": {
-   "digest": "sha256:c7c2d3e9c43441d9eab15cf0c7954ca7034154022bd730a117fbadbca75a118e",
+   "digest": "sha256:5f1f62413ab89a6cddff0a775f3d2f8aaa636a70695ba65799baccb865e8b6c9",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:4807a83741997527c8b47eb40a4f67ee9eb1c238907a787442070761cb4a427a",
+   "digest": "sha256:af7819c9e1969648a1915b1ca446bfbe26946df8c6ab821d399506c68a85c5d3",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:04953aa2576ef01214b5eedb3c9fedf253ee07ebb57a97c0c2960a41c959da20",
+  "digest": "sha256:d3d4669bdf8f9cb7fc972863ac84026d7ea0051ecbd46f561316073d20bd3d4e",
   "path": "instruction.md"
  },
  "private": {

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:26a6c4a9fff69e3fcbca56e7ef7d65f8dc33d8392253aca8df7dfe57280fcda7",
+   "digest": "sha256:2455d583e84558cd4a7f69216fed8460c62e11601ed94b34fc419caf845ab0f2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:cdbf4c3639493aade00aab84ad1cb1ce0f8b1bfb5acfa5b117524fc16fafbec9",
+   "digest": "sha256:657961e55f87fdfe6f20b27418b1df8471b723a1c693eb23fbfc8e08e859bcfd",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1eed9db34a255807b3d4276ffdae629550f2034b868e7bd0318ff84b0621ccd0",
+   "digest": "sha256:7151860c9fde0c1066b47323439460a4abf4702530910f8479102de1ae7a2464",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:582017ceb160d488a6d13920352e39e66d45658b2373a46a211a78a13028790f",
+   "digest": "sha256:f50da44de115d117d050aa839020d0698c85ad71c04f487d52d530a247cd60b1",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:93e69a4db00f59581a9b483ec6aa1c429c40b2b1af4feef3dc5d1a355686e191",
+   "digest": "sha256:5fa9d1901325758cb6dc43ca28910b166b44bde99f3a522fe81de65abd16f9b9",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1bf1290fb3bcaaa52358825852f01704edd1d4ddd5e3a62a728839fde7a3fb25",
+   "digest": "sha256:20badf969da5b8d437679d1c909c05b8b2595109854adb487ec0aefe35d3c1fd",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.first.meaning",

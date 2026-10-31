@@ -69,6 +69,8 @@
    "sports/badminton_g1/plugin.py",
    "sports/badminton_g1/racket.xml",
    "sports/badminton_g1/rally.py",
+   "sports/badminton_g1/rl/g1_strokes.json",
+   "sports/badminton_g1/rl/g1_walk.npz",
    "sports/badminton_g1/robot.py",
    "sports/badminton_g1/scene.py",
    "sports/badminton_g1/seat/g1_badminton_chain.json",
@@ -79,10 +81,12 @@
    "sports/badminton_g1/sport.toml",
    "sports/badminton_g1/strokes.py",
    "sports/badminton_g1/waiting.py",
+   "sports/badminton_g1/walker_g1.py",
    "sports/badminton_g1/world.py"
   ],
   "deny": [
    "sports/badminton_g1/builtin_players.py",
+   "sports/badminton_g1/engref.py",
    "sports/badminton_g1/grade.py",
    "sports/badminton_g1/opp_serves.json",
    "sports/badminton_g1/opponent.py"

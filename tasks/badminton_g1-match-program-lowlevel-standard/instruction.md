@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images four control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the reference opponent's camera is a geometric model of your head cameras (the same poses, field of view and latency; the pixel error and the miss rate of perceive.detect measured on your rendered images): the corks it misses are drawn at the measured rate (2.2 %) instead of where a robot, its racket or a net post hides them in your images; every level: at the joint layer your program drives all 29 joints of your robot, while the reference opponent plays the skill layer: the platform's stroke planner on FALCON's walking policy (at your timing and information, OP1); falls are treated alike on both sides (D10: nobody is lifted within a rally, both are placed for the next).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the reference opponent's camera is a geometric model of your head cameras (the same poses, field of view and latency; the pixel error and the miss rate of perceive.detect measured on your rendered images): the corks it misses are drawn at the measured rate (2.2 %) instead of where a robot, its racket or a net post hides them in your images; every level: at the joint layer your program drives all 29 joints of your robot, while the reference opponent plays the skill layer: the platform's stroke planner on FALCON's walking policy (at your timing and information, OP1); falls are treated alike on both sides (D10: nobody is lifted within a rally, both are placed for the next).
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
@@ -48,13 +48,13 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arm 14, waist 3, leg 12). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `plan` and `toss` (`game spec` gives each command's fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `plan` and `toss` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
 - What you see: two cameras (`head_left`, `head_right`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
-- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken four control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes four steps later): an image shows the world as it was, so use its step stamp to account for the delay.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.01 s of real time).
@@ -70,7 +70,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`.
 - Your robot's model: `/opt/robot/g1_badminton_robot_only.xml`.
 
 ### GPU training kit

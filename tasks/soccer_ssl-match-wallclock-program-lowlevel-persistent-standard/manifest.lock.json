@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:811228163024f5fb9a68fd3599c14442baec2eb5f7a3aa07030b96babf7c10b0",
+   "digest": "sha256:136baef37b080737ddfd3b0ed5ab797e6edde3d9918b30a1390a9fa1e310d96f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:e0bedbafbf39e247ca8ad667003ec013bec17a59adc7f3f72ac98c6cb1d4a768",
+   "digest": "sha256:90b3051bdd6524745ec4a2d4911bad668a535ed87117a5d0efba8d9e53ff40b8",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:85147889f8aff9263635366bc538ee0be8fc46039ecf64846265b6f97e839462",
+   "digest": "sha256:6aabd40e822fb3d60e53edad7025250c7f414003ec3123b3867200dfbe81a512",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:aea191eda36427b431e32b53567f2a38757b387a421fc49ea96cf25d222bd77b",
+   "digest": "sha256:1c6069f9a80954e503b642c5255ca023960461616077d2789d55228950afeb3a",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:93e69a4db00f59581a9b483ec6aa1c429c40b2b1af4feef3dc5d1a355686e191",
+   "digest": "sha256:5fa9d1901325758cb6dc43ca28910b166b44bde99f3a522fe81de65abd16f9b9",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25f4918811f6e21b498ba8a031621ef1439601f9e164997c7112d5ab8bdfbfa7",
+   "digest": "sha256:7382b25a681bddf989602dd30c7531d34ac12e35a5606f269f20c478bdf21c09",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

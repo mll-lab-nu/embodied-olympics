@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:82754752e40a15ad6f2c5bc2995f34eb73c345658004fe366b51675491e32594",
+   "digest": "sha256:fe5de4f573398970bc9bb7d963b27963797339df42cd8213e105c751858e7a6e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:97a21291646159e38bb369095e346bc5782e4ac4a946e51ad36949253de9eda8",
+   "digest": "sha256:d7d1881b6380e185e16ce910b6824a0178dc498b6bb457e471a72e8c3c63668c",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:f59a68706c894921290c48f3f2ca9563e97e07983119f0d41c02714a21e5429c",
+   "digest": "sha256:b271692e628eab1e99fbddc7950b9d64e25f772de27b713809e1145a0b1b646f",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6baf91e7f39026c98d9ed1f3126b4236ec9a34509fc7e6d65d3ce8a9d83f8329",
+   "digest": "sha256:57add3033c7692ebe3a7bb36ea5793a9ce3c490ad0c675f5eee2f853d87b95df",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:abe0cb09525d3c1ac78cae7402115bce647841760cfe0924e0f7ea77c54eb108",
+   "digest": "sha256:41a52090934fffbdeefb49a03b3b816f34db5d788f4369d7e67a9afa878197d5",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3af1c521bc02a322af64d08fe85db0631c4f4b3c3d6e741a388f2015f9c11f5a",
+   "digest": "sha256:1f12e1c10b2fba54449390bb394ca7506e3510b8dd5b76c25294a71699733e70",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:5ddce68e9b2128b03da08bd3ba7aebc21fbe2be155f7067e55d72017adffdab1",
+   "digest": "sha256:e16a49001ae7b186ec45b126ecff0c45d0d5f1bf7c1ca0d3f824d648315fd177",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

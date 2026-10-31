@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25a85829c498dd5444bf4161123b9adaceff0af281a767e89027c9fe44164276",
+   "digest": "sha256:a79954bb4d39cc26a758d0a905dbf1027958a98b931670fafb84047f5083808c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:3a8aabd2b3407b8348c5a945a397758491ea9e3b45936ad40f0d987a981a015c",
+   "digest": "sha256:ad089b8918d23a2594f74ad0456a807c1daeb3cd3d7d8f4583a9df9ae8e50d89",
    "ref": "badminton_g1-judge@badminton-g1-3a+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f5150043f07ee2aa2e4e79b3f1d212bb9675c041559d8e08e412d3c44d959bb8",
+   "digest": "sha256:a1ee42049e6c01ff43928f88bb2d64fc97768bdf8e7d7330fcf643bab133dd12",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3a+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-3a+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:208aabd51e710972f0cea55d4e433b976f80fe2604be15c1a833d58daf854791",
+   "digest": "sha256:ba010427f8f691f68454aa3f0fce472c1f13c35849c20426ae74e446a0978838",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-3a+core-0.4"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:5fa858e7cfc304dfd92494a17826cd37f840aad2ccf8ad785abeee9d34fcad3d",
+   "digest": "sha256:0825edb268c9b99b430bc563eebfe085f7148dea706b679d4e1906e8de1ef267",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:73dfe34c329000ee90ae5d55036418b7f36800ead6651ee67a900b9259bcc422",
+   "digest": "sha256:6116232d795e8dd9b0a7cc71c9cdad770360d0f1dc4cad8c72a59bd1d3909179",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:50cb2cc7f49e4558b5b3714d29b97b61e89cccc41dfd8039cc20c174bde5612e",
+   "digest": "sha256:6bde764688cf9ca28991399c9dea1371b6f3d6e70f91bca8de27c211757e7c51",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-3a+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:72a5ae2793247ba1293912d5955d449e6387f042207cead1af376fdf2feec550",
+   "digest": "sha256:9bc16a0357176686fd8992bfab77007bfdc220db6fc92836594dea3992635372",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:00901a7f20900d1d5bb6dbf12ee320553bb7c334ebf19b5896429ddd8d6b66ef",
+   "digest": "sha256:53b660b24428850c7f817135e8eb37153b59089609643d0559a5930233f73b7b",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a5ac43b845d3ae10f4b74ece80e823812ebc8ca973862d5f869eee37583bbd73",
+  "digest": "sha256:37bf78a221f33e3d366df08bebbe5b825ce2a434f729f87d64c07662e14e3890",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d18a6552c787b161d9da9fce85c27c8c84623d1d8324e0faa6f2b77397eb4a00",
+   "digest": "sha256:86795dfdc871799db90acb738f8500108c343c5e635616e2e9496d2b08d093f9",
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {
@@ -129,7 +129,7 @@
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:00cb0a6122ef342379976f764c43ac6e83e0a620a1e8d87ef43ff871ca5e9db3",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-3a+core-0.4"
@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:d12f2cf5a90b9eb26b6ab543c41d966e22db88c1e10317910f3faae5f95db341",
+  "digest": "sha256:af1d87f4b55c44ccdfceee2ff807b477563a6d2f79ff1059132c645162e3b640",
   "path": "taskspec.json"
  }
 }

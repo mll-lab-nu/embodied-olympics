@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cda7cec07ff350972dc94cbfb9cb110b73068b108039ce14fd06f21eee985ea1",
+   "digest": "sha256:662b8eacd157585e1ec855b2ea5a6ca8a206e292bc6249010c8a01055fe921cb",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:38d0e48479682f9bf9f243fc60465f508725b88c8e1d2fb81387144c88178f97",
+   "digest": "sha256:7f4574b55ad5f8306be22aa463e1cb02cdd9c31dda2a254f4a731b23413614b6",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e4410c9742617bdf6d83ff7a7466087fd3eb8bb87f3a663d14535636922412c2",
+   "digest": "sha256:0e27527252d4a36972a6f8b326dc5a57997c61e15779438b50563cd4de1aa18b",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:efa37814dbfdd8fb59b46a08187fd6e08765fe6289729bfbb4edfe3599366f0a",
+   "digest": "sha256:fdeb751555d644e803cf996c66d83e4138d46f383df7ccb154cd2db7e1baf54b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:93e69a4db00f59581a9b483ec6aa1c429c40b2b1af4feef3dc5d1a355686e191",
+   "digest": "sha256:5fa9d1901325758cb6dc43ca28910b166b44bde99f3a522fe81de65abd16f9b9",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:df054382cfb6071eb3981c84ec370e04073763b49458d20c598267c2a8d50bc0",
+   "digest": "sha256:1040e7b3b5fb9cb0a1a1b16085bf53a0ae5f6bd6d3da46dcd8bc8ede720426e5",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
