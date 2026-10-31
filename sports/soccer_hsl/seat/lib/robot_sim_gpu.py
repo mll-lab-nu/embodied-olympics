@@ -20,9 +20,10 @@ latency), through the vendor's torque-speed curves and torque limits.
 state(): joint_pos, joint_vel, trunk_quat (wxyz), gyro, accelerometer, trunk_pos, trunk_vel (world), trunk_ang_vel
 (trunk frame), row, held, trunk_height (the imu site), fallen (the match's fall rule), step: torch tensors.
 
-Parity with robot_sim (the match's MuJoCo C 3.3.7, float64), sports/soccer_hsl/tests/test_gpu_kit.py: open loop 2 s,
-the trunk within micrometres; the referee's hold, joints within 1e-5 rad over 4 s; closed loop until the first
-self-contact within 1e-3 rad. After impacts single trajectories drift apart (contact is chaotic); statistics agree.
+Parity with robot_sim (the match's MuJoCo C 3.3.7, float64), sports/soccer_hsl/tests/test_gpu_kit.py: open loop until
+the first landing (1.7-2 s), the trunk within micrometres; the referee's hold, joints within 2e-4 rad over 4 s; closed
+loop until the first impact within 1e-3 rad. After impacts single trajectories drift apart (contact is chaotic);
+statistics agree.
 One robot per world: no ball, no other robots, no goals, no referee, no camera images; a fallen robot is never stood
 up for you (HSL 2026): reset() it. Check what you train with robot_sim and in the practice worlds.
 """

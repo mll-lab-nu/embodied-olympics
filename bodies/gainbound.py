@@ -2,28 +2,27 @@
 
 Not a realism value: the real low-level command (Unitree's LowCmd, Booster's LowCmd) takes any kp / kd, and the real
 motor driver closes its PD loop far faster than the simulator. The simulator evaluates the platform's PD law
-tau = kp (q* - q) + kd (qd* - qd) + tau_ff explicitly once per physics step h (1 ms on the G1 / H1-2, 5 ms on the
-Booster T1 / T2) and holds the torque over the step (MuJoCo's motor actuators are explicit; implicitfast integrates
-only passive joint damping implicitly). For one joint of effective inertia I this is the semi-implicit Euler update
-of I qdd = -kp q - kd qd, which is stable only while
+tau = kp (q* - q) + kd (qd* - qd) + tau_ff once per physics step h (1 ms on the G1 / H1-2, 5 ms on the Booster T1 /
+T2). The damping term is integrated implicitly (body.toml [controller] pd_damping = "implicit", bodies/servo.py
+Actuators: the actuator carries -kd qd as its velocity bias and MuJoCo's implicitfast integrator solves
+(I + h kd) qd' = I qd + h (tau - kd qd ...), as Isaac Lab's ImplicitActuator and mjlab's position actuators do); the
+stiffness term stays explicit (MuJoCo integrates positions explicitly). For one joint of effective inertia I the update
+of I qdd = -kp q - kd qd is then stable for every kd >= 0 while
 
-    h^2 kp + 2 h kd < 4 I        (characteristic polynomial z^2 - (2 - a - b) z + (1 - a), a = h kd / I, b = h^2 kp / I)
+    h^2 kp < 4 I + 2 h kd        (implicit damping; z^2 - (1 + c - e) z + c, c = I / (I + h kd), e = h^2 kp / (I + h kd))
 
-so each gain alone: kp < 4 I / h^2 (kd = 0) and kd < 2 I / h (kp = 0). Beyond them the joint's velocity flips sign
-every step and grows until the torque limit stops it (a chatter the real robot does not have; bodies/tests/
-test_gain_bounds.py measures it on both sides of the bound).
+so the bound is kp_max = 4 I / h^2 (the edge at kd = 0, which holds for any kd) and no bound on kd (kd_max = inf).
+With explicit damping (pd_damping = "explicit", the torque held over the step) the edge would be h^2 kp + 2 h kd < 4 I,
+kd_max = 2 I / h: below the gains documented on the real G1 at 1 ms (its shoulder yaw and wrists: 7.88-9.96 against
+unitree_rl_lab's kd 10), the reason the bodies integrate the damping implicitly. bodies/tests/test_gain_bounds.py
+measures both sides of the kp edge and the absence of chatter at high kd.
 
 The inertia I of each joint: the effective inertia 1 / (M^-1)_jj of the joint-space inertia matrix M (the armature
 included) of the robot alone (floating base, no tool mounted: a mounted hand or racket only raises it), the lowest
 over the robot's rest pose and SAMPLES seeded random poses within the joint ranges, the lower of the left / right
 joint, rounded down to 3 significant digits. body.toml stores I (kg m^2) per joint key; the arbiter and the vendor
-bodies' JointPD turn it into kp_max = 4 I / h^2 and kd_max = 2 I / h at their own physics step, so a sport that runs
-the robot at a different step gets the bound of that step.
-
-The bound never binds a gain documented on the real robot: where such a gain lies above the edge (only kd on the G1's
-shoulder yaw and wrists at 1 ms: unitree_rl_lab's arm kd 10, the damping mode's kd 8), body.toml [lowlevel.stability]
-kd_floor raises the bound to it (floors()). Between the edge and the floor the simulated joint chatters, which the real
-driver's much faster PD loop does not: a known gap of the simulator, listed by the test.
+bodies' JointPD turn it into kp_max = 4 I / h^2 at their own physics step, so a sport that runs the robot at a
+different step gets the bound of that step. The knee of the G1 at 1 ms: kp_max 216800, far above any gain in use.
 
     python -m bodies.gainbound unitree_g1           the derived I, kp_max, kd_max per joint key (at the body's PD step)
     python -m bodies.gainbound unitree_g1 --toml    the [lowlevel.stability] line for body.toml
@@ -50,23 +49,14 @@ def floor3(x: float) -> float:
     return math.floor(x / 10.0 ** e * (1 + 1e-12)) * 10.0 ** e
 
 
-def bounds(inertia, h: float, floor=None):
-    """(kp_max, kd_max) per joint from the effective inertia I (kg m^2) and the PD step h (s): 4 I / h^2, 2 I / h,
-    each at least its floor (floor: (kp_floor, kd_floor) per joint, from_decl; 0 where none)."""
+def bounds(inertia, h: float, implicit: bool = True):
+    """(kp_max, kd_max) per joint from the effective inertia I (kg m^2) and the PD step h (s): 4 I / h^2 and, with the
+    damping integrated implicitly (the default: every body of ROBOTS, [controller] pd_damping), no bound on kd (inf);
+    with explicit damping 2 I / h."""
     I = np.asarray(inertia, float)
-    kp, kd = 4.0 * I / (h * h), 2.0 * I / h
-    if floor is not None:
-        kp, kd = np.maximum(kp, floor[0]), np.maximum(kd, floor[1])
+    kp = 4.0 * I / (h * h)
+    kd = np.full(I.shape, np.inf) if implicit else 2.0 * I / h
     return kp, kd
-
-
-def floors(decl: dict, keys) -> tuple[np.ndarray, np.ndarray]:
-    """(kp_floor, kd_floor) per joint from [lowlevel.stability] kp_floor / kd_floor (joint key -> gain; 0 where none):
-    the highest gain documented on the real robot where it lies above the simulator's stability edge, so the bound
-    never binds a sourced real-robot value (#417 option 4'); between the edge and the floor the simulated joint
-    chatters (a known gap, bodies/tests/test_gain_bounds.py)."""
-    S = (decl.get("lowlevel") or {}).get("stability") or {}
-    return tuple(np.array([float((S.get(f) or {}).get(k, 0.0)) for k in keys]) for f in ("kp_floor", "kd_floor"))
 
 
 def from_decl(decl: dict, keys) -> np.ndarray:
@@ -166,8 +156,11 @@ def main(argv) -> int:
     if "--toml" in argv:
         print(toml_line(I))
         return 0
-    kp, kd = bounds(list(I.values()), h)
-    print(f"{robot}: PD step {h * 1000:g} ms (kp_max = 4 I / h^2, kd_max = 2 I / h)")
+    from .servo import implicit_damping
+    imp = implicit_damping(_decl(robot))
+    kp, kd = bounds(list(I.values()), h, imp)
+    print(f"{robot}: PD step {h * 1000:g} ms, damping {'implicit' if imp else 'explicit'} (kp_max = 4 I / h^2, "
+          f"kd_max = {'none' if imp else '2 I / h'})")
     for (k, v), a, b in zip(I.items(), kp, kd):
         print(f"  {k:18s} I {v:.3g} kg m^2   kp_max {a:10.1f}   kd_max {b:7.2f}")
     return 0

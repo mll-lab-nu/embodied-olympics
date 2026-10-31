@@ -15,7 +15,9 @@ ChainActuator (ChainActuatorCfg): at the first physics substep of each control s
 through the row limiter (ranges, rate limit), then every substep it runs the latency queue, the PD on the (sensed)
 joint state, and the motors (torque-speed envelope, torque limit) - the same code as the twin (twin.motor_output).
 It drives the model's own torque motors (m_<joint>, created when missing). Velocity and effort targets are used
-only where the chain allows them (velocity_targets, feedforward); kp / kd stay the chain's.
+only where the chain allows them (velocity_targets, feedforward); kp / kd stay the chain's. A chain with implicit
+damping (chain.damping "implicit", chain step 5) needs the actuators' bias per world: after building the env call
+env.sim.expand_model_fields(("actuator_biasprm",)) (ChainActuator raises a RuntimeError saying so otherwise).
 """
 from __future__ import annotations
 
@@ -33,7 +35,7 @@ from mjlab.sim import MujocoCfg, SimulationCfg  # noqa: E402
 from mjlab.utils.spec import create_motor_actuator  # noqa: E402
 
 from .chain import Chain  # noqa: E402
-from .twin import motor_output  # noqa: E402
+from .twin import implicit_gain, motor_output  # noqa: E402
 
 _CONE = {int(mujoco.mjtCone.mjCONE_ELLIPTIC): "elliptic", int(mujoco.mjtCone.mjCONE_PYRAMIDAL): "pyramidal"}
 _SOLVER = {int(mujoco.mjtSolver.mjSOL_NEWTON): "newton", int(mujoco.mjtSolver.mjSOL_CG): "cg",
@@ -138,6 +140,10 @@ class ChainActuator(Actuator):
             if a is None:
                 j = name.split("/")[-1][len(self.c.prefix):]
                 a = create_motor_actuator(spec, name, effort_limit=float(self.c.tau_max[self.c.joints.index(j)]))
+            if self.c.damping == "implicit":     # an affine-bias motor without the ctrl clamp (bodies/servo.py)
+                a.biastype = mujoco.mjtBias.mjBIAS_AFFINE
+                a.biasprm = np.zeros(len(a.biasprm))
+                a.ctrllimited = mujoco.mjtLimited.mjLIMITED_FALSE
             self._mjs_actuators.append(a)
 
     def initialize(self, mj_model, model, data, device: str) -> None:
@@ -157,6 +163,8 @@ class ChainActuator(Actuator):
         self.env = None if c.envelope is None else tuple(f(c.envelope[k]) for k in ("X1", "X2", "Y1", "Y2"))
         self.step_max = None if c.torque_rate_nm_s is None else f(c.torque_rate_nm_s) * c.physics_dt
         self.sense = None if c.sensing is None else {k: f(v) for k, v in c.sensing.items()}
+        self.inertia = None if c.inertia is None else f(c.inertia)
+        self._wm, self._bias = model, None          # the implicit damping's per-world actuator bias
         self.gen = torch.Generator(device=dev)
         self.gen.manual_seed(int(self.cfg.seed))
         self.sub, self.lat = c.substeps, int(c.latency_physics_steps)
@@ -219,4 +227,15 @@ class ChainActuator(Actuator):
         t = self.kp * (cur[..., 0] - q) + self.kd * (cur[..., 1] - v) + cur[..., 2]
         self.tau = motor_output(t, cmd.vel, self.tau_max, self.env, self.tau, self.step_max)
         self.phase = (self.phase + 1) % self.sub
-        return self.tau
+        if c.damping != "implicit":
+            return self.tau
+        k = implicit_gain(t, self.tau, cmd.vel, self.kd.expand_as(t), self.inertia, c.physics_dt)
+        bp = self._wm.actuator_biasprm
+        if bp.shape[0] != self.n_envs:
+            raise RuntimeError('implicit PD damping: call env.sim.expand_model_fields(("actuator_biasprm",)) after '
+                               "building the env (the damping is per world)")
+        if self._bias is None or self._bias[0] is not bp:
+            import warp as wp
+            self._bias = (bp, wp.to_torch(bp))
+        self._bias[1][:, self.global_ctrl_ids, 2] = (-k).to(self._bias[1].dtype)
+        return self.tau + k * cmd.vel

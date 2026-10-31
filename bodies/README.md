@@ -87,7 +87,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | 层 | 内容 | 在哪 |
 |---|---|---|
 | A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下平台定的 PD 公式和默认增益；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
-| B 执行（常见，影响比赛结果） | 动作延迟按厂商自己的代码（`[realism] action_latency_ms` + 来源 `action_latency`；Booster T1 / T2 20 ms，booster_train 训练用 10–40 ms；宇树 G1 / H1-2 0，unitree_rl_lab、unitree_rl_gym 都不加延迟，底层环 500 Hz），机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可逐关节发任意非负 kp / kd 和前馈力矩，和真机 LowCmd 一样（#417 选 4′）；不发增益时用厂商实机部署值（腿 `[walk]`、腰和手臂 `[lowlevel.default]`、T1 / T2 `[controller]`）；所有力矩都过厂商曲线和力矩上限，增益再高力矩也不超过电机上限；增益只有一个仿真数值稳定上限（`[lowlevel.stability]`，`gainbound.py`：PD 在物理步长 h 上显式计算，h² kp + 2 h kd < 4 I 才稳定，kp_max = 4 I / h²、kd_max = 2 I / h），和真实度无关，超过的截到上限并记录；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
+| B 执行（常见，影响比赛结果） | 动作延迟按厂商自己的代码（`[realism] action_latency_ms` + 来源 `action_latency`；Booster T1 / T2 20 ms，booster_train 训练用 10–40 ms；宇树 G1 / H1-2 0，unitree_rl_lab、unitree_rl_gym 都不加延迟，底层环 500 Hz），机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可逐关节发任意非负 kp / kd 和前馈力矩，和真机 LowCmd 一样（#417 选 4′）；不发增益时用厂商实机部署值（腿 `[walk]`、腰和手臂 `[lowlevel.default]`、T1 / T2 `[controller]`）；所有力矩都过厂商曲线和力矩上限，增益再高力矩也不超过电机上限；PD 的阻尼项隐式积分（`[controller] pd_damping`，任何 kd 都稳定），增益只有一个仿真数值稳定上限（`[lowlevel.stability]`，`gainbound.py`：刚度项在物理步长 h 上显式计算，kp_max = 4 I / h²，kd 没有上限），和真实度无关，超过的截到上限并记录；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
 | C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
 | 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
 | 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
@@ -108,19 +108,26 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
    ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
    C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
 4. **增益没有按来源定的上限，只有仿真稳定上限**（#417 选 4′）：`control.Arbiter` 的计划可以带任意非负 kp / kd；
-   超过仿真数值稳定上限（`arb.kp_max / kd_max`，由 `[lowlevel.stability]` 和物理步长算出）的截到上限，记一条
-   `gain_clipped` 事件（`gain_clipping()` 按关节计数），负数被拒绝；运动自己的计划（参考选手、平台技能）也一样。
+   kp 超过仿真数值稳定上限（`arb.kp_max`，由 `[lowlevel.stability]` 和物理步长算出）的截到上限，记一条
+   `gain_clipped` 事件（`gain_clipping()` 按关节计数），负数被拒绝；kd 没有上限（PD 的阻尼项隐式积分，见下）；
+   运动自己的计划（参考选手、平台技能）也一样。
    计划不带增益时：腿用行走策略的增益，腰和手臂用 `[lowlevel.default]`（宇树实机行走部署值）。工程师赛道要让选手
    自定增益和前馈力矩，运动用 `OpenArbiter(rig, gains="capped", feedforward=True)`（只在 `[lowlevel] interface =
    "gains+torque"` 的机体上），完整厂商模型条目用 `vendor_body.pd(..., gains="capped", feedforward=True)`。
-   上限不压任何有出处的真机增益：G1 在 1 ms 步长下，宇树 unitree_rl_lab 部署的手臂 kd 10 和阻尼模式的 kd 8 在手腕和
-   肩偏航上高于稳定边界（7.9–10），这几个关节的 kd 上限用 `[lowlevel.stability] kd_floor` 抬到 10；边界和 10 之间仿真关节
-   会来回抖（真机驱动器的 PD 环快得多，没有这个问题），是已知差距，`bodies/tests/test_gain_bounds.py` 列出。
+   **PD 积分**（G1 g1-7、H1-2 h1-7、T1 t1f-3、T2 t2-3，`[controller] pd_damping = "implicit"`）：PD 的阻尼项隐式积分，
+   和 Isaac Lab ImplicitActuator、mjlab 的 MuJoCo position 执行器一样。`servo.Actuators.write(d, tau, kd)` 在输出级没截断的
+   电机上把 -kd·qd 放进执行器的速度偏置（`biasprm[2] = -kd`，`ctrl = tau + kd·qd`），步首的力仍是 tau，MuJoCo 的
+   implicitfast 积分器隐式处理阻尼，任何 kd 都稳定；被截断（力矩曲线、力矩上限）的电机已经饱和，按截断后的力矩显式施加，
+   和 MuJoCo ≥ 3.4、MuJoCo Warp 跳过截断执行器的速度导数一致；例外是截断力矩在制动、这一步内就会把关节停下的情况
+   （|qd|·I < h·|tau|），这时保留隐式阻尼，否则整步满力矩会把关节反转，在弱电机上（G1 手腕 5 N·m、kd 20）形成每步翻转。
+   刚度项仍是显式的，所以 kp 还有稳定上限 4 I / h²（G1 膝 216800，实际用不到）。1 ms 显式 PD 下 G1 肩偏航和手腕的 kd
+   边界 7.88–9.96 低于宇树部署的 kd 10，这是改成隐式的原因；原来的 `kd_floor` 已删除。GPU 孪生（`bodies/gpu`）按同样规则
+   逐个世界写执行器偏置。`bodies/tests/test_gain_bounds.py` 测 kd 8 / 10 / 20 下 G1 肩偏航和手腕不抖。
 5. **关节测量噪声默认关闭**，运动自己打开：`Arbiter(rig, sensing=seed)`、`vendor_body.pd(..., sensing=seed)`；
    `OpenArbiter` 在 `gains="capped"` 或 `feedforward=True` 时默认打开（种子 0），运动要传比赛种子。双方对应的机器人用同一个种子和
    同一个流号（按角色编号，不按边），噪声序列才一样。座位工具包要在本地复现比赛时，连同 `bodies/sensing.py` 一起给。
    HSL 世界在 T1 步态 v2 之前保持关闭（Chi 10-28）。
-6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的默认增益和稳定上限）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
+6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的默认增益和稳定上限、g1-7 的隐式阻尼）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
 
 ## 4. 限位与伺服：唯一路径，不能绕过
 

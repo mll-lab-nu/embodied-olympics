@@ -125,7 +125,16 @@ class Practice:
         self.X1, self.X2, self.Y1, self.Y2 = (np.array(mc[k]) for k in ("X1_rad_s", "X2_rad_s", "Y1_nm", "Y2_nm"))
         self.hold_kp, self.hold_kd = np.array(S["hold_gains"]["kp"]), np.array(S["hold_gains"]["kd"])
         P = S["plan"]
-        self.kp_max, self.kd_max = np.array(P["kp_max"]), np.array(P["kd_max"])
+        self.kp_max = np.array(P["kp_max"])
+        self.kd_max = np.full(len(self.joints), np.inf) if P.get("kd_max") is None else np.array(P["kd_max"])
+        # the PD's damping integrated implicitly (g1_spec.json plan.pd_damping, the match's bodies/servo.py Actuators):
+        # the actuators as affine-bias motors without MuJoCo's ctrl clamp; _torque sets each step's damping
+        self.implicit = P.get("pd_damping") == "implicit"
+        self.inertia = np.array(P["inertia_kg_m2"]) if self.implicit else None
+        if self.implicit:
+            m.actuator_biastype[self.aid] = int(mujoco.mjtBias.mjBIAS_AFFINE)
+            m.actuator_biasprm[self.aid, :] = 0.0
+            m.actuator_ctrllimited[self.aid] = 0
         self.default_kp = np.array(P.get("default_kp", S["hold_gains"]["kp"]))   # a plan without gains: waist, arms
         self.default_kd = np.array(P.get("default_kd", S["hold_gains"]["kd"]))
         self.max_rows = P["max_rows"]
@@ -602,7 +611,14 @@ class Practice:
         along = np.minimum(self.Y1 * np.where(a < self.X1, 1.0, fall), self.tau_max)
         against = np.minimum(self.Y2, self.tau_max)
         lim = np.where(tau * qd > 0, along, against)
-        d.ctrl[self.aid] = np.clip(np.clip(tau, -lim, lim), -self.tau_max, self.tau_max)
+        t = np.clip(np.clip(tau, -lim, lim), -self.tau_max, self.tau_max)
+        if not self.implicit:
+            d.ctrl[self.aid] = t
+            return
+        free = (t == tau) | ((t * qd < 0) & (a * self.inertia < self.S["physics"]["timestep_s"] * np.abs(t)))
+        k = np.where(free, self.kd, 0.0)
+        self.m.actuator_biasprm[self.aid, 2] = -k
+        d.ctrl[self.aid] = t + k * qd
 
     def step(self, n: int = 1, each=None):
         """n world steps (20 ms each): per 10 ms control step the commands' targets, per 1 ms physics step the PD

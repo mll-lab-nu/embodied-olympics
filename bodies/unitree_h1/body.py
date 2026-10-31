@@ -403,7 +403,7 @@ class H1Rig:
         self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt)
         if not self.fixed_base:
             lt = self.lkp * (self.leg_targets - d.qpos[self.lqadr]) - self.lkd * d.qvel[self.lvadr]
-            self.legs_act.write(d, lt)
+            self.legs_act.write(d, lt, self.lkd)
 
     def self_collisions(self) -> dict:
         """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):
