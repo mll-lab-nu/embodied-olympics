@@ -542,6 +542,34 @@ def test_low_level_reference_drives_the_reference_skill():
     assert st["status"] == "running" and st["progress"] > 0.5, st
 
 
+def test_reference_projects_a_late_frame_with_the_torso_of_its_step():
+    """With the declared camera latency ([observation] latency_steps) the service delivers a frame taken at step c some
+    steps later, with the state of the delivery step: the Reference over HTTP projects the lane lines with the torso
+    orientation it saw at step c (frame_torso), else with the newest; the camera is asked off the plan loop
+    (CameraFeed), so a held observation never delays a plan."""
+    import builtin_players as BP
+    from core import local
+    c = cfg("100m", seed=1)
+    ref = BP.Reference(local.seat_spec(SPORT, c, "A", plugin=PLUGIN), "A", 1)
+    for k in (10, 11, 12, 13):
+        ref.remember({"step": k, "robot": {"imu_torso": {"quat_wxyz": [1.0, 0.0, 0.0, 0.01 * k]}}})
+    now = [1.0, 0.0, 0.0, 0.13]
+    assert ref.frame_torso({"observation": {"frames": [{"step": 10}]}}, now) == [1.0, 0.0, 0.0, 0.1]
+    assert ref.frame_torso({"observation": {"frames": [{"step": 9}]}}, now) == now
+    assert ref.frame_torso({"observation": {}}, now) == now
+    calls = []
+
+    class Slow:
+        def call(self, what, body):
+            calls.append(what)
+            return {"now": {"step": 1}}
+    cam = BP.CameraFeed(Slow())
+    assert cam.poll() is None
+    cam.ask()
+    cam.thread.join()
+    assert cam.poll() == {"now": {"step": 1}} and cam.poll() is None and calls == ["observe"]
+
+
 def test_reference_meetings_end_without_running_to_the_time_limit():
     """The built-in Reference's in-process meetings (the generic tests play every format at both levels) end when its
     races do: at the 110 m hurdles' high level (no hurdle skill, not offered) its placeholder's withdraw is accepted, so
