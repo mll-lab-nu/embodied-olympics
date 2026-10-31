@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:51fbc1af194d26eceffbd3b35da5136a45ff8cba0c871c8dd49454cc382e51d6",
+   "digest": "sha256:f630e77ad1414c9672933564de8d08f78924c1ae7589edf08f6a11eb9982271d",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-9+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-9+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:bb28530dd5fe93f809d7555e64b2f6e7cee650cbc99f375566034299cb788e28",
+   "digest": "sha256:27648df0a0517694fc23cea20b4a96b8093940d6f690caeb72a41eb52e31149c",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-9+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:faea28e388906769d0952b8b1b1b86e39e5ff634a191370c607633b1a90aa030",
+   "digest": "sha256:2395c395f58a0aa30ffc01a3e2b45d2e6e60f8acc3a2ba6a21dfbb2f250e33d8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-9+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:326195806ffac8e73f11a42b6f1d265fd85d2ca87250e597ef6f2edb1eee38ec",
+   "digest": "sha256:dfa05f9cc905d715c6bb281dfd62db5e17073947fa52d348d17523f587082f9a",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-9+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:f3be99cb7014a93615acaad976aa0b2955971db6cae84847a7bfce3c138ee11d",
+   "digest": "sha256:a21f498e53eb94b2fe2cbddec0dd4735e978aa7638888b081d057234abaf8746",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-9+core-0.5"
   }
@@ -120,7 +120,7 @@
   },
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:285954800da6cc4d1612773e4929f99c65bdffbeaddf11f38832f9630ac9ea80",
+   "source": "sha256:2d182b8930ee8d8bd925f6e56244c68bf06563a1286198aa98b0e3c072042e57",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -129,7 +129,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:5115ab40280e6a72d1696fb67ac9f7ec28c7e6eae7977d263145e19407169552",
+  "digest": "sha256:102b8f9deef53758334d046648378d3723f0a72f07e94dd610aa5d5e7436b58b",
   "path": "taskspec.json"
  }
 }

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0661503a1717c4ced4f75822f5b335d355a437c1504dcc226bbb7bea4cb2ddc6",
+   "digest": "sha256:5cb4bdf0b6341c3717eb29860bb4ca4583cdf8b4740ca1f2506f2cb1b1af97e5",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-9+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-9+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:de9f72cd41eaa00243a81375f332656a1c3b5a60d2c89b086b358f53c8d2a0d6",
+   "digest": "sha256:9440cc6d2e19d95be92e146aca0e7d405a40a501006b56fe2f502bd23342390b",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-9+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3e7c21c2f166ef952154bca3f08d9a11d65e3a99335b601a796ea771365d29d8",
+   "digest": "sha256:c65f7dfa1c750ce4b92c6826157329751ccdef3ee5f6c96940484f1a3486d770",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-9+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:8c002a1ab3117eaad81ec46e47e695604d8725953b01709aa519327cf64bd068",
+   "digest": "sha256:a3e2b9dc9ff0f0628a2eae2f47565b95a55effd661410968a6ae70590fa45ab7",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-9+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:f3be99cb7014a93615acaad976aa0b2955971db6cae84847a7bfce3c138ee11d",
+   "digest": "sha256:a21f498e53eb94b2fe2cbddec0dd4735e978aa7638888b081d057234abaf8746",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-9+core-0.5"
   }
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:285954800da6cc4d1612773e4929f99c65bdffbeaddf11f38832f9630ac9ea80",
+   "source": "sha256:2d182b8930ee8d8bd925f6e56244c68bf06563a1286198aa98b0e3c072042e57",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:6982c63ddfd0447355534a8e7a680b77b41bf685a76176e9389e4f90211f5e9f",
+  "digest": "sha256:f7c5158cf8ab42eff52b4355e0e7cf80fb8157535ae2f8ef0d8874ad6b6f9f50",
   "path": "taskspec.json"
  }
 }

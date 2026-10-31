@@ -350,11 +350,11 @@ episodes = "golden"
                                       # at most + 3 lets); a point lasts the 0.8 s before its serve opens + at most 30 s
                                       # after (D15: the receiver's then) + 1 step
 max_units = 16
-max_unit_sim_s = 30.82
-max_sim_s = 493.0                     # 16 x 30.81 s, rounded up (<= 16 x max_unit_sim_s)
+max_unit_sim_s = 30.81                # 0.81 s + 30 s (g1tt-8 declared 30.82: 16 x 30.82 > max_sim_s, the bound test failed)
+max_sim_s = 492.96                    # 16 x 30.81 s (= max_units x max_unit_sim_s)
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 1800 s start limit + the 0.2 s
-# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 10 = 11530.2 s); the Runner's safety cap is
+# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 10 = 11529.8 s; g1tt-8: 11530.2 s); the Runner's safety cap is
 # ceil(1.05 x that) = 12107 s. g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
 # review used (and lets up to the old 40-point guard) could run past it and void (the wall-cap check, 2026-10-28)
 [[tasks]]
