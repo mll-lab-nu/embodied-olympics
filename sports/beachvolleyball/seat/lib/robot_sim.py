@@ -1,9 +1,9 @@
 """Robot-only physics (toolkit: /opt/ro/lib/robot_sim.py): one G1 as this sport mounts it (robot.py: its palms, its
 head camera's tilt, its self-collision) alone on flat ground, driven by the robot library code the match runs (bodies:
-the rig, the walker, OpenArbiter as the match's: your gains within the caps and feed-forward torques, the servo's
-motor curves and torque limits) at the
-match's steps (10 ms control steps of ten 1 ms physics steps, MuJoCo's implicitfast). No court, net, ball or other
-robot: the ball, the opponents and the referee are in the practice service (practice.py), not in your container.
+the rig, the walker, OpenArbiter as the match's: your gains (clipped at the simulator's stability bound) and
+feed-forward torques, the servo's motor curves and torque limits) at the match's steps (10 ms control steps of ten
+1 ms physics steps, MuJoCo's implicitfast). No court, net, ball or other robot: the ball, the opponents and the
+referee are in the practice service (practice.py), not in your container.
 
     from robot_sim import RobotSim
     sim = RobotSim(x=0.0, y=0.0, yaw=0.0)            # standing, the legs on the walker (walk) or yours (legs="agent")
@@ -52,7 +52,7 @@ class RobotSim:
         RB.contact_bits(m, 1)
         self.data = mujoco.MjData(m)
         self.rig = RB.B.rig(m, RB.prefix(0), hand=None, walker=walker)
-        self.arb = OpenArbiter(self.rig, gains="capped", feedforward=True)     # (the match's: world.py OPEN_ARB)
+        self.arb = OpenArbiter(self.rig, gains="capped", feedforward=True, sensing=None)   # (the match's: world.py OPEN_ARB)
         self.rig.place(self.data, self.rig.rest, pos=(x, y, RB.STAND_Z), yaw=yaw)
         self.data.qpos[self.arb.qadr[15:29]] = RB.ARM_REST
         self.arb.reset(self.data, legs=legs)

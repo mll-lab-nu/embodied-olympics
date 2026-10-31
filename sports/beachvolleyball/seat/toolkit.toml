@@ -26,7 +26,9 @@ version = "3.3.0"                            # 2.0.0 (2026-10-18): open robot co
                                              # (2026-10-29): the text only (the gains and tau as OPEN_ARB, no toss act);
                                              # 3.3.0 (2026-10-31, main 950bf8e6b): bodies/realism.py (the vendor
                                              # armature), no walking-command rate limit, the practice client's
-                                             # opponent practice_player (was npc), opponent none: your two robots only
+                                             # opponent practice_player (was npc), opponent none: your two robots only;
+                                             # no gain caps (#417: any kp / kd >= 0, clipped at the stability bound;
+                                             # the waist and arms' defaults Unitree's walking-deployment gains)
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"
@@ -36,17 +38,17 @@ optional = true                              # every tool but the joint interfac
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, kp, kd (within kp_max / kd_max), tau}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains unless kp / kd are sent, feed-forward tau; with walk the legs go to FALCON at once",
+api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, kp, kd (>= 0, clipped at the stability bound kp_max / kd_max), tau}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains unless kp / kd are sent, feed-forward tau; with walk the legs go to FALCON at once",
        "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range vx 0.8 m/s, vy 0.5 m/s, wz 1.57 rad/s, no rate limit: body.toml [limits.walk]); the legs go to FALCON at once; optional, its use recorded (walker_usage), not scored",
-       "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd within the caps are sent)",
+       "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd (>= 0) are sent)",
        "act walk_plan {entity, v: a walking command (held) or rows of them (one per 10 ms control step, then standing); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is; a goal is refused (no navigation at the low level)",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
        "observe: your robots (pose, velocity, joints, IMU, arm targets and their rates, the walking command, the 29 targets in force, the groups' owners, the walker's state and its shadow leg targets, saturations, fallen, holding_ball), the referee's information (+ the cameras)"]
 rate = "commands take effect at the next 10 ms control step; rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
           "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON); refused otherwise",
-          "gains: the platform's unless kp / kd are sent, within [lowlevel] kp_max / kd_max (beyond: refused); tau feed-forward, saturated at the effort"]
-servo = "tau = kp (q_target - q) + kd (qd_target - qd) at the platform's gains (the legs: Unitree's walking PD, body.toml [walk]; the waist and arms: the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); FALCON's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+          "gains: the platform's unless kp / kd are sent, any values >= 0; above the simulator's numerical-stability bound kp_max / kd_max (bodies/gainbound.py, body.toml [lowlevel.stability]) clipped to it and reported (gain_clipped); negative or non-finite: refused; tau feed-forward, saturated at the effort"]
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) at the platform's gains (the legs: Unitree's walking PD, body.toml [walk]; the waist and arms: Unitree's real walking-deployment gains, body.toml [lowlevel.default]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); FALCON's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model"
@@ -76,7 +78,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "de3a02bc0f32643a3986e0c12d64ab72b83833c5c342184c9a09d76b1fa1c162"
+sha256 = "6149bdd576d34548aaad2d96e3359648e6fa4a892ac7d8f8d835bc458575243e"
 version = "1.0.0"
 api = ["RobotSim(x, y, yaw, walker='falcon_legs', legs='walk'): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig, walker, OpenArbiter at the platform's gains and servo, the match's steps)", "command(q, walk, qd, tau, kp, kd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
 
@@ -142,7 +144,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+sha256 = "8d7ae6c66ef27124f4d0143c51a09945d3a7bddb035612ac1d57cb68e62a69f3"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
@@ -173,7 +175,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
+sha256 = "b5a5894890f8a22f87674344d23041ba7a2979fa7284f7670c5a84d5096bd7b0"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 [[tools]]
@@ -181,7 +183,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "d48fe86a0eadf2d1b41894574aed9a83cff59012597b1784162db331b5a0eb99"
+sha256 = "a17223ea87973653aefd46b7e58a1d7e4bd7c7a547180d8037c844a32a43f724"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control; the match's: gains='capped', feedforward=True, world.py OPEN_ARB): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
@@ -205,7 +207,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "555207da505f8ab22e0d9b658e51445b78bf95ce1dd921de4b77557ac0999deb"
+sha256 = "7237a875e87bbbc1e97e743f9db6698754ba47aa52b93b56d68860bdbaf73d8a"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
@@ -259,7 +261,7 @@ sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and gain caps ([lowlevel]), the G1's joystick range of the walking command ([limits.walk])"
+source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and the simulator's numerical-stability bound on the gains ([lowlevel]), the G1's joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/arbiter.py (the plan checks, FALCON's command) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library"
 
 [forbidden]

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b30785ba72b0ea385c06baa743815951957895971799821d2a321341d1ad6676",
+   "digest": "sha256:3ff5c0898a5a753f31c833374c9b9a7e86e7e800b7419b9ac99dd17450fc44d0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:26a11118ea09d68bd002b6fbdd9320b39ded72110d9cb21ff66f0eb2feac361d",
+   "digest": "sha256:968d01de1959e28ba8d4d45e31add3467c60ec59948fab408ac28ed22d42d866",
    "ref": "beachvolleyball-judge@beachvolleyball-17"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e16902dc39869c33d7aab5695aab3e8aaebe980fd0fb1e767122cae514ee885d",
+   "digest": "sha256:30aa1cf77f47f799ed59b191c361716eb3851850ade643802259f5fb81905290",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-17"
   },
@@ -24,41 +24,41 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-17"
   },
   "practice_world": {
-   "digest": "sha256:61f537a53cd13f13e8fbc18bd04cd0fa3ff6d9303d9915b387694761c818549b",
+   "digest": "sha256:0e51f167ba7a90478d1443aa0a950f3df411d92dd4c437259812ab7841662e32",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-17"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:3e0f1c04abbfbf0f797131ed2ec1867c13d6cc8197990b30f78e7099c9211464",
+   "digest": "sha256:51cb5fa1eb1979cb0d98ab2d42c6d325490ba66e58f570f09601acf873c84fec",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9d7ccb9e3e92b20b2a2bed990822f6dc94d597ffe5acda8cfe50c4d979d9863b",
+   "digest": "sha256:7bd7d248522979f34000afbb4b15472032e40fc2fe4f8e8185379f67b77b3580",
    "in": "seat_runtime",
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7750a4d2744ead254368f876232156e7aec573bb597e2daa59b40f5fec0a437b",
+   "digest": "sha256:8e712d5c20c45dc9da6663f6365410aad257d73eba58b7ea41634f23c0b8033e",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:726075d7b8be0ee12867fecd42b38b6fb1fb81bddf398dcd3bc381a998addcb3",
+   "digest": "sha256:05a4a657bc2aa3c157a8a997a5bdbe07485dcd43027a7886d081e3c69cb471bc",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-17"
   },
   "world_decl": {
-   "digest": "sha256:fdda034d6c378648f68b7220cd6afe2d6c28bcc936b161c378499fa60e87f4a0",
+   "digest": "sha256:1547b62b51b0bf3d25496af596b343842a06adf1db9e3744135e08348bb8ddf3",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-17"
   },
   "world_plugin": {
-   "digest": "sha256:cc846a668902905addb87d534892f41f565e5179506d1850cce7c766497f2ed6",
+   "digest": "sha256:8348915e2d518f00966369553243afd24d6b4cd451c7e6c27eb7b18f3fe958ee",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-17"
   }
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:43625a82d585e4031cb8377a63c14fc771fc01c299c34d5370843b78f656d65e",
+  "digest": "sha256:f93b509547e0af5640066358d049837b242949141deb8a6e148a3f21ba03d131",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:e98ac4cf8ad394840d1e60f1dfd27a1b8f00e3ca37dcfb4ad6b06d2f49358c8e",
+   "digest": "sha256:fe8bb9be950ba355b03f328927ba45d300a5ef9bcf4cc9db9e7c3d763f3abc09",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:26cccd6e4d58647de530a49309b3b6169861b68daf2e9bab0b8beca36964e1ef",
+   "source": "sha256:0430a098fab3be3dd3a6f6a81a338fc20d2ab2e1a2c903f2b8c3845704cd5629",
    "stale": null
   },
   "resolver": "framework.task.lock",

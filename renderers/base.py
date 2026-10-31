@@ -134,6 +134,8 @@ class Renderer(ABC):
     realtime: bool = True          # fast enough for player images (still subject to the task's frame budget)
     needs_gpu: bool = False
     label: str | None = None       # the tag a re-rendered frame carries ("re-rendered: <engine>"); None = default
+    parallel_tiles: bool = False   # render(state, cameras, only=[i, ...]) draws a share of the cameras, pixel-identical
+                                   # to drawing them all (core/observe.TilePool splits a job's tiles over processes)
 
     def __init__(self, scene: Scene, **opts):
         self.scene, self.opts = scene, opts

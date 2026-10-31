@@ -52,7 +52,8 @@ SUB = RB.B.substeps                              # 10 physics steps of 1 ms
 H = DT / SUB
 WALK, ARMS = 3, 14
 LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)   # the arbiter's joint order (Unitree's motor order)
-ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (the arbiter's caps): the palm within a few mm
+ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (within the stability bound; kd 10 is above
+                                                 # the 1 ms edge on the shoulder yaw / wrists, bodies/gainbound.py): the palm within a few mm
 ACCENT = ((0.85, 0.25, 0.2, 1.0), (0.85, 0.25, 0.2, 1.0), (0.2, 0.4, 0.85, 1.0), (0.2, 0.4, 0.85, 1.0))
 GRIP = 0.7                                       # the ball resting on a palm: rubber on rubber, static friction about
 COS_GRIP = 1.0 / math.sqrt(1.0 + GRIP ** 2)      # 0.7: it stays while the palm faces up within atan(GRIP) (35 deg)
@@ -70,9 +71,13 @@ POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the w
                 "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets"),
                 "runner": ("action", "hist", "targets")}
-OPEN_ARB = {"gains": "capped", "feedforward": True}   # open robot control (the user's option B, 10-22): the agent's
-                                                       # PD gains per joint within body.toml [lowlevel] kp_max / kd_max,
-                                                       # feed-forward torques (saturated by the motors' curves, efforts)
+OPEN_ARB = {"gains": "capped", "feedforward": True,    # open robot control (the user's option B, 10-22): the agent's
+            "sensing": None}                           # PD gains per joint, any >= 0 (clipped at the simulator's
+                                                       # stability bound: bodies/gainbound.py, #417),
+                                                       # feed-forward torques (saturated by the motors' curves, efforts);
+                                                       # the exact joint state (sensing None: the simulator does not
+                                                       # ship bodies/sensing.py, #416's noise, yet: tools/sportlib.py
+                                                       # copy_body)
 WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's weights (FALCON's, the runner's): never
                                                          # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker

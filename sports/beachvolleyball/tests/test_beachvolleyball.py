@@ -80,7 +80,7 @@ def test_exploit_bad_actions_are_refused():
     reach[0][1] = 4.0                                                    # an arm target beyond its joint's range
     jump = [list(r) for r in ok["q"]]
     jump[3][3] += 1.0                                                    # a joint faster than its speed limit
-    for body in ({**ok, "q": reach}, {**ok, "q": jump}, {**ok, "kp": 5000.0}, {**ok, "q": [r[:13] for r in ok["q"]]},
+    for body in ({**ok, "q": reach}, {**ok, "q": jump}, {**ok, "kp": -1.0}, {**ok, "q": [r[:13] for r in ok["q"]]},
                  {**ok, "groups": ["waist", "arms"]}):                   # (checked by the arbiter: refused, no effect)
         assert act(m, "A", body)["refused"], str(body)[:90]
     assert m.state_digest() == d0 and m.k == 0
@@ -408,10 +408,11 @@ def test_exploit_toolkit_is_the_manifest():
 
 def test_open_robot_control():
     """Open robot control ([modes.low] official = "open"): every robot of a low-level match on OpenArbiter (option B:
-    gains within the [lowlevel] caps, feed-forward torques; the players' FALCON on the legs only, the scripted pair's
-    its level's walker), the high level unchanged; joints passes the command to the arbiter unchanged (29 targets take
-    the legs, walk gives them back), kp beyond its cap and a kick are refused, kp within it and tau taken; the walker's
-    use is recorded over the whole match (final_fields walker_usage)."""
+    the agent's gains, any >= 0, clipped at the simulator's stability bound (#417), feed-forward torques; the players'
+    FALCON on the legs only, the scripted pair's its level's walker), the high level unchanged; joints passes the
+    command to the arbiter unchanged (29 targets take the legs, walk gives them back), a negative kp and a kick are
+    refused, a kp above the bound taken and clipped (counted: gain_clipping), tau taken; the walker's use is recorded
+    over the whole match (final_fields walker_usage)."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
     single = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A", action_level="low",
@@ -426,7 +427,7 @@ def test_open_robot_control():
     st = m.observe("A")["robots"]["1"]
     assert {"targets", "owners", "walker", "saturated"} <= set(st)
     cap = m.W.arbs[0].kp_max
-    assert "refused" in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": float(cap.max()) + 1})
+    assert "refused" in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": -1.0})
     assert "refused" not in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": 100.0,
                                          "tau": [0.0] * 29})
     assert "refused" not in act(m, "A", {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]],
@@ -446,6 +447,10 @@ def test_open_robot_control():
     m.step()
     assert m.final_fields()["walker_usage"]["A"]["1"]["steps"] == 41
     assert "walker_usage" not in SPORT.build(DUEL_HIGH).final_fields()
+    st = m.observe("A")["robots"]["1"]                                 # a kp above the bound: taken, clipped, counted
+    assert "refused" not in act(m, "A", {"type": "joints", "entity": "1", "q": st["targets"], "kp": float(cap.max()) + 1})
+    m.step()
+    assert m.W.arbs[0].gain_clipping()["kp"], m.W.arbs[0].gain_clipping()
 
 
 def test_practice_world_observes_as_the_match():

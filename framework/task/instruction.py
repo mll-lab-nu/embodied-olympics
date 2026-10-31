@@ -19,7 +19,8 @@ Runner's backends call compose()), and `game rules` then prints the Task's rules
 competition's (Part B, brief.py). Without a competition (an ad-hoc run) the seat gets the frozen text as it is.
 
 ctx (tools/generate.py task_context): robot_model (path in the seat or None), robot_model_src (its source file),
-toolkit (tool names or None), toolkit_path, skills, actions, sandbox_opponents, sidecar_opponents, pkg_open, decl.
+toolkit (tool names or None), toolkit_path, skills, actions, sandbox_opponents, sidecar_opponents, pkg_open, decl,
+train_kit (the GPU training kit's facts, tools/generate.py kit_facts, or None).
 """
 from __future__ import annotations
 
@@ -423,6 +424,44 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
     return out
 
 
+def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
+    """Chapter 5's GPU training kit bullets (docs/gpu_training_kit.md), every value from the kit's facts
+    (tools/generate.py kit_facts: bodies/gpu VERSIONS and paths, the sport's twins and notes, the parity tolerances)."""
+    V, lib = kit["versions"], kit["lib"]
+    out = [f"- `{kit['python']}` runs PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo Warp {V['mujoco-warp']} "
+           f"on MuJoCo {V['mujoco']}, mjlab {V['mjlab']} and rsl_rl {V['rsl-rl-lib']} (every pinned package: "
+           f"`{kit['requirements']}`). The system `python3` runs the match's MuJoCo {kit['match_mujoco']} and has no "
+           "CUDA. The kit is optional: train or build however you like."]
+    if not gpus:
+        out.append("- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, "
+                   "much slower.")
+    out.append("- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end "
+               f"the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `{lib}`) import in this "
+               "order.")
+    if kit["twins"]:
+        calls = listing(f"`GpuTwin(\"{tw['model']}\", \"{tw['chain']}\", num_envs={kit['num_envs']})`"
+                        + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
+        out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
+                   "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
+                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); "
+                   "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
+                   "what its model file adds, nothing else of the match world"
+                   + ("; check what you train in practice, which runs the match's own simulator." if practice
+                      else "."))
+        tol = kit["tolerances"]
+
+        def trial(name, what):
+            x = tol[name]
+            root = f" and the root within {x['root_pos_m']:g} m" if "root_pos_m" in x else ""
+            return f"{what}, the joints within {x['joint_rad']:g} rad{root} for {secs(x['window_s'])}"
+        out.append("- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the "
+                   "same robot: " + "; ".join([trial("open", "open loop"), trial("held", "root held in the air"),
+                                               trial("closed", "closed loop")])
+                   + ". After impacts single trajectories drift apart; their statistics agree.")
+    out.append(f"- `{kit['readme']}` explains the kit: a quick start, a PPO run and the known gaps.")
+    return out + [f"- {x}" for x in kit["notes"]]
+
+
 # ------------------------------------------------------------------ facts
 def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
     """Every value the instruction states, from the TaskSpec, the declaration, the robot library and the task
@@ -464,6 +503,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "pkg_open": bool(ctx.get("pkg_open")), "sidecar": bool(ctx.get("sidecar_opponents")),
         "practice_access": (ts.get("practice") or {}).get("access"),
         "toolkit_path": ctx.get("toolkit_path"), "robot_model": ctx.get("robot_model"),
+        "train_kit": ctx.get("train_kit") if ts["track"] == "engineer" else None,
         "rulebook": (d.get("rulebook") or {}).get("name"),
         "draw_point": draw_point(ts), "skills_off": skills_off(ctx), "commands": engineer_commands(ctx),
         "camera_joints": camera_joints_of(ctx) if ts["track"] == "engineer" else [],
@@ -643,10 +683,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                          f"skills your {robot_s} have).")
     else:
         acts = f["commands"]
-        kit = " (with what your toolkit provides)" if ctx.get("toolkit") else ""
-        build = (f" Everything your {robot_s} {v('do')}, including balance, walking and getting up after a fall, is "
-                 f"yours to build{kit}." if f["legged"] else f" Everything your {robot_s} {v('do')} is yours to "
-                                                             f"build{kit}.")
+        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build (Chi 10-30)
         what = listing(["fields", "units"] + (["the joint order"] if f["joints"] else []))
         cmds = (f": {listing([f'`{a}`' for a in acts])} (`game spec` gives each command's {what})"
                 if acts else f" (`game spec` lists them with their {what})")
@@ -681,7 +718,14 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         obs.append(f"- `game status` returns your {robots_pos} state at once, without images; `game observe` adds the "
                    "camera images.")
     lat = f["camera_latency_steps"]
-    if realtime and lat and tm.get("control_dt_s"):
+    if realtime and lat and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+        # core 0.5.4: the every-step camera (core/stream.py)
+        obs.append(f"- Camera latency: every camera takes a frame at every control step; an `observe` call returns at "
+                   f"once the frame taken {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
+                   "before, one frame per call (the newest you can have; at the start of play and after each placement "
+                   f"the first image comes {plural(lat, 'step')} later): an image shows the world as it was, so use its "
+                   "step stamp to account for the delay.")
+    elif realtime and lat and tm.get("control_dt_s"):
         line = (f"- Camera latency: an `observe` call takes its image at the control step it arrives and returns it "
                 f"{plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) later")
         if tm.get("slowdown"):
@@ -771,6 +815,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         comp.append("- Make full use of your resources, including your GPU, during preparation and whenever you train.")
     comp.append("- There is no internet: everything you need is installed.")
     comp.append(f"- Keep your programs, trained models, logs and notes in `{WORKSPACE}`.")
+    kit = kit_lines(f["train_kit"], f["gpus"], bool(ctx.get("pkg_open") or sc_opp)) if f["train_kit"] else []
 
     # 6 Program Operation
     run = ["- You may act yourself or run programs that observe and command your " + robot_s + " continuously. "
@@ -833,6 +878,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         dev.append(f"`{ctx['toolkit_path']}`")
     if ctx.get("robot_model"):
         dev.append(f"`{ctx['robot_model']}`")
+    if f["train_kit"]:
+        dev.append(f"`{f['train_kit']['readme']}`")
     if dev:
         ref.append("- Development: " + " · ".join(dev))
     ref.append("Before you develop or deploy your programs, read `game spec` and `game rules`.")
@@ -845,6 +892,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
            CHAPTERS[4], "### Practice", *prac, ""]
     if tools:
         out += ["### Development tools", *tools, ""]
+    if kit:
+        out += ["### GPU training kit", *kit, ""]
     out += ["### Compute and workspace", *comp, "",
             CHAPTERS[5], "### Running programs", *run, "", "### Monitoring and updating", *mon, "",
             "### Session and program lifetime", *life, "", "### Deployment records", *rec, "",
@@ -858,14 +907,12 @@ def toolkit_line(ts: dict, ctx: dict) -> str:
     """The Engineer's toolkit as a few categories (10-30) and the file with the full list."""
     tl = ctx.get("toolkit") or []
     if ts["tools"]["tier"] != "toolkit":
-        return "- Provided toolkit: the joint interface and your robot's model; nothing else."
+        return "- Provided toolkit: the joint interface and your robot's model."
     ifaces = [x.replace("_", " ") for x in interface_names(tl, ctx.get("toolkit_kinds"))] or ["joint interface"]
     cats = [text for _, text in tool_categories(tl, ctx.get("toolkit_kinds"))]
     line = "- Provided toolkit: " + "; ".join([listing([f"the {x}" for x in ifaces])] + cats) + "."
     if ctx.get("toolkit_path"):
-        line += f" The full list is in `{ctx['toolkit_path']}`; nothing else is provided."
-    else:
-        line += " Nothing else is provided."
+        line += f" The full list is in `{ctx['toolkit_path']}`."
     return line
 
 
@@ -929,4 +976,4 @@ def post_match_text(pm: dict) -> str:
 
 __all__ = ["render", "facts", "compose", "opponent_kind", "post_match_text", "match_duration", "SERIES_CAP_GB",
            "DETACH", "ADHOC_RULES", "ADHOC_SETUP", "CHAPTERS", "not_allowed_lines", "skill_ban_line", "robot_bodies",
-           "hm"]
+           "hm", "kit_lines"]
