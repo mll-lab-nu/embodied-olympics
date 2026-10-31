@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:6b042ff1e85cd0da66634df8bcbbc1cbf831bc8da10d5acba26a417a2e03dd15",
+   "digest": "sha256:f740522d359cd5f3a891cd4c8fe7ea72a91216ebd06012a1462064b1b21d1299",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:52305dad9e25b234ede7dcd7e5a2a609189b491cd92f23dd0e87e48938bd0fa7",
+   "digest": "sha256:9b4d0e748c86035e24c1515f08cf97ea25ce71109f2c3764ded7ab4813fa9c94",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
