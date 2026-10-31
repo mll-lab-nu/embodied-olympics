@@ -8,7 +8,7 @@
 - 不需要 GPU 的运动（非人形的工程师座位、运动员座位）不给 GPU；“GPU 模式、什么都不给”只针对人形工程师赛道。非人形工程师赛道同样按什么都不给，只是没有 GPU。
 - 某项运动确实做不到这条原则时，可以从策略目录里列一个预置策略作后备（例如 G1 的 FALCON），写进 `policies`，理由写进发布卡。目标仍是统一的一条原则：什么都不给。我们认为它做得到。
 
-读者：负责运动的同学和你们的 coding agent。本文对应 main `2fffc1768` 加上今天合入的集成链 #482 → #493 → #503 → #502（core 0.5.7）。
+读者：负责运动的同学和你们的 coding agent。本文对应 main `5457a4421`（core 0.5.7；集成 #506 合入了 #482、#493、#503、#502）。
 
 **截止**：CT 周一 10:00（北京时间周二 00:00）每项运动交一个 release PR（自审通过，PR 里点名一位队友做审核人）。周一白天交叉审核；周一晚上组会，大家一起讨论审核好的运动。这期间 Chi 会和每人单独 meet 一两次，讨论负责的运动和遇到的问题。
 
@@ -18,7 +18,7 @@
 
 ### 1.1 硬件和 CPU 预算
 
-一场比赛 = 一台 48 vCPU 的机器（g4-standard-48，3 个 L3 域，每域 16 vCPU）。vCPU 是硬件线程，1 个物理核 = 2 个 vCPU。每个选手座位（运动员和工程师）16 vCPU，正好一个完整的 L3 域；世界 12 + 系统 2 共用第三个域；16 + 16 + 12 + 2 = 46 ≤ 48。座位从不跨 L3 域。
+一场比赛 = 一台 48 vCPU 的机器（g4-standard-48，3 个 L3 域，每域 16 vCPU）。vCPU 是硬件线程，1 个物理核 = 2 个 vCPU。每个选手座位（运动员和工程师）16 vCPU，正好一个完整的 L3 域；世界 12 + 系统 2 共用第三个域；16 + 16 + 12 + 2 = 46 ≤ 48。座位从不跨 L3 域。座位 16 vCPU（已定）的代码在下一轮合并（#503 后续提交、#505）；当前 main 上默认仍是运动员 4 / 工程师 8；`min_seat_vcpu` 字段也在下一轮。
 
 | 部分 | vCPU | GPU |
 |---|---|---|
@@ -190,7 +190,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 
 1. 把 main 合进你的运动分支（普通 merge，不 rebase）。
 2. 重新生成：`python3 tools/generate.py`，再 `python3 tools/generate.py check`。
-3. 在 `sport.toml [machine]` 填 `min_seat_vcpu`（运动员 4、工程师 8）、`min_world_vcpu` 和 `min_render`；世界没测过写 `"VCPUMIN"`。
+3. 在 `sport.toml [machine]` 现在填 `min_world_vcpu` 和 `min_render`（世界没测过写 `"VCPUMIN"`）；`min_seat_vcpu`（运动员 4、工程师 8）等下一轮合并后再填。
 4. 删掉 `sim_cpus`、`plan_cpus`、`[pool] cpus`。
 5. 先做工程师赛道、什么都不给：`[seat.low] policies = []`。人形格式走 GPU 模式，座位配半卡（`[pool] gpus = 1`）；非人形格式同样什么都不给，不配 GPU。参考程序、验证和发布卡都先按这条赛道做。
 6. 确实做不到时，才在 `policies` 里列目录中的预置策略（例如 G1 的 FALCON）作后备，理由写进发布卡；用 G1 技能的运动检查 `[isolation] skill_code`。

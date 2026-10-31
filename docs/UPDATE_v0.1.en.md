@@ -8,7 +8,7 @@
 - Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 - If a sport truly cannot meet this principle, a preset policy from the catalog (for example FALCON for G1) may be listed in `policies` as a fallback, with the reason in the release card. The goal stays one uniform principle, nothing given, and we think it is achievable.
 
-For: the teammates who own sports, and your coding agents. This page matches main `2fffc1768` plus today's integration chain #482 → #493 → #503 → #502 (core 0.5.7).
+For: the teammates who own sports, and your coding agents. This page matches main `5457a4421` (core 0.5.7; the integration #506 merged #482, #493, #503, #502).
 
 **Deadline**: Monday 10:00 CT (Beijing: Tuesday 00:00), one release PR per sport (self-reviewed; the PR names one teammate as reviewer). Cross-review during Monday daytime; at the Monday-evening meeting we discuss the reviewed sports together. In the meantime Chi meets each of you once or twice, one to one, about your sports and the problems you hit.
 
@@ -18,7 +18,7 @@ Section 1 lists the hard rules, each with what to do in the sport's code and how
 
 ### 1.1 Hardware and CPU budget
 
-One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU each). A vCPU is a hardware thread: 1 physical core = 2 vCPU. Every player seat (Athlete and Engineer) is 16 vCPU, exactly one whole L3 domain; the world 12 + the system 2 share the third domain; 16 + 16 + 12 + 2 = 46 ≤ 48. A seat never spans L3 domains.
+One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU each). A vCPU is a hardware thread: 1 physical core = 2 vCPU. Every player seat (Athlete and Engineer) is 16 vCPU, exactly one whole L3 domain; the world 12 + the system 2 share the third domain; 16 + 16 + 12 + 2 = 46 ≤ 48. A seat never spans L3 domains. The code for 16-vCPU seats (decided) merges in the next round (#503's later commits, #505); main's defaults are still Athlete 4 / Engineer 8, and the `min_seat_vcpu` field also comes in the next round.
 
 | Part | vCPU | GPU |
 |---|---|---|
@@ -190,7 +190,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 1. Merge main into your sport branch (a normal merge, no rebase).
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
-3. Fill `min_seat_vcpu` (Athlete 4, Engineer 8), `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` for an unmeasured world.
+3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]` now (write `"VCPUMIN"` for an unmeasured world); fill `min_seat_vcpu` (Athlete 4, Engineer 8) after the next merge round.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
 5. Do the Engineer track first, with nothing given: `[seat.low] policies = []`. Humanoid formats run in GPU mode with a half card per seat (`[pool] gpus = 1`); non-humanoid formats are nothing given as well, without a GPU. Reference programs, validation and the release card follow this track first.
 6. Only if that truly cannot work, list a preset policy from the catalog in `policies` (for example FALCON for G1) as a fallback, with the reason in the release card; sports using G1 skills check `[isolation] skill_code`.
