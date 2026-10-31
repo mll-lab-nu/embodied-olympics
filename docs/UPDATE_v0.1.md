@@ -54,7 +54,7 @@
 
 平台的脚本对手（L1–L3 等）一律当一个选手座位：独立进程，和选手同样的 CPU 预算，观测同样晚 L 步，命令走同一条 act 路径、到达后的下一个控制步生效（core 0.5.6，`core/platform_seat.py`）。
 
-**在代码里做什么**：实现 `Match.platform_seats()`、`Match.platform_observe(side, k)`、`Sport.platform_program(side, cfg).decide(job)`，在 `sport.toml [platform_seat]` 里声明。然后在这套机制下重标 L1–L3。参考：`core/tests/test_platform_seat.py` 和它的 `fixture_seat`；运动里的例子见 SSL（#496）。
+**在代码里做什么**：实现 `Match.platform_seats()`、`Match.platform_observe(side, k)`、`Sport.platform_program(side, cfg).decide(job)`，在 `sport.toml [platform_seat]` 里声明。然后在这套机制下重标 L1–L3。参考：`core/tests/test_platform_seat.py` 和它的 `fixture_seat`；运动侧的例子见 SSL #496（待合并）。
 
 **怎么检查**：`final.json` 的 `integrity.platform_seat` 有记录（观测、回复、丢弃的回复、接收步数）；L1–L3 重标结果写进发布卡。
 
@@ -146,7 +146,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 6. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3；改变比赛的就升 revision。
 7. `python3 tools/prompt_matrix.py <sport>`：0 个问题。
 8. 跑你的运动测试：`tools/ci/runner/sport_tests.sh --only <sport>`（先把文件加进 `FILES`）。
-9. 写运动发布卡（五个部分，格式照示例卡），放在 `sports/<sport>/RELEASE_CARD.md`。
+9. 写运动发布卡，放在 `docs/release/<sport>_zh.md`（英文 `docs/release/<sport>_zh.en.md` 可选）。五个部分和示例卡相同，示例见 http://host-1.example.org:8042/agent-sports-site/release/ 。不要放进 `sports/<sport>/`：那里的每个文件都会拷进仿真目录、算进任务的 world_plugin 摘要，改一次卡就会改变任务标识。
 10. PR 描述：按设计 / 实现 / 验证 / 发布四步各写一份自审清单（对照第 1 节逐条打勾），并点名一位队友做审核人。
 11. 做不到的要求写进发布卡的“阻塞”（原因、负责人、下一步），**照样按时提交**。
 

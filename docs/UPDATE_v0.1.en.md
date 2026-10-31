@@ -54,7 +54,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 
 A platform scripted opponent (L1–L3 and the like) is always a player seat: its own process, the same CPU budget as a player, observations late by the same L steps, commands through the same act path, taking effect at the control step after they arrive (core 0.5.6, `core/platform_seat.py`).
 
-**What to do in the code**: implement `Match.platform_seats()`, `Match.platform_observe(side, k)` and `Sport.platform_program(side, cfg).decide(job)`, and declare `sport.toml [platform_seat]`. Then recalibrate L1–L3 under this mechanism. Reference: `core/tests/test_platform_seat.py` and its `fixture_seat`; a sport-side example is SSL (#496).
+**What to do in the code**: implement `Match.platform_seats()`, `Match.platform_observe(side, k)` and `Sport.platform_program(side, cfg).decide(job)`, and declare `sport.toml [platform_seat]`. Then recalibrate L1–L3 under this mechanism. Reference: `core/tests/test_platform_seat.py` and its `fixture_seat`; a sport-side example is SSL #496 (pending).
 
 **How to check**: `final.json` `integrity.platform_seat` is filled (observations, replies, dropped replies, receipt steps); the L1–L3 recalibration goes into the release card.
 
@@ -146,7 +146,7 @@ Example cards: http://host-1.example.org:8042/agent-sports-site/release/
 6. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3; anything that alters play bumps the revision.
 7. `python3 tools/prompt_matrix.py <sport>`: 0 issues.
 8. Run your sport's tests: `tools/ci/runner/sport_tests.sh --only <sport>` (add the files to `FILES` first).
-9. Write the sport release card (five parts, laid out like the example cards) as `sports/<sport>/RELEASE_CARD.md`.
+9. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), with the same five parts as the example cards: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
 10. PR description: one self-review checklist per step (design / implementation / validation / release), ticking section 1 rule by rule, and one named teammate as reviewer.
 11. Any rule you cannot meet goes into the card's "Blockers" (reason, owner, next step). **Submit on time anyway.**
 
