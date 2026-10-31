@@ -560,7 +560,7 @@ class TableTennisG1:
             cams.append(dict(c, fovy_deg=45.0, tile_px=[480, 360], focal_px=434.6, principal_point_px=[240, 180],
                              image_right="forward x up"))
         out = dict(
-            robot=("Unitree G1 humanoid (29 joints; the robot library's g1-4: MuJoCo Menagerie's model, Unitree's URDF "
+            robot=("Unitree G1 humanoid (29 joints; the robot library's g1-5: MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's URDF "
                    "joint ranges, speeds and torques, the motors' torque-speed curves, physical self-collision) "
                    "holding a real racket (0.22 kg with its wrist connector) in its right hand; it stands behind your "
                    "end line facing +y"),

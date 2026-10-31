@@ -45,7 +45,7 @@ revision = "g1tt-9+core-0.5"         # g1tt-9 (2026-10-31, the port to main 950b
                                       # of sports/tabletennis wallclock-15 (ball, table, net, ball-table and ball-blade
                                       # pairs), two G1s on the robot library's open-control arbiter, the referee of
                                       # duel-wallclock-12, D13 0.3 m, D14 (the service zone), the peer opponent L1-L3
-physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-4: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and URDF limits, self-collision pairs) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped) with FALCON as an optional walker"
+physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-5: MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped) with FALCON as an optional walker"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true

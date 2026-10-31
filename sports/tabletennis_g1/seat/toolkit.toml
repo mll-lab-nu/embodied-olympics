@@ -1,4 +1,4 @@
-# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-4) with the library's
+# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-5) with the library's
 # paddle on the right wrist mount (re-weighed to a real racket), the Engineer track (open robot control; schema:
 # framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's model
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot, arbiter and walker without the venue), the
@@ -13,7 +13,7 @@ id = "tabletennis_g1-g1-low"
 version = "1.0.0"
 sport = "tabletennis_g1"
 level = "low"
-configuration = "unitree_g1@g1-4 (the paddle on the right wrist mount, 0.22 kg) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
+configuration = "unitree_g1@g1-5 (the paddle on the right wrist mount, 0.22 kg) + arbiter + opencontrol: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control (2026-10-18)"
 optional = true
 
@@ -261,7 +261,7 @@ sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the gain caps ([lowlevel] kp_max / kd_max), the G1's joystick range of the walking command ([limits.walk])"
+source = "bodies/unitree_g1/body.toml (g1-5): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the gain caps ([lowlevel] kp_max / kd_max), the G1's joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, the gain caps) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
 
 [forbidden]
