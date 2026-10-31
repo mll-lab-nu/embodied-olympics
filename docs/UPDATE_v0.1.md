@@ -38,7 +38,7 @@
 - 在 `[machine]` 里声明三个最少值：`min_seat_vcpu`（座位最少几个 vCPU：运动员 4、工程师 8）、`min_world_vcpu`（世界容器最少几个 vCPU 能稳定跑）和 `min_render`（那时的画图配置 `{workers, procs, threads}`）。`min_world_vcpu` 可以写一个数，也可以按 `"<格式>"` / `"<格式>.<赛道>"` / `default` 写表；没测过写 `"VCPUMIN"`。这些值只给外部用户参考，正式测评一律用座位 16、世界 12。示例：`sports/soccer_hsl/sport.toml`。
 
 **怎么检查**
-- `python3 tools/generate.py machine <sport>` 打印每个任务的整机表；每个任务都要 `fits`。
+- `python3 tools/generate.py machine <sport>` 打印每个任务的整机表；每个任务都要 `fits`（3–4 个选手座位的格式除外，见第 5 节）。
 - `python3 tools/generate.py check` 通过（没有被拒绝的字段）。
 
 ### 1.2 实时 ×1 和相机
@@ -181,7 +181,8 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 ## 5. 还没更新 / 待定
 
 - MIG 半卡分配（把半卡分给座位）：在 PR #505，下一轮合并。
-- 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU；6 × 8 + 12 + 2 = 62 放不进 48。团队赛现在用教练格式（一队一个座位）。
+- 3–4 个选手座位的格式（无人机 race、赛车 race、沙排 / 足球 / HSL 的团队格式）在 16 vCPU 座位下放不进一台 48 vCPU 机器。这一版不设定它们的机器，是否收录也还没定，选定 CPU 硬件后再定；TaskSpec 里标为 `fits = false`。
+- 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU。团队赛现在用教练格式（一队一个座位）。
 - HSL 的示例发布卡不在 v0.1 里，Chi 审完后再补；各运动现在按五个部分的模板写。
 - 发布流程文档（RELEASING / CHANGELOG / CONTRIBUTING，#501）还没合并。
 

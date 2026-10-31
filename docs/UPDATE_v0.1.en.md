@@ -38,7 +38,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 - Declare three minimums in `[machine]`: `min_seat_vcpu` (the fewest seat vCPU: Athlete 4, Engineer 8), `min_world_vcpu` (the fewest world vCPU at which the sport runs stably) and `min_render` (the render config there, `{workers, procs, threads}`). `min_world_vcpu` is one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. These are for outside users only; official runs always use seats of 16 and a world of 12. Example: `sports/soccer_hsl/sport.toml`.
 
 **How to check**
-- `python3 tools/generate.py machine <sport>` prints each task's machine table; every task must `fit`.
+- `python3 tools/generate.py machine <sport>` prints each task's machine table; every task must `fit` (except the formats with 3–4 player seats, see section 5).
 - `python3 tools/generate.py check` passes (no refused field).
 
 ### 1.2 Real time ×1 and the camera
@@ -181,7 +181,8 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 ## 5. Not updated yet / open
 
 - MIG half-card allocation (handing half cards to seats): in PR #505, the next merge round.
-- Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them, and 6 × 8 + 12 + 2 = 62 does not fit 48. Team play uses the coach format (one seat per team) for now.
+- Formats with 3–4 player seats (drone race, racing race, the beach volleyball / soccer / HSL team formats) do not fit one 48-vCPU machine with 16-vCPU seats. This version leaves their machine open, and whether they are in is not decided; it is set once the CPU hardware is chosen. The TaskSpec marks them `fits = false`.
+- Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them. Team play uses the coach format (one seat per team) for now.
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
 - The release-process docs (RELEASING / CHANGELOG / CONTRIBUTING, #501) are not merged yet.
 
