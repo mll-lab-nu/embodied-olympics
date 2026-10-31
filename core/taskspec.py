@@ -12,8 +12,9 @@ RO_TASKSPEC names another file. Two schemas are read:
                              "options": {OPTION: value, ...}, "practice": {...}}
   "eo-taskspec/1" (fwspec)  review-notes/handoff/fwspec/taskspec.schema.yaml: slots, timing (control_dt_s, slowdown,
                              start_barrier, prepare_s, wall_cap_s, grace_s, clock_s), termination, action
-                             (reaction_delay_steps D, layer_delay_steps L, in_flight_per_robot K, limits, batch,
-                             safe_action), sensors, review, practice, ... (read_eo maps it onto the same TaskSpec)
+                             (layer_delay_steps L, in_flight_per_robot K, limits, batch, safe_action; core 0.5.0:
+                             reaction_delay_steps is refused), sensors, review, practice, ... (read_eo maps it
+                             onto the same TaskSpec)
 
 Options (OPTIONS below; the generator applies --variant > the task entry's options > sport.toml [options] > DEFAULTS):
 
@@ -166,7 +167,7 @@ LAYERS = {"skill": "high", "joint": "low", "high": "high", "low": "low"}   # act
 # ONE place; the code reads them from here only (change them here, nowhere else)
 UNDECIDED: dict = {
     "layer_delay_steps": 0,            # #3: the planning budget L of a task that declares none
-    "in_flight_extra": 1,              # K = D + L + in_flight_extra for a task that declares none (eo-seat/1 9.3; to verify)
+    "in_flight_extra": 1,              # K = L + in_flight_extra when a task declares none (eo-seat/1 9.3; to verify)
     "resign": "any_seat",              # #13: any seat of a side resigns for it (all_seats: every seat of the side must)
     "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
     "turn_review_window_s": 300.0,     # a turn task's per-move review window when it declares none (gen-2 writes
@@ -200,6 +201,8 @@ ENV: dict = {
                                           "of, carried}}, quota}); a fixture file (RO_FIXTURE) wins"),
     "RO_SEAT_CODES": Var("fixture", "", "SEAT=Opponent-N,...: the entrants' pseudonyms without a fixture file"),
     "RO_RUN_ID": Var("fixture", None, "the Run id (eo-run/1 run_id) for the records"),
+    "RO_DRAWS": Var("fixture", "", "1: the fixture allows a draw (eo-fixture/1 draws, core 0.5.2: a round-robin "
+                                   "fixture of a sport with a draw point); empty: every match is decided"),
     # deployment: paths, ports, hosts, post-match jobs
     "RO_PLUGIN": Var("deploy", None, "the sport's plugin.py"),
     "RCB_DATA": Var("deploy", "/data", "the match's data directory"),
@@ -215,6 +218,13 @@ ENV: dict = {
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
+    # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
+    # world records them in its episode header, the replay entry points restart under the recorded ones
+    "NPY_DISABLE_CPU_FEATURES": Var("deploy", None, "numpy's SIMD features switched off (float mode portable)"),
+    "OPENBLAS_CORETYPE": Var("deploy", None, "the OpenBLAS kernel pinned (float mode portable)"),
+    "MKL_CBWR": Var("deploy", None, "MKL's conditional bitwise reproducibility (float mode portable)"),
+    "RO_FLOAT_REEXEC": Var("deploy", "", "set by a replay entry point that restarted itself under the episode's "
+                                         "float mode (it never restarts twice)"),
     # the seat's client (ro_client, game)
     "SIM_URL": Var("seat", "http://sim:8000", "the match service"),
     "SEAT": Var("seat", "A", "this seat"),
@@ -243,9 +253,9 @@ ENV: dict = {
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),
     "PRACTICE_OPPONENTS": Var("practice", "", "the practice service's opponents when set (gen-2: what its files build)"),
-    "PRACTICE_NPC_URL": Var("practice", "", "the practice NPC's container (core/npc.py; empty: no NPC)"),
-    "PRACTICE_NPC_LOCAL": Var("practice", "", "module:Class of an in-process practice NPC (tests and checks only)"),
-    "PRACTICE_NPC_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice NPC"),
+    "PRACTICE_PLAYER_URL": Var("practice", "", "the practice player's container (core/practice_player.py; empty: no practice player)"),
+    "PRACTICE_PLAYER_LOCAL": Var("practice", "", "module:Class of an in-process practice player (tests and checks only)"),
+    "PRACTICE_PLAYER_TIMEOUT_S": Var("practice", "10", "the deadline of one call to the practice player"),
 }
 # names with a seat or a worker kind in them: <SEAT> = a seat id, <KIND> = a worker kind (upper case)
 ENV_PATTERNS: dict = {
@@ -340,6 +350,14 @@ def seat_settings(environ=None) -> dict:
             "rules_file": setting("RO_RULES", environ=e)}
 
 
+def seat_defaults() -> dict:
+    """The declared defaults of the seat's settings (kind "seat"). tools/generate.py writes them into the seat's `game`
+    command (core/game.py SEAT_ENV), which reads its settings with the same rule as seat_settings (a name's value, or
+    its default when unset or empty) without importing this module: one `game` call is one short process (core
+    0.5.3)."""
+    return {n: v.default for n, v in ENV.items() if v.kind == "seat"}
+
+
 # ------------------------------------------------------------------------------------------- the TaskSpec
 @dataclass(frozen=True)
 class TaskSpec:
@@ -351,7 +369,8 @@ class TaskSpec:
     Core 0.4.0 (read from either schema): `match` = the match configuration's task part (sport, format, seats, sides,
     level, action_level, play, params, renderer; robots, platform from eo-taskspec/1 slots); `action` = D, L, K,
     batch, safe_action (only what the file declares: {} = the sport's own declarations); `review` = after, window_s,
-    on_timeout, submitter, why_max_chars, plan_max_chars ({} = the defaults); `slots`, `sensors`, `termination`
+    on_timeout, submitter, why_max_chars, plan_max_chars, windows_s (core 0.5.2: {unit end reason: seconds}, e.g.
+    {"half_time": 600}; the other units take window_s) ({} = the defaults); `slots`, `sensors`, `termination`
     (None: not declared); `continuity` (fresh | persistent); `team_channel` (on | off)."""
     id: str | None
     sha256: str | None
@@ -389,12 +408,6 @@ class TaskSpec:
         the task's to declare). None: no file, or a gen-1 file that does not state it."""
         return self.data.get("track") or None
 
-    def reaction_delay(self) -> int | None:
-        """The declared reaction delay D (eo-taskspec/1 action.reaction_delay_steps); None: the sport's declaration
-        (sport.toml [timing] reaction_delay_steps, core/spec.py)."""
-        v = self.action.get("reaction_delay_steps")
-        return None if v is None else int(v)
-
     def layer_delay(self, default: int | None = None) -> int:
         """The action layer's planning budget L (eo-taskspec/1 action.layer_delay_steps); not declared: `default` (core
         0.4.1: the sport's declaration, sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else UNDECIDED."""
@@ -403,14 +416,13 @@ class TaskSpec:
             v = default
         return int(UNDECIDED["layer_delay_steps"] if v is None else v)
 
-    def in_flight_per_robot(self, react: int = 0, layer: int | None = None) -> int:
-        """K (eo-taskspec/1 action.in_flight_per_robot); not declared: D + L + UNDECIDED in_flight_extra (= D + L + 1),
-        with `react` = the D in force (the task's or the sport's declaration) and `layer` = the L in force (default:
-        layer_delay())."""
+    def in_flight_per_robot(self, layer: int | None = None) -> int:
+        """K (eo-taskspec/1 action.in_flight_per_robot); not declared: L + UNDECIDED in_flight_extra (= L + 1), with
+        `layer` = the L in force (default: layer_delay()). Core 0.5.0: no reaction delay D in it."""
         v = self.action.get("in_flight_per_robot")
         if v is not None:
             return int(v)
-        return int(react) + (self.layer_delay() if layer is None else int(layer)) + int(UNDECIDED["in_flight_extra"])
+        return (self.layer_delay() if layer is None else int(layer)) + int(UNDECIDED["in_flight_extra"])
 
     def safe_action(self) -> dict | None:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""
@@ -588,6 +600,10 @@ def read_eo(data: dict) -> dict:
     practice = data.get("practice") or {}
     rv = data.get("review") or {}
     act = data.get("action") or {}
+    if "reaction_delay_steps" in act:
+        raise ValueError("eo-taskspec/1 action.reaction_delay_steps was removed in core 0.5.0 (decided 10-28): an act "
+                         "takes effect at e = r + L (r: the step at which the service admits it, L: "
+                         "action.layer_delay_steps); regenerate the task (tools/generate.py)")
     options = {"timing.t0": "barrier", "timing.match_cap": "void",
                # the lead 10-21: the review from the agent itself (submitter agent, the default); a Task that
                # declares any_seat_process keeps that research variant
@@ -628,9 +644,10 @@ def read_eo(data: dict) -> dict:
     team = "off" if any(len(s.get("seats") or []) > 1 and s.get("team_channel") is False
                         for s in (slots or {}).get("sides") or []) else "on"
     review = {k: rv[k] for k in ("after", "window_s", "on_timeout", "early_resume", "submitter", "why_max_chars",
-                                 "plan_max_chars", "diagnostics") if k in rv}
-    action = {k: act[k] for k in ("reaction_delay_steps", "layer_delay_steps", "in_flight_per_robot", "batch",
-                                  "safe_action") if k in act}
+                                 "plan_max_chars", "diagnostics", "windows_s") if k in rv}
+    for reason, v in (review.get("windows_s") or {}).items():     # core 0.5.2: a review window by unit end reason
+        _seconds(f"review.windows_s.{reason}", v)
+    action = {k: act[k] for k in ("layer_delay_steps", "in_flight_per_robot", "batch", "safe_action") if k in act}
     return {"id": data.get("task_key") or data.get("id"), "options": options, "timing": timing, "match": match,
             "action": action, "review": review, "slots": slots, "sensors": data.get("sensors"),
             "termination": data.get("termination"), "continuity": data.get("continuity") or "fresh",
@@ -735,7 +752,8 @@ def _seconds(key, v):
 def fixture(seats=(), environ=None) -> dict:
     """The Run's binding of this match (the Fixture, resolved by the Runner): {"seed", "first", "salt", "seed_index",
     "modes": {seat: model | oracle | builtin}, "players": {seat: its player configuration}, "codes": {seat: an
-    opponent pseudonym}, "fixture_id", "run_id", "continuity"}. The codes come from the fixture file (RO_FIXTURE:
+    opponent pseudonym}, "fixture_id", "run_id", "continuity", "draws"} (draws, core 0.5.2: True when the fixture
+    allows a draw: RO_DRAWS, or the fixture file's `draws`). The codes come from the fixture file (RO_FIXTURE:
     eo-fixture/1 `codes`) or RO_SEAT_CODES; none: {}."""
     e = _environ(environ)
     seed = setting("RO_SEED", environ=e)
@@ -747,7 +765,8 @@ def fixture(seats=(), environ=None) -> dict:
            "modes": {s: setting(f"PLAYER_MODE_{s}", every, environ=e) for s in seats},
            "players": {s: setting(f"RO_PLAYER_CONFIG_{s}", environ=e) or "" for s in seats},
            "codes": pairs(setting("RO_SEAT_CODES", environ=e)), "fixture_id": None,
-           "run_id": setting("RO_RUN_ID", environ=e), "continuity": None}
+           "run_id": setting("RO_RUN_ID", environ=e), "continuity": None,
+           "draws": (setting("RO_DRAWS", environ=e) or "").strip().lower() in ("1", "true", "yes", "on")}
     cont = setting("RO_CONTINUITY", environ=e)     # the Runner passes its continuity as JSON (FWINT2 10-20)
     try:
         cdoc = json.loads(cont) if cont else None
@@ -779,6 +798,8 @@ def fixture(seats=(), environ=None) -> dict:
                 out["continuity"]["disk"] = prev["disk"]
         if out["first"] is None and doc.get("first"):
             out["first"] = doc["first"]
+        if "draws" in doc:                            # core 0.5.2: the fixture file's own choice wins
+            out["draws"] = bool(doc.get("draws"))
     return out
 
 

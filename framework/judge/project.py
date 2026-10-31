@@ -105,6 +105,9 @@ def reward(verdict: dict, world: dict | None = None, success_line: dict | None =
         out["success"] = int(valid and verdict["winner"] == entrants[0])
     else:                                  # a valid match was played: some entrant side finished it
         out["success"] = int(valid and any(sides[x]["status"] == "finished" for x in entrants))
+    ranks = [x.get("rank") for x in sides.values() if x.get("valid")]
+    out["draw"] = int(valid and not solo and verdict["winner"] is None and len(ranks) == 2
+                      and ranks == [1, 1])   # core 0.5.2: a draw the fixture allows (both sides first)
     cname = (diag.get("scoring") or {}).get("continuous")
     cont = {s: x["metrics"][cname] for s, x in sides.items() if cname and isinstance((x.get("metrics") or {}).get(
         cname), (int, float))}

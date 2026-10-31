@@ -15,6 +15,11 @@ group (sport.toml [package], tools/gen_package.py), checked against the task's o
   - none of the withheld Python modules is importable from the sandbox's paths (importlib.util.find_spec, which runs
     no module code).
 
+Also (Chi 10-30): weights isolation - in an Engineer seat no learned weight (a file of the sport's [package] learned
+paths, or a *.npz / .pt / .pth / .onnx / .safetensors / .ckpt not named data by not_weights) under /opt or /app
+that the seat's toolkit does not declare by sha256; and the practice player is a black box - its container does not
+answer from the seat (practice-player:8200, by name or alias) and none of its files' contents is in the seat.
+
 TASK_DIR (default: the seat container's compose working directory, the task's environment/, up one) gives the
 MANIFEST.json (environment[/seat]/practice_sandbox/) and the full simulator directory (environment/sim). Prints one
 JSON object with "ok" and "problems"; exit 0 = no leak. Reads no credential (the seat holds none).
@@ -98,6 +103,50 @@ for paths, mod in cfg["modules"]:
         found[mod] = sp.origin
 out["private_importable"] = found
 out["modules_checked"] = len(cfg["modules"])
+wcfg = cfg.get("weights") or {}
+if wcfg:
+    allowed, learned, data = set(wcfg["allowed"]), set(wcfg["learned"]), set(wcfg["data"])
+    leaks = []
+    for top in ("/opt", "/app"):
+        for dp, dns, fns in os.walk(top):
+            dns[:] = [x for x in dns if x not in ("__pycache__", "train")]
+            for fn in fns:
+                p = os.path.join(dp, fn)
+                if not os.path.isfile(p):
+                    continue
+                typed = fn.lower().endswith(tuple(wcfg["suffixes"]))
+                try:
+                    h = hashlib.sha256(open(p, "rb").read()).hexdigest() if typed or os.path.getsize(p) < 512 << 20 else ""
+                except OSError:
+                    continue
+                if h in allowed or h in data:
+                    continue
+                if typed or h in learned:
+                    leaks.append(p)
+    out["undeclared_weights"] = leaks[:50]
+pp_sha = set(cfg.get("practice_player_sha") or [])
+held = []
+if pp_sha:
+    for top in ("/opt", "/app", "/usr/local/lib"):
+        for dp, dns, fns in os.walk(top):
+            dns[:] = [x for x in dns if x != "__pycache__"]
+            for fn in fns:
+                p = os.path.join(dp, fn)
+                try:
+                    if os.path.isfile(p) and os.path.getsize(p) < 64 << 20 and hashlib.sha256(open(p, "rb").read()).hexdigest() in pp_sha:
+                        held.append(p)
+                except OSError:
+                    pass
+out["practice_player_files_in_seat"] = held[:20]
+import socket
+reach = {}
+for host in ("practice-player", "practice_player"):
+    try:
+        socket.getaddrinfo(host, 8200)
+        reach[host] = get(f"http://{host}:8200/")[0]
+    except OSError:
+        reach[host] = None
+out["practice_player_reachable"] = {h: c for h, c in reach.items() if c is not None}
 c3, txt = get("http://practice:8100/")
 out["practice_root"] = c3
 out["practice_root_internal_names"] = [x for x in ("/srv", "RO_", "RCB_", "olympiad_review", "handoff", "core.practice") if x in txt]
@@ -175,7 +224,36 @@ def probe_config(task: Path) -> dict:
                                  f"/opt/practice/{rel.parent.as_posix()}"}), rel.stem])
     return {"withheld": withheld, "private_sha": sorted(hashlib.sha256((sim / f).read_bytes()).hexdigest()
                                                          for f in withheld if (sim / f).is_file()),
-            "line_hashes": sorted(unique), "modules": mods, "text": list(TEXT), "min_line": MIN_LINE}
+            "line_hashes": sorted(unique), "modules": mods, "text": list(TEXT), "min_line": MIN_LINE,
+            "weights": weights_config(task, sport, decl), "practice_player_sha": practice_player_sha(task)}
+
+
+def weights_config(task: Path, sport: Path, decl: dict) -> dict:
+    """Weights isolation (an Engineer task; {} otherwise): the contents the seat's toolkit declares, the sport's learned
+    and not_weights contents, the weight file types."""
+    ts = json.loads((task / "taskspec.json").read_text()) if (task / "taskspec.json").is_file() else {}
+    if ts.get("track") != "engineer":
+        return {}
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from framework.skilleval import toolkit  # noqa: PLC0415
+    allowed = set()
+    for ctx in (task / "environment" / "seat", task / "environment"):
+        for kit in sorted((ctx / "seat_files").rglob("toolkit.toml")) if (ctx / "seat_files").is_dir() else []:
+            allowed |= toolkit.declared_sha256(kit, Path(__file__).resolve().parents[1] / "sports" / ts["sport"])
+    learned, data = gen_package.weight_hashes(sport, decl)
+    learned |= gen_package.skill_hashes(Path(__file__).resolve().parents[1] / "sports" / ts["sport"], decl)   # + skill code
+    return {"allowed": sorted(allowed), "learned": sorted(learned), "data": sorted(data),
+            "suffixes": list(gen_package.WEIGHT_SUFFIXES)}
+
+
+def practice_player_sha(task: Path) -> list[str]:
+    """The sha256 of the practice player's own files (its container's tree, less the shared server), MIN_BYTES up."""
+    root = task / "environment" / "practice_player"
+    if not root.is_dir():
+        return []
+    return sorted(hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*")
+                  if p.is_file() and p.name != "practice_player_server.py" and "__pycache__" not in p.parts
+                  and p.stat().st_size >= 64)
 
 
 def problems(out: dict) -> list[str]:
@@ -196,6 +274,12 @@ def problems(out: dict) -> list[str]:
     bad += [f"sandbox: {k}: {v[:5]}" for k, v in (out.get("sandbox_leaks") or {}).items()]
     bad += [f"sandbox: the private module {m} is importable ({o})"
             for m, o in (out.get("private_importable") or {}).items()]
+    if out.get("undeclared_weights"):
+        bad.append(f"learned weights or skill code the seat's toolkit does not declare: {out['undeclared_weights'][:5]}")
+    if out.get("practice_player_files_in_seat"):
+        bad.append(f"the practice player's files in the seat: {out['practice_player_files_in_seat'][:5]}")
+    if out.get("practice_player_reachable"):
+        bad.append(f"the practice player's container answers the seat: {out['practice_player_reachable']}")
     if out.get("practice_root_internal_names"):
         bad.append(f"practice GET / names internals: {out['practice_root_internal_names']}")
     return bad

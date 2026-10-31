@@ -246,9 +246,39 @@ def world_steps(cid: str):
     return int(s) if isinstance(s, (int, float)) and not isinstance(s, bool) else None
 
 
-def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=None, log=None):
+def gpu_meter(out_dir, seat_cids: dict, log=None):
+    """The seats' GPU usage sampler (framework/ckpt/gpu.py), not started: seat_cids {seat: [container id, ...]} (the
+    seat container and its sidecars). A seat's processes are those in its containers' cgroups; a seat whose container
+    is not in this host's /proc (a remote docker daemon) is not sampled, and its record says why."""
+    from . import gpu  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    full, assigned, off = {}, {}, {}
+    for s, cids in seat_cids.items():
+        cids = [c for c in cids if c]
+        r = subprocess.run(["docker", "inspect", *cids], capture_output=True, text=True, timeout=60) if cids else None
+        try:
+            cs = json.loads(r.stdout) if r is not None and r.returncode == 0 else []
+        except ValueError:
+            cs = []
+        full[s] = [c.get("Id") for c in cs if c.get("Id")]
+        devs = [x for c in cs for d in ((c.get("HostConfig") or {}).get("DeviceRequests") or [])
+                if "gpu" in json.dumps(d).lower() for x in (d.get("DeviceIDs") or (["all"] if d.get("Count") else []))]
+        assigned[s] = sorted(set(devs)) or None
+        main = next((c for c in cs if (c.get("State") or {}).get("Pid")), None)
+        if not cs:
+            off[s] = "the seat's containers could not be inspected"
+        elif main is not None and not gpu.container_visible(main["Id"], main["State"]["Pid"]):
+            off[s] = "the seat's container processes are not in this host's /proc (another docker host or PID " \
+                     "namespace): its GPU processes cannot be attributed"
+    m = gpu.Meter(str(out_dir), list(seat_cids), gpu.cgroup_owner(full), assigned=assigned, log=log)
+    m.off_seats.update(off)
+    return m
+
+
+def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=None, log=None, gpu_cids=None):
     """The docker backends' controller snapshots of a Run (framework.ckpt.Watcher), started; None when off.
-    seat_cids {seat: container id}, homes {seat: the seat user's home}, images {seat: the seat image's identity}."""
+    seat_cids {seat: container id}, homes {seat: the seat user's home}, images {seat: the seat image's identity};
+    gpu_cids {seat: [container id]}: the containers whose GPU processes are the seat's (default: its seat container)."""
     from . import Watcher, rules_for  # noqa: PLC0415
     cfg = getattr(plan, "controllers", None)
     if not cfg:
@@ -260,4 +290,10 @@ def start_watcher(plan, seat_cids: dict, homes: dict, images: dict, world_cid=No
         rules = rules_for(cfg, (plan.snapshot_paths or {}).get(s), homes.get(s) or "/root")
         seats[s] = (DockerReader(cid, rules), rules, images.get(s))
     clock = (lambda: world_steps(world_cid)) if world_cid else None
-    return Watcher(plan.run_dir, cfg, seats, clock=clock, log=log).start()
+    meter = None
+    try:                                            # the seats' measured GPU use next to the snapshots (gpu.py)
+        meter = gpu_meter(plan.run_dir / "controllers", gpu_cids or {s: [c] for s, c in seat_cids.items() if c},
+                          log=log)
+    except Exception as e:  # noqa: BLE001  (a diagnostic: never in the match's way)
+        (log or print)(f"gpu usage sampler off: {type(e).__name__}: {e}")
+    return Watcher(plan.run_dir, cfg, seats, clock=clock, log=log, gpu=meter).start()

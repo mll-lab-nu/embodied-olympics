@@ -1,0 +1,627 @@
+{
+ "act": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "entity": "e0",
+     "request_id": "RID",
+     "type": "move",
+     "v": 0.5
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": true,\n \"took_effect\": {\n  \"step\": 1206\n },\n \"observation\": {\n  \"of\": \"act\",\n  \"image_file\": \"VIEWS/reply_XXXXXXXX.png\"\n }\n}\n"
+ },
+ "act_bad_json": {
+  "code": 1,
+  "requests": [],
+  "stderr": "Traceback ... json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+  "stdout": ""
+ },
+ "act_batch": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "acts": [
+      {
+       "entity": "e0",
+       "v": 1
+      },
+      {
+       "entity": "e1",
+       "note": "ü",
+       "v": -1e-07
+      }
+     ],
+     "request_id": "RID"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"results\": [\n  {\n   \"accepted\": true\n  },\n  {\n   \"accepted\": true\n  }\n ],\n \"now\": {\n  \"phase\": \"match\",\n  \"world\": \"running\",\n  \"step\": 1204,\n  \"t\": N,\n  \"score\": {\n   \"A\": 1,\n   \"B\": 0\n  },\n  \"you\": {\n   \"robots\": {\n    \"e0\": {\n     \"pos\": [\n      0.125,\n      -3.5e-07,\n      1e+16\n     ],\n     \"vel\": [\n      -0.0,\n      2.5,\n      1e-300\n     ]\n    },\n    \"e1\": {\n     \"pos\": [\n      1.0,\n      2.0,\n      0.0\n     ],\n     \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n    }\n   }\n  },\n  \"events\": [],\n  \"team\": [],\n  \"team_seq\": 0,\n  \"big\": 12345678901234567890,\n  \"nested\": [\n   [\n    1,\n    [\n     2,\n     {}\n    ]\n   ],\n   {\n    \"x\": []\n   }\n  ]\n }\n}\n"
+ },
+ "act_refused": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "request_id": "RID",
+     "type": "move",
+     "v": 2
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "POST-MATCH STEP (212.5 s left): Write controller.toml with your final program (never scored).\n",
+  "stdout": "{\n \"error\": \"the world is frozen\",\n \"now\": {\n  \"phase\": \"match\",\n  \"world\": \"running\",\n  \"step\": 1204,\n  \"t\": N,\n  \"score\": {\n   \"A\": 1,\n   \"B\": 0\n  },\n  \"you\": {\n   \"robots\": {\n    \"e0\": {\n     \"pos\": [\n      0.125,\n      -3.5e-07,\n      1e+16\n     ],\n     \"vel\": [\n      -0.0,\n      2.5,\n      1e-300\n     ]\n    },\n    \"e1\": {\n     \"pos\": [\n      1.0,\n      2.0,\n      0.0\n     ],\n     \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n    }\n   }\n  },\n  \"events\": [],\n  \"team\": [],\n  \"team_seq\": 0,\n  \"big\": 12345678901234567890,\n  \"nested\": [\n   [\n    1,\n    [\n     2,\n     {}\n    ]\n   ],\n   {\n    \"x\": []\n   }\n  ],\n  \"post_match\": {\n   \"text\": \"Write controller.toml with your final program (never scored).\",\n   \"file\": \"controller.toml\",\n   \"window_s\": 300,\n   \"left_s\": 212.5,\n   \"affects_result\": false\n  }\n },\n \"http_status\": 409\n}\n"
+ },
+ "error_404": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {},
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/observe"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"error\": \"unknown endpoint\",\n \"http_status\": 404\n}\n"
+ },
+ "error_text": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"error\": \"HTTP Error 502: Bad Gateway\",\n \"http_status\": 502\n}\n"
+ },
+ "observe": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {},
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/observe"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"now\": {\n  \"phase\": \"match\",\n  \"world\": \"running\",\n  \"step\": 1204,\n  \"t\": N,\n  \"score\": {\n   \"A\": 1,\n   \"B\": 0\n  },\n  \"you\": {\n   \"robots\": {\n    \"e0\": {\n     \"pos\": [\n      0.125,\n      -3.5e-07,\n      1e+16\n     ],\n     \"vel\": [\n      -0.0,\n      2.5,\n      1e-300\n     ]\n    },\n    \"e1\": {\n     \"pos\": [\n      1.0,\n      2.0,\n      0.0\n     ],\n     \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n    }\n   }\n  },\n  \"events\": [],\n  \"team\": [],\n  \"team_seq\": 0,\n  \"big\": 12345678901234567890,\n  \"nested\": [\n   [\n    1,\n    [\n     2,\n     {}\n    ]\n   ],\n   {\n    \"x\": []\n   }\n  ]\n },\n \"observation\": {\n  \"frame_step\": 1202,\n  \"image_file\": \"VIEWS/obs_XXXXXXXX.png\"\n },\n \"top_image_file\": \"VIEWS/top_XXXXXXXX.png\"\n}\n"
+ },
+ "observe_query": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "query": {
+      "cameras": [
+       "top"
+      ]
+     }
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/observe"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"now\": {\n  \"phase\": \"match\",\n  \"world\": \"running\",\n  \"step\": 1204,\n  \"t\": N,\n  \"score\": {\n   \"A\": 1,\n   \"B\": 0\n  },\n  \"you\": {\n   \"robots\": {\n    \"e0\": {\n     \"pos\": [\n      0.125,\n      -3.5e-07,\n      1e+16\n     ],\n     \"vel\": [\n      -0.0,\n      2.5,\n      1e-300\n     ]\n    },\n    \"e1\": {\n     \"pos\": [\n      1.0,\n      2.0,\n      0.0\n     ],\n     \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n    }\n   }\n  },\n  \"events\": [],\n  \"team\": [],\n  \"team_seq\": 0,\n  \"big\": 12345678901234567890,\n  \"nested\": [\n   [\n    1,\n    [\n     2,\n     {}\n    ]\n   ],\n   {\n    \"x\": []\n   }\n  ]\n },\n \"observation\": {\n  \"x\": 1\n }\n}\n"
+ },
+ "program_status": {
+  "code": 0,
+  "requests": [],
+  "stderr": "",
+  "stdout": "{\n \"programs\": []\n}\n"
+ },
+ "ready": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "plan": "plan",
+     "why": "why é"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/ready",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": \"ready\",\n \"ready\": {\n  \"A\": true\n }\n}\n"
+ },
+ "ready_refused": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "plan": "press higher",
+     "why": "I lost the ball"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/ready",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"error\": \"Reviews must be written by you, not by your programs: think about the half and send `game ready` yourself.\",\n \"code\": \"review_from_program\",\n \"http_status\": 403\n}\n"
+ },
+ "resign": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "confirm": true
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/resign",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": \"resign\",\n \"effect\": \"side_loses\"\n}\n"
+ },
+ "retry_429": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   },
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"phase\": \"match\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ]\n}\n"
+ },
+ "retry_429_act": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "request_id": "RID",
+     "v": 0.1
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   },
+   {
+    "body": {
+     "request_id": "RID",
+     "v": 0.1
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   },
+   {
+    "body": {
+     "request_id": "RID",
+     "v": 0.1
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": true\n}\n"
+ },
+ "retry_drop_act": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "request_id": "RID",
+     "v": 0.2
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   },
+   {
+    "body": {
+     "request_id": "RID",
+     "v": 0.2
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": true\n}\n"
+ },
+ "rules": {
+  "code": 0,
+  "requests": [],
+  "stderr": "",
+  "stdout": "# Rules\n\n- first to 5 goals — or 20 minutes\n"
+ },
+ "say": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "text": "go left"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/say"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": true,\n \"seq\": 3\n}\n"
+ },
+ "say_dropped": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "text": "go right"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/say"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"error\": \"the connection dropped before the reply (RemoteDisconnected)\",\n \"http_status\": -1\n}\n"
+ },
+ "shortcut": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "entity": "e1",
+     "power": 0.75,
+     "request_id": "RID",
+     "type": "kick"
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/act",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": true\n}\n"
+ },
+ "spec": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/spec"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"protocol\": \"eai-standard-realtime/1\",\n \"your_robots\": [\n  \"e0\",\n  \"e1\"\n ],\n \"timing\": {\n  \"period_s\": 0.02\n },\n \"request_limits\": {\n  \"rate_per_s\": 198,\n  \"open_requests\": 8\n },\n \"actions\": {\n  \"move\": {\n   \"v\": [\n    -1,\n    1\n   ]\n  }\n }\n}\n"
+ },
+ "start": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {},
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/start",
+    "proc": {
+     "argv": "ARGV",
+     "interactive": false,
+     "pid": "ME",
+     "start": "S",
+     "via": "game"
+    },
+    "program": [
+     "371cbaa38d067e50",
+     "2"
+    ]
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"accepted\": \"start\",\n \"phase\": \"prepare\"\n}\n"
+ },
+ "status": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"phase\": \"match\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ]\n}\n"
+ },
+ "status_disk": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"phase\": \"match\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ],\n \"disk\": {\n  \"used_bytes\": 649,\n  \"cap_bytes\": 1000,\n  \"warn\": false,\n  \"over\": false\n }\n}\n"
+ },
+ "status_post_match": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/status"
+   }
+  ],
+  "stderr": "POST-MATCH STEP (212.5 s left): Write controller.toml with your final program (never scored).\n",
+  "stdout": "{\n \"phase\": \"over\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ],\n \"post_match\": {\n  \"text\": \"Write controller.toml with your final program (never scored).\",\n  \"file\": \"controller.toml\",\n  \"window_s\": 300,\n  \"left_s\": 212.5,\n  \"affects_result\": false\n }\n}\n"
+ },
+ "team": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "since": 0
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/team"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"messages\": [],\n \"team_seq\": 0\n}\n"
+ },
+ "team_since": {
+  "code": 0,
+  "requests": [
+   {
+    "body": {
+     "since": 3
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/team"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"messages\": [\n  {\n   \"seq\": 4,\n   \"text\": \"hi\"\n  }\n ],\n \"team_seq\": 4\n}\n"
+ },
+ "usage": {
+  "code": 1,
+  "requests": [],
+  "stderr": "game - your seat in the match (the same commands for every sport; the actions are the sport's, see `game spec`).\n\n  game spec                  the sport: actions (types, fields, ranges), cameras, units, rules, timing (the two\n                             phases: `phases` = preparation deadline + match time, what is left; `failure_rule`:\n                             what happens when your program crashes, goes silent or answers late)\n  game rules                 the task's full rules and every deviation from the rulebook (RULES.md)\n  game status                the current state, no images (`phase`, `world`: frozen / running); in a series\n                             (persistent) also your carried state's disk use against the cap (`disk`: a warning\n                             at 80 %; over the cap at the end of the match, that match's state is not carried)\n  game start                 you are ready (preparation over); returns at once; the match begins when every seat\n                             has started (before the preparation deadline: `start` / `phases` in `game spec`)\n  game wait [SECONDS]        turn-based: block until it is your turn; real time: let the world run SECONDS (<= 1);\n                             while the world is frozen (before the start, in a review) it returns when the world\n                             runs again, when the match is over, or at once if a start / ready is due from you\n  game observe [QUERY_JSON]  the state and the camera images (saved as PNG under /app/output/views/)\n  game act ACTION_JSON       one action, e.g. game act '{\"type\": \"throw\", ...}' (if the sport shows the result\n                             in images, they are saved like observe's, as reply_*.png); a JSON list of actions, one\n                             per robot (each with its \"entity\"), takes effect at the same control step\n  game ready \"WHY\" \"PLAN\"    your review (after each of your actions, turn-based; at each review, real time);\n                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`),\n                             or when the review window ends (a missing review never loses; it is recorded)\n  game resign                your side leaves the match: with two sides it loses (the match ends), with more it\n                             retires and the others play on\n  game rules                 the full rules of this task (RULES.md in your seat)\n  game say \"TEXT\"            team formats: a message to your teammates (never shown to the other side)\n  game team [SINCE]          team formats: your teammates' messages after seq SINCE (default 0); reading never\n                             consumes them (observe / status show the recent ones and team_seq, the newest seq)\nYour programs (core 0.4.8; replace a program with these, never with `pkill -f`, which also matches your own shell):\n  game program start [OPTS] CMD      start CMD (one shell command line, or the words of one command) in a session of\n                                     its own (setsid): it keeps playing when your session ends; output appended to\n                                     /app/output/program.log (--log PATH); refused while the program still runs\n  game program restart [OPTS] CMD    replace it: stop the running program's process group (TERM, KILL after --grace\n                                     seconds, default 5; never your own shell), then start CMD as `start` does; --pid\n                                     PID also stops a program you started by hand\n  game program stop [OPTS]           stop it (--pid PID: that process's group instead)\n  game program status [--name NAME]  what runs (pid, command, launch number, log); every name without --name\n                                     OPTS: --name NAME (several programs side by side; default main), --log PATH,\n                                     --grace S, --pid PID. Every start is a launch (/app/output/.ro_program/\n                                     launches.jsonl); the match's deploy record names the launch of each act's program.\nDevelopment world (tasks that have one: http://practice:8100/, GET / explains it; not scored):\n  game practice new [SEED [OPPONENT]] | new BODY_JSON     open a practice world -> its id (BODY: seed, opponent,\n                                                          scene, first)\n  game practice step ID ACTS_JSON [N]   acts ([act, ...] or {\"SEAT\": [...]}), then N control steps (real time)\n  game practice observe ID [QUERY_JSON] the state and the camera images, exactly as in the match (practice_*.png)\n  game practice set ID BODY_JSON        the sport's /set (e.g. a ball machine, a placement)\n  game practice close ID | worlds\nSport shortcuts (generated from the sport's declaration):\n  game kick ENTITY POWER\n",
+  "stdout": ""
+ },
+ "wait_realtime": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/spec"
+   },
+   {
+    "body": {
+     "dt": 0.1
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/wait"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"phase\": \"match\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ]\n}\n"
+ },
+ "wait_seconds": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/spec"
+   },
+   {
+    "body": {
+     "dt": 0.5
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/wait"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"phase\": \"match\",\n \"world\": \"running\",\n \"step\": 1204,\n \"t\": N,\n \"score\": {\n  \"A\": 1,\n  \"B\": 0\n },\n \"you\": {\n  \"robots\": {\n   \"e0\": {\n    \"pos\": [\n     0.125,\n     -3.5e-07,\n     1e+16\n    ],\n    \"vel\": [\n     -0.0,\n     2.5,\n     1e-300\n    ]\n   },\n   \"e1\": {\n    \"pos\": [\n     1.0,\n     2.0,\n     0.0\n    ],\n    \"label\": \"gardien \\u00e9 \\u2192 \\u4e2d\"\n   }\n  }\n },\n \"events\": [],\n \"team\": [],\n \"team_seq\": 0,\n \"big\": 12345678901234567890,\n \"nested\": [\n  [\n   1,\n   [\n    2,\n    {}\n   ]\n  ],\n  {\n   \"x\": []\n  }\n ]\n}\n"
+ },
+ "wait_turn": {
+  "code": 0,
+  "requests": [
+   {
+    "body": null,
+    "content_type": "application/json",
+    "method": "GET",
+    "path": "/A/spec"
+   },
+   {
+    "body": {
+     "timeout_s": 60
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/wait"
+   },
+   {
+    "body": {
+     "timeout_s": 60
+    },
+    "content_type": "application/json",
+    "method": "POST",
+    "path": "/A/wait"
+   }
+  ],
+  "stderr": "",
+  "stdout": "{\n \"state\": {\n  \"your_turn\": true,\n  \"done\": false,\n  \"board\": [\n   1.5,\n   null,\n   true\n  ]\n }\n}\n"
+ }
+}
