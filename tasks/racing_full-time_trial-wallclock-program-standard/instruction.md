@@ -6,7 +6,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the A2RL (Abu Dhabi Autonomous Racing League) race format and race-control interface as published by the teams (TUM arXiv 2602.08571; RaceControlReport fields); Indy Autonomous Challenge CES passing-competition rules (attacker / defender, defender target speed, pass completion); FIA track-limits practice. Read it before you plan your approach; this chapter does not replace it.
-- How the result is decided: You play alone; success is a valid, complete match with a score of at least 1.
+- How the result is decided: You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
@@ -15,9 +15,9 @@ Your goal is the best result you can reach by developing, operating and continuo
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: this match declares no expected length; it lasts as long as its rules take.
+- Duration: after preparation, the match takes up to 1.5 hours of real time.
 - Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 2 h 9 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -51,6 +51,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ### Observations
 - What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: an `observe` call takes its image at the control step it arrives and returns it one control step (10 ms of game time) later, up to 0.1 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.1 s of real time).

@@ -197,8 +197,8 @@
   "max_unit_sim_s": 380,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/passing@racing-full-3.1+core-0.2",
-   "text": "The winner: time_trial: no opponent (success by the score). passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins; there are no draws."
+   "ref": "racing_full/passing@racing-full-3.2+core-0.5",
+   "text": "Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner."
   },
   "wall_bound_s": 10000.2
  },

@@ -132,6 +132,17 @@ def test_exploit_stalling_scores_zero():
     assert m.scores()["A"] == 0 and m.continuous_score()["A"] == 0.0
 
 
+def test_a_match_without_a_valid_lap_never_outscores_one():
+    """racing-full-3.2 (attempts ranked by their mean): the time trial's score without a valid lap (at most
+    NO_LAP_MAX) is below the score of the slowest valid lap a run allows (its limit min(MAX_RUN_S, 3.6 t_plan + 30)),
+    for every plan lap of a seeded circuit; the score is pace_score itself."""
+    for t_plan in [x / 2 for x in range(60, 160)]:                  # 30-80 s (the circuits: 45-55 s)
+        slowest = min(WD.MAX_RUN_S, 2 * 1.8 * t_plan + 30)
+        assert WD.NO_LAP_MAX < t_plan / slowest, t_plan
+    m = SPORT.build(cfg("time_trial"))
+    assert 40 < m.w.t_plan < 60 and m.scores()["A"] == m.continuous_score()["A"]
+
+
 def test_exploit_world_state_hidden():
     from core.local import seat_spec
     for fmt in ("time_trial", "passing"):

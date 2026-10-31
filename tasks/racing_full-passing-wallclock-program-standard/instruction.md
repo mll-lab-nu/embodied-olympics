@@ -7,18 +7,19 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the A2RL (Abu Dhabi Autonomous Racing League) race format and race-control interface as published by the teams (TUM arXiv 2602.08571; RaceControlReport fields); Indy Autonomous Challenge CES passing-competition rules (attacker / defender, defender target speed, pass completion); FIA track-limits practice. Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: time_trial: no opponent (success by the score). passing: the attacker wins with a complete pass (or an attempt the defender lost by its fault), else the defender wins; there are no draws.
+- How a match is won: Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images one control step late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): every level: the scripted defender drives from the true state instead of cameras: its own position and speed, and your car's position along the track, which it uses only to brake for a car ahead in its lane (D5); it never blocks; its commands take effect as yours do, with no added delay.
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: this match declares no expected length; it lasts as long as its rules take.
+- Duration: after preparation, the match takes up to 2.5 hours of real time.
 - Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 2 h 55 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -53,6 +54,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Observations
 - What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: an `observe` call takes its image at the control step it arrives and returns it one control step (10 ms of game time) later, up to 0.1 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.1 s of real time).

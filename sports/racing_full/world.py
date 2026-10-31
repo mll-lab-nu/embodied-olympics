@@ -45,6 +45,10 @@ HALF_W = 0.955                                 # car half width (1.91 m)
 LIMIT_LAT = T.WIDTH / 2 + HALF_W               # all four wheels past the white line
 BARRIER_LAT = T.BARRIER - HALF_W               # the car's side touches the barrier
 LIMIT_REARM_S = 1.0
+NO_LAP_MAX = 0.2                               # racing-full-3.2: the most a match without a valid lap scores (was 0.25): below
+                                               # every valid lap's score, t_plan / lap >= t_plan / (3.6 t_plan + 30) > 0.2 for
+                                               # any plan lap above 21.4 s (the circuits' are 45-55 s), so a non-finish never
+                                               # outscores a finish and the mean of attempts stays in [0, 1.5]
 STOP_S = 10.0                                  # a car below 1 m/s for this long ends its run / attempt (stopped)
 MAX_RUN_S, MAX_ATTEMPT_S = 250.0, 380.0         # racing-full-3: hard caps of a run / an attempt (sport.toml [termination]);
                                                # above the rule limits 3.6 t_plan + 30 s and 5 t_plan / PACE[1] for any
@@ -412,11 +416,14 @@ class World:
     def scores(self):
         if self.passing:
             return {'A': int(self.passed()), 'B': sum(1 for r in self.results if not r.get('passed'))}
-        return {'A': sum(sum(1 for x in r['laps'] if x['valid']) for r in self.results)}
+        # racing-full-3.2: the time trial's score is pace_score itself (an attempt's absolute score: a Championship
+        # ranks by the mean over 3 attempts, the Open Arena by the mean with an interval), no longer the count of
+        # valid laps; success (sport.toml [formats.time_trial]) = at least one valid lap = a score above NO_LAP_MAX
+        return {'A': self.continuous()}
 
     def continuous(self):
         """time_trial: T_plan / best valid lap (the reference plan's lap time over yours; the reference driver scores
-        about 0.94), else 0.25 x the share of the two laps covered; passing: 1 for a pass in attempt 1, 0.75 in
+        about 0.94, capped at 1.5), else NO_LAP_MAX x the share of the two laps covered; passing: 1 for a pass in attempt 1, 0.75 in
         attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by the attacker's fault
         (an at-fault contact, the barrier, track limits score 0)."""
         if self.passing:
@@ -430,7 +437,7 @@ class World:
         if valid:
             return round(min(1.5, self.t_plan / min(valid)), 6)
         best = max([r['progress_m'] for r in self.results] or [0.0])
-        return round(0.25 * min(1.0, best / (2 * self.tr.length)), 6)
+        return round(NO_LAP_MAX * min(1.0, best / (2 * self.tr.length)), 6)
 
     # ------------------------------------------------------------------ state
     def digest(self):
