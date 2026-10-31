@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:339be9f94e32e7c527b0df1c273fbae2a8c64afa279738b1f3a35b38976aa504",
+   "digest": "sha256:55adba3c45044b478b3723d5325f3200d3aaa67fe3d74ac82c19c15f13e3d15f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:9d82e631fd9d3584848b5c0d737aafbba5460f6f63a420814c6f33b7f80f2178",
+   "digest": "sha256:2682620be991bec03126e7c984f131a726f7d5c3f9a51e7987220f3c628703f7",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.first.meaning",

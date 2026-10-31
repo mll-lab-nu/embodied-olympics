@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2e13dba6950d036d69e55d06026afe556ab8b9d25289067078bbc10e18b13c3c",
+   "digest": "sha256:ea9e895815fb50b12192c173540dbdb7fb5878c49315ff076e7b26b63edcf000",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:7f7cd9e0561385b282ff61c8197eed5855518ce0dbc0550934747d7a031abf26",
+   "digest": "sha256:e0884d6b694b2fc372527abfc8adee03b556af12581ba2ed83253328d555d279",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:176e7d18c14cc629e73ff62b5c0571f955f5ba328c27113ca7a2c40fcece2b5b",
+   "digest": "sha256:6770c8263ba9b1e5315493507fe5b6691df0014246d716a8e41f77a591b9c883",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:faefb783e1d4d4ada0ebd02028c032d93fbd37752cf569e81ae0621e691655a0",
+   "digest": "sha256:ef5ad6b3bdb2ab50d02c8f160475a6d41ec91a6a55b2d897699240974828cbe9",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ab9f90cec72713fa78bc300f022b33e862a20019f15eabfbf746b80a9577acc0",
+   "digest": "sha256:d8aa5ecab4e4927535f8ccc9533a79cbabb1fbd7aa6c4fcd0415f4c15dc5fb16",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
