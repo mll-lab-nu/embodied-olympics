@@ -17,9 +17,11 @@ by contact (their robots without the ball stand, or play the reference's defence
                  timed as the table's (Level3)
 
 low-11 (the owner 2026-10-31: the check ball 8.4-8.6 m from the ring, beyond any standing throw; a ball nobody takes
-after a made basket is the other team's check ball): L1 and L2 never walk with the ball and L3's table throws aim only
-from the check ball's stance, so no level scores from the check ball until the reference's walk-in shot lands (agent
-R1); the levels above are low-10's.
+after a made basket is the other team's check ball): L1 and L2 never walk with the ball, so they have no shot from the
+check ball; L3 (the reference team) walks in and shoots the reference's walk-in shot (agent R1, builtin_players
+walkin_*: its programs and their throws' data, the throw planned for the stance reached; the waist audit and the
+level's turn programs do not apply to it), its program on the placement's decision grid (phase 0); the levels above
+are low-10's and are to be redesigned.
 
 Every level is a camera-only peer of the entrant: each of its robots is played by its own player instance on what a
 team-format seat of that robot gets (its own state, the referee's information and the team's events of the unit; no
@@ -149,6 +151,7 @@ class Level3(BP.Reference):
         live = (now.get("referee") or {}).get("live_in_s")
         if new and live is not None and float(live) > 0.0:  # the placement's time (its first live_in_s)
             self.placed_t = t - self.lead_s - (self.live_s - float(live))
+            self.place_exact = self.placed_t  # (the walk-in's phase: the placement on the effect steps' clock)
             self.placed_hold = True
 
     def offence(self, st, ref, t):
