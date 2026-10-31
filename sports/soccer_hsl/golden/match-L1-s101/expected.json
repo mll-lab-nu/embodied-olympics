@@ -10,16 +10,16 @@
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
  "re_recorded": {
-  "why": "implicit PD damping (bodies/servo.py Actuators; booster_t1_23dof t1f-3, booster_t2 t2-3): 1:6, k 79700 -> 0:6, k 73700",
+  "why": "SCRIPTSEAT 10-31 (core 0.5.6): the scripted level plays as a platform seat (its coach in its own process, its 3646 commands recorded as the opponent's command rows; the replay runs no coach); the same match bit for bit as #489's inline recording (state_sha, scores, k unchanged); recorded on cluster A (tree 18d672678 = scriptseat/hsl + main 0ce8ed396), replayed in a fresh process: identical",
   "previous": {
    "expect": {
-    "state_sha": "1a6ab2324cec3f512d92ec907bbab5b0e68bb2df3d58d650460dfc7b298ebc88",
+    "state_sha": "fc1bc7ab3dfb28a1d59ebf78efbe9e8dc51debde0f2126e7b6f295b94b7c92a8",
     "scores": {
-     "A": 1,
+     "A": 0,
      "opponent": 6
     },
     "winner": "opponent",
-    "k": 79700
+    "k": 73700
    },
    "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
   }
