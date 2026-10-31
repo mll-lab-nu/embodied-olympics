@@ -700,7 +700,10 @@ class _TilePool:
 
     def __init__(self, lod, helpers):
         import multiprocessing as mp
-        ctx = mp.get_context("spawn")
+        # fork, not spawn: the plugin is loaded under another name (core.episode.load_plugin: ro_plugin), so a
+        # spawned child cannot unpickle _tile_proc; no renderer exists yet in this process (Views makes its pool
+        # first), so the children start clean
+        ctx = mp.get_context("fork")
         self.helpers, self.busy = [], []
         for _ in range(max(0, int(helpers))):
             a, b = ctx.Pipe()
