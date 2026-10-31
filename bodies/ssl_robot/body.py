@@ -382,6 +382,47 @@ class RatePlanarBase(SV.PlanarBase):
         step(): the reference moves at the commanded velocity and is placed where the cascade's position term
         vanishes (the error left once the acceleration has ramped to zero, PlanarBase._axis), so the step is the
         library's velocity -> acceleration -> jerk laws at the same limits (the speed held at the guarded limit)."""
+        return self.step(*self.vel_reference(vb, w))
+
+    @staticmethod
+    def vel_references(bases, vb, w):
+        """vel_reference for several generators at once (Group.step): row i of vb (N, 2), w (N,) is bases[i]'s
+        command; returns (r, rd) as (N, 3) arrays, bit for bit row i = bases[i].vel_reference(vb[i], w[i]) (the
+        norms through the BLAS kernel per row, math.cos / sin and Python's ** per robot: servo.PlanarBase.step_many's
+        rules). Generators not in "norm" mode or with other limits: robot by robot."""
+        vb, w = np.asarray(vb, float), np.asarray(w, float)
+        n = len(bases)
+        b0 = bases[0]
+        if not all(b.norm and b.batch_key() == b0.batch_key() for b in bases) or n == 1:
+            out = [b.vel_reference(vb[i], w[i]) for i, b in enumerate(bases)]
+            return np.array([o[0] for o in out]).reshape(n, 3), np.array([o[1] for o in out]).reshape(n, 3)
+        L = b0.lim
+        J, yj = float(L.jerk), L.yaw_jerk
+        yaw = np.array([b.yaw for b in bases], float)
+        W0 = np.array([b.w for b in bases], float)
+        WD = np.array([b.wd for b in bases], float)
+        P = np.array([b.p for b in bases], float)
+        V = np.array([b.v for b in bases], float)
+        A = np.array([b.a for b in bases], float)
+        yl = yaw.tolist()
+        c = np.array([math.cos(x) for x in yl])
+        s = np.array([math.sin(x) for x in yl])
+        rd = np.column_stack([c * vb[:, 0] - s * vb[:, 1], s * vb[:, 0] + c * vb[:, 1], w])
+        with np.errstate(all="ignore"):
+            na = SV._norm_rows(A)
+            t = na / J
+            t3 = np.array([x ** 3 for x in t.tolist()])
+            tc, nc = t[:, None], na[:, None]
+            e = np.where((na > 0.0)[:, None], (V - vb) * tc + 0.5 * A * tc * tc - A / nc * J * t3[:, None] / 6.0,
+                         0.0)
+        tw = np.abs(WD) / yj
+        tw3 = np.array([x ** 3 for x in tw.tolist()])
+        ew = (W0 - w) * tw + 0.5 * WD * tw * tw - np.copysign(1.0, WD) * yj * tw3 / 6.0
+        r = np.column_stack([P[:, 0] + c * e[:, 0] - s * e[:, 1], P[:, 1] + s * e[:, 0] + c * e[:, 1], yaw + ew])
+        return r, rd
+
+    def vel_reference(self, vb, w):
+        """the reference (r, rd) of step_vel's step (mount frame)"""
         L = self.lim
         c, s = math.cos(self.yaw), math.sin(self.yaw)
         vb = np.asarray(vb, float)
@@ -398,7 +439,7 @@ class RatePlanarBase(SV.PlanarBase):
         tw = abs(self.wd) / L.yaw_jerk
         ew = (self.w - float(w)) * tw + 0.5 * self.wd * tw * tw - math.copysign(1.0, self.wd) * L.yaw_jerk * tw ** 3 / 6.0
         r = np.array([self.p[0] + c * e[0] - s * e[1], self.p[1] + s * e[0] + c * e[1], self.yaw + ew])
-        return self.step(r, rd)
+        return r, rd
 
 
 class Rig:
@@ -649,7 +690,7 @@ class Rig:
         if self._spin is not None or (self.plan is not None and not self.plan["direct"]):
             return False
         q, qd, qdd = st
-        if np.any(np.abs(qd) > 1e-9) or np.any(np.abs(qdd) > 1e-9):
+        if any(abs(x) > 1e-9 for x in qd.tolist()) or any(abs(x) > 1e-9 for x in qdd.tolist()):
             return False
         g = (self.target["p"][0], self.target["p"][1], self.target["yaw"]) if self.target is not None else self._hold
         return abs(q[0] - g[0]) < 1e-9 and abs(q[1] - g[1]) < 1e-9 and abs(_wrap(q[2] - g[2])) < 1e-9
@@ -674,6 +715,21 @@ class Rig:
     def step(self, model, data):
         """Once per 10 ms control step, before its physics steps: re-sync after a push, re-plan, and advance the
         setpoint generator over the step (its knots; substep interpolates them)."""
+        kind, v, w = self._step_begin(model, data)
+        if kind == "vel":
+            for k in range(1, self.n_sp + 1):
+                self.knots.append(self.pb.step_vel(v, w))     # PlanarBase's step: the same limits and laws
+        elif kind == "ref":
+            t, pb = self._now, self.pb
+            for k in range(1, self.n_sp + 1):
+                r, rd = self._reference(t + k * self.sp_dt)
+                self.knots.append(pb.step(r, rd))            # bodies/servo.py PlanarBase: the limits
+        self._step_end()
+
+    def _step_begin(self, model, data):
+        """step's part before the setpoint generator moves: re-sync, the velocity mode's timeout, the knots' start.
+        Returns ("vel", v, w): step_vel at (v, w); ("ref", None, None): step towards _reference; (None, None, None):
+        at rest on the goal (the knots are complete). Group.step moves the generators of all its rigs at once."""
         self.d = data
         self._now = t = float(data.time)
         q, qsp = self.pose(data), self.knots[-1][0]
@@ -700,17 +756,15 @@ class Rig:
         if vc is not None:
             self.knots = [start]
             v, w = (vc["v"], vc["w"]) if not vc["lapsed"] else (np.zeros(2), 0.0)
-            for k in range(1, self.n_sp + 1):
-                self.knots.append(self.pb.step_vel(v, w))     # PlanarBase's step: the same limits and laws
-        elif self._idle(start):                              # at rest on the goal: the generator would not move
+            return "vel", v, w
+        if self._idle(start):                                # at rest on the goal: the generator would not move
             self.knots = [start, start]
-        else:
-            self.knots = [start]
-            pb = self.pb
-            for k in range(1, self.n_sp + 1):
-                r, rd = self._reference(t + k * self.sp_dt)
-                self.knots.append(pb.step(r, rd))            # bodies/servo.py PlanarBase: the limits
-        self._t0 = t
+            return None, None, None
+        self.knots = [start]
+        return "ref", None, None
+
+    def _step_end(self):
+        self._t0 = self._now
         self._substeps_seen = 0
         self._dirty = True
 
@@ -823,7 +877,7 @@ class Rig:
             kicker_wait_max_s=round(k.wait_s(need_max), 3),
             kicker_armed=None if k.armed is None else dict(mode=k.armed["mode"], speed=k.armed["speed"],
                                                           until=round(k.armed["until"], 4)),
-            ball_in_beam=bool(self._beam(data)[0]),
+            ball_in_beam=self.ball_in_beam(),
             dribbler_engaged=bool(self.assist.ball >= 0),
             target=None if self.target is None else dict(x=float(self.target["p"][0]), y=float(self.target["p"][1]),
                                                          yaw=self.target["yaw"], t=self.target["t"],
@@ -833,6 +887,10 @@ class Rig:
                 vel_body=[float(self.vel_cmd["v"][0]), float(self.vel_cmd["v"][1]), float(self.vel_cmd["w"])],
                 until=round(self.vel_cmd["until"], 4), lapsed=bool(self.vel_cmd["lapsed"])),
         )
+
+    def ball_in_beam(self) -> bool:
+        """the break beam now (state()'s ball_in_beam): blocked by anything"""
+        return bool(self._beam(self.d)[0])
 
     def take_events(self) -> list:
         out, self.events = self.events, []
@@ -874,12 +932,41 @@ class Group:
         self.Hd = [(6 * s2 - 6 * s) / h, (3 * s2 - 4 * s + 1), (-6 * s2 + 6 * s) / h, (3 * s2 - 2 * s)]
         self.Hdd = [(12 * s - 6) / h ** 2, (6 * s - 4) / h, (-12 * s + 6) / h ** 2, (6 * s - 2) / h]
         self._buf = np.zeros(len(aid))
+        self.pdt = R[0].pdt
+        if any(r.pdt != self.pdt for r in R):
+            raise ValueError("Group: rigs of one model")
         self.j = 0
+        self.body_ids = np.array([r.body_id for r in R])
+        self.balls = R[0]._balls
+        if any(r._balls != self.balls for r in R):
+            raise ValueError("Group: rigs of one model")
 
     def step(self, data):
+        """every rig's step (Rig.step), with the setpoint generators of all rigs moved at once (servo.PlanarBase
+        step_many, RatePlanarBase.vel_references: bit for bit the rigs' own steps)"""
+        ref, vel = [], []
         for r in self.rigs:
-            r.step(self.m, data)
-            r._dirty = True
+            kind, v, w = r._step_begin(self.m, data)
+            if kind == "ref":
+                ref.append((r, *r._reference(r._now + r.sp_dt)))
+            elif kind == "vel":
+                vel.append((r, v, w))
+        if vel:
+            R, RD = RatePlanarBase.vel_references([x[0].pb for x in vel], np.array([x[1] for x in vel], float),
+                                                  np.array([x[2] for x in vel], float))
+            ref += [(x[0], R[i], RD[i]) for i, x in enumerate(vel)]
+        if ref:
+            Q, QD, QDD = SV.PlanarBase.step_many([x[0].pb for x in ref], np.array([x[1] for x in ref]),
+                                                 np.array([x[2] for x in ref]))
+            for i, x in enumerate(ref):
+                x[0].knots.append((Q[i], QD[i], QDD[i]))
+        for r in self.rigs:
+            r._step_end()
+        self._hermite()
+
+    def _hermite(self):
+        """the setpoints at the step's physics steps (cubic Hermite between every rig's two knots) and the PD's
+        constant part u0, for all rigs at once"""
         P0 = np.concatenate([r.knots[0][0] for r in self.rigs])
         V0 = np.concatenate([r.knots[0][1] for r in self.rigs])
         P1 = np.concatenate([r.knots[-1][0] for r in self.rigs])
@@ -892,6 +979,25 @@ class Group:
         self.u0 = self.kp * q + self.kd * qd + self.M * qdd
         self.wt = np.array([r.w_target for r in self.rigs])
         self.j = 0
+        ks = [r.kicker for r in self.rigs]
+        calm = [k.pending is None and k.active is None and r.assist.ball < 0 and r.assist.f_prev is None
+                for r, k in zip(self.rigs, ks)]
+        self.full_list = [i for i, c in enumerate(calm) if not c]
+        self.calm_list = [i for i, c in enumerate(calm) if c]
+        self.until = [k.armed["until"] if k.armed is not None else math.inf for k in ks]
+        self.until_min = min([self.until[i] for i in self.calm_list] or [math.inf])
+        self.watch = np.array([i for i in self.calm_list if self.rigs[i].w_target > 0.0 or ks[i].armed is not None],
+                              int)
+        self.charging = [i for i in self.calm_list if ks[i].charge != 1.0]
+
+    def _wake(self, wake):
+        """calm rigs that need Rig._misc from this physics step to the end of the control step"""
+        w = set(wake)
+        self.full_list = sorted(set(self.full_list) | w)
+        self.calm_list = [i for i in self.calm_list if i not in w]
+        self.charging = [i for i in self.charging if i not in w]
+        self.watch = np.array([i for i in self.watch.tolist() if i not in w], int)
+        self.until_min = min([self.until[i] for i in self.calm_list] or [math.inf])
 
     def substep(self, data):
         j = min(self.j, self.n - 1)
@@ -900,9 +1006,38 @@ class Group:
         b[0:nb] = self.u0[j] - self.kp * data.qpos[self.qa] - self.kd * data.qvel[self.va] + data.qfrc_bias[self.va]
         b[nb:] = self.kdr * (self.wt - data.qvel[self.rv])
         self.out.write(data, b)
-        for r in self.rigs:
-            r._misc(self.m, data)
+        t = float(data.time)
+        # a calm rig (Group.step: no kick pending or being driven, no grip) needs Rig._misc only when the ball is in
+        # reach of its beam while the beam matters (dribbler on or a kick armed: `watch`) or its armed kick expires;
+        # otherwise nothing of _misc but the capacitor's charge can happen this physics step. A rig that needed it
+        # once runs _misc to the end of the control step (its kick or grip may have changed)
+        wake = []
+        if len(self.watch):
+            xp = data.xpos
+            ids = self.body_ids[self.watch]
+            X, Y = xp[ids, 0], xp[ids, 1]
+            near = np.zeros(len(ids), bool)
+            for bb in self.balls:                            # Rig._ball_near (the same sums)
+                dx, dy = xp[bb, 0] - X, xp[bb, 1] - Y
+                near |= dx * dx + dy * dy < 0.15 ** 2
+            if near.any():
+                wake = self.watch[near].tolist()
+        if t > self.until_min:
+            wake += [i for i in self.calm_list if self.until[i] < t]
+        if wake:
+            self._wake(wake)
+        m = self.m
+        for i in self.full_list:
+            r = self.rigs[i]
+            r._misc(m, data)
             r._substeps_seen += 1
+        for i in self.charging:
+            self.rigs[i].kicker.charge_step(self.pdt)
+        fb = (False, -1)
+        for i in self.calm_list:
+            r = self.rigs[i]
+            r._now, r.beam = t, fb
+            r._substeps_seen += 2
         self.j += 1
 
 
