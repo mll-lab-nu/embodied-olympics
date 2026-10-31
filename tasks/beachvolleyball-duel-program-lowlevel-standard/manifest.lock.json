@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:323ecf4b2b9140d8e2dabbc26c2535ab0e756216f317d56a66277dbf91b9b1cc",
+   "digest": "sha256:1543a4a815b13cf56553185c6d6d2e03ef8a42db51a98b1b4ac3edad9c4abc2c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e0136764af7b64f6964b934b4e064a5a6b607ec4cd9919c57234b08bf4f501ce",
+   "digest": "sha256:8590e470515c4498fb9f6d4c02691395dda288d98bb23d7688886fcac94e090e",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:135df6865e9cb4d1d4e6696b7d97e14f6eac9814861950a18f67ab10db8dc640",
+   "digest": "sha256:ffdef2a1af62a799aaebefa603d7eec6469db6878aa138ff861f7415e146cecc",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
@@ -29,7 +29,7 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:6d4a772f041d9d91370e4178adf84a6deff9ba516e5c2d406294533d5e4c04ce",
+   "digest": "sha256:0ee7140e487fb8311bf3d2caf339f37da908faf0300b67c651f98530654e3fd3",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,11 +39,11 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1e136df73e47a98e687327e2431db3ce6952f62d631cd802ce013a917f984001",
+   "digest": "sha256:26ebf4344ded12054197fc836bf6e56aebc41c7f012097e063c75eb17f40645b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:f17cf1dd66cd772495ba1cdb7f72f8b720ac61d5951c2f0ff402c5adbbb1d396",
+   "digest": "sha256:b1e67240bf46fb5dc863f338d0e611f7874779176267be3a0b059344c5550ca3",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
@@ -53,7 +53,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:e6ea151b64a85114a3ebd5779f5cbcdc4c2d93b69ce500d799e4918d45ba0571",
+   "digest": "sha256:d9e0ccf3663550c08bf44f7c405f0fe54a7d336dcf2d17556e71cfef58e86e47",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
