@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5f4a90ab2de512f2e888be22f469b0a4b7c8e9a6fb1b401d939f0b8342af2521",
+   "digest": "sha256:75ef2ac448f41c08339378890efa8a77924448b660735c346d12c68ada48a634",
    "in": "official_runtime",
    "ref": "eo-host@0.5.6"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:ea43240f227b0b054512b32c60967e9240e43010f253bb1b9f4a4712ad7e88ed",
+   "digest": "sha256:323a698b6d1ba8111575dcbbd2551b9f1f1ac3c3cc89d986a23357e72f8a8e45",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6ec78e0f37732fca702184a75bb53368a04f74e5a897d7d2ec92a07b7022992b",
+   "digest": "sha256:0d1303449fe021d7aaa93bee935420eee4fc03b679b93afad506078e782eedf1",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fe2672ceaf2ec2bdb18ee804a2d952cbd9d44682426a0e682aa38902539887d5",
+   "digest": "sha256:c47517b26003ac56b7e94ea76102e8c74904dbd152bfa1dd0f9b3fbcacff2680",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:6e23623237f5575038dcf7f0735b2f3353cfdb46a68f2217dc95abc054728131",
+   "digest": "sha256:a5b3885fe99286dd10733d4ee717250594925d08a8c34b03fcbc2665eebd3208",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:2037ec8dcb4b70859bf80504f8a8085db7cf26ab1f50e72efe0e98d8301b5807",
+   "digest": "sha256:c016b450139b8aeb95747fcb3fbf9c70b966a2c84b21d31b71a19e0e21bae1c5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:1c2755681abf56abaca6b5bbc532fb6dfdd67166fc8ca3945f3a0f6cef267bda",
+   "digest": "sha256:05374c36ca012d4f0c6807bf2406a45d12206d9b49da835034f4065bef680ff0",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
