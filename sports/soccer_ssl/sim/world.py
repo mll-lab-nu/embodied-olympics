@@ -237,10 +237,12 @@ class World:
         vision_period: int = 1,
         ssl_vision: bool = False,
         teams: tuple = TEAMS,
+        vision_proc=None,
     ):
         """teams: the teams whose robots are built (default both). A practice world of opponent none
         (plugin.py SSLMatch) builds one team only: the other team's robots are not in the model at all (no bodies,
-        no rigs, no vision detections); the referee's actions for them are skipped (_act)."""
+        no rigs, no vision detections); the referee's actions for them are skipped (_act). vision_proc: a
+        sim/vision.py VisionProc that draws the SSL-Vision frames off this thread (the same packets)."""
         import mujoco
 
         self.seed, self.level = int(seed), level
@@ -299,6 +301,7 @@ class World:
             b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, hget(h, "body", hget(h, "name")))
             robot_root[int(root[b])] = i
         self.geom_robot = np.array([robot_root.get(int(root[m.geom_bodyid[g]]), -1) for g in range(m.ngeom)], int)
+        self.geom_robot_list = self.geom_robot.tolist()
         self.ball_geom = self.ball.geom
         self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
@@ -326,7 +329,7 @@ class World:
         if ssl_vision:
             from .vision import Vision
 
-            self.ssl_vision = Vision(RNG.stream(cfg, "vision"))
+            self.ssl_vision = Vision(RNG.stream(cfg, "vision"), proc=vision_proc)
             self.ssl_vision.capture(self)
 
     # ------------------------------------------------------------------------------------------------ robots
@@ -344,6 +347,16 @@ class World:
     def robot_pose(self, rid):
         p, v = self.base[rid].pose_vel(self.data.qpos, self.data.qvel)
         return tuple(float(a) for a in p), tuple(float(a) for a in v)
+
+    def robot_poses(self) -> dict:
+        """{rid: (x, y, yaw)} of every robot: robot_pose's pose, the same floats, from one read of qpos"""
+        if getattr(self, "_pose_q", None) is None:
+            planar = all(self.base[rid].kind == "planar" for rid in self.ids)
+            self._pose_q = np.array([self.base[rid].q for rid in self.ids], int) if planar else False
+            self._pose_v = np.array([self.base[rid].v for rid in self.ids], int) if planar else False
+        if self._pose_q is False:
+            return {rid: self.robot_pose(rid)[0] for rid in self.ids}
+        return dict(zip(self.ids, map(tuple, self.data.qpos[self._pose_q].tolist())))
 
     def kick_point(self, rid):
         """world (x, y) where the ball rests against the robot's kicker (its 'kick' / 'kicker' site)."""
@@ -596,11 +609,16 @@ class World:
 
     # ------------------------------------------------------------------------------------------------ stepping
     def _robot_table(self):
-        out = {}
-        for rid in self.ids:
-            p, v = self.robot_pose(rid)
-            out[rid] = (p[0], p[1], p[2], v[0], v[1], v[2])
-        return out
+        if getattr(self, "_pose_q", None) is None:
+            self.robot_poses()
+        if self._pose_q is False:
+            out = {}
+            for rid in self.ids:
+                p, v = self.robot_pose(rid)
+                out[rid] = (p[0], p[1], p[2], v[0], v[1], v[2])
+            return out
+        d = self.data                                        # robot_pose's floats, one read of qpos and qvel
+        return dict(zip(self.ids, map(tuple, np.hstack([d.qpos[self._pose_q], d.qvel[self._pose_v]]).tolist())))
 
     def step(self):
         """one 10 ms control step."""
@@ -638,17 +656,20 @@ class World:
             nc = d.ncon
             tk, pk = set(), set()
             if nc:
-                g = d.contact.geom[:nc]
-                rr = self.geom_robot[g]
-                isb = g == self.ball_geom
-                hit = isb[:, 0] & (rr[:, 1] >= 0)
-                for i in rr[hit, 1]:
-                    tk.add(self.ids[i])
-                hit = isb[:, 1] & (rr[:, 0] >= 0)
-                for i in rr[hit, 0]:
-                    tk.add(self.ids[i])
-                both = (rr[:, 0] >= 0) & (rr[:, 1] >= 0) & (rr[:, 0] != rr[:, 1])
-                for i, j in rr[both]:
+                # the contacts' geoms as robot indices (-1: none), in Python (a handful of contacts per physics step;
+                # the sets are filled in the order of the former array version: ball-robot pairs of either order,
+                # then the robot pairs in contact order)
+                gl = d.contact.geom[:nc].tolist()
+                gr = self.geom_robot_list
+                bg = self.ball_geom
+                rr = [(gr[g0], gr[g1]) for g0, g1 in gl]
+                for (g0, g1), (r0, r1) in zip(gl, rr):
+                    if g0 == bg and r1 >= 0:
+                        tk.add(self.ids[r1])
+                for (g0, g1), (r0, r1) in zip(gl, rr):
+                    if g1 == bg and r0 >= 0:
+                        tk.add(self.ids[r0])
+                for i, j in ((r0, r1) for r0, r1 in rr if r0 >= 0 and r1 >= 0 and r0 != r1):
                     a, b = (int(i), int(j)) if i < j else (int(j), int(i))
                     if (a, b) in pk:
                         continue
@@ -844,10 +865,10 @@ class World:
             return out
         return None
 
-    def truth_view(self, team) -> dict:
+    def truth_view(self, team, them: bool = True) -> dict:
         """The truth in `team`'s frame, for the scripted opponents only (never a player's observation): the game
         time, the ball (position, velocity), both teams' robots (pose, velocity, on the field) and the referee's
-        status with `us` / `them`."""
+        status with `us` / `them` (them=False: `them` left out)."""
         s = self.sign(team)
         bp, bv = self.ball.pos, self.ball.vel
         bx, by = to_team(s, float(bp[0]), float(bp[1]))
@@ -870,7 +891,7 @@ class World:
             team=team,
             ball=dict(pos=[bx, by, float(bp[2])], vel=[bvx, bvy, float(bv[2])]),
             us=robots(team),
-            them=robots(other(team)),
+            **({"them": robots(other(team))} if them else {}),
             referee=self.referee_view(team),
         )
 
