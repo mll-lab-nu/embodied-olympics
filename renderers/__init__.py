@@ -38,3 +38,10 @@ def players_model(sport_dir, match: Scene):
     `match` checked), or None when it declares none (draw the match model). See renderers/presentation."""
     from .presentation import players_model as _players_model
     return _players_model(sport_dir, match)
+
+
+def visual_opts(spec, opts: dict):
+    """For a sport that draws its own images: the drawing-only options (plane_grid, msaa) applied to an MjSpec (no
+    kinematic change), as the mujoco renderer applies them. See renderers/mujoco."""
+    from .mujoco import visual_opts as _visual_opts
+    return _visual_opts(spec, opts)
