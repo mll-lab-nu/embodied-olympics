@@ -111,6 +111,11 @@ TRUNK_TOP_Z = 0.85                            # overhead formats: the height at 
 # at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
 # HEAD_SEND_RAD. REF_HEAD=hold (screening: the head held as up to soccer-rc-10, no look commands)
 HEAD_TRACK_S, HEAD_RECALL_S, HEAD_SEND_RAD, HEAD_SCAN_V = 0.5, 1.5, 0.04, 2.5
+# the robust fusion of the robots' ball detections (Reference.fuse, HEADLOOK 10-31; REF_FUSE=mean: the plain mean of
+# every detection, as up to then): track gate radius (m) + growth per second of track age, the track age beyond which
+# any detection is taken, the group radius, the range weight's d0 (m^2)
+FUSE_ON = __import__("os").environ.get("REF_FUSE", "robust") != "mean"
+FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 0.7, 2.0, 1.0, 0.6, 0.5
 HEAD_SCAN = ((1.0, 0.15), (-1.0, 0.15), (-1.0, 0.7), (1.0, 0.7))
 HEAD_OBS_POSE = {"booster_t1_23dof": (0.0, 0.64), "booster_t2": (0.0, 0.325)}   # soccer_scene BODY_WORLD skill_head_obs
 
@@ -979,7 +984,37 @@ class Reference:
         self.opps = [(o, t_frame) for o in merged]
         return bool(est)
 
-    def perceive(self, obs, now):
+    def fuse(self, est, t_frame):
+        """The ball from the robots' detections [(ground point, robot position)] of one frame (HEADLOOK 10-31, robust
+        fusion; up to then the plain mean, which one false blob pulled off in 20 % of frames): (1) gated against the
+        track (the last estimate carried to the frame by its velocity, radius FUSE_GATE_M + FUSE_GATE_V x its age;
+        a track older than FUSE_REACQUIRE_S takes any detection), (2) against each other (the largest group within
+        FUSE_GROUP_M of one member, ties to the robot nearest its detection), (3) weighted by 1 / (FUSE_D0 + d^2), d the
+        robot's distance to its detection (the ground projection's error grows with the range). None: nothing kept."""
+        if not est:
+            return None
+        pts = [(np.asarray(b, float), float(np.hypot(*(np.asarray(b, float) - rp)))) for b, rp in est]
+        if self.ball is not None and FUSE_ON:
+            age = t_frame - self.ball[1]
+            if age <= FUSE_REACQUIRE_S:
+                v = getattr(self, "ball_v", None)
+                pred = self.ball[0] + (v * min(max(age, 0.0), BALL_PREDICT_S) if v is not None else 0.0)
+                gate = FUSE_GATE_M + FUSE_GATE_V * max(age, 0.0)
+                pts = [x for x in pts if float(np.hypot(*(x[0] - pred))) <= gate]
+                if not pts:
+                    return None
+        if len(pts) > 1 and FUSE_ON:
+            groups = [[y for y in pts if float(np.hypot(*(y[0] - x[0]))) <= FUSE_GROUP_M] for x in pts]
+            best = max(range(len(pts)), key=lambda i: (len(groups[i]), -pts[i][1]))
+            pts = groups[best]
+        if not FUSE_ON:
+            return np.mean([x[0] for x in pts], axis=0)
+        w = np.array([1.0 / (FUSE_D0 + d * d) for _, d in pts])
+        return (np.array([x[0] for x in pts]) * w[:, None]).sum(0) / w.sum()
+
+    def perceive(self, obs, now, lock=None):
+        """One frame: the tiles' detections (off the lock when `lock` is given: the x1 camera thread), then the
+        estimate's update under it."""
         if self.overhead:
             return self.perceive_overhead(obs, now)
         tiles = {t["camera"]: t for t in obs.get("tiles") or []}
@@ -1004,11 +1039,19 @@ class Reference:
         pool = getattr(self, "tile_pool", None)
         work = (lambda j: self.perceive_tile(j[1], j[2], prior))
         res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
-        est = [b for (_, b) in res if b is not None]
+        import contextlib
+        with (lock if lock is not None else contextlib.nullcontext()):
+            return self._perceive_apply(now, frame_now, k_f, t_frame, jobs, res)
+
+    def _perceive_apply(self, now, frame_now, k_f, t_frame, jobs, res):
+        est = [(b, np.array([j[1]["pose"]["x"], j[1]["pose"]["y"]], float)) for j, (_, b) in zip(jobs, res)
+               if b is not None]
         dets = {j[0]: (None if b is None else [round(float(b[0]), 3), round(float(b[1]), 3)]) for j, (_, b) in zip(jobs, res)}
+        fused = self.fuse(est, t_frame)
         if self.true_ball:                              # diagnosis: the true ball of the frame's step instead
             tb = next((st_.get("diag_ball") for st_ in frame_now["robots"].values() if st_.get("diag_ball")), None)
-            est = [np.asarray(tb, float)] if tb is not None else []
+            fused = np.asarray(tb, float) if tb is not None else None
+        est = [] if fused is None else [fused]
         opp = [o for (os_, _) in res for o in os_]
         if self.diag is not None:
             self.diag.write(json.dumps({"k": k_f, "t": round(t_frame, 3), "dets": dets,
@@ -1366,8 +1409,9 @@ class Reference:
                     t0 = _time.monotonic()
                     with self.lock:
                         now = self.localize(now)
-                        if now.get("stoppages") == self.unit:
-                            self.perceive(ob, now)
+                        same = now.get("stoppages") == self.unit
+                    if same:                            # the tiles off the lock: the control thread keeps its steps
+                        self.perceive(ob, now, lock=self.lock)
                     dt = _time.monotonic() - t0
                     self.perceive_s.append(dt)
                     _time.sleep(max(0.0, 0.8 * period - dt))
@@ -1530,6 +1574,12 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
+    # x1 control (HEADLOOK 10-31, Chi: the Engineer reference fell ~260 times a match): every batch carries for each
+    # walking robot a traj of PLAN_N rows from the reply's step s on (k0 = s), each from the state predicted for its
+    # step (skill_walk.SkillPlan): a step that gets no new batch runs the plan's row for it instead of holding the last
+    # row (a third of the steps did), a late batch starts in its own plan; the camera thread perceives off the lock.
+    # REF_PLAN=0: one row per batch (as up to then)
+    PLAN_N = 4
     DECIDE_S = 0.04                              # the camera reference's decisions every 0.04 game s (soccer-rc-10, x1:
                                                  # every 2nd control step; 0.1 before)
 
@@ -1546,7 +1596,9 @@ class JointReference(Reference):
         body = rob.get("body_id", "booster_t1_23dof")
         ranges = (spec.get("joint_level") or {}).get("range_rad")
         obs_head = HEAD_OBS_POSE.get(body) if self.head_on else None    # soccer-rc-11: the head moves
-        self.walk = {r: skill_walk.SkillWalk(body, ranges, obs_head=obs_head) for r in self.robots}
+        self.plan_n = int(os.environ.get("REF_PLAN", str(self.PLAN_N)))   # HEADLOOK 10-31: rows planned per batch
+        cls = skill_walk.SkillPlan if self.plan_n > 0 else skill_walk.SkillWalk
+        self.walk = {r: cls(body, ranges, obs_head=obs_head) for r in self.robots}
         self.hgoal, self.hoff = {}, {}                  # the head controller: goal (after the slew), offset (I term)
         w0 = next(iter(self.walk.values()), None)     # the toolkit skill's own range (an Engineer spec has no walk)
         if w0 is not None and not rob.get("walk"):
@@ -1659,11 +1711,17 @@ class JointReference(Reference):
                     self.want[r] = None              # one kick per decision
                     self.stats["kicks"] += 1
                 if kk is not None:
-                    out[r] = w.step(st, kk.step(st), head=heads.get(r))
+                    out[r] = self._rows(w, st, kk.step(st), heads.get(r), now)
                     continue
                 v = self.velocity(cmd) if state != "set" else [0.0, 0.0, 0.0]
-                out[r] = w.step(st, v, head=heads.get(r))
+                out[r] = self._rows(w, st, v, heads.get(r), now)
             return out
+
+    def _rows(self, w, st, v, head, now):
+        """One row, or (planning) a list of PLAN_N rows from the state's step on."""
+        if self.plan_n > 0 and now.get("step") is not None:
+            return w.plan(st, v, int(now["step"]), self.plan_n, head=head)
+        return w.step(st, v, head=head)
 
     HEAD_I, HEAD_OFF_MAX, HEAD_V = 0.02, 0.8, 8.0     # the Engineer's head controller: integral gain per step, offset
                                                        # bound (rad), the goal's top speed (rad/s); 0.12 oscillated
@@ -1698,7 +1756,14 @@ class JointReference(Reference):
         rows = self.rows(now)
         if not rows:
             return None
-        return {"acts": [{"type": "joints", "q": [round(x, 5) for x in q], "entity": r} for r, q in rows.items()]}
+        acts = []
+        for r, q in rows.items():
+            if q and isinstance(q[0], (list, tuple)):   # a plan: rows from the state's step on
+                acts.append({"type": "traj", "k0": int(now["step"]), "q": [[round(x, 5) for x in row] for row in q],
+                             "entity": r})
+            else:
+                acts.append({"type": "joints", "q": [round(x, 5) for x in q], "entity": r})
+        return {"acts": acts}
 
     def play(self, c):
         """The HTTP loop (core/client.py main calls it after start), the pattern the platform recommends at x1 (review

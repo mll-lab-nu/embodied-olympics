@@ -74,6 +74,64 @@ class SkillWalk:
         return [float(x) for x in t]
 
 
+def predict_state(state, dt):
+    """The robot's joint-level state dt seconds ahead, extrapolated from its own sensing: the joints at their speeds,
+    the trunk's attitude turned by the gyro (body frame); speeds and gyro held (the latency compensation of plan())."""
+    q = np.asarray(state["joint_pos"], float) + np.asarray(state["joint_vel"], float) * dt
+    w = np.asarray(state["gyro"], float)
+    a = float(np.linalg.norm(w)) * dt
+    q0 = np.asarray(state["trunk_quat"], float)
+    if a > 1e-12:
+        u = w / np.linalg.norm(w)
+        c, s = np.cos(a / 2), np.sin(a / 2)
+        r = np.array([c, *(s * u)])
+        w0, x0, y0, z0 = q0
+        w1, x1, y1, z1 = r
+        q0 = np.array([w0 * w1 - x0 * x1 - y0 * y1 - z0 * z1, w0 * x1 + x0 * w1 + y0 * z1 - z0 * y1,
+                       w0 * y1 - x0 * z1 + y0 * w1 + z0 * x1, w0 * z1 + x0 * y1 - y0 * x1 + z0 * w1])
+        q0 = q0 / np.linalg.norm(q0)
+    return dict(state, joint_pos=list(q), trunk_quat=list(q0))
+
+
+class SkillPlan(SkillWalk):
+    """The walking skill for a program whose rows take effect one or more control steps after the state they come from
+    (the x1 seat loop: the act's reply carries the state of step s, the batch acts from s + 1 at the earliest, a step
+    can pass without a batch). plan(state, v, s, n) returns the rows of the control steps s .. s + n - 1, each from the
+    state predicted for that step (predict_state), to send as one traj with k0 = s: a step without a new batch runs
+    the previous plan's row for it instead of holding the last row. The policy's own state (last action, command,
+    gait clock) is kept per planned step and rolled back to the step of the next state, so it follows the rows that
+    acted."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.snaps = {}
+
+    def reset(self):
+        super().reset()
+        self.snaps = {}
+
+    def _save(self):
+        L = self.loco
+        return L.act.copy(), L.cmd.copy(), L.phase
+
+    def _load(self, sn):
+        L = self.loco
+        L.act, L.cmd, L.phase = sn[0].copy(), sn[1].copy(), sn[2]
+
+    def plan(self, state, v, s, n=4, head=None, dt=0.02, start=0):
+        """Rows for the control steps s + start .. s + start + n - 1 (state: the state of step s; start 0: a batch
+        that arrives in time acts at s, the x1 seat's case), each from the state predicted for its step."""
+        f = int(s) + int(start)
+        sn = self.snaps.get(f - 1)
+        if sn is not None:
+            self._load(sn)
+        rows, self.snaps = [], {}
+        for j in range(n):
+            rows.append(self.step(predict_state(state, (start + j) * dt) if start + j else state, v, head=head))
+            self.snaps[f + j] = self._save()
+        return rows
+
+
 class SkillGetup:
     def __init__(self, body: str = "booster_t1_23dof", ranges=None):
         z = np.load(SKL.skill_path(body, "getup"), allow_pickle=False)

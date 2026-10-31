@@ -2209,6 +2209,36 @@ def test_look_command_moves_the_head():
     assert list(m.w.look["A3"]["q"]) == [0.1, 0.5] and m.w.prog["A3"]["type"] == "walk"
 
 
+def test_engineer_plan_and_robust_fusion():
+    """HEADLOOK 10-31: skill_walk.SkillPlan's first row is SkillWalk.step's on the same state, its later rows come from
+    predicted states, and its policy state rolls back to the step of the next state; Reference.fuse drops a detection
+    far from the ball track or from the other robots' and weights the rest by range."""
+    import builtin_players as bp
+    import skill_walk as SW
+    w = world()
+    st = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+    ranges = [[float(a), float(b)] for a, b in zip(w._jlo["A2"], w._jhi["A2"])]
+    a, b = SW.SkillWalk(S.BODY_NAME, ranges), SW.SkillPlan(S.BODY_NAME, ranges)
+    rows = b.plan(st, [0.2, 0.0, 0.0], 100, 4)
+    assert len(rows) == 4 and np.allclose(rows[0], a.step(st, [0.2, 0.0, 0.0]))
+    after_100 = b.snaps[100]
+    b.plan(st, [0.2, 0.0, 0.0], 101, 4)                      # the next state is step 101: back to the policy after row 100
+    c = SW.SkillPlan(S.BODY_NAME, ranges)
+    c._load(after_100)
+    assert np.allclose(b.snaps[101][0], (c.step(st, [0.2, 0.0, 0.0]), c.loco.act)[1])
+    p = SW.predict_state(dict(st, gyro=[0.0, 0.0, 1.0]), 0.1)
+    assert abs(np.linalg.norm(p["trunk_quat"]) - 1.0) < 1e-9
+    r = bp.Reference.__new__(bp.Reference)
+    r.ball, r.ball_v = (np.array([1.0, 0.0]), 10.0), np.zeros(2)
+    near, far = np.array([1.1, 0.0]), np.array([4.0, 2.0])
+    got = r.fuse([(near, np.array([0.0, 0.0])), (far, np.array([3.0, 2.0]))], 10.1)
+    assert np.allclose(got, near)                             # the far blob is off the track
+    r.ball = None
+    got = r.fuse([(np.array([1.0, 0.0]), np.array([0.5, 0.0])), (np.array([1.3, 0.0]), np.array([5.0, 0.0])),
+                  (np.array([6.0, 3.0]), np.array([6.0, 2.0]))], 0.0)
+    assert 1.0 <= got[0] < 1.05 and abs(got[1]) < 1e-9      # the odd one out dropped, the near robot weighted most
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
