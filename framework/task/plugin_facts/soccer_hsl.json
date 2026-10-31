@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:6f673e3c57898b0dc7a48279ca078a8cc91e4ace588328d3615ea6779f9ce9b4",
+ "source": "sha256:66f7582937827f991bd08c811e564a9c3b1fb6804a49633b003c5ee8f540a6eb",
  "sport": "soccer_hsl",
  "tasks": {
   "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -164,7 +164,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -317,12 +317,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -407,6 +408,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -496,12 +498,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -586,6 +589,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -675,7 +679,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -757,12 +761,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A": {
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -852,12 +857,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A1": {
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -926,6 +932,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -994,6 +1001,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1067,7 +1075,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A1": {
      "actions": [
@@ -1408,12 +1416,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-10+core-0.2",
+   "revision": "soccer-rc-11+core-0.2",
    "seats": {
     "A1": {
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1482,6 +1491,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1550,6 +1560,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1618,6 +1629,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1686,6 +1698,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"
@@ -1754,6 +1767,7 @@
      "actions": [
       "walk",
       "stand",
+      "look",
       "receive",
       "dribble",
       "kick"

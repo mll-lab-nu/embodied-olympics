@@ -83,9 +83,30 @@ WALK_DOC = ("body-frame velocity command [vx forward, vy left, wz counter-clockw
             "onto the walking skill's range: a positive component times (%g m/s, %g m/s, %g rad/s), a negative one "
             "times (%g m/s, %g m/s, %g rad/s) (v = [1, 0, 0] runs forward at %g m/s)" % (
                 _WHI[0], _WHI[1], _WHI[2], -_WLO[0], -_WLO[1], -_WLO[2], _WHI[0]))
+# soccer-rc-11 (Chi 2026-10-31): the head. `look` moves only the head (the body's command goes on); every body command
+# takes an optional `head` [yaw, pitch] as well (one act per robot per batch: walk and head in one act)
+LOOK_DOC = ("the head's request: yaw (+ = left) and pitch (+ = down) in rad, clipped to the head joints' ranges "
+            "(game spec robot.head); one of them alone keeps the other; or `at` [x, y] (m, your robot's frame when the "
+            "command arrives: x ahead, y left; then a fixed point on the field at the ball centre's height, %g m) that "
+            "the head keeps at the image centre while the robot moves; speed: at most this many rad/s (default and "
+            "most: the head motor's speed limit); {\"type\": \"look\"} alone: back to the walking skill's hold "
+            "%s rad. The body's command goes on unchanged" % (S.LOOK_AT_Z, list(S.HEAD_HOLD)))
+HEAD_FIELD = {"type": "vector", "len": 2, "min": -3.3, "max": 3.3, "digits": 4, "default": None, "unit": "rad",
+              "doc": "optional: the head's request [yaw, pitch] with this command (as `look` with yaw and pitch; "
+                     "omitted: the head keeps its request)"}
 SCHEMA = {
     "walk": {"v": {**VEC, "unit": "[-1, 1] x the walking skill's range", "doc": WALK_DOC}},
     "stand": {},
+    "look": {"yaw": {"type": "number", "min": -3.3, "max": 3.3, "digits": 4, "default": None, "unit": "rad",
+                     "doc": "the head's yaw (+ = left; clipped to the range)"},
+             "pitch": {"type": "number", "min": -3.3, "max": 3.3, "digits": 4, "default": None, "unit": "rad",
+                       "doc": "the head's pitch (+ = down; clipped to the range)"},
+             "at": {"type": "vector", "len": 2, "min": -30.0, "max": 30.0, "digits": 3, "default": None, "unit": "m",
+                    "doc": "optional: a field point [x, y] in your robot's frame now (x ahead, y left) to keep the "
+                           "camera on"},
+             "speed": {"type": "number", "min": 0.05, "max": round(max(S.HEAD_SPEED_MAX), 2), "digits": 3,
+                       "default": None, "unit": "rad/s",
+                       "doc": "optional: the head's top speed (default: the motor's limit)"}},
     "receive": {},
     "dribble": {"v": {"type": "vector", "len": 2, "min": -S.DRIBBLE_V[1], "max": S.DRIBBLE_V[1], "digits": 3,
                       "default": None, "unit": "m/s",
@@ -121,6 +142,10 @@ SCHEMA = {
                        "doc": "kept for the command's shape; on the full-body robots every style is the same kick: "
                               + S.INTERIM_DOC}},
 }
+
+
+for _k in ("walk", "stand", "kick", "receive", "dribble"):
+    SCHEMA[_k]["head"] = HEAD_FIELD
 
 
 # The low level (Agent as Robotics Engineer, the joint level): per robot a row of joint targets for every joint of
@@ -334,21 +359,26 @@ class SoccerMatch(MatchBase):
             else:
                 w.command(robot, {"type": "traj", "k0": int(cmd.get("k0", w.k)), "q": [[float(x) for x in r] for r in cmd["q"]]})
             return {"robot": int(robot[1]), "k": w.k}
-        if t == "walk":
-            w.command(robot, {"type": "walk", "v": list(cmd["v"])})
+        head = {"head": [float(x) for x in cmd["head"]]} if cmd.get("head") is not None else {}
+        if t == "look":                                   # soccer-rc-11: the head only
+            w.command(robot, {"type": "look", **{k: (list(cmd[k]) if k == "at" else float(cmd[k]))
+                                                 for k in ("yaw", "pitch", "at", "speed") if cmd.get(k) is not None}})
+        elif t == "walk":
+            w.command(robot, {"type": "walk", "v": list(cmd["v"]), **head})
         elif t == "receive":
-            w.command(robot, {"type": "receive"})
+            w.command(robot, {"type": "receive", **head})
         elif t == "dribble":
-            w.command(robot, {"type": "dribble", "v": None if cmd.get("v") is None else [float(x) for x in cmd["v"]]})
+            w.command(robot, {"type": "dribble", "v": None if cmd.get("v") is None else [float(x) for x in cmd["v"]],
+                              **head})
         elif t == "kick":
             w.command(robot, {"type": "kick", "power": cmd["power"], "aim": cmd.get("aim", 0.0),
                               "style": cmd.get("style", "swing"),
                               **({"foot": cmd["foot"]} if cmd.get("foot") else {}),
                               **({"speed": float(cmd["speed"])} if cmd.get("speed") is not None else {}),
                               **({"at": list(cmd["at"])} if cmd.get("at") is not None else {}),
-                              **({"v": list(cmd["v"])} if cmd.get("v") is not None else {})})
+                              **({"v": list(cmd["v"])} if cmd.get("v") is not None else {}), **head})
         else:
-            w.command(robot, {"type": "stand"})
+            w.command(robot, {"type": "stand", **head})
         return {"robot": int(robot[1])}
 
     # ---------------------------------------------------------------- referee
@@ -790,8 +820,9 @@ class Soccer:
             "team": team, "your_robots": ents,
             "act": ('{"type": "walk", "v": [vx, vy, wz], "entity": "N"} | {"type": "stand", "entity": "N"} | '
                     '{"type": "kick", "power": P, "speed": S, "aim": A, "foot": "right"|"left", "entity": "N"} | '
-                    '{"type": "receive", "entity": "N"} | {"type": "dribble", "v": [vx, vy], "entity": "N"}; '
-                    'N = your robot\'s number ' + str(ents) +
+                    '{"type": "receive", "entity": "N"} | {"type": "dribble", "v": [vx, vy], "entity": "N"} | '
+                    '{"type": "look", "yaw": Y, "pitch": P, "at": [x, y], "speed": W, "entity": "N"}; every command '
+                    'but look also takes "head": [yaw, pitch]; N = your robot\'s number ' + str(ents) +
                     ' ("robot": N is accepted too); one act in flight per robot'),
             **({"act": ('{"type": "joints", "q": [%d joint targets], "entity": "N"} | {"type": "traj", "k0": K, '
                         '"q": [[%d], ...], "entity": "N"} | {"type": "hold", "entity": "N"}; N = your robot\'s number '
@@ -890,9 +921,22 @@ class Soccer:
                                        "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
                                        % [float(x) for x in (S.skl_mod().CMD_ACC if not m.is_joint(seat) else ())],
                                "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
-                                        "it holds the head at %s rad (yaw, pitch): the camera's view" % (
-                                            S.BODY_NAME, list(S.BW["athlete_head"]))},
+                                        "the head goes where look puts it (robot.head; else the hold %s rad, yaw "
+                                        "and pitch)" % (S.BODY_NAME, list(S.HEAD_HOLD))},
                       "walk_limits": dict(S.CMD_LIMITS),
+                      "head": {"joints": S.HEAD_JOINTS,
+                               "range_rad": [[round(float(lo), 4), round(float(hi), 4)]
+                                             for lo, hi in zip(m.w.head_lo, m.w.head_hi)],
+                               "speed_max_rad_s": [round(x, 2) for x in S.HEAD_SPEED_MAX],
+                               "hold_rad": list(S.HEAD_HOLD),
+                               "look": LOOK_DOC,
+                               "control": "the skill layer moves its head goal toward your request at most speed x "
+                                          "20 ms per control step and holds the head there against its own weight "
+                                          "(the PD target offset by the head's gravity torque); the head reaches a "
+                                          "new goal within about 0.2-0.3 s; the walking, kick and ball skills keep "
+                                          "their balance with the head anywhere in its range",
+                               "state": "robots.N.head: yaw and pitch (the joints now), goal (the skill layer's "
+                                        "goal now), look (hold | angles | at), cam_to_trunk at those angles"},
                       "joint_limits": {"joints": JOINT_ORDER,
                                        "velocity_rad_s": [round(float(x), 3) for x in S.BODY.limits()["speed_rad_s"]],
                                        "torque_nm": [round(float(x), 2) for x in S.BODY.limits()["torque_nm"]],
@@ -946,15 +990,18 @@ class Soccer:
                        "fovy_deg": SC.CAM_FOVY_DEG, "intrinsics": SC.intrinsics(),
                        "mount": {"link": S.BW["head_link"], "cam_to_head": SC.cam_to_head(),
                                  "head_joints": S.HEAD_JOINTS},
-                       "cam_to_trunk": m.w.cam_to_trunk(None if m.is_joint(seat) else S.BW["athlete_head"]),
-                       "cam_to_trunk_head": [0.0, 0.0] if m.is_joint(seat) else list(S.BW["athlete_head"]),
+                       "cam_to_trunk": m.w.cam_to_trunk([0.0, 0.0] if m.is_joint(seat) else list(S.HEAD_HOLD)),
+                       "cam_to_trunk_head": [0.0, 0.0] if m.is_joint(seat) else list(S.HEAD_HOLD),
+                       "head_chain": {k: (np.round(v, 6).tolist() if k.startswith("T_") else v)
+                                      for k, v in m.w.head_chain.items()},
                        "note": "cam_to_trunk maps camera coordinates (x right, y down, z forward) to the trunk frame "
-                               "(x forward, y left, z up) at the head angles cam_to_trunk_head (yaw, pitch; the "
-                               "Athlete track's skill layer holds the head there; at the joint level your head joints "
-                               "move the camera: chain cam_to_head with the head links); the trunk's pose is your "
-                               "robot's pose (x, y, yaw) with the IMU's roll and pitch, at trunk_height above the "
-                               "floor. The `cameras` list of this spec holds world poses of the moment the spec was "
-                               "read: use the robot's state instead"},
+                               "(x forward, y left, z up) at the head angles cam_to_trunk_head (yaw, pitch); the head "
+                               "moves the camera: every robot's state carries head.cam_to_trunk at its head angles of "
+                               "that step (use the state of the frame's step for a frame), and head_chain gives it for "
+                               "any angles: T_trunk_yaw . Rot(yaw_axis, yaw) . T_yaw_pitch . Rot(pitch_axis, pitch) . "
+                               "T_pitch_cam; the trunk's pose is your robot's pose (x, y, yaw) with the IMU's roll and "
+                               "pitch, at trunk_height above the floor. The `cameras` list of this spec holds world "
+                               "poses of the moment the spec was read: use the robot's state instead"},
             "penalties": {"removal_s": S.PENALTY_S, "increment_s": S.PENALTY_INC_S, "ball_holding_s": S.HOLD_S,
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
@@ -995,7 +1042,7 @@ class Soccer:
             # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
             # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
             out["robot"] = {k: v for k, v in out["robot"].items()
-                            if k not in ("walk", "walk_limits", "kick", "ball_skills", "strike_zone")}
+                            if k not in ("walk", "walk_limits", "head", "kick", "ball_skills", "strike_zone")}
         return out
 
     def players(self):

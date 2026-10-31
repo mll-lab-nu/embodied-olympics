@@ -2129,6 +2129,86 @@ def test_stand_kick_approach():
     assert shas[0] == shas[1]
 
 
+def test_head_chain_and_look():
+    """soccer-rc-11 (HEADLOOK 10-31): the head camera's chain (game spec camera.head_chain, the state's cam_to_trunk)
+    is MuJoCo's camera pose at any head angles; look_angles puts a point at the image centre; builtin_players has the
+    same functions (the seat imports no simulator)."""
+    import builtin_players as bp
+    w = world()
+    for y, p in ((0.0, 0.0), (0.0, 0.3), (0.7, -0.2), (-1.0, 0.8), (0.3, 0.35)):
+        a, b = np.array(w.cam_to_trunk([y, p])), S.chain_cam_to_trunk(w.head_chain, y, p)
+        assert np.abs(a - b).max() < 1e-5, (y, p, np.abs(a - b).max())
+        assert np.abs(b - bp.chain_cam_to_trunk(w.head_chain, y, p)).max() < 1e-12
+    for pt in ((2.0, 0.0, -0.5), (1.0, 1.0, -0.6), (5.0, -2.0, -0.57), (0.9, 0.2, -0.57)):
+        a = S.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)
+        assert np.abs(a - bp.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)).max() < 1e-12
+        T = S.chain_cam_to_trunk(w.head_chain, *a)
+        d = T[:3, :3].T @ (np.array(pt) - T[:3, 3])
+        if np.all((a > w.head_lo + 1e-6) & (a < w.head_hi - 1e-6)):
+            assert d[2] > 0 and abs(d[0] / d[2]) < 1e-3 and abs(d[1] / d[2]) < 1e-3, (pt, a, d)
+
+
+def test_look_command_moves_the_head():
+    """soccer-rc-11: `look` sets the head's request (angles, a field point, back to the hold) and leaves the body's
+    command alone; a body command's `head` sets angles too; the goal moves at most speed x 20 ms per step; the skill
+    layer holds the head at its goal against its weight (up to soccer-rc-10 the T1's pitch sagged to ~0.64 at a 0.30
+    target); the state reports the angles, the goal and cam_to_trunk at the angles; the Engineer spec has no
+    robot.head; a world without the diagnosis switch serves no true ball."""
+    S.READY_S, ready = 1e9, S.READY_S
+    try:
+        w = S.World(seed=3, absent=[r for r in S.ROBOTS if r != "A2"])
+    finally:
+        S.READY_S = ready
+    r = w.rob["A2"]
+    w.place("A2", 0.0, 0.0, 0.0)
+    run_steps(w, 100)
+    q = w.d.qpos[r.jq[r.head]]
+    assert abs(q[1] - S.HEAD_HOLD[1]) < 0.06 and abs(q[0]) < 0.06, q          # held where asked
+    w.command("A2", {"type": "walk", "v": [0.2, 0.0, 0.0]})
+    w.command("A2", {"type": "look", "yaw": 0.8, "pitch": 0.7, "speed": 1.0})
+    assert w.prog["A2"]["type"] == "walk"                                      # the body's command goes on
+    g0 = w.head_goal["A2"].copy()
+    run_steps(w, 1)
+    assert np.all(np.abs(w.head_goal["A2"] - g0) <= 1.0 * S.CONTROL_DT + 1e-9)
+    run_steps(w, 100)
+    st = w.self_state("A2")
+    assert st["head"]["goal"] == [0.8, 0.7] and st["head"]["look"] == "angles", st["head"]
+    assert abs(st["head"]["yaw"] - 0.8) < 0.2 and abs(st["head"]["pitch"] - 0.7) < 0.2, st["head"]   # walking: the soft head PD
+    C = S.chain_cam_to_trunk(w.head_chain, st["head"]["yaw"], st["head"]["pitch"])
+    assert np.abs(np.array(st["head"]["cam_to_trunk"]) - C).max() < 1e-5
+    assert "diag_ball" not in st
+    w.command("A2", {"type": "look", "pitch": 2.5})                           # clipped; the yaw request kept
+    assert w.look["A2"]["q"][0] == 0.8 and w.look["A2"]["q"][1] == w.head_hi[1]
+    w.command("A2", {"type": "stand", "head": [-0.5, 0.2]})
+    assert w.prog["A2"]["type"] == "stand" and list(w.look["A2"]["q"]) == [-0.5, 0.2]
+    w.command("A2", {"type": "look", "at": [1.0, 0.0]})                       # a field point ahead
+    run_steps(w, 60)
+    st = w.self_state("A2")
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, r.quat(w.d))
+    C = np.array(st["head"]["cam_to_trunk"])
+    pc = C[:3, :3].T @ (R.reshape(3, 3).T @ (w.look["A2"]["p"] - w.d.qpos[r.rq:r.rq + 3]) - C[:3, 3])
+    assert st["head"]["look"] == "at" and st["head"]["pitch"] > 0.5, st["head"]
+    assert pc[2] > 0 and abs(pc[0] / pc[2]) < 0.2 and abs(pc[1] / pc[2]) < 0.2, pc   # the point near the image centre
+    w.command("A2", {"type": "look"})                                          # back to the hold
+    run_steps(w, 60)
+    assert w.look["A2"] is None and np.allclose(w.head_goal["A2"], S.HEAD_HOLD)
+    m = P.SPORT.build(dataclasses.replace(cfg("duel"), action_level="low"))
+    assert "head" not in P.SPORT.spec(m.cfg, "A", m)["robot"]
+    m = P.SPORT.build(cfg("duel"))
+    sp = P.SPORT.spec(m.cfg, "A", m)
+    assert sp["robot"]["head"]["range_rad"] == [[round(float(a), 4), round(float(b), 4)]
+                                               for a, b in zip(m.w.head_lo, m.w.head_hi)]
+    assert sp["robot"]["head"]["speed_max_rad_s"] == [round(x, 2) for x in S.HEAD_SPEED_MAX]
+    assert set(sp["camera"]["head_chain"]) == {"T_trunk_yaw", "yaw_axis", "T_yaw_pitch", "pitch_axis", "T_pitch_cam"}
+    lay = P.SPORT.action_layer("high")
+    cmd = lay.parse("A", {"type": "look", "yaw": 0.3, "entity": "2"}, m, {})
+    assert m.apply("A", cmd)["robot"] == 2 and m.w.look["A2"]["mode"] == "angles"
+    cmd = lay.parse("A", {"type": "walk", "v": [0.1, 0, 0], "head": [0.1, 0.5], "entity": "3"}, m, {})
+    m.apply("A", cmd)
+    assert list(m.w.look["A3"]["q"]) == [0.1, 0.5] and m.w.prog["A3"]["type"] == "walk"
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

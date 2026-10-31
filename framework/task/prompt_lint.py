@@ -316,8 +316,12 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         driven = set(bodyfacts.joints(ctx.get("robot_model_src")))
         if len(cam) != 1 or any(f"`{j}`" not in cam[0] for j in js) or not set(js) <= driven:
             bad.append("the movable-camera line does not name the joints that move the camera")
+    elif f.get("camera_skill") and f["track"] != "engineer" and ts["sensors"].get("cameras"):
+        if len(cam) != 1 or f"`{f['camera_skill']}`" not in cam[0]:
+            bad.append("the Athlete's movable-camera line does not name the skill that aims the camera")
     elif cam:
-        bad.append("a movable-camera line where the camera does not move with actuated joints (or not Engineer)")
+        bad.append("a movable-camera line where the camera does not move with actuated joints (Engineer) or by a "
+                   "declared camera skill (Athlete)")
     # the Engineer's command names come from `game spec`; the Athlete's skills from what is available
     eng = [x for x in lines if x.startswith("- You are the Engineer")]
     if f["track"] == "engineer":

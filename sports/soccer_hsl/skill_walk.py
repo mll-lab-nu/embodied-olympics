@@ -38,7 +38,11 @@ def _range(ranges, n):
 
 
 class SkillWalk:
-    def __init__(self, body: str = "booster_t1_23dof", ranges=None, head=HEAD):
+    """obs_head: the head angles the walking policy reads instead of the real ones (soccer-rc-11: the head angles it was
+    trained with, (0, 0.64) on the T1, whatever the head does; None: the real angles); step(state, v, head=...) sets
+    the head joints' targets (default: HEAD)."""
+
+    def __init__(self, body: str = "booster_t1_23dof", ranges=None, head=HEAD, obs_head=None):
         z = np.load(SKL.skill_path(body, "loco"), allow_pickle=False)
         self.joints = [str(j) for j in z["joints"]]
         n = len(self.joints)
@@ -47,6 +51,7 @@ class SkillWalk:
         self.lo_cmd, self.hi_cmd = np.asarray(z["cmd_lo"], float), np.asarray(z["cmd_hi"], float)
         self.head = [i for i, j in enumerate(self.joints) if "head" in j]
         self.head_q = head
+        self.obs_head = obs_head
 
     def reset(self):
         self.loco.reset()
@@ -56,12 +61,16 @@ class SkillWalk:
         v = np.clip(np.asarray(v, float), -1.0, 1.0)
         return np.where(v >= 0.0, v * self.hi_cmd, -v * self.lo_cmd)
 
-    def step(self, state, v):
+    def step(self, state, v, head=None):
         q = np.asarray(state["joint_pos"], float)
-        t = self.loco.step(state["trunk_quat"], _w_body(state), q, np.asarray(state["joint_vel"], float),
-                           self.physical(v))
-        if self.head and self.head_q is not None:
-            t[self.head] = self.head_q[:len(self.head)]
+        qd = np.asarray(state["joint_vel"], float)
+        if self.obs_head is not None and self.head:
+            q, qd = q.copy(), qd.copy()
+            q[self.head], qd[self.head] = self.obs_head[:len(self.head)], 0.0
+        t = self.loco.step(state["trunk_quat"], _w_body(state), q, qd, self.physical(v))
+        hq = head if head is not None else self.head_q
+        if self.head and hq is not None:
+            t[self.head] = hq[:len(self.head)]
         return [float(x) for x in t]
 
 
