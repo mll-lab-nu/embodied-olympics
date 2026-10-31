@@ -267,12 +267,13 @@ def _toolkit_model():
 
 class TrainedReference:
     """The Engineer track's oracle and our reference program (sport.toml [modes.low] oracle_class): the trained
-    players' code (trained/g1player.py: C3 rally + S1C2 drop serve) on this seat's interface: the observation's
+    players' code (trained/g1player.py: the F3 rally network + the S1C2 drop serve, = sim/platform_side.py LEVELS[3];
+    C3 up to tennis_g1-4) on this seat's interface: the observation's
     state and its camera images (both cameras, every frame triangulated, the flight fitted and flown forward to the
     decision step), joint-level commands. The same program as the platform's level 3, on the seat's HTTP side."""
     every_s = 0.02
 
-    def __init__(self, spec: dict, seat: str, seed: int = 0, rally: str = "rally_c3", serve: str = "serve_s1c2"):
+    def __init__(self, spec: dict, seat: str, seed: int = 0, rally: str = "rally_f3", serve: str = "serve_s1c2"):
         lib = _trained_dir()
         if lib not in sys.path:
             sys.path.insert(0, lib)

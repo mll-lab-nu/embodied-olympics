@@ -526,6 +526,21 @@ def test_platform_levels_at_seat_parity():
                 assert info["state"] - info["camera"] == lat, info
 
 
+
+def test_reference_program_is_level_3():
+    """Our reference program (builtin_players.TrainedReference, the oracle) and the trained player's defaults play
+    level 3's networks (sim/platform_side.py LEVELS[3]: F3 + S1C2 since tennis_g1-5), so the reference stays the
+    level-3 program on a seat when the levels change."""
+    import inspect
+    import platform_side as PS
+    import builtin_players as bp
+    sys.path.insert(0, str(SPORT / "trained"))
+    import g1player as gp
+    for f in (bp.TrainedReference.__init__, gp.Player.__init__):
+        ps = inspect.signature(f).parameters
+        assert (ps["rally"].default, ps["serve"].default) == (PS.LEVELS[3]["rally"], PS.LEVELS[3]["serve"]), f
+
+
 def test_oracle_acts_pass_the_core_checks():
     """The oracle's acts pass the core's action checks (core.sport.parse_action: the published schema, then the
     layer) and take effect."""

@@ -7,7 +7,7 @@ seat's observe delivers (the newest taken camera_latency_steps before the decisi
 ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (gains within the body's caps)
 and its drop serve's toss {pos, height 0}.
 
-    Player(spec, rally="rally_c3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=D + L)
+    Player(spec, rally="rally_f3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=D + L)   (rally: the level's network)
     Player.decide(k, state, frames=[(step, [tile per camera]), ...], truth=None) -> [commands]
 
 How it plays (the training harness's game driver, eo/train/harness/g1game_drive.py, on the seat's information):
@@ -46,7 +46,7 @@ def rotz(a):
 
 
 class Player:
-    def __init__(self, spec: dict, rally: str = "rally_c3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
+    def __init__(self, spec: dict, rally: str = "rally_f3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
                  ball_lead_steps: int = 2, cams=None):
         self.pol = GP.Policy(rally)
         self.serve_net = GP.Actor(serve) if serve else None

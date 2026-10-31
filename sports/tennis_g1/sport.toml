@@ -144,8 +144,9 @@ b9_test = "test_b9_feasibility_record"
 
 [modes.low]                           # Agent as Robotics Engineer: open robot control
 official = "open"
-oracle_class = "builtin_players:TrainedReference"   # our reference program: the trained controller (C3 + S1C2) on the
-                                      # seat's camera images (the program of level 3, on the seat's side)
+oracle_class = "builtin_players:TrainedReference"   # our reference program: the trained controller (F3 + S1C2 since
+                                      # tennis_g1-5; C3 + S1C2 before) on the seat's camera images (the program of level
+                                      # 3, on the seat's side)
 reference = "trained"                 # the library the oracle uses (solution/skill): the weights and the player code
 open_note = "Timing: a command takes effect at the first 10 ms control step at least two steps (20 ms) after the state it answers (reaction delay 2) and the world does not wait while your program computes; a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller, stiff legs, or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the net, the ball and the opponent; the kinematics library (bodies/control/kinematics.py) gives FK, IK and the bias torques."
 toolkit = "seat/toolkit.toml"
