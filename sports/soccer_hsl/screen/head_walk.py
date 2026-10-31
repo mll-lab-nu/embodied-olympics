@@ -1,5 +1,6 @@
 """Screening (HEADLOOK 10-31, soccer-rc-11): does the skill layer keep its balance and walk well while the head moves?
-One robot (A2) on the field, every other robot absent, the referee's ready state held (no set, no penalties), a seeded
+One robot (A2) on the field, every other robot absent, the referee's ready state held (no set), put back at the
+centre at a segment's start when it walked near the field's edge or off the carpet (penalty time not measured), a seeded
 schedule of walk commands (segments of SEG_S s: speeds over the walking skill's range) and one head pattern:
 
     hold     the head on its hold (the baseline)
@@ -7,11 +8,12 @@ schedule of walk commands (segments of SEG_S s: speeds over the walking skill's 
     jump     a new random head goal every JUMP_S s at the given speed cap (--speed rad/s; default the motor's limit)
     sweep    yaw and pitch swept sinusoidally over the whole range (yaw period --period s, pitch period 1.37 x that)
     track    `look at` a field point 1-4 m away that changes every segment
+    pose     the head at one goal (--yaw, --pitch) for the whole run
     kick     no walking: the ball placed 0.5-2 m ahead, a kick command each segment, the head on `jump` meanwhile
              (with --speed) or held (--speed 0)
 
 Prints one JSON line: falls, fallen time, walking quality (the trunk's velocity in the robot's frame over each
-segment's last SETTLE_S s against the command: mean absolute error per axis), the head's tracking error (actual angle
+segment's last SETTLE_S s, averaged, against the command: mean absolute error per axis), the head's tracking error (actual angle
 against the goal: mean, p95), peak head joint speed and torque, kicks (struck, launch speed). Run in the simulator
 image from the sport directory (PYTHONPATH=.:<repo>):
 
@@ -34,7 +36,9 @@ SEG_S, SETTLE_S, JUMP_S = 4.0, 2.0, 0.5
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pattern", default="hold", choices=["hold", "static", "jump", "sweep", "track", "kick"])
+    ap.add_argument("--pattern", default="hold", choices=["hold", "static", "jump", "sweep", "track", "kick", "pose"])
+    ap.add_argument("--yaw", type=float, default=0.0)
+    ap.add_argument("--pitch", type=float, default=0.3)
     ap.add_argument("--speed", type=float, default=None, help="head speed cap (rad/s); kick: 0 = head held")
     ap.add_argument("--period", type=float, default=2.0, help="sweep: the yaw period (s)")
     ap.add_argument("--seed", type=int, default=1)
@@ -55,7 +59,7 @@ def main(argv=None):
     others = [r for r in S.ROBOTS if r != "A2"]
     w = S.World(level=0, seed=a.seed, absent=others)
     name, r, d = "A2", w.rob["A2"], w.d
-    rng = np.random.default_rng([a.seed, 7, ["hold", "static", "jump", "sweep", "track", "kick"].index(a.pattern)])
+    rng = np.random.default_rng([a.seed, 7, ["hold", "static", "jump", "sweep", "track", "kick", "pose"].index(a.pattern)])
     w.place(name, 0.0, 0.0, 0.0)
     w.place_ball(30.0, 30.0) if a.pattern != "kick" else None
     lo, hi = w.head_lo, w.head_hi
@@ -64,14 +68,20 @@ def main(argv=None):
     settle_k = int(round(SETTLE_S / S.CONTROL_DT))
     v_err, cur_v, seg_v = [], np.zeros(3), []
     h_err, qd_max, tau_max = [], np.zeros(2), np.zeros(2)
-    fallen_k, kicks, struck, launch = 0, 0, 0, []
+    fallen_k, kicks, struck, launch, fall_ctx, replaced = 0, 0, 0, [], [], 0
     falls0 = w.stats[name]["falls"]
     t0 = time.time()
     act = [int(m) for m in r.act]
     for k in range(n):
+        if k % seg_k == 0 and w.fallen[name] is None and (abs(r.xy(d)[0]) > 4.5 or abs(r.xy(d)[1]) > 2.5
+                                                          or w.penalty[name] is not None):
+            if w.penalty[name] is not None:              # kept on the field: back to the centre (not measured)
+                w._release(name)
+            w.place(name, 0.0, 0.0, float(rng.uniform(-math.pi, math.pi)))
+            replaced += 1
         if k % seg_k == 0:                            # a new segment
-            if seg_v:
-                v_err.append(np.mean(np.abs(np.array(seg_v) - cur_v), axis=0))
+            if seg_v and len(seg_v) >= settle_k // 2:
+                v_err.append(np.abs(np.mean(np.array(seg_v), axis=0) - cur_v))
             seg_v = []
             if a.pattern == "kick":
                 if w.fallen[name] is None and w.penalty[name] is None:
@@ -91,6 +101,8 @@ def main(argv=None):
                 cur_v = S.walk_physical(v)
                 if w.fallen[name] is None and w.penalty[name] is None:
                     w.command(name, {"type": "walk", "v": [float(x) for x in v]})
+            if w.fallen[name] is None and a.pattern == "pose":
+                w.command(name, {"type": "look", "yaw": a.yaw, "pitch": a.pitch})
             if w.fallen[name] is None and a.pattern == "static":
                 w.command(name, {"type": "look", "yaw": float(rng.uniform(lo[0], hi[0])),
                                  "pitch": float(rng.uniform(lo[1], hi[1]))})
@@ -108,8 +120,15 @@ def main(argv=None):
             w.command(name, {"type": "look", "yaw": float(mid[0] + amp[0] * math.sin(2 * math.pi * t / a.period)),
                              "pitch": float(mid[1] + amp[1] * math.sin(2 * math.pi * t / (1.37 * a.period))),
                              **({"speed": float(a.speed)} if a.speed else {})})
+        was_up = w.fallen[name] is None
         w.advance()
+        if w.penalty[name] is not None or w.on_bench(name):
+            continue                                  # off the field (it walked off the carpet): not measured
         if w.fallen[name] is not None:
+            if was_up:                                # the moment of a fall: the head and the command
+                fall_ctx.append(dict(t=round(k * S.CONTROL_DT, 2), head=[round(float(x), 2) for x in d.qpos[r.jq[r.head]]],
+                                     goal=[round(float(x), 2) for x in w.head_goal[name]],
+                                     cmd=None if cur_v is None else [round(float(x), 2) for x in cur_v]))
             fallen_k += 1
             continue
         qh, qdh = d.qpos[r.jq[r.head]], d.qvel[r.jv[r.head]]
@@ -134,7 +153,8 @@ def main(argv=None):
                head_err_mean=[round(float(x), 4) for x in he.mean(axis=0)],
                head_err_p95=[round(float(x), 4) for x in np.percentile(he, 95, axis=0)],
                head_qd_max=[round(float(x), 2) for x in qd_max], head_tau_max=[round(float(x), 3) for x in tau_max],
-               kicks=kicks, struck=struck, launch_mean=round(float(np.mean(launch)), 3) if launch else None,
+               yaw=a.yaw if a.pattern == "pose" else None, pitch=a.pitch if a.pattern == "pose" else None,
+               fall_ctx=fall_ctx[:20], replaced=replaced, kicks=kicks, struck=struck, launch_mean=round(float(np.mean(launch)), 3) if launch else None,
                wall_s=round(time.time() - t0, 1))
     line = json.dumps(out)
     print(line, flush=True)
