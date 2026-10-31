@@ -321,6 +321,12 @@ class SSLMatch(MatchBase):
         if self.opp is not None:
             self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
             self.link.model("state", "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee")
+        # core 0.5.6 (SCRIPTSEAT, Chi 10-31: core/platform_seat.py): with MatchConfig.platform_seat the scripted team
+        # plays as a player seat: its program (SSLSport.platform_program: the same ScriptedTeam, the same rng stream)
+        # runs in a process of its own; the world only takes its view after every step (platform_observe: the
+        # PlatformLink's channel at the seat's latency, its own SSL-Vision stream captured here as before) and applies
+        # the commands the core hands back, received like a seat's acts (apply(OPP, ...)); step() decides nothing
+        self.seat_mode = self.opp is not None and bool(getattr(cfg, "platform_seat", None))
         self._mut = 0  # bumped by every change of the match between steps (observe's cache)
         self._obs_cache = {} if cfg.slowdown is not None else None   # real-time worlds (a test may poke the world)
         self.stopped = None  # the unit end now under review
@@ -355,7 +361,7 @@ class SSLMatch(MatchBase):
     def step(self):
         w = self.w
         self._mut += 1
-        if self.opp is not None and w.referee.stage != "POST_GAME":
+        if self.opp is not None and not self.seat_mode and w.referee.stage != "POST_GAME":
             ch = "state" if self.opp_vision is not None else "truth"
             view = self.link.sense(ch, w.k, self.opponent_view() if self.opp_vision is not None
                                    else w.truth_view("yellow"))
@@ -395,8 +401,27 @@ class SSLMatch(MatchBase):
         return [e for e in new if e.get("type") not in ("skill", "robot_event")]
 
     def platform_report(self):
-        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink)."""
-        return {OPP: self.link.report()} if self.link is not None else {}
+        """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink); as a platform seat (core
+        0.5.6) the core's queue measures it (its commands' decision and receipt steps)."""
+        return {OPP: self.link.report()} if self.link is not None and not self.seat_mode else {}
+
+    def platform_seats(self):
+        """core 0.5.6: the scripted team plays as a player seat (MatchConfig.platform_seat)."""
+        return [OPP] if self.seat_mode else []
+
+    def platform_observe(self, side, k):
+        """core 0.5.6, under the lock after step k: the scripted team's view of step k, the one the in-world decision
+        read (the PlatformLink's channel at the seat's latency: SSL-Vision's packets of its own stream, its robots'
+        sensors and the referee; the truth in a preview format), with the step of the snapshot it answers."""
+        w = self.w
+        if side != OPP or not self.seat_mode or w.referee.stage == "POST_GAME":
+            return None
+        ch = "state" if self.opp_vision is not None else "truth"
+        view = self.link.sense(ch, k, self.opponent_view() if self.opp_vision is not None
+                               else w.truth_view("yellow"))
+        if view is None:
+            return None
+        return {"view": view, "info_steps": {ch: self.link.last.get(ch)}}
 
     def opponent_view(self) -> dict:
         """what the scripted team gets in the SSL-Vision formats, as a player of its team: its own robots' state (pose,
@@ -415,6 +440,17 @@ class SSLMatch(MatchBase):
             us[n] = dict(r, ball_in_beam=beam)
         return {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
                 "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
+
+    def execute_platform(self, body) -> dict:
+        """core 0.5.6: one command of the scripted team's program, checked at its effect step as the in-world path
+        checked it (check_act with the skill schema and the yellow robots on the field; refused: counted) and
+        executed for yellow."""
+        try:
+            cmd = check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
+        except Refused as exc:
+            self.opp_refused += 1
+            return {"rejected": str(exc)[:200]}
+        return self.execute("yellow", cmd)
 
     def execute(self, team, cmd) -> dict:
         self._mut += 1
@@ -456,6 +492,8 @@ class SSLMatch(MatchBase):
     def apply(self, seat, cmd):
         """A command takes effect now (the control-step boundary). A robot that left the field since the request was
         checked: that command is not carried out ({"rejected"} for a single command)."""
+        if seat == OPP:                  # core 0.5.6: a platform seat's command (the scripted team, received by the core)
+            return self.execute_platform(cmd)
         team = self.team_of_seat(seat)
         if self.w.referee.stage == "POST_GAME" or self.stopped is not None:
             return {"rejected": "the world is stopped"}
@@ -911,8 +949,28 @@ class KickOff:
         return None
 
 
+class ScriptedSeat:
+    """core 0.5.6 (core/platform_seat.py): the scripted team's program in its own process: the ScriptedTeam of the
+    match's level with the match's rng stream, fed every view of the match in order (its own reaction buffer and
+    decision cadence, as in the world)."""
+
+    def __init__(self, cfg):
+        use_division(cfg.format)
+        level = int(cfg.level or DEFAULT_LEVEL)
+        self.team = scripted_team(level, "yellow", stream(cfg, "opponent:yellow"))
+
+    def decide(self, job):
+        obs = job["obs"]
+        bodies = list(self.team.act(obs["view"]) or [])
+        return {"commands": bodies, "info_steps": obs.get("info_steps")} if bodies else {"commands": []}
+
+
 class SSLSport:
     name, protocol, revision, source_dirs, workers = "soccer_ssl", "realtime", REVISION, [HERE], ("render",)
+
+    def platform_program(self, side, cfg):
+        """core 0.5.6: the scripted team's program (ScriptedSeat), built in the platform seat's process."""
+        return ScriptedSeat(cfg)
 
     def build(self, cfg):
         return SSLMatch(cfg)
