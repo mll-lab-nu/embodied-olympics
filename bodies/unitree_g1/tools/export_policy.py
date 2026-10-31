@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Provenance of bodies/unitree_g1/policy/motion.npz: the weights of Unitree's walking policy (unitree_rl_gym
 deploy/pre_train/g1/motion.pt, BSD-3-Clause; a TorchScript LSTM actor) as plain arrays, so that the simulator runs it
-with numpy (body.py WalkPolicy) and needs no torch. The network: LSTM(47 -> 64, one layer), then Linear(64 -> 32),
+with numpy (unitree_walk.py WalkPolicy) and needs no torch. The network: LSTM(47 -> 64, one layer), then Linear(64 -> 32),
 ELU, Linear(32 -> 12); the gates in PyTorch's order (input, forget, cell, output).
 
     python -I tools/export_policy.py PATH/TO/motion.pt          (needs torch; not in the image)

@@ -40,7 +40,7 @@ def rest_q(B, K):
     """the robot's joints (kinematics.py order) at its rest pose: legs at the policy's stance"""
     R = B.decl["rest"]
     q = np.zeros(K.nj)
-    q[K.groups["legs"]] = B.decl["walk"]["default_angles"]
+    q[K.groups["legs"]] = B.decl["legs"]["stance"]
     if len(K.groups["waist"]) == 3:            # G1: yaw, roll, pitch; [rest] waist = [pitch, yaw]
         q[K.groups["waist"]] = [R["waist"][1], 0.0, R["waist"][0]]
     arms = K.groups["arms"]

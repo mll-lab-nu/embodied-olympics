@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "9f4488b439695b70414d01316c391a13fe5f98704b7366dcef286d5e012e6596",
+  "state_sha": "5fce9553f99798696707bf14999fe0da169b2f4f443ac18cee435c338c45a21a",
   "scores": {
    "A": 21,
    "B": 22
   },
   "winner": "B",
-  "k": 13317
+  "k": 13859
  },
  "source": "core/local.py, players {'A': 'random', 'B': 'random'}, cfg {'sport': 'beachvolleyball', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 3, 'first': 'A', 'action_level': 'high', 'sides': None}"
 }

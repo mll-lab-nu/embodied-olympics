@@ -136,7 +136,7 @@ class TeamWorldAdapter:
                     masks[key] = (aid, np.asarray(inst.vadr, int), float(inst.dt),
                                   {r: np.array([act_of.get(int(x)) == r for x in aid]) for r in robots})
                 aid, vadr, pdt, per = masks[key]
-                p = np.maximum(np.asarray(d.ctrl[aid], float) * np.asarray(d.qvel[vadr], float), 0.0)
+                p = np.maximum(np.asarray(t, float) * np.asarray(d.qvel[vadr], float), 0.0)   # the stage's torque
                 for r, msk in per.items():
                     if msk.any():
                         adapter.work[r] += float(p[msk].sum()) * pdt

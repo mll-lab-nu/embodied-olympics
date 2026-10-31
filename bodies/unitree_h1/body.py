@@ -65,6 +65,28 @@ def _toml(p):
     return tomllib.loads(Path(p).read_text())
 
 
+WALKER_FILES = ("unitree_walk.toml",)            # the walkers' parameters (Chi 10-30: no policy data in body.toml)
+
+
+def _merge(a: dict, b: dict) -> dict:
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(a.get(k), dict):
+            _merge(a[k], v)
+        else:
+            a[k] = v
+    return a
+
+
+def load_decl() -> dict:
+    """body.toml, with each walker's parameters (WALKER_FILES) merged into its [walk] where the file is present: a seat
+    given no walker holds neither the walker's code nor its parameters, and the body works without them."""
+    d = _toml(HERE / "body.toml")
+    for f in WALKER_FILES:
+        if (HERE / f).is_file():
+            _merge(d, _toml(HERE / f))
+    return d
+
+
 def _fmt(v):
     return " ".join(repr(float(x)) for x in v)
 
@@ -77,7 +99,7 @@ class H1Body:
     kind = "legged"
 
     def __init__(self):
-        self.decl = _toml(HERE / "body.toml")
+        self.decl = load_decl()
         self.hands = _toml(HANDS / "hands.toml")
         self.name = self.decl["body"]["name"]
         self.revision = self.decl["body"]["revision"]
@@ -230,59 +252,6 @@ class H1Body:
         return H1Rig(self, model, prefix, arm, hand, rest)
 
 
-class WalkPolicy:
-    """Unitree's H1-2 walking policy (body.toml [walk]) for one robot: the observation, the LSTM memory, the leg
-    targets. The network (LSTM 47 -> 64, Linear 64 -> 32, ELU, Linear 32 -> 12) runs in numpy (float64) from
-    policy/motion.npz (tools/export_policy.py: the weights of Unitree's motion.pt, unchanged)."""
-
-    def __init__(self, decl):
-        W = decl["walk"]
-        z = np.load(HERE / W["weights"])
-        self.w_ih, self.w_hh = z["w_ih"].astype(float), z["w_hh"].astype(float)
-        self.b = z["b_ih"].astype(float) + z["b_hh"].astype(float)
-        self.w0, self.b0 = z["w0"].astype(float), z["b0"].astype(float)
-        self.w2, self.b2 = z["w2"].astype(float), z["b2"].astype(float)
-        self.nh = self.w_hh.shape[1]
-        self.default = np.array(W["default_angles"], float)
-        self.scale = float(W["action_scale"])
-        S = W["obs_scales"]
-        self.s_ang, self.s_pos, self.s_vel = S["ang_vel"], S["dof_pos"], S["dof_vel"]
-        self.s_cmd = np.array(S["cmd"], float)
-        self.period = float(W["gait_period_s"])
-        self.reset()
-
-    def reset(self):
-        self.h = np.zeros(self.nh)
-        self.c = np.zeros(self.nh)
-        self.action = np.zeros(12)
-        self.targets = self.default.copy()
-
-    def net(self, x):
-        g = self.w_ih @ x + self.w_hh @ self.h + self.b
-        n = self.nh
-        sig = lambda v: 1.0 / (1.0 + np.exp(-v))
-        i, f, gg, o = sig(g[0:n]), sig(g[n:2 * n]), np.tanh(g[2 * n:3 * n]), sig(g[3 * n:4 * n])
-        self.c = f * self.c + i * gg
-        self.h = o * np.tanh(self.c)
-        y = self.w0 @ self.h + self.b0
-        y = np.where(y > 0, y, np.expm1(np.minimum(y, 0.0)))          # ELU
-        return self.w2 @ y + self.b2
-
-    def step(self, quat, omega, q, qd, cmd, t):
-        w, x, y, z = quat
-        g = np.array([2 * (-z * x + w * y), -2 * (z * y + w * x), 1 - 2 * (w * w + z * z)])
-        ph = (t % self.period) / self.period
-        obs = np.concatenate([omega * self.s_ang, g, np.asarray(cmd) * self.s_cmd, (q - self.default) * self.s_pos,
-                              qd * self.s_vel, self.action, [math.sin(2 * math.pi * ph), math.cos(2 * math.pi * ph)]])
-        self.action = self.net(obs)
-        self.targets = self.action * self.scale + self.default
-        return self.targets
-
-    def state(self):
-        """The policy's memory (LSTM state, last action): for hashing and copying."""
-        return np.concatenate([self.h, self.c, self.action])
-
-
 class H1Rig:
     """One mounted H1 in a compiled model: upper-body addresses, limits and servo (as the other bodies' Rig), plus the
     legs: the walking policy and its PD."""
@@ -347,6 +316,7 @@ class H1Rig:
             self.ltau = model.actuator_ctrlrange[self.laid, 1].copy()
             fj = next(j for j in range(model.njnt) if model.jnt_bodyid[j] == self.base_body)
             self.fqadr, self.fvadr = int(model.jnt_qposadr[fj]), int(model.jnt_dofadr[fj])
+            from .unitree_walk import WalkPolicy  # the walker's module, imported only when a rig walks
             self.policy = WalkPolicy(D)
             self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
             self.leg_targets = self.policy.default.copy()
@@ -433,7 +403,7 @@ class H1Rig:
         self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt)
         if not self.fixed_base:
             lt = self.lkp * (self.leg_targets - d.qpos[self.lqadr]) - self.lkd * d.qvel[self.lvadr]
-            self.legs_act.write(d, lt)
+            self.legs_act.write(d, lt, self.lkd)
 
     def self_collisions(self) -> dict:
         """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):
