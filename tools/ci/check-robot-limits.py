@@ -206,7 +206,8 @@ def main() -> int:
         d = tomllib.loads(st.read_text())
         arm, body = (d.get("arm") or {}).get("body"), (d.get("body") or {}).get("name")
         legs = (d.get("legs") or {}).get("body")
-        if not arm and not body and not legs:
+        models = list((d.get("models") or {}).get("bodies") or [])
+        if not arm and not body and not legs and not models:
             text = st.read_text()
             hit = [r for r, pat in HINTS.items() if re.search(pat, text)]
             if hit:
@@ -214,7 +215,10 @@ def main() -> int:
                   "([arm] body / [body]): its limits are not on the shared path yet")
             continue
         users.append(sport)
-        name = arm or legs or body
+        name = arm or legs or body or models[0]
+        if any(x not in robots for x in models):
+            F(f"S1 sports/{sport}: [models] {models}: not all library robots {list(robots)}")
+            continue
         if name not in robots:
             F(f"S1 sports/{sport}: {name!r} is not a library robot {list(robots)}")
             continue
@@ -227,7 +231,7 @@ def main() -> int:
             F(f"S2 sports/{sport}: {e}")
         S2 = (lambda m: W(f"{m} [only a warning: {why}]")) if why else F
         imports = re.search(r"from bodies import [^\n]*\b(limits|servo|load_body)\b|import bodies\.(limits|servo)\b|"
-                            r"from bodies\.(limits|servo) import", allc)
+                            r"from bodies\.(limits|servo) import|bodies\.\{?[a-z_]*\}?\.?body|vendor_body", allc)
         if not imports:
             S2(f"S2 sports/{sport}: references {name} but imports no bodies.limits / bodies.servo / load_body")
         if arm and not (("JerkLimiter" in allc and "TorqueRateLimiter" in allc) or "Servo(" in allc):
@@ -236,6 +240,9 @@ def main() -> int:
         if legs and not ("Actuators(" in allc and "WalkCommand(" in allc):
             S2(f"S2 sports/{sport}: [legs] {name}: the legs' motors and walking command do not go through "
                "servo.Actuators and servo.WalkCommand")
+        if models and not (".pd(" in allc and ".write(" in allc):
+            S2(f"S2 sports/{sport}: [models] {models}: the joints are not driven through the entry's JointPD "
+               "(bodies/vendor_body.py VendorBody.pd(...).write)")
         if body and not (".rig(" in allc or "Servo(" in allc):
             S2(f"S2 sports/{sport}: [body] {name}: the robot is not driven through its rig (rig.apply) or servo.Servo")
         for p, s in code.items():

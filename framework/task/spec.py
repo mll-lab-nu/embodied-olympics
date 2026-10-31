@@ -89,11 +89,15 @@ def team_size(d: dict) -> int:
 
 
 def body_name(d: dict) -> str:
-    """The robot's body: the robot library's ([body] name, [arm] body, [legs] body), else the sport's own robot."""
+    """The robot's body: the robot library's ([body] name, [arm] body, [legs] body, the default of [models] bodies),
+    else the sport's own robot."""
     for sec, key in (("body", "name"), ("arm", "body"), ("legs", "body")):
         v = (d.get(sec) or {}).get(key)
         if v:
             return str(v)
+    models = (d.get("models") or {}).get("bodies")
+    if models:
+        return str(models[0])
     return f"{d['sport']['name']}-robot"
 
 

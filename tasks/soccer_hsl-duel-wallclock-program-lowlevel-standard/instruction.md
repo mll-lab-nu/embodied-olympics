@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Duel · Engineer track
 
 ## 1. Goal
-You control a team of three Booster T1 robots (lower body) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
+You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -47,9 +47,10 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 4. Robot & Interface
 ### Robot and control
-- You control three robots, each a Booster T1 (lower body) with 12 actuated joints (legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
+- You control three robots, each a Booster T1 (23 DoF) with 23 actuated joints (head 2, arms 2 × 4, waist 1, legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
 - You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
+- Each robot's camera is in its head and moves with the head: the head joints (`aahead_yaw_joint`, `aahead_pitch_joint`) are yours to command, so you can turn the camera to change the view.
 
 ### Observations
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
@@ -58,7 +59,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### Control timing and latency
 - Control step: 20 ms of game time (0.2 s of real time).
+- Physics step: 5 ms of game time.
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
 - High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
@@ -70,7 +73,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### Development tools
 - Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights). The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
-- Your robot's model: `/opt/robot/t1_robot_only.xml`.
+- Your robot's model: `/opt/robot/booster_t1_23dof_robot_only.xml`.
 
 ### Compute and workspace
 - Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
@@ -105,5 +108,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/t1_robot_only.xml`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/booster_t1_23dof_robot_only.xml`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

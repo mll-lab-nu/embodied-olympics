@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Athlete track
 
 ## 1. Goal
-You control a team of three Booster T1 robots (lower body) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -47,8 +47,8 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 4. Robot & Interface
 ### Robot and control
-- You control three robots, each a Booster T1 (lower body). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You control three robots, each a Booster T1 (23 DoF). Your robots are held to the real robot's limits (`game spec` lists them).
+- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
@@ -58,7 +58,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### Control timing and latency
 - Control step: 20 ms of game time (0.2 s of real time).
+- Physics step: 5 ms of game time.
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
 - High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.

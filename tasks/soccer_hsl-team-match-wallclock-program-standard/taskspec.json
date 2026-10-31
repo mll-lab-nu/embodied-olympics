@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized or fallen robot stands until it may act again. When your side resigns the match ends."
+   "text": "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized robot stands until it may act again, a fallen one gets up by itself (its skill layer) and then stands. When your side resigns the match ends."
   }
  },
  "action_layer": "skill",
@@ -144,27 +144,27 @@
   },
   "robots": [
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r1"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r2"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r3"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r4"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r5"
    },
    {
-    "body": "booster_t1",
+    "body": "booster_t1_23dof",
     "id": "r6"
    }
   ],
@@ -228,7 +228,7 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/team_match@soccer-rc-8+core-0.2",
+   "ref": "soccer_hsl/team_match@soccer-rc-9+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
   "wall_bound_s": 35570.2
