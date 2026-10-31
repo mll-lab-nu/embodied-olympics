@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0551a5a4b0c7fc9acc2b3f433c523daf4dce46c846c0056247c9652f0ec5fa8b",
+   "digest": "sha256:d56d91acfab00971f1a380d279ae5c0213a9280027bc7f3c3e71a4a512f38d04",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.6"
   },
   "judge": {
-   "digest": "sha256:564c21bc3010ab7b97de3c01558dc56bd03bea7b94a9bfaa2c3aa37f19f73cd0",
+   "digest": "sha256:55d1ac143fbd08ad085ff150e49461470730c317374b1222b7f883cff0d6e082",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c4caddbae56216a7beb40468b0de166124decd9d24a861622354ba260be96c5a",
+   "digest": "sha256:29d56495074c7da3208bb0b5dc8090fed41a3dcf41e5786a7cab53268bc0c7d5",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.6"
   },
   "robot_assets": {
    "digest": "sha256:5c1e08eba1899634dc110fdf714da6ca8f84d23db12c1fbe2641a34fd773f1ce",
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:95fef929ccdb448022c42ad6c9cc3fb26c7c14d83433c9db0639af58cf7ceeac",
+   "digest": "sha256:c3de0405ba576f15f2c74c7da0a8ed331000d39b781efe24fd7d1561ecdc1153",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:2a3d9edb1cbf9db65fdfb7b1a449a8a54df495f9cd7673c88473d768f83d5b9a",
+   "digest": "sha256:51e4c903d119168d2d1dfd9de432b02683f081be24e500820ad5690b93ea05eb",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:9f1734b684a4ecbd855d3e7fb2579de05f522c8ecb464d6536009c2a50840f71",
+   "digest": "sha256:e216696cc57b3544aba4cf35db63fce8c47da49630924085ad216f5dae8127da",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.6",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
