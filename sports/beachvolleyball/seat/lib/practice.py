@@ -5,7 +5,7 @@ and referee, other seeds). What you get back is what a match gives you: the obse
 the images (as game observe); no ball or palm coordinates, no wind.
 
     from practice import Practice
-    sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher), "npc"
+    sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher), "practice_player"
                                                  # (the practice partner: a program of its own, not the official
                                                  # scripted pair; first="you" | "opponent") or, in format duel,
                                                  # "self" (both sides yours; first="A" | "B")

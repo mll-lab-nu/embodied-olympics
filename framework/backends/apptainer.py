@@ -281,7 +281,7 @@ class ApptainerBackend(Backend):
 
     def _job_size(self, request: dict, entries: dict) -> dict:
         n = int(request["seats"])
-        side = 1 + 2                                       # a practice NPC per seat (1 cpu), its driver (model seats)
+        side = 1 + 2                                       # a practice player per seat (1 cpu), its driver (model seats)
         cpus = int(request["world"]["cpus"]) + n * (int(request["per_seat"]["cpus"]) + side) + CONTROLLER["cpus"]
         mem = size_mb(request["world"]["memory"]) + n * (size_mb(request["per_seat"]["memory"]) + 3072) + \
             CONTROLLER["mem_mb"]

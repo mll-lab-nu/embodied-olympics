@@ -450,9 +450,9 @@ def test_open_robot_control():
 
 def test_practice_world_observes_as_the_match():
     """D1 (core/practice.py hooks): a practice world is the match's world at the task's level with seed 1 000 000 + S,
-    never an official level (decided 10-21): opponent none, the single format with the launcher; npc, the duel's world
-    with the practice partner on the other side (open robot control on both sides, as a low-level duel); self (format
-    duel), the duel's world with both sides yours. Its observation has the match's fields and robots'
+    never an official level (decided 10-21): opponent none, the single format with the launcher; practice_player, the
+    duel's world with the practice partner on the other side (open robot control on both sides, as a low-level duel);
+    self (format duel), the duel's world with both sides yours. Its observation has the match's fields and robots'
     fields and its images the match's tiles; /set (the launcher) answers without world quantities."""
     from core import local, spec as spec_mod
     decl = spec_mod.load(PLUGIN)
@@ -467,14 +467,14 @@ def test_practice_world_observes_as_the_match():
             return (sorted(v["state"]), {e: sorted(r) for e, r in v["state"]["robots"].items()},
                     [(t["x"], t["y"], t["width"], t["height"]) for t in v["observation"]["tiles"]])
         want = shape(cfg, SPORT.build(cfg), seat)
-        for opp in ("none", "npc") + (("self",) if fmt == "duel" else ()):
+        for opp in ("none", "practice_player") + (("self",) if fmt == "duel" else ()):
             pc = SPORT.practice_config(cfg, seat, opp, 5, None)
             assert pc.seed == 1_000_005 and pc.level is None
             pm = SPORT.build(pc)
             mine = SPORT.practice_seats(pc, seat)
-            assert mine == {"none": ("A",), "npc": (seat,), "self": ("A", "B")}[opp]
+            assert mine == {"none": ("A",), "practice_player": (seat,), "self": ("A", "B")}[opp]
             assert shape(pc, pm, mine[0]) == want
-            if opp == "npc":                                          # the partner: the duel's other seat, open too
+            if opp == "practice_player":                     # the partner: the duel's other seat, open too
                 other = "B" if seat == "A" else "A"
                 assert pm.cfg.first == seat and pm.W.open == frozenset(range(4)), (pm.cfg, pm.W.open)
                 assert "joints" in pm.schema(other) and "joints" in pm.schema(seat)
@@ -490,48 +490,80 @@ def test_practice_world_observes_as_the_match():
         with pytest_raises(Refused):
             SPORT.practice_set(pm, "A", bad)
     with pytest_raises(Refused):
-        SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "npc", 1, None)), "A", ball)
+        SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "practice_player", 1, None)), "A", ball)
     for opp, c in (("L1", cfg), ("L2", cfg), ("self", cfgs["single"])):    # never an official level; self: duel only
         with pytest_raises(Refused):
             SPORT.practice_config(c, "A", opp, 1, None)
 
 
 def test_practice_partner_plays_the_practice_world():
-    """The black-box practice NPC (sport.toml [devworld.npc], npc/partner.py) in a practice world (core/practice.py,
-    opponent npc): it plays side B as a duel's other seat at the low level from its side's observation (core/npc.py
-    Local, the calls its container serves), every [devworld.npc] every steps; none of its commands is refused and none
-    of its calls fails; serving first, its arm tosses the ball off the palm."""
+    """The black-box practice player (sport.toml [devworld.practice_player], practice_player/partner.py) in a practice
+    world (core/practice.py, opponent practice_player): it plays side B as a duel's other seat at the low level from its
+    side's observation (core/practice_player.py Local, the calls its container serves), every [devworld.practice_player]
+    every steps; none of its commands is refused and none of its calls fails; serving first, its arm tosses the ball
+    off the palm."""
     import os
     from core import practice, taskspec
-    sys.path.insert(0, str(Path(PLUGIN).parent / "npc"))
-    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
     taskspec.reset()
     try:
         cfg = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=2, first="A", action_level="low")
-        w = practice.PracticeWorld(PLUGIN, cfg, "A", "npc", 3, first="opponent")
-        assert w.mine == ("A",) and w.npc_seats == ("B",) and w.npc_level == "low"
+        w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", 3, first="opponent")
+        assert w.mine == ("A",) and w.pp_seats == ("B",) and w.pp_level == "low"
         for _ in range(6):                          # (its toss 2.3 s after the whistle: the palm first moves to its start)
             r = w.step({"acts": [], "n": 50})
-        assert r["npc"]["acts"] > 0 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+        pp = r["practice_player"]
+        assert pp["acts"] > 0 and pp["refused"] == 0 and pp["faults"] == 0, pp
         assert w.m.rally.tossed or w.m.points, "the partner did not toss"
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 
 def test_practice_partner_is_a_program_of_its_own():
-    """The practice NPC holds no official file and imports no official module (framework/task/practice.py npc_problems:
-    the scripted pair, the reference, the platform's planner and stroke library: the release check, `python3 -m
-    framework.task.practice check`, outside the sport); its player imports nothing but numpy, Pillow, the standard
-    library and its own modules (no simulator: it runs in its own container)."""
+    """The practice player holds no official file and imports no official module (framework/task/practice.py
+    practice_player_problems: the scripted pair, the reference, the platform's planner and stroke library: the release
+    check, `python3 -m framework.task.practice check`, outside the sport); its player imports nothing but numpy, Pillow,
+    the standard library and its own modules (no simulator: it runs in its own container)."""
     import ast
     allowed = {"__future__", "base64", "io", "json", "math", "pathlib", "numpy", "PIL", "partner_body", "partner_eyes"}
-    for f in sorted((Path(PLUGIN).parent / "npc").glob("*.py")):
+    for f in sorted((Path(PLUGIN).parent / "practice_player").glob("*.py")):
         for node in ast.walk(ast.parse(f.read_text())):
             names = ([a.name for a in node.names] if isinstance(node, ast.Import) else
                      [node.module] if isinstance(node, ast.ImportFrom) else [])
             assert {n.split(".")[0] for n in names} <= allowed, (f.name, names)
+
+
+def test_practice_none_takes_the_other_side_off_the_field():
+    """Chi 10-30 (core/practice.py): opponent "none" builds the world without the other side's robots (not in the model,
+    the state, the observation or the players' scene; no standing dummies); the practice player keeps all four; the
+    launcher still plays a rally to its point."""
+    from core import local, spec as spec_mod
+    decl = spec_mod.load(PLUGIN)
+    for fmt, seats in (("single", ("A",)), ("duel", ("A", "B"))):
+        cfg = MatchConfig(sport="beachvolleyball", format=fmt, seats=seats, seed=2, first="A", action_level="low",
+                          level=2 if fmt == "single" else None)
+        pc = SPORT.practice_config(cfg, "A", "none", 3, None)
+        pm = SPORT.build(pc)
+        names = {pm.W.model.body(b).name for b in range(pm.W.model.nbody)}
+        assert pm.W.n == 2 and pm.robots_of("A") == [0, 1] and pm.scripted is None
+        assert f"{RB.prefix(0)}pelvis" in names and f"{RB.prefix(1)}pelvis" in names
+        assert not [n for n in names if n.startswith((RB.prefix(2), RB.prefix(3)))]
+        scene = SPORT.scene(pc).xml
+        assert RB.prefix(1) + "pelvis" in scene and RB.prefix(2) not in scene and RB.prefix(3) not in scene
+        assert len(pm.render_state()["qpos"]) == mujoco.MjModel.from_xml_string(scene).nq == pm.W.model.nq
+        v = local.Views(SPORT, pc, pm, decl, True, PLUGIN).view("A", {})
+        assert sorted(v["state"]["robots"]) == ["1", "2"]
+        ball = {"launch": {"p": [1.0, 0.0, 3.2], "v": [-4.0, 0.0, 1.0]}}       # over the net into our half
+        assert SPORT.practice_set(pm, "A", ball) == {"ok": True, "launched": 1}
+        for _ in range(400):
+            pm.step()
+        assert pm.points and pm.points[-1]["launched"]
+        assert set(pm.final_fields()["self_collision"]) == {"r0", "r1"}
+        fc = SPORT.practice_config(cfg, "A", "practice_player", 3, None)
+        assert SPORT.build(fc).W.n == 4 and RB.prefix(3) + "pelvis" in SPORT.scene(fc).xml
 
 
 class pytest_raises:

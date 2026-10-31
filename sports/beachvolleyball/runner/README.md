@@ -7,7 +7,7 @@ waist and the arms. It is pure numpy at run time and has the API of `bodies/unit
 **Status (2026-10-23).** `runner_g1.npz` is v1 after the range-stop fine-tune (phase 5, iteration 8699): the official
 robots' legs (the feasibility test chose v1: 73 % against v2's 50 % on the main serve set). v1 before the fix, v2 and
 its fix are kept outside the repository (the training host's runner directory); v2-fixed goes to the
-practice NPC with the NPC's own loader.
+practice player with the practice player's own loader.
 
 ## Result: v1 before and after the range-stop fine-tune
 

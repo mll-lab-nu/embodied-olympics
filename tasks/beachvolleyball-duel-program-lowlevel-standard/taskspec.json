@@ -48,11 +48,11 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_and_npc",
+   "exposes": "public_and_practice_player",
    "max_worlds": 4,
    "opponents": [
     "none",
-    "npc",
+    "practice_player",
     "self"
    ],
    "realtime_rehearsal": true
@@ -219,7 +219,7 @@
   "max_unit_sim_s": 15.02,
   "max_units": 33,
   "rule": {
-   "ref": "beachvolleyball/duel@beachvolleyball-16",
+   "ref": "beachvolleyball/duel@beachvolleyball-17",
    "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
   "wall_bound_s": 7581.8

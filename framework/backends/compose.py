@@ -22,6 +22,7 @@ delivered resources from `docker inspect`, then down -v by project name, leftove
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -223,6 +224,7 @@ class ComposeBackend(Backend):
                 h.p.exec(h.seat_svc[s], "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             for s, c in plan.carry_in.items():   # state dir may live under it
                 self._load_carry(h, s, c)
+            self._competition_rules(h)
             if h.adapters:
                 self._install(h)
             self._cut(h)
@@ -232,6 +234,23 @@ class ComposeBackend(Backend):
         except BaseException:          # also an operator stop during the minutes of a harness install: never a stack
             self.release(h)            # or a seat driver left behind (the Runner has no handle to release)
             raise
+
+    def _competition_rules(self, h: ComposeHandle) -> None:
+        """A fixture of a competition (the Runner's option `competition`): every seat's `game rules` file becomes the
+        Task's rules (Part A) followed by the competition's (Part B): the text the Runner composed (Plan.brief,
+        model_seats.seat_brief); ad hoc: unchanged."""
+        brief = ms.plan_brief(h.plan)
+        if brief is None:
+            return
+        text = brief["rules"]
+        f = h.plan.run_dir / "platform" / "RULES.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        for s in h.plan.entries:
+            h.p.cp_in(f, h.seat_svc[s], ms.SEAT_RULES_PATH)
+            h.p.exec(h.seat_svc[s], f"chmod 644 {ms.SEAT_RULES_PATH}", timeout=60, user="root")
+        h.events.add("competition_rules", seats=sorted(h.plan.entries),
+                     digest="sha256:" + hashlib.sha256(text.encode()).hexdigest())
 
     # ------------------------------------------------------------------ adapter seats (model_seats.py)
     def _secrets(self, h: ComposeHandle) -> list:
@@ -264,7 +283,9 @@ class ComposeBackend(Backend):
             h.p.exec(svc, "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             d = plan.run_dir / "platform" / "seats" / s
             d.mkdir(parents=True, exist_ok=True)
-            (d / "instruction.md").write_text(ms.instruction(task.path, seats.get(s) or {}))
+            brief = ms.plan_brief(plan)        # a competition's fixture: the instruction the Runner composed
+            (d / "instruction.md").write_text(brief["instruction"][s] if brief is not None else
+                                              ms.instruction(task.path, seats.get(s) or {}))
             spec = {"seat": s, "container": h.p.cid(svc), "service": svc, "user": user,
                     "import_path": ms.import_path(ev), "model_name": ev.player.get("model") or None,
                     "kwargs": ms.adapter_kwargs(ev, seats.get(s) or {}, task.path, more),

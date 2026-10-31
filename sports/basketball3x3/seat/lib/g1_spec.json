@@ -1,5 +1,5 @@
 {
- "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision g1-4)",
+ "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision g1-5)",
  "joints": [
   "left_hip_pitch_joint",
   "left_hip_roll_joint",
@@ -609,11 +609,7 @@
    0.5,
    1.57
   ],
-  "command_accel": [
-   2.0,
-   2.0,
-   4.0
-  ],
+  "command_accel": null,
   "trained": [
    [
     -0.8,

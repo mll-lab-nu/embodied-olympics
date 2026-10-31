@@ -14,7 +14,7 @@
 
 [toolkit]
 id = "beachvolleyball-g1-low"
-version = "3.2.1"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
+version = "3.3.0"                            # 2.0.0 (2026-10-18): open robot control (opencontrol.py, robot_sim.py),
                                              # the practice service's client in place of the in-seat match world
                                              # (world.py, court.py, impact.py, aero.py out), g1_kick out; 3.0.0
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
@@ -23,7 +23,10 @@ version = "3.2.1"                            # 2.0.0 (2026-10-18): open robot co
                                              # client's opponents npc / self, first and per-seat acts; the toss from
                                              # the left palm (the two-hand service); 3.2.0 (2026-10-22): robot_sim's
                                              # OpenArbiter as the match's (gains within the caps, feed-forward); 3.2.1
-                                             # (2026-10-29): the text only (the gains and tau as OPEN_ARB, no toss act)
+                                             # (2026-10-29): the text only (the gains and tau as OPEN_ARB, no toss act);
+                                             # 3.3.0 (2026-10-31, main 950bf8e6b): bodies/realism.py (the vendor
+                                             # armature), no walking-command rate limit, the practice client's
+                                             # opponent practice_player (was npc), opponent none: your two robots only
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); FALCON on the legs only (rig walker='falcon_legs'), an optional walking service (its use recorded, not scored)"
@@ -34,7 +37,7 @@ optional = true                              # every tool but the joint interfac
 name = "joint_interface"
 kind = "interface"
 api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), walk: [vx, vy, wz], qd, kp, kd (within kp_max / kd_max), tau}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits, the platform's PD gains unless kp / kd are sent, feed-forward tau; with walk the legs go to FALCON at once",
-       "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range vx 0.8 m/s, vy 0.5 m/s, wz 1.57 rad/s and rate-limited: body.toml [limits.walk]); the legs go to FALCON at once; optional, its use recorded (walker_usage), not scored",
+       "act walk {entity, v: [vx, vy, wz]}: FALCON's velocity command in the robot's frame (held; clipped to the G1's joystick range vx 0.8 m/s, vy 0.5 m/s, wz 1.57 rad/s, no rate limit: body.toml [limits.walk]); the legs go to FALCON at once; optional, its use recorded (walker_usage), not scored",
        "act plan {entity, groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd}: the library's arbiter's plan (its refusal checks; the platform's gains unless kp / kd within the caps are sent)",
        "act walk_plan {entity, v: a walking command (held) or rows of them (one per 10 ms control step, then standing); optionally a plan (groups, q, qd: as plan's)}: a walk and a plan together, the plan handed over at the first step the arbiter takes it; refused as a whole if its plan is; a goal is refused (no navigation at the low level)",
        "act release {entity, group}: legs back to FALCON (a walk of 0), waist / arms held",
@@ -50,7 +53,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"
-sha256 = "a95010ee2d57ec347515169e1158185a1d5c314bcd68525330f8546d2d431128"
+sha256 = "1f0676d968c09c0637c1cab6085e2bb1c3aff39a02234a00701c22010d7d975b"
 api = ["MJCF of your G1 alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the palm boxes and sites left_palm / right_palm; the head camera head_left tilted as in the match; no mesh geoms (python3 robot.py writes it)"]
 [[tools]]
 name = "ik_library"
@@ -65,9 +68,9 @@ name = "practice_client"
 kind = "library"
 file = "/opt/ro/lib/practice.py"
 source = "seat/lib/practice.py"
-sha256 = "4adbe809b872c233eb1ea139221d46dad49ebb23ec30cb6445e426737661024f"
+sha256 = "e086d1d9e7dd917e75d93d76ebe99b04574919e6bd07b9d268ad4fdf82f7e200"
 version = "3.1.0"
-api = ["Practice(seed, opponent='none' | 'npc' | 'self', scene, first): a practice world in the practice service (http://practice:8100/: the match's own world and physics, world seed 1 000 000 + seed)", "launch(p, v): the ball launcher (opponent 'none')", "act(cmd, seat=None): your match's low-level actions, sent with the next step (seat: opponent self)", "step(n) -> now, results, stoppages, done", "state(entity), observe(): what a match observes (no ball or palm coordinates)", "close()"]
+api = ["Practice(seed, opponent='none' | 'practice_player' | 'self', scene, first): a practice world in the practice service (http://practice:8100/: the match's own world and physics, world seed 1 000 000 + seed)", "launch(p, v): the ball launcher (opponent 'none')", "act(cmd, seat=None): your match's low-level actions, sent with the next step (seat: opponent self)", "step(n) -> now, results, stoppages, done", "state(entity), observe(): what a match observes (no ball or palm coordinates)", "close()"]
 [[tools]]
 name = "robot_sim"
 kind = "library"
@@ -99,7 +102,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/ro/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 [[tools]]
@@ -123,7 +126,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+sha256 = "c7be986b89657e1818f3c13e490e7d5be724dec93d5059f0ea5c59b31ad911e3"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -134,6 +137,14 @@ source = "../../bodies/sources.py"
 sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/ro/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+version = "g1-5"
+api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
 name = "bodies_assembly"
 kind = "library"
@@ -162,7 +173,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
+sha256 = "167ec72a7b93476d5ecf2e9e1bf715d30c50af2b28a57c54deffcf3fe4fdd78b"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 [[tools]]
@@ -170,7 +181,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "2907528088986fefafe127654c8d3ea60cdc4e3e000b89cd12cf3563f5a5d283"
+sha256 = "d48fe86a0eadf2d1b41894574aed9a83cff59012597b1784162db331b5a0eb99"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control; the match's: gains='capped', feedforward=True, world.py OPEN_ARB): command(d, q, walk, qd, tau, kp, kd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
@@ -186,7 +197,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
+sha256 = "3d99e6ce36f5b4a30c5b052a749eebff97169752e87acc1bf04421c176c63eb7"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 [[tools]]
@@ -194,7 +205,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+sha256 = "555207da505f8ab22e0d9b658e51445b78bf95ce1dd921de4b77557ac0999deb"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
