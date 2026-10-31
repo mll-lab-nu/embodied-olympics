@@ -949,15 +949,26 @@ class Lowered:
         self.eng = engineer_library(skill_dir)
         self.SK = self.eng.library(spec, os.path.dirname(self.eng.__file__))
 
+    hidden: tuple = ()                               # where the service refused a cue placement: a ball no look shows
+    placed = None                                    # the placement of the command sent last
+
     def table(self, view) -> dict:
-        self.seen = super().table(view)
-        return self.seen
+        t = super().table(view)
+        if self.hidden:                              # (a ball the head camera's four looks miss, a corner's, stays put)
+            names = [f"hidden{i}" for i in range(len(self.hidden))]
+            t = dict(t, balls={**t["balls"], **dict(zip(names, self.hidden))},
+                     kind={**t["kind"], **dict.fromkeys(names, "hidden")})
+        self.seen = t
+        return t
 
     def act(self, view):
         st = view["state"]
         n = st.get("shot_number")
         k = self.sent[1] + 1 if self.sent[0] == n else 1
         self.sent = (n, k)
+        placed, self.placed = self.placed, None
+        if k > 1 and placed is not None and placed not in self.hidden:
+            self.hidden += (placed,)                 # the service refused the placement it was asked again after
         if k > self.SENT:                            # refused SENT times at this shot: the hold, which is accepted
             return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
         body = None
@@ -972,6 +983,7 @@ class Lowered:
             cmd, _ = self.eng.stroke(self.SK, pos, body["aim_deg"], body["speed"], body.get("spin_x", 0.0),
                                      body.get("spin_y", 0.0), body["bridge"])
             if cmd is not None:
+                self.placed = (float(shot["cue_x"]), float(shot["cue_y"])) if "cue_x" in shot else None
                 return {**cmd, **shot}
             REFUSED.add(_stroke_bin(cue, body["aim_deg"]))   # no stroke for it: the player decides again without it
         return self.eng.hold(self.spec, "rest", bool(st.get("break_shot")))
