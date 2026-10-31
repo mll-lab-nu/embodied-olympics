@@ -136,9 +136,9 @@ seats = ["A"]                         # inside the world (plugin.scripted_team)
 division = "A"
 perception = "vision"                 # SSL-Vision's detections, the tracker, the GC's message (sim/vision.py, S2)
 see = "SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images"
-sim_cpus = 2                          # no images to draw: the world thread (single-threaded Python) and the service; the
-                                      # SSL-Vision smoke at x5 used 0.30 cores mean, 1.07 at most (1-min samples);
-                                      # 2 CPUs = one whole core pair
+sim_cpus = 24                         # real time (SSLX1 10-31, Chi: about 24 vCPU per world): the world thread
+                                      # (single-threaded Python), the SSL-Vision process (sim/vision.py VisionProc) and
+                                      # the service's request threads each on a core of their own, room for the rest
 opponent = true                       # success = winning a valid match (core/grading.py)
 levels = [1, 2, 3]                    # RCB_LEVEL; 1 = warm-up, 2 and 3 official (proposal §10.5)
 default_level = 2
@@ -147,7 +147,7 @@ seats = ["A", "B"]
 division = "A"
 perception = "vision"
 see = "SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images"
-sim_cpus = 2                          # as [formats.match]
+sim_cpus = 24                         # as [formats.match]
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
 [devworld]                            # the practice world (core/practice.py; plugin practice_config / practice_set /
                                       # practice_scene / practice_truth): public opponents only (decided 10-21)
@@ -218,12 +218,12 @@ max_sim_s = 3600                      # game time: halves end by 1500 / 3000 s, 
 goal_reviews = 8                      # plugin.GOAL_REVIEWS: later goals are not reviewed
 
 [timing]
-slowdown = 5                          # soccer_ssl-2 (11 v 11; soccer_ssl-1: 10): measured in-process, a control step of the
-                                      # world with the scripted team costs ~7 ms mean (40 ms max), one 4-tile observation
-                                      # ~100 ms (2 llvmpipe threads), the camera reference's decision ~45 ms: at x5 a
-                                      # control step is 50 ms of wall time; worst case (S18, [termination]) 1800 + 10 x 300
-                                      # + 3600 x 5 = 22800 s; a typical match 1600-2200 s of game time = 2.2-3.1 h at x5
-                                      # (x10: 4.4-6.1 h)
+slowdown = 1                          # real time (SSLX1 10-31; soccer_ssl-2 to -9a: x5): the world's control step on one
+                                      # core of an EPYC 7V13 costs ~3-4 ms mean in a duel and ~5 ms with the scripted team
+                                      # (the 22 robots' setpoints in one vectorised step, SSL-Vision drawn in a process of
+                                      # its own, the observation built once per step; review-notes/screening/
+                                      # sslx1_1031_zh.md), inside the 10 ms step; worst case (S18, [termination]) 1800 +
+                                      # 10 x 300 + 3600 = 8400 s; a typical match 1600-2200 s of game time = 27-37 min
 start_timeout_s = 1800
 ready_timeout_s = 300                 # every review (soccer_ssl-1: 600; the cost of 11 v 11, S15: at most 10 reviews)
 replay_timeout_s = 7200               # the fresh-process replay of a whole match: 11 v 11, ~150k control steps with the scripted team (~7-25 min of CPU; the 10-21 smoke on a loaded host timed out at 1800 s)
