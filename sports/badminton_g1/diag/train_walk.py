@@ -9,8 +9,8 @@ The task (one policy step = 2 control steps = 20 ms, 50 Hz):
   * the arms are not the policy's: they hold the ready pose or play strokes (the joint reference's canned forehand,
     time / amplitude variants, and random reaches of the right arm), as the reference program's swing controller
     will; the policy sees the arm joints and the arm targets in force, so it learns to keep its balance under them;
-  * velocity commands (vx forward, vy left in the heading frame, wz; 60 % hold a heading: wz from the heading error),
-    held 1-6 s, 20 % standing still; a gait clock
+  * velocity commands (vx forward, vy left in the heading frame, wz; --variant heading: 60 % hold a heading), held
+    1-6 s, 20 % standing still; a gait clock
     (0.8 s period) with the contact pattern rewarded while walking and both feet down while standing;
   * the action takes effect 0, 1 or 2 control steps after the state it answers (the seat's HTTP loop: state at step
     k, the plan in force from k + 1, sometimes k + 2), pushes, observation noise.
@@ -61,9 +61,13 @@ FOOT_Z0, SWING_H = 0.035, 0.08          # the foot site's height standing, the s
 CONTACT_Z = 0.045
 BASE_Z = 0.77
 CMD_SCALE = (2.0, 2.0, 0.25)
-CMD_RANGE = {"vx": (-1.0, 1.2), "vy": (-1.0, 1.0), "wz": (-1.0, 1.0)}
-DELAY_P = (0.15, 0.65, 0.20)
-HEADING_P = 0.6                         # envs whose yaw rate holds a heading (as the reference, facing the net)            # P(action in force after 0 / 1 / 2 control steps)
+# the shipped policy (rl/g1_walk.npz) is run f2 (G1ENG 10-31): the defaults below; --variant heading is run f3 (stopped
+# at 930 iterations: no better): 60 % of the commands hold a heading, tighter yaw tracking, sideways to 1.0 m/s
+VARIANT = {"f2": {"vy": 0.8, "heading_p": 0.0, "ang": (1.5, 0.5)}, "heading": {"vy": 1.0, "heading_p": 0.6, "ang": (2.0, 0.25)}}
+CMD_RANGE = {"vx": (-1.0, 1.2), "vy": (-0.8, 0.8), "wz": (-1.0, 1.0)}
+DELAY_P = (0.15, 0.65, 0.20)            # P(action in force after 0 / 1 / 2 control steps)
+HEADING_P = 0.0                         # envs whose yaw rate holds a heading (as the reference, facing the net)
+TRACK_ANG = (1.5, 0.5)                  # the yaw-rate tracking term: weight, std^2
 OBS_DIM = 3 + 3 + 2 + 3 + N_J + N_J + 14 + N_ACT + 2
 
 
@@ -337,7 +341,7 @@ class G1Walk(RL.TwinEnv):
         dq = (jp - self.q_rest)[:, :N_ACT] / torch.where(stand[:, None], self.pose_std_stand, self.pose_std_walk)
         terms = {                                # mjlab's velocity task style: bounded positive terms dominate
             "track_lin": 2.0 * torch.exp(-((v[:, :2] - self.cmd[:, :2]) ** 2).sum(-1) / 0.25),
-            "track_ang": 2.0 * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / 0.25),
+            "track_ang": TRACK_ANG[0] * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / TRACK_ANG[1]),
             "upright": 1.0 * torch.exp(-(g[:, :2] ** 2).sum(-1) / 0.2),
             "pose": 1.0 * torch.exp(-(dq ** 2).mean(-1)),
             "alive": 0.5 * torch.ones(self.N, device=self.device),
@@ -421,7 +425,12 @@ def main(argv=None):
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--resume", default=None)
     ap.add_argument("--export_every", type=int, default=100)
+    ap.add_argument("--variant", default="f2", choices=sorted(VARIANT))
     a = ap.parse_args(argv)
+    global HEADING_P, TRACK_ANG
+    v = VARIANT[a.variant]
+    CMD_RANGE["vy"] = (-v["vy"], v["vy"])
+    HEADING_P, TRACK_ANG = v["heading_p"], v["ang"]
     torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "12")))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
