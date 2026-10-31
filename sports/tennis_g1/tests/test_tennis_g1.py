@@ -541,6 +541,38 @@ def test_reference_program_is_level_3():
         assert (ps["rally"].default, ps["serve"].default) == (PS.LEVELS[3]["rally"], PS.LEVELS[3]["serve"]), f
 
 
+def test_seat_toolkit_runs_from_its_own_files():
+    """The seat's low-level files (sport.toml [seat.low] files) are complete: copied alone into an /opt/ro-like tree,
+    the seat image's smoke run ([seat.low] run: RobotSim, 10 steps) works without the repository (the G1's body.py
+    imports bodies/realism.py since g1-5), and the shipped robot-only model (seat/g1_robot_only.xml, written by
+    robot_xml(0, 0)) has the match's joints with Unitree's armature per motor, as RobotSim builds it."""
+    import os
+    import shlex
+    import shutil
+    import subprocess
+    import tempfile
+    import tomllib
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    low = decl["seat"]["low"]
+    with tempfile.TemporaryDirectory() as tmp:
+        for dst, src in low["files"].items():
+            assert dst.startswith("/opt/ro/"), dst
+            t, s_ = Path(tmp) / dst[len("/opt/ro/"):], SPORT / src
+            t.parent.mkdir(parents=True, exist_ok=True)
+            (shutil.copytree if s_.is_dir() else shutil.copy)(s_, t)
+        model = Path(tmp) / "g1_robot_only.xml"
+        model.write_text(model.read_text().replace("/opt/ro/", tmp + "/"))
+        check = ("import numpy as np, mujoco as mj, g1_robot_sim as RS; s = RS.RobotSim(); s.step(10); "
+                 f"m = mj.MjModel.from_xml_path({str(model)!r}); "
+                 "assert m.nv == s.model.nv and np.allclose(m.dof_armature, s.model.dof_armature); "
+                 "assert len(set(np.round(m.dof_armature[6:], 6))) == 5, m.dof_armature")
+        runs = [shlex.split(r.replace("/opt/ro", tmp)) for r in low["run"]]
+        assert all(a[:2] == ["python", "-c"] and len(a) == 3 for a in runs), runs
+        for code in [a[2] for a in runs] + [f"import sys; sys.path[:0] = [{tmp!r}, {tmp + '/lib'!r}]; " + check]:
+            r = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp, capture_output=True, text=True,
+                               timeout=600, env=dict(os.environ, PYTHONPATH=""))
+            assert r.returncode == 0, r.stderr[-2000:]
+
 def test_oracle_acts_pass_the_core_checks():
     """The oracle's acts pass the core's action checks (core.sport.parse_action: the published schema, then the
     layer) and take effect."""
