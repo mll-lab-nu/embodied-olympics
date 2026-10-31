@@ -18,7 +18,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### Timing
 - Duration: this match declares no expected length; it lasts as long as its rules take.
-- Speed: during play the world runs at 1/20 of real speed (one second of game time takes 20 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 6 h 30 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
@@ -52,16 +52,16 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Send commands with `game act`.
 
 ### Observations
-- What you see: two cameras (`head_left`, `head_right`), four frames 60 ms apart each, 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: two cameras (`head_left`, `head_right`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
-- Camera latency: an `observe` call takes its image at the control step it arrives and returns it five control steps (50 ms of game time) later, up to 1 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken four control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes four steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.2 s of real time).
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Control step: 10 ms of game time (0.01 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - Actuator latency: this robot adds no actuator delay after a command takes effect.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -79,13 +79,13 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/g1_badminton_robot_only.xml", "/opt/robot/g1_badminton_chain.json", num_envs=4096)` (your G1 with its racket) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you train in practice, which runs the match's own simulator.
 - The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
 - `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
-- Nothing is given at this layer: no walking policy, no walking or hold service, no get-up and no stroke planner, in the match or in this image. Your program commands all 29 joints of your G1 (legs, waist, arms); standing, balance, walking, getting up after a fall and the strokes are yours to build. Your task has one GPU (an RTX 4090 class card): train your controllers on it during preparation (PPO on the twin with bodies.gpu.rl, or mjlab, or your own).
+- Your program commands all 29 joints of your G1 (legs, waist, arms) with plan rows, in the match and in the practice world. Your task has one GPU (an RTX 4090 class card) with the training kit: the twin, bodies.gpu.rl (PPO on the twin), mjlab. How you prepare and what you build is up to you. Make full use of your resources during the preparation.
 - The twin's rows command all 29 joints (Unitree's order: legs, waist, arms) exactly as the match executes them: one row per 10 ms, saturated at the joint ranges and at each joint's speed from the previous row (as in the match), your kp / kd within the drivers' caps and feed-forward torques if you send them, the PD at the 2 ms physics step with no gravity compensation, Unitree's torque-speed curves, no action delay. The robot-only CPU simulator with the same chain is bodies.gpu.chain.CpuChain on the match's MuJoCo 3.3.7 (the system python3). With the default gains alone the placed G1 sinks and falls in about 1.5 s; one stiff row (legs kp about 300, kd about 6) holds it up standing still.
-- The shuttle is not in the twin (in the match it is this sport's own Python physics: /opt/ro/lib/court.py for the flight, /opt/ro/lib/contact.py for the racket impact); add them to your training on the GPU yourself if you need them. The practice world runs the match's own simulator with your robot.
+- The shuttle is not in the twin (in the match it is this sport's own Python physics: /opt/ro/lib/court.py for the flight, /opt/ro/lib/contact.py for the racket impact). The practice world runs the match's own simulator with your robot.
 - Parity with the match's MuJoCo 3.3.7 (sports/badminton_g1/tests/test_gpu_kit.py, RTX 4090): open loop (small sines, the robot falls) the pelvis within 0.03 mm and the joints within 1.4e-3 rad over the first second, 1 mm and 0.014 rad by 2 s (its first self-contact at 1.36 s); pelvis held in the air, closed loop the joints within 2e-5 rad up to the first arm-to-body contact (0.54 s); free, closed loop within 1e-6 rad up to 0.5 s; after contacts single trajectories drift apart, statistics agree.
 
 ### Compute and workspace
-- Your seat has 6 CPU cores, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 CPU cores, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.

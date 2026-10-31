@@ -97,7 +97,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 6,
+  "cpus": 8,
   "disk": "40GiB",
   "gpu_class": "rtx4090",
   "gpus": 1,
@@ -122,21 +122,22 @@
   "cameras": [
    {
     "height": 360,
-    "history": 4,
+    "history": 1,
     "id": "head_left",
-    "latency_steps": 5,
-    "rate_hz": 16.666667,
+    "latency_steps": 4,
+    "rate_hz": 100.0,
     "width": 480
    },
    {
     "height": 360,
-    "history": 4,
+    "history": 1,
     "id": "head_right",
-    "latency_steps": 5,
-    "rate_hz": 16.666667,
+    "latency_steps": 4,
+    "rate_hz": 100.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -213,9 +214,9 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
+  "period_s": 0.01,
   "prepare_s": 7200.0,
-  "slowdown": 20.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600

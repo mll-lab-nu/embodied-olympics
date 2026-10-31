@@ -143,8 +143,8 @@ LOW_SCHEMA = {
 
 def low_describe() -> dict:
     return {"commands": LOW_SCHEMA, "rate_hz": 100, "max_rows": MAX_ROWS, "groups": dict(GROUP_WIDTH),
-            "given": "nothing: no walking policy, walking service, hold service, get-up skill or stroke planner; "
-                     "every joint is your program's from the moment the robot is placed",
+            "given": "every joint is your program's from the moment the robot is placed (commands: plan, toss, "
+                     "none)",
             "execution": "each row is the robot's target from the next 10 ms control step (the last row stays the "
                          "goal until your next plan); saturated, never refused, at the joint ranges and at each "
                          "joint's speed limit from the previous step's target (qd at the speed limits, tau at "
@@ -153,7 +153,7 @@ def low_describe() -> dict:
                          "curves; malformed plans are refused and change nothing",
             "placed": "at the start of every rally both robots are stood up and placed at their spots (fallen or "
                       "not), every joint of yours held where it was put at the default gains (with them alone it "
-                      "sinks and falls in about 1.5 s: your program takes over); within a rally nobody lifts a "
-                      "fallen robot, yours or the opponent's: get up by yourself or wait for the next rally",
+                      "sinks and falls in about 1.5 s); within a rally nobody lifts a fallen robot, yours or the "
+                      "opponent's: it stays down until it gets up or the next rally starts",
             "chain": "the same chain as data: /opt/robot/g1_badminton_chain.json (bodies.gpu.chain: CpuChain on one "
                      "robot, GpuTwin batched)"}
