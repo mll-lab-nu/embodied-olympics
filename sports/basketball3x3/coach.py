@@ -59,91 +59,41 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
+
 import builtin_players as BP
 from core import parity
 
-LEVELS = {1: "narrow", 2: "shooter", 3: "reference"}
+LEVELS = {1: "coarse", 2: "shooter", 3: "reference"}
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
 LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.6 s of wall at x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
 
 
-class ShootNow(BP.Reference):
-    """L1 / L2: the holder shoots from where it holds the ball with the reference's whole-body throw (its hand swap,
-    its stance's settle), never walking with it and never clearing; the others stand where they are (no defence, no
-    pick-up, no chase). L2: the reference's shot (at a check ball its turn programs, check_plan; else at most
-    MAX_TURNS turns); L1 (narrow): only the throws of the standing state as it is (program 0), the one whose bearing is
-    nearest the ring's, its aim corrected only as far as the waist audit saw that throw go in (safe_clip), never a
-    turn: a miss when the ring is not near one of its bearings. Camera-only: the reference's perception."""
-
-    def __init__(self, spec, seat, seed=0, narrow=False):
-        super().__init__(spec, seat, seed)
-        self.narrow = bool(narrow)
-
-    def act(self, view):
-        now = view["state"]
-        st = now.get("robot")
-        if st is None or st.get("fallen"):
-            return None
-        t = float(now.get("t", 0.0))
-        self.placement(now, t)
-        if st.get("has_ball") or self.mode in ("throw", "pickup"):
-            return super().act(view)
-        self.perceive(view, st, t)
-        home = self.waist_home(st)  # open control: the waist back to straight
-        if home is not None:
-            return home
-        return self.ready(st, "ready", "open") or self.stand(st)
-
-    def offence(self, st, ref, t):
-        if self.mode in ("throw", "pickup") or st.get("ball_hand") == "left" or self.arms != "carry":
-            return super().offence(st, ref, t)
-        if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
-            return None
-        if self.narrow:
-            return self.shoot_narrow(st, ref, t)
-        return self.shoot(st, ref, t, walk=False)
-
-    def shoot_narrow(self, st, ref, t):
-        """L1's shot: its program-0 throw whose bearing is nearest the ring's from where it stands (the waist's
-        correction clipped into the audited range, safe_clip), after PLACE_S since the placement and SETTLE_S
-        standing, the check ball live by the release; no throw for this distance: it stands (the shot clock
-        decides)."""
-        se = BP.shot_entry(st, self.spec, nearest=True)
-        if se is None:
-            return self.stand(st)
-        e, dl = se[0], BP.safe_clip(se[0], se[1], self.spec["hoop"]["ring_height_m"])
-        if self.still_t is None or t - self.still_t < BP.SETTLE_S:
-            return self.stand(st)
-        if self.placed_t is not None and t - self.placed_t < BP.PLACE_S:
-            return self.stand(st)
-        if (ref.get("live_in_s") or 0.0) > e["t_rel"] - 0.1:
-            return self.stand(st)
-        return self.throw(st, t, BP.request_of(e, dl))
-
-
-class Level3(BP.Reference):
-    """L3: the reference team's play (builtin_players.Reference: its throw, turn programs, pick-up, take, defence)
-    with changes meant to make its check-ball shots surer: only the aim corrections the waist audit saw go in
-    (safe; no such throw: the reference's), its own turn programs as well (extended: builtin_players.LEVEL_PROGRAMS
-    on), and its throws timed as the table's: it decides for the step its command takes
-    effect (the state's time read LEAD_STEPS later) and counts PLACE_S from the referee's placement (live_in_s), on
-    the placement's decision grid (ScriptedTeam), so its throw starts exactly PLACE_S after the placement, as every
-    table throw was searched and verified (a start one world step off can make a throw slip)."""
+class OnTime(BP.Reference):
+    """Every level's clock (agent T, low-10: a throw that starts one world step off its data's start can slip or
+    miss): it decides for the step its commands take effect (the state's time read LEAD_STEPS later) and counts
+    PLACE_S from the referee's placement (live_in_s), on the placement's decision grid (ScriptedTeam), so its check-ball
+    play starts exactly PLACE_S after the placement, as its data was measured: the walk-in programs at phase 0, the
+    table's throws at their start."""
 
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed)
-        self.safe, self.extended = True, True
         m = spec.get("match") or {}
         self.dt = float(m.get("world_step_s", 0.02))
         self.live_s = float(m.get("check_ball_live_s", 0.5))
         self.lead_s = LEAD_STEPS * self.dt
+        self.placed_hold = False
 
     def act(self, view):
         now = view.get("state") or {}
         if "t" in now:
             view = dict(view, state=dict(now, t=round(float(now["t"]) + self.lead_s, 6)))
-        return super().act(view)
+        return self.play(view)
+
+    def play(self, view):
+        """One call on the effect step's clock (the level's own play: the reference's)."""
+        return BP.Reference.act(self, view)
 
     def placement(self, now, t):
         new = now.get("stoppages") != self.unit
@@ -154,12 +104,98 @@ class Level3(BP.Reference):
             self.place_exact = self.placed_t  # (the walk-in's phase: the placement on the effect steps' clock)
             self.placed_hold = True
 
-    def offence(self, st, ref, t):
-        if getattr(self, "placed_hold", False):  # the holder the referee placed: holding since the placement
+    def placed_holder(self):
+        """The holder the referee placed holds the ball since the placement (its first call comes up to EVERY steps
+        later: a hold_t0 0.1 s after placed_t would read as a holder that moved)."""
+        if self.placed_hold:
             self.placed_hold = False
             if self.hold_t0 is not None and self.placed_t is not None and self.hold_t0 - self.placed_t < 0.5:
                 self.hold_t0 = self.placed_t
+
+    def offence(self, st, ref, t):
+        self.placed_holder()
         return super().offence(st, ref, t)
+
+
+def coarse_throw(d, p, ph, b=0):
+    """L1's throw for walk-in program p started at phase ph: the throw the builder solved for that program's nominal
+    check ball (the bin's centre facing, 8.5 m from the ring) at that phase, base b's grid centre (its genes, waist
+    yaw, crouch gene and release ms), not re-aimed for the stance reached: (genes x, waist yaw, release ms, P nan)."""
+    ph = min(max(int(ph), 0), int(d["meta"]["phases"]) - 1)
+    cdl, cca, cn = (float(v) for v in d["a"][f"C_{p}_{ph}_{b}"])
+    wg = d["a"].get(f"W_{p}_{ph}_{b}")
+    x = np.array(d["meta"]["programs"][p]["base"][b]["x"] if wg is None else wg, float)
+    x[0] = float(min(max(cca, 0.0), 1.0))
+    return x, cdl, int(round(cn)), float("nan")
+
+
+class ShootNow(OnTime):
+    """L1 / L2: the holder of a check ball walks in and shoots (the reference's walk-in programs and throws:
+    builtin_players walkin_*), never clearing and never walking with the ball otherwise (a ball it holds anywhere else:
+    the reference's shot from where it stands, at most MAX_TURNS turns, no step); the others stand where they are
+    (no defence, no pick-up, no chase: after the other team scores nobody takes the ball, and the held ball, D11, makes
+    it this team's check ball). L2: the reference's walk-in shot (the program with the best planned P for the stance
+    it will reach, then the plan for the stance reached under the 2 ms jitter). L1 (coarse): the program of its
+    facing's bin (the nearest bin centre) and that program's nominal throw (coarse_throw: solved for the bin's centre
+    facing and 8.5 m, never re-aimed for where the placement put the ring: up to 0.025 rad of facing, i.e. about
+    0.2 m sideways at the ring, and 0.1 m of distance off; the release at the centre's ms, no choice under the
+    jitter). Camera-only: the reference's perception (the holder needs none)."""
+
+    def __init__(self, spec, seat, seed=0, coarse=False):
+        super().__init__(spec, seat, seed)
+        self.coarse = bool(coarse)
+
+    def play(self, view):
+        now = view["state"]
+        st = now.get("robot")
+        if st is None or st.get("fallen"):
+            return None
+        t = float(now.get("t", 0.0))
+        self.placement(now, t)
+        if st.get("has_ball") or self.mode in ("throw", "pickup"):
+            return super().play(view)
+        self.perceive(view, st, t)
+        home = self.waist_home(st)  # open control: the waist back to straight
+        if home is not None:
+            return home
+        return self.ready(st, "ready", "open") or self.stand(st)
+
+    def offence(self, st, ref, t):
+        self.placed_holder()
+        if self.mode in ("throw", "pickup") or st.get("ball_hand") == "left" or self.arms != "carry":
+            return super().offence(st, ref, t)
+        if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
+            return None
+        cmd = self.walk_in_shot(st, ref, t)  # a check ball (low-11: beyond any standing throw): walk in, shoot
+        if cmd is not False:
+            return cmd
+        return self.shoot(st, ref, t, walk=False)
+
+    def walkin_pick(self, st, phase):
+        if not self.coarse:
+            return super().walkin_pick(st, phase)
+        d = BP.walkin_data(self.spec["hoop"]["ring_height_m"])
+        r, bear = BP.ring_geometry(st, self.spec)
+        if d is None or not BP.WALKIN_R[0] <= r <= BP.WALKIN_R[1]:
+            return None
+        progs = d["meta"]["programs"]
+        return min(range(len(progs)), key=lambda i: abs(-bear - float(progs[i]["yc"]))), 1.0
+
+    def walkin_aim(self, st, p, phase):
+        if not self.coarse:
+            return super().walkin_aim(st, p, phase)
+        return coarse_throw(BP.walkin_data(self.spec["hoop"]["ring_height_m"]), p, phase)
+
+
+class Level3(OnTime):
+    """L3: the reference team's play (builtin_players.Reference: its walk-in shot, throw, turn programs, pick-up,
+    take, defence with the press) with changes meant to make its table shots surer (low-10; the walk-in shot is the
+    reference's own): only the aim corrections the waist audit saw go in (safe; no such throw: the reference's), its
+    own turn programs as well (extended: builtin_players.LEVEL_PROGRAMS on), and every level's clock (OnTime)."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.safe, self.extended = True, True
 
 
 def robot_player(level, spec, seat, seed):
@@ -167,7 +203,7 @@ def robot_player(level, spec, seat, seed):
     kind = LEVELS[int(level)]
     if kind == "reference":
         return Level3(spec, seat, seed)
-    return ShootNow(spec, seat, seed, narrow=kind == "narrow")
+    return ShootNow(spec, seat, seed, coarse=kind == "coarse")
 
 
 # ------------------------------------------------------------------------------------------------ the brain

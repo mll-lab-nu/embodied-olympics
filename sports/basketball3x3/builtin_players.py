@@ -9828,7 +9828,8 @@ class Reference:
         """Low-11's check ball beyond the table's reach (False: not one, or no program serves it): PLACE_S after the
         placement, standing, the walk-in program walkin_choose picks for this start (its phase: the world steps
         since PLACE_S, from the referee's live_in_s); its commands at their ticks; at its throw tick the throw
-        walkin_plan finds for the stance reached."""
+        walkin_plan finds for the stance reached (walkin_pick and walkin_aim: a scripted level may choose otherwise,
+        coach.py)."""
         run = self.walkin
         spec = self.spec
         if run is None:
@@ -9842,7 +9843,7 @@ class Reference:
             if t - t_place < PLACE_S - 1e-6 or self.still_t is None:
                 return None
             phase = int(round((t - t_place - PLACE_S) / self.world_dt))
-            ch = walkin_choose(st, spec, phase)
+            ch = self.walkin_pick(st, phase)
             if ch is None or ch[1] < WALKIN_MIN_P:
                 self.moved = True
                 return False
@@ -9861,7 +9862,7 @@ class Reference:
             c = {"type": "walk", "v": [float(v) for v in due[-1][1:]]}
             self.last = c
             return c
-        pl = walkin_plan(st, spec, run["p"], run["phase"])
+        pl = self.walkin_aim(st, run["p"], run["phase"])
         self.walkin = None
         if pl is None:
             return False
@@ -9874,6 +9875,14 @@ class Reference:
         self.mode, self.throw_t0 = "throw", t
         self.arms = self.hands = None
         return cmd
+
+    def walkin_pick(self, st, phase):
+        """The walk-in program for a start at this phase: (index, planned P) or None (walkin_choose)."""
+        return walkin_choose(st, self.spec, phase)
+
+    def walkin_aim(self, st, p, phase):
+        """At program p's throw tick: (genes x, waist yaw, release ms, P) for the stance reached or None (walkin_plan)."""
+        return walkin_plan(st, self.spec, p, phase)
 
     def walkin_request(self, st, x, dl, n):
         """The contract's request (skill_api.THROW) for a walk-in throw, for a skill other than ours: the table entry of
