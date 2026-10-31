@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:78c7670e6be346456590931c6ee8d51cc333c7bb95aaefbd79355dda2211e627",
+   "digest": "sha256:ba3dec7e47337444ddb8042bece7c07fdee5dff8982a28f2aa1d05a27516e2ab",
    "in": "seat_runtime",
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e7adf86f7ce389ec0ded7e38d2163eda8d12f040c2200bdbd5c3352c5e3e413b",
+   "digest": "sha256:231835029d94c8c9ba2856038b24b77c26f5807099cec7c9b74397b5f3ac1737",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c3bda4adb3f283f5c59ae5dcdd671361e0b53f1e856ecdceeea7a0d118b6b6ba",
+   "digest": "sha256:dd440fbf9c479f1998c8552dfd5a88e6ab6d7fbdfdf1ebb29f8d84a1370888c3",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b58e7e4cf36b04ddd033a058d64c98e2b01a93d4cfa85798f85a7a026bd59676",
+   "digest": "sha256:0eebae8b1e73f53267f532c4de57a907d931af6c9bb5058814bb5355192b41ae",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }

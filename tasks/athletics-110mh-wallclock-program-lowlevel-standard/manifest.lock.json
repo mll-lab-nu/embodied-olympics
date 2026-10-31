@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a8a0ad5363d06d3bfafc59cf2d2cecdd3095603f227fe3f7d485284023f24041",
+   "digest": "sha256:8f7bb34f7c99a549fd319fbd82d13f73391ee384c1492f493555e9009e7ec2af",
    "in": "seat_runtime",
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d65f652b3cbcd8097db39ef8e73384f54e2ddc9b8246ecd5388df8c77388f458",
+   "digest": "sha256:829b218c893f6f9a65ed4c11631a705287a7d5f57996b13ac510d3372755e26c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "athletics-toolkit@athletics-9"
   },
   "world_decl": {
-   "digest": "sha256:ea7a9474a952ff0a224ae9901bbf9ac56789ec8e04980fccc266cdf668450411",
+   "digest": "sha256:d54c3ccc7716aa0b679ac186c594a19f8818064a3392893638959d8b6b7bab34",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b58e7e4cf36b04ddd033a058d64c98e2b01a93d4cfa85798f85a7a026bd59676",
+   "digest": "sha256:0eebae8b1e73f53267f532c4de57a907d931af6c9bb5058814bb5355192b41ae",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }

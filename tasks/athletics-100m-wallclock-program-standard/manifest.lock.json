@@ -29,21 +29,21 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:8327ad01d0750e0e1452c4dbcd0b01c54f2b644b410609f5716c379c4ae115cb",
+   "digest": "sha256:aa66d76865d86b4e3f8b216e15ef7ddbf36f630dc7e8139c2b49f4ce035fc9a9",
    "in": "seat_runtime",
    "ref": "athletics-100m-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f61f6cba6a608ee9a5d405de4d759c4d6e2791a1e294217475170fc5867342dc",
+   "digest": "sha256:a0e414dba6477aa610164372719e480fc19f21b3d58796cc57ce437201f81110",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:a5e2fab5bd52b1a9d62d49c28d938f4b7342c3797c4d9e4abaaf35de44ed9ddf",
+   "digest": "sha256:91f5c9c161466464b63d74f794438faf7e8581cf5e4b58403d784ab5867fe1b2",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:b58e7e4cf36b04ddd033a058d64c98e2b01a93d4cfa85798f85a7a026bd59676",
+   "digest": "sha256:0eebae8b1e73f53267f532c4de57a907d931af6c9bb5058814bb5355192b41ae",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
