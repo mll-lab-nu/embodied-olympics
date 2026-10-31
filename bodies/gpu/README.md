@@ -5,15 +5,15 @@ here is required; use any of it, change it, or ignore it. Full guide: `docs/gpu_
 
 ## What you have
 
-- `/opt/train/bin/python`: PyTorch 2.14.1 (CUDA 12.6 build), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp
-  3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list: `/opt/train/requirements.txt`, licenses:
-  `/opt/train/LICENSES.md`). The system `python3` is the match's (MuJoCo 3.3.7, no CUDA).
+- `/opt/train/bin/python`: PyTorch 2.14.1 (CUDA 13.0 build; NVIDIA driver ≥ 580), NVIDIA Warp 1.17.0, MuJoCo
+  3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list: `/opt/train/requirements.txt`,
+  licenses: `/opt/train/LICENSES.md`). The system `python3` is the match's (MuJoCo 3.3.7, no CUDA).
 - Without a GPU the same kit runs on the CPU: torch on the CPU, MuJoCo Warp on Warp's CPU device (much slower).
 - This package (`/opt/robot/lib/bodies/gpu`; put `/opt/robot/lib` on `sys.path`):
   - `twin.py`: `GpuTwin(model, chain, num_envs)`, the official twin: your match robot batched on the GPU, rows executed
     exactly as the match executes them (the chain JSON next to the model: row limiter, action latency, PD at the
-    body's rate, the vendor's torque-speed curves and torque limits, gain caps, feed-forward and sensing where the
-    body has them);
+    body's rate, the vendor's torque-speed curves and torque limits, the simulator's gain stability bound
+    (bodies/gainbound.py; no sourced gain caps), feed-forward and sensing where the body has them);
   - `rl.py`: rsl_rl on the twin (`TwinEnv`, the `WalkTask` example, `runner`, `export`);
   - `mjlab_compat.py`: the same robot and chain for mjlab (`entity_cfg`, `sim_cfg`, `floor_spec_fn`,
     `ChainActuatorCfg`), to build your own mjlab environment;

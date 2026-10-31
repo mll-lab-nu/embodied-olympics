@@ -127,9 +127,8 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
             text = (out / "instruction.md").read_text()
             heads = [x for x in text.splitlines() if x.startswith("## ")]
-            self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                     "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                     "## Reference"])
+            from framework.task import instruction as task_instruction
+            self.assertEqual(heads, list(task_instruction.CHAPTERS))      # the unified instruction of 10-30
             for f in g.TASK_FILES:
                 self.assertTrue((out / f).is_file(), f)
             ts = json.loads((out / "taskspec.json").read_text())
@@ -232,7 +231,7 @@ def instruction_of(d, t, tid) -> str:
     ctx = g.task_context(d, t, tid)
     from framework.task import instruction, rules, spec
     ts, _ = spec.build(ctx)
-    return instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+    return instruction.render(ts, d, t, ctx)
 
 
 class RacePrompt(unittest.TestCase):
@@ -242,11 +241,12 @@ class RacePrompt(unittest.TestCase):
         d = sportlib.decl("racing")
         tasks = dict(g.tasks_of("racing"))
         race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("You compete against three other agent systems, one per side.", race)
-        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer · Single match", race)   # decided 10-21: racing is Engineer
-        self.assertIn("Your opponents are three other agent systems, one per side; their pseudonyms", race)
+        self.assertIn("You compete against three other AI agents, one per side, each with the same robot as yours.",
+                      race)
+        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer track", race)   # decided 10-21: racing is Engineer
+        self.assertIn("Your opponents' pseudonyms for this match are in `game spec`.", race)   # the category once (10-30)
         duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
-        self.assertIn("Your opponent is another agent system", duel)
+        self.assertIn("Your opponent is another AI agent", duel)
 
 
 class Stale(unittest.TestCase):
@@ -319,6 +319,68 @@ class BlasThreads(unittest.TestCase):
                 self.assertEqual(spec["resource"]["cpus"], c, tid)
                 n += 1
         self.assertGreater(n, 50)
+
+
+
+class FastGame(unittest.TestCase):
+    def test_seat_game_is_a_launcher_of_the_compiled_ro_game(self):
+        """CLIFAST 10-30 (core 0.5.3): the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
+        shortcuts and the seat settings' declared defaults filled in; the image compiles ro_game, ro_client and
+        ro_taskspec once (the seat user cannot write site-packages)."""
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            env = out / "environment"
+            seat = env if (env / "game").is_file() else env / "seat"
+            self.assertEqual((seat / "game").read_text(), g.game_launcher())
+            self.assertTrue((seat / "game").read_text().startswith(f"#!{g.SEAT_PYTHON} -S\n"))
+            src = (seat / "ro_game.py").read_text()
+            self.assertNotIn("@@", src)
+            self.assertIn(f"SEAT_ENV = '{g.seat_env_literal()}'", src)
+            from core import taskspec
+            self.assertEqual(json.loads(g.seat_env_literal()), taskspec.seat_defaults())
+            df = (seat / "Dockerfile").read_text()
+            self.assertIn("COPY game /usr/local/bin/game\n", df)
+            self.assertIn(f"COPY ro_game.py {g.SEAT_SITE}/ro_game.py\n" + g.GAME_COMPILE, df)
+            self.assertLess(df.index(g.GAME_COMPILE), df.index("USER "))
+
+
+class Draws(unittest.TestCase):
+    def test_world_gets_ro_draws_only_with_a_draw_point(self):
+        """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
+        draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
+        d, t = tt(TT_LOW)
+        self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
+        d2 = copy.deepcopy(d)
+        d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
+        self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
+
+
+class KitBase(unittest.TestCase):
+    """A seat with the GPU training kit starts FROM eai-train-base (the python base + the kit's /opt/train as one
+    shared layer) instead of copying /opt/train in every seat build."""
+
+    def test_seat_base(self):
+        self.assertEqual(g.seat_base({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}), g.kit_base_image())
+        self.assertEqual(g.seat_base({"seat": {"low": {}}}, {"action_level": "low"}), g.PY_IMAGE)
+        self.assertEqual(g.seat_base({}, {"action_level": "high"}), g.PY_IMAGE)
+
+    def test_base_image_recipe(self):
+        d = g.REPO / "tools" / "images"
+        self.assertEqual((d / "train-base" / "VERSION").read_text().strip(),
+                         (d / "train-kit" / "VERSION").read_text().strip())
+        froms = re.findall(r"^FROM\s+(\S+)", (d / "train-base" / "Dockerfile").read_text(), re.M)
+        self.assertEqual(froms, [g.kit_image(), g.PY_IMAGE])
+
+    def test_no_copy_of_opt_train_in_the_seat(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = g.REPO / "sports" / TT
+            d, tk = tt(TT_LOW)
+            d = copy.deepcopy(d)
+            d.setdefault("seat", {}).setdefault("low", {})["train_kit"] = True
+            out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
+            self.assertNotIn("/opt/train /opt/train", out)
+            self.assertIn("/opt/train/kitcheck.py", out)
 
 
 if __name__ == "__main__":

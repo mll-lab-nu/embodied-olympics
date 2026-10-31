@@ -30,6 +30,7 @@ from framework.run.tasks import size_text
 from . import docker as dk
 from . import base
 from . import crash_files
+from . import model_seats as ms
 from .base import Backend, BackendError, EventLog, Plan
 from .compose import _container_resources, _net_internal, _seat_group, _svc_of
 
@@ -87,6 +88,65 @@ def compose_project(trial_name: str) -> str:
     if not re.match(r"^[a-z0-9]", name):
         name = "0" + name
     return re.sub(r"[^a-z0-9_-]", "-", name)
+
+
+def _mirror(src: Path, dst: Path, texts: dict) -> None:
+    """A copy of the package directory `src` at `dst` (hard links where the file system allows, else copies; symbolic
+    links kept as links) with the files `texts` (relative path -> text) written in place of the package's own."""
+    src, dst = Path(src), Path(dst)
+    for d, dirs, files in os.walk(src):
+        rel = Path(d).relative_to(src)
+        (dst / rel).mkdir(parents=True, exist_ok=True)
+        for name in dirs + files:
+            s, t = Path(d) / name, dst / rel / name
+            if s.is_symlink():
+                os.symlink(os.readlink(s), t)
+            elif name in files and str(rel / name) not in texts:
+                try:
+                    os.link(s, t)
+                except OSError:                    # another file system, or links not allowed: a copy
+                    shutil.copy2(s, t)
+        dirs[:] = [x for x in dirs if not (Path(d) / x).is_symlink()]
+    for rel, text in texts.items():
+        f = dst / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if f.exists() or f.is_symlink():
+            f.unlink()                             # never write through a link into the package
+        f.write_text(text)
+
+
+def competition_package(task, plan, brief: dict) -> tuple[Path, Path]:
+    """A competition's fixture on Harbor (the unified instruction of 10-30): Harbor gives each seat the instruction file
+    of the package it runs (the seat's own file of task.toml [[seats]], else instruction.md) and the seat image's
+    /opt/rules/RULES.md as `game rules`. The Run gets its own copy of the package, <run>/platform/package/, with each
+    seat's instruction file holding the text the Runner composed (Plan.brief), and a compose overlay that binds the
+    composed `game rules` (Part A + Part B) read-only over every seat's /opt/rules/RULES.md (the seat image stays the
+    locked one). Returns (the package directory, the overlay file)."""
+    seats = ms.task_seats(task.path)
+    texts = {}
+    for s, text in brief["instruction"].items():
+        rel = (seats.get(s) or {}).get("instruction") or "instruction.md"
+        if texts.get(rel, text) != text:
+            raise BackendError(f"seats sharing {rel} were given different instructions")
+        texts[rel] = text
+    pkg = plan.run_dir / "platform" / "package"
+    if pkg.exists():
+        shutil.rmtree(pkg)
+    _mirror(task.path, pkg, texts)
+    rules = plan.run_dir / "platform" / "rules" / "RULES.md"
+    rules.parent.mkdir(parents=True, exist_ok=True)
+    rules.write_text(brief["rules"])
+    os.chmod(rules, 0o644)
+    services = {}
+    for s in plan.entries:
+        svc = (seats.get(s) or {}).get("service") or (getattr(task, "services", None) or {}).get(s)
+        if not svc:
+            raise BackendError(f"seat {s}: no compose service to give the competition's rules to")
+        services[svc] = {"volumes": [{"type": "bind", "source": str(rules.resolve()), "target": ms.SEAT_RULES_PATH,
+                                      "read_only": True}]}
+    overlay = plan.run_dir / "platform" / "competition_rules.compose.json"
+    overlay.write_text(json.dumps({"services": services}, indent=1, sort_keys=True))
+    return pkg, overlay
 
 
 class HarborHandle:
@@ -233,7 +293,15 @@ class HarborBackend(Backend):
                 if s in plan.carry_in:
                     kw["carry_in"] = plan.carry_in[s]["tar"]
                 args += [x for k, v in kw.items() if v != "" for x in ("--seat-kwarg", f"{s}:{k}={v}")]
-        cmd = [self.harbor, "run", "-p", str(task.path), *args]
+        pkg, overlay = task.path, None
+        brief = ms.plan_brief(plan)        # a competition's fixture: the composed instruction and `game rules`
+        if brief is not None:
+            pkg, overlay = competition_package(task, plan, brief)
+            events.add("competition_rules", seats=sorted(plan.entries), digest=brief["digests"]["rules"])
+            events.add("competition_instruction", digests=dict(brief["digests"]["instruction"]))
+        cmd = [self.harbor, "run", "-p", str(pkg), *args]
+        if overlay is not None:
+            cmd += ["--extra-docker-compose", str(overlay)]
         if plan.carry_out:                             # keep the stopped containers: the carry-out reads them
             cmd += ["--ek", "keep_containers=true"]
         ef = plan.options.get("env_file") or self.env_file

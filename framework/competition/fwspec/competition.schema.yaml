@@ -117,7 +117,7 @@ properties:
         type: string
         pattern: "^[a-z_]+@[0-9]+$"
         description: "策略名和版本：open_board、round_robin、grand_prix 等。"
-      params: {type: object, description: "策略参数（对阵方式、每对几个种子、座位顺序、先手、发车顺序）。"}
+      params: {type: object, description: "策略参数（对阵方式、每对几个种子、座位顺序、先手、发车顺序；draws: allowed | decided，core 0.5.2：单循环的场次是否允许平局，默认 decided）。"}
       concurrency: {type: integer, minimum: 1, description: "同时进行的场次上限；persistent 下还受作品线串行约束。"}
   rerun:
     type: object

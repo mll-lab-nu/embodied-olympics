@@ -18,7 +18,7 @@
              It reads only its INS estimate, the referee's calls and /spec.
   FlatReference  (gen-2, formats trick and distanceflight; the open Engineer tasks' oracle) its own flight controller
              (FlatPilot, a copy of replica.StuntPlatform without the fan, its outputs held 0.1 s, its state rolled
-             forward by the 30 ms reaction delay): trick: practice a straight hop and a roll, then scored a right roll,
+             forward by the act's lead, /spec action.layer_delay_steps, 0 at its level): trick: practice a straight hop and a roll, then scored a right roll,
              a left roll (two measurably different tricks for the best-two rule) and an air 180 if both landed, else
              the roll that did not; distanceflight: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
              right before the take-off line, a 6 m hop over the row and a powered landing (replica S6). `plan` forces
@@ -773,7 +773,8 @@ class LowReference(Reference):
     next 60 ms, from its INS estimate. `lat_on=False` / `lead=0`: impaired controllers (no side-nozzle loop / no lead
     for the valve and sensor latency in the landing law)."""
 
-    LOW_LEAD = 0.14              # s: valves 25 ms + sensor 10 ms + its own 30 ms decision period + the 30 ms reaction delay
+    LOW_LEAD = 0.14              # s: valves 25 ms + sensor 10 ms + its own 30 ms decision period + its own act latency
+                                 # (tuned at the former reaction delay D = 30 ms; kept as the program's own estimate)
     every_s = 0.01               # core/client.py play_realtime: decide again 10 ms after each act (a valve controller)
 
     def trick_for(self, run, practice_runs, results=()):
@@ -794,7 +795,7 @@ class LowReference(Reference):
         return self.my_usage
 
     def lip_lead(self):
-        """Its thrust acts D = 3 steps after the state it answers, and it decides every `period`: the boost is sent so
+        """Its thrust acts about 3 steps after the state it answers (its own latency estimate), and it decides every `period`: the boost is sent so
         that it acts at the lip."""
         return 0.03 + getattr(self, "period", 0.03) - 0.03 if self.lead else 0.0
 
@@ -1243,7 +1244,9 @@ class FlatReference:
 
     every_s = 0.01               # core/client.py play_realtime: decide again 10 ms after each act (a valve controller)
     HOLD_S = 0.10
-    LEAD = 0.03                  # s: the state is rolled forward by the reaction delay before the controller sees it
+    LEAD = None                  # s: the state is rolled forward by the act's lead before the controller sees it; None:
+                                 # /spec action.layer_delay_steps x control dt (core 0.5.0, e = r + L; it was the
+                                 # declared reaction delay D = 30 ms, now removed)
 
     def __init__(self, spec, seat, seed=0, plan=None, lead=None, tune=None):
         self.tune = dict(tune or {})
@@ -1253,7 +1256,10 @@ class FlatReference:
         self.row = [v for j in self.c["jumps"] for v in j["row"]]
         self.m_dry = self.sp["car"]["m_dry"]
         self.plan = plan
-        self.lead = self.LEAD if lead is None else float(lead)
+        if lead is None and self.LEAD is None:
+            act, tm = (spec or {}).get("action") or {}, (spec or {}).get("timing") or {}
+            lead = int(act.get("layer_delay_steps") or 0) * float(tm.get("control_dt") or DT)
+        self.lead = float(self.LEAD if lead is None else lead)
         self.run, self.pilot, self.st = None, None, None
 
     # ------------------------------------------------------------------ the event's plan
@@ -1362,7 +1368,7 @@ class FlatReference:
 
     # ------------------------------------------------------------------ one decision
     def _predict(self, ins):
-        """The state `lead` s ahead: the act takes effect after the reaction delay (constant rates and velocity)."""
+        """The state `lead` s ahead: the act takes effect after the act's lead (constant rates and velocity)."""
         L = self.lead
         if L <= 0:
             return ins

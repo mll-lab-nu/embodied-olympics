@@ -17,7 +17,9 @@ them) and reports four gates, per level of the scripted opponent:
                  seeds: the mean paired difference of the point share with a 95 % bootstrap interval (resampled over
                  seeds); the replicas' difference is the noise floor. A capability passes a level when its strong
                  impairment's interval lies below 0 and the weak one does not score above the reference by more than
-                 the noise floor; it is kept when it passes at least --keep-min levels (default: all levels but one)
+                 the noise floor; it is kept when it passes at least --keep-min levels (default: all levels but one).
+                 A paired difference over fewer than MIN_CONCLUSION_SEEDS (6) distinct seeds gets a warning (stderr,
+                 the report, and gates.json `seed_warnings` / the capability's `few_seeds`); it does not block
 
 Point share = points won / points played (the score, continuous); a match's result needs `summary.point_share` and
 `summary.won` from the hooks' summary(), else the scores and winner of the result (seat A).
@@ -33,6 +35,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+MIN_CONCLUSION_SEEDS = 6                # fewer distinct seeds under a conclusion: a warning, not a block (also
+                                        # framework/ckpt/replay.py and tools/offline_eval.py)
 
 
 def hooks_decl(sport: str) -> dict:
@@ -83,7 +87,13 @@ def paired(a: dict, b: dict, boot: int, rng: random.Random) -> dict | None:
     d = [b[s][0] - a[s][0] for s in seeds]
     m = sum(d) / len(d)
     bs = sorted(sum(rng.choice(d) for _ in d) / len(d) for _ in range(boot))
-    return {"n": len(d), "mean": m, "lo": bs[int(0.025 * boot)], "hi": bs[int(0.975 * boot) - 1]}
+    distinct = len({s[0] if isinstance(s, tuple) else s for s in seeds})    # a duel's key: (seed, first mover)
+    return {"n": len(d), "seeds": distinct, "mean": m, "lo": bs[int(0.025 * boot)], "hi": bs[int(0.975 * boot) - 1]}
+
+
+def few_seeds(p: dict | None) -> bool:
+    """A paired difference that rests on fewer than MIN_CONCLUSION_SEEDS distinct seeds."""
+    return p is not None and p.get("seeds", p["n"]) < MIN_CONCLUSION_SEEDS
 
 
 def fmt_ci(x: dict | None) -> str:
@@ -259,11 +269,22 @@ def main(argv=None):
             lv_ok[lv] = ok
             passed += ok
         keep = passed >= keep_min
+        few = {f"{k[0]}@L{k[1]}": v["seeds"] for k, v in per.items() if few_seeds(v)}
         J["sensitivity"][cap] = {"weak": weak, "strong": strong, "levels": {str(k): v for k, v in lv_ok.items()},
                                  "kept": keep,
-                                 "diffs": {f"{k[0]}@L{k[1]}": v for k, v in per.items()}}
+                                 "diffs": {f"{k[0]}@L{k[1]}": v for k, v in per.items()},
+                                 **({"few_seeds": few} if few else {})}
         w(f"| {cap} | **verdict** | " + " | ".join("pass" if lv_ok[lv] else "—" for lv in levels) +
           f" |  → {'KEPT' if keep else 'NOT KEPT'} ({passed}/{len(levels)})")
+        if few:
+            msg = (f"sensitivity {cap}: " + ", ".join(f"{k} on {n} seed(s)" for k, n in few.items()) +
+                   f" < {MIN_CONCLUSION_SEEDS} seeds: a weak basis for the verdict")
+            J.setdefault("seed_warnings", []).append(msg)
+            print(f"WARNING [gates] {msg}", file=sys.stderr, flush=True)
+    if J.get("seed_warnings"):
+        w(f"\n**WARNING: conclusions on fewer than {MIN_CONCLUSION_SEEDS} seeds** (not blocking):\n")
+        for msg in J["seed_warnings"]:
+            w(f"- {msg}")
     duels = [x[2] for k, xs in R.items() for x in xs.values() if x[2].get("format") == "duel"]
     if duels:
         n = len(duels)
