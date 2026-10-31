@@ -8,8 +8,15 @@ How it plays (its own frame; npc/partner.json holds every number):
   serve    the drop serve (D13): at the serve's opening the waist and right arm go to the set pose; once its pelvis is
            still, the toss device drops the ball from rest (height 0) beside its right hip behind the baseline; on its
            next call it plans the stroke for the drop's bounce (the published ball physics: npc/flight.py), the ball
-           met at the top of its bounce and sent cross-court into the service court; the stroke's contact point and
-           aimed velocity carry corrections calibrated in the practice world (npc/partner.json serve.<half>)
+           met at the top of its bounce and sent cross-court into the service court, as one of two kinds drawn per
+           serve from its seed (serve.kinds: flat or lob, 50/50): flat = the slowest ball that clears the net by
+           serve.clear (about 9 m/s at 32 degrees, its top under 2 m); lob = a high ball at the half's elevation
+           (serve.lob, modelled on the official levels' drop serve: about 9.5-10.3 m/s at 57-62 degrees, its top
+           about 3.7 m from the right half and 4.5 m from the left, a steep high bounce; the strings' friction gives
+           it backspin, and from the right half a brush across the face (serve.lob.brush) adds the spin that carries
+           it wide after the bounce), struck with the waist's roll and pitch held (no lean); the stroke's contact
+           point and aimed velocity carry corrections calibrated in the practice world (npc/partner.json
+           serve.cal.<half>, serve.lob.cal.<half>)
   return   the ball found in both cameras' frames (npc/eyes.py), its flight fitted since the opponent's hit or the
            bounce on its side; the contact on the ball's way down after the bounce at a reachable height; it walks
            (the walker, FALCON) to the stance that puts the contact beside its right hip, stops, and strokes the ball
@@ -70,6 +77,8 @@ class Partner:
         self.D = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0) or 0)
         self.cx, self.cy = self.F.cx, self.F.cy
         self.rng = np.random.default_rng(int(seed) + 7919)
+        self.serve_rng = np.random.default_rng(int(seed) + 104729)   # the serve's kind (its own stream: the returns'
+        self.serve_kinds: dict = {}                                    # targets stay as they were)
         self.point = None
         self.stats = {"acts": 0, "serves": 0, "tosses": 0, "strokes": 0, "no_contact": 0, "ik_fail": 0, "seen": 0}
         self.cost: list = []
@@ -174,6 +183,16 @@ class Partner:
                 "kp": BD.KP17.tolist(), "kd": BD.KD17.tolist()}
 
     # ------------------------------------------------------------------ the serve
+    def _serve_kind(self, key) -> str:
+        """flat or lob for the serve `key` (point, serve number), drawn once per serve from the partner's seed with
+        the weights serve.kinds (default: flat only)."""
+        if key not in self.serve_kinds:
+            w = self.P["serve"].get("kinds") or {"flat": 1.0}
+            names = sorted(w)
+            p = np.array([max(float(w[n]), 0.0) for n in names])
+            self.serve_kinds[key] = names[int(self.serve_rng.choice(len(names), p=p / p.sum()))]
+        return self.serve_kinds[key]
+
     def _serve(self, st, sv, k):
         S = self.P["serve"]
         half = sv.get("half", "right")
@@ -181,12 +200,13 @@ class Partner:
         ph = sv.get("phase")
         if ph == "waiting":
             return None
+        kind = self._serve_kind(key)
         if ph == "tossed":
             toss = sv.get("toss")
             if toss is None or self.serve_key == key:
                 return None
             self.serve_key = key
-            return self._serve_stroke(st, toss, half, k)
+            return self._serve_stroke(st, toss, half, k, kind)
         # open: turned to the half's serving direction, the set pose, then (still) the toss
         yaw_goal = math.pi / 2 + float(S["turn"][half]) * (1.0 - float(S.get("turn_waist", 0.0)))
         yaw = float(st["pelvis"]["yaw"])
@@ -224,12 +244,13 @@ class Partner:
         self.stats["tosses"] += 1
         return {"type": "toss", "pos": pos, "height": 0.0}
 
-    def _serve_stroke(self, st, toss, half, k):
+    def _serve_stroke(self, st, toss, half, k, kind="flat"):
         S = self.P["serve"]
+        K = S["lob"] if kind == "lob" else S          # the lob's own aim, calibration and stroke (serve.lob)
         tw = float(S["turn"][half]) * float(S.get("turn_waist", 0.0))
         a = float(st["pelvis"]["yaw"]) - math.pi / 2 + tw  # the body's turn: the calibration is in its frame
-        cal = {k_: rot3(S["cal"][half][k_], a) for k_ in ("dc", "dv")}
-        seed = list(S["set"])
+        cal = {k_: rot3(K["cal"][half][k_], a) for k_ in ("dc", "dv")}
+        seed = list(K.get("set", S["set"]))
         seed[0] += tw
         pos = np.asarray(toss["pos"], float)
         k_rel = int(toss["projected_at_step"])
@@ -241,18 +262,24 @@ class Partner:
         i_c = min(i_c, len(T) - 1)
         p_b, v_in = Pb[i_c], Vb[i_c]
         sgn = 1.0 if half == "right" else -1.0
-        tg = S["target"][half]
+        tg = K["target"][half]
         target = (-sgn * tg[0], tg[1])
-        v_want = self.F.aim(p_b, target, els=(5.0, 60.0), clear_min=S["clear"])
+        els = K.get("els_deg", (5.0, 60.0))              # flat: the slowest ball over 5-60 degrees; lob: its elevation
+        els = tuple(els[half] if isinstance(els, dict) else els)
+        v_want = self.F.aim(p_b, target, els=els, clear_min=K["clear"])
         if v_want is None:
             return None
         k_c = k_rel + int(round(T[i_c] / DT))
         self.stats["serves"] += 1
+        self.stats[f"serves_{kind}"] = self.stats.get(f"serves_{kind}", 0) + 1
         if self.dbg is not None:
-            self.dbg.append({"serve": half, "k": k, "yaw": round(float(st["pelvis"]["yaw"]), 3),
+            self.dbg.append({"serve": half, "kind": kind, "k": k, "yaw": round(float(st["pelvis"]["yaw"]), 3),
                              "pel": np.round(st["pelvis"]["pos"], 3).tolist(), "toss": np.round(pos, 3).tolist(),
                              "p_b": np.round(p_b, 3).tolist(), "v_want": np.round(v_want, 2).tolist(), "k_c": k_c})
-        return self._stroke(st, k, p_b, v_in, v_want, k_c, cal, S["stroke"], seed)
+        sp = K.get("stroke", S["stroke"])
+        if K.get("brush"):                                # the lob's brush across the face (its spin), per half
+            sp = dict(sp, brush=K["brush"][half])
+        return self._stroke(st, k, p_b, v_in, v_want, k_c, cal, sp, seed)
 
     # ------------------------------------------------------------------ the stroke (serve and return)
     def _stroke(self, st, k, p_b, v_in, v_want, k_c, cal, sp, q_seed):
@@ -268,6 +295,11 @@ class Partner:
         vin_n = float(np.asarray(v_in) @ n)
         vr_n = (float(v_out @ n) + eA * vin_n) / (1 + eA)
         v_r = vr_n * n
+        br = sp.get("brush")
+        if br:                    # the racket also moves across its face (m/s: up the face, to the face's side): the
+            t1 = np.array([0.0, 0.0, 1.0]) - n[2] * n     # strings' friction spins the ball (the world's impact law)
+            t1 = t1 / max(float(np.linalg.norm(t1)), 1e-9)
+            v_r = v_r + float(br[0]) * t1 + float(br[1]) * np.cross(n, t1)
         c = np.asarray(p_b, float) - n * self.r + np.asarray(cal["dc"], float)
         vel = np.asarray(st["pelvis"]["vel"], float)
         coast = np.array([vel[0], vel[1], 0.0]) * float(sp.get("coast_s", 0.0))   # the walker stops within ~0.4 s
