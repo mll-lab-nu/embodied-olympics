@@ -18,13 +18,13 @@ Section 1 lists the hard rules, each with what to do in the sport's code and how
 
 ### 1.1 Hardware and CPU budget
 
-One match = one 48-vCPU machine (g4-standard-48). A vCPU is a hardware thread: 1 physical core = 2 vCPU.
+One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU each). A vCPU is a hardware thread: 1 physical core = 2 vCPU. Every player seat (Athlete and Engineer) is 16 vCPU, exactly one whole L3 domain; the world 12 + the system 2 share the third domain; 16 + 16 + 12 + 2 = 46 ≤ 48. A seat never spans L3 domains.
 
 | Part | vCPU | GPU |
 |---|---|---|
-| Engineer seat | 8 (provisional; 8 vs 16 under test) | Humanoid formats: half an RTX PRO 6000 (MIG `2g.48gb+gfx`, 48 GB, about 1.1 × an RTX 4090); non-humanoid: none |
-| If the sport supports the Athlete track: Athlete seat | 4 (provisional) | none |
-| Platform seat (scripted opponent) | the size of a player seat of the same track | none |
+| Engineer seat | 16 (one L3 domain) | Humanoid formats: half an RTX PRO 6000 (MIG `2g.48gb+gfx`, 48 GB, about 1.1 × an RTX 4090); non-humanoid: none |
+| If the sport supports the Athlete track: Athlete seat | 16 (one L3 domain) | none |
+| Platform seat (scripted opponent) | 16, the size of a player seat | none |
 | World container | 12, fixed inner split: physics + referee 2 / rendering 8 / plan workers 2 (the Engineer track has no plan workers: the 2 go to rendering) | none (camera images are drawn on the CPU) |
 | System | 2 | — |
 
@@ -35,7 +35,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 **What to do in the code**
 - Remove every `sim_cpus`, `plan_cpus` and `[pool] cpus` from `sport.toml`. The generator refuses them.
 - `[platform_seat] cpus` may only equal the player seat's size (leave it out for the default).
-- Declare `min_world_vcpu` and `min_render` in `[machine]`: the fewest world vCPU at which the sport runs stably, and the render config there `{workers, procs, threads}`. Either one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. Both are for outside users only; official runs always use the world of 12. Example: `sports/soccer_hsl/sport.toml`.
+- Declare three minimums in `[machine]`: `min_seat_vcpu` (the fewest seat vCPU: Athlete 4, Engineer 8), `min_world_vcpu` (the fewest world vCPU at which the sport runs stably) and `min_render` (the render config there, `{workers, procs, threads}`). `min_world_vcpu` is one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. These are for outside users only; official runs always use seats of 16 and a world of 12. Example: `sports/soccer_hsl/sport.toml`.
 
 **How to check**
 - `python3 tools/generate.py machine <sport>` prints each task's machine table; every task must `fit`.
@@ -167,7 +167,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 |---|---|
 | #482 | core 0.5.5: sports that draw their own images also stream a camera frame every step; camera-only simplified meshes; one frame drawn in several processes |
 | #493 | core 0.5.6: scripted opponents run as player seats; per-seat dedicated plan workers on the Athlete track |
-| #503 | core 0.5.7: `core/machine.py` one cap (world 12); `defaults.toml [seat.gpu]` half an RTX PRO 6000, `[seat.cpus]` Athlete 4 / Engineer 8; `[machine] min_world_vcpu` / `min_render`; `sim_cpus` removed |
+| #503 | core 0.5.7: `core/machine.py` one cap (world 12); `defaults.toml [seat.gpu]` half an RTX PRO 6000, `[seat.cpus]` (Athlete 4 / Engineer 8 in the PR; the seat size is now 16, see section 1.1); `[machine] min_world_vcpu` / `min_render`; `sim_cpus` removed |
 | #502 | CI runs each sport's test files; the soccer_hsl real-limits test reads `qfrc_actuator` |
 | #489 | implicit PD damping for every humanoid |
 | #486 | Engineer `[seat.low] policies` list + the catalog `bodies/policies.toml` |
@@ -180,7 +180,6 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 ## 5. Not updated yet / open
 
-- Seat vCPUs: Engineer 8 or 16 (if the sport supports the Athlete track: Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
 - MIG half-card allocation (handing half cards to seats): in PR #505, the next merge round.
 - Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them, and 6 × 8 + 12 + 2 = 62 does not fit 48. Team play uses the coach format (one seat per team) for now.
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
@@ -190,7 +189,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 1. Merge main into your sport branch (a normal merge, no rebase).
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
-3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` if not measured.
+3. Fill `min_seat_vcpu` (Athlete 4, Engineer 8), `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` for an unmeasured world.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
 5. Do the Engineer track first, with nothing given: `[seat.low] policies = []`. Humanoid formats run in GPU mode with a half card per seat (`[pool] gpus = 1`); non-humanoid formats are nothing given as well, without a GPU. Reference programs, validation and the release card follow this track first.
 6. Only if that truly cannot work, list a preset policy from the catalog in `policies` (for example FALCON for G1) as a fallback, with the reason in the release card; sports using G1 skills check `[isolation] skill_code`.
