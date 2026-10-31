@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0586bcbd38ef9be6422163d7a7b9b53a5b8910f7f0b968a3840edaa626fe56b7",
+ "source": "sha256:ab119d6c8e9039937678faaedf8ba20b53356ea2911c05caf698edd03334d3c7",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-wallclock-program-engineer-standard": {
@@ -11,13 +11,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-8+core-0.4",
+   "revision": "g1tt-9+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -35,6 +35,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
@@ -72,8 +73,8 @@
     "B": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -91,6 +92,7 @@
      ],
      "entities": [],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
@@ -146,13 +148,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-8+core-0.4",
+   "revision": "g1tt-9+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -170,6 +172,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
@@ -225,13 +228,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "g1tt-8+core-0.4",
+   "revision": "g1tt-9+core-0.5",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -249,6 +252,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
