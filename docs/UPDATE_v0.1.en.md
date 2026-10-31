@@ -4,7 +4,8 @@
 
 ## Focus of this version
 
-- What we want most now is **the Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. A sport's release PR may leave the Athlete track unsupported for now; say so in the card's "Blockers".
+- What we want most now is **the humanoid Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. A sport's release PR may leave the Athlete track unsupported for now; say so in the card's "Blockers".
+- Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 - If a sport truly cannot meet this principle, a preset policy from the catalog (for example FALCON for G1) may be listed in `policies` as a fallback, with the reason in the release card. The goal stays one uniform principle, nothing given, and we think it is achievable.
 
 For: the teammates who own sports, and your coding agents. This page matches main `2fffc1768` plus today's integration chain #482 → #493 → #503 → #502 (core 0.5.7).
@@ -26,6 +27,8 @@ One match = one 48-vCPU machine (g4-standard-48). A vCPU is a hardware thread: 1
 | Platform seat (scripted opponent) | the size of a player seat of the same track | none |
 | World container | 12, fixed inner split: physics + referee 2 / rendering 8 / plan workers 2 (the Engineer track has no plan workers: the 2 go to rendering) | none (camera images are drawn on the CPU) |
 | System | 2 | — |
+
+Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 
 The numbers live in one place each: the seats in `framework/task/defaults.toml` `[seat.cpus]` / `[seat.gpu]`, the world and the machine in `core/machine.py`.
 
@@ -189,7 +192,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
 3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` if not measured.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
-5. Do the Engineer track first, in GPU mode with nothing given: `[seat.low] policies = []`, a half card for the seats of humanoid formats (`[pool] gpus = 1`). Reference programs, validation and the release card follow this track first.
+5. Do the Engineer track first, with nothing given: `[seat.low] policies = []`. Humanoid formats run in GPU mode with a half card per seat (`[pool] gpus = 1`); non-humanoid formats are nothing given as well, without a GPU. Reference programs, validation and the release card follow this track first.
 6. Only if that truly cannot work, list a preset policy from the catalog in `policies` (for example FALCON for G1) as a fallback, with the reason in the release card; sports using G1 skills check `[isolation] skill_code`.
 7. The Athlete track is optional: if it is not supported this time, say so in the card's "Blockers".
 8. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3, recording the reference's win rate vs each level in the card's "Evidence" (section 2); anything that alters play bumps the revision.

@@ -4,7 +4,8 @@
 
 ## 这一版的重点
 
-- 现在最想要的是**工程师赛道的 GPU 模式、什么都不给**：`[seat.low] policies = []`，每个座位半张 RTX PRO 6000，agent 在准备时间里自己训练控制器。运动员赛道这次的 release PR 可以先不支持，在发布卡的“阻塞”里写明。
+- 现在最想要的是**人形工程师赛道的 GPU 模式、什么都不给**：`[seat.low] policies = []`，每个座位半张 RTX PRO 6000，agent 在准备时间里自己训练控制器。运动员赛道这次的 release PR 可以先不支持，在发布卡的“阻塞”里写明。
+- 不需要 GPU 的运动（非人形的工程师座位、运动员座位）不给 GPU；“GPU 模式、什么都不给”只针对人形工程师赛道。非人形工程师赛道同样按什么都不给，只是没有 GPU。
 - 某项运动确实做不到这条原则时，可以从策略目录里列一个预置策略作后备（例如 G1 的 FALCON），写进 `policies`，理由写进发布卡。目标仍是统一的一条原则：什么都不给。我们认为它做得到。
 
 读者：负责运动的同学和你们的 coding agent。本文对应 main `2fffc1768` 加上今天合入的集成链 #482 → #493 → #503 → #502（core 0.5.7）。
@@ -26,6 +27,8 @@
 | 平台座位（脚本对手） | 和同赛道的选手座位相同 | 无 |
 | 世界容器 | 12，内部固定：物理+裁判 2 / 画图 8 / 规划 worker 2（工程师赛道没有规划 worker，这 2 个给画图） | 无（相机图用 CPU 画） |
 | 系统 | 2 | — |
+
+不需要 GPU 的运动（非人形的工程师座位、运动员座位）不给 GPU；“GPU 模式、什么都不给”只针对人形工程师赛道。非人形工程师赛道同样按什么都不给，只是没有 GPU。
 
 数字只在一个地方：座位在 `framework/task/defaults.toml` 的 `[seat.cpus]` / `[seat.gpu]`，世界和整机在 `core/machine.py`。
 
@@ -189,7 +192,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 2. 重新生成：`python3 tools/generate.py`，再 `python3 tools/generate.py check`。
 3. 在 `sport.toml [machine]` 填 `min_world_vcpu` 和 `min_render`；没测过写 `"VCPUMIN"`。
 4. 删掉 `sim_cpus`、`plan_cpus`、`[pool] cpus`。
-5. 先做工程师赛道的 GPU 模式、什么都不给：`[seat.low] policies = []`，人形格式的座位配半卡（`[pool] gpus = 1`）。参考程序、验证和发布卡都先按这条赛道做。
+5. 先做工程师赛道、什么都不给：`[seat.low] policies = []`。人形格式走 GPU 模式，座位配半卡（`[pool] gpus = 1`）；非人形格式同样什么都不给，不配 GPU。参考程序、验证和发布卡都先按这条赛道做。
 6. 确实做不到时，才在 `policies` 里列目录中的预置策略（例如 G1 的 FALCON）作后备，理由写进发布卡；用 G1 技能的运动检查 `[isolation] skill_code`。
 7. 运动员赛道可选：这次不支持就在发布卡“阻塞”里写明。
 8. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3，参考程序对每一级的胜率写进发布卡“证据”（第 2 节）；改变比赛的就升 revision。
