@@ -117,8 +117,8 @@
   },
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:4a63886359d602bd5f5b3039c22164abfa508c4ad2a0bfdee96d1d2b36e3bb79",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:60aeccee66446bf9df674fc04fde7dcea1354d515881fe81581afc99a0f3405c",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-9"
