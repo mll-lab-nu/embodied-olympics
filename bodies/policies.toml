@@ -1,0 +1,356 @@
+# The robot library's preset policy catalog (Chi 10-31): the platform policies an Engineer seat may be given. A sport
+# lists the ones its Engineer seat gets in sport.toml:
+#
+#     [seat.low]
+#     policies = []          # default: empty = nothing given
+#
+# The generator (tools/generate.py) checks each id against this file and the sport's bodies, gives the seat exactly the
+# listed policies' files (an unlisted policy's file in the seat is refused, at generation and at release:
+# framework/task/practice.py kind "policies"), refuses an Engineer action layer that offers a command only an unlisted
+# policy provides, writes one line per listed policy in the instruction's chapter 5 (the `prompt` sentence) and records
+# the list in the Task (taskspec.json tools.policies, manifest.json sources.policies, the verdict's diagnostics).
+# Loader: bodies/policies.py (`python3 -m bodies.policies check | table`).
+#
+# Each [[policy]]:
+#   id        the name a sport lists
+#   title     a short name for tables
+#   bodies    the robot library entries (bodies/<name>/) it fits
+#   prompt    one sentence for the instruction: what is there and how to use it (never what is missing)
+#   commands  {command = "its fields"}: the act commands the policy provides when the world runs it (refused on the
+#             Engineer track of a sport that does not list it)
+#   service   the world-side part it needs ("" when none: the seat's own programs run it)
+#   requires  other ids it needs (listed with it)
+#   source    {kind = "release", repo, commit, licence, ...} | {kind = "platform-trained", record, ...} |
+#             {kind = "platform", note} (the platform's own model-based code, no learning)
+#   [[policy.files]]  {body, path (repository-relative), role = code | params | weights | config | licence, sha256}:
+#             the files that go into the seat; a licence is not counted when a seat's files are matched to policies
+#             (the same licence text ships with several policies)
+# Every sha256 is checked against the file (python3 -m bodies.policies check; bodies/tests/test_policies.py).
+schema = "ro-policies/1"
+
+[[policy]]
+id = "falcon"
+title = "FALCON (G1 walking and balance)"
+bodies = ["unitree_g1"]
+prompt = "FALCON (LeCAR-Lab's released G1 walking and balance policy, MIT licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.falcon`, class `Falcon`); every 20 ms it maps a velocity command (vx, vy, wz), the waist angles and the arm targets to the targets of the legs."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s in the robot's frame), held until replaced" }
+service = "the world's arbiter runs it on the legs while their owner is walk (bodies/control/arbiter.py; rig(..., walker = \"falcon\" or \"falcon_legs\"))"
+source = { kind = "release", repo = "https://github.com/LeCAR-Lab/FALCON", commit = "a967a6d8494f57777cf8d266a644ac8e45833301", licence = "MIT", file = "sim2real/models/falcon/g1_29dof.onnx (weights unchanged, tools/export_falcon.py)", ref = "bodies/unitree_g1/body.toml S8" }
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/falcon.py"
+role = "code"
+sha256 = "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/falcon.toml"
+role = "params"
+sha256 = "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/falcon_g1_29dof.npz"
+role = "weights"
+sha256 = "b9e97b9a4d35fc4be1bbba801890246fec659677b78e8b1ce86559e4391af8de"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/LICENSE.falcon"
+role = "licence"
+sha256 = "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
+
+[[policy]]
+id = "falcon_lowerbody"
+title = "FALCON lower-body actor (basketball3x3's port)"
+bodies = ["unitree_g1"]
+prompt = "FALCON's lower-body actor (LeCAR-Lab's released G1 walking and balance policy, MIT licence): its NumPy code and weights are in your toolkit (module `falcon_policy`); every 20 ms it maps a velocity command (vx, vy, wz) and the waist angles to the targets of the legs and the waist."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s in the robot's frame), optional waist = [yaw, 0, 0], held until replaced" }
+service = "the world's arbiter runs it on the legs and the waist while their owner is walk (sports/basketball3x3/falcon.py)"
+source = { kind = "release", repo = "https://github.com/LeCAR-Lab/FALCON", commit = "a967a6d8494f57777cf8d266a644ac8e45833301", licence = "MIT", file = "sim2real/models/falcon/g1_29dof.onnx (the lower-body actor only)", note = "a sport-local port kept with basketball3x3 (seat/lib/falcon_policy.py, the same file its simulator runs); a candidate to merge into bodies/unitree_g1/falcon.py" }
+[[policy.files]]
+body = "unitree_g1"
+path = "sports/basketball3x3/seat/lib/falcon_policy.py"
+role = "code"
+sha256 = "7e742bca570fcd4a2df8fa456e34ad8169399b6c0b19c6da4b3b2c68c5b19dbe"
+[[policy.files]]
+body = "unitree_g1"
+path = "sports/basketball3x3/seat/lib/falcon_g1_29dof.npz"
+role = "weights"
+sha256 = "f6ef24211ea092013f21f2404634535200b929d696ee436a647d9c438fe244d6"
+[[policy.files]]
+body = "unitree_g1"
+path = "sports/basketball3x3/seat/lib/LICENSE.FALCON"
+role = "licence"
+sha256 = "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
+
+[[policy]]
+id = "agile"
+title = "AGILE (G1 velocity-height walking)"
+bodies = ["unitree_g1"]
+prompt = "AGILE (NVIDIA's released G1 velocity-height walking policy, Apache-2.0 licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.agile`, class `Agile`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s in the robot's frame), held until replaced" }
+service = "the world's arbiter runs it on the legs while their owner is walk, where the sport's walker is agile (rig(..., walker = \"agile\"))"
+source = { kind = "release", repo = "https://github.com/nvidia-isaac/WBC-AGILE", commit = "6830cf995714e81c91ce63247e8e016d36e28f14", licence = "Apache-2.0", file = "agile/data/policy/velocity_height_g1/leapp/Velocity-Height-G1-History-v0/ (weights unchanged, tools/export_agile.py)", ref = "bodies/unitree_g1/body.toml S9" }
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/agile.py"
+role = "code"
+sha256 = "e1a1bfd84a0caf5d2cc45e120466d199a31512fd32b0da8f3ec2849c81ee24b5"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/agile.toml"
+role = "params"
+sha256 = "1a5ab76fa15027fa24e91e40dee1bae45efd8238e93938585f53f55f3a0e3b13"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/agile_g1_velocity_height.npz"
+role = "weights"
+sha256 = "e4b2c05ed1cfce8c4b679fabdc7b4368f4e3022389a3c494adf07d1294eda4ee"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/LICENSE.agile"
+role = "licence"
+sha256 = "4caef0669933cc8d61e8a724482ce0c146b1f88b9fe821f8902d17a93ed4d357"
+
+[[policy]]
+id = "unitree_walk"
+title = "Unitree RL walking (unitree_rl_gym)"
+bodies = ["unitree_g1", "unitree_h1"]
+prompt = "Unitree's walking policy (unitree_rl_gym, BSD-3-Clause licence): its NumPy code and weights are in your toolkit (module `unitree_walk` in your robot's entry under `bodies`, class `WalkPolicy`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s in the robot's frame), held until replaced" }
+service = "the world's arbiter runs it on the legs while their owner is walk (the rig's default walker: rig(..., walker = \"unitree\"))"
+source = { kind = "release", repo = "https://github.com/unitreerobotics/unitree_rl_gym", commit = "276801e46c5d433564f24658bac64f254b7d2d4b", licence = "BSD-3-Clause", file = "deploy/pre_train/g1/motion.pt, deploy/pre_train/h1_2/motion.pt (weights unchanged, tools/export_policy.py)", ref = "bodies/unitree_g1/body.toml S5, bodies/unitree_h1/body.toml S5" }
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/unitree_walk.py"
+role = "code"
+sha256 = "9edfbee0444cdc655195a4077696193e117019391d6079f7e012118ceb0a542d"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/unitree_walk.toml"
+role = "params"
+sha256 = "293bbf17bca90fce87c7ef4621167a090fa13b7d14c8e80613773dfae3280d57"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/motion.npz"
+role = "weights"
+sha256 = "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml"
+role = "config"
+sha256 = "73044e7d355c61915695c16d6e09eb3efef46eec1e3d708fd3eb9157dfe3bbbb"
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
+role = "licence"
+sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
+[[policy.files]]
+body = "unitree_h1"
+path = "bodies/unitree_h1/unitree_walk.py"
+role = "code"
+sha256 = "ca2a24cf8f9b4bdeab4a657dc21d4872d4911842764886315118d018d1c43dfc"
+[[policy.files]]
+body = "unitree_h1"
+path = "bodies/unitree_h1/unitree_walk.toml"
+role = "params"
+sha256 = "72d15e0a9043484168ccbf3ac7c9a3be916ec60579cde8ab6cc62e350e821a2f"
+[[policy.files]]
+body = "unitree_h1"
+path = "bodies/unitree_h1/policy/motion.npz"
+role = "weights"
+sha256 = "6bb4b5788f0fcb69b6ae0c8fa81f24683725ece1220e83ad75cc9d476e4b5c15"
+[[policy.files]]
+body = "unitree_h1"
+path = "bodies/unitree_h1/policy/h1_2_deploy_mujoco.yaml"
+role = "config"
+sha256 = "0a08fd46c4d12a35c74784441e682e94186348802f04659a293733239d301b14"
+[[policy.files]]
+body = "unitree_h1"
+path = "bodies/unitree_h1/policy/LICENSE.unitree_rl_gym"
+role = "licence"
+sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
+
+[[policy]]
+id = "g1_kick"
+title = "G1 model-based kick"
+bodies = ["unitree_g1"]
+prompt = "The robot library's model-based kick for the G1 (the platform's own code, no learning): its code is in your toolkit (`bodies.unitree_g1.kick`, class `Kick`); it plans a whole-leg kick from inverse kinematics of both feet and a centre-of-mass loop over the support foot."
+commands = { kick = "the arbiter's kick skill (bodies/control/arbiter.py kick: height, reach, speed, the kicking foot)" }
+service = "the world's arbiter runs it on the legs (owner skill) and hands them back to the walker"
+source = { kind = "platform", note = "model-based (inverse kinematics of both feet, a centre-of-mass loop; body.toml [kick] gains), written for the robot library; no learning" }
+[[policy.files]]
+body = "unitree_g1"
+path = "bodies/unitree_g1/kick.py"
+role = "code"
+sha256 = "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
+
+[[policy]]
+id = "sai_t1_walk"
+title = "T1 lower-body walking (booster_soccer_models)"
+bodies = ["booster_t1"]
+prompt = "The released Booster T1 lower-body walking policy (SaiResearch booster_soccer_models, MIT licence): its weights and configuration are in your toolkit; every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s), held until replaced", stand = "no fields: a zero walking command" }
+service = "the world runs it for the robots' legs (sports/soccer/soccer.py, 50 Hz policy, PD at 500 Hz)"
+source = { kind = "release", repo = "https://huggingface.co/SaiResearch/booster_soccer_models", commit = "c742ca8668fa88011035ee2505e043bd36488913", licence = "MIT", file = "robot/lower_t1_control.pt, config/lower_t1.yaml", note = "a third-party release (ArenaX Labs), not Booster Robotics' own walking policy; the repository has no Booster-released walking policy for the T1 or T2" }
+[[policy.files]]
+body = "booster_t1"
+path = "sports/soccer/models/robot/lower_t1_control.pt"
+role = "weights"
+sha256 = "697cac61dbed2e76f25519c97ceb686f244d065dabf7d5d7ca386573143d215b"
+[[policy.files]]
+body = "booster_t1"
+path = "sports/soccer/models/config/lower_t1.yaml"
+role = "config"
+sha256 = "44e439e62b7ace4213840b659dd05ab50d9f866f4bf4fca44e2476162088171b"
+[[policy.files]]
+body = "booster_t1"
+path = "sports/soccer/models/NOTICE.md"
+role = "licence"
+sha256 = "00d3b71cb562dd4704f6be94d781b15d2f049d31c5cafe58332b9bbcef973ace"
+
+[[policy]]
+id = "hsl_loco"
+title = "T1 / T2 learned walking (RLSKILL loco)"
+bodies = ["booster_t1_23dof", "booster_t2"]
+prompt = "The platform's learned walking skill for the Booster T1 and T2 (trained in mjlab on the same body entries): its NumPy runtime (module `skills`, class `Loco`) and weights are in your toolkit; every 20 ms it maps a velocity command (vx, vy, wz) to the targets of every joint."
+commands = { walk = "v = [vx, vy, wz] (m/s, m/s, rad/s in the robot's frame), rate-limited", stand = "no fields: the walking skill with a zero command" }
+service = "the world's skill layer runs it on every joint (sports/soccer_hsl/soccer.py, skills.py)"
+source = { kind = "platform-trained", record = "RLSKILL (handoff rlskill_1027.md): train_loco_fb.py, PPO in mjlab / MuJoCo Warp on the body entries bodies/booster_t1_23dof (t1f-1) and bodies/booster_t2 (t2-1); the trainers are kept outside the repository; each npz carries body, body_revision and task", licence = "the platform's" }
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/rl/skills/booster_t1_23dof/loco.npz"
+role = "weights"
+sha256 = "0b86b711c907b36da4c020bb6e84dec399d12e146c5d686352f8161153f45acf"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/rl/skills/booster_t2/loco.npz"
+role = "weights"
+sha256 = "237198c341dfa812d8b0eaa3530e42d25297d0f112dd28d085ca61e987a760d5"
+
+[[policy]]
+id = "hsl_getup"
+title = "T1 / T2 learned get-up (RLSKILL getup)"
+bodies = ["booster_t1_23dof", "booster_t2"]
+prompt = "The platform's learned get-up skill for the Booster T1 and T2 (trained in mjlab on the same body entries): its NumPy runtime (module `skills`, class `Getup`) and weights are in your toolkit; every 20 ms it maps the fallen robot's own sensing to the targets of every joint until it stands."
+commands = {}
+service = "the world's skill layer runs it after a fall (sports/soccer_hsl/soccer.py)"
+source = { kind = "platform-trained", record = "RLSKILL (handoff rlskill_1027.md): train_getup.py, PPO in mjlab / MuJoCo Warp from front, back and side falls on the body entries; the trainers are kept outside the repository", licence = "the platform's" }
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/rl/skills/booster_t1_23dof/getup.npz"
+role = "weights"
+sha256 = "ea727d95fee6c5a0f910d7337e7a321dc25602c242cbb65e49467d87c49faa25"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/rl/skills/booster_t2/getup.npz"
+role = "weights"
+sha256 = "88082c344b0e1a2335d5f14366a11c80b767c6cd780b9a4ab2a82ebd38a9d401"
+
+[[policy]]
+id = "hsl_kick"
+title = "T1 / T2 learned kick (RLSKILL kick)"
+bodies = ["booster_t1_23dof", "booster_t2"]
+prompt = "The platform's learned kick for the Booster T1 and T2 (trained in mjlab over the learned walking skill): its NumPy runtime (module `skills`, class `Kick`) and weights are in your toolkit; it walks the robot up to the ball and kicks it toward an aim at a target speed."
+commands = { kick = "aim (rad), speed (m/s off the foot), the kicking foot" }
+service = "the world's skill layer runs it on every joint for a kick command (sports/soccer_hsl/soccer.py)"
+requires = ["hsl_loco"]
+source = { kind = "platform-trained", record = "RLSKILL (handoff rlskill_1027.md): train_ball.py (KICK_STAND), a residual over the body's loco.npz (loco_sha), PPO in mjlab / MuJoCo Warp; the trainers are kept outside the repository", licence = "the platform's" }
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/rl/skills/booster_t1_23dof/kick.npz"
+role = "weights"
+sha256 = "46e2d92c6a0cbed359b67d2d05e5cb180b47aeb1395f4f2f280a63f3c0278bec"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/rl/skills/booster_t2/kick.npz"
+role = "weights"
+sha256 = "0d42b8340a17ed05fc904fffc43ef3a530593136987222a48c5457d413d7d335"
+
+[[policy]]
+id = "hsl_receive"
+title = "T1 / T2 learned receive (RLSKILL receive)"
+bodies = ["booster_t1_23dof", "booster_t2"]
+prompt = "The platform's learned receive skill for the Booster T1 and T2 (trained in mjlab over the learned walking skill): its NumPy runtime (module `skills`) and weights are in your toolkit; it stops a rolling ball at the robot's feet."
+commands = { receive = "the receive skill's fields (game spec)" }
+service = "the world's skill layer runs it on every joint for a receive command (sports/soccer_hsl/soccer.py)"
+requires = ["hsl_loco"]
+source = { kind = "platform-trained", record = "RLSKILL (handoff rlskill_1027.md): train_ball.py, a residual over the body's loco.npz, PPO in mjlab / MuJoCo Warp; the trainers are kept outside the repository", licence = "the platform's" }
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/rl/skills/booster_t1_23dof/receive.npz"
+role = "weights"
+sha256 = "3f4a20562f9703fc3cfc25a10fbdf801b5ceed744168a245abb226252325843c"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/rl/skills/booster_t2/receive.npz"
+role = "weights"
+sha256 = "946a9b6692928236f3bd64fb27b7c6585bcaaa35f3be0068a842214837421210"
+
+[[policy]]
+id = "hsl_dribble"
+title = "T1 / T2 learned dribble (RLSKILL dribble)"
+bodies = ["booster_t1_23dof", "booster_t2"]
+prompt = "The platform's learned dribble skill for the Booster T1 and T2 (trained in mjlab over the learned walking skill): its NumPy runtime (module `skills`) and weights are in your toolkit; it walks the robot with the ball at its feet toward a target."
+commands = { dribble = "the dribble skill's fields (game spec)" }
+service = "the world's skill layer runs it on every joint for a dribble command (sports/soccer_hsl/soccer.py)"
+requires = ["hsl_loco"]
+source = { kind = "platform-trained", record = "RLSKILL (handoff rlskill_1027.md): train_ball.py, a residual over the body's loco.npz, PPO in mjlab / MuJoCo Warp; the trainers are kept outside the repository", licence = "the platform's" }
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t1_23dof"
+path = "sports/soccer_hsl/rl/skills/booster_t1_23dof/dribble.npz"
+role = "weights"
+sha256 = "f826a1b78364fc577f4f8e94f92d309f5dfb72333527e736ff196bc1e7829e05"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/skills.py"
+role = "code"
+sha256 = "25e0b85c4c56fc8aca4be36455f629c83a458e03b79141a344f6d99838cc1fe5"
+[[policy.files]]
+body = "booster_t2"
+path = "sports/soccer_hsl/rl/skills/booster_t2/dribble.npz"
+role = "weights"
+sha256 = "de9497ed478387b48fbaf1d036cc1547e127fce86d32afcac72d21ec8f048d31"

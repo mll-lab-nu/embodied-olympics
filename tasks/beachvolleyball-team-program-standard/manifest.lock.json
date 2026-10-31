@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:3f715bb4f0088b717622f2a6096505d62c9a4dc736d523833cce0066013671e5",
+   "digest": "sha256:661a027f943a78abc8c9cd3ee002759435ae07bf0b2bc9a730654de5f9ca32e4",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d78043cd4369ea6f362f99224bd9c03fb5280df4d5913e880dfebcbd5cc476ed",
+   "digest": "sha256:d58ea8c852372017d020bfe77d568581eb80ae5078ed6fa491b3f86fe3444c97",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:9ed17de86b22f091622395a4fd2e5f664ed6096698c04644c3bea5667b68a5f9",
+   "digest": "sha256:3510c20e312b11d5cf994bd9bd1d25ba95d5c1f131932067893dc4c967daaf73",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }

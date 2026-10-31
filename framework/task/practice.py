@@ -33,6 +33,11 @@ official opponents' (or the reference player's) files and import none of their m
                        toolkit, not even the code that runs, loads or lays out a policy): a file of the sport's
                        [package] skill_code (by content) in an Engineer Task's seat image that its toolkit does not
                        declare.
+      kind "policies"  the Engineer seat's preset platform policies (Chi 10-31; sport.toml [seat.low] policies, the
+                       TaskSpec's tools.policies, the robot library's catalog bodies/policies.toml): a file of the seat
+                       image whose content is a catalog policy's file (licences aside) that the list does not name is
+                       refused, even when the toolkit declares it; a listed policy's files are allowed (the "weights" and
+                       "skills" checks do not apply to them). A Task without tools.policies keeps the checks above only.
       kind "declared"  the sport's practice world declares an official opponent for this Task (sport.toml [devworld]
                        opponents / opponents_by_format, as core/practice.py resolves them) while the Task ships a
                        practice service: the release filters it out today (defaults.toml [practice] sidecar_mount =
@@ -211,8 +216,18 @@ def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) 
                     kits.append(rel)
     learned, data = gen_package.weight_hashes(sd, d)
     code = gen_package.skill_hashes(sd, d)
+    listed, unlisted = policy_hashes(ts)
     out = []
     for rel, h in sorted(seat_files.items()):
+        if h in listed:                      # a listed preset policy's file: the seat is given it (Chi 10-31)
+            continue
+        if h in unlisted:
+            out.append({"kind": "policies", "where": f"seat image {rel}",
+                        "what": f"a file of the platform policy {', '.join(sorted(unlisted[h]))}, which the task's "
+                                "policies list (sport.toml [seat.low] policies, taskspec.json tools.policies "
+                                f"{list(((ts.get('tools') or {}).get('policies')) or [])}) does not name: list the "
+                                "policy, or keep its files out of the seat"})
+            continue
         if h in data or h in declared:
             continue
         if h in code:
@@ -227,6 +242,22 @@ def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) 
                                 + (", ".join(kits) if kits else "the seat has no toolkit")
                                 + "): declare it there by sha256, or keep it in the practice world only"})
     return out
+
+
+def policy_hashes(ts: dict) -> tuple[set, dict]:
+    """(contents of the listed preset policies' files, {content: unlisted policy ids} of the catalog's other policy
+    files), licences left out (the same licence text ships with several policies); (set(), {}) for a Task whose
+    TaskSpec has no tools.policies (an Athlete Task, a Task generated before 10-31)."""
+    ids = (ts.get("tools") or {}).get("policies")
+    if ids is None:
+        return set(), {}
+    if str(REPO) not in sys.path:
+        sys.path.insert(0, str(REPO))
+    from bodies import policies as catalog  # noqa: PLC0415  (bodies/policies.py)
+    cat = catalog.load()
+    listed = {f["sha256"] for p in ids if p in cat.by_id for f in cat.files(p)}
+    unlisted = {h: pids - set(ids) for h, pids in cat.policy_hashes().items() if not pids & set(ids)}
+    return listed, {h: v for h, v in unlisted.items() if h not in listed}
 
 
 def gap(names: list) -> dict:
@@ -366,7 +397,7 @@ def main(argv) -> int:
         if not v:
             continue
         mk = marked(t)
-        unmarked = [x for x in v if x["kind"] in ("exposed", "practice_player", "weights", "skills") or not mk]
+        unmarked = [x for x in v if x["kind"] in ("exposed", "practice_player", "weights", "skills", "policies") or not mk]
         key = json.loads((t / "taskspec.json").read_text())["task_key"]
         failing.append((key, t.name, mk, v))
         if cmd == "check":

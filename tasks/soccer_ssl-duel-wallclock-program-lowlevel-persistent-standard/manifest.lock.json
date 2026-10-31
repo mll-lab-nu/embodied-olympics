@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:39b8564c5006fc892b5ceac6cba867b6b41684832007c824987a1d549a16b76d",
+   "digest": "sha256:25d90753414930173149b069cf7f3924958a661ad98f6db6cf463eab65b839b0",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:aa1beaf6a09c3f9569de127acaa90f44c1751fbe0d11ff1819ed01b5f9ef98dd",
+   "digest": "sha256:fc6da5b394c69d6e287dba3062da56cb8e2df2ac841dc5d44ed9ed087e1a9709",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4e02d2e412effa636503bb4d2cabaed952d350e2f3d625360dc8dd203f1543af",
+   "digest": "sha256:a11be9d0e05a7e117fdcd5c5ba69588cae7be42d9a3efd0f590a3314a7a66cc0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:29396ba96a9d8705943dacdb0b26b6e4c5ff1a2ad30d108f97066bf9d1c7b8f8",
+   "digest": "sha256:02eabba83606af331a21fcaccde2c7a09a024d18ce76743b54d722ee11a8fdc8",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
@@ -44,16 +44,16 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4a165034001ba0fffaa6d1b5bf77ac688af0ff04704f872ac92df3609466415b",
+   "digest": "sha256:6ba6ff3618dc3c2e2eba530d0109a0ea7c7d56c161a5a956ae0a0ae6c76daa0e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:717d154f6332bafe75a7c32bf44354a34eff997b7199cc5f51ed3d5f4513b559",
+   "digest": "sha256:93d325ff35d57098fd2cb7d6248b99b359816f8c8e11b368a3db73250f4678a4",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:6d38a381deaab60d538f170123a2e90d7410b0eb452826cf78455cb3a9fc26ef",
+   "digest": "sha256:7050d2c16b023b6a1444f2ceb7d53beeba36e4a0aa75e9970d12909320684587",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:1c453905759ff5bfc277b530d5dd29fe7810c262bb8ca3b46610609e6ca6d3ab",
+  "digest": "sha256:cb8142b9e05257144ee503ced0075147c79e0a2c74ec2cd09c1ad9c08d684bd6",
   "path": "taskspec.json"
  }
 }

@@ -271,6 +271,7 @@
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",
