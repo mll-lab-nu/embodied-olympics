@@ -11,8 +11,9 @@ checks that the committed files are what this writes):
                            BSD-3-Clause, bodies/unitree_g1/LICENSE) and FALCON (MIT, seat/lib/LICENSE.FALCON + notice)
   seat/lib/g1_spec.json    the numbers of the robot's low-level interface in the match: joint order and groups, joint
                            ranges, the speed limits a plan's rows are checked against, the URDF torque limits, Unitree's
-                           motor torque-speed curves, the hold servo's gains, the gain caps of a plan, the plan rules,
-                           FALCON's gains, the hand (D18), the carry pose
+                           motor torque-speed curves, the hold servo's gains, a plan's default gains and the
+                           simulator's gain stability bound, the plan rules, FALCON's gains, the hand (D18), the carry
+                           pose
 
     python3 sports/basketball3x3/toolkit_build.py          (repository root, Python with mujoco)
 """
@@ -134,14 +135,18 @@ def spec() -> dict:
             "one_plan_per_s": float(LL["min_plan_interval_steps"]) * float(W.B.dt),
             "kp_max": [float(x) for x in arb.kp_max],
             "kd_max": [float(x) for x in arb.kd_max],
+            "default_kp": [float(x) for x in arb.default_kp],
+            "default_kd": [float(x) for x in arb.default_kd],
             "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): "
             "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 "
             "and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless "
             "every row is inside the joint ranges, consecutive rows differ by at most the speed limit x "
             "10 ms, the first row is within that of the group's current target (or, for a group taken "
             "from FALCON or a hold, of where its joints are), tau_row within the torque limits and the "
-            "gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row "
-            "(same gains)",
+            "gains >= 0; gains above kp_max / kd_max (the simulator's numerical-stability bound, not a "
+            "property of the real robot: bodies/gainbound.py) are clipped to it; without gains the legs "
+            "run at FALCON's and the waist and arms at default_kp / default_kd (Unitree's walking "
+            "deployment); when the rows run out the group holds the last row (same gains)",
         },
         "falcon": {
             "kp": [float(x) for x in FP.KP],

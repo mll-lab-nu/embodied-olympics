@@ -48,7 +48,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `drive` (`game spec` gives each command's fields and units). Everything your robot does is yours to build.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `drive` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
@@ -68,7 +68,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Development tools
-- Provided toolkit: the joint interface and your robot's model; nothing else.
+- Provided toolkit: the joint interface and your robot's model.
 
 ### Compute and workspace
 - Your seat has 2 CPU cores, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).

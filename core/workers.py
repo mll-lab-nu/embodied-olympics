@@ -105,8 +105,12 @@ def main(plugin, kind, seat, cfg_json):
     sport = load_plugin(plugin)
     cfg = MatchConfig.from_json(json.loads(cfg_json))
     if kind == "camera":
-        from .observe import CameraWorker, players_scene
-        obj = CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer)
+        from .observe import CameraWorker, camera_opts, camera_scene, players_scene
+        from . import spec as spec_mod
+        from . import taskspec
+        decl = spec_mod.load(plugin)            # core 0.5.4: [observation.camera_lod], the camera-only simplification
+        obj = CameraWorker(camera_scene(players_scene(sport, plugin, cfg), plugin, decl), cfg.renderer,
+                           procs=int(taskspec.setting("RO_CAMERA_PROCS") or 1), opts=camera_opts(decl))
         call = lambda o, k, job: o.draw_job(job)  # noqa: E731  (observation or reply images)
     else:
         obj = sport.worker_init(kind, seat, cfg)

@@ -43,6 +43,39 @@ class Matrix(unittest.TestCase):
                 with self.subTest(task=tid):
                     self.assertEqual(f.read_text(), pm.build(sport, tid)["text"])
 
+    def test_train_kit_folds_into_chapter_5(self):
+        """A sport's [seat.<level>.train_kit] (tools/generate.py kit_facts) renders as chapter 5's "GPU training kit"
+        subsection, CPU and GPU tier, and lints clean (no task opts in on every tree: a fixture declaration)."""
+        import copy  # noqa: PLC0415
+        from unittest import mock  # noqa: PLC0415
+        from framework.task import instruction, prompt_lint, rules, spec  # noqa: PLC0415
+        eng = [(s, tid, t) for s in published() for tid, t in g.tasks_of(s)
+               if t.get("action_level") == "low" and not g.legacy(sportlib.decl(s), t)]
+        self.assertTrue(eng)
+        sport, tid, t0 = eng[0]
+        for gpus in (0, 1):
+            d = copy.deepcopy(sportlib.decl(sport))
+            lv = d.setdefault("seat", {}).setdefault("low", {})
+            lv.setdefault("files", {}).update({"/opt/robot/x_robot_only.xml": "seat/x.xml",
+                                               "/opt/robot/x_chain.json": "seat/x_chain.json"})
+            lv["train_kit"] = {"twins": [{"name": "the robot", "model": "/opt/robot/x_robot_only.xml",
+                                          "chain": "/opt/robot/x_chain.json"}], "notes": ["A sport's own note."]}
+            if gpus:
+                d.setdefault("pool", {})["gpus"] = gpus
+            t = dict(t0)
+            with mock.patch.object(sportlib, "decl", lambda s, _d=d, _o=sportlib.decl: _d if s == sport else _o(s)):
+                ctx = g.task_context(d, t, tid)
+                ts, _ = spec.build(ctx)
+                text = instruction.render(ts, d, t, ctx)
+                with self.subTest(task=tid, gpus=gpus):
+                    self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx, rules.rules_md(d, t, ts)), [])
+                    ch5 = text.split(instruction.CHAPTERS[4])[1].split(instruction.CHAPTERS[5])[0]
+                    self.assertIn("### GPU training kit", ch5)
+                    self.assertIn("`/opt/train/bin/python` runs PyTorch", ch5)
+                    self.assertIn("- A sport's own note.", ch5)
+                    self.assertEqual("Without a GPU the kit runs on the CPU" in ch5, not ts["seat_resources"]["gpus"])
+                    self.assertNotIn("Read first", text)
+
 
 if __name__ == "__main__":
     unittest.main()

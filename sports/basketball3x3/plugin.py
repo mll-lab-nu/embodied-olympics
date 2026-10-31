@@ -95,8 +95,8 @@ SCHEMA = {
             "unit": "N m",
             "doc": "optional feed-forward torques",
         },
-        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kp_max]"},
-        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kd_max]"},
+        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (above kp_max, the stability bound: clipped)"},
+        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (above kd_max, the stability bound: clipped)"},
         "grip": {
             "type": "list",
             "doc": "optional hand events [[t_s, hand, state], ...]: hand left | right | both, "

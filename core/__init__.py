@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.3"   # 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
+VERSION = "0.5.4"   # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+# every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
+# of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
+# (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the
+# reply waits for it, a render miss; no frame of an earlier unit); final.json integrity.camera_stream (per seat: frames
+# taken / drawn / dropped, ready_steps, miss_fraction) and observe_wall_s. The camera-only simplification
+# [observation.camera_lod] (replacement meshes, floor-plane render grid, MSAA) for the players' images only; the PNG
+# level (RO_PNG_LEVEL). The world, its steps, the records and the replay are unchanged.
+# 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
 # costs the interpreter's start plus ~3 ms (official CPU tier: p50 ~13-14 ms, was ~95-100 ms in a seat image and ~0.3 s
 # with the client modules on a shared file system): core/game.py imports only os and sys, sends the match calls over a
 # plain socket with the C parts of json and hands everything else (a bare 429, a failed or dropped connection, a proxy)
