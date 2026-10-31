@@ -805,6 +805,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     tools = []
     if engineer:
         tools.append(toolkit_line(ts, ctx))
+        tools += policy_lines(ctx)
     if ctx.get("robot_model"):
         tools.append(f"- Your robot's model: `{ctx['robot_model']}`.")
     res = ts["seat_resources"]
@@ -901,6 +902,15 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             *notallowed, "`game rules` lists the sport's fouls and penalties.", "",
             CHAPTERS[7], *ref]
     return "\n".join(out) + "\n"
+
+
+POLICY_LEAD = "- Platform policy: "
+
+
+def policy_lines(ctx: dict) -> list[str]:
+    """Chapter 5's preset platform policies (Chi 10-31): one line per policy the sport lists ([seat.low] policies), the
+    catalog's sentence (bodies/policies.toml prompt: what is there and how to use it); nothing for an empty list."""
+    return [POLICY_LEAD + str(x) for x in ctx.get("policy_prompts") or []]
 
 
 def toolkit_line(ts: dict, ctx: dict) -> str:

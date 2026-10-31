@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:5370a8e7fa68194696d949abf87189da40e6a303a8328d5e3b482b1bc0ae4f3a",
+   "digest": "sha256:5611195db2749690c9d521900af3dc96683533824eb5185098f2c5ace3c4bc5b",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:803492bb9b8cad47731b0391958b0026ce4e82a91dd78d548d1224690607892d",
+   "digest": "sha256:8c1ee0a817adf058fb41f98044d8c850eb0488dfc6deea2c3aafdf8956d2fc32",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:2037ec8dcb4b70859bf80504f8a8085db7cf26ab1f50e72efe0e98d8301b5807",
+   "digest": "sha256:cbe520fba52695d30055e0b01b61100deb9ea37d0805194afc9660afb4bf6a7e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }

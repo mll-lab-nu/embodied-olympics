@@ -197,6 +197,7 @@
  },
  "title": "Full-size autonomous racing · Solo · Engineer",
  "tools": {
+  "policies": [],
   "tier": "baseline"
  },
  "track": "engineer",

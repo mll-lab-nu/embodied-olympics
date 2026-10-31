@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8cea2d140743b7d21cd52a02f98b3904f1fd38a25b933c7befd49b5a0d937011",
+   "digest": "sha256:7cd2a1e704a5e14f8070f446f2a2c703ce5d263f719df06cfedbe323f3f3e847",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:ed17a92361437943cdc14f142eef80c7fea820bce02f0a3eb35d0be88e5ff517",
+   "digest": "sha256:3b0f85847ef16355e27f317085f899bc5416bce624b719a40f5c9686dc3cb03d",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:12b4dac8ffd06100a9468944a62d5fe32b9a02fd31f05cdca6b7080dcb5d4be0",
+   "digest": "sha256:e475ab9a938aa4f77a28f99cad1dc6b99348a8c3319527f9c12caefa413b87a3",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,21 +34,21 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8a9f45023944e2e6af2152020f11d8d1944df138843a0c836d1cdc75e5efa1b9",
+   "digest": "sha256:5eb0fc80b278a618fa31bd2ff18613851e2a5f02bb81c6c0220d94d4bde595e5",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:e9e16b8e7f14e8a40dcf8b1cd01cc30ef52577825beda80a2a517b0cffda25b4",
+   "digest": "sha256:4c4e4837ab2c04d0ac0e7f14699de4f2f33c39330dc5746a4be4031a707948c6",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
   "world_decl": {
-   "digest": "sha256:5f1f62413ab89a6cddff0a775f3d2f8aaa636a70695ba65799baccb865e8b6c9",
+   "digest": "sha256:fa08e693edc77ce29aadd5e03b42542f1be7c60a91117ad898a487823958b373",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:af7819c9e1969648a1915b1ca446bfbe26946df8c6ab821d399506c68a85c5d3",
+   "digest": "sha256:f3112452886df53543b4f9f46a4440aa8440e4635804d58fc2672b68970f9080",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d3d4669bdf8f9cb7fc972863ac84026d7ea0051ecbd46f561316073d20bd3d4e",
+  "digest": "sha256:411885ca5cbcb60659bb6cdd8c0a9be8e8bbfcaf85ad1d7a829f7edc70854aca",
   "path": "instruction.md"
  },
  "private": {
@@ -143,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:ddf8ca4771af13d0bb062861ad212e9275e5f36c7cb5470c9c9654498663cee5",
+  "digest": "sha256:cc979b6ca752a86df9216e28cf609a6792b34e987959067117604a99ac05d6b9",
   "path": "taskspec.json"
  }
 }

@@ -340,6 +340,7 @@
  },
  "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Engineer",
  "tools": {
+  "policies": [],
   "tier": "baseline"
  },
  "track": "engineer",
