@@ -215,6 +215,12 @@ WALKER = _LOW.get("walker", "falcon_legs")  # the optional walking service: FALC
 GAINS = _LOW.get("gains", "capped")  # "capped": the player's kp / kd within body.toml [lowlevel]; "fixed": the platform's
 FEEDFORWARD = bool(_LOW.get("feedforward", True))  # feed-forward torques (Unitree's LowCmd tau) allowed
 WARM_START = bool(_LOW.get("walker_warm_start", True))  # the walker's observation history filled at a placement
+# the joint sensors (low-12; #416 / #417, bodies/sensing.py, body.toml [sensing]: the encoder's quantum, Gaussian
+# position and velocity noise): with capped gains or feed-forward the open-control arbiter's PD, the walker and the
+# observed joints read them (OpenArbiter's rule). "match": each robot's stream seeded from the match (World.stream
+# ("sensing"), so a hidden seed stays hidden) and its role (robot 1-3: A1 and B1 the same stream, both sides alike,
+# bodies/sensing.py's parity rule); "off": the exact state (comparisons only)
+SENSING = str(_LOW.get("sensing", "match"))
 LIMP_KD = 2.0  # a fallen robot's joints: no stiffness, this damping (N m s / rad)
 N_JOINTS = 29  # the G1's actuated joints (the arbiter's order: legs 12, waist 3, arms 14)
 
@@ -231,10 +237,10 @@ class RobotArbiter(OpenArbiter):
     standing there, as if it had stood there all along: low-8's own FALCON port did the same): 0.02 rad in 1 s. Only at a
     reset: the walker keeps its own history when it takes the legs back from the player (it runs in the shadow)."""
 
-    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START):
+    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START, sensing=None):
         self.warm_start = bool(warm_start)
         self._warm = False
-        super().__init__(rig, gains=gains, feedforward=feedforward)
+        super().__init__(rig, gains=gains, feedforward=feedforward, sensing=sensing)
 
     def reset(self, d, legs="walk"):
         super().reset(d, legs)
@@ -246,7 +252,8 @@ class RobotArbiter(OpenArbiter):
             pol, rig, G = self.rig.policy, self.rig, self.GROUPS
             if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):  # FALCON (bodies/unitree_g1/falcon.py)
                 j, v = rig.fqadr, rig.fvadr
-                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                jq, jqd = self.measured(d)  # the joint sensors' reading (the exact state right after a placement)
+                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], jq, jqd,
                                  self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
                 pol.history = np.tile(f, pol.history_len)
         super()._walk_targets(d)
@@ -462,6 +469,8 @@ class World:
                         self.fall_geom[g] = i
         A = math.pi * C.BALL_R**2
         self.k_drag = 0.5 * C.AIR_RHO * C.BALL_CD * A
+        # the joint sensors' seed (SENSING "match"): one draw of the match's own stream, the role picks the stream
+        self.sense_seed = int(self.stream("sensing").integers(0, 2**62)) if SENSING == "match" else None
         self.k_magnus = C.MAGNUS_K * 0.5 * C.AIR_RHO * A * C.BALL_R
         self.rr_force = C.BALL_KG * C.ROLL_DECEL * 5.0 / 3.0
         self.reset()
@@ -545,7 +554,8 @@ class World:
         rig.place(self.d, rig.rest, pos=(x, y, 0.793), yaw=yaw)
         mujoco.mj_kinematics(self.m, self.d)
         if fresh or self.arbs[i] is None:
-            self.arbs[i] = RobotArbiter(rig, gains=GAINS, feedforward=FEEDFORWARD)
+            sense = None if self.sense_seed is None else (self.sense_seed, int(name[1]) - 1)
+            self.arbs[i] = RobotArbiter(rig, gains=GAINS, feedforward=FEEDFORWARD, sensing=sense)
         else:
             a = self.arbs[i]
             self.owner_logs[i] += a.owner_log
@@ -1406,6 +1416,7 @@ class World:
         f = self.fallen[name]
         Rp = d.xmat[rig.base_body].reshape(3, 3)
         plans = {g: dict(rows=len(p["Q"]), done=int(p["i"])) for g, p in arb.plans.items()}
+        jq, jqd = arb.measured(d)  # the joint sensors' latest reading (SENSING; the exact state when off)
         return dict(
             robot=int(name[1]),
             pose=dict(
@@ -1420,7 +1431,7 @@ class World:
             ),
             imu=dict(gravity=R4(-Rp[2, :]), roll=round(roll, 4), pitch=round(pitch, 4), yaw=round(yaw, 4)),
             joints=dict(
-                q=R4(d.qpos[arb.qadr]), dq=R3(d.qvel[arb.vadr]), tau=R3(d.actuator_force[arb.aid]), target=R4(arb.q_b)
+                q=R4(jq), dq=R3(jqd), tau=R3(d.actuator_force[arb.aid]), target=R4(arb.q_b)
             ),
             owners=dict(arb.owner),
             plans=plans,

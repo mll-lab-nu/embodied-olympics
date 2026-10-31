@@ -137,6 +137,40 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "policies": [
+   {
+    "commands": [
+     "walk"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "sports/basketball3x3/seat/lib/falcon_policy.py",
+      "role": "code",
+      "sha256": "7e742bca570fcd4a2df8fa456e34ad8169399b6c0b19c6da4b3b2c68c5b19dbe"
+     },
+     {
+      "path": "sports/basketball3x3/seat/lib/falcon_g1_29dof.npz",
+      "role": "weights",
+      "sha256": "f6ef24211ea092013f21f2404634535200b929d696ee436a647d9c438fe244d6"
+     },
+     {
+      "path": "sports/basketball3x3/seat/lib/LICENSE.FALCON",
+      "role": "licence",
+      "sha256": "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
+     }
+    ],
+    "id": "falcon_lowerbody",
+    "source": {
+     "commit": "a967a6d8494f57777cf8d266a644ac8e45833301",
+     "file": "sim2real/models/falcon/g1_29dof.onnx (the lower-body actor only)",
+     "kind": "release",
+     "licence": "MIT",
+     "note": "a sport-local port kept with basketball3x3 (seat/lib/falcon_policy.py, the same file its simulator runs); a candidate to merge into bodies/unitree_g1/falcon.py",
+     "repo": "https://github.com/LeCAR-Lab/FALCON"
+    }
+   }
+  ],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

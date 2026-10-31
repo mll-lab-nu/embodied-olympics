@@ -9,7 +9,8 @@
 [body]
 name = "booster_t1"
 title = "Booster T1 (lower body)"
-revision = "t1-2"                      # bump on any change of the numbers below (t1-2: realistic motors)
+revision = "t1-3"                      # bump on any change of the numbers below (t1-2: realistic motors; t1-3: the
+                                       # published torque table [limits.leg_published] / [motors_published] added)
 kind = "legs"                          # limits only: the sport's scene carries the model and the walking policy
 license = "the limits are facts from Booster's published files (S1-S3); no model or mesh is distributed here"
 
@@ -66,8 +67,30 @@ knee = "T1_knee"
 ankle_pitch = "T1_ankle_pitch"
 ankle_roll = "T1_ankle_roll"
 
+[limits.leg_published]                 # Booster's newer published leg torques (S5, S6; HSL 2026 team specs S7 agree): used by
+                                       # soccer_hsl from soccer-rc-7 (Chi 2026-10-25, review docs ceilgpu D1, rlkick); sports/soccer
+                                       # (2 v 2) keeps [limits.leg]. About twice booster_gym's URDF (S1) for the hips and knees.
+speed_rad_s = [12.5, 10.9, 10.9, 11.7, 18.8, 12.4]   # unchanged from [limits.leg]
+torque_nm = [98.8, 68.0, 68.0, 130.5, 73.1, 17.2]
+[limits.leg_published.source]
+torque_nm = "S5 (T1_23dof.urdf / .xml <limit effort> and actuator forcerange: hip pitch 98.8, hip roll / yaw 68, knee 130.5; the parallel ankle's two E4315 motors (43 N m) as series joints with booster_train's ratios 1.7 / 0.4: pitch 73.1, roll 17.2) and S6 (booster_train actuator.py: E8112 98.8 N m, E6408 68, E8116-T1 130.5, BoosterT1AnkleParaWrapper); S7 (HSL 2026 Large team specs, T1: max torque 7 / 36 / 60 / 90 / 130 N m)"
+speed_rad_s = "S1 (unchanged, [limits.leg]): booster_train's knee points / limits (E8112 7.53 / 15.29, E8116 6.71 / 14.76, E6408 1.88 / 14.66, E4315 8.38 / 12.15 rad/s, S6) are not used yet; the envelope's shape stays the ESTIMATE of [motors]"
+accel_rad_s2 = "NOT PUBLISHED: Booster publishes no joint acceleration or jerk limit; the motors' torque-speed curve and the torques bound what a joint can do"
+jerk_rad_s3 = "NOT PUBLISHED: Booster publishes no joint acceleration or jerk limit; the motors' torque-speed curve and the torques bound what a joint can do"
+
+[motors_published]                     # the same envelopes ([motors]) at the published torques (Y1 = Y2 = the torque)
+T1_hip_pitch = { Y1 = 98.8, Y2 = 98.8 }
+T1_hip_roll = { Y1 = 68.0, Y2 = 68.0 }
+T1_hip_yaw = { Y1 = 68.0, Y2 = 68.0 }
+T1_knee = { Y1 = 130.5, Y2 = 130.5 }
+T1_ankle_pitch = { Y1 = 73.1, Y2 = 73.1 }
+T1_ankle_roll = { Y1 = 17.2, Y2 = 17.2 }
+
 [sources]
 S1 = "Booster Robotics booster_gym (commit da396a0), resources/T1/T1_serial.urdf and the locomotion URDF: joint <limit lower upper velocity effort> of the 12 leg joints, https://github.com/BoosterRobotics/booster_gym"
 S2 = "Booster Robotics booster_gym (commit da396a0), envs/T1.yaml (commands: the policy's training ranges lin_vel_x, lin_vel_y, ang_vel_yaw in [-1, 1]) and deploy/configs/T1.yaml (deployment torque limits 60 / 25 / 30 / 60 / 24 / 15 N m)"
 S3 = "Booster Robotics, Booster T1 product page (peak joint torque 130 N m; knee 0-123 deg; hip roll -21-88 deg), https://www.booster.tech/booster-t1/, read 2026-10-08"
 S4 = "Humanoid training pilot v4 (2026-10-13, review/screening/humanoid_train_v4_en.md): the end-to-end PPO on the corner-0.80 envelope held the peak torque on 70 % of steps at ~470 W mean leg power and ran 2.2 m/s; the realistic motor model (corner, rated torque, foldback, bus cap) and its calibration"
+S5 = "Booster Robotics booster_assets (commit 12a97516f57469078707afb587a5f84c1cb110d1, BSD-3-Clause), robots/T1/T1_23dof.urdf and T1_23dof.xml: joint <limit effort velocity> and actuator forcerange of the 12 leg joints, https://github.com/BoosterRobotics/booster_assets"
+S6 = "Booster Robotics booster_train (commit 8bb5b53824e0fbcfe69a5cb78a81f4bddb3e2a6e, Apache-2.0), source/booster_train/booster_train/assets/robots/actuator.py and booster_t1.py: the T1 joint motor models (E8112, E8116, E6408, E4315 with the parallel-ankle wrapper), https://github.com/BoosterRobotics/booster_train"
+S7 = "RoboCup Humanoid Soccer League 2026, Large division team specification sheets (e.g. UT Austin Villa: Booster T1, 1180 mm, 30 kg, 23 DOF, max torque 7 / 36 / 60 / 90 / 130 N m; walking 0.8 m/s; Tsinghua Hephaestus: walking 1.2 m/s), https://hsl.robocup.org/"

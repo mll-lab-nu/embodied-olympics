@@ -14,6 +14,23 @@ from ..base import CameraDef, Renderer, RendererUnavailable, Scene, as_cameras
 SPARE = "_ro_cam"
 
 
+def release_current():
+    """With MUJOCO_GL=osmesa: leave no OSMesa context current in this thread. MuJoCo's osmesa GLContext.free() (also
+    from a garbage-collection pass, which runs in whichever thread allocates) unbinds a context only when it is current
+    in the calling thread; destroyed from another thread, it stays current in the thread that drew with it, and that
+    thread's next OSMesaMakeCurrent touched the freed context: a segfault (core/tests/test_core.py on the CI hosts,
+    10-31). mujoco.Renderer.render() makes its context current itself, so releasing it after drawing costs nothing."""
+    import os
+    if os.environ.get("MUJOCO_GL", "").lower() != "osmesa":
+        return
+    try:
+        from OpenGL import GL, osmesa
+        if osmesa.OSMesaGetCurrentContext():
+            osmesa.OSMesaMakeCurrent(None, None, GL.GL_FLOAT, 0, 0)
+    except Exception:  # noqa: BLE001  (no OSMesa here: nothing was current)
+        pass
+
+
 def camera_quat(cam: CameraDef):
     """MuJoCo camera frame: x = image right, y = image up, looking along -z."""
     import mujoco as mj
@@ -31,6 +48,20 @@ def compile_spec(spec, n_cams: int, size):
     for i in range(n_cams):
         spec.worldbody.add_camera(name=f"{SPARE}{i}", pos=[0, 0, 0], quat=[1, 0, 0, 0], fovy=45)
     return spec.compile()
+
+
+def visual_opts(spec, opts: dict):
+    """The drawing-only options (plane_grid, msaa) applied to an MjSpec (no kinematic change)."""
+    import mujoco as mj
+    grid = (opts or {}).get("plane_grid") or {}
+    for name, spacing in grid.items():
+        g = spec.geom(str(name))
+        if g is None or g.type != mj.mjtGeom.mjGEOM_PLANE:
+            raise ValueError(f"plane_grid: no plane geom named {name!r} in the scene")
+        g.size = [g.size[0], g.size[1], float(spacing)]
+    if (opts or {}).get("msaa") is not None:
+        spec.visual.quality.offsamples = int(opts["msaa"])
+    return spec
 
 
 def load_spec(scene: Scene):
@@ -58,8 +89,12 @@ class MujocoRenderer(Renderer):
 
     # ---------------------------------------------------------------- model
     def make_spec(self):
-        """The MjSpec to draw (subclasses change only visual properties)."""
-        return load_spec(self.scene)
+        """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.4, the camera-only
+        simplification, core/observe.camera_opts): plane_grid {plane geom name: render grid spacing (m)}, the third
+        size of those planes (MuJoCo draws a plane as squares of that size; contact ignores it); msaa: the offscreen
+        multisampling (visual/quality offsamples; 0 = off)."""
+        spec = load_spec(self.scene)
+        return visual_opts(spec, self.opts)
 
     def _build(self):
         import mujoco as mj
@@ -98,7 +133,12 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(m, d)
 
     # ---------------------------------------------------------------- drawing
-    def render(self, state: dict, cameras: list) -> list:
+    parallel_tiles = True                  # render(only=...) draws a share of a job's cameras pixel-identically, so
+                                           # core/observe.TilePool may split a job's tiles over processes
+
+    def render(self, state: dict, cameras: list, only=None) -> list:
+        """One image per camera; `only` (indices): draw just those cameras, after setting every camera of the job
+        (the far plane follows all of them), so the images equal those of drawing the whole job."""
         import mujoco as mj
         cams = as_cameras(cameras)
         w_max, h_max = max([c.width for c in cams] + [1]), max([c.height for c in cams] + [1])
@@ -114,16 +154,22 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(self.m, self.d)                 # camera world poses from the new cam_pos / cam_quat
         self._clip(cams)
         out = []
-        for cam, cid in zip(cams, self.cam_ids):
-            r = self._renderer(cam.width, cam.height)
-            r.update_scene(self.d, camera=cid)
-            out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
+        try:
+            for i in (range(len(cams)) if only is None else only):
+                cam, cid = cams[i], self.cam_ids[i]
+                r = self._renderer(cam.width, cam.height)
+                r.update_scene(self.d, camera=cid)
+                out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
+        finally:
+            release_current()                          # no context left current: freed from any thread, safely
         return out
 
     def _clip(self, cams):
         """MuJoCo clips at zfar * stat.extent: keep every geom of the current state inside every camera's far plane
         (a small scene seen from afar, or a body far from the scene centre, would otherwise vanish). Visualization
         only, on our own model copy."""
+        if not cams:                                   # nothing to draw (e.g. a perception without images)
+            return
         m, d = self.m, self.d
         ext = max(float(m.stat.extent), 1e-6)
         pts = np.asarray(d.geom_xpos) if m.ngeom else np.zeros((1, 3))

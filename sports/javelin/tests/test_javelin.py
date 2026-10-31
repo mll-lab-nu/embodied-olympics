@@ -92,8 +92,8 @@ def test_exploit_bad_actions_are_refused():
     wide[5][0] = 9.0                                                    # a hip far out of its range
     fast = [row[:] for row in PLAN["rows"]]
     fast[5][27] += 0.5                                                  # a wrist 50 rad/s for a step
-    stiff = {**PLAN, "kp": [2000.0] * 29, "kd": [10.0] * 29}            # beyond the gain caps
-    for body in ({**PLAN, "rows": wide}, {**PLAN, "rows": fast}, stiff):
+    assert refused(m, seat, {**PLAN, "kp": [-1.0] * 29, "kd": [10.0] * 29})   # a negative gain (any gain >= 0 is
+    for body in ({**PLAN, "rows": wide}, {**PLAN, "rows": fast}):            # taken, clipped at the stability bound)
         assert "rejected" in m.apply(seat, LOW.parse(seat, body, m, {})), str(body)[:80]
     assert LOW.parse(seat, PLAN, m, {})["rows"] == PLAN["rows"]        # the technique's own plan is valid
     assert m.state_digest() == d0 and m.k == 0

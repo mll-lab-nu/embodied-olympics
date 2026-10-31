@@ -25,12 +25,14 @@ Acts (core 0.3.0: one pipeline, core/acts.py): a request id makes a resent act t
 play needs a live metered session, per-response play a fresh completed model response (think_clock.py); the high
 action layer prepares off the world lock (in the seat's plan worker) and is lowered at the next control-step boundary
 (acts.ActionQueue: the layer's tick, the delayed commands due, then the acts in arrival order), where the whole batch of
-ready acts takes effect together, or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
-may declare D = sport.toml [timing] reaction_delay_steps; an act then takes effect (and is lowered) at step
-max(the next control-step boundary, s + D), s = the step of the latest world state the service sent to the seat before
-the act arrived (the `now` of any reply: observe, act, wait, status, ready), the same D for every seat, so that a
-program that answers within D steps always gets exactly D, whatever the machine's load; a slower one gets its own
-latency as before. Not declared: D = 0, the rule above unchanged. Observations may carry a query (observation
+ready acts takes effect together, or `delay_steps` later (the effect step is what the episode logs). Effect step
+(core 0.5.0, decided 10-28): an act received at step r (the step the world is at when the service admits it) takes
+effect at e = r + L, L the action layer's planning budget (0 on the joint layer), the same for every seat. The
+declared reaction delay D of core 0.2.18 - 0.4.9 (e = r + D + L) is gone: a program's own compute and transport time
+is the program's business, the world does not wait for it; the reaction report (final.json `reaction`) shows each
+seat's program latency, the effect step minus the step of the latest world state the seat had been sent (`seen`), as
+a diagnostic. An act whose layer plans nothing (no snapshot job) is queued under the admission's lock, so at L = 0 it
+always takes effect at the next boundary. Observations may carry a query (observation
 parameters, e.g. which camera) that the sport validates. Reply images (core 0.2.8): an act that takes effect at once
 gets the images of its result (Match.reply_views), snapshotted at the effect step under the lock and drawn off the
 lock after the act's timing is taken (`wall_s_after_request` excludes it; `render_wall_s` reports it), like an
@@ -63,7 +65,7 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import Later, Service, camera_ids, camera_latency, frame_stamps
+from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
@@ -157,34 +159,80 @@ class StepCosts:
     def report(self) -> dict:
         return {k: self.stats(self.v[k]) for k in self.KEYS}
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
-ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
-               "the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
-               "...]} carries one act per robot (each names its robot as `entity`; a robot twice: 400; any robot whose "
-               "act would conflict or exceed its in-flight limit: the whole batch is refused) and takes effect at one "
-               "control-step boundary. An act may carry "
-               "a request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
-               "waits for the first request or gets its reply, marked duplicate; it never takes effect twice (game and "
-               "ro_client do this for you). An act received at step r (the step the world is at when the service "
-               "admits it: received_step) takes effect at the control-step boundary e = r + D + L (effect_step; D the "
-               "declared reaction delay, L the action layer's planning budget, both in `action`), the same for every "
-               "seat and whatever you had observed; the reply comes once it took effect, after up to D + L + 1 control "
-               "steps ((D + L + 1) x period_s wall seconds), so a program that waits for each reply before its next "
-               "act acts at most once every D + L + 1 steps; to act at every step, send acts without waiting for "
-               "their replies (ro_client: Seat.act(cmd, wait=False); or several connections): the effect step and the "
-               "delay stay the same. Up to in_flight_per_robot "
-               "acts per robot may be received and not yet in effect (more: 429 in_flight); a second act for the same "
-               "robot with the same effect step, i.e. received at the same step, is refused (409 "
-               "effect_step_conflict). At a boundary the platform's own per-step command comes first, then the "
-               "delayed commands due, then the acts due in arrival order; a command stays in force until a later "
-               "applied command replaces it (the action layer's rule), so the latest applied command wins. The record "
-               "(final.json deploys / control_sources) names the source of every applied act: agent (your own shell), "
-               "program (a program process, via game act or the ro_client module), program_raw (no identity headers: "
-               "a program speaking HTTP itself; it works the same, recorded as a program of unknown version)")
+ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through"
+               " the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
+               "...]} carries one act per robot (each names its robot as `entity`; a robot twice: 400; any robot "
+               "whose act would conflict or exceed its in-flight limit: the whole batch is refused) and takes effect"
+               " at one control-step boundary. An act may carry a request_id (1-64 characters of A-Z a-z 0-9 _ -): "
+               "the same id again (a resend after a lost reply) waits for the first request or gets its reply, "
+               "marked duplicate; it never takes effect twice (game and ro_client do this for you). An act received "
+               "at step r (the step the world is at when the service admits it: received_step) takes effect at the "
+               "control-step boundary e = r + L (effect_step; L the action layer's planning budget, "
+               "layer_delay_steps in `action`, 0 on the joint layer), the same for every seat and whatever you had "
+               "observed: the world never waits for your program, so the time your program takes to answer what it "
+               "observed is your own latency; the reply comes once it took effect, after up to L + 1 control steps "
+               "((L + 1) x period_s wall seconds), so a program that waits for each reply before its next act acts "
+               "at most once every L + 1 steps; to act at every step, send acts without waiting for their replies "
+               "(ro_client: Seat.act(cmd, wait=False); or several connections): the effect step stays the same. Up "
+               "to in_flight_per_robot acts per robot may be received and not yet in effect (more: 429 in_flight); a"
+               " second act for the same robot with the same effect step, i.e. received at the same step, is refused"
+               " (409 effect_step_conflict). At a boundary the platform's own per-step command comes first, then the"
+               " delayed commands due, then the acts due in arrival order; a command stays in force until a later "
+               "applied command replaces it (the action layer's rule), so the latest applied command wins. The "
+               "record (final.json deploys / control_sources) names the source of every applied act: agent (your own"
+               " shell), program (a program process, via game act or the ro_client module), program_raw (no identity"
+               " headers: a program speaking HTTP itself; it works the same, recorded as a program of unknown "
+               "version)")
+
+
+def platform_latency(parity: dict | None) -> dict:
+    """Core 0.5.0 (Chi 10-29): {side: {"commands", "program_latency_steps": {min, p50, p90, max, n}}} of every
+    measured platform side (core/parity.py: effect step - decision step, the queue's or the world's own report): its
+    planner's own time, a diagnostic like a seat's program latency (final.json reaction.platform)."""
+    out = {}
+    for side, rep in (parity or {}).items():
+        if not isinstance(rep, dict):
+            continue
+        world = rep.get("world") if isinstance(rep.get("world"), dict) else {}
+        lat = rep.get("action_delay_steps") or world.get("action_delay_steps")
+        out[str(side)] = {"commands": int(rep.get("commands") or world.get("commands") or 0),
+                          "program_latency_steps": lat}
+    return out
+
+
+STREAM_START_S = 120.0                           # core 0.5.4: the longest the start waits for the camera workers
+
+
+class _Inline:
+    """core 0.5.4: a FrameStream worker that draws in the service's own process (Views.draw: no render worker)."""
+
+    def __init__(self, svc, seat):
+        self.svc, self.seat = svc, seat
+
+    def call(self, job, wait=True):
+        return self.svc.draw(self.seat, job) or {}
+
+    def close(self):
+        pass
+
+
+def plan_workers_report(raw: dict) -> dict:
+    """core 0.5.6 (Chi 10-31): per seat with plan workers: their number, their CPUs (as each reported them), the plans'
+    time (seconds: p50 / p99 / max) and the acts that took effect late (after r + L: a plan back after its budget)."""
+    out = {}
+    for s, r in raw.items():
+        ps = sorted(r.pop("plan_s"))
+        n = len(ps)
+        out[s] = dict(r, plans=n, plan_s=({"p50": round(ps[n // 2], 5), "p99": round(ps[min(n - 1, int(.99 * (n - 1)))],
+                                                                                   5), "max": round(ps[-1], 5)}
+                                         if n else None))
+    return out
 
 
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
+    draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -199,17 +247,16 @@ class RealtimeService(Service):
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
         self.cap_deadline = self.wall_cap_deadline()             # core 0.4.0: timing.wall_cap_s after t0
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
-        d = self.ts.reaction_delay()                           # D: the task's (eo-taskspec/1 action), else the
-        self.react = d if d is not None else spec_mod.reaction_delay(self.decl)   # sport's (core 0.2.18), 0 = none
+        spec_mod.check_removed(self.decl)                      # core 0.5.0: no reaction delay D (e = r + L)
         self.plan = self.layer_delay()                         # L: the action layer's planning budget
-        self.k_cap = self.ts.in_flight_per_robot(self.react, self.plan)   # K: acts per robot received, not yet in effect
+        self.k_cap = self.ts.in_flight_per_robot(self.plan)    # K: acts per robot received, not yet in effect
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
         self.flight = {s: {} for s in self.cfg.seats}          # seat -> robot -> [effect steps of its open acts]
         # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
-        self.sched = ActionQueue(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
+        self.sched = ActionQueue(self.layer, delay=self.delay, apply=self.sched_apply, seats=self.tick_seats,
                                  reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
                                  plan=self.plan, platform_wait=False, on_platform=self.sched_platform)
-        self.platform_stats: dict = {}           # core 0.4.1: side -> {commands, late, late_steps_max} (plan_miss)
+        self.platform_stats: dict = {}           # core 0.4.1: side -> {commands} (core 0.5.0: never a plan miss)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
@@ -226,6 +273,84 @@ class RealtimeService(Service):
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
                             act_s=[], obs_age_s=[], obs_age_steps=[])
+        self.t_built = time.monotonic()
+        self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
+        # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
+        # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
+        from .platform_seat import PlatformSeats
+        self.pseats = PlatformSeats(self.sport, self.plugin, self.cfg, self.m, receive=self.sched.platform_receive,
+                                    live=True, lock=self.cond, now=lambda: self.m.k,
+                                    accept=lambda unit: self.phase == "running" and self.m.unit() == unit,
+                                    on_error=lambda side, exc: self.failure(f"platform_seat {side}", exc))
+        self.obs_wall = []                       # core 0.5.4: the observe handler's wall time (s), every observation
+
+    def init_streams(self) -> dict:
+        """core 0.5.4 (core/stream.py): with the task's camera model "stream" (TaskSpec sensors.delivery =
+        every_step; a gen-1 task: sport.toml [observation] camera_model; RO_CAMERA_MODEL) and a declared latency L, one
+        FrameStream per seat: K camera workers (RO_CAMERA_WORKERS), the seat's render worker the first of them."""
+        if (camera_model(self.ts, self.decl, self.environ) != "stream" or self.obs_latency is None
+                or not self.draw_images):
+            return {}
+        from .stream import FrameStream
+        from .workers import ProcessWorker
+        # core 0.5.5: a sport that draws its own images (Match.camera_job) streams too: its Match learns the camera model
+        # before its first camera job (Match.camera_model = "stream": a job of the current step's frame only), and the
+        # extra workers are the sport's own render kind (the core's camera kind cannot draw a sport's job)
+        if not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+        kind = CAMERA_KIND if self.cameras else "render"
+        k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
+        out = {}
+        for s in self.cfg.seats:
+            if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
+                make = (lambda i, s=s: ProcessWorker(self.plugin, kind, s, self.cfg.to_json()))   # and warmed
+                try:                                   # up now (the preparation), never at the first frame
+                    warm = self.camera_job(s)[0]
+                except Exception:  # noqa: BLE001
+                    warm = None
+                out[s] = FrameStream(make, k, self.obs_latency, lambda: self.m.k,
+                                     first_worker=self.workers[("render", s)], warm_job=warm)
+            else:                                      # drawn in this process (one at a time): one drawing thread
+                out[s] = FrameStream((lambda i, s=s: _Inline(self, s)), 1, self.obs_latency, lambda: self.m.k)
+        return out
+
+    def streams_up(self) -> bool:
+        """core 0.5.4: the world starts running only once every seat's camera workers are up and warmed (at most
+        STREAM_START_S after the service start): a frame of the match never waits for a worker's start."""
+        if not self.streams or self.match_t0 is not None:
+            return True
+        if all(fs.started.is_set() for fs in self.streams.values()):
+            return True
+        return time.monotonic() - self.t_built > STREAM_START_S
+
+    def take_frames(self):
+        """With the lock held, after a step (and when the world starts running): every seat's frame of this step
+        (a job snapshot; drawn off the lock by its FrameStream)."""
+        if not self.streams:
+            return
+        k, unit = self.m.k, self.m.unit()
+        for s, fs in self.streams.items():
+            try:
+                job, meta = self.camera_job(s)
+            except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
+                self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
+                continue
+            fs.submit(k, unit, job, meta)
+
+    def platform_observe(self):
+        """With the lock held, after a step (and when the world starts running): each platform seat's observation of
+        this step to its program (core/platform_seat.py), while the unit is in play."""
+        if not self.pseats:
+            return
+        try:
+            if self.m.phase().state != "playing":
+                return
+            self.pseats.observe(self.m, self.m.k, self.m.unit())
+        except Exception as exc:  # noqa: BLE001  (the plugin's observation hook: a technical failure, as a seat's)
+            self.failure("platform_observe", exc)
 
     def routes(self, post):
         if post:
@@ -236,12 +361,12 @@ class RealtimeService(Service):
 
     def spec_core(self):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
-                           "policy": "report_only", "effect_delay_steps": self.delay,
-                           "reaction_delay_steps": self.react},
-                "action": {"reaction_delay_steps": self.react, "layer_delay_steps": self.plan,
+                           "policy": "report_only", "effect_delay_steps": self.delay},
+                "action": {"layer_delay_steps": self.plan,
                            "in_flight_per_robot": self.k_cap, "batch": True,
-                           "rule": "an act received at step r takes effect at step r + D + L "
-                                   f"(D = {self.react}, L = {self.plan}); at most {self.k_cap} per robot in flight; "
+                           "rule": "an act received at step r (the step the world is at when the service admits it) "
+                                   f"takes effect at step r + L (L = {self.plan}); the world does not wait for your "
+                                   f"program; at most {self.k_cap} per robot in flight; "
                                    "the same effect step twice for a robot: 409 effect_step_conflict"},
                 "start": self.start_rule(),
                 "ready": {"returns": "at once, once recorded (start and review alike)",
@@ -250,8 +375,12 @@ class RealtimeService(Service):
                                     "wait, which while the world is frozen returns when it runs again, when the match "
                                     "is over, or at once if a ready is due from you",
                           "review_timeout_s": self.review_window(),
+                          **({"review_timeout_by_reason_s": {str(k): float(v) for k, v in
+                                                             (self.ts.review.get("windows_s") or {}).items()}}
+                             if self.ts.review.get("windows_s") else {}),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
-                                         "review_timeout_s of the freeze (the end of the unit, the same moment for "
+                                         "review_timeout_s (review_timeout_by_reason_s[the unit's end reason] where "
+                                         "given) of the freeze (the end of the unit, the same moment for "
                                          "every seat; no seat's ready moves it); " + self.review_authorship() +
                                          "; the world runs again as soon as every seat due is ready, and at the "
                                          "window's end in any case: a missing review never loses the match, it is "
@@ -270,9 +399,12 @@ class RealtimeService(Service):
         """The preparation window when the task sets none: the review window (as before core 0.3.0)."""
         return self.review_window()
 
-    def review_window(self) -> float:
-        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze."""
-        return float(self.ts.timing["review_s"])
+    def review_window(self, reason: str | None = None) -> float:
+        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze; core 0.5.2: a
+        unit that ends for `reason` (Phase.reason, e.g. half_time) takes the TaskSpec's review.windows_s[reason] when
+        the Task declares one (eo-taskspec/1 review.windows_s; the sport's [timing] review_windows_s)."""
+        own = (self.ts.review.get("windows_s") or {}).get(reason) if reason else None
+        return float(own) if own is not None else float(self.ts.timing["review_s"])
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None, since=None):
@@ -386,8 +518,11 @@ class RealtimeService(Service):
 
     def act_admit(self, seat, st, cmds, batch, arrived):
         """Admission (eo-seat/1 9.5): the phase -> the metering -> under the lock the receive step r and the effect
-        step e = r + D + L; per robot a second act with the same e is refused (409 effect_step_conflict), more than
-        K open acts too (429 in_flight); then the records, the planning off the lock, the queue, the effect."""
+        step e = r + L; per robot a second act with the same e is refused (409 effect_step_conflict), more than
+        K open acts too (429 in_flight); then the records, the planning off the lock, the queue, the effect. An act
+        batch whose layer plans nothing (every snapshot job None) is queued here, under the admission's lock (core
+        0.5.0): no world step can pass between its receipt and its queueing, so at L = 0 it takes effect at the next
+        boundary, never late."""
         n = len(cmds)
         ents = [entity for _, entity in cmds]
         with self.cond:
@@ -416,7 +551,7 @@ class RealtimeService(Service):
             if self.phase != "running" or self.m.unit() != unit:
                 return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
             r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
-            e = r + self.sched.lead()                   # its effect step: r + D + L, whatever the seat had seen
+            e = r + self.sched.lead()                   # its effect step: r + L, whatever the seat had seen
             seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
             fl = self.flight[seat]
             for entity in ents:
@@ -448,10 +583,13 @@ class RealtimeService(Service):
                 item = {"seat": seat, "unit": unit, "cmd": cmd, "prepared": None, "arrived": arrived, "result": None,
                         "act_id": act_id, "entity": entity, "deploy": dep, "received": r}
                 if seen is not None:
-                    item["seen"] = seen                 # the reaction report (core 0.2.23), any D
+                    item["seen"] = seen                 # the reaction report (core 0.2.23): the program latency
                 items.append(item)
+            queued = all(job is None for job in jobs)   # core 0.5.0: nothing to plan, queued under this lock
+            if queued:
+                self.sched.submit(items)
         try:
-            return self.act_effect(seat, st, items, jobs, unit, batch, r, e)
+            return self.act_effect(seat, st, items, jobs, unit, batch, r, e, queued)
         finally:
             with self.cond:
                 for entity in ents:
@@ -459,23 +597,25 @@ class RealtimeService(Service):
                     if open_ and e in open_:
                         open_.remove(e)
 
-    def act_effect(self, seat, st, items, jobs, unit, batch, r, e):
-        """The planning off the lock, the queue, the wait for the effect and the receipt (after the effect)."""
+    def act_effect(self, seat, st, items, jobs, unit, batch, r, e, queued=False):
+        """The planning off the lock, the queue (unless `queued` already: nothing to plan), the wait for the effect
+        and the receipt (after the effect)."""
         for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
             if job is not None:
-                item["prepared"] = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
+                item["prepared"] = (self.plan_call(seat, job) if self.layer.worker
                                     else self.layer.prepare(job))
         with self.cond:
             for item in items:
                 if isinstance(item["prepared"], dict) and "worker_s" in item["prepared"]:
                     st.sample("plan_s", item["prepared"]["worker_s"])
-            if self.phase != "running" or self.m.unit() != unit:
+            if not queued and (self.phase != "running" or self.m.unit() != unit):
                 for item in items:
                     st.count("dropped")
                     self.dropped(item, seat, "unit_over_planning" if self.phase != "over" else "match_over")
                 return 409, {"error": "unit ended during planning", "code": "unit_ended",
                              "now": self.state(seat)}, True
-            self.sched.submit(items)
+            if not queued:
+                self.sched.submit(items)
             while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
                    and self.m.unit() == unit):
                 self.cond.wait(.5)
@@ -540,19 +680,16 @@ class RealtimeService(Service):
         return info
 
     def sched_platform(self, side, low, info):
-        """Core 0.4.1: a platform side's command took effect; one whose planning came after its effect step (the
-        plugin's `late_steps` on the command) counts in final.json integrity as a plan miss, like a seat's late act."""
-        st = self.platform_stats.setdefault(str(side), {"commands": 0, "late": 0, "late_steps_max": 0})
+        """Core 0.4.1: a platform side's command took effect (counted). Core 0.5.0 (Chi 10-29): its planner's time is
+        its program latency, as a seat program's is, never a plan miss: final.json reaction.platform reports it
+        (effect step - decision step, core/parity.py)."""
+        st = self.platform_stats.setdefault(str(side), {"commands": 0})
         st["commands"] += 1
-        late = int((low or {}).get("late_steps") or 0) if isinstance(low, dict) else 0
-        if late > 0:
-            st["late"] += 1
-            st["late_steps_max"] = max(st["late_steps_max"], late)
 
     def release_flight(self, item):
         """With the lock held (core 0.4.5): the act no longer counts against in_flight_per_robot from the boundary
         where it took effect (or was dropped), not from the moment its request thread wakes after it; so a program
-        that sends one act per robot per control step with K = D + L + 1 in flight never meets 429 in_flight."""
+        that sends one act per robot per control step with K = L + 1 in flight never meets 429 in_flight."""
         open_ = self.flight.get(item["seat"], {}).get(item.get("entity") or "")
         if open_ and item.get("earliest") in open_:
             open_.remove(item["earliest"])
@@ -579,6 +716,77 @@ class RealtimeService(Service):
         return self.sched.apply_due(self.m)
 
     def observe(self, seat, body=None):
+        t_in = time.monotonic()
+        try:
+            if not self.draw_images:                   # a practice world without cameras: the state only
+                with self.cond:
+                    return 200, {"call": "observe", "now": self.state(seat, query_of(body), self.team_since(body)),
+                                 "observation": {"frames": [], "note": "this practice world draws no images "
+                                                                       "(cameras: false)"}}
+            if self.streams and self.phase == "running":
+                return self.observe_stream(seat, body)
+            return self.observe_request(seat, body)
+        finally:
+            self.obs_wall.append(time.monotonic() - t_in)
+
+    def observe_stream(self, seat, body=None):
+        """core 0.5.4, the every-step camera (core/stream.py): at once, the frame taken L steps before the step the
+        world is at (k - L), drawn in the background; if it is still being drawn the reply waits for it (a render
+        miss); in a unit's first L steps there is no frame of the unit yet: no image. The state (`now`) is the
+        world's at delivery. A frozen world (preparation, a review) answers as on request (observe_request)."""
+        st = self.seats[seat]
+        query = query_of(body)
+        since = self.team_since(body)
+        if not st.view_lock.acquire(False):
+            with self.cond:
+                st.count("observe_busy")
+            return 429, {"error": "one observation per seat may be in flight"}
+        try:
+            with self.cond:
+                if self.phase == "over":
+                    return 409, {"error": "the match is over", "now": self.state(seat, since=since)}
+                st.count("observations")
+                obs_id = st.stats["observations"]
+                k_obs, unit = self.m.k, self.m.unit()
+            L = int(self.obs_latency)
+            fs = self.streams[seat]
+            k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
+            with self.cond:
+                k_out, wall_out = self.m.k, time.time()
+                now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
+                late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
+                if k_f is not None:
+                    st.count("frames_delivered")
+                    st.sample("obs_age_steps", k_out - k_f)
+                    if late:
+                        st.count("frames_late")
+                else:
+                    st.count("frames_unavailable")
+                self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
+                              view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
+                              **({"late": True} if late else {}))
+                self.acts.observed(seat, obs_id)
+            meta = fs.meta_of(k_f) if k_f is not None else {}      # a sport's own frame metadata (core 0.5.5:
+            meta.pop("wall_mono", None)                             # e.g. its cameras' poses at that frame)
+            obs = {**meta, "obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
+                   "delivered_wall_s": round(wall_out, 3), "camera_model": "stream"}
+            if k_f is None:
+                obs.update(frames=[], note=f"no frame yet: the first frame of this unit is delivered {L} control "
+                                           "steps after the unit starts")
+                return 200, {"call": "observe", "now": now, "observation": obs}
+            obs.update(frames=frame_stamps(self.camera_ids, [k_f], L, bool(late)), render_wall_s=out.get("worker_s", 0.0),
+                       wait_wall_s=round(waited, 4))
+            if out.get("png"):
+                obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
+            if out.get("tiles"):
+                obs["tiles"] = out["tiles"]
+            if out.get("renderer"):
+                obs["renderer"] = out["renderer"]
+            return 200, {"call": "observe", "now": now, "observation": obs}
+        finally:
+            st.view_lock.release()
+
+    def observe_request(self, seat, body=None):
         st = self.seats[seat]
         query = query_of(body)
         since = self.team_since(body)
@@ -683,6 +891,8 @@ class RealtimeService(Service):
             self.run_wall += time.monotonic() - self.segment_start
             self.segment_start = None
         self.drop_all("match_over")
+        for fs in self.streams.values():        # core 0.5.4: no more frames (the render workers close at finalize)
+            fs.close()
 
     def drop_all(self, why):
         """The acts waiting for their effect step will never take effect: act_dropped rows, queues cleared."""
@@ -725,7 +935,7 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
-                        if self.resume_at is not None and now >= self.resume_at:
+                        if self.resume_at is not None and now >= self.resume_at and self.streams_up():
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
                                 self.m.resume()
@@ -747,6 +957,8 @@ class RealtimeService(Service):
                                     self.match_deadline = now + self.match_window()
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
+                            self.take_frames()              # core 0.5.4: the unit's first frame (the placement)
+                            self.platform_observe()         # core 0.5.6: the platform seats' first observation
                             self.bc.event("run")
                             self.cond.notify_all()
                         elif self.ready_deadline and now > self.ready_deadline:
@@ -770,6 +982,8 @@ class RealtimeService(Service):
                     t_apply = time.monotonic()
                     events = self.m.step()
                     t_step = time.monotonic()
+                    self.take_frames()                  # core 0.5.4: every seat's frame of this step (a snapshot)
+                    self.platform_observe()             # core 0.5.6: the platform seats' observation of this step
                     if events:                          # diagnostics (core 0.2.25): what the step returned
                         self.diag("event", k=self.m.k, events=jsonable(events))
                         for ev in referee_events(events):   # core 0.4.0 (eo-world/1): side_retired acts; unit_over and
@@ -804,7 +1018,7 @@ class RealtimeService(Service):
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
-                            self.ready_deadline = time.monotonic() + self.review_window()
+                            self.ready_deadline = time.monotonic() + self.review_window(ph.reason)
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()
@@ -837,11 +1051,9 @@ class RealtimeService(Service):
                 return
 
     def header_extra(self) -> dict:
-        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs (core 0.4.0: D is the
-        task's or the sport's, L the planning budget)."""
-        d = self.ts.reaction_delay()
-        return {"timing": {"reaction_delay_steps": d if d is not None else spec_mod.reaction_delay(self.decl),
-                           "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
+        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs (L, the planning
+        budget, and the layer's effect delay; core 0.5.0: no reaction delay)."""
+        return {"timing": {"effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
                            "layer_delay_steps": self.layer_delay()}}
 
     def layer_delay(self) -> int:
@@ -849,21 +1061,24 @@ class RealtimeService(Service):
         this action layer (core 0.4.1: sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else 0."""
         return self.ts.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level))
 
-    def reaction_final(self) -> Later:
+    def reaction_final(self, platform: dict | None = None) -> Later:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
-        took effect within the declared reaction delay D, and the distribution of the actual delay, from the episode's
-        command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same. Core
-        0.4.0: computed after the lock is released (Service.write_final), on a copy of the rows. Only in the graded
-        final.json: mid-match (the reporter's rewrite every second) it is None, since copying and walking every command
-        row each second grew with the match and held the GIL off the world thread (56 000 rows: 42 ms)."""
+        took effect on time (at r + L) and the distribution of the program latency (effect step - the step of the
+        state the seat had seen), from the episode's command rows (core/episode.reaction_report); `replayed`: the
+        fresh-process replay's report is the same. Core 0.4.0: computed after the lock is released
+        (Service.write_final), on a copy of the rows. Only in the graded final.json: mid-match (the reporter's rewrite
+        every second) it is None, since copying and walking every command row each second grew with the match and
+        held the GIL off the world thread (56 000 rows: 42 ms)."""
         if not (self.finalized or self.grading):
             return None
         with self.ep.lock:
             rows = list(self.ep.commands)
-        seats, react, delay, plan, replay = self.cfg.seats, self.react, self.delay, self.plan, self.replay
+        seats, delay, plan, replay = self.cfg.seats, self.delay, self.plan, self.replay
 
         def report():
-            out = reaction_report(rows, seats, react, delay, plan)
+            out = reaction_report(rows, seats, delay, plan)
+            if platform:                         # core 0.5.0: the platform sides' program latency, as the seats'
+                out["platform"] = platform
             rr = (replay or {}).get("reaction")
             out["replayed"] = None if not replay else bool(rr and rr.get("by_seat") == out["by_seat"])
             return out
@@ -882,20 +1097,29 @@ class RealtimeService(Service):
             self.heavy["t"] = now
         return self.full_final()
 
+    def plan_workers_raw(self) -> dict | None:
+        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock)."""
+        pools = getattr(self, "plan_pools", None) or {}
+        if not pools:
+            return None
+        seen = getattr(self, "plan_cpus_seen", {})
+        return {s: {"workers": len(pool), "cpus": list(seen.get(s, [])), "budget_steps": self.plan,
+                    "late_acts": self.seats[s].stats.get("late_acts", 0),
+                    "plan_s": list(self.seats[s].stats.get("plan_s") or [])} for s, pool in pools.items()}
+
     def counts_final(self) -> dict:
         """With the lock held: the integrity fields that are counts (cheap, current at every write)."""
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}
         p_acts = sum(v["commands"] for v in platform.values())
-        p_late = sum(v["late"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
-        return {"plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
+        return {"plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
                 "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                 if self.obs_latency is not None else None,
                 "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                "platform_commands": p_acts, "platform_late": p_late, "platform": platform}
+                "platform_commands": p_acts, "platform": platform}
 
     def light_final(self) -> dict:
         """With the lock held, mid-match: the last full percentiles (at most HEAVY_EVERY_S old, marked `as_of_step`)
@@ -916,7 +1140,6 @@ class RealtimeService(Service):
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}       # core 0.4.1: platform sides' commands
         p_acts = sum(v["commands"] for v in platform.values())
-        p_late = sum(v["late"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
         ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
@@ -924,6 +1147,9 @@ class RealtimeService(Service):
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency
+        streams, obs_wall = dict(self.streams), list(self.obs_wall)
+        pseat = self.pseats.report() if self.pseats else None         # core 0.5.6 (histograms: cheap)
+        planw_raw = self.plan_workers_raw()
 
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
 
@@ -938,7 +1164,8 @@ class RealtimeService(Service):
             """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
             tolerance): the world's lag behind its schedule (at a step's start), the late steps (at a step's end),
             the acts that took effect after their effect step (plan_miss; core 0.4.1: with a platform side's commands,
-            Match.platform_commands, whose planning came late: platform_commands, platform_late, platform by side),
+            Match.platform_commands: platform_commands and platform by side, counted only: core 0.5.0, a platform
+            side's own planning time is its program latency, final.json reaction.platform, never a plan miss),
             the observations whose newest frame came
             after its available step (render_miss; None when the task declares no camera latency), the
             observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
@@ -947,18 +1174,23 @@ class RealtimeService(Service):
                     "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
                     "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
                     "late_step_max_s": float(lates.max()) if lates.size else 0.0,
-                    "plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
+                    "plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
                     "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                     if declared is not None else None,
                     "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                    "platform_commands": p_acts, "platform_late": p_late, "platform": platform,
+                    "platform_commands": p_acts, "platform": platform,
                     **({"platform_parity": parity} if parity else {}),
-                    "costs": rep, "slow_steps": costs.slow}
+                    "costs": rep, "slow_steps": costs.slow,
+                    "observe_wall_s": StepCosts.stats(obs_wall),         # core 0.5.4: the observe handler's time
+                    **({"platform_seat": pseat} if pseat else {}),       # core 0.5.6: the platform seats
+                    **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
+                    **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out
-        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
+        return {"reaction": self.reaction_final(platform_latency(parity)), "slowdown": self.slowdown,
+                "timing_policy": "report_only",
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 
     def collect(self, events: list | None = None):

@@ -191,7 +191,12 @@ def render_video(plugin: str, data: Path, fps: int | None = None, hold_s: float 
 
 
 def main(argv):
-    print(json.dumps(render_video(argv[0], Path(argv[1]))))
+    from . import floatmode
+    from .episode import read_header
+    fmode, argv = floatmode.parse_mode(argv)
+    want = floatmode.wanted(fmode, read_header(Path(argv[1]) / "episode.jsonl"), argv[1])
+    floatmode.ensure(want, "core.spectator")     # core 0.5.1: the episode's float mode (a restart when it differs;
+    print(json.dumps(render_video(argv[0], Path(argv[1]))))   # a recorded mode is never overridden: replay checks)
 
 
 if __name__ == "__main__":

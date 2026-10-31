@@ -175,8 +175,13 @@ separately, never scored.
   `bodies/servo.py` `Actuators` (Unitree's motor torque-speed curves, the URDF effort). A `joints` command's targets
   are saturated at the joint ranges and at the speed limits from the previous step's target and counted (`tests`
   E24); a plan is refused outside the joint ranges, faster than the speed limits (row to row and from the group's
-  current target) or above the gain caps (E2). Gains `capped` (the player's kp / kd within body.toml [lowlevel]
-  caps, else the platform's) and feed-forward torques allowed (`[modes.low] gains`, `feedforward`).
+  current target) (E2). Gains `capped` (`[modes.low] gains`; low-12, #417): the player's own kp / kd, any value
+  >= 0 as Unitree's LowCmd takes it, a kp above the simulator's numerical-stability bound (`bodies/gainbound.py`,
+  body.toml `[lowlevel.stability]`) clipped to it and counted, the damping integrated implicitly (stable for any kd);
+  without them the platform's (the legs at Unitree's walking gains, the waist and arms at its walking-deployment
+  gains, body.toml `[lowlevel.default]`); a negative gain is refused. Feed-forward torques allowed (`feedforward`).
+  The PD, the walker and the observed joint angles and velocities read the joint sensors (`bodies/sensing.py`; low-12
+  section).
 * **Walking and balance: FALCON, optional** (Zhang et al., *FALCON: Learning Force-Adaptive Humanoid
   Loco-Manipulation*, arXiv 2505.06776, L4DC 2026; github.com/LeCAR-Lab/FALCON, MIT): the released G1-29DoF policy
   as the robot library runs it (`bodies/unitree_g1/falcon.py`, walker `falcon_legs`: the legs only, no wrist

@@ -11,7 +11,8 @@ game's /spec). It is not the match's simulator: no court, no hoop, no other robo
     P.act({"type": "joints", "q": rows_of_29, "kp": .., "kd": .., "grip": [[0.42, "right", "open"]]})
     P.act({"type": "plan", "groups": ["arms"], "q": rows, "kp": 300, "kd": 6, "grip": [[0.42, "right", "open"]]})
     P.step(50)                             # 50 world steps of 20 ms (commands take effect at the next step)
-    P.state()                              # the robot's own state, as in the match's observation
+    P.state()                              # the robot's own state, as in the match's observation (the joints as
+                                           # the joint sensors report them: Practice(sensing_seed=None) for exact)
     P.ball()                               # (position, velocity) of the ball: practice only (the match has cameras)
     P.release                              # the last release: time, ball position and velocity, how
     P.sync(state)                          # the robot set to an observed state (rehearse a command from the match)
@@ -65,9 +66,9 @@ class _Arbiter(OpenArbiter):
     history with that step's frame, as if the robot had stood there (without it the zero history of a fresh start
     turns a standing robot by about 0.1 rad in its first second)."""
 
-    def __init__(self, rig, gains, feedforward, warm_start):
+    def __init__(self, rig, gains, feedforward, warm_start, sensing=None):
         self.warm_start, self._warm = bool(warm_start), False
-        super().__init__(rig, gains=gains, feedforward=feedforward)
+        super().__init__(rig, gains=gains, feedforward=feedforward, sensing=sensing)
 
     def reset(self, d, legs="walk"):
         super().reset(d, legs)
@@ -79,16 +80,20 @@ class _Arbiter(OpenArbiter):
             pol, rig, G = self.rig.policy, self.rig, self.GROUPS
             if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):
                 j, v = rig.fqadr, rig.fvadr
-                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                jq, jqd = self.measured(d)  # the joint sensors' reading (the exact state right after a placement)
+                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], jq, jqd,
                                  self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
                 pol.history = np.tile(f, pol.history_len)
         super()._walk_targets(d)
 
 
 class Practice:
-    def __init__(self, model=MODEL, ball="right", spec=SPEC, jitter_seed=None):
+    def __init__(self, model=MODEL, ball="right", spec=SPEC, jitter_seed=None, sensing_seed=0):
         """jitter_seed: None (default) opens the hand exactly open_latency_s after its command, as in the skill test;
-        a seed adds a game's opening jitter (N(0, open_jitter_s_in_a_game), drawn from this seed)."""
+        a seed adds a game's opening jitter (N(0, open_jitter_s_in_a_game), drawn from this seed). sensing_seed: the
+        joint sensors' seed (g1_spec.json open_control sensing, as in the match: the PD, FALCON and state() read
+        the encoders' quantum and noise; a match seeds them from its own seed, so the noise there differs); None:
+        the exact joint state."""
         self.S = S = spec
         self.jitter = None if jitter_seed is None else np.random.default_rng(int(jitter_seed))
         root = ET.parse(str(model)).getroot()
@@ -150,7 +155,8 @@ class Practice:
         self.G = {g: np.array(ix) for g, ix in S["groups"].items()}
         O = S["open_control"]
         self.rig = load_body("unitree_g1").rig(m, "", hand=None, walker=O["walker"])
-        self.arb = _Arbiter(self.rig, O["gains"], O["feedforward"], O.get("walker_warm_start", False))
+        sense = None if sensing_seed is None or O.get("sensing") is None else (int(sensing_seed), 0)
+        self.arb = _Arbiter(self.rig, O["gains"], O["feedforward"], O.get("walker_warm_start", False), sense)
         assert list(self.arb.JOINTS) == list(self.joints)
         self.qadr, self.vadr, self.aid = self.arb.qadr, self.arb.vadr, self.arb.aid
         self.per_world = int(round(S["physics"]["world_step_s"] / S["physics"]["control_dt_s"]))
@@ -460,7 +466,7 @@ class Practice:
                 linear=d.qvel[self.fv : self.fv + 3].tolist(), angular_body=d.qvel[self.fv + 3 : self.fv + 6].tolist()
             ),
             imu=dict(gravity=(-R[2, :]).tolist()),
-            joints=dict(q=d.qpos[self.qadr].tolist(), dq=d.qvel[self.vadr].tolist(),
+            joints=dict(q=arb.measured(d)[0].tolist(), dq=arb.measured(d)[1].tolist(),   # the joint sensors' reading
                         tau=d.actuator_force[self.aid].tolist(), target=arb.q_b.tolist()),
             owners=dict(arb.owner),
             plans={g: dict(rows=len(p["Q"]), done=int(p["i"])) for g, p in arb.plans.items()},

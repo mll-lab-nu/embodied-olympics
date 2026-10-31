@@ -100,8 +100,10 @@ SCHEMA = {
             "unit": "N m",
             "doc": "optional feed-forward torques (q's shape, or one row; saturated at the URDF effort)",
         },
-        "kp": {"type": "number or list", "doc": "optional: one gain or one per column of q, within [0, kp_max]"},
-        "kd": {"type": "number or list", "doc": "optional: one gain or one per column of q, within [0, kd_max]"},
+        "kp": {"type": "number or list", "doc": "optional: one gain or one per column of q, >= 0 as the real G1's LowCmd "
+               "takes it (above kp_max, the simulator's numerical-stability bound: clipped and counted)"},
+        "kd": {"type": "number or list", "doc": "optional: one gain or one per column of q, >= 0 (no bound: the damping "
+               "is integrated implicitly)"},
         "grip": {"type": "list", "doc": GRIP_DOC},
     },
     "walk": {
@@ -114,9 +116,9 @@ SCHEMA = {
             "unit": "[m/s, m/s, rad/s]",
             "doc": "the walking service (FALCON's released policy, optional): its velocity command in the robot's "
             "frame [vx forward, vy left, wz counter-clockwise], held until replaced; clipped to the G1's real joystick "
-            "range and FALCON's training range ([-0.8, 0.8] x [-0.5, 0.5] x [-1, 1]) and rate-limited; FALCON stands "
-            "below 0.2 m/s and, with no speed, below 0.2 rad/s; the legs go to FALCON at once (the waist and the arms "
-            "stay yours or held)",
+            "range and FALCON's training range ([-0.8, 0.8] x [-0.5, 0.5] x [-1, 1]), no rate limit (as Unitree's "
+            "deployment); FALCON stands below 0.2 m/s and, with no speed, below 0.2 rad/s; the legs go to FALCON at "
+            "once (the waist and the arms stay yours or held)",
         },
     },
     "plan": {
@@ -138,8 +140,10 @@ SCHEMA = {
             "unit": "N m",
             "doc": "optional feed-forward torques",
         },
-        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kp_max]"},
-        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, within [0, kd_max]"},
+        "kp": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (above kp_max, the simulator's "
+               "numerical-stability bound: clipped)"},
+        "kd": {"type": "number or list", "doc": "optional: one gain or one per joint, >= 0 (no bound: the damping is "
+               "integrated implicitly)"},
         "grip": {"type": "list", "doc": GRIP_DOC},
     },
     "release": {
@@ -894,8 +898,9 @@ class Basketball3x3:
             "simulator": "mujoco 3.3.7; the robot library's Unitree G1 (bodies/unitree_g1 " + W.B.revision + ", 29 "
             "DOF), every motor torque through the library's output stage (Unitree's motor curves, the "
             "URDF effort); every joint through the library's open-control arbiter (bodies/control/opencontrol.py: "
-            "joint targets saturated at the real joint ranges and speed limits, plans refused beyond them, gains "
-            "within the body's caps); " + walker,
+            "joint targets saturated at the real joint ranges and speed limits, plans refused beyond them, any gains "
+            ">= 0 as the real LowCmd takes them, a kp above the simulator's numerical-stability bound clipped); "
+            + walker,
             "open_control": {**open_control_spec(m), "walker_offered": offered, "walker_rule": walker},
             "match": {
                 "players_per_team": 3,

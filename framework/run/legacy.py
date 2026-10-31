@@ -9,8 +9,11 @@ model lock, the shell markers, the route) is the Runner's.
         [--max-runs N] [--competition NAME]
 
 Seeds: a public dev seed of the task (its tests/contract.json official.seeds; the old scripts' default 1 is one) makes
-an ad-hoc fixture; hidden:I makes an official fixture of competition NAME (default legacy-<script>) bound to the hidden
-pool cell of the task's format (and level), which the Runner resolves on this host. Any other number is refused.
+an ad-hoc fixture; hidden:I makes an official fixture of competition NAME (--competition, else $EO_COMPETITION) bound
+to the hidden pool cell of the task's format (and level), which the Runner resolves on this host. NAME must be an
+existing official competition that lists the task: its state directory ($EO_COMPETITIONS_DIR/NAME, else
+competitions/NAME, or NAME as a path) holds the frozen definition competition.json (`eo comp plan`); without one,
+hidden:I is refused (no official fixture under a made-up competition). Any other number is refused.
 The last line on stdout stays `<job>: <reward.json>` (the job: the Harbor job of the last Run, also linked as
 jobs/<job>); each trial still gets its MatchRun record (tools/olympiad/matchrun.py) next to the Run record.
 """
@@ -59,7 +62,8 @@ def parse(argv):
     ap.add_argument("--max-runs", type=int, default=int(os.environ.get("EO_MAX_RUNS", "2")))
     ap.add_argument("--watch", action="append", default=[], choices=("snapshots", "audit"),
                     help="record-only diagnostics on the Harbor job: tools/snapshot_watch.py, tools/pkg1_audit.py")
-    ap.add_argument("--competition", default=None)
+    ap.add_argument("--competition", default=os.environ.get("EO_COMPETITION") or None,
+                    help="with --seed hidden:I: an existing official competition (state directory) that lists the task")
     ap.add_argument("--backend", default=os.environ.get("EO_BACKEND", "harbor"), choices=("harbor", "compose"))
     return ap.parse_args(argv)
 
@@ -86,7 +90,7 @@ def build_fixture(a, task):
         cell = task.seed_cell or task.format
         if a.level not in (None, "") and "/" not in cell:
             cell = f"{task.format}/L{a.level}"
-        comp = a.competition or f"legacy-{a.script}"
+        comp = competition_of(a.competition, task)
         return fx.make(task, ents, kind="official", competition=comp,
                        seed={"kind": "hidden", "ref": tasks.hidden_ref(cell, int(seed.split(":", 1)[1]))},
                        first=first, rerun=rerun, labels=labels, created_by=f"{a.script} (legacy runner)",
@@ -97,6 +101,30 @@ def build_fixture(a, task):
                          "or hidden:I for the hidden pool")
     return fx.make(task, ents, seed=int(seed) if seed is not None else None, first=first, rerun=rerun,
                    labels=labels, created_by=f"{a.script} (legacy runner)", overrides=overrides or None), ents
+
+
+def competition_of(name, task) -> str:
+    """The competition id an official fixture of --seed hidden:I is made under: `name` must be an existing official
+    competition (its state directory holds the frozen definition, competition.json) that lists the task; SystemExit
+    otherwise, so a hidden seed is never played under a made-up competition."""
+    if not name:
+        raise SystemExit("--seed hidden:I makes an official fixture: name its competition with --competition NAME (or "
+                         "$EO_COMPETITION), an official competition planned with `eo comp plan`")
+    from framework.competition import cli as comp_cli, driver  # noqa: PLC0415
+    p = Path(name)
+    state = p if (p / driver.COMPETITION_FILE).is_file() else comp_cli.state_root() / str(name)
+    rec = canon.read_json(state / driver.COMPETITION_FILE)
+    if not isinstance(rec, dict):
+        raise SystemExit(f"--seed hidden:I: no competition {name!r} (no {driver.COMPETITION_FILE} in {state}; "
+                         "plan it with `eo comp plan`, or set EO_COMPETITIONS_DIR)")
+    cid = str(rec.get("competition_id") or "")
+    if not rec.get("official"):
+        raise SystemExit(f"--seed hidden:I: competition {cid or name!r} is not official (official: false plays the "
+                         "task's public dev seeds only)")
+    keys = {str(((t or {}).get("ref") or {}).get("key")) for t in rec.get("tasks") or []}
+    if task.key not in keys:
+        raise SystemExit(f"--seed hidden:I: competition {cid!r} does not list task {task.key} ({sorted(keys)})")
+    return cid
 
 
 def _official_id(a, task) -> str:

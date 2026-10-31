@@ -13,9 +13,10 @@ checks that the committed files are what this writes):
                            /opt/ro/bodies/unitree_g1/policy/LICENSE.falcon)
   seat/lib/g1_spec.json    the numbers of the robot's joint interface in the match: joint order and groups, joint
                            ranges, the speed limits, the URDF torque limits, Unitree's motor torque-speed curves, the hold
-                           servo's gains, the gain caps, the plan rules, the open control (the library's
-                           OpenArbiter.spec(): the PD law, the platform's gains, the walker; its gains mode, feed-forward,
-                           walker), the hand (D18), the carry pose
+                           servo's gains, a plan's default gains and the simulator's gain stability bound, the plan
+                           rules, the open control (the library's OpenArbiter.spec(): the PD law, the platform's gains,
+                           the joint sensing, the walker; its gains mode, feed-forward, walker), the hand (D18), the
+                           carry pose
 
     python3 sports/basketball3x3/toolkit_build.py          (repository root, Python with mujoco)
 """
@@ -141,15 +142,27 @@ def spec() -> dict:
             "max_rows": int(LL["max_rows"]),
             "one_plan_per_s": float(LL["min_plan_interval_steps"]) * float(W.B.dt),
             "kp_max": [float(x) for x in arb.kp_max],
-            "kd_max": [float(x) for x in arb.kd_max],
+            "kd_max": None if all(float(x) == float("inf") for x in arb.kd_max) else [float(x) for x in arb.kd_max],
+            "pd_damping": "implicit" if arb.act.implicit else "explicit",
+            "inertia_kg_m2": [float(x) for x in arb.act.inertia],
+            "default_kp": [float(x) for x in arb.open_kp],   # OpenArbiter: legs [walk], waist / arms [lowlevel.default]
+            "default_kd": [float(x) for x in arb.open_kd],
             "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): "
             "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 "
             "and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless "
             "every row is inside the joint ranges, consecutive rows differ by at most the speed limit x "
             "10 ms, the first row is within that of the group's current target (or, for a group taken "
             "from FALCON or a hold, of where its joints are), tau_row within the torque limits and the "
-            "gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row "
-            "(same gains)",
+            "gains >= 0; a kp above kp_max (the simulator's numerical-stability bound, not a property of "
+            "the real robot: bodies/gainbound.py) is clipped to it, kd has no bound (kd_max null): the "
+            "damping is integrated implicitly (pd_damping \"implicit\": the actuator carries -kd qd and "
+            "MuJoCo's implicitfast integrator treats it implicitly, on every motor the motor curve leaves "
+            "unclipped and on a clipped one braking its joint to a stop within the 1 ms step, |qd| "
+            "inertia_kg_m2 < 1 ms x |tau|; bodies/servo.py Actuators); without gains a group runs at "
+            "default_kp / default_kd (open_control pd kp / kd: the legs at Unitree's walking gains, the "
+            "waist and arms at Unitree's walking deployment); when the rows run out the group holds the "
+            "last row (same gains); q and qd in the law are the joint sensors' reading (open_control "
+            "sensing)",
         },
         "open_control": oc,
         "walker": {
@@ -162,7 +175,8 @@ def spec() -> dict:
             "rate_hz": int(F["rate_hz"]),
             "action_scale": float(F["action_scale"]),
             "command_max": [float(x) for x in W.B.decl["limits"]["walk"]["command_max"]],
-            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]],
+            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]]
+            if "command_accel" in W.B.decl["limits"]["walk"] else None,  # None: no rate limit (g1-5)
             "trained_max": [float(x) for x in F["command_max"]],
             "speed_min_m_s": float(F["speed_min_m_s"]),
             "turn_min_rad_s": float(F["turn_min_rad_s"]),

@@ -234,7 +234,7 @@ def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12, back=0.4, side=0.4, slow_tur
 #   swing     family U's segments; the right hand's open event in the same command (the release ms after the swing's
 #             start minus the hand's opening latency, D18)
 #   recovery  to FALCON's standing pose (the arms at rest) in T_r; then step() gives the legs to FALCON (walk 0)
-# Every row: the 29 targets (the legs are the player's), the velocity targets, the gain caps and the legs' gravity
+# Every row: the 29 targets (the legs are the player's), the velocity targets, REF_KP / REF_KD and the legs' gravity
 # support fed forward (Gravity: the arbiter's support, computed at each row's targets with the left sole flat, from
 # the toolkit's robot model: numpy only, the player's container has no simulator). The genes (U_GENES: C's bounds;
 # WIND_GENES) of each throw, its release ms and its aim come from a MAP-Elites search IN THE GAME'S CONTEXT (agent T,
@@ -262,6 +262,12 @@ SAFE_WAIST = False  # the reference's own shots: True would allow only the aim c
 # fall; the scripted level L3 shoots with it on; the owner's switch for the reference, off: the levels are calibrated
 # against the reference with it off)
 HANDOVER_S = 0.1  # the legs to FALCON this long after the recovery's end (step())
+# the reference's own gains on its whole-body throws and its pick-up (low-12): the platform's caps up to robot library
+# g1-5 (body.toml [lowlevel] kp_max / kd_max: legs 1000 / 20, waist 500 / 15, arms 400 / 10), with which every table
+# throw and the walk-in data were searched; #417 (g1-6) took the caps away (any gain >= 0; /spec plan kp_max is now
+# the simulator's stability bound and kd_max null), so the reference sends these numbers as its own
+REF_KP = (1000.0,) * 12 + (500.0,) * 3 + (400.0,) * 14
+REF_KD = (20.0,) * 12 + (15.0,) * 3 + (10.0,) * 14
 
 
 def minjerk(qa, qb, T, t):
@@ -329,14 +335,14 @@ class Throw:
         return self._swing(tau - self.tau_s)
 
     def command(self, q_start, spec, release_ms=None, support=None):
-        """The joints command (29 targets per 10 ms row, the gain caps, the legs' support fed forward, the hand's open
+        """The joints command (29 targets per 10 ms row, REF_KP / REF_KD, the legs' support fed forward, the hand's open
         event release_ms after the swing's start)."""
         S = spec["robot"]
         n = min(int(S["plan"]["max_rows"]), int(round(self.t_rec / 0.01)) + 2)
         rows = [self.at((j + 1) * 0.01, q_start) for j in range(n)]
         Q = np.array([q for q, _ in rows])
         cmd = {"type": "joints", "q": np.round(Q, 5).tolist(), "qd": np.round([qd for _, qd in rows], 5).tolist(),
-               "kp": [float(v) for v in S["plan"]["kp_max"]], "kd": [float(v) for v in S["plan"]["kd_max"]]}
+               "kp": list(REF_KP), "kd": list(REF_KD)}
         if support is not None:
             tau = np.zeros((n, 29))
             tau[:, :12] = support.ffs(Q)
@@ -9248,8 +9254,8 @@ class PickUp:
         t0 = float(st.get("t", 0.0))
         self.req = dict(t0=t0, t_hand=t0 + total + HANDOVER_S, done=False)
         return {"type": "joints", "q": np.round(Q, 5).tolist(), "qd": np.round([r[1] for r in rows], 5).tolist(),
-                "tau": np.round(tau, 3).tolist(), "kp": [float(v) for v in S["plan"]["kp_max"]],
-                "kd": [float(v) for v in S["plan"]["kd_max"]], "grip": [[SQUAT_CLOSE_S, "right", "close"]]}
+                "tau": np.round(tau, 3).tolist(), "kp": list(REF_KP),
+                "kd": list(REF_KD), "grip": [[SQUAT_CLOSE_S, "right", "close"]]}
 
     def step(self, st):
         r = self.req

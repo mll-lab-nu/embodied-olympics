@@ -119,15 +119,26 @@ def test_exploit_real_limits_hold():
         {"type": "plan", "groups": ["arms"], "q": [q.tolist(), far.tolist()]},
         {"type": "plan", "groups": ["arms"], "q": [far.tolist()]},  # continuity
         {"type": "plan", "groups": ["arms"], "q": [out_of_range.tolist()]},
-        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": 5000.0},
+        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": -1.0},  # (any gain >= 0 is taken)
         {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "tau": [[100.0] * 14]},
-        {"type": "joints", "q": arb.q_b.tolist(), "kp": 5000.0},  # open control: gains above the caps refused
+        {"type": "joints", "q": arb.q_b.tolist(), "kp": -5.0},  # open control: a negative gain refused
+        {"type": "joints", "q": arb.q_b.tolist(), "kd": float("nan")},
     ]
     for cmd in bad:
         d0 = w.state_sha()
         assert "refused" in w.command("A1", cmd), cmd
         assert w.state_sha() == d0
         w.advance()
+    # #417 (low-12): no gain caps, any kp >= 0 is taken; above the simulator's stability bound it is clipped to it and
+    # counted (arbiter.gain_clipping), kd has no bound (the damping implicit)
+    n0 = int(arb.gain_clips[0].sum())
+    assert w.command("A1", {"type": "joints", "q": arb.q_b.tolist(), "kp": 1e9, "kd": 1e6}) == {}
+    assert int(arb.gain_clips[0].sum()) == n0 + 29 and int(arb.gain_clips[1].sum()) == 0
+    assert np.allclose(arb.plans["arms"]["kp"], arb.kp_max[A]) and np.all(arb.plans["arms"]["kd"] == 1e6)
+    w.advance()
+    w.place("A1", 0.0, 0.0, 0.0)
+    w.advance()
+    arb = w.arbs[0]
     goal = q.copy()
     goal[7] = -2.5
     rows = _arms_rows(w, "A1", goal, rate=37.0)
@@ -136,9 +147,9 @@ def test_exploit_real_limits_hold():
     written = []  # every motor torque the output stage writes, with the joint speeds it was limited at
     write = arb.act.write
 
-    def recording(d, t):
-        write(d, t)
-        written.append((d.qvel[arb.vadr].copy(), d.ctrl[arb.aid].copy()))
+    def recording(d, t, *kd):
+        qd = d.qvel[arb.vadr].copy()
+        written.append((qd, write(d, t, *kd).copy()))   # the motor torque the stage passes (the damping implicit)
 
     arb.act.write = recording
     for _ in range(40):
@@ -1116,6 +1127,8 @@ def _send_rows(w, name, at, t_now, t_end, grip=None):
     control steps from the motion at(t) (t = t_now + 10 ms, ...; the last one held after t_end), velocity targets, the
     gain caps and the legs' gravity support fed forward as the arbiter computes it (bias - J^T F; a player computes it
     from the toolkit's model), the hand's events."""
+    import builtin_players as bp
+
     arb = w.arbs[w.idx[name]]
     n = max(1, min(300, int(round((t_end - t_now) / 0.01)) + 1))
     rows = [at(min(t_now + (j + 1) * 0.01, t_end + 0.01)) for j in range(n)]
@@ -1123,7 +1136,7 @@ def _send_rows(w, name, at, t_now, t_end, grip=None):
     ff[:12] = arb._support_ff(w.d)
     cmd = {"type": "joints", "q": [np.round(q, 6).tolist() for q, _ in rows],
            "qd": [np.round(qd, 5).tolist() for _, qd in rows], "tau": np.round(ff, 3).tolist(),
-           "kp": arb.kp_max.tolist(), "kd": arb.kd_max.tolist()}
+           "kp": [float(v) for v in bp.REF_KP], "kd": [float(v) for v in bp.REF_KD]}   # the reference's own (#417)
     if grip:
         cmd["grip"] = grip
     assert w.command(name, cmd) == {}, "refused"
@@ -1769,7 +1782,7 @@ def test_exploit_scripted_team_is_a_camera_peer():
         m = SPORT.build(MATCH)
         init = m.platform_init
         m.platform_init = lambda: {**init(), "scene": None}
-        assert m.lead_steps() == DECL["timing"]["reaction_delay_steps"] + coach.LEAD_STEPS
+        assert m.lead_steps() == coach.LEAD_STEPS  # core 0.5.0: no reaction delay D; L = 0 on the joint layer
         snap = m.platform_snapshot()
         allowed = set(DECL["observation"]["fields"]) | {"seat", "phase", "world", "step", "t_sim", "done"}
         assert sorted(snap["robots"]) == [1, 2, 3] and all(set(v) <= allowed for v in snap["robots"].values())

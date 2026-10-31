@@ -19,7 +19,20 @@ sys.path.insert(0, os.path.join(SPORT_DIR, "screen"))
 import mujoco  # noqa: E402
 
 import builtin_players as BP  # noqa: E402
-from worldrun import side, use_division  # noqa: E402
+
+
+def side(*a, **kw):
+    """screen/worldrun.side, imported when used: core.testkit imports every test module to find the exploit tests in
+    the sport's image, where the screening directory is not shipped."""
+    from worldrun import side as f  # noqa: PLC0415
+
+    return f(*a, **kw)
+
+
+def use_division(div):
+    from worldrun import use_division as f  # noqa: PLC0415
+
+    return f(div)
 
 
 def test_configure_field_both_divisions():
