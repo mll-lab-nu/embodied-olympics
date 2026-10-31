@@ -229,6 +229,8 @@ class Eye:
     SLOW_BONUS = float(os.environ.get("ENGREF_SLOW", "0"))
     X_MARGIN = float(os.environ.get("ENGREF_XMARGIN", "0.4"))   # m: a return counts as good this far inside the
     NET_MARGIN = float(os.environ.get("ENGREF_NETMARGIN", "0.5"))   # sidelines, and this far over the net top
+    BH_NET = float(os.environ.get("ENGREF_BH_NET", "0"))   # m: more net clearance asked of the backhands
+    FH_BONUS = float(os.environ.get("ENGREF_FH_BONUS", "0.3"))   # the choice's preference for the forehand
     W_X = float(os.environ.get("ENGREF_WX", "1.0"))   # the choice's weight on the return's distance from the middle
     SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
@@ -255,6 +257,9 @@ class Eye:
     def land_corr(self, o):
         b = o.get("base", "fh")
         if b != "fh":
+            if self.V2 and b in self.LAND_CORR_BY_V2:
+                cx, cy = self.LAND_CORR_BY_V2[b]
+                return (cx.get(o["scale"], cx["all"]), cy.get(o["scale"], cy["all"]))
             return self.LAND_CORR_BY.get(b, self.LAND_CORR)
         if self.V2:
             return (self.LAND_CORR_V2["x"], self.LAND_CORR_V2["y"].get(o["scale"], -0.42))
@@ -262,6 +267,10 @@ class Eye:
 
     LAND_CORR_BY = {"bh1": (0.07, -0.29), "bh5": (-0.41, -0.33)}   # per base stroke (round 2: the backhands,
                                                  # 36 / 3 hits of truth-flight drills with the f2 walker)
+    LAND_CORR_BY_V2 = {"bh1": ({"all": 0.68, 0.9: 0.84, 1.0: 0.77, 1.1: 0.61, 1.25: 0.36},
+                               {"all": -0.24, 1.0: -0.12, 1.1: -0.21, 1.25: -0.19}),
+                       "bh5": ({"all": 0.33, 0.8: 0.28}, {"all": -0.69})}   # the faster walker's backhands (196 returns of 16
+                                                 # camera drills, round 3)
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
@@ -351,8 +360,9 @@ class Eye:
         lands, z_net = fly(q, vout)
         lands[:, :2] += np.array([self.land_corr(o) for _, o, _ in cand])
                                                   # the hits' measured returns: the model's landings, corrected
+        bh = np.array([o.get("base", "fh") != "fh" for _, o, _ in cand])
         good = (np.abs(lands[:, 0]) <= c.X - self.X_MARGIN) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
-               (z_net >= c.NET_TOP + self.NET_MARGIN)
+               (z_net >= c.NET_TOP + self.NET_MARGIN + self.BH_NET * bh)
         prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
         pick = None
         if prev is not None:
@@ -375,7 +385,7 @@ class Eye:
                     dist = np.array([np.hypot(Z[cand[m][2]][0] - cand[m][1]["rel"][0] - me[0],
                                               Z[cand[m][2]][1] - cand[m][1]["rel"][1] - me[1]) for m in gi])
                     fh = np.array([cand[m][1].get("base", "fh") == "fh" for m in gi], float)
-                    sc = sc - 3.0 * mv - 0.3 * dist + 0.3 * fh     # late, far, the backhand (less calibrated)
+                    sc = sc - 3.0 * mv - 0.3 * dist + self.FH_BONUS * fh   # late, far, the backhand
                 pick = int(gi[int(np.argmax(sc))])
             elif prev is not None:
                 pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1]), None)
@@ -550,6 +560,8 @@ class EngReference:
                                                  # deceleration (m/s^2)
     DEAD = 0.03                                  # m: closer than this, stand still
     V_LAG_FWD = float(os.environ["ENGREF_VLAG_FWD"]) if os.environ.get("ENGREF_VLAG_FWD") else None   # s: depth
+    V_LAG_D = float(os.environ.get("ENGREF_VLAG_D", "0"))   # m: the lag fades out from 0.5 to 1.5 times this
+                                                 # distance from the target (0: everywhere)
     V_LAG = float(os.environ.get("ENGREF_VLAG", "0.15"))   # s: the error taken from where the pelvis's velocity carries
                                                  # it this long ahead (the walker's lag: brakes earlier, damps drift)
     ARRIVE_S = float(os.environ.get("ENGREF_ARRIVE", "0.15"))   # s: aim to be at the target this long before contact
@@ -567,6 +579,9 @@ class EngReference:
     LEAN = float(os.environ.get("ENGREF_LEAN", "0.3"))   # rad: the torso's lean back while tracking (waist pitch)
     LEAN_OFF_S = float(os.environ.get("ENGREF_LEAN_OFF", "0.9"))   # s: upright this long before the contact
     LEAN_RATE = 1.5                              # rad/s
+    LEAN_PLAN = os.environ.get("ENGREF_LEAN_PLAN", "wait")   # lean before a shot's plan: 0 always, wait: once
+                                                 # the shot has flown LEAN_WAIT without a plan, 1: never
+    LEAN_WAIT = float(os.environ.get("ENGREF_LEAN_WAIT", "0.15"))   # s
     SEND = 3                                     # the stroke's rows go out once the contact is ROW + SEND steps ahead
     RETIME_DK = int(os.environ.get("ENGREF_RETIME_DK", "1"))   # re-time a running stroke for a change of >= this
     MIN_RETIME_STEPS = int(os.environ.get("ENGREF_MIN_RETIME", "30"))                       # a running stroke is re-timed until this close to its contact
@@ -702,8 +717,12 @@ class EngReference:
         lean = 0.0                                  # round 2: lean back while tracking a shot (the head cameras
         if self.walker.v2 and key is not None and self.LEAN > 0:   # look up), upright LEAN_OFF_S before its contact
             k_c = (pl or {}).get("k_c")
-            if k_c is None or (k_c - k) * DT > self.LEAN_OFF_S:
-                lean = self.LEAN
+            tsp = st.get("t_since_played")
+            pre = self.LEAN_PLAN == "0" or (self.LEAN_PLAN == "wait" and tsp is not None and float(tsp) >= self.LEAN_WAIT)
+            if (k_c is None and pre) or (k_c is not None and (k_c - k) * DT > self.LEAN_OFF_S):
+                lean = self.LEAN                    # (before the shot's plan: only once it has flown LEAN_WAIT
+                                                    # without one; leaning at once cost the receiver short serves,
+                                                    # round 3)
         self.lean = float(np.clip(lean, self.lean - self.LEAN_RATE * 2 * DT, self.lean + self.LEAN_RATE * 2 * DT))
         row15 = self.walker.step(robot, cmd, self.lean)
         self.stats["walk_steps"] += 1
@@ -718,8 +737,11 @@ class EngReference:
 
     def command(self, robot, me, tgt, t_rem):
         vw = np.array([float(robot.get("vx", 0.0)), float(robot.get("vy", 0.0))])
+        lag = self.V_LAG
+        if self.V_LAG_D > 0:                       # only near the target (far off it slows the long runs: serves)
+            lag *= float(np.clip(1.5 - float(np.hypot(*(tgt - me))) / self.V_LAG_D, 0.0, 1.0))
         if self.V_LAG_FWD is None:
-            e = tgt - me - self.V_LAG * vw
+            e = tgt - me - lag * vw
         else:                                      # per axis of the robot's heading (+y: forward)
             e = tgt - me - (self.V_LAG * np.array([vw[0], 0.0]) + self.V_LAG_FWD * np.array([0.0, vw[1]]))
         d = float(np.hypot(*e))

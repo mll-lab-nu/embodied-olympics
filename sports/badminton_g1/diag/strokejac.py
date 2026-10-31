@@ -30,13 +30,13 @@ RIGHT = list(range(7, 14))                       # the right arm in the 14 arm j
 LEAD, RAMP, DELTA = 16, 8, 0.06
 
 
-def head_at(policy, scale, dq=None, trial=0, lead=60):
+def head_at(policy, scale, dq=None, trial=0, lead=60, base="fh"):
     """The head (robot frame: x right, y forward, z up; relative to the pelvis) at the contact row and the rows
     either side, with the arm offset dq (14,) ramped in."""
     sim = WC.Sim(policy, 1, trial)
     sim.place(0.0, -1.6)
-    rows = SC.scaled_rows(scale).copy()
-    rc = SC.contact_row(scale)
+    rows = SC.scaled_rows(scale, base).copy()
+    rc = SC.contact_row(scale, base)
     if dq is not None:
         w = np.clip((np.arange(len(rows)) - (rc - LEAD)) / RAMP, 0.0, 1.0)
         rows = rows + w[:, None] * np.asarray(dq)[None, :]
@@ -70,32 +70,34 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--lead", type=int, default=LEAD)
     ap.add_argument("--ramp", type=int, default=RAMP)
+    ap.add_argument("--bases", default="fh", help="comma-separated (the backhands need ENGREF_BACKHAND=1)")
     a = ap.parse_args()
     globals().update(LEAD=a.lead, RAMP=a.ramp)
     t = json.load(open(a.table))
-    for sc in SC.SCALES:
-        base = head_at(a.policy, sc)
+    for bname in a.bases.split(","):
+      for sc in SC.SCALES:
+        base = head_at(a.policy, sc, base=bname)
         J = np.zeros((9, 7))                   # rows: head (3), face normal (3), head velocity (3)
         for m, j in enumerate(RIGHT):
             cols = []
             for sgn in (1.0, -1.0):
                 dq = np.zeros(14)
                 dq[j] = sgn * DELTA
-                h = head_at(a.policy, sc, dq)
+                h = head_at(a.policy, sc, dq, base=bname)
                 cols.append(sgn * (h[0] - base[0]) / DELTA)
             J[:, m] = np.mean(cols, 0)
         sv = np.linalg.svd(J[:3], compute_uv=False)
-        print(sc, "J head rows (x, y, z) per rad:", np.round(J[:3], 3).tolist(), "sv", np.round(sv, 3).tolist(),
+        print(bname, sc, "J head rows (x, y, z) per rad:", np.round(J[:3], 3).tolist(), "sv", np.round(sv, 3).tolist(),
               "normal rows", np.round(J[3:6], 3).tolist(), flush=True)
-        for key in ("scales",):
+        for key in (("scales",) if bname == "fh" else ()):
             if str(sc) in t.get(key, {}):
                 t[key][str(sc)]["jac"] = np.round(J[:3], 4).tolist()
                 t[key][str(sc)]["jac_n"] = np.round(J[3:6], 4).tolist()
                 t[key][str(sc)]["jac_v"] = np.round(J[6:9], 4).tolist()
-        if str(sc) in t.get("bases", {}).get("fh", {}):
-            t["bases"]["fh"][str(sc)]["jac"] = np.round(J[:3], 4).tolist()
-            t["bases"]["fh"][str(sc)]["jac_n"] = np.round(J[3:6], 4).tolist()
-            t["bases"]["fh"][str(sc)]["jac_v"] = np.round(J[6:9], 4).tolist()
+        if str(sc) in t.get("bases", {}).get(bname, {}):
+            t["bases"][bname][str(sc)]["jac"] = np.round(J[:3], 4).tolist()
+            t["bases"][bname][str(sc)]["jac_n"] = np.round(J[3:6], 4).tolist()
+            t["bases"][bname][str(sc)]["jac_v"] = np.round(J[6:9], 4).tolist()
     json.dump(t, open(a.out or a.table, "w"), indent=1)
 
 

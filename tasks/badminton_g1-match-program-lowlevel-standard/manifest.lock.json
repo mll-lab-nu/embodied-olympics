@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-3a+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:7ec0841ff324f1fd8cbcdf5c788bae1be6fb201babfcf90c82f9ec35169faa36",
+   "digest": "sha256:a3aee7f1cb0a3271f0e230bf0f25a314dcb8af209c863bcc9a808fa2e49883a4",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-3a+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:62e01d0196f10ae109aea671c55660f591acc0dd1ab829bbe928bc27d84ab696",
+   "digest": "sha256:9b1c0b18e9cb80bf5527a8d9429e49f46701a622736b16bebaae8ffb9336e06f",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d3ddb18f5936d3fc92419b705fd83fb8d291af9a54afd34ee79eaff367ffe911",
+   "digest": "sha256:e5bf80afb3e0a46c6d9655afdb2936790970263824fb3d2e16b1e8c3281ea88d",
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {
