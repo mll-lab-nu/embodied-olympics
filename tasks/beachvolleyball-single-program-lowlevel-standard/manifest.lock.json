@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:63f363e65ee638fed5d68b71c074771a899c62efee6eccd1168deaee328a9ec0",
+   "digest": "sha256:9f9a62d4c0d497131810260a54dab94ba11a6eb6cb3e3e044be66da356849a3e",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:69f039f9646d8dc77a238100380558641f432110416630215dafa9208c56f19e",
+   "digest": "sha256:e851ac1a33895afaad376d28a88d0f0c4b57eecf3e662dd5442f2b6e81dd81cc",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ca9661410457139fb505e1714eb1da10fcfc8badfbf4c367984233df0f352104",
+   "digest": "sha256:7ae65ad0ecbd53e46fc55383dec37cb6747aa8e203eaf9d2513e3a46df0d17d1",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:8066dabe70923210a6893eaffca4aea1be2d63e46264b1cdd6b4434c73ae93af",
+   "digest": "sha256:a8f90363cfe9dc190c7c3ae67a9eea5398c3a0f984e47592df2f7f4ca44e632e",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:51cb5fa1eb1979cb0d98ab2d42c6d325490ba66e58f570f09601acf873c84fec",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2aedfd6e9a58a15e691d0f3925e9a6d647bde0502a171b4a832d535edc7a8a29",
+   "digest": "sha256:ae9090c415491f33c64c2b9886a6a27dfe631a29a256fdd57ffa2d6eefe0c146",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:0b2746b777f911915de6b347ed9b1301d3b67e6bfdf26f67b17a1aca56791482",
+   "digest": "sha256:56c9be17a43bf866b4f4cbf456da937b51cd6ad45d9696eb74f846d5712ff0cc",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

@@ -970,6 +970,29 @@ def test_spectator_scene_is_the_presentation_scene_and_players_keep_the_match_sc
 
 
 
+def test_camera_worker_tile_pool_is_pixel_identical():
+    """RO_CAMERA_PROCS > 1 (core/observe.TilePool): a job's tiles drawn in several processes are the same images,
+    to the pixel, as drawn in one (every process sets all the job's cameras: the far plane follows all of them), for
+    observations and reply frames alike."""
+    from core.observe import CameraWorker
+    from renderers.base import CameraDef, Scene
+    cams = [CameraDef(f"c{i}", pos=p, lookat=(0, 0, 0.2), width=64, height=48).to_dict()
+            for i, p in enumerate([(1.2, -1.2, 0.8), (0.0, 2.0, 1.0), (40.0, 30.0, 9.0), (-1.0, 0.5, 0.4)])]
+    one = CameraWorker(Scene(xml=_ARM), None)
+    many = CameraWorker(Scene(xml=_ARM), None, procs=3)
+    try:
+        assert many.pool is not None and len(many.pool.helpers) == 2
+        for q in (0.3, -1.1, 2.0):
+            a, b = one.draw({"qpos": [q]}, cams, 2), many.draw({"qpos": [q]}, cams, 2)
+            assert a["png"] == b["png"] and a["tiles"] == b["tiles"]
+        job = {"frames": [{"state": {"qpos": [0.1]}, "cams": cams[:3], "label": "k=1"},
+                          {"state": {"qpos": [0.7]}, "cams": cams[1:], "label": "k=2"}], "order": "frame", "columns": 3}
+        assert one.draw_job(job)["png"] == many.draw_job(job)["png"]
+    finally:
+        many.close()
+    assert many.pool is None
+
+
 def test_players_scene_is_the_presentation_scene_only_when_declared():
     """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
     accepts it, the same kinematics checked); without, the match scene."""
