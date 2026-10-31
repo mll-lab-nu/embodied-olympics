@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:1209fe91f4795236eb240ac3a911e204f263b6f8124bdfda6c0618027947f84e",
+ "source": "sha256:f2452e1e5037df9d9683268c54df18c7b976b8ca422360005ca99372b4dda5c0",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-duel-program-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -160,7 +160,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -309,7 +309,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -389,7 +389,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -469,7 +469,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -549,7 +549,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -629,7 +629,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A": {
      "actions": null,
@@ -709,7 +709,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-10+core-0.2",
+   "revision": "basketball3x3-low-11+core-0.2",
    "seats": {
     "A1": {
      "actions": null,

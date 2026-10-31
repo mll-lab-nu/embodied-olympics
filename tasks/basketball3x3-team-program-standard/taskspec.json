@@ -240,7 +240,7 @@
   "max_unit_sim_s": 480,
   "max_units": 41,
   "rule": {
-   "ref": "basketball3x3/team@basketball3x3-low-10+core-0.2",
+   "ref": "basketball3x3/team@basketball3x3-low-11+core-0.2",
    "text": "The winner: more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match that reaches 480 s of world time ends there (D23): more points wins, if level the coin toss; there are no draws."
   },
   "wall_bound_s": 11520.2
