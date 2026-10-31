@@ -203,6 +203,23 @@ class TaskEntryDecl(unittest.TestCase):
         self.assertEqual(d["timing"]["prepare_timeout_s"], 1800)            # the sport's own stays
         self.assertEqual(g.taskspec(dd, e, TT_LOW)["timing"]["prepare_s"], 7200)
 
+    def test_entry_observation_over_the_sport(self):
+        """BMX1 10-30: one track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
+        d, t = tt(TT_LOW)
+        e = dict(t, observation={"camera_model": "stream", "latency_steps": 4, "world_cpu": True})
+        dd = g.task_decl(d, e)
+        self.assertEqual(dd["observation"]["latency_steps"], 4)
+        self.assertEqual(dd["observation"]["camera_model"], "stream")
+        self.assertEqual(dd["observation"]["fields"], d["observation"]["fields"])     # the rest is the sport's
+        self.assertNotEqual(d["observation"].get("camera_model"), "stream")    # the sport's own stays
+        from framework.task import spec as task_spec
+        facts = {"seats": {"A": {"cameras": [{"name": "c1", "width": 480, "height": 360}]}},
+                 "view": {"view_steps": [0, 6, 12, 18]}}
+        req = task_spec.cameras_of(facts, "A", 0.01, True, [], 5)
+        self.assertEqual((req[0]["history"], req[0]["rate_hz"]), (4, round(1 / 0.06, 6)))
+        st = task_spec.cameras_of(facts, "A", 0.01, True, [], 4, stream=True)
+        self.assertEqual((st[0]["history"], st[0]["rate_hz"], st[0]["latency_steps"]), (1, 100.0, 4))
+
     def test_written_task_and_oracle_files(self):
         from unittest import mock
         d, t = tt(TT_LOW)

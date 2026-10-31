@@ -42,7 +42,8 @@ def _recv(f, deadline=None):
 
 def affinity(name: str):
     """Pin this process to the CPUs in environment variable `name` (e.g. "4-7,9"), if set (core/taskspec.py
-    ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS)."""
+    ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS); else, with the world on its own CPU (core 0.5.5, RO_WORLD_CPU), to every CPU
+    of this process's affinity but that one (when any other is left)."""
     from . import taskspec
     v = taskspec.setting(name) or ""
     if v:
@@ -51,6 +52,47 @@ def affinity(name: str):
             a = part.split("-")
             cpus.update(range(int(a[0]), int(a[-1]) + 1))
         os.sched_setaffinity(0, cpus)
+        return
+    w = world_cpu()
+    if w is not None:
+        rest = set(os.sched_getaffinity(0)) - {w}
+        if rest:
+            os.sched_setaffinity(0, rest)
+
+
+def world_cpu() -> int | None:
+    """core 0.5.5: the world thread's own CPU (RO_WORLD_CPU: "first" = the lowest CPU of this process's affinity, or a
+    CPU number in it), None when not set or not in the affinity (then nothing is pinned)."""
+    from . import taskspec
+    v = (taskspec.setting("RO_WORLD_CPU") or "").strip()
+    if not v:
+        return None
+    try:
+        aff = sorted(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        return None
+    if v == "first":
+        return aff[0] if len(aff) > 1 else None
+    try:
+        c = int(v)
+    except ValueError:
+        return None
+    return c if c in aff and len(aff) > 1 else None
+
+
+def pin_world_thread() -> int | None:
+    """core 0.5.5: pin the calling thread (the world's loop) to world_cpu(); -> the CPU, or None (nothing pinned).
+    Linux: sched_setaffinity on the thread's own id; the process's other threads (the HTTP handlers) keep the whole
+    affinity, and the worker processes leave that CPU free (affinity())."""
+    import threading
+    c = world_cpu()
+    if c is None:
+        return None
+    try:
+        os.sched_setaffinity(threading.get_native_id(), {c})
+    except (AttributeError, OSError):
+        return None
+    return c
 
 
 class ProcessWorker:

@@ -149,10 +149,12 @@ def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
     return {"robots": robots, "sides": sides, "first": first}
 
 
-def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None) -> list:
+def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=None, stream: bool = False) -> list:
     """The seat's cameras. latency_steps: sport.toml [observation] latency_steps (the frame of step c is delivered at
     step c + L; the Host holds it until then and counts a later frame as a render miss), measured per sport; not
-    declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late)."""
+    declared: 0, a gap (the Host then delivers at once and nearly every realtime frame is late). stream (the
+    every-step camera, core 0.5.4): a frame at every control step, one frame per observation (rate 1 / dt, history 1),
+    whatever history the probe's request-path views show."""
     sf = (facts.get("seats") or {}).get(seat) or {}
     cams = sf.get("cameras") or []
     view = facts.get("view") or {}
@@ -165,12 +167,14 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
         if (w is None or h is None) and px and vs:          # a grid of cameras (rows) x frames (columns)
             w, h = px[0] // len(vs), px[1] // len(cams)
         rate = None
-        if len(vs) >= 2 and dt:
+        if stream and realtime and dt:
+            rate = round(1.0 / dt, 6)                         # every control step (core/stream.py)
+        elif len(vs) >= 2 and dt:
             rate = round(1.0 / ((vs[1] - vs[0]) * dt), 6)
         elif realtime and dt:
             rate = round(1.0 / dt, 6)                         # a fresh image at any control step, on request
         row = {"id": name, "rate_hz": rate, "width": int(w) if w else None, "height": int(h) if h else None,
-               "latency_steps": int(latency or 0), "history": len(vs) if vs else 1}
+               "latency_steps": int(latency or 0), "history": 1 if (stream and realtime) else (len(vs) if vs else 1)}
         for k in ("width", "height"):
             if row[k] is None:
                 gaps.append({"path": f"sensors.cameras[{name}].{k}", "why": "not declared, not visible to the probe"})
@@ -291,7 +295,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "in_flight_per_robot": in_flight(L),
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
-                    "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
+                    "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps"),
+                                          stream=obs.get("camera_model") == "stream"),
                     **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or

@@ -221,6 +221,9 @@ ENV: dict = {
                            "side (core/observe.TilePool; sport.toml [observation] render_procs)"),
     "RO_CAMERA_WORKERS": Var("deploy", "1", "the every-step camera (core/stream.py): frames of a seat drawn at once, "
                              "each in its own camera worker (sport.toml [observation] render_workers)"),
+    "RO_WORLD_CPU": Var("deploy", "", "core 0.5.5: the world thread's own CPU: 'first' (the lowest CPU of the "
+                        "process's affinity) or a CPU number; the worker processes (camera, render, plan) without "
+                        "their own RO_<KIND>_<SEAT>_CPUS then leave it free (sport.toml [observation] world_cpu)"),
     "RO_PNG_LEVEL": Var("deploy", "6", "zlib level of the players' PNG images (lossless at any level; sport.toml "
                         "[observation] png_level)"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),

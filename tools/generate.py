@@ -377,10 +377,16 @@ def task_id(d, t) -> str:
 
 def task_decl(d, t) -> dict:
     """The sport's declaration as one [[tasks]] entry sees it: the entry's own `timing` table over [timing] (e.g. one
-    track's longer preparation); the declaration itself when the entry has none."""
-    if not t.get("timing"):
+    track's longer preparation) and its own `observation` table over [observation] (e.g. one track's every-step camera
+    at x1: camera_model, latency_steps, render_workers ...); the declaration itself when the entry has neither."""
+    if not t.get("timing") and not t.get("observation"):
         return d
-    return {**d, "timing": {**(d.get("timing") or {}), **t["timing"]}}
+    out = dict(d)
+    if t.get("timing"):
+        out["timing"] = {**(d.get("timing") or {}), **t["timing"]}
+    if t.get("observation"):
+        out["observation"] = {**(d.get("observation") or {}), **t["observation"]}
+    return out
 
 
 def tasks_of(sport: str) -> list[tuple[str, dict]]:
@@ -608,7 +614,9 @@ def sim_env(d, t) -> dict:
            **({"RO_CAMERA_WORKERS": str(render_workers(d, t))}                     # the every-step camera: frames
               if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
            **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
-              if d.get("observation", {}).get("png_level") is not None else {})}
+              if d.get("observation", {}).get("png_level") is not None else {}),
+           **({"RO_WORLD_CPU": "first"}                                             # core 0.5.5: the world thread
+              if d.get("observation", {}).get("world_cpu") else {})}                 # on its own CPU
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))

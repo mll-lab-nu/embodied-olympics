@@ -7,6 +7,10 @@ no physics, and changes only in its own commits with a version bump (VERSION) an
 VERSION = "0.5.5"   # 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
 # Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),
 # the extra camera workers are the sport's own render kind, and a stream observation carries the job's metadata.
+# Also 0.5.5: the world thread on its own CPU (RO_WORLD_CPU = "first" or a
+# CPU number of the sim's affinity; sport.toml [observation] world_cpu = true): the realtime loop pins its thread there
+# (core/workers.pin_world_thread) and every worker process without its own RO_<KIND>_<SEAT>_CPUS leaves that CPU free;
+# final.json integrity.world_cpu. Nothing else changes (the world, the records and the replays are unchanged).
 # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
 # every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
 # of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers

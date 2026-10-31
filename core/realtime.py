@@ -886,6 +886,8 @@ class RealtimeService(Service):
 
     def loop(self):
         threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
+        from .workers import pin_world_thread
+        self.world_cpu = pin_world_thread()                             # core 0.5.5: RO_WORLD_CPU (None: not pinned)
         try:
             while True:
                 with self.cond:
@@ -1137,6 +1139,7 @@ class RealtimeService(Service):
                     **({"platform_parity": parity} if parity else {}),
                     "costs": rep, "slow_steps": costs.slow,
                     "observe_wall_s": StepCosts.stats(obs_wall),         # core 0.5.4: the observe handler's time
+                    "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.5: the world thread's own CPU
                     **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
