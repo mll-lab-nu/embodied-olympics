@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:24845ac614df0b66078bbebbf51bc3bad69a081dd648b4ad1637c05ec37fe18c",
+   "digest": "sha256:d03e7c134a90d3888142f716ed9a6ec1739ef7a7ad491940895232e9ae4f2e5a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:4debaf707eb43044e0ba6e57c3448c5baf79035f49698f02f8a822be27344aca",
+   "digest": "sha256:ea51473dbcabe6ab03c796382772583ae8267178f850d4d1e1506f723f14097d",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -19,31 +19,31 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:ef5906e65c297ed494071a8406afea137103fce2c9f8f846614db5b838cc7ace",
+   "digest": "sha256:e4b4825288e8cfb03377471ed488bca1804c9ff863dff51169fb302b7d6c8777",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:daa76b558fcb1bb94acf76a3c489807c7f4f83a9a71cd93e76e62d10253541a3",
+   "digest": "sha256:c28340dce6d6be85fe17604a0000b42888692aace20ddfc7842ba5a02cb43037",
    "in": "seat_runtime",
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d841a1fc8e29041da6ee39e45fc2d1df7f8abcaa4d6600926be9a229a92f22db",
+   "digest": "sha256:eab4e85d50e5e9e5a95e2a74e277fa393035258720f14c8b6c07777c5c8bf0c7",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:330c7df75c7238e7235b0f162b79687bd962f6bd5c168f3f3542534439326d6c",
+   "digest": "sha256:90a3dddb70547dd2817e783e036c90d87e7ec24498dadebd20cb5452fedf5d79",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:9b0e7063b180b9b5a47e67c5ed7006529a2d1be136c2d35fa7257946b1f2ada9",
+   "digest": "sha256:9ed17de86b22f091622395a4fd2e5f664ed6096698c04644c3bea5667b68a5f9",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:414e28c69bb3272443224e5287ae5bfdca32e38fcf3649808b33a45e3b1f7733",
+  "digest": "sha256:e87a3f6f7d297aa1c39f9d439196b966d2e00ebee2740637813715ad0add47d5",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d32c511aef8a0c0b69c8fd1e3be59ac202223157073652a4509cea35a83fa023",
+   "digest": "sha256:06390a91a403b624de0a45e1f9110d1844f1201d414ef541f51a623f6bf2610d",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

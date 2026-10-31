@@ -89,11 +89,15 @@ def team_size(d: dict) -> int:
 
 
 def body_name(d: dict) -> str:
-    """The robot's body: the robot library's ([body] name, [arm] body, [legs] body), else the sport's own robot."""
+    """The robot's body: the robot library's ([body] name, [arm] body, [legs] body, the default of [models] bodies),
+    else the sport's own robot."""
     for sec, key in (("body", "name"), ("arm", "body"), ("legs", "body")):
         v = (d.get(sec) or {}).get(key)
         if v:
             return str(v)
+    models = (d.get("models") or {}).get("bodies")
+    if models:
+        return str(models[0])
     return f"{d['sport']['name']}-robot"
 
 
@@ -288,6 +292,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
         "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
                     "cameras": cameras_of(facts, first_seat, dt, realtime, gaps, obs.get("latency_steps")),
+                    **({"delivery": "every_step"} if realtime and obs.get("camera_model") == "stream" else {}),
                     "state": {"fields_ref": "observation.fields", "latency_steps": 0},
                     "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
                                                                              obs.get("reply_images"))

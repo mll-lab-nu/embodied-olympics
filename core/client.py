@@ -32,6 +32,15 @@ Seat.act(cmd, wait=False) returns at once a concurrent.futures.Future of the rep
 the act is sent from the Seat's own sender threads, with the same request id and resend rule as a blocking act, so it
 still takes effect at most once. The effect step is the same either way (e = r + L);
 only the loop's rate changes. `status` returns the seat's state at once (no image).
+
+A real-time loop (core 0.5.4; measured at x1, review doc realtime1): keep one Seat per thread in ONE long-running
+process (a `game` command per call costs ~0.3 s of interpreter start; the Seats of a seat in a process share its
+request budget). Control thread: send the batch of every robot's act (Seat.act([...])) and take the next state from
+its reply (`now`: the state at the step it took effect), so one request per control step; `status` only when there is
+nothing to send. Camera thread: observe once per new frame (an every-step camera returns at once the frame of k - L;
+asking again within the same step returns the same frame and spends the budget: after a new frame wait about 0.8
+control periods, /spec timing.period_s, before the next observe). A request costs ~1-2 ms on the
+host (p99 ~6 ms).
 """
 from __future__ import annotations
 
@@ -520,11 +529,52 @@ def new_request_id() -> str:
     return uuid.uuid4().hex
 
 
+class _Pace:
+    """core 0.5.4: the request pacing of one seat in this process, shared by every Seat of it (a program's control and
+    camera threads each with their own Seat used to pace apart and together exceed the seat's rate). The service
+    counts a seat's requests in the last second (core/http.py); so does this: a call waits only when `cap` calls were
+    made in the last second (cap = 90 % of the seat's request_limits.rate_per_s from /spec, read once; 18 until
+    known). Up to core 0.4.9 every call waited MIN_GAP_S (0.06 s) after the previous one of the same Seat, which held a
+    real-time loop to about 16 calls per second and added up to 60 ms to each call."""
+    _all: dict = {}
+    _lock = threading.Lock()
+
+    def __init__(self, gap):
+        import collections  # noqa: PLC0415
+        self.gap, self.lock, self.known = gap, threading.Lock(), False
+        self.cap = max(1, int(0.9 / gap))
+        self.sent = collections.deque()
+
+    @classmethod
+    def of(cls, base, seat, gap):
+        with cls._lock:
+            p = cls._all.get((base, seat))
+            if p is None:
+                p = cls._all[base, seat] = cls(gap)
+            return p
+
+    def set_rate(self, rate: float):
+        self.gap = 1.0 / float(rate)
+        self.cap = max(1, int(0.9 * float(rate)))
+
+    def slot(self) -> float:
+        """The time this call may go (now, unless `cap` calls went in the last second)."""
+        with self.lock:
+            now = time.monotonic()
+            while self.sent and now - self.sent[0] >= 1.0:
+                self.sent.popleft()
+            t = now if len(self.sent) < self.cap else self.sent[len(self.sent) - self.cap] + 1.0
+            self.sent.append(t)
+            return t
+
+
 class Seat:
     """One seat's calls. The service allows at least 20 requests per second and 4 open requests per seat (core 0.3.0:
-    more for a seat with several robots or a short control step, /spec `request_limits`): the client keeps under the floor
-    (MIN_GAP_S between calls) and retries a request the HTTP layer refused before reading it (a bare 429 or a reset
-    connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
+    more for a seat with several robots or a short control step, /spec `request_limits`): the client paces its calls
+    at the seat's own rate (core 0.5.4: /spec request_limits.rate_per_s, read at the first call, shared by every Seat of
+    the seat in this process; MIN_GAP_S, under the floor of 20 per second, until then; up to core 0.4.9 always
+    MIN_GAP_S, which held a real-time loop to about 16 calls per second) and retries a request the HTTP layer refused
+    before reading it (a bare 429 or a reset connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
     http.client.RemoteDisconnected, ConnectionResetError or BrokenPipeError raised while the reply is read, which
     urllib does not wrap) is retried the same way. An act carries a request_id (core 0.3.0), so it is sent again
     with the same id and takes effect at most once; `say` (NOT_REPEATED) may have reached the match and is never sent
@@ -533,11 +583,29 @@ class Seat:
     NOT_REPEATED = ("say",)
     MAX_SENDERS = 64                     # wait=False: at most this many sender threads per Seat
 
-    def __init__(self, base: str, seat: str, timeout: float = 600, ident: "Ident | None" = None):
+    def __init__(self, base: str, seat: str, timeout: float = 600, ident: "Ident | None" = None,
+                 learn_limits: bool = True):
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
+        self.learn_limits = learn_limits         # False: a one-call process (the `game` command) asks no /spec first
         self.ident = ident or Ident("client")    # D3: the act's program (headers; core/deploys.py)
-        self._pace = threading.Lock()            # MIN_GAP_S between this Seat's calls, from any thread
+        self._pace = _Pace.of(self.base, seat, self.MIN_GAP_S)    # the seat's pacing in this process (core 0.5.4)
         self._pool = None                        # wait=False: the sender threads (made at the first such act)
+        self._limits = None                      # /spec request_limits (read once)
+
+    def limits(self) -> dict:
+        """/spec request_limits of this seat (read once; {} when the service does not say); sets the shared pacing."""
+        if self._limits is None:
+            lim = {}
+            try:
+                lim = self.call("spec").get("request_limits") or {}
+            except (OSError, ValueError, RuntimeError):
+                pass
+            self._limits = lim if isinstance(lim, dict) else {}
+            rate = self._limits.get("rate_per_s")
+            if rate:
+                self._pace.set_rate(float(rate))
+            self._pace.known = True
+        return self._limits
 
     def act(self, action, request_id: str | None = None, wait: bool = True):
         """One act (a dict) or a batch (a list of acts, each naming its entity). wait=True: the reply as call()
@@ -557,14 +625,8 @@ class Seat:
         request rate (1 / request_limits.rate_per_s) when that is faster."""
         if self._pool is None:
             from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
-            lim = {}
-            try:
-                lim = self.call("spec").get("request_limits") or {}
-            except (OSError, ValueError):
-                pass
+            lim = self.limits()
             n = max(1, min(self.MAX_SENDERS, int(lim.get("open_requests") or 5) - 1))
-            if lim.get("rate_per_s"):
-                self.MIN_GAP_S = min(self.MIN_GAP_S, 1.0 / float(lim["rate_per_s"]))
             self._pool = ThreadPoolExecutor(n, thread_name_prefix=f"ro-act-{self.seat}")
         return self._pool
 
@@ -587,10 +649,11 @@ class Seat:
     def call(self, ep: str, body: dict | None = None, tries: int = 20) -> dict:
         if ep == "act" and isinstance(body, dict) and "request_id" not in body:
             body = {**body, "request_id": new_request_id()}      # resent with the same id after a dropped reply
+        if ep != "spec" and self.learn_limits and not self._pace.known:   # the seat's own rate (core 0.5.4)
+            self.limits()
         for i in range(tries):
-            with self._pace:                 # each call takes the next free slot, MIN_GAP_S after the previous one
-                slot = max(time.monotonic(), self.last + self.MIN_GAP_S)
-                self.last = slot
+            slot = self._pace.slot()         # each call takes the seat's next free slot (every Seat of it here)
+            self.last = slot
             time.sleep(max(0.0, slot - time.monotonic()))
             req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}",
                                          data=None if body is None else json.dumps(body).encode(),
@@ -603,7 +666,7 @@ class Seat:
             except urllib.error.HTTPError as e:
                 raw = e.read()
                 if e.code == 429 and not raw and i + 1 < tries:          # the HTTP layer's limit, not the match's
-                    time.sleep(0.25 * (i + 1))
+                    time.sleep(self.backoff(i))
                     continue
                 try:
                     out = json.loads(raw)
@@ -614,7 +677,7 @@ class Seat:
             except urllib.error.URLError as e:
                 if isinstance(e.reason, (BrokenPipeError, ConnectionResetError, ConnectionRefusedError)) and \
                         i + 1 < tries:
-                    time.sleep(0.25 * (i + 1))
+                    time.sleep(self.backoff(i))
                     continue
                 raise
             except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError) as e:
@@ -622,10 +685,15 @@ class Seat:
                     return {"error": f"the connection dropped before the reply ({type(e).__name__})",
                             "http_status": -1}
                 if i + 1 < tries:
-                    time.sleep(0.25 * (i + 1))
+                    time.sleep(self.backoff(i))
                     continue
                 raise
         raise RuntimeError("the match service kept refusing")
+
+    def backoff(self, i: int) -> float:
+        """The wait before retry i + 1 of a refused request (core 0.5.4: from one pacing gap, doubling, at most
+        0.25 * (i + 1) s, the wait up to core 0.4.9; a real-time loop no longer loses 12 control steps to one 429)."""
+        return min(0.25 * (i + 1), max(0.01, self._pace.gap) * (2 ** i))
 
 
 def wait_for(base: str, seat: str, deadline_s: float = 300) -> dict:

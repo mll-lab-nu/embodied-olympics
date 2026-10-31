@@ -5,13 +5,17 @@
 [body]
 name = "unitree_g1"
 title = "legged humanoid (Unitree G1, 29 DOF)"
-revision = "g1-5"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "g1-6"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
                                        # g1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
                                        # g1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
                                        # g1-5: Unitree's armature per motor ([motors] armature; the body-realism
                                        # rule, bodies/realism.py; model.xml's uniform 0.01 is overridden at mount)
                                        # and no walking-command rate limit ([limits.walk]: Unitree's deployment has none)
+                                       # g1-6: [lowlevel] interface gains+torque with the simulator's stability bound
+                                       # ([lowlevel.stability]) and Unitree's deployment gains as the default
+                                       # ([lowlevel.default]), [sensing]: the joint sensing model (bodies/sensing.py;
+                                       # #416 / #417 option 4'), Unitree's action latency 0
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -76,6 +80,10 @@ torque_nm = "S2 (with the motor curves, S6)"
 [limits.leg]                           # hip pitch, roll, yaw, knee, ankle pitch, roll of either leg (S2; the datasheet
 speed_rad_s = [32.0, 20.0, 32.0, 20.0, 37.0, 37.0]          # gives the knee 90 N m for the 23-DOF base model, S1)
 torque_nm = [88.0, 139.0, 88.0, 139.0, 50.0, 50.0]
+# The hip roll's 139 N m: Unitree's own files disagree (88 in unitree_mujoco 1eb6642 g1_29dof.xml; 139 in the
+# rev_1_0 URDF, S2, and unitree_rl_lab's N7520-22.5 actuator, S6; the ankle and waist roll / pitch 25 / 35 / 50 across
+# them). We follow the rev_1_0 URDF: the revision unitree_mujoco's own bridge reports (mode_machine 5), although its
+# MJCF carries the older 88 (review gainsurvey, 10-30).
 [limits.leg.source]
 speed_rad_s = "S2"
 accel_rad_s2 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk limit and its SDK passes LowCmd unchanged (S7); the motors' torque-speed curves ([motors], S6) bound what the joint can do"
@@ -143,11 +151,42 @@ wrist_roll = "N5020_16"
 wrist_pitch = "W4010_25"
 wrist_yaw = "W4010_25"
 
+[sensing]                              # the joint sensors (bodies/sensing.py; body-realism rule B, issue #416): what
+                                       # the PD and the seat read when a sport turns sensing on. Unitree publishes no
+                                       # encoder resolution or velocity noise: proxies, each labelled in [sensing.source]
+encoder_bits = 15                      # the rotor encoder (proxy: Unitree's GO-M8010-6, 15 bit), read through the gear
+encoder_ratio = 14.318                 # N7520-14.3 (hip pitch / yaw, waist yaw); overrides below per motor
+q_noise_std_rad = 1.89e-4              # measured on a Unitree Go1 motor (bench): std 1.89e-4 + 5.47e-5 |qd| rad, about
+q_noise_per_speed_s = 5.47e-5          # 15 x the joint-side quantum (1.3e-5 rad), so it dominates
+qd_noise_std_rad_s = 0.05              # DERIVED (no published value): see [sensing.source]
+[sensing.joint]                        # the gear between the rotor encoder and the joint, per motor (S6 [motors.assign])
+hip_roll = { encoder_ratio = 22.5 }    # N7520-22.5
+knee = { encoder_ratio = 22.5 }
+ankle_pitch = { encoder_ratio = 16.0 } # N5020-16 (the parallel ankle and waist roll / pitch: two of them)
+ankle_roll = { encoder_ratio = 16.0 }
+waist_roll = { encoder_ratio = 16.0 }
+waist_pitch = { encoder_ratio = 16.0 }
+shoulder_pitch = { encoder_ratio = 16.0 }
+shoulder_roll = { encoder_ratio = 16.0 }
+shoulder_yaw = { encoder_ratio = 16.0 }
+elbow = { encoder_ratio = 16.0 }
+wrist_roll = { encoder_ratio = 16.0 }
+wrist_pitch = { encoder_ratio = 25.0 } # W4010-25
+wrist_yaw = { encoder_ratio = 25.0 }
+[sensing.source]
+encoder_bits = "S16 (PROXY: Unitree publishes no bit count for the G1's motors; the G1 page lists a dual encoder per joint; its GO-M8010-6 manual gives a 15-bit rotor encoder; the A1 / B1 protocol reports q from the rotor encoder, the output encoder separately)"
+encoder_ratio = "S6 (unitree_actuators.py: N7520-14.3 4.5 x (48/22 + 1) = 14.318, N7520-22.5 4.5 x 5, N5020-16 (46/18 + 1)(56/16 + 1) = 16.0, W4010-25 5 x 5)"
+q_noise_std_rad = "S17 (PROXY, measured: the Go1 motor's bench-identified position noise)"
+q_noise_per_speed_s = "S17"
+qd_noise_std_rad_s = "S18 (DERIVED: no published value; two estimates near 0.05 rad/s, plausible range 0.02-0.15)"
+
 [realism]                              # the body-realism rule (bodies/realism.py; bodies/README.md §3.1)
 profile = "A+B"
 armature = "S6 (unitree.py ARMATURE_* constants of the G1 mimic configuration: 7520-14 0.01018, 7520-22 0.02510, 5020 0.00361, 2 x 5020 0.00722, 4010 0.00425 kg m^2; the same constants in BeyondMimic g1.py, S10)"
 motor_curves = "S6 (unitree_actuators.py: Unitree's torque-speed curves, [motors])"
-action_latency_ms = 20.0               # B: the humanoid default, a property of the body (no sport-level D since core 0.5.0)
+action_latency_ms = 0.0                # B: per the vendor's code: Unitree applies no action delay (S19: unitree_rl_lab
+                                       # 4960b84, unitree_rl_gym 276801e; low-level loop 500 Hz); no sport-level D
+action_latency = "S19 (unitree_rl_lab 4960b84 and unitree_rl_gym 276801e: no action delay in training or deployment; the LowCmd loop runs at 500 Hz)"
 
 [lowlevel]                             # the low-level interface (bodies/control/arbiter.py): plan rows, servo gains
 groups = ["legs", "waist", "arms"]     # Unitree SDK joint order: left leg 6, right leg 6, waist yaw / roll / pitch,
@@ -155,8 +194,33 @@ groups = ["legs", "waist", "arms"]     # Unitree SDK joint order: left leg 6, ri
 row_dt_s = 0.01                        # one plan row per control step; the PD interpolates between rows at 1 kHz
 max_rows = 300                         # a plan covers at most 3 s
 min_plan_interval_steps = 2            # a new plan at most every 20 ms (50 Hz): the agent's loop runs outside the sim
-kp_max = { legs = 1000.0, waist = 500.0, arms = 400.0 }   # "estimate": the motor drivers accept any gain (LowCmd);
-kd_max = { legs = 20.0, waist = 15.0, arms = 10.0 }       # these caps keep the 1 kHz PD stable in simulation
+interface = "gains+torque"             # what Unitree's LowCmd takes per motor: q, dq, kp, kd, tau (S11). The Engineer
+                                       # track may send any non-negative kp / kd, as LowCmd, and tau (the sport enables
+                                       # them: bodies/control/opencontrol.py gains="capped", feedforward=True); every
+                                       # torque still goes through [motors] and the URDF effort (#417 option 4')
+[lowlevel.default]                     # the gains of a command that carries none, on the agent's waist and arms (the
+                                       # legs: [walk] kp / kd): Unitree's real walking deployment, S5 (deploy_real
+                                       # configs/g1.yaml arm_waist_kps / arm_waist_kds). The body's hold ([controller])
+                                       # and the platform's skills keep their own gains
+waist_kp = [300.0, 300.0, 300.0]
+waist_kd = [3.0, 3.0, 3.0]
+arm_kp = [100.0, 100.0, 50.0, 50.0, 20.0, 20.0, 20.0]
+arm_kd = [2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0]
+[lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
+                                       # (bodies/gainbound.py): the PD is explicit at the physics step h, stable while
+                                       # h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint (at 1 ms:
+                                       # the wrist roll's kd_max 7.88, the knee's kp_max 216800); I: the lowest effective
+                                       # inertia 1 / (M^-1)_jj (armature included) over the rest pose and 200 seeded poses
+kd_floor = { shoulder_yaw = 10.0, wrist_roll = 10.0, wrist_pitch = 10.0, wrist_yaw = 10.0 }   # the bound never binds
+                                       # a documented real gain: unitree_rl_lab's arm kd 10 (S15) lies above the edge
+                                       # (7.88-9.96) on these joints; between the edge and 10 the simulated joint chatters
+inertia_kg_m2 = { hip_pitch = 0.0184, hip_roll = 0.0595, hip_yaw = 0.015, knee = 0.0542, ankle_pitch = 0.00918, ankle_roll = 0.0075, waist_yaw = 0.0502, waist_roll = 0.0433, waist_pitch = 0.0342, shoulder_pitch = 0.0057, shoulder_roll = 0.0187, shoulder_yaw = 0.00481, elbow = 0.00793, wrist_roll = 0.00394, wrist_pitch = 0.00491, wrist_yaw = 0.00498 }
+[lowlevel.source]
+interface = "S11 (unitree_hg MotorCmd_: mode, q, dq, tau, kp, kd; LowCmd_ 35 motor slots; the dual-arm example sends tau)"
+default = "S5 (unitree_rl_gym 276801e deploy/deploy_real/configs/g1.yaml: arm_waist_kps 300 x 3, 100 / 100 / 50 / 50 / 20 / 20 / 20 per arm; arm_waist_kds 3 x 3, 2 / 2 / 2 / 2 / 1 / 1 / 1; the real walking deployment; its legs' kps / kds are [walk])"
+stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound unitree_g1)"
+floor = "S15 (unitree_rl_lab 4960b84 velocity deploy.yaml: the arms' kd 10 on the real G1; with the damping mode's kd 8, S5, the documented gains above the 1 ms edge)"
+real_gains = "S5, S12, S13, S14, S15: the gains documented on the real G1 (Unitree's walking deployment and damping mode kd 8, xr_teleoperate's lock 300 / 80 / 40, ASAP, HOMIE, unitree_rl_lab's arms 40 / 10); none is a cap. bodies/tests/test_gain_bounds.py checks them against the stability bound: at the 1 ms step two lie above its edge on the distal arm joints (unitree_rl_lab's kd 10 on the shoulder yaw and wrists, the damping mode's kd 8 on the wrist roll), so kd_floor raises the bound there to 10; the real driver's faster PD loop is stable at them, the simulated joint chatters between the edge and 10"
 [lowlevel.handover]                    # a group handed back to the walking policy (legs) or to the body's hold
 blend_steps = 30                       # legs: targets blended to the policy's stance (0.3 s), at the stand gains
 blend_steps_after_skill = 0            # the kick ends in the stance itself: the policy takes over at once (as kick.py)
@@ -204,3 +268,12 @@ S7 = "Unitree unitree_sdk2 (BSD-3-Clause), commit 63096d0: LowCmd (q, dq, kp, kd
 S8 = "LeCAR-Lab FALCON (MIT, Copyright (c) 2025 Yuanhang Zhang), commit a967a6d8494f57777cf8d266a644ac8e45833301: sim2real/models/falcon/g1_29dof.onnx (the policy), sim2real/config/g1/g1_29dof_falcon.yaml (gains, default angles, scales, base height), humanoidverse/config/env/decoupled_locomotion_stand_height_waist_wbc_ma_diff_force.yaml and humanoidverse/envs/decoupled_locomotion/decoupled_locomotion_stand_height_waist_wbc_ma.py (command ranges, the 0.2 m/s speed threshold, the heading controller); Y. Zhang et al., FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation, arXiv:2505.06776: https://github.com/LeCAR-Lab/FALCON"
 S9 = "NVIDIA WBC-AGILE (Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES), commit 6830cf995714e81c91ce63247e8e016d36e28f14: agile/data/policy/velocity_height_g1/leapp/Velocity-Height-G1-History-v0/ (Velocity-Height-G1-History-v0.onnx: the policy with its observation, history and gains in the graph; .yaml: joint order, quaternion order, 50 Hz, feedback), agile/rl_env/tasks/locomotion_height/g1/velocity_height_env_cfg.py (observation terms, command ranges, 200 Hz physics, random upper-body motion while standing), agile/rl_env/mdp/actions/random_actions.py (the upper body at its default pose while walking), agile/rl_env/mdp/commands/commands_cfg.py (min_vel_norm 0.1), agile/rl_env/assets/robots/unitree_g1.py (DEFAULT_PELVIS_HEIGHT 0.72); H. Zhao et al., AGILE: A Comprehensive Workflow for Humanoid Loco-Manipulation Learning, arXiv:2603.20147: https://github.com/nvidia-isaac/WBC-AGILE"
 S10 = "HybridRobotics whole_body_tracking (BeyondMimic, MIT), commit 9db915838b17785c6fec90c91fe80b95b147e1bd: source/whole_body_tracking/whole_body_tracking/robots/g1.py (ARMATURE_5020 0.003609725, ARMATURE_7520_14 0.010177520, ARMATURE_7520_22 0.025101925, ARMATURE_4010 0.00425: rotor inertia x gear ratio^2), https://github.com/HybridRobotics/whole_body_tracking"
+S11 = "Unitree unitree_sdk2 (BSD-3-Clause), commit d1abf001220d3e5f59e00a0c4aaa595e00089a4a: include/unitree/idl/hg/MotorCmd_.hpp L23-29 (mode, q, dq, tau, kp, kd), include/unitree/idl/hg/LowCmd_.hpp L47-56, example/g1/low_level/g1_dual_arm_example.cpp L294 (tau = the feed-forward), example/g1/low_level/g1_ankle_swing_example.cpp L67-82 (the example's gains: legs 60-100 / 1-2, waist 60 / 1, arms 40 / 1), https://github.com/unitreerobotics/unitree_sdk2"
+S12 = "Unitree xr_teleoperate (Apache-2.0), commit 817fb00c63cde15e5f24a0f8fa08e1e33ed89d3b: teleop/robot_control/robot_arm.py L84-91 (G1: kp_high 300 / kd_high 3, kp_low 80 / 3, kp_wrist 40 / 1.5), L136-142 and L257-283 (which joints are weak / wrist), L943-950 (H1-2: kp_high 300 / 5, kp_low 140 / 3, kp_wrist 50 / 2), L1117-1143 (H1-2 weak and wrist joints): real-robot teleoperation, https://github.com/unitreerobotics/xr_teleoperate"
+S13 = "LeCAR-Lab ASAP (MIT), commit df5320cc47dd8cad97961bdfabfe402dd62ad999: sim2real/config/g1_29dof_hist.yaml L59-69 (knee 200 / 5, waist 400 / 5: the real G1 deployment of T. He et al., ASAP, arXiv:2502.01143), https://github.com/LeCAR-Lab/ASAP"
+S14 = "OpenRobotLab OpenHomie, commit 33071f79f1884bb122bd45631c8c60d61dac1eb8: HomieDeploy/unitree_sdk2/g1_control.cpp L85-99 (the Kp / Kd sent on the real G1: hips 150 / 2, knee 300 / 4, shoulders 150 / 4, elbow 100 / 1; Q. Ben et al., HOMIE, arXiv:2502.13013), https://github.com/OpenRobotLab/OpenHomie"
+S15 = "Unitree unitree_rl_lab, commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3: deploy/robots/g1_29dof/config/policy/velocity/v0/params/deploy.yaml L4-8 (the deployed walking policy's gains: arms 40 / kd 10, waist 200 / 5), deploy/robots/g1_29dof/config/config.yaml L39-52"
+S16 = "Unitree encoder facts: G1 product page (Joint Encoder: Dual encoder), https://www.unitree.com/g1/; GO-M8010-6 Motor User Manual V1.0 p. 4 (Rotor Absolute Value Encoder 15 bit, reduction 1:6.33, 6 kHz control), https://techshare.co.jp/faq/wp-content/uploads/2023/12/GO-M8010-6_Motor_Data_User_Manual_V1.0.pdf; unitree_actuator_sdk commit 5b79a42d81cd69adac1367db79efdb972a898fd1 include/unitreeMotor/include/motor_msg_A1B1.h L52, L94-104 (Pos: the 14-bit rotor encoder; Pos2: the output encoder)"
+S17 = "Position-noise measurement: R. Grandia et al., Design and Control of a Bipedal Robotic Character (Disney Research), arXiv:2501.05204, Appendix B Eq. 19-20 and Table VI: bench system identification of Unitree A1 / Go1 and Dynamixel XH540 actuators, joint position noise std sigma_q0 + sigma_q1 |qd| with Go1 sigma_q0 = 1.89e-4 rad, sigma_q1 = 5.47e-5 s (A1 1.80e-4 / 3.61e-5), https://arxiv.org/abs/2501.05204"
+S18 = "Velocity-estimate noise, DERIVED (no vendor publishes it; the SDKs report dq with no documented filter: unitree_sdk2 commit d1abf00 include/unitree/idl/hg/MotorState_.hpp L24-33, booster_robotics_sdk commit 87a9a26 include/booster/idl/b1/MotorState.h L285-292; the deploy code uses dq as it is: unitree_rl_gym 276801e deploy/deploy_real/deploy_real.py L158, booster_gym da396a0 deploy/deploy.py L94): two estimates land near 0.05 rad/s: the measured position noise (Grandia et al.) differenced over a 5 ms effective window, sqrt(2) x 1.89e-4 / 0.005 = 0.053; the quantisation of a 15-bit rotor encoder differenced at 10 kHz, (2 pi / 2^15) / sqrt(6) x 1e4 / 14.3 = 0.055; plausible range 0.02-0.15 rad/s. For comparison, training-time noise (robustness bounds, not measurements): legged_gym / unitree_rl_gym uniform +-1.5 rad/s (std 0.87), BeyondMimic / booster_train tracking uniform +-0.5 (std 0.29), booster_gym envs/T1.yaml L160-167 Gaussian std 0.1"
+S19 = "Action latency (review unilat, 10-30): Unitree unitree_rl_lab commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3: source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree.py L421-470 (G1-29dof: ImplicitActuatorCfg, no delay), unitree_actuators.py L92 (UnitreeActuatorCfg is a DelayedPDActuatorCfg whose min_delay / max_delay default to 0, IsaacLab a1d7fc7 actuator_pd_cfg.py L64, L67); unitree_rl_gym commit 276801e46c5d433564f24658bac64f254b7d2d4b: legged_gym/envs/base/legged_robot.py L49-75 and L308-330 (the torques from the latest action, no action queue), deploy/deploy_real/deploy_real.py L200-225 (LowCmd sent as soon as the action is computed), deploy/deploy_real/cpp_g1/Controller.cpp L49 (LowCmd thread every 2000 us = 500 Hz); unitree_sdk2 commit 8e1b927 example/g1/low_level/g1_ankle_swing_example.cpp L175, L202-203 (500 Hz low-level loop). No delay in training or deployment (G1)"
