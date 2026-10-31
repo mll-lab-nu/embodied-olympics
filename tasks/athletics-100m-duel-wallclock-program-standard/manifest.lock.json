@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:ef149cd6441e7ebd12cf8a6aef6a89f3b3faf567c48c12a875ea2740a932bb48",
+   "digest": "sha256:4ffeef1dfb8d991d853f1af7e33a3747c3d4eae4701203f85fc44bd78ed4b08d",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:4a086dc79779d0fbd566e8be7af1ffaee541308b925fe34022ec9adc12ccaf9a",
+   "digest": "sha256:b6be5c9d33a806bfa6318db0c80bbe32211ea297d77e4fed46366d73b35098e6",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
@@ -118,7 +118,7 @@
   "legacy_task_id": "athletics-100m-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:0acd2249fb62f4fdf132c32f50f5e90457d6ac4ca0e14d23f882ccf33476d03f",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-9"

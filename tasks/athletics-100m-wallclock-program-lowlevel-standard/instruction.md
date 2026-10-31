@@ -67,8 +67,19 @@ Your goal is the best result you can reach by developing, operating and continuo
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Development tools
-- Provided toolkit: the plan interface; robot models. The full list is in `/opt/robot/toolkit.toml`.
+- Provided toolkit: the plan interface; robot models; a simulator of your robot with the match's execution chain; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`.
 - Your robot's model: `/opt/robot/g1_robot_only.xml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, much slower.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/g1_twin.xml", "/opt/robot/g1_chain.json", num_envs=4096)` (the Unitree G1) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) through the robot library's arbiter as the match's plan does: one row per 10 ms held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp / kd up to the simulator's stability bound (a plan without them: the legs the body's walking PD gains, the waist and arms Unitree's deployment gains, as the match), feed-forward torques, Unitree's torque-speed curves and URDF torques; no action latency (the camera's 30 ms is the observation's, not the twin's).
+- The twin is your robot alone on a flat floor: the track, its lines and boards, the hurdles, the start commands and the referee are in the match's simulator (and its practice copy); no cameras in the twin.
+- Parity with the match's MuJoCo 3.3.7 (sports/athletics/tests/test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit): tracking rows, on the floor or the pelvis held in the air, the joints within 8e-7 rad and the pelvis within 0.3 um up to the first self-contact (0.5 s); open loop for 4 s (the robot falls) the joints within 0.03 rad and the pelvis within 3 mm. After contacts single trajectories drift apart; statistics agree.
 
 ### Compute and workspace
 - Your seat has 2 CPU cores, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
@@ -103,7 +114,7 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml`
+- Development: `/opt/robot/toolkit.toml` · `/opt/robot/g1_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
 
 ## The skill contract (legacy task)
@@ -114,8 +125,8 @@ and your own commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
 - Deliverable: `/app/output/skill/run.py` (plus any files it needs in `/app/output/skill/`) with
-  `run(vx, vy, wz, *, state, spec) -> {'type': 'plan', 'groups': [...], 'q': [[...], ...], ...} or None`; optional: `reset(*, state, spec) -> None`. It may use the Python standard library, numpy, scipy, mujoco, the toolkit under /opt/robot and files inside /app/output/skill (for example weights you trained during the match, CPU only); module-level memory between calls of one run; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, run 1 s.
-- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (robot_model, robot_meshes, robot_licence, plan_interface); not given: run.
+  `run(vx, vy, wz, *, state, spec) -> {'type': 'plan', 'groups': [...], 'q': [[...], ...], ...} or None`; optional: `reset(*, state, spec) -> None`. It may use the Python standard library, numpy, scipy, mujoco, the toolkit under /opt/robot and files inside /app/output/skill (for example weights you trained during the preparation; the skill itself runs on the CPU); module-level memory between calls of one run; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, run 1 s.
+- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (robot_model, robot_meshes, robot_licence, plan_interface, twin_model, execution_chain, gpu_training_env, gpu_twin, gpu_twin_chain, gpu_rl, gpu_mjlab, gpu_parity); not given: run.
 - Practice requests: `/opt/robot/practice.jsonl` (public; the evaluation uses hidden requests of the same kind).
 - After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated
   container (no network, its own process): the API test (hidden requests: the success rate under the contract) and
