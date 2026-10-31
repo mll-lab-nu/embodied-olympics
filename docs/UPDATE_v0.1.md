@@ -2,6 +2,11 @@
 
 [English](UPDATE_v0.1.en.md)
 
+## 这一版的重点
+
+- 现在最想要的是**工程师赛道的 GPU 模式、什么都不给**：`[seat.low] policies = []`，每个座位半张 RTX PRO 6000，agent 在准备时间里自己训练控制器。运动员赛道这次的 release PR 可以先不支持，在发布卡的“阻塞”里写明。
+- 某项运动确实做不到这条原则时，可以从策略目录里列一个预置策略作后备（例如 G1 的 FALCON），写进 `policies`，理由写进发布卡。目标仍是统一的一条原则：什么都不给。我们认为它做得到。
+
 读者：负责运动的同学和你们的 coding agent。本文对应 main `2fffc1768` 加上今天合入的集成链 #482 → #493 → #503 → #502（core 0.5.7）。
 
 **截止**：周一上午，每项运动交一个 release PR（自审通过，PR 里点名一位队友做审核人）。周一 21:00（CT）组会只讨论各运动发布卡里的“阻塞”。
@@ -69,7 +74,7 @@
 
 ### 1.6 工程师赛道给哪些策略
 
-- `[seat.low] policies = []` 是默认：什么都不给。要给就从 `bodies/policies.toml` 里明确列出 id。生成器只把列出的策略文件放进座位，并只在提示词里写给了的策略。
+- `[seat.low] policies = []` 是默认：什么都不给（这一版的目标，见开头）。确实做不到时，才从 `bodies/policies.toml` 里明确列出 id 作后备，理由写进发布卡。生成器只把列出的策略文件放进座位，并只在提示词里写给了的策略。
 - G1 的走路策略不在 `body.py` 里了（各自成模块）。世界里用到 G1 走路 / 踢球技能的运动，要在 `[isolation] skill_code` 里列出这些文件。
 
 **怎么检查**：`python3 -m bodies.policies check`；`python3 tools/generate.py check` 不报 `policies` / `skills` 类错误。
@@ -173,7 +178,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 ## 5. 还没更新 / 待定
 
 - 座位 vCPU：工程师 8 还是 16（运动员 4 还是 8）正在测；先按 8 / 4 做。最坏 16 + 16 + 12 + 2 = 46，仍放得下一台机器。
-- MIG 分配器（把半卡分给座位）：后续 PR。
+- MIG 半卡分配（把半卡分给座位）：在 PR #505，下一轮合并。
 - 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU；6 × 8 + 12 + 2 = 62 放不进 48。团队赛现在用教练格式（一队一个座位）。
 - HSL 的示例发布卡不在 v0.1 里，Chi 审完后再补；各运动现在按五个部分的模板写。
 - 发布流程文档（RELEASING / CHANGELOG / CONTRIBUTING，#501）还没合并。
@@ -184,13 +189,15 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 2. 重新生成：`python3 tools/generate.py`，再 `python3 tools/generate.py check`。
 3. 在 `sport.toml [machine]` 填 `min_world_vcpu` 和 `min_render`；没测过写 `"VCPUMIN"`。
 4. 删掉 `sim_cpus`、`plan_cpus`、`[pool] cpus`。
-5. 设置 `[seat.low] policies`（默认 `[]`），用 G1 技能的运动检查 `[isolation] skill_code`。
-6. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3，参考程序对每一级的胜率写进发布卡“证据”（第 2 节）；改变比赛的就升 revision。
-7. `python3 tools/prompt_matrix.py <sport>`：0 个问题。
-8. 跑你的运动测试：`tools/ci/runner/sport_tests.sh --only <sport>`（先把文件加进 `FILES`）。
-9. 写运动发布卡，放在 `docs/release/<sport>_zh.md`（英文 `docs/release/<sport>_zh.en.md` 可选）。按五个部分写（做什么 / 哪些能力重要 / 证据 / 阻塞 / 人的决定），不用等示例卡；发布总览里的卡是审核中的草稿，可以参考：http://host-1.example.org:8042/agent-sports-site/release/ 。不要放进 `sports/<sport>/`：那里的每个文件都会拷进仿真目录、算进任务的 world_plugin 摘要，改一次卡就会改变任务标识。
-10. PR 描述：按设计 / 实现 / 验证 / 发布四步各写一份自审清单（对照第 1 节逐条打勾），并点名一位队友做审核人。
-11. 做不到的要求写进发布卡的“阻塞”（原因、负责人、下一步），**照样按时提交**。
+5. 先做工程师赛道的 GPU 模式、什么都不给：`[seat.low] policies = []`，人形格式的座位配半卡（`[pool] gpus = 1`）。参考程序、验证和发布卡都先按这条赛道做。
+6. 确实做不到时，才在 `policies` 里列目录中的预置策略（例如 G1 的 FALCON）作后备，理由写进发布卡；用 G1 技能的运动检查 `[isolation] skill_code`。
+7. 运动员赛道可选：这次不支持就在发布卡“阻塞”里写明。
+8. 在 ×1、L = 2、隐式 PD 下重跑参考程序；有脚本对手的运动改成平台座位并重标 L1–L3，参考程序对每一级的胜率写进发布卡“证据”（第 2 节）；改变比赛的就升 revision。
+9. `python3 tools/prompt_matrix.py <sport>`：0 个问题。
+10. 跑你的运动测试：`tools/ci/runner/sport_tests.sh --only <sport>`（先把文件加进 `FILES`）。
+11. 写运动发布卡，放在 `docs/release/<sport>_zh.md`（英文 `docs/release/<sport>_zh.en.md` 可选）。按五个部分写（做什么 / 哪些能力重要 / 证据 / 阻塞 / 人的决定），不用等示例卡；发布总览里的卡是审核中的草稿，可以参考：http://host-1.example.org:8042/agent-sports-site/release/ 。不要放进 `sports/<sport>/`：那里的每个文件都会拷进仿真目录、算进任务的 world_plugin 摘要，改一次卡就会改变任务标识。
+12. PR 描述：按设计 / 实现 / 验证 / 发布四步各写一份自审清单（对照第 1 节逐条打勾），并点名一位队友做审核人。
+13. 做不到的要求写进发布卡的“阻塞”（原因、负责人、下一步），**照样按时提交**。
 
 ## 7. 有困难找谁
 

@@ -2,6 +2,11 @@
 
 [中文](UPDATE_v0.1.md)
 
+## Focus of this version
+
+- What we want most now is **the Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. A sport's release PR may leave the Athlete track unsupported for now; say so in the card's "Blockers".
+- If a sport truly cannot meet this principle, a preset policy from the catalog (for example FALCON for G1) may be listed in `policies` as a fallback, with the reason in the release card. The goal stays one uniform principle, nothing given, and we think it is achievable.
+
 For: the teammates who own sports, and your coding agents. This page matches main `2fffc1768` plus today's integration chain #482 → #493 → #503 → #502 (core 0.5.7).
 
 **Deadline**: Monday morning, one release PR per sport (self-reviewed; the PR names one teammate as reviewer). The group meeting on Monday at 21:00 CT discusses only the "Blockers" of each sport's release card.
@@ -69,7 +74,7 @@ The Athlete track's platform planning (for example stroke planning) runs in plan
 
 ### 1.6 Which policies the Engineer seat gets
 
-- `[seat.low] policies = []` is the default: nothing given. To give something, list its id from `bodies/policies.toml` explicitly. The generator puts only the listed policies' files into the seat, and the instruction names only the policies given.
+- `[seat.low] policies = []` is the default: nothing given (this version's goal, see the top). Only if that truly cannot work, list an id from `bodies/policies.toml` explicitly as a fallback, with the reason in the release card. The generator puts only the listed policies' files into the seat, and the instruction names only the policies given.
 - The G1 walkers are no longer in `body.py` (each is its own module). A sport whose world uses G1 walking / kicking skills lists those files in `[isolation] skill_code`.
 
 **How to check**: `python3 -m bodies.policies check`; `python3 tools/generate.py check` reports no `policies` / `skills` errors.
@@ -173,7 +178,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 ## 5. Not updated yet / open
 
 - Seat vCPUs: Engineer 8 or 16 (Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
-- The MIG allocator (handing half cards to seats): a follow-up PR.
+- MIG half-card allocation (handing half cards to seats): in PR #505, the next merge round.
 - Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them, and 6 × 8 + 12 + 2 = 62 does not fit 48. Team play uses the coach format (one seat per team) for now.
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
 - The release-process docs (RELEASING / CHANGELOG / CONTRIBUTING, #501) are not merged yet.
@@ -184,13 +189,15 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
 3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` if not measured.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
-5. Set `[seat.low] policies` (default `[]`); sports using G1 skills check `[isolation] skill_code`.
-6. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3, recording the reference's win rate vs each level in the card's "Evidence" (section 2); anything that alters play bumps the revision.
-7. `python3 tools/prompt_matrix.py <sport>`: 0 issues.
-8. Run your sport's tests: `tools/ci/runner/sport_tests.sh --only <sport>` (add the files to `FILES` first).
-9. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), in the five parts (what it is / which capabilities matter / evidence / blockers / human decision), without waiting for an example card; the cards on the release overview are drafts under review and may help: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
-10. PR description: one self-review checklist per step (design / implementation / validation / release), ticking section 1 rule by rule, and one named teammate as reviewer.
-11. Any rule you cannot meet goes into the card's "Blockers" (reason, owner, next step). **Submit on time anyway.**
+5. Do the Engineer track first, in GPU mode with nothing given: `[seat.low] policies = []`, a half card for the seats of humanoid formats (`[pool] gpus = 1`). Reference programs, validation and the release card follow this track first.
+6. Only if that truly cannot work, list a preset policy from the catalog in `policies` (for example FALCON for G1) as a fallback, with the reason in the release card; sports using G1 skills check `[isolation] skill_code`.
+7. The Athlete track is optional: if it is not supported this time, say so in the card's "Blockers".
+8. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3, recording the reference's win rate vs each level in the card's "Evidence" (section 2); anything that alters play bumps the revision.
+9. `python3 tools/prompt_matrix.py <sport>`: 0 issues.
+10. Run your sport's tests: `tools/ci/runner/sport_tests.sh --only <sport>` (add the files to `FILES` first).
+11. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), in the five parts (what it is / which capabilities matter / evidence / blockers / human decision), without waiting for an example card; the cards on the release overview are drafts under review and may help: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
+12. PR description: one self-review checklist per step (design / implementation / validation / release), ticking section 1 rule by rule, and one named teammate as reviewer.
+13. Any rule you cannot meet goes into the card's "Blockers" (reason, owner, next step). **Submit on time anyway.**
 
 ## 7. Who to ask
 
