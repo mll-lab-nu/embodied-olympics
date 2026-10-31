@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Duel · Engineer track
 
 ## 1. Goal
-You control a team of three Booster T1 robots (lower body) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
+You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robots as yours.
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -17,13 +17,13 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes about 4 hours of real time.
-- Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 10 h 22 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Duration: after preparation, the match takes about 30 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 4 h 53 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 
@@ -33,7 +33,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 120 s.
+- After every scoring unit the world freezes for up to 120 s; at half time, up to 600 s.
 - Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponent did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
 - Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when both seats have sent it, or at the deadline.
@@ -47,20 +47,23 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 4. Robot & Interface
 ### Robot and control
-- You control three robots, each a Booster T1 (lower body) with 12 actuated joints (legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). Everything your robots do, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You control three robots, each a Booster T1 (23 DoF) with 23 actuated joints (head 2, arms 2 × 4, waist 1, legs 2 × 6). Your robots are held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level (joint-level) commands: `joints`, `traj` and `hold` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
+- Each robot's camera is in its head and moves with the head: the head joints (`aahead_yaw_joint`, `aahead_pitch_joint`) are yours to command, so you can turn the camera to change the view.
 
 ### Observations
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robots' state at once, without images; `game observe` adds the camera images.
-- Camera latency: an `observe` call takes its image at the control step it arrives and returns it ten control steps (200 ms of game time) later, up to 2 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
+- Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (40 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
-- Control step: 20 ms of game time (0.2 s of real time).
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
+- Control step: 20 ms of game time (0.02 s of real time).
+- Physics step: 5 ms of game time.
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.02 s of real time) after it arrives.
+- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.02 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -69,11 +72,22 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; learned controllers (policies and their weights). The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
-- Your robot's model: `/opt/robot/t1_robot_only.xml`.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; a GPU training kit. The full list is in `/opt/robot/toolkit.toml`.
+- Your robot's model: `/opt/robot/booster_t1_23dof_robot_only.xml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/robot/booster_t1_23dof_robot_only.xml", "/opt/robot/booster_t1_23dof_chain.json", num_envs=4096)` (the Booster T1) and `GpuTwin("/opt/robot/booster_t2_robot_only.xml", "/opt/robot/booster_t2_chain.json", num_envs=4096)` (the Booster T2) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you train in practice, which runs the match's own simulator.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- `/opt/robot/lib/robot_sim_gpu.py` (RobotBatch): robot_sim's batched twin on the kit's GpuTwin, with robot_sim's state fields (trunk, imu, the match's fall rule); `RobotBatch(body, num_envs=4096).twin` is the GpuTwin for `bodies.gpu.rl` and `bodies.gpu.mjlab_compat`.
+- Parity with robot_sim (the match's MuJoCo 3.3.7, float64; the platform's parity test): open loop for 4 s the trunk within 8 micrometres (T1) and 0.14 mm (T2), the joints within 0.004 rad; trunk held in the air for 4 s the joints within 2e-6 rad; closed loop the joints within 0.005 rad (T1, 4 s, falling) and 7e-5 rad (T2, up to its first self-contact at 2.2 s). After impacts single trajectories drift apart; statistics agree.
+- The twin is one robot alone on the turf: the ball, the other robots, the referee and the cameras are in the match's simulator (and its practice copy, where your task has one).
 
 ### Compute and workspace
-- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 CPU cores, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -105,5 +119,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/t1_robot_only.xml`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/booster_t1_23dof_robot_only.xml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

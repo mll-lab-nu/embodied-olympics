@@ -192,7 +192,7 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
 ### The high level's joint-plan takeover (revision athletics-4; owner's decision 2026-10-09)
 
 At the high level the player may also send the low level's `plan` (the same validation, the same arbiter checks:
-ranges, speed limits, continuity from `robot.q_target`, gain caps; at most one of the player's plans per 20 ms, kept
+ranges, speed limits, continuity from `robot.q_target`, gains clipped at the stability bound; at most one of the player's plans per 20 ms, kept
 apart from the running policy's own 20 ms plans). The planned groups leave the running policy (it keeps stepping and
 drives the rest). A taken group goes back to the policy when the plan's rows have run out (at the policy's next
 20 ms step, from the plan's last targets) or at once with the next `run`. `robot.control` shows who drives each group

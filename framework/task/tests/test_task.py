@@ -340,7 +340,7 @@ class Followups1030(unittest.TestCase):
         d, t, ctx, ts, _ = built()
         text = instruction.render(ts, d, t, ctx)
         self.assertIn("- Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics "
-                      "libraries. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.", text)
+                      "libraries. The full list is in `/opt/robot/toolkit.toml`.", text)
         self.assertTrue(prompt_lint.lint(text.replace("kinematics libraries.", "kinematics libraries; ik_library."),
                                          ts, d, t, ctx))
 

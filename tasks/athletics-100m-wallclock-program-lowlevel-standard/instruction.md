@@ -45,7 +45,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `plan` and `withdraw` (`game spec` gives each command's fields, units and the joint order). Everything your robot does, including balance, walking and getting up after a fall, is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `plan` and `withdraw` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 - Your robot's camera moves with the link it is mounted on: the joints `waist_yaw_joint`, `waist_roll_joint`, `waist_pitch_joint` move it, and they are yours to command, so you can turn the camera to change the view.
 
@@ -57,7 +57,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ### Control timing and latency
 - Control step: 10 ms of game time (0.2 s of real time).
 - Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.2 s of real time) after it arrives.
-- Actuator latency: after a command takes effect, the robot's motor controllers act on targets 20 ms old (this robot's actuator delay).
+- Actuator latency: this robot adds no actuator delay after a command takes effect.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
 - High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.2 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
@@ -67,7 +67,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Development tools
-- Provided toolkit: the plan interface; robot models. The full list is in `/opt/robot/toolkit.toml`; nothing else is provided.
+- Provided toolkit: the plan interface; robot models. The full list is in `/opt/robot/toolkit.toml`.
 - Your robot's model: `/opt/robot/g1_robot_only.xml`.
 
 ### Compute and workspace

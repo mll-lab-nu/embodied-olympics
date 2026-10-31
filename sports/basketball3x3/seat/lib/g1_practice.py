@@ -126,6 +126,8 @@ class Practice:
         self.hold_kp, self.hold_kd = np.array(S["hold_gains"]["kp"]), np.array(S["hold_gains"]["kd"])
         P = S["plan"]
         self.kp_max, self.kd_max = np.array(P["kp_max"]), np.array(P["kd_max"])
+        self.default_kp = np.array(P.get("default_kp", S["hold_gains"]["kp"]))   # a plan without gains: waist, arms
+        self.default_kd = np.array(P.get("default_kd", S["hold_gains"]["kd"]))
         self.max_rows = P["max_rows"]
         self.dt = P["row_dt_s"]
         self.sub = int(round(self.dt / S["physics"]["timestep_s"]))
@@ -434,16 +436,16 @@ class Practice:
                 gains[k] = None
                 continue
             a = np.broadcast_to(np.asarray(v, float), (len(ix),)).copy()
-            if (a < 0).any() or (a > cap[ix] + 1e-9).any():
-                return f"{k} outside [0, {k}_max]"
-            gains[k] = a
+            if not np.all(np.isfinite(a)) or (a < 0).any():
+                return f"{k} must be >= 0"
+            gains[k] = np.minimum(a, cap[ix])        # above the simulator's stability bound: clipped (as the arbiter)
         if "legs" in groups:
             self.ho = self.settle = None
         for g in groups:
             sel = np.isin(ix, self.G[g])
             gi = self.G[g]
-            dkp = self.fkp[gi] if g == "legs" else self.hold_kp[gi]
-            dkd = self.fkd[gi] if g == "legs" else self.hold_kd[gi]
+            dkp = self.fkp[gi] if g == "legs" else self.default_kp[gi]
+            dkd = self.fkd[gi] if g == "legs" else self.default_kd[gi]
             self.plans[g] = dict(
                 Q=Q[:, sel],
                 QD=None if "qd" not in arrs else arrs["qd"][:, sel],
