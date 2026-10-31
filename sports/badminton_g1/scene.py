@@ -9,6 +9,7 @@ it). A seat's images are its robot's two head cameras (the G1's head stereo pair
 from __future__ import annotations
 
 import math
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
 import mujoco
@@ -109,18 +110,44 @@ def shuttle_quat(v):
 _MODEL = {}
 
 
-def model(court: C.Court = C.COURT, robots: int = 2):
-    key = (court.scale, robots)
+def model(court: C.Court = C.COURT, robots: int = 2, lod: dict | None = None):
+    """The view model; lod (sport.toml [observation.camera_lod], the players' cameras only): meshes (a directory of
+    this sport's: visual mesh files replacing the scene's meshes of the same file name), plane_grid ({plane geom:
+    render grid spacing in m}) and msaa (offscreen multisampling; 0 = off). Drawing only: the kinematics are the same."""
+    lod = dict(lod or {})
+    key = (court.scale, robots, repr(sorted(lod.items())))
     if key not in _MODEL:
-        _MODEL[key] = mujoco.MjModel.from_xml_string(scene_xml(court, robots=robots))
+        if not lod:
+            _MODEL[key] = mujoco.MjModel.from_xml_string(scene_xml(court, robots=robots))
+        else:
+            spec = mujoco.MjSpec.from_string(scene_xml(court, robots=robots))
+            if lod.get("meshes"):
+                d = Path(__file__).resolve().parent / str(lod["meshes"])
+                files = {f.name: f for f in d.iterdir() if f.suffix.lower() in (".stl", ".obj")}
+                n = 0
+                for me in spec.meshes:
+                    f = files.get(Path(me.file).name)
+                    if f is not None:
+                        me.file = str(f)
+                        n += 1
+                if not n:
+                    raise ValueError(f"camera_lod: no file in {d} names a mesh of the view scene")
+            for name, spacing in (lod.get("plane_grid") or {}).items():
+                g = spec.geom(str(name))
+                if g is None or g.type != mujoco.mjtGeom.mjGEOM_PLANE:
+                    raise ValueError(f"plane_grid: no plane geom named {name!r} in the view scene")
+                g.size = [g.size[0], g.size[1], float(spacing)]
+            if lod.get("msaa") is not None:
+                spec.visual.quality.offsamples = int(lod["msaa"])
+            _MODEL[key] = spec.compile()
     return _MODEL[key]
 
 
 class Eyes:
     """Draws snapshots: a seat's head cameras, or the broadcast camera."""
 
-    def __init__(self, court: C.Court = C.COURT, size=TILE, robots: int = 2):
-        self.m = model(court, robots)
+    def __init__(self, court: C.Court = C.COURT, size=TILE, robots: int = 2, lod: dict | None = None):
+        self.m = model(court, robots, lod)
         self.d = mujoco.MjData(self.m)
         self.size = size
         self.r = mujoco.Renderer(self.m, height=size[1], width=size[0])
@@ -141,6 +168,12 @@ class Eyes:
         d.mocap_quat[self.sh] = shuttle_quat(snap.get("shv", (0, 0, -1)))
         mujoco.mj_kinematics(self.m, d)
         mujoco.mj_camlight(self.m, d)
+
+    def tile(self, snap, side: int, i: int):
+        """Head camera i (CAMS order) of SIDE's robot in one snapshot (the image only)."""
+        self.set(snap)
+        self.r.update_scene(self.d, camera=self.cam[side][i])
+        return self.r.render().copy()
 
     def frame(self, snap, side: int):
         """([left, right] images, [(pos, R)] of the cameras in the SIDE's own frame) of one snapshot."""

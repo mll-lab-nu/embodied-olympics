@@ -195,7 +195,7 @@
   ]
  },
  "sport": "badminton_g1",
- "task_key": "badminton-g1-match-engineer-arm-gpu",
+ "task_key": "badminton-g1-match-engineer",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,

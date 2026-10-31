@@ -22,6 +22,7 @@ import hashlib
 import io
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -62,6 +63,14 @@ IMAGE_LAYOUT = ("2 rows x 4 columns of 480 x 360 tiles. Row 1: your robot's left
                 "evenly lit, centred on the shuttle's position) with a thin white skirt behind it. The other robot is "
                 "the red-accented G1 across the net.")
 
+IMAGE_LAYOUT_STREAM = ("1 row x 2 columns of 480 x 360 tiles, one camera frame (the every-step camera: the frame taken "
+                       "latency_steps control steps before the observation): left your robot's left head camera "
+                       "(head_left), right its right head camera (5 cm to the right): the G1's head stereo pair, fixed to "
+                       "the torso, remounted tilted up 23 degrees (the factory mount looks 47.6 degrees down); the "
+                       "frame's step view_steps, its two camera poses in your frame view_cameras. The shuttle is drawn "
+                       "enlarged: an orange cork (12 cm ball, evenly lit, centred on the shuttle's position) with a thin "
+                       "white skirt behind it. The other robot is the red-accented G1 across the net.")
+
 
 def _clean(x):
     return json.loads(json.dumps(x, default=lambda o: o.tolist() if hasattr(o, "tolist") else float(o)))
@@ -96,6 +105,9 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
 
 # ---------------------------------------------------------------------------------------------- the match
 class BadmintonG1(MatchBase):
+    camera_model = "request"                # core 0.5.5 sets "stream" (the every-step camera): a camera job is then the
+                                            # current step's frame only (1 row x 2 tiles), else the 2 x 4 history
+
     def __init__(self, cfg):
         practice = (cfg.params or {}).get("practice") or {}
         if practice.get("opponent") == "none" and len(cfg.seats) > 1:
@@ -320,6 +332,8 @@ class BadmintonG1(MatchBase):
     def _snaps(self):
         g = self.g
         reviewing = len(g.points) > self.reviewed and not g.done
+        if self.camera_model == "stream":    # the every-step camera: this step's frame (a review: the point's last)
+            return [g.review_hist[-1] if reviewing and g.review_hist else g.snapshot_view()]
         hist = list(g.review_hist if reviewing and g.review_hist else g.hist) or [g.snapshot_view()]
         return [hist[max(0, len(hist) - 1 - b)] for b in reversed(VIEW_BACK)]
 
@@ -331,9 +345,11 @@ class BadmintonG1(MatchBase):
                    "sh": tuple(float(v) for v in x["sh"]), "shv": tuple(float(v) for v in x["shv"]),
                    "live": bool(x["live"])} for x in snaps]
         meta = {"view_steps": [f["k"] for f in frames], "view_sim_times": [round(f["k"] * DT, 4) for f in frames],
-                "view_cameras": [SC.camera_poses(f["qpos"][s]) for f in frames], "image_layout": IMAGE_LAYOUT,
+                "view_cameras": [SC.camera_poses(f["qpos"][s]) for f in frames],
+                "image_layout": IMAGE_LAYOUT_STREAM if self.camera_model == "stream" else IMAGE_LAYOUT,
                 "wall_mono": time.monotonic()}
-        return {"side": s, "snaps": frames, "scale": self.court.scale}, meta
+        return {"side": s, "snaps": frames, "scale": self.court.scale,
+                **({"layout": "row"} if self.camera_model == "stream" else {})}, meta
 
     def render_state(self):
         return {"qpos": [q.tolist() for q in self.g.snapshot_view()["qpos"]]}
@@ -601,22 +617,134 @@ class JointLayer:
 
 
 # ---------------------------------------------------------------------------------------------- images
+def camera_lod() -> dict:
+    """sport.toml [observation.camera_lod] (core 0.5.4's camera-only simplification, honoured by this sport's own
+    views): meshes, plane_grid, msaa (scene.model)."""
+    from core import spec as spec_mod
+    from core.observe import camera_lod as lod_of
+    return lod_of(spec_mod.load(str(HERE / "plugin.py")))
+
+
 class Views:
-    def __init__(self, court=None):
+    """The players' head-camera images. Request path: 2 cameras x 4 frames; the every-step camera (job layout "row"):
+    one frame, its 2 cameras side by side, optionally drawn in 2 processes (procs: pixel-identical)."""
+
+    def __init__(self, court=None, lod=None, procs=1):
         import scene as SC
         self.SC = SC
         self.eyes = {}
+        self.lod = camera_lod() if lod is None else dict(lod)
+        self.pool = _TilePool(self.lod, procs - 1) if int(procs) > 1 else None
+
+    def eyes_for(self, sc, n):
+        if (sc, n) not in self.eyes:
+            self.eyes[sc, n] = self.SC.Eyes(C.Court(sc), robots=n, lod=self.lod)
+        return self.eyes[sc, n]
+
+    @staticmethod
+    def _snap(f):
+        return {"qpos": f["qpos"], "sh": f["sh"], "shv": f["shv"], "live": f["live"]}
 
     def draw(self, job):
         sc = job.get("scale", C.COURT.scale)
         n = 1 if job["snaps"] and len(job["snaps"][0]["qpos"][1]) == 0 else 2   # robot B off the field: one robot
-        if (sc, n) not in self.eyes:
-            self.eyes[sc, n] = self.SC.Eyes(C.Court(sc), robots=n)
-        e = self.eyes[sc, n]
-        cols = [e.frame({"qpos": f["qpos"], "sh": f["sh"], "shv": f["shv"], "live": f["live"]}, job["side"])[0]
-                for f in job["snaps"]]
+        if job.get("layout") == "row":
+            return png(np.hstack(self.row(sc, n, self._snap(job["snaps"][-1]), job["side"])))
+        e = self.eyes_for(sc, n)
+        cols = [e.frame(self._snap(f), job["side"])[0] for f in job["snaps"]]
         rows = [np.hstack([c[i] for c in cols]) for i in (0, 1)]
         return png(np.vstack(rows))
+
+    def row(self, sc, n, snap, side) -> list:
+        k = len(self.SC.CAMS)
+        if self.pool is None:
+            return self.eyes_for(sc, n).frame(snap, side)[0]
+        mine = self.pool.send((sc, n, snap, side), k)
+        e = self.eyes_for(sc, n)
+        out = {i: e.tile(snap, side, i) for i in mine}
+        out.update(self.pool.recv())
+        return [out[i] for i in range(k)]
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.close()
+            self.pool = None
+
+
+def _tile_proc(conn, lod):
+    os.dup2(2, 1)
+    try:
+        v = Views(lod=lod, procs=1)
+        conn.send(("ready", None))
+    except Exception as exc:  # noqa: BLE001
+        conn.send(("error", repr(exc)))
+        return
+    while True:
+        try:
+            job = conn.recv()
+        except EOFError:
+            return
+        if job is None:
+            return
+        (sc, n, snap, side), idx = job
+        try:
+            e = v.eyes_for(sc, n)
+            conn.send(("ok", {i: e.tile(snap, side, i) for i in idx}))
+        except Exception as exc:  # noqa: BLE001
+            conn.send(("error", repr(exc)))
+
+
+class _TilePool:
+    """helpers processes, each with its own Views: camera i of a frame is drawn by process i % (helpers + 1) (this one
+    is process 0); they inherit this process's environment (LP_NUM_THREADS), CPU affinity and nice level."""
+
+    def __init__(self, lod, helpers):
+        import multiprocessing as mp
+        ctx = mp.get_context("spawn")
+        self.helpers, self.busy = [], []
+        for _ in range(max(0, int(helpers))):
+            a, b = ctx.Pipe()
+            p = ctx.Process(target=_tile_proc, args=(b, lod), daemon=True)
+            p.start()
+            b.close()
+            self.helpers.append((p, a))
+        for p, a in self.helpers:
+            kind, why = a.recv()
+            if kind != "ready":
+                self.close()
+                raise RuntimeError(f"a tile process failed to start: {why}")
+
+    def send(self, frame, k) -> list:
+        m = len(self.helpers) + 1
+        self.busy = []
+        for j, (p, a) in enumerate(self.helpers, start=1):
+            idx = list(range(j, k, m))
+            if idx:
+                a.send((frame, idx))
+                self.busy.append(a)
+        return list(range(0, k, m))
+
+    def recv(self) -> dict:
+        out = {}
+        for a in self.busy:
+            kind, val = a.recv()
+            if kind != "ok":
+                raise RuntimeError(f"a tile process failed: {val}")
+            out.update(val)
+        self.busy = []
+        return out
+
+    def close(self):
+        for p, a in self.helpers:
+            try:
+                a.send(None)
+                a.close()
+            except OSError:
+                pass
+            p.join(timeout=2)
+            if p.is_alive():
+                p.terminate()
+        self.helpers = []
 
 
 def png(img: np.ndarray) -> bytes:
@@ -644,7 +772,10 @@ class BadmintonG1Sport:
         return SkillLayer(act_lead(None)) if level == "high" else JointLayer()
 
     def worker_init(self, kind, seat, cfg):
-        return PlanCtx() if kind == "plan" else Views()
+        if kind == "plan":
+            return PlanCtx()
+        from core import taskspec
+        return Views(procs=int(taskspec.setting("RO_CAMERA_PROCS") or 1))   # sport.toml render_procs
 
     def worker_call(self, obj, kind, job):
         if kind == "plan":
@@ -729,7 +860,9 @@ class BadmintonG1Sport:
                          "mount": "the G1's head (fixed to the torso)",
                          "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)"}
                         for name in ("head_left", "head_right")],
-            "image": "2 rows (head_left, head_right) x 4 columns (frames 60 ms apart, oldest left); tile 480 x 360",
+            "image": ("1 row: head_left (left), head_right (right), one camera frame (the every-step camera, "
+                      "latency_steps old); tile 480 x 360" if getattr(m, "camera_model", "request") == "stream" else
+                      "2 rows (head_left, head_right) x 4 columns (frames 60 ms apart, oldest left); tile 480 x 360"),
         }
         if cfg.action_level == "low":
             out["joint_layer"] = SA.low_describe()

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ab39dcfe31e773d4d510c78c0fe945ec40f6a08df6be8e360422ef5859cb88db",
+   "digest": "sha256:9d4df8442ac1876a73e757021bc4c5a47a575159f3c0f26972cf41c28ec02cbe",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:5370a8e7fa68194696d949abf87189da40e6a303a8328d5e3b482b1bc0ae4f3a",
+   "digest": "sha256:c2a8f2fcf267083bd772141f6da2c31cac9056b9bec8f87ab3b83e65953ad677",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:853ec36bf27957bc99a5998aaba908a9f1192f65654af05c9fdebf39cbb7258b",
+   "digest": "sha256:9af2f49f85d7e69e46d5c18d676a13cbe7dc0d0d7deffe05e738f640478de6e1",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.5",
   "gaps": [
    {
     "path": "slots.first.meaning",

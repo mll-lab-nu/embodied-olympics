@@ -59,6 +59,15 @@
    "core/",
    "renderers/",
    "sports/badminton_g1/act.py",
+   "sports/badminton_g1/camera_lod/NOTICE.md",
+   "sports/badminton_g1/camera_lod/head_link.stl",
+   "sports/badminton_g1/camera_lod/left_knee_link.stl",
+   "sports/badminton_g1/camera_lod/left_rubber_hand.stl",
+   "sports/badminton_g1/camera_lod/pelvis.stl",
+   "sports/badminton_g1/camera_lod/pelvis_contour_link.stl",
+   "sports/badminton_g1/camera_lod/right_knee_link.stl",
+   "sports/badminton_g1/camera_lod/right_rubber_hand.stl",
+   "sports/badminton_g1/camera_lod/torso_link_rev_1_0.stl",
    "sports/badminton_g1/contact.py",
    "sports/badminton_g1/court.py",
    "sports/badminton_g1/glsel.py",
@@ -113,5 +122,5 @@
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "badminton-g1-match-engineer-arm-gpu"
+ "task_key": "badminton-g1-match-engineer"
 }
