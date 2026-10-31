@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:00a2b3072bc826163549f63fc49585fd2db10f07ebb341737e3a26ebd0f9b5e7",
+   "digest": "sha256:e1eed99a0ea3f0ea8a6f9e801ae8f8a7631f9125d12ef0db5852c2a715c232cf",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
