@@ -11,6 +11,8 @@ base="${1:-${RO_PR_BASE:-}}"
 if [ -z "$base" ]; then echo "pr scope: skipped (set RO_PR_BASE=<target ref> in pull-request CI)"; exit 0; fi
 git -C "$root" diff --name-status --no-renames "$(git -C "$root" merge-base "$base" HEAD)" HEAD | python3 -c '
 import sys, re
+sys.path.insert(0, sys.argv[1])
+from scope import generated_sport                  # tools/ci/scope.py: the one mapping of generated paths to sports
 parts, deleted = {}, set()
 LEGACY_TOOLS = ("tools/olympiad/", "tools/eai_standard/", "tools/images/", "tools/ci/", "tools/build_images.sh",
                 "tools/pool_alloc.py", "tools/scan_secrets.py", "tools/set_agent_egress.py", "tools/task_conventions.py")
@@ -27,11 +29,8 @@ for line in (l.rstrip("\n") for l in sys.stdin if l.strip()):
         key = "legacy"
     elif top in ("core", "players", "renderers", "tools", "competitions"):
         key = top
-    elif top == "tasks":
-        m = re.match(r"tasks/([a-z0-9_]+)-", f)       # sport names may hold "_" (soccer_hsl, tabletennis_g1)
-        key = "sports/" + m.group(1) if m else "legacy"
-    elif re.match(r"framework/task/plugin_facts/[a-z0-9_]+\.json$", f):   # a sport: its probed facts
-        key = "sports/" + f.rsplit("/", 1)[1][:-len(".json")]
+    elif top == "tasks" or generated_sport(f):     # generated outputs of a sport: tasks/<sport>-*, plugin_facts/<sport>.json
+        key = "sports/" + generated_sport(f) if generated_sport(f) else "legacy"
     else:
         key = "legacy"
     parts.setdefault(key, []).append(f)
@@ -52,4 +51,4 @@ print("pr scope: parts touched:", ", ".join(f"{k} ({len(v)})" for k, v in sorted
 if len(parts) > 1:
     print("FAIL [pr scope] a pull request changes one part only (docs may come with it); split it")
     sys.exit(1)
-'
+' "$root/tools/ci"

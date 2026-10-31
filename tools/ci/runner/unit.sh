@@ -20,7 +20,7 @@ run python3 tools/olympiad/test_dispatch.py
 run python3 tools/olympiad/test_program_play.py
 for t in tasks/*/; do run python3 tools/olympiad/test_program_play.py "$t"; done
 for t in tools/olympiad/test_sol_route.py tools/olympiad/test_codex_sub.py tools/olympiad/test_harbor_guard.py \
-         tools/olympiad/test_run_plan.py tools/ci/test_robot_limits.py tools/ci/test_hidden_seeds.py \
+         tools/olympiad/test_run_plan.py tools/ci/test_robot_limits.py tools/ci/test_hidden_seeds.py tools/ci/test_scope.py tools/test_golden.py \
          tools/test_check.py tools/test_seed_count.py tools/test_docker_limits.py tools/olympiad/test_live_queue_resume.py \
          players/metering/test_think_proxy.py players/harnesses/test_model_guard.py bodies/tests/test_limits.py \
          bodies/tests/test_opencontrol.py bodies/tests/test_booster_models.py framework/skilleval/tests/test_skilleval.py tools/test_generate.py \
