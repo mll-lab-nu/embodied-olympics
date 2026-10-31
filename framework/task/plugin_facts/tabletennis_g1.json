@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:55c5d99280bc8c095cdf493a9e03851035c01e11bce42fe9353b2b4e4699ab5e",
+ "source": "sha256:8f900b2db5df15908b94722cb2af56cd3bf2f8615a945f7b8ed29fecfa06d7df",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-wallclock-program-engineer-standard": {
@@ -47,7 +47,6 @@
       "duel",
       "format",
       "frame",
-      "game_format",
       "home",
       "image_layout",
       "interface",
@@ -104,7 +103,6 @@
       "duel",
       "format",
       "frame",
-      "game_format",
       "home",
       "image_layout",
       "interface",
@@ -184,7 +182,6 @@
       "duel",
       "format",
       "frame",
-      "game_format",
       "home",
       "image_layout",
       "interface",
@@ -264,7 +261,6 @@
       "duel",
       "format",
       "frame",
-      "game_format",
       "home",
       "image_layout",
       "interface",
