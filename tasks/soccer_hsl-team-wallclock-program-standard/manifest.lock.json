@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.6"
   },
   "robot_assets": {
-   "digest": "sha256:853ec36bf27957bc99a5998aaba908a9f1192f65654af05c9fdebf39cbb7258b",
+   "digest": "sha256:abe0cb09525d3c1ac78cae7402115bce647841760cfe0924e0f7ea77c54eb108",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:a4f8816709b54929f285034f847a0874ad3a23a92142b7b3f8d61367d0189b37",
+   "digest": "sha256:f1c54e8cfe9fff5c45d4864158404dad0312b0949217526f25f2306f4e08441a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:f5dda172c2fccf093d58796c3d66efc2f1dba553daf66188ec8fdcdc0e9e7545",
+   "digest": "sha256:c016b450139b8aeb95747fcb3fbf9c70b966a2c84b21d31b71a19e0e21bae1c5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }

@@ -169,13 +169,14 @@ class VendorBody:
 
     def gain_bounds(self, dt: float | None = None):
         """(kp_max, kd_max) per joint (model order): the simulator's numerical-stability bound at the PD step dt
-        (default the body's physics_dt_s) from [lowlevel.stability] (bodies/gainbound.py: 4 I / dt^2, 2 I / dt), or
-        None when the body's real low-level command takes no gains (no [lowlevel.stability])."""
+        (default the body's physics_dt_s) from [lowlevel.stability] (bodies/gainbound.py: kp 4 I / dt^2; kd none with
+        the damping integrated implicitly, [controller] pd_damping, else 2 I / dt), or None when the body's real
+        low-level command takes no gains (no [lowlevel.stability])."""
         from . import gainbound as GB
         if "stability" not in (self.decl.get("lowlevel") or {}):
             return None
         return GB.bounds(GB.from_decl(self.decl, self.keys), self.physics_dt if dt is None else float(dt),
-                         GB.floors(self.decl, self.keys))
+                         SV.implicit_damping(self.decl))
 
 
 class JointPD:
@@ -195,7 +196,10 @@ class JointPD:
         self.vadr = np.array([model.jnt_dofadr[i] for i in jid], int)
         aid = [model.actuator(f"{prefix}m_{j}").id for j in body.joint_names]
         self.kp, self.kd = body.kp.copy(), body.kd.copy()
-        self.act = SV.Actuators(model, aid, self.vadr, body.tau_max, dt, envelope=SV.unitree_envelope(body.decl, body.keys))
+        S = (body.decl.get("lowlevel") or {}).get("stability")
+        self.act = SV.Actuators(model, aid, self.vadr, body.tau_max, dt, envelope=SV.unitree_envelope(body.decl, body.keys),
+                                implicit=SV.implicit_damping(body.decl),
+                                inertia=None if not S else [float(S["inertia_kg_m2"][k]) for k in body.keys])
         self.delay = max(0, int(round(latency_s / dt)))
         self.queue: list = []
         self.target = None
@@ -281,7 +285,7 @@ class JointPD:
         tau = kp_t * (self.target - q) + kd_t * (qd_t - qd)
         if tau_t is not None:
             tau = tau + np.clip(tau_t, -self.tau_max, self.tau_max)
-        return self.act.write(d, tau)
+        return self.act.write(d, tau, kd_t)
 
 
 def load(here: Path) -> VendorBody:

@@ -384,6 +384,7 @@ live_player_timeout_s = 21600
 
 [golden]
 episodes = "golden"
+case_timeout_s = 2700                 # one replay's cap (tools/golden.py; default 900): 11 v 11: a match case took over 900 s on a loaded CI host (10-31; the duel 692 s)
 
 # Division A (the main configuration): the coach formats (one seat commands the whole team), fresh and persistent
 [[tasks]]

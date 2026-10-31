@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:a7c5c54c926e3b563764465ed56c4aa5150c615d7744410a37dafd6b167bea85",
+   "digest": "sha256:598bae6284220af67cb44b1856d6307cad85e7db4d582b21f5b12ebd0562981d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:acd92382f4b587f770a4d1fb3617787193a21f1c1829a11ac9c4be41c16a5d42",
+   "digest": "sha256:214a94a8513412cdc2d085eb7605c2682b91be2a5df4d30f39187f39c451b8df",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.6"
   },
   "robot_assets": {
-   "digest": "sha256:853ec36bf27957bc99a5998aaba908a9f1192f65654af05c9fdebf39cbb7258b",
+   "digest": "sha256:abe0cb09525d3c1ac78cae7402115bce647841760cfe0924e0f7ea77c54eb108",
    "in": "official_runtime",
    "ref": "booster_t1_23dof"
   },
@@ -44,21 +44,21 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6bfe570f956d313770c74b68b3bca1c6c13184f0c1ff975bf507ddd68132e4dc",
+   "digest": "sha256:6af4cbef7a88674b2e74a5768b6f6975f55abaf2f8852edce1556c8cd3358c1b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:8d451e487ec65b86984285f4cad3c771c305e8158fd4d3b4895fa3aa22868aea",
+   "digest": "sha256:68e70bdba3327726335fff35e5bea7e477895debe2953d95d294c2028cb3fd03",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:8188f5ae44016a74e37ce8c89a05f6eead9664b5e95e65e6f87654e21e86a3e5",
+   "digest": "sha256:664f3e72e90116b1e8d1c7c016435ee2697a8555e72188931468efc6344354ea",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:f5dda172c2fccf093d58796c3d66efc2f1dba553daf66188ec8fdcdc0e9e7545",
+   "digest": "sha256:c016b450139b8aeb95747fcb3fbf9c70b966a2c84b21d31b71a19e0e21bae1c5",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a294f94c6916b667635900463fa2f148608149a58ee1f207aea8ad72743a7b7a",
+  "digest": "sha256:33d29d9a787fed6e5eeff02525efdb50caa0aa5403c187e354a72e51778f2cc4",
   "path": "instruction.md"
  },
  "private": {

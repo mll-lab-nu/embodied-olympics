@@ -12,11 +12,13 @@ here is required; use any of it, change it, or ignore it. Full guide: `docs/gpu_
 - This package (`/opt/robot/lib/bodies/gpu`; put `/opt/robot/lib` on `sys.path`):
   - `twin.py`: `GpuTwin(model, chain, num_envs)`, the official twin: your match robot batched on the GPU, rows executed
     exactly as the match executes them (the chain JSON next to the model: row limiter, action latency, PD at the
-    body's rate, the vendor's torque-speed curves and torque limits, the simulator's gain stability bound
-    (bodies/gainbound.py; no sourced gain caps), feed-forward and sensing where the body has them);
+    body's rate with its damping integrated implicitly as in the match (chain `damping`), the vendor's torque-speed
+    curves and torque limits, the simulator's gain stability bound on kp (bodies/gainbound.py; no sourced gain caps),
+    feed-forward and sensing where the body has them);
   - `rl.py`: rsl_rl on the twin (`TwinEnv`, the `WalkTask` example, `runner`, `export`);
   - `mjlab_compat.py`: the same robot and chain for mjlab (`entity_cfg`, `sim_cfg`, `floor_spec_fn`,
-    `ChainActuatorCfg`), to build your own mjlab environment;
+    `ChainActuatorCfg`), to build your own mjlab environment (with an implicit-damping chain, call `env.sim.expand_model_fields(("actuator_biasprm",))` after building the env:
+    the damping is per world);
   - `parity.py`: the twin against the CPU simulator of the match (open loop, closed loop);
   - `chain.py`: the chain as data, and `CpuChain`, the same chain on MuJoCo C for one robot.
 
