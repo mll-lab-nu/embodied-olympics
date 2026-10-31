@@ -10,7 +10,7 @@ Checks (each problem names what is wrong):
   commands      every `game ...` command exists (core/game.py) and applies to the task (team chat only in team
                 formats, the practice service only with one); program subcommands start / restart / stop / status
   paths         every absolute path named is one the seat has (the workspace, the practice copy, the toolkit, the
-                robot model, a declared skill location)
+                robot model, a declared skill location, the GPU training kit's paths and twin files)
   words         no model, vendor or harness name, no practice-opponent internal name (banned_words); the gait score only in a
                 composed instruction of a league competition whose Task takes it (Engineer track, legged robots),
                 and there with "never changes the result of any match"
@@ -89,6 +89,8 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
              " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
              str(ctx.get("robot_model") or "")]
+    if f.get("train_kit"):                     # the GPU training kit's chapter-5 bullets (versions, tolerances, notes)
+        parts += ins.kit_lines(f["train_kit"], f["gpus"], True)
     decl = ctx.get("decl") or d
     fmt_decl = (decl.get("formats") or {}).get(t.get("format")) or {}
     parts.append(str(fmt_decl.get("see") or (decl.get("observation") or {}).get("see") or ""))
@@ -111,7 +113,10 @@ def _expected(ts, f) -> dict:
         out["review"] = f"freezes for up to {ts['review']['window_s']:g} s"
         for r, w in sorted(((ts.get("review") or {}).get("windows_s") or {}).items()):
             out[f"review_{r}"] = f"at {str(r).replace('_', ' ')}, up to {float(w):g} s"
-        if f["camera_latency_steps"] and tm.get("control_dt_s"):
+        if f["camera_latency_steps"] and tm.get("control_dt_s") and (ts.get("sensors") or {}).get("delivery") == "every_step":
+            out["camera"] = (f"returns at once the frame taken {ins.plural(f['camera_latency_steps'], 'control step')} "
+                             f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) before")
+        elif f["camera_latency_steps"] and tm.get("control_dt_s"):
             out["camera"] = (f"returns it {ins.plural(f['camera_latency_steps'], 'control step')} "
                              f"({ins.ms(f['camera_latency_steps'] * tm['control_dt_s'])} of game time) later")
         out["duration"] = (f"the match takes {f['duration']} of real time" if f["duration"].startswith(("about", "up to"))
@@ -130,6 +135,10 @@ def _expected(ts, f) -> dict:
         out["actuator"] = f"targets {f['action_latency_ms']:g} ms old"
     if f["realtime"] and f["physics_dt_s"]:
         out["physics"] = f"Physics step: {ins.ms(f['physics_dt_s'])}"
+    if f.get("train_kit"):
+        k = f["train_kit"]
+        out["kit"] = f"`{k['python']}` runs PyTorch {k['versions']['torch']}"
+        out["kit_mujoco"] = f"the match's MuJoCo {k['match_mujoco']}"
     return out
 
 
@@ -180,6 +189,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     # paths
     seat = set(ctx.get("seat_files") or [])
     allowed_paths = {"/app/output", "/app/output/", "/app/output/program.log"}
+    allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
@@ -187,6 +197,14 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             if seat and p not in seat:
                 bad.append(f"{p} is not a seat file")
             allowed_paths.add(p)
+    kit = f.get("train_kit")
+    if kit:                                    # the GPU training kit's seat paths (tools/generate.py seat_layers)
+        allowed_paths |= {kit["python"], kit["requirements"], kit["lib"], kit["readme"],
+                          *(tw[k] for tw in kit["twins"] for k in ("model", "chain"))}
+        for tw in kit["twins"]:
+            for k in ("model", "chain"):
+                if seat and tw[k] not in seat:
+                    bad.append(f"{tw[k]} (a GPU twin's {k}) is not a seat file")
     mode = (d.get("modes") or {}).get(t.get("action_level", "high"))
     ls = mode.get("learned_skills") if isinstance(mode, dict) else None
     if isinstance(ls, dict) and ls.get("where"):

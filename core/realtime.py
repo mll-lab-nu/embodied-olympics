@@ -65,7 +65,7 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import Later, Service, camera_ids, camera_latency, frame_stamps
+from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
@@ -200,9 +200,26 @@ def platform_latency(parity: dict | None) -> dict:
     return out
 
 
+STREAM_START_S = 120.0                           # core 0.5.4: the longest the start waits for the camera workers
+
+
+class _Inline:
+    """core 0.5.4: a FrameStream worker that draws in the service's own process (Views.draw: no render worker)."""
+
+    def __init__(self, svc, seat):
+        self.svc, self.seat = svc, seat
+
+    def call(self, job, wait=True):
+        return self.svc.draw(self.seat, job) or {}
+
+    def close(self):
+        pass
+
+
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
+    draw_images = True                           # core 0.5.4: False (a practice world without cameras): no images
 
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
@@ -243,6 +260,56 @@ class RealtimeService(Service):
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
                             act_s=[], obs_age_s=[], obs_age_steps=[])
+        self.t_built = time.monotonic()
+        self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
+        self.obs_wall = []                       # core 0.5.4: the observe handler's wall time (s), every observation
+
+    def init_streams(self) -> dict:
+        """core 0.5.4 (core/stream.py): with the task's camera model "stream" (TaskSpec sensors.delivery =
+        every_step; a gen-1 task: sport.toml [observation] camera_model; RO_CAMERA_MODEL) and a declared latency L, one
+        FrameStream per seat: K camera workers (RO_CAMERA_WORKERS), the seat's render worker the first of them."""
+        if (camera_model(self.ts, self.decl, self.environ) != "stream" or not self.cameras or self.obs_latency is None
+                or not self.draw_images):
+            return {}
+        from .stream import FrameStream
+        from .workers import ProcessWorker
+        k = max(1, int(self.setting("RO_CAMERA_WORKERS") or 1))
+        out = {}
+        for s in self.cfg.seats:
+            if ("render", s) in self.workers:          # the sport's render workers: K camera worker processes, started
+                make = (lambda i, s=s: ProcessWorker(self.plugin, CAMERA_KIND, s, self.cfg.to_json()))   # and warmed
+                try:                                   # up now (the preparation), never at the first frame
+                    warm = self.camera_job(s)[0]
+                except Exception:  # noqa: BLE001
+                    warm = None
+                out[s] = FrameStream(make, k, self.obs_latency, lambda: self.m.k,
+                                     first_worker=self.workers[("render", s)], warm_job=warm)
+            else:                                      # drawn in this process (one at a time): one drawing thread
+                out[s] = FrameStream((lambda i, s=s: _Inline(self, s)), 1, self.obs_latency, lambda: self.m.k)
+        return out
+
+    def streams_up(self) -> bool:
+        """core 0.5.4: the world starts running only once every seat's camera workers are up and warmed (at most
+        STREAM_START_S after the service start): a frame of the match never waits for a worker's start."""
+        if not self.streams or self.match_t0 is not None:
+            return True
+        if all(fs.started.is_set() for fs in self.streams.values()):
+            return True
+        return time.monotonic() - self.t_built > STREAM_START_S
+
+    def take_frames(self):
+        """With the lock held, after a step (and when the world starts running): every seat's frame of this step
+        (a job snapshot; drawn off the lock by its FrameStream)."""
+        if not self.streams:
+            return
+        k, unit = self.m.k, self.m.unit()
+        for s, fs in self.streams.items():
+            try:
+                job, _ = self.camera_job(s)
+            except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
+                self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
+                continue
+            fs.submit(k, unit, job)
 
     def routes(self, post):
         if post:
@@ -608,6 +675,75 @@ class RealtimeService(Service):
         return self.sched.apply_due(self.m)
 
     def observe(self, seat, body=None):
+        t_in = time.monotonic()
+        try:
+            if not self.draw_images:                   # a practice world without cameras: the state only
+                with self.cond:
+                    return 200, {"call": "observe", "now": self.state(seat, query_of(body), self.team_since(body)),
+                                 "observation": {"frames": [], "note": "this practice world draws no images "
+                                                                       "(cameras: false)"}}
+            if self.streams and self.phase == "running":
+                return self.observe_stream(seat, body)
+            return self.observe_request(seat, body)
+        finally:
+            self.obs_wall.append(time.monotonic() - t_in)
+
+    def observe_stream(self, seat, body=None):
+        """core 0.5.4, the every-step camera (core/stream.py): at once, the frame taken L steps before the step the
+        world is at (k - L), drawn in the background; if it is still being drawn the reply waits for it (a render
+        miss); in a unit's first L steps there is no frame of the unit yet: no image. The state (`now`) is the
+        world's at delivery. A frozen world (preparation, a review) answers as on request (observe_request)."""
+        st = self.seats[seat]
+        query = query_of(body)
+        since = self.team_since(body)
+        if not st.view_lock.acquire(False):
+            with self.cond:
+                st.count("observe_busy")
+            return 429, {"error": "one observation per seat may be in flight"}
+        try:
+            with self.cond:
+                if self.phase == "over":
+                    return 409, {"error": "the match is over", "now": self.state(seat, since=since)}
+                st.count("observations")
+                obs_id = st.stats["observations"]
+                k_obs, unit = self.m.k, self.m.unit()
+            L = int(self.obs_latency)
+            fs = self.streams[seat]
+            k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
+            with self.cond:
+                k_out, wall_out = self.m.k, time.time()
+                now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
+                late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
+                if k_f is not None:
+                    st.count("frames_delivered")
+                    st.sample("obs_age_steps", k_out - k_f)
+                    if late:
+                        st.count("frames_late")
+                else:
+                    st.count("frames_unavailable")
+                self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
+                              view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
+                              **({"late": True} if late else {}))
+                self.acts.observed(seat, obs_id)
+            obs = {"obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
+                   "delivered_wall_s": round(wall_out, 3), "camera_model": "stream"}
+            if k_f is None:
+                obs.update(frames=[], note=f"no frame yet: the first frame of this unit is delivered {L} control "
+                                           "steps after the unit starts")
+                return 200, {"call": "observe", "now": now, "observation": obs}
+            obs.update(frames=frame_stamps(self.camera_ids, [k_f], L, bool(late)), render_wall_s=out.get("worker_s", 0.0),
+                       wait_wall_s=round(waited, 4))
+            if out.get("png"):
+                obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
+            if out.get("tiles"):
+                obs["tiles"] = out["tiles"]
+            if out.get("renderer"):
+                obs["renderer"] = out["renderer"]
+            return 200, {"call": "observe", "now": now, "observation": obs}
+        finally:
+            st.view_lock.release()
+
+    def observe_request(self, seat, body=None):
         st = self.seats[seat]
         query = query_of(body)
         since = self.team_since(body)
@@ -712,6 +848,8 @@ class RealtimeService(Service):
             self.run_wall += time.monotonic() - self.segment_start
             self.segment_start = None
         self.drop_all("match_over")
+        for fs in self.streams.values():        # core 0.5.4: no more frames (the render workers close at finalize)
+            fs.close()
 
     def drop_all(self, why):
         """The acts waiting for their effect step will never take effect: act_dropped rows, queues cleared."""
@@ -754,7 +892,7 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
-                        if self.resume_at is not None and now >= self.resume_at:
+                        if self.resume_at is not None and now >= self.resume_at and self.streams_up():
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
                                 self.m.resume()
@@ -776,6 +914,7 @@ class RealtimeService(Service):
                                     self.match_deadline = now + self.match_window()
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
+                            self.take_frames()              # core 0.5.4: the unit's first frame (the placement)
                             self.bc.event("run")
                             self.cond.notify_all()
                         elif self.ready_deadline and now > self.ready_deadline:
@@ -799,6 +938,7 @@ class RealtimeService(Service):
                     t_apply = time.monotonic()
                     events = self.m.step()
                     t_step = time.monotonic()
+                    self.take_frames()                  # core 0.5.4: every seat's frame of this step (a snapshot)
                     if events:                          # diagnostics (core 0.2.25): what the step returned
                         self.diag("event", k=self.m.k, events=jsonable(events))
                         for ev in referee_events(events):   # core 0.4.0 (eo-world/1): side_retired acts; unit_over and
@@ -952,6 +1092,7 @@ class RealtimeService(Service):
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency
+        streams, obs_wall = dict(self.streams), list(self.obs_wall)
 
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
 
@@ -983,7 +1124,9 @@ class RealtimeService(Service):
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
                     "platform_commands": p_acts, "platform": platform,
                     **({"platform_parity": parity} if parity else {}),
-                    "costs": rep, "slow_steps": costs.slow}
+                    "costs": rep, "slow_steps": costs.slow,
+                    "observe_wall_s": StepCosts.stats(obs_wall),         # core 0.5.4: the observe handler's time
+                    **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out

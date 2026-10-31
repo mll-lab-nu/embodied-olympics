@@ -83,6 +83,25 @@ def test_realtime_step():
         assert exc.code == 409
 
 
+def test_realtime_world_speed_and_cameras_are_the_programs_choice():
+    """core 0.5.4: /new {"realtime": true, "slowdown": S, "cameras": false} (practice.rt_speed): S in [1, 50] (default
+    the match's), cameras true / false; anything else is the player's 400."""
+    cfg = rt_cfg(("A",), fmt="single")
+    assert practice.rt_speed({}, cfg) == {"slowdown": float(cfg.slowdown), "cameras": True}
+    assert practice.rt_speed({"slowdown": 1, "cameras": False}, cfg) == {"slowdown": 1.0, "cameras": False}
+    for bad in ({"slowdown": 0.5}, {"slowdown": 51}, {"slowdown": True}, {"slowdown": "1"}, {"cameras": 1}):
+        try:
+            practice.rt_speed(bad, cfg)
+        except practice.Refused as exc:
+            assert exc.code == 400, exc
+        else:
+            raise AssertionError(bad)
+    from core.realtime import RealtimeService
+    assert RealtimeService.draw_images is True
+    sub = practice._RTService.make.__code__.co_varnames
+    assert "images" in sub
+
+
 def test_realtime_planning_budget():
     """core 0.5.0: an act takes effect at r + L, as in the match (no reaction delay D)."""
     cfg = rt_cfg(("A",), fmt="single")

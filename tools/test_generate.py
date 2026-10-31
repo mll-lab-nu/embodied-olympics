@@ -188,6 +188,35 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertFalse(g.legacy(hd, th))
 
 
+class TaskEntryDecl(unittest.TestCase):
+    """A [[tasks]] entry's own `timing` (task_decl: one track's longer preparation) and [modes.low] oracle_files (the
+    files an open oracle's module loads, copied into solution/ only)."""
+
+    def test_entry_timing_over_the_sport(self):
+        d, t = tt(TT_LOW)
+        self.assertIs(g.task_decl(d, t), d)
+        e = dict(t, timing={"prepare_timeout_s": 7200})
+        dd = g.task_decl(d, e)
+        self.assertEqual(dd["timing"]["prepare_timeout_s"], 7200)
+        self.assertEqual({k: v for k, v in dd["timing"].items() if k != "prepare_timeout_s"},
+                         {k: v for k, v in d["timing"].items() if k != "prepare_timeout_s"})
+        self.assertEqual(d["timing"]["prepare_timeout_s"], 1800)            # the sport's own stays
+        self.assertEqual(g.taskspec(dd, e, TT_LOW)["timing"]["prepare_s"], 7200)
+
+    def test_written_task_and_oracle_files(self):
+        from unittest import mock
+        d, t = tt(TT_LOW)
+        rel = "seat/robot_only.xml"
+        d2 = copy.deepcopy(d)
+        d2["modes"]["low"]["oracle_files"] = [rel]
+        e = dict(t, timing={"prepare_timeout_s": 7200})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(g.sportlib, "decl", lambda s: d2):
+            out = g.write_task(TT, TT_LOW, e, Path(tmp))
+            spec = json.loads((out / "tests" / "taskspec.json").read_text())
+            self.assertEqual(spec["timing"]["prepare_s"], 7200)
+            self.assertEqual((out / "solution" / rel).read_bytes(), (sportlib.SPORTS / TT / rel).read_bytes())
+
+
 class PersistentSeating(unittest.TestCase):
     def test_persistent_only_one_seat_per_side(self):
         """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side; a coach match
@@ -354,6 +383,33 @@ class Draws(unittest.TestCase):
         d2 = copy.deepcopy(d)
         d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
         self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
+
+
+class KitBase(unittest.TestCase):
+    """A seat with the GPU training kit starts FROM eai-train-base (the python base + the kit's /opt/train as one
+    shared layer) instead of copying /opt/train in every seat build."""
+
+    def test_seat_base(self):
+        self.assertEqual(g.seat_base({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}), g.kit_base_image())
+        self.assertEqual(g.seat_base({"seat": {"low": {}}}, {"action_level": "low"}), g.PY_IMAGE)
+        self.assertEqual(g.seat_base({}, {"action_level": "high"}), g.PY_IMAGE)
+
+    def test_base_image_recipe(self):
+        d = g.REPO / "tools" / "images"
+        self.assertEqual((d / "train-base" / "VERSION").read_text().strip(),
+                         (d / "train-kit" / "VERSION").read_text().strip())
+        froms = re.findall(r"^FROM\s+(\S+)", (d / "train-base" / "Dockerfile").read_text(), re.M)
+        self.assertEqual(froms, [g.kit_image(), g.PY_IMAGE])
+
+    def test_no_copy_of_opt_train_in_the_seat(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = g.REPO / "sports" / TT
+            d, tk = tt(TT_LOW)
+            d = copy.deepcopy(d)
+            d.setdefault("seat", {}).setdefault("low", {})["train_kit"] = True
+            out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
+            self.assertNotIn("/opt/train /opt/train", out)
+            self.assertIn("/opt/train/kitcheck.py", out)
 
 
 if __name__ == "__main__":
