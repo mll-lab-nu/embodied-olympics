@@ -3,7 +3,8 @@ task's simulator): an official format-match world at level L (sim/platform_side.
 its process, wait=True) and the NPC on seat A through the NPC path (core/npc.py Local: begin / act with the view a
 practice service gives an NPC seat: the match's observation state + the PNG of the frames a seat's observe delivers,
 camera_latency_steps old; its act parsed by the joint layer, held one act in flight, in effect D steps after its
-receipt, every [devworld.npc] every steps), whole games.
+receipt, every [devworld.npc] every steps), whole games. Per point it records the NPC's serves with their kinds
+(flat / lob: npc/partner.json serve.kinds); the table counts them per kind, with the level's returns of each.
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/npc_strength.py --level 1 --seed 11 \
         --games 2 --out G.json        then: python3 sports/tennis_g1/screen/npc_strength.py table G.json ...
@@ -102,9 +103,12 @@ def play_game(level: int, seed: int) -> dict:
             sl = [x for x in g.serve_log if x.get("point") == p["point"] - 1]
             sh = outcomes(ev, P.CO.COURT_X, P.CO.COURT_Y)
             good = any(x.get("verdict") == "good" for x in sl)
+            kinds = getattr(npc.players.get(("w", "A")), "serve_kinds", {}) or {}
             points.append({"server": p["server"], "winner": p["winner"], "let": bool(p["let"]), "hits": p["hits"],
                            "how": p["how"][:70], "serve_good": good,
                            "npc_serves": [x.get("verdict") for x in sl] if p["server"] == "A" else [],
+                           "npc_serve_kinds": ([kinds.get((p["point"], x.get("serve_no"))) for x in sl]
+                                               if p["server"] == "A" else []),
                            "return_in": (any(x[0] == 2 and x[2] == "in" for x in sh) if good else None),
                            "npc_hits": sum(1 for x in sh if x[1] == "A")})
             ev.clear()
@@ -132,6 +136,14 @@ def table(files):
                 if p["server"] == "A":
                     X["serves"] += len([v for v in p["npc_serves"] if v in ("good", "fault")])
                     X["serves_good"] += len([v for v in p["npc_serves"] if v == "good"])
+                    kinds = p.get("npc_serve_kinds") or [None] * len(p["npc_serves"])
+                    for v, kd in zip(p["npc_serves"], kinds):
+                        if kd is not None and v in ("good", "fault"):
+                            X[f"serves_{kd}"] += 1
+                            X[f"serves_good_{kd}"] += v == "good"
+                    if p["serve_good"] and kinds and kinds[-1] is not None:   # the level's return of the good one
+                        X[f"lv_ret_n_{kinds[-1]}"] += 1
+                        X[f"lv_ret_in_{kinds[-1]}"] += bool(p["return_in"])
                 elif p["serve_good"]:
                     X["ret_n"] += 1
                     X["ret_in"] += bool(p["return_in"])
@@ -142,6 +154,10 @@ def table(files):
                          "points_wilson95": wilson(X["won"], X["decided"]), "lets": X["lets"],
                          "npc_serves_good": [X["serves_good"], X["serves"]],
                          "npc_returns_of_serve": [X["ret_in"], X["ret_n"]], "npc_hits": X["npc_hits"]}
+        for kd in ("flat", "lob"):                       # the partner's two serves (npc/partner.json serve.kinds)
+            if X[f"serves_{kd}"]:
+                out[f"L{lv}"][f"npc_serves_good_{kd}"] = [X[f"serves_good_{kd}"], X[f"serves_{kd}"]]
+                out[f"L{lv}"][f"level_returns_in_of_{kd}"] = [X[f"lv_ret_in_{kd}"], X[f"lv_ret_n_{kd}"]]
     return out
 
 
