@@ -227,6 +227,7 @@ class Eye:
     SLOW_BONUS = float(os.environ.get("ENGREF_SLOW", "0"))
     SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
+    LAND_CORR_BY = {}                            # per base stroke (round 2: the backhands, calibrated in drills)
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
@@ -311,7 +312,8 @@ class Eye:
         vh = np.array([o["vel"] for _, o, _ in cand])
         vout = np.array([CT.impact(vh[m], vin[m], n[m], CT.M_NOMINAL, r=0.03)[0] for m in range(len(cand))])
         lands, z_net = fly(q, vout)
-        lands[:, :2] += self.LAND_CORR            # the hits' measured returns: the model's landings, corrected
+        lands[:, :2] += np.array([self.LAND_CORR_BY.get(o.get("base", "fh"), self.LAND_CORR) for _, o, _ in cand])
+                                                  # the hits' measured returns: the model's landings, corrected
         good = (np.abs(lands[:, 0]) <= c.X - 0.25) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
                (z_net >= c.NET_TOP + 0.3)
         prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
@@ -337,6 +339,7 @@ class Eye:
         self.choice = (self.key, i)
         k_c = int(round(T[j] / DT))
         return {**base, "k_c": k_c, "contact": Z[j].round(4).tolist(), "rel": o["rel"], "scale": o["scale"],
+                "base": o.get("base", "fh"),
                 "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
                 "ret_good": bool(good[pick])}
 
@@ -382,39 +385,61 @@ class StrokeTable:
         import json
         d = json.load(open(path))
         self.options = []
-        for sc, S in d["scales"].items():
-            for r, R in S["rows"].items():
-                if abs(int(r) - S["contact_row"]) > 4:
-                    continue
-                self.options.append({"scale": float(sc), "row": int(r), "crow": int(S["contact_row"]),
-                                     "n_rows": int(S["n_rows"]), "rel": R["rel"], "normal": R["normal"],
-                                     "vel": R["vel"]})
+        groups = d.get("bases") or {"fh": d["scales"]}
+        for base, scales in groups.items():
+            if base not in BASES:
+                continue
+            for sc, S in scales.items():
+                for r, R in S["rows"].items():
+                    if abs(int(r) - S["contact_row"]) > 4:
+                        continue
+                    self.options.append({"base": base, "scale": float(sc), "row": int(r), "crow": int(S["contact_row"]),
+                                         "n_rows": int(S["n_rows"]), "rel": R["rel"], "normal": R["normal"],
+                                         "vel": R["vel"]})
 
 
 CAN = np.asarray(BP.CANNED["q"], float)          # the canned forehand: 137 rows of the 14 arm joints
 CAN_N = len(CAN)
+
+
+def _bases():
+    """The canned strokes by name: fh (the forehand, builtin_players.CANNED) and the backhand-side ones of
+    rl/g1_strokes_base.json (round 2): {name: (rows, contact row)}."""
+    import json
+    out = {"fh": (CAN, BP.CANNED_CONTACT_ROW)}
+    p = os.path.join(os.path.dirname(WK.DEFAULT), "g1_strokes_base.json")
+    if os.path.exists(p) and os.environ.get("ENGREF_BACKHAND") == "1":   # not calibrated yet (round 2): off
+        for k, v in json.load(open(p))["strokes"].items():
+            out[k] = (np.asarray(v["q"], float), int(v["contact_row"]))
+    return out
+
+
+BASES = _bases()
 KEEP_ROWS = 25                                   # a re-timed stroke's last rows before the contact keep their speed
 
 
-def base_index(scale, row):
+def base_index(scale, row, base="fh"):
     """The canned stroke's (fractional) row that row `row` of its version resampled to `scale` is."""
-    n = int(round(CAN_N * scale))
-    return row * (CAN_N - 1) / (n - 1)
+    N = len(BASES[base][0])
+    n = int(round(N * scale))
+    return row * (N - 1) / (n - 1)
 
 
-def rows_at(idx):
-    """Arm rows at fractional indices of the canned stroke."""
-    idx = np.clip(np.asarray(idx, float), 0, CAN_N - 1)
-    return np.stack([np.interp(idx, np.arange(CAN_N), CAN[:, j]) for j in range(14)], -1).round(4).tolist()
+def rows_at(idx, base="fh"):
+    """Arm rows at fractional indices of a canned stroke."""
+    Q = BASES[base][0]
+    idx = np.clip(np.asarray(idx, float), 0, len(Q) - 1)
+    return np.stack([np.interp(idx, np.arange(len(Q)), Q[:, j]) for j in range(14)], -1).round(4).tolist()
 
 
-def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4):
+def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4, base="fh"):
     """The forehand's rows for a plan sent at k_now (row 0 takes effect at k_now + 1) whose canned index reaches the
     option's contact index (base_index(scale, row)) at k_contact: from index u0 (0: the ready pose, holding it first
     when early; otherwise the index the arm is at, re-timed by warping the rest of the approach, at most max_warp
     faster or slower than the option's speed), then the follow-through at the option's speed. (indices, None) or
     (None, why)."""
-    bc = base_index(scale, row)
+    bc = base_index(scale, row, base)
+    CAN_N = len(BASES[base][0])
     rate = (CAN_N - 1) / (int(round(CAN_N * scale)) - 1)          # canned rows per 10 ms at this scale
     N = k_contact - (k_now + 1)                                    # rows until the contact row (exclusive)
     if N < 1 or bc - u0 <= 0:
@@ -470,6 +495,11 @@ class EngReference:
         self.eye = Eye(self.f, self.court)
         sp = os.path.join(os.path.dirname(WK.DEFAULT), "g1_serves.json")
         self.serves = StrokeTable(sp) if os.path.exists(sp) and self.SERVE_AIM != "canned" else None
+        mp = os.path.join(os.path.dirname(WK.DEFAULT), "g1_serves_measured.json")
+        self.serves_measured = None
+        if self.serves is not None and os.path.exists(mp):
+            import json
+            self.serves_measured = json.load(open(mp))["serves"]
         self.rng = np.random.default_rng([int(seed), 7])
         self.placed, self.mode, self.k_walk = None, "stand", -10
         self.plan, self.swing, self.serving, self.target = None, None, None, None
@@ -612,30 +642,35 @@ class EngReference:
         (or option) warps the rest of its approach from where the arm is (stroke_plan)."""
         if pl is None or pl.get("k_c") is None or not pl.get("in", True):
             return None
-        sc = float(pl.get("scale", 1.0))
+        sc, bs = float(pl.get("scale", 1.0)), pl.get("base", "fh")
         k_c, row = int(pl["k_c"]) + self.shift(sc), int(pl.get("row", ROW))
         sw = self.swing
         if sw is None:
             if k_c - k > row + 1 + self.SEND:
                 return None
-            idx, why = stroke_plan(sc, k, k_c, row)
+            idx, why = stroke_plan(sc, k, k_c, row, base=bs)
             if idx is None:
                 return None
-            self.swing = {"k0": k + 1, "idx": idx, "k_c": k_c, "row": row, "scale": sc, "ret_land": pl.get("ret_land")}
+            self.swing = {"k0": k + 1, "idx": idx, "k_c": k_c, "row": row, "scale": sc, "base": bs,
+                          "ret_land": pl.get("ret_land")}
             self.stats["strokes"] += 1
-            return rows_at(idx)
-        if k_c == sw["k_c"] and sc == sw["scale"] and row == sw["row"]:
+            return rows_at(idx, bs)
+        if k_c == sw["k_c"] and sc == sw["scale"] and row == sw["row"] and bs == sw["base"]:
             return None
         if k_c - k < self.MIN_RETIME_STEPS:
             return None
         j = k + 1 - sw["k0"]                        # the row of the sent plan that would be in force at k + 1
         u0 = sw["idx"][min(max(j, 0), len(sw["idx"]) - 1)]
-        idx, why = stroke_plan(sc, k, k_c, row, u0=u0)
+        if bs != sw["base"]:                        # another stroke: only while the arm still holds the ready pose
+            if u0 > 2.0:
+                return None
+            u0 = 0.0
+        idx, why = stroke_plan(sc, k, k_c, row, u0=u0, base=bs)
         if idx is None:
             return None
-        sw.update(k0=k + 1, idx=idx, k_c=k_c, row=row, scale=sc, ret_land=pl.get("ret_land"))
+        sw.update(k0=k + 1, idx=idx, k_c=k_c, row=row, scale=sc, base=bs, ret_land=pl.get("ret_land"))
         self.stats["retimes"] += 1
-        return rows_at(idx)
+        return rows_at(idx, bs)
 
     # -------------------------------------------------------------- the serve (stiff stand)
     def serve(self, st, k, serve):
@@ -678,10 +713,43 @@ class EngReference:
                 return {"type": "plan", "groups": ["arms"], "q": rows}
         return None
 
+    RECV_V = (0.7, 0.9, 0.2)                     # the receiver's sideways / depth speed, start time (the walker's)
+
+    def serve_measured(self, me, right):
+        """From the measured legal serves of this court (their shuttle state right after the hit, relative to the
+        server's spot): "corner" the one the receiver (at its spot, RECV_V) needs the most time to reach; "middle" the
+        one it reaches with the most time to spare."""
+        c = self.court
+        best = None
+        for x in self.serves_measured:
+            if x["right"] != right or not x["legal"] or not x.get("hit") or x.get("scale") is None:
+                continue
+            p = np.array(x["hit"]["pos"]) * np.array([-1, -1, 1])   # the receiver's frame
+            v = np.array(x["hit"]["v"]) * np.array([-1, -1, 1])
+            fl = predict(p, v, t_max=3.0)
+            sp = np.array([(0.5 * c.X if right else -0.5 * c.X) - 0.25, -4.0 * c.scale])   # its forehand spot
+            slack = 9.0
+            for t, q, qv in fl:
+                if q[1] > -0.3 or qv[2] >= 0 or not 0.85 <= q[2] <= 1.15:
+                    continue
+                dd = np.abs(q[:2] - HIT_REL[:2] - sp)
+                slack = min(slack, 0.25 + self.RECV_V[2] + max(dd[0] / self.RECV_V[0], dd[1] / self.RECV_V[1]) - t)
+            score = slack if self.SERVE_AIM == "corner" else -slack
+            if best is None or score > best[0]:
+                best = (score, {"scale": x["scale"], "row": x["row"], "base": "fh", "land": x["land"],
+                                "slack_s": round(float(slack), 3)})
+        if best is None:
+            return None
+        o = best[1]
+        r = next(r for r in self.serves.options if r["scale"] == o["scale"] and r["row"] == o["row"])
+        return {**o, "rel": r["rel"]}
+
     def serve_option(self, me, right):
         """The serve (rl/g1_serves.json: the stroke from the serve's stiff stance) for the aim: "corner" the legal
         serve the receiver needs the most time to reach (from its spot, at the walker's measured speeds) - the
         degeneracy probe (Chi 10-31, P4); "middle" the one landing nearest the service court's middle. None: none."""
+        if self.serves_measured is not None:            # round 2: pick from measured serves (diag/servecal.py)
+            return self.serve_measured(me, right)
         tab = self.serves
         if tab is None:
             return None

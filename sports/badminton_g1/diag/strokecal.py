@@ -30,23 +30,25 @@ import walkcheck as WC  # noqa: E402
 SCALES = (0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8)
 
 
-def scaled_rows(scale):
-    can = np.asarray(BP.CANNED["q"], float)
+def scaled_rows(scale, base="fh"):
+    import engref as E
+    can = E.BASES[base][0]
     n = int(round(len(can) * scale))
     src = np.linspace(0, len(can) - 1, n)
     return np.stack([np.interp(src, np.arange(len(can)), can[:, j]) for j in range(14)], -1)
 
 
-def contact_row(scale):
-    return int(round(BP.CANNED_CONTACT_ROW * scale))
+def contact_row(scale, base="fh"):
+    import engref as E
+    return int(round(E.BASES[base][1] * scale))
 
 
-def measure(policy, scale, trial, lead=60, stand=False):
+def measure(policy, scale, trial, lead=60, stand=False, base="fh"):
     """stand: the serve's stance (builtin_players.stand_plan: legs stiff, no walker), else the walker standing."""
     sim = WC.Sim(policy, 1, trial)
     sim.place(0.0, -1.6)
-    rows = scaled_rows(scale)
-    rc = contact_row(scale)
+    rows = scaled_rows(scale, base)
+    rc = contact_row(scale, base)
     lo, hi = rc - 6, rc + 6
     out = {}
     for i in range(lead + len(rows) + 10):
@@ -86,8 +88,15 @@ def main():
     table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
     import hashlib
     table["policy_sha"] = hashlib.sha256(open(a.policy, "rb").read()).hexdigest()[:16]
-    for sc in SCALES:
-        runs = [m for m in (measure(a.policy, sc, t, stand=a.stand) for t in range(a.trials)) if m]
+    import engref as E
+    bases = ["fh"] if a.stand else list(E.BASES)
+    table["bases"] = {}
+    for base in bases:
+      table["bases"][base] = {}
+      for sc in SCALES:
+        runs = [m for m in (measure(a.policy, sc, t, stand=a.stand, base=base) for t in range(a.trials)) if m]
+        if not runs:
+            continue
         rows = {}
         for j in sorted(runs[0]):
             R = [r[j] for r in runs if j in r]
@@ -98,9 +107,12 @@ def main():
             rows[str(j)] = {"rel": np.round(rel, 4).tolist(), "normal": np.round(nrm, 4).tolist(),
                             "vel": np.round(vel, 3).tolist(),
                             "spread_m": round(float(np.max(np.std([x["rel"] for x in R], 0))), 4)}
-        table["scales"][str(sc)] = {"n_rows": len(scaled_rows(sc)), "contact_row": contact_row(sc), "rows": rows,
-                                    "trials": len(runs)}
-        print(sc, contact_row(sc), rows.get(str(contact_row(sc))), flush=True)
+        entry = {"n_rows": len(scaled_rows(sc, base)), "contact_row": contact_row(sc, base), "rows": rows,
+                 "trials": len(runs)}
+        table["bases"][base][str(sc)] = entry
+        if base == "fh":
+            table["scales"][str(sc)] = entry
+        print(base, sc, contact_row(sc, base), rows.get(str(contact_row(sc, base))), flush=True)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     json.dump(table, open(a.out, "w"), indent=1)
 
