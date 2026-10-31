@@ -155,14 +155,15 @@ def test_jointpd():
             q0 = d.qpos[pd.qadr].copy()
             for _ in range(40):
                 kp = None if caps is None else 0.25 * caps[0]
-                kd = None if caps is None else 0.25 * caps[1]
+                kd = None if caps is None else 0.25 * caps[0] * float(pd.act.dt)   # kd: no bound (implicit damping)
                 pd.write(d, q0, kp=kp, kd=kd)
                 mujoco.mj_step(m, d)
             runs.append(np.r_[d.qpos, d.qvel, pd.measured(d)[1]])
         assert np.array_equal(runs[1], runs[2]) and not np.array_equal(runs[0], runs[1]), name
         if caps is not None:
             assert pd.check(kp=-caps[0]) is not None
-            assert pd.check(kp=caps[0] * 2, kd=caps[1] * 2) is None     # taken (write() clips it)
+            assert pd.check(kp=caps[0] * 2, kd=1e6) is None     # taken (write() clips the kp; any kd)
+            assert np.isinf(caps[1]).all()
         pdf = B.pd(m)
         assert pdf.check(kp=1.0) is not None and pdf.check(tau=np.zeros(len(pdf.qadr))) is not None
 

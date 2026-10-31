@@ -52,9 +52,10 @@ the first 5 s). A handover blends to its stance and re-initialises it (term hist
 
 Parameters (user decisions 2026-10-08, D3 / D4; body.toml [lowlevel]): one plan per 20 ms, rows held for their 10 ms
 step (zero-order hold), at most 300 rows; the gains: any non-negative kp / kd (#417 option 4': the real LowCmd takes
-any), clipped only at the simulator's numerical-stability bound (bodies/gainbound.py, [lowlevel.stability]: the 1 ms
-explicit PD is stable while h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint; a plan's gains above
-it are clipped to it and reported, event gain_clipped, gain_clipping()); the kick skill hands the legs back without a blend, a plan after a 0.3 s blend; a
+any), clipped only at the simulator's numerical-stability bound (bodies/gainbound.py, [lowlevel.stability]: the PD's
+damping is integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators), stable for any kd; its stiffness
+is explicit at the 1 ms step, kp_max = 4 I / h^2 per joint; a plan's kp above it is clipped to it and reported, event
+gain_clipped, gain_clipping()); the kick skill hands the legs back without a blend, a plan after a 0.3 s blend; a
 handover not confirmed stable within 2 s releases the agent's walking command (logged), it is not refused.
 Joint sensing (Arbiter(rig, sensing=seed), bodies/sensing.py): the PD, the walking policy and observe() read the
 joints as the encoders report them (quantum, velocity noise); off (the exact state) unless a seed is given. A sport's action layer uses this for any mix of groups: e.g. table tennis on a legged robot keeps
@@ -120,7 +121,7 @@ class Arbiter:
         self.dt, self.substeps = rig.dt, rig.substeps
         keys = [self.bm.short(j) for j in JOINTS]
         self.act = SV.Actuators(m, self.aid, self.vadr, self.tau_max, self.dt / self.substeps,
-                                envelope=SV.unitree_envelope(D, keys))
+                                envelope=SV.unitree_envelope(D, keys), implicit=SV.implicit_damping(D))
         self._env = self.act.env
         # the joint sensors (bodies/sensing.py, body.toml [sensing]): None = the exact state; a seed (or (seed, stream))
         # = the PD, the walking policy and observe() all read the measured joint state
@@ -132,14 +133,15 @@ class Arbiter:
         self.max_rows = int(LL["max_rows"])
         self.min_plan = int(LL["min_plan_interval_steps"])          # one plan per 20 ms (D3, 2026-10-08)
         # the simulator's numerical-stability bound on the gains (bodies/gainbound.py, body.toml [lowlevel.stability]):
-        # the PD below is explicit at the physics step h, stable while h^2 kp + 2 h kd < 4 I (I: the joint's lowest
-        # effective inertia); each gain alone at its edge, never below a documented real gain (kp_floor / kd_floor).
+        # the damping is integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators), stable for any kd;
+        # the stiffness is explicit at the physics step h: kp_max = 4 I / h^2 (I: the joint's lowest effective inertia).
         # Not a realism value: the real LowCmd takes any gain
         S = LL["stability"]
         I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
         h = self.dt / self.substeps
-        self.kp_max = np.maximum(4.0 * I / (h * h), [float((S.get("kp_floor") or {}).get(k, 0.0)) for k in keys])
-        self.kd_max = np.maximum(2.0 * I / h, [float((S.get("kd_floor") or {}).get(k, 0.0)) for k in keys])
+        self.act.inertia = I.copy()          # the implicit stage's braking test (bodies/servo.py Actuators)
+        self.kp_max = 4.0 * I / (h * h)
+        self.kd_max = np.full(n, np.inf) if self.act.implicit else 2.0 * I / h   # explicit: gainbound.bounds
         H = LL["handover"]
         self.H = H
         self.stand_kp = np.array(H["stand_kp"] * 2, float)
@@ -581,7 +583,7 @@ class Arbiter:
         tau = self.kp * (q_des - q) + self.kd * (self.qd_des - qd) + self.ff + self.wrist_ff
         tau = tau + np.where(self.bias_mask, d.qfrc_bias[self.vadr], 0.0)
         self.act.env = self._env if self.use_envelope else None
-        self.act.write(d, tau)
+        self.act.write(d, tau, self.kd)                    # kd: the damping, implicit where the body says so
 
     # ------------------------------------------------------------------ the record
     def memory(self):

@@ -115,7 +115,7 @@ name = "bodies_selfcollision"
 kind = "library"
 file = "/opt/ro/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "92634c19d3e7cb005f79b7ffe5af9a119bda1538a4ceab1cd32927029277c7c2"
+sha256 = "cd55cae28ffd4c68cd7686771538c73ad3de5d1e54f60a6642cc0728fcfc4344"
 version = "g1-4"
 api = ["the robot's self-collision (body.toml [self_collision]): its contact pairs (arms x trunk and legs, arm x arm, the palms too: robot.py palm_pairs), plan / add_pairs, the Monitor that records them; the arms cannot pass through the body"]
 [[tools]]
@@ -123,7 +123,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "c7be986b89657e1818f3c13e490e7d5be724dec93d5059f0ea5c59b31ad911e3"
+sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -139,7 +139,7 @@ name = "bodies_realism"
 kind = "library"
 file = "/opt/ro/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "8d7ae6c66ef27124f4d0143c51a09945d3a7bddb035612ac1d57cb68e62a69f3"
+sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
 [[tools]]
@@ -170,7 +170,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "b5a5894890f8a22f87674344d23041ba7a2979fa7284f7670c5a84d5096bd7b0"
+sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 [[tools]]
@@ -178,7 +178,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "a17223ea87973653aefd46b7e58a1d7e4bd7c7a547180d8037c844a32a43f724"
+sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 [[tools]]
@@ -194,7 +194,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "3d99e6ce36f5b4a30c5b052a749eebff97169752e87acc1bf04421c176c63eb7"
+sha256 = "b2fe049d5972509e6b56f23bfe0455da6e3fda420a5a5b5283d4f74cd98b9900"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 [[tools]]
@@ -202,7 +202,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "7237a875e87bbbc1e97e743f9db6698754ba47aa52b93b56d68860bdbaf73d8a"
+sha256 = "e965328292cd77db3d50f84064747485605a441b38c6a7244caaa959ea86dff4"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 [[tools]]
 name = "falcon_policy"
