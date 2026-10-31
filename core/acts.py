@@ -202,9 +202,9 @@ class ActionQueue:
                 if low is not None:
                     self.apply(seat, low, None, "tick")
         plat = getattr(match, "platform_commands", None) if tick else None
-        if plat is not None:                         # core 0.4.1: the platform side's commands due at k
-            from .parity import ParityStats, split
-            for side, low in plat(k, wait=self.platform_wait) or ():
+        if plat is not None or (tick and self.platform_pending):   # core 0.4.1: the platform side's commands due at
+            from .parity import ParityStats, split                 # k (core 0.5.6: a platform seat's, received)
+            for side, low in (plat(k, wait=self.platform_wait) if plat is not None else None) or ():
                 low, decided, info_steps = split(low)
                 st = self.platform_parity.setdefault(str(side), ParityStats())
                 if decided is not None:
@@ -257,6 +257,20 @@ class ActionQueue:
                 self.on_effect(item, info)
             done.append(item)
         return done
+
+    def platform_receive(self, side: str, cmds: list, decided: int, received: int, info_steps: dict | None = None):
+        """Core 0.5.6 (core/platform_seat.py): a platform seat's commands, received at step `received` (the step the
+        world was at when its reply arrived; with the service's lock held), in effect at received + L like a seat's
+        act, applied at that boundary in order; measured as decided at `decided` (the step of the observation they
+        answer) with the information of `info_steps`."""
+        from .parity import ParityStats
+        st = self.platform_parity.setdefault(str(side), ParityStats())
+        for low in cmds:
+            st.decision(int(decided), info_steps)
+            self.platform_seq += 1
+            if self.lead() > 0:
+                st.held += 1
+            self.platform_pending.append([int(received) + self.lead(), self.platform_seq, side, low, int(decided)])
 
     def parity_report(self) -> dict:
         """Core 0.4.7: {side: the measured timing of its platform commands} (core/parity.py ParityStats.report)."""
