@@ -5,6 +5,7 @@ action layer, the outcome rule, the team channel). Run alone in the sim image: p
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import math
 import os
@@ -535,6 +536,37 @@ def test_exploit_no_draw_shootout():
     m.w.done, m.w.winner, m.w.end_reason = True, "B", "pso_coin_toss"
     assert decide(m, None, None, ["A", "B"]).winner == "B"
     assert decide(m, None, None, ["A", "B"]).decided_by == "coin_toss"
+
+
+def test_round_robin_draw_and_playoff_shootout():
+    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
+    a Championship round-robin fixture): a level full time ends the world with no winner and the core calls it a draw
+    (the observation's result: winner None, how draw); a decided full time keeps its winner. Not allowed (a playoff,
+    the open board): the same level full time stops for the shoot-out (HSL Law 14)."""
+    assert P.DECL["tiebreaks"]["draw_after"] == "goals"
+    for draws, score, done, winner in (("goals", (1, 1), True, None), ("goals", (2, 1), True, "A"),
+                                       (None, (1, 1), False, None)):
+        c = cfg("duel")
+        try:
+            c = dataclasses.replace(c, draws=draws)                  # core 0.5.2's MatchConfig.draws
+        except TypeError:                                            # an older core: the field the world reads
+            object.__setattr__(c, "draws", draws)
+        m = P.SPORT.build(c)
+        w = m.w
+        w.period, w.score = 2, {"A": score[0], "B": score[1]}
+        w.state = "playing"
+        w.period_k = int(round((S.HALF_S + 1.0) / S.CONTROL_DT))      # the second half's clock has run out
+        w._period_end()
+        assert w.done == done and w.winner == winner, (draws, score, w.done, w.winner, w.end_reason)
+        if draws and score[0] == score[1]:
+            res = m.observe("A")["result"]
+            assert res["winner"] is None and res["how"] == "draw", res
+            import inspect
+            if "draw_after" in inspect.signature(decide).parameters:         # core 0.5.2 (not on this branch's base)
+                out = decide(m, None, None, ["A", "B"], draw_after=c.draws)
+                assert out.draw and out.winner is None and out.decided_by == "draw", out
+        if not draws:
+            assert w.stopped and w.stopped["kind"] == "full_time" and w.period == "pso", w.stopped
 
 
 # ------------------------------------------------------------------------------------------------ E11

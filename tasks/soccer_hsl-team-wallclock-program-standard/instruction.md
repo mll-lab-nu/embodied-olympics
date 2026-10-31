@@ -20,7 +20,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 ### Timing
 - Duration: after preparation, the match takes about 4 hours of real time.
 - Speed: during play the world runs at 1/10 of real speed (one second of game time takes 10 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 10 h 22 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 10 h 30 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -34,7 +34,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Watch your opponents throughout the match: their recurring patterns, strengths and weaknesses, and how their play changes. Use what you see to anticipate them and adapt your tactics; how you model them is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 120 s.
+- After every scoring unit the world freezes for up to 120 s; at half time, up to 600 s.
 - Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
 - Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when every seat has sent it, or at the deadline.
