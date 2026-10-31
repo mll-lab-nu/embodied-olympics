@@ -691,8 +691,8 @@ def test_exploit_live_ball_after_a_basket():
     """E13: a made basket does not stop play (D5, FIBA Art. 9.1); the net drops the ball under the ring; inside the
     no-charge semicircle the scoring team's closed hand does not take it and the other team's does, and the shot clock
     starts then; nobody hands it over (world.TAKE_S None, low-10): a ball nobody takes is a held ball after LOOSE_S
-    (D11), the scoring team's check ball (with TAKE_S set, low-9's hand-over: the other team's robot nearest the ring
-    gets it within TAKE_S)."""
+    (D11), the check ball of the team that was to take it (low-11; low-10 gave it to the scorers: E33) (with TAKE_S
+    set, low-9's hand-over: the other team's robot nearest the ring gets it within TAKE_S)."""
     m = SPORT.build(TEAM)
     w = m.w
     _made_basket(w)
@@ -729,8 +729,68 @@ def test_exploit_live_ball_after_a_basket():
         return
     _run(m2, int((W.LOOSE_S + 0.5) / W.CONTROL_DT))
     assert not [e for e in w2.events if e["ev"] == "handed"], w2.events[-5:]
-    assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "A", w2.stopped
+    assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "B", w2.stopped
     assert w2.score == {"A": 2, "B": 0} and w2.holder is None
+
+
+def _ball_at_rest(w, xy=(4.0, 0.0)):
+    """Nobody holds the ball; it lies still on the floor at xy, away from every robot, every hand open."""
+    import mujoco
+
+    w.release_all()
+    w.hands[:] = False
+    w.d.qpos[w.bq : w.bq + 3] = (xy[0], xy[1], W.C.BALL_R)
+    w.d.qvel[w.bv : w.bv + 6] = 0.0
+    mujoco.mj_forward(w.m, w.d)
+
+
+def test_exploit_held_ball_after_a_basket():
+    """E33 (low-11, the owner 2026-10-31; D11): a ball nobody takes after a made basket (world.inbound still set: no
+    robot has held it since the basket) is a held ball after LOOSE_S that restarts with a check ball to the team that
+    was to take it, never to the scorers (low-10's OTHER[possession] gave it to the scorers: in the owner's test the
+    scoring team got every check ball back, 12 : 0 with the other team never in possession); every other held ball
+    keeps the rule, the ball to the team that did not have the last possession: a ball the other team took after the
+    basket and dropped (the scorers' ball), and a ball dropped in live play after a check ball."""
+    W_LOOSE = int((W.LOOSE_S + 0.5) / W.CONTROL_DT)
+    NEAR = int(round(W.LOOSE_S / W.CONTROL_DT)) - 10  # (the last two cases: D11's count run on near its end, E6 runs it)
+    m = SPORT.build(TEAM)  # A scores; nobody touches the ball under the ring
+    w = m.w
+    _made_basket(w)
+    _run(m, W_LOOSE)
+    assert w.score == {"A": 2, "B": 0} and w.holder is None and (w.inbound or {}).get("team") == "B", w.inbound
+    assert w.stopped and w.stopped["kind"] == "held_ball" and w.stopped["why"] == "loose ball", w.stopped
+    assert w.stopped["restart"] == "B" and w._held_ball_team() == "B", w.stopped  # the team that was to take it
+    m.resume()
+    lo, hi = W.CHECK["holder_r"]
+    assert w.holder == "B1" and w.possession == "B" and w.inbound is None and w.cleared, (w.holder, w.possession)
+    assert lo <= float(np.hypot(*w.xy(w.idx["B1"]))) <= hi, w.xy(w.idx["B1"])  # B's check ball
+    m2 = SPORT.build(TEAM)  # A scores; B takes the ball under the ring, then drops it and nobody takes it
+    w2 = m2.w
+    _made_basket(w2)
+    _run(m2, 50)
+    assert w2.score == {"A": 2, "B": 0} and w2.inbound is not None and w2.possession == "B"
+    i = w2.idx["B2"]
+    w2.place("B2", 0.3, 0.0, math.pi)
+    w2.hands[i] = True
+    w2.d.qpos[w2.bq : w2.bq + 3] = w2.d.site_xpos[w2.palm[i, 1]]
+    w2.d.qvel[w2.bv : w2.bv + 6] = 0.0
+    w2.exclude = {}
+    w2._grip_catch()
+    assert w2.holder == "B2" and w2.inbound is None and w2.possession == "B" and w2.shot_clock_on, w2.holder
+    w2.place("B2", 1.2, -1.0, 0.0)
+    _ball_at_rest(w2)
+    w2.loose_k = NEAR
+    _run(m2, 20)
+    assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "A", w2.stopped
+    m3 = SPORT.build(TEAM)  # live play: A's check ball, the ball dropped and left lying
+    w3 = m3.w
+    _run(m3, LIVE + 1)
+    assert w3.possession == "A" and w3.inbound is None and not w3.stopped
+    _ball_at_rest(w3)
+    w3.loose_k = NEAR
+    _run(m3, 20)
+    assert w3.stopped and w3.stopped["kind"] == "held_ball" and w3.stopped["restart"] == "B", w3.stopped
+    assert w3.score == {"A": 0, "B": 0}
 
 
 def test_exploit_release_jitter_is_paired():

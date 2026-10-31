@@ -28,7 +28,8 @@ ball): the ball drops through the net and the other team takes it under the ring
 it inside the no-charge semicircle; TAKE_S: the low-9 referee's hand-over, off by default); the ball cleared beyond
 the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a dribbled ball can be
 stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
-ball on the floor is live: a robot may pick it up, D22 dropped in low-10); game time, the winning score, overtime. A
+ball on the floor is live: a robot may pick it up, D22 dropped in low-10; a ball nobody took after a made basket: the
+check ball of the team that was to take it, low-11); game time, the winning score, overtime. A
 stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play
 resumes with a check ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11). The world ends at TIME_CAP_S of world time (D23).
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
@@ -77,12 +78,12 @@ DRIBBLE_STOP_S, DRIBBLE_STOP_M = 0.5, 0.05  # ... until for this long it has not
 STEAL_FREE_S = 1.0  # D19: a ball taken by a steal cannot be stolen back for this long (screening step 4: pressing
 # teams otherwise traded a dribbled ball back and forth, up to 99 steals in a game)
 LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball (D11; a ball on the floor is live and may be picked up:
-# study C 5, a joint-level squat takes it off the floor in about 2.9 s)
+# study C 5, a joint-level squat takes it off the floor in about 2.9 s); the team it restarts with: _held_ball_team
 LODGED_S, LODGED_Z = 2.0, C.RIM_Z - 0.8  # a ball resting this high (on the ring, the bracket or the board) for 2 s
 TAKE_S = None  # after a made basket the other team takes the ball under the ring (FIBA Art. 9.1); a number: the
 # referee hands it to that team's standing robot nearest the ring after this many seconds (low-9's D5, 4.0: the G1 was
 # then held unable to take a ball off the floor; study C 5 found the squat pick-up, so low-10 plays FIBA's live ball and
-# a ball nobody takes is a held ball after LOOSE_S, D11)
+# a ball nobody takes is a held ball after LOOSE_S, D11, low-11: the check ball of the team that was to take it)
 PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
 # The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
 # these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
@@ -1208,16 +1209,12 @@ class World:
             self.loose_k += 1
             if self.inbound is not None and TAKE_S is not None and (self.k - self.inbound["k"]) * CONTROL_DT >= TAKE_S:
                 self._hand_inbound()
-            elif self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball: the defence's ball (Art. 12; D11)
-                return self._stop(
-                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="loose ball"
-                )
+            elif self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball (D11)
+                return self._stop("held_ball", restart=self._held_ball_team(), why="loose ball")
         if self.holder is None and bp[2] > LODGED_Z and np.linalg.norm(bv) < 0.05:
             self.lodged_k += 1
             if self.lodged_k * CONTROL_DT >= LODGED_S:
-                return self._stop(
-                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="ball lodged"
-                )
+                return self._stop("held_ball", restart=self._held_ball_team(), why="ball lodged")
         else:
             self.lodged_k = 0
         if self.shot_clock_on and self.possession is not None and self.k > self.live_k:
@@ -1235,6 +1232,18 @@ class World:
                 return self._finish("overtime", winner="A" if a > b else "B")
             coin = "A" if self.stream("coin_toss").uniform() < 0.5 else "B"
             return self._finish("coin_toss", winner=coin)
+
+    def _held_ball_team(self):
+        """The team a held ball (D11: loose for LOOSE_S, or lodged for LODGED_S) restarts with: the defence's ball
+        (FIBA 3x3 Art. 12), the team that did not have the last possession; but a ball nobody took after a made basket
+        (self.inbound still set: _attach clears it when any robot takes the ball, a check ball when play restarts, so
+        no robot has held the ball since the basket) goes to the team that was to take it, inbound["team"] (low-11,
+        the owner 2026-10-31: under low-10's OTHER[possession] the scorers got it, so a team that never fetched the
+        ball under the ring never had a possession: 12 : 0 in the owner's test). The clearing rule and the shot clock
+        after a basket stay FIBA's."""
+        if self.inbound is not None:
+            return self.inbound["team"]
+        return OTHER[self.possession] if self.possession else self.first
 
     def _walking(self, i):
         """Robot i walks by the walker (D19's dribble): FALCON has the legs and its command makes it step (a robot

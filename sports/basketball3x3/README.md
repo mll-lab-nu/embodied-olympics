@@ -48,7 +48,7 @@ separately, never scored.
   at the G1's 2 m/s); a ball on the floor is live (D22 dropped: a joint-level squat picks it up in about 2.9 s, `tests`
   E28 does it through the joint interface with the world's hand rule, the pelvis at 0.47 m, 2 cm above the fall line);
   after a made basket nobody hands the ball over (FIBA Art. 9.1; a ball nobody takes is a held ball after 10 s, D11:
-  `world.TAKE_S = None`, a number restores low-9's hand-over); a ball that rises up through the ring never counts
+  `world.TAKE_S = None`, a number restores low-9's hand-over; low-11: the check ball of the team that was to take it); a ball that rises up through the ring never counts
   (FIBA's interference: a violation, E27); the check ball behind the arc (D5; low-11: 8.4-8.6 m from the ring, above).
 
 ## Formats, termination and the safe action (low-9)
@@ -165,10 +165,11 @@ separately, never scored.
 * **After a made basket play goes on** (FIBA Art. 9.1, D5): the net (`court.py` `NET_*`: a ball through the ring is
   slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
   ring; the other team takes it there (from the floor if need be) and must clear it beyond the arc; the scoring team may
-  not take it inside the no-charge semicircle; nobody takes it for 10 s: a held ball, the scorers' (D11). The start and
-  every dead ball restart with a check ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11: beyond a
-  standing throw's reach, it walks in to shoot), the holder's defender 1.1 m in front of it (low-11: so in the holder's
-  path to a 2-point shot; open), live 0.5 s after the referee's placement (the defence sets; until then the
+  not take it inside the no-charge semicircle; nobody takes it for 10 s: a held ball, the check ball of the team that
+  was to take it (D11; low-10 gave it to the scorers). The start and every dead ball restart with a check ball at the
+  top of the arc (the holder 8.4-8.6 m from the ring, low-11: beyond a standing throw's reach, it walks in to shoot),
+  the holder's defender 1.1 m in front of it (low-11: so in the holder's path to a 2-point shot; open), live 0.5 s
+  after the referee's placement (the defence sets; until then the
   holder's hand does not open, the ball cannot be taken and the clocks stop). Screening step 4: the G1's throw takes
   about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the defender
   0.95 m away pressing teams made 4-7 % of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an
@@ -182,8 +183,9 @@ separately, never scored.
   knocked it loose, a swipe from in front always did.
 * **A ball on the floor is live** (low-10; D22, "the G1 cannot take it", dropped): study C found a joint-level squat
   that takes it off the floor and stands up with it (about 2.9 s, the pelvis at 0.47 m); a closed hand within 0.12 m of
-  its centre takes it (D18). A ball nobody holds for 10 s is a held ball (D11). A ball that rises up through the ring
-  never counts (a violation: FIBA's interference).
+  its centre takes it (D18). A ball nobody holds for 10 s is a held ball (D11): the check ball of the team that did
+  not have the last possession (after a made basket nobody took: of the team that was to take it, low-11). A ball that
+  rises up through the ring never counts (a violation: FIBA's interference).
 
 ## The joint interface (per robot; a coach seat's act names its robot, `entity`)
 

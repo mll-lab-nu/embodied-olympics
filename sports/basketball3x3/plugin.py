@@ -968,7 +968,8 @@ class Basketball3x3:
                 "it under the ring and clears it beyond the arc; the scoring team may not take it inside the no-charge "
                 "semicircle; the shot clock starts when the other team holds the ball"
                 + (f"; not taken within {W.TAKE_S:g} s: the referee hands it to that team's robot nearest the ring"
-                   if W.TAKE_S is not None else f"; nobody holds it for {W.LOOSE_S:g} s: a held ball (D11)"),
+                   if W.TAKE_S is not None else f"; nobody holds it for {W.LOOSE_S:g} s: a held ball, the check "
+                   "ball of the team that was to take it (D11, low-11)"),
                 "from_below": "a ball that rises up through the ring has entered the basket from below (FIBA OBR Art. "
                 "31): never a basket; a violation, the ball to the team that did not touch it last",
                 "dribble": f"walking with the ball is dribbling (your robot's dribble: held, dribbling, ended): a "
@@ -980,6 +981,9 @@ class Basketball3x3:
                 "floor_ball": "a ball on the floor is live: any robot may pick it up (the hand rule; D22 dropped in "
                 "low-10)",
                 "loose_ball_s": W.LOOSE_S,
+                "held_ball": f"nobody holds the ball for loose_ball_s, or it rests on the ring, the bracket or the "
+                f"board for {W.LODGED_S:g} s: the check ball of the team that did not have the last possession; a ball "
+                "nobody took after a made basket: the check ball of the team that was to take it (D11, low-11)",
                 "fall": f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s",
                 "hand": "D18 (sport.toml): the Dex3-1 stand-in, with the Dex3-1's 0.71 kg in each hand (the wrist-yaw "
                 "link with the hand: 0.795 kg; /spec robot); a closed hand takes a ball whose centre comes "
