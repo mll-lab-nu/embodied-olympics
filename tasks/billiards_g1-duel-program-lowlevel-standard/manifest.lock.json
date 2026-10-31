@@ -48,7 +48,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-7"
   },
   "world_plugin": {
-   "digest": "sha256:060191e8b48ad1868f56a5e98b62c4a8d400cf4da083a44b677d9291bf3a1701",
+   "digest": "sha256:f727368131ab6facfed768cebc233532deaaa9019e38ba5fef6e6df7f454874d",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-7"
   }
@@ -105,7 +105,7 @@
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:e85b2b904560a6f09bc3d53ded637ff73779be1a16d5969f64e00c12fca06223",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-7"
