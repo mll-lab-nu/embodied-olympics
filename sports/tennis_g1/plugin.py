@@ -40,7 +40,7 @@ import g1world as GW  # noqa: E402
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "tennis_g1-4+core-0.4"                         # = sport.toml revision
+REVISION = "tennis_g1-5+core-0.4"                         # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300

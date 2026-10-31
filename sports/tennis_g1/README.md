@@ -1,7 +1,7 @@
 # sports/tennis_g1 — tennis on the Unitree G1 (Engineer track)
 
 Tennis's G1 configuration for the release of 2026-10-21 (the G1 is the common body). The structure is tabletennis_g1's
-(PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-4 (2026-10-27): the standard tie-break game to 7, D = 2 (20 ms), a 7 h task cap; tennis_g1-3: the
+(PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-5 (2026-10-31): the fine-tuned levels (L1 F1, L2 F2b, L3 F3, the BOSS F3 on the true ball; owner 2026-10-29), the reference program F3, the G1 g1-5 with Unitree's armature per motor (PR #403's draft 693c0f75b) and the seat's toolkit 1.2.0 to match (bodies/realism.py, the robot-only model), the practice partner's lob serve; rules and timing as tennis_g1-4. tennis_g1-4 (2026-10-27): the standard tie-break game to 7, D = 2 (20 ms), a 7 h task cap; tennis_g1-3: the
 official opponents are our trained players (L1-L3 at a seat's parity, the BOSS on the true ball), on the court of
 revision 2 (the owner's option A: the court on which the trained controller passed the court ladder and B9).
 **Not published yet**: the trained weights' licence is pending.

@@ -12,7 +12,14 @@ name = "tennis_g1"
 title = "Tennis (G1)"
 summary = "robot tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a racket on a wrist connector (the ATHLETE G1 tennis robot's racket), on an 11.0 x 5.5 m court (inside the size range of the ITF's red court, the Play and Stay court for players of the G1's size; the net 0.80 m, flat) with the yellow ITF ball, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains within the body's caps; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one tie-break game to 7 points (lead by 2, at 10:10 the next point wins); the robots serve by the drop serve of the ITF wheelchair rules (a toss device releases the ball from rest, it bounces once behind the baseline, then it is struck); format match: you against a G1 driven by the platform (levels 1-3, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "tennis_g1-4+core-0.4"     # tennis_g1-4 (2026-10-27, the owner after the maintainer's realism rule): the
+revision = "tennis_g1-5+core-0.4"     # tennis_g1-5 (2026-10-31): the official levels are the fine-tuned rally networks
+                                      # (L1 F1, L2 F2b, L3 F3, the BOSS F3 on the true ball; the owner 2026-10-29) and the
+                                      # reference program plays F3; the robot is the library's g1-5 (Unitree's armature
+                                      # per motor: #403's draft 693c0f75b, merged with tennis-g1-ft) and the seat's
+                                      # toolkit follows it (bodies/realism.py, the robot-only model; toolkit 1.2.0); the
+                                      # practice partner serves flat or lob (50/50; practice only). The rules, the timing
+                                      # (D = 2) and the termination are tennis_g1-4's (at 10:10 the next point wins).
+                                      # tennis_g1-4 (2026-10-27, the owner after the maintainer's realism rule): the
                                       # standard tie-break game (D1: to 7, lead 2, 11 at most; D8 60 points / 1500 s), the
                                       # reaction delay D = 2 steps (20 ms; the players' fly-forward lead = D), G2's reflexes
                                       # kept (the library does not clamp joint speed), the C-layer table ([realism]).
