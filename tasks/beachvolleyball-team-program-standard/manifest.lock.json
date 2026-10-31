@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e3bcd8ab32f1a6c935a6643051e78165c9349587972dcde9346c8efd119c4975",
+   "digest": "sha256:f4dbd802d10509cc5c6bd55bfaf8100e4a6638d50112de639e50f3eb0a1d343b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.3"
   },
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
    "in": "official_runtime",
    "ref": "renderers@0.5.3"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:31758d87a23fd05e6658ba7fb67c172def26ae9c34bc46e14c3a3ba65179719f",
+   "digest": "sha256:10409a3a012e29af58191555222b8fc367b1cc972cf71dcaf63980f89fe5c1e3",
    "ref": "build:environment/seat"
   },
   "world_decl": {

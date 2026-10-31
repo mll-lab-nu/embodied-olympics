@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:aa21d53ad35da1b49beb3e4c6cc4ce4fd0a34fc44f46310c7da8aa3322268071",
+   "digest": "sha256:38cbec05bed4074f866f88acaf1307da810a4d06c742fc27d12f6cb4cfa7beda",
    "in": "official_runtime",
    "ref": "eo-host@0.5.3"
   },
@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:da0696679b44f7b539b682a859663bd322344f99f40bae8c12886fa3efcab64b",
+   "digest": "sha256:5c3f43b08589c0b53f45aaf7de54c89ef664f83e275984f690e0b2baca6c0b34",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:ddf25d3df1bf46ed940f1781fbfc6c0d7b5122d04d8e9741aecb844f56200ec7",
+   "digest": "sha256:85b9deaa513293e832ca23377cdd906d6c2d9e036ccf84a31375db09b2326743",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
    "in": "official_runtime",
    "ref": "renderers@0.5.3"
   },
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6270a50630089ed4485d4387e383d186022e2e9e71c43c60883dd530cf578e1c",
+   "digest": "sha256:c431b7e684e406e40fb338408912dffabbc1e26a3838e3d39b713bf92e8634c8",
    "ref": "build:environment/seat"
   },
   "toolkit": {

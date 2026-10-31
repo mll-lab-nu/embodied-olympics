@@ -217,6 +217,8 @@ ENV: dict = {
     "RO_VIDEO_RENDERER": Var("deploy", None, "the spectators' renderer"),
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
+    "RO_CAMERA_PROCS": Var("deploy", "1", "render processes per seat's camera worker: a job's tiles drawn side by "
+                           "side (core/observe.TilePool; sport.toml [observation] render_procs)"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
     # the float mode (core/floatmode.py, core 0.5.1): the Runner sets all three (portable) or none (native); the
     # world records them in its episode header, the replay entry points restart under the recorded ones

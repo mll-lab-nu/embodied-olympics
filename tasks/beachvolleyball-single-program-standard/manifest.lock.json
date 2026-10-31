@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1f091abd04b9aa46c7cad50b575ec25ed6811f6c8a65fdd209aa8b99adad21e4",
+   "digest": "sha256:b442757e90357f9cefcca6423fbe772ba9c0a3d2801f57d1d71f3d3ceaa70adf",
    "in": "official_runtime",
    "ref": "eo-host@0.5.3"
   },
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bb94a8097a3e6af0d3d80885ca8a906fb6051bcf2f3d039efbf7b1fa396162b0",
+   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
    "in": "official_runtime",
    "ref": "renderers@0.5.3"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d841a1fc8e29041da6ee39e45fc2d1df7f8abcaa4d6600926be9a229a92f22db",
+   "digest": "sha256:9b5a18e68f1da2ed9c608cd88746e4db0465593a902f7fa6cce38a9d00c20e82",
    "ref": "build:environment"
   },
   "world_decl": {

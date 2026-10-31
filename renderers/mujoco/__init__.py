@@ -98,7 +98,12 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(m, d)
 
     # ---------------------------------------------------------------- drawing
-    def render(self, state: dict, cameras: list) -> list:
+    parallel_tiles = True                  # render(only=...) draws a share of a job's cameras pixel-identically, so
+                                           # core/observe.TilePool may split a job's tiles over processes
+
+    def render(self, state: dict, cameras: list, only=None) -> list:
+        """One image per camera; `only` (indices): draw just those cameras, after setting every camera of the job
+        (the far plane follows all of them), so the images equal those of drawing the whole job."""
         import mujoco as mj
         cams = as_cameras(cameras)
         w_max, h_max = max([c.width for c in cams] + [1]), max([c.height for c in cams] + [1])
@@ -114,7 +119,8 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(self.m, self.d)                 # camera world poses from the new cam_pos / cam_quat
         self._clip(cams)
         out = []
-        for cam, cid in zip(cams, self.cam_ids):
+        for i in (range(len(cams)) if only is None else only):
+            cam, cid = cams[i], self.cam_ids[i]
             r = self._renderer(cam.width, cam.height)
             r.update_scene(self.d, camera=cid)
             out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
