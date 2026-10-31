@@ -156,6 +156,25 @@ def main():
             d = time.perf_counter() - t0
             if body is not None:
                 pending.append((k + 1 + int(d // 0.01), s, body))
+        for s in seats:                          # diagnostics at the planned contact step of each stroke
+            sw = players[s].swing
+            if sw and sw.get("k_c") == k and not sw.get("_logged"):
+                sw["_logged"] = True
+                si = m.side_of[s]
+                w = m.g.worlds[si]
+                c, n, v = w.racket()
+                sh = np.asarray(RL.to_side(si, m.g.sh.p), float)
+                rs = w.robot_state(0)
+                pl = players[s].plan or {}
+                rec.setdefault("contacts", []).append({
+                    "k": k, "seat": s, "racket": np.round(c, 3).tolist(), "shuttle": np.round(sh, 3).tolist(),
+                    "err": np.round(sh - c, 3).tolist(), "pelvis": [round(rs["x"], 3), round(rs["y"], 3)],
+                    "target": pl.get("target"), "plan_contact": pl.get("contact"), "k_fit": pl.get("k_fit"),
+                    "head_rel": np.round(c[:2] - np.array([rs["x"], rs["y"]]), 3).tolist() + [round(float(c[2]), 3)],
+                    "retimes": players[s].stats["retimes"], "waist": [round(float(x), 3) for x in rs["joints"][12:15]],
+                    "yaw": round(float(rs["yaw"]), 3),
+                    "rarm": [round(float(x), 3) for x in rs["joints"][22:29]],
+                    "rarm_target": [round(float(x), 3) for x in w.joint_view()["targets"][22:29]]})
         t0 = time.perf_counter()
         m.step()
         rec["world_s"].append(time.perf_counter() - t0)
@@ -184,6 +203,7 @@ def main():
            "refused": rec["refused"], "refused_why": rec["refused_why"][:30], "applied": rec["applied"],
            "render_s": E._pct(rec["render_s"]), "world_s": E._pct(rec["world_s"]),
            "players": {s: players[s].summary() for s in seats},
+           "contacts": rec.get("contacts", []),
            "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
     if a.mode == "machine":
         feeds = []

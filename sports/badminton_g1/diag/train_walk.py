@@ -9,7 +9,8 @@ The task (one policy step = 2 control steps = 20 ms, 50 Hz):
   * the arms are not the policy's: they hold the ready pose or play strokes (the joint reference's canned forehand,
     time / amplitude variants, and random reaches of the right arm), as the reference program's swing controller
     will; the policy sees the arm joints and the arm targets in force, so it learns to keep its balance under them;
-  * velocity commands (vx forward, vy left in the heading frame, wz), held 1-6 s, 20 % standing still; a gait clock
+  * velocity commands (vx forward, vy left in the heading frame, wz; 60 % hold a heading: wz from the heading error),
+    held 1-6 s, 20 % standing still; a gait clock
     (0.8 s period) with the contact pattern rewarded while walking and both feet down while standing;
   * the action takes effect 0, 1 or 2 control steps after the state it answers (the seat's HTTP loop: state at step
     k, the plan in force from k + 1, sometimes k + 2), pushes, observation noise.
@@ -60,8 +61,9 @@ FOOT_Z0, SWING_H = 0.035, 0.08          # the foot site's height standing, the s
 CONTACT_Z = 0.045
 BASE_Z = 0.77
 CMD_SCALE = (2.0, 2.0, 0.25)
-CMD_RANGE = {"vx": (-1.0, 1.2), "vy": (-0.8, 0.8), "wz": (-1.0, 1.0)}
-DELAY_P = (0.15, 0.65, 0.20)            # P(action in force after 0 / 1 / 2 control steps)
+CMD_RANGE = {"vx": (-1.0, 1.2), "vy": (-1.0, 1.0), "wz": (-1.0, 1.0)}
+DELAY_P = (0.15, 0.65, 0.20)
+HEADING_P = 0.6                         # envs whose yaw rate holds a heading (as the reference, facing the net)            # P(action in force after 0 / 1 / 2 control steps)
 OBS_DIM = 3 + 3 + 2 + 3 + N_J + N_J + 14 + N_ACT + 2
 
 
@@ -136,6 +138,8 @@ class G1Walk(RL.TwinEnv):
         self.t = torch.zeros(N, device=dev)
         self.fell = torch.zeros(N, dtype=torch.bool, device=dev)
         self.cmd_scale = 1.0
+        self.head_mode = torch.zeros(N, dtype=torch.bool, device=dev)
+        self.head = torch.zeros(N, device=dev)
         std_w = [0.3, 0.15, 0.15, 0.35, 0.25, 0.1] * 2 + [0.2, 0.08, 0.1]      # mjlab G1 std_walking (legs, waist)
         self.pose_std_walk = torch.tensor(std_w, device=dev)
         self.pose_std_stand = torch.full((N_ACT,), 0.05, device=dev)
@@ -176,6 +180,21 @@ class G1Walk(RL.TwinEnv):
         c[(c[:, :2].norm(dim=-1) < 0.1) & (c[:, 2].abs() < 0.1)] = 0.0
         self.cmd[ids] = c
         self.cmd_t[ids] = self._u(k, 1.0, 6.0)
+        # heading hold (the reference faces the net while it walks): wz from the heading error, every step
+        hm = torch.rand(k, generator=self.gen, device=self.device) < HEADING_P
+        self.head_mode[ids] = hm
+        moving = (c[:, :2].norm(dim=-1) > 0).float()
+        self.head[ids] = self._yaw()[ids] + self._u(k, -0.6, 0.6) * moving
+
+    def _yaw(self):
+        q = self.st["root_quat"]
+        w, x, y, z = q.unbind(-1)
+        return torch.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+    def _heading_cmd(self):
+        e = torch.remainder(self.head - self._yaw() + math.pi, 2 * math.pi) - math.pi
+        wz = torch.clamp(1.5 * e, -1.0, 1.0)
+        self.cmd[:, 2] = torch.where(self.head_mode, wz, self.cmd[:, 2])
 
     def standing(self):
         return (self.cmd[:, :2].norm(dim=-1) < 0.1) & (self.cmd[:, 2].abs() < 0.1)
@@ -274,6 +293,7 @@ class G1Walk(RL.TwinEnv):
         # command resampling
         self.cmd_t -= POLICY_DT
         self._sample_cmd((self.cmd_t <= 0).nonzero().flatten())
+        self._heading_cmd()
         rew, terms = self.rewards(feet0, qd0)
         term = self.terminated()
         trunc = self.episode_length_buf >= self.max_episode_length
@@ -317,7 +337,7 @@ class G1Walk(RL.TwinEnv):
         dq = (jp - self.q_rest)[:, :N_ACT] / torch.where(stand[:, None], self.pose_std_stand, self.pose_std_walk)
         terms = {                                # mjlab's velocity task style: bounded positive terms dominate
             "track_lin": 2.0 * torch.exp(-((v[:, :2] - self.cmd[:, :2]) ** 2).sum(-1) / 0.25),
-            "track_ang": 1.5 * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / 0.5),
+            "track_ang": 2.0 * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / 0.25),
             "upright": 1.0 * torch.exp(-(g[:, :2] ** 2).sum(-1) / 0.2),
             "pose": 1.0 * torch.exp(-(dq ** 2).mean(-1)),
             "alive": 0.5 * torch.ones(self.N, device=self.device),
