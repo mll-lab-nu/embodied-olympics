@@ -133,6 +133,26 @@ class Pool(unittest.TestCase):
         self.assertIn(dev, player)
         self.assertIn(dev, practice)
         self.assertFalse(any("device_ids" in x for x in skill))
+        sim = self.run_with({"gpus": 1}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 12"]))
+        self.assertFalse(any("device_ids" in x or "nvidia" in x for x in sim))   # the world never takes a GPU slice
+
+    def test_mig_instances_are_allocated_one_per_seat(self):
+        """Chi 10-31: each GPU seat gets its own MIG instance (by MIG UUID) of a GPU in MIG mode."""
+        import tempfile
+        from unittest import mock
+        listing = ("GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-a)\n"
+                   "  MIG 2g.48gb     Device  0: (UUID: MIG-0)\n  MIG 2g.48gb     Device  1: (UUID: MIG-1)\n")
+        units = pool_alloc.gpus(listing, "0, 10, 0, NVIDIA RTX PRO 6000 Blackwell Server Edition\n")
+        cores = [{"threads": [i, i + 32], "l3": "a"} for i in range(32)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "gpus", lambda *a: units), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            out = pool_alloc.allocate("t1", {"A": 8, "B": 8}, 12, ["A", "B"])
+            self.assertEqual(sorted([out["RCB_POOL_GPU_A"], out["RCB_POOL_GPU_B"]]), ["MIG-0", "MIG-1"])
+            with self.assertRaises(pool_alloc.NoRoom):                   # both halves held by t1
+                pool_alloc.allocate("t2", {"A": 8}, 12, ["A"])
 
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]

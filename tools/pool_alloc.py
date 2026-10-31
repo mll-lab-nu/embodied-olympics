@@ -3,9 +3,9 @@
 
 A task with a [pool] pins every container of a seat (player, practice_<seat>, skill_<seat>) to ONE cpuset
 ($RCB_POOL_CPUS_<SEAT>) and the simulator to its own ($RCB_SIM_CPUS); the GPU tier gives seat S the GPU
-$RCB_POOL_GPU_<SEAT> (player + practice). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a
-host); with several trials on a host the runner allocates disjoint sets here before `harbor run` and releases them
-afterwards:
+$RCB_POOL_GPU_<SEAT> (player + practice): a GPU's index, or for a GPU in MIG mode one MIG instance's UUID (Chi
+10-31). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a host); with several trials on a
+host the runner allocates disjoint sets here before `harbor run` and releases them afterwards:
 
     eval "$(python3 tools/pool_alloc.py alloc --trial T1 --compose TASK/environment/docker-compose.yaml)"
     harbor run ...
@@ -95,14 +95,52 @@ def docker_pinned() -> set[int]:
     return {c for line in out.split() for c in parse_list(line)}
 
 
-def gpus() -> list[dict]:
-    try:
-        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,utilization.gpu",
-                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    rows = [[x.strip() for x in line.split(",")] for line in out.strip().splitlines() if line.strip()]
-    return [{"index": r[0], "mem": int(r[1]), "util": int(r[2])} for r in rows if len(r) == 3]
+def gpus(listing: str | None = None, table: str | None = None) -> list[dict]:
+    """The host's allocatable GPU units: a whole GPU, or for a GPU in MIG mode each of its MIG instances (Chi 10-31:
+    the official seat GPU is one MIG 2g.48gb+gfx instance, half an RTX PRO 6000). Each unit: {"index": the id a seat
+    is given (the GPU's index, or the instance's MIG UUID: CUDA_VISIBLE_DEVICES and the compose device_ids take
+    both), "gpu": the GPU's index, "name": the GPU's name (+ " MIG <profile>"), "profile": the MIG profile or None,
+    "mem", "util": the GPU's (a MIG instance has no reading of its own here)}. `listing` / `table`: nvidia-smi -L and
+    the --query-gpu CSV, for tests."""
+    if table is None:
+        try:
+            table = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,utilization.gpu,name",
+                                    "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                                   timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+    rows = [[x.strip() for x in line.split(",", 3)] for line in table.strip().splitlines() if line.strip()]
+    whole = [{"index": r[0], "gpu": r[0], "name": r[3] if len(r) > 3 else "", "profile": None,
+              "mem": int(r[1]) if r[1].isdigit() else 0, "util": int(r[2]) if r[2].isdigit() else 0}
+             for r in rows if len(r) >= 3]
+    migs = mig_instances(listing)
+    out = []
+    for g in whole:
+        mine = [m for m in migs if m["gpu"] == g["gpu"]]
+        out += [{**g, "index": m["uuid"], "name": f"{g['name']} MIG {m['profile']}", "profile": m["profile"]}
+                for m in mine] or [g]
+    return out
+
+
+def mig_instances(text: str | None = None) -> list[dict]:
+    """[{"gpu": index, "profile", "device", "uuid"}] of the MIG instances (`nvidia-smi -L`; [] without MIG, GPUs or
+    the tool). A line "  MIG 2g.48gb     Device  0: (UUID: MIG-...)" belongs to the "GPU i: ..." line above it (the
+    real listing of an RTX PRO 6000 in halves, 10-31)."""
+    if text is None:
+        try:
+            text = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+    out, gpu = [], None
+    for line in (text or "").splitlines():
+        g = re.match(r"\s*GPU\s+(\d+):", line)
+        if g:
+            gpu = g.group(1)
+            continue
+        m = re.match(r"\s*MIG\s+(\S+)\s+Device\s+(\d+):\s*\(UUID:\s*([^)]+)\)", line)
+        if m and gpu is not None:
+            out.append({"gpu": gpu, "profile": m.group(1), "device": m.group(2), "uuid": m.group(3).strip()})
+    return out
 
 
 def sizes_from_compose(path: Path) -> tuple[dict, int, list[str]]:
