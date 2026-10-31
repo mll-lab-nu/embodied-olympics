@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e879a78e7279f253d6aebab1895ed2bb907dae8131ef33e27c23432cc4c8ecc3",
+   "digest": "sha256:7ba345243e5f5e78476db3b0693e8d8f5fa8de8bd09856fc36dcfd376548f18c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa3af57ec9545a932173749ac75921474830464c29ef8c80b9e9a14f6b35897e",
+   "digest": "sha256:b8527d76f7b8861e58bdd260b0c32eef59379aa3cb6b32150d72f1e563244676",
    "ref": "build:environment"
   },
   "world_decl": {

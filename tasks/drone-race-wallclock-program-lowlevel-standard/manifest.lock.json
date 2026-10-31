@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:55adba3c45044b478b3723d5325f3200d3aaa67fe3d74ac82c19c15f13e3d15f",
+   "digest": "sha256:49df0d35219b37a9630fbf5c42dffbc9b5e98ce9277b6a58024028ecafa22749",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad680c3af7f8f0aef950039c69e4e785880a90fa1fa91ce4edc42fc068d72104",
+   "digest": "sha256:a85f9fb3c65f1aadb52928fe2630f17447128b1af996a904c5795fb4f00a1f03",
    "ref": "build:environment/seat"
   },
   "toolkit": {
