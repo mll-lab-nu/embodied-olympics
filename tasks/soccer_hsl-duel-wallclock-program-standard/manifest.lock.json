@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:86e25a52ebe9cc251df1cab3e28e1a26033a5e20d459b5211a13b71665b9eee7",
+   "digest": "sha256:b6f85b88e81633484033d305715fbeb90c77bf18f15737ca483a27d42249cb89",
    "in": "official_runtime",
    "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:b8f74225944c7560cd5e559febce5ece3cfcde67759e45fbfeaf267785898555",
+   "digest": "sha256:7327dc52bca0bc45b87116c9b94d46dcc8deb9d5eb9becfcb689a1186c79bcfb",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b512652a04d1aa4d8824b71542929232096290635b69ccb6d5b9078cbdd72bf6",
+   "digest": "sha256:d353129c8f13441ec94b0217c878ab98dbf334af0a32d2f1223c9860152004d8",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e8931a132a8fdccc6cb0cc256afde3ade8fae729c37af4bb6e79f090930eb6bf",
+  "digest": "sha256:e4b39502aa64617c070be9d11afb0efea43d780741e10d8746a84fa02c24f9a4",
   "path": "instruction.md"
  },
  "private": {
@@ -113,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:b6a870d77d0e9a4d9f6ce28c5902ef09fc4bd534f3725a61e5759e1bd2bb5365",
+  "digest": "sha256:dd42f086c25dfd1fe2ff2fb54a2baef39b21ddffdca3b129df3eabd030877e54",
   "path": "taskspec.json"
  }
 }

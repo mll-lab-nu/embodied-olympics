@@ -67,15 +67,15 @@ class Pool(unittest.TestCase):
             self.run_with({"cores": 6}, True, g.pool)
 
     def test_seat_cpus_are_the_track_budget(self):
-        """Chi 10-31: a seat's vCPUs are its track's budget (Athlete 4, Engineer 8), with or without a pool; a [pool]
+        """Chi 10-31: a seat's vCPUs are its track's budget (16 for both: one L3 domain), with or without a pool; a [pool]
         that declares cpus is refused."""
-        self.assertEqual(self.run_with({}, True, g.pool)["cpus"], 8)               # an Engineer task
-        self.assertEqual(self.run_with(None, True, g.resource)["cpus"], 8)
+        self.assertEqual(self.run_with({}, True, g.pool)["cpus"], 16)              # an Engineer task
+        self.assertEqual(self.run_with(None, True, g.resource)["cpus"], 16)
         with self.assertRaises(ValueError):
             self.run_with({"cpus": 6}, True, g.pool)
         d = sportlib.decl("tabletennis")
         for tid, t in g.tasks_of("tabletennis"):
-            self.assertEqual(g.resource(d, t)["cpus"], {"athlete": 4, "engineer": 8}[g.track(d, t)], tid)
+            self.assertEqual(g.resource(d, t)["cpus"], {"athlete": 16, "engineer": 16}[g.track(d, t)], tid)
 
     def test_machine_parts(self):
         """Chi 10-31: one world cap for every sport (core/machine.py), the machine's parts declared on their own and
@@ -112,14 +112,20 @@ class Pool(unittest.TestCase):
         self.assertEqual(cm.world_split(2), {"physics_referee": 2, "render": 8, "plan": 2, "plan_per_seat": 1})
         with self.assertRaises(ValueError):
             cm.world_split(3)
+        self.assertTrue(cm.fits([16, 16]))                                 # 16 + 16 + 12 + 2 = 46
+        self.assertTrue(cm.fits([16], 16))                                 # a seat against a platform seat
+        self.assertFalse(cm.fits([16, 16, 16]))
+        for tid, t in g.tasks_of("tabletennis"):                          # the declared minimum seat (SEATCPU)
+            self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
+                                                "source": "platform"}, tid)
 
     def test_one_cpuset_per_seat(self):
         f = lambda d, t: {(r, s): g.pool_lines(d, t, r, s, []) for r in ("player", "practice", "skill") for s in "AB"}
         lines = self.run_with({}, True, f)
         cs = {k: [x for x in v if "cpuset" in x][0] for k, v in lines.items()}
         self.assertEqual(len({cs[(r, "A")] for r in ("player", "practice", "skill")}), 1)
-        self.assertIn("RCB_POOL_CPUS_A:-12-19", cs[("player", "A")])    # after the world cap (12); Engineer seats 8
-        self.assertIn("RCB_POOL_CPUS_B:-20-27", cs[("skill", "B")])
+        self.assertIn("RCB_POOL_CPUS_A:-12-27", cs[("player", "A")])    # after the world cap (12); seats of 16
+        self.assertIn("RCB_POOL_CPUS_B:-28-43", cs[("skill", "B")])
         sim = self.run_with({}, True, lambda d, t: g.pool_lines(d, t, "sim", "", ["    cpus: 12"]))
         self.assertEqual(sim, ["    cpus: 12", '    cpuset: "${RCB_SIM_CPUS:-0-11}"'])
         for v in lines.values():
