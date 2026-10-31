@@ -48,7 +48,7 @@
    "ref": "drone-world-decl@drone-race-12+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:72af44e6af1ed469b2e93d5298404261fff2e1d079b5224baa9fa30f104e0440",
+   "digest": "sha256:01448447dc03cf04c50328a68681a39fe93e5974aaff7cb94bfe193d879c365a",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-12+core-0.2"
   }

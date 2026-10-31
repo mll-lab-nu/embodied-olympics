@@ -237,7 +237,7 @@ camera_model = "stream"               # revision 12 (10-31, real time x1): the c
 latency_steps = 2                     # L: the frame of step k is delivered at k + 2 (20 ms); it shows the world 30 ms before k
                                       # (the camera's own lag, race.CAMERA), so an image is 50 ms old at delivery, as in
                                       # revision 11. Measured at x1 on the official CPU tier (EPYC 7V13, review doc dronex1;
-                                      # 26 full events, both tracks, every format): a frame drawn in 7-11 ms (p99), ready
+                                      # 28 full events, both tracks, every format): a frame drawn in 7-11 ms (p99), ready
                                       # within 2 steps for all but 0-14 frames per seat (<= 0.04 %; during rare world stalls of
                                       # 20-150 ms, 0-4 per event)
 render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS): 100 frames per second per seat at x1
