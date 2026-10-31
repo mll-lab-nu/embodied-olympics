@@ -264,8 +264,8 @@
   "max_unit_sim_s": 286.0,
   "max_units": 4,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-8+core-0.4",
-   "text": "The winner: a side forfeiting for delay of game (D10) loses; else more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
+   "ref": "baseball/duel@baseball-g1-9+core-0.4",
+   "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
   "wall_bound_s": 8000.2
  },

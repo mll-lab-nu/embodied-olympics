@@ -117,21 +117,22 @@ def test_exploit_walks_are_capped():
 
 
 def test_exploit_no_pitch_is_a_ball():
-    """E2: a pitcher that never pitches: the pitch timer calls a ball; on DELAY_WARN pitches in a row a warning, on
-    DELAY_FORFEIT the fielding side forfeits (D10, rules.py D14)."""
+    """E2: a pitcher that never pitches: the pitch timer calls a ball; on DELAY_WARN pitches in a row a warning, from
+    DELAY_AWARD on each one the batter to first (D10, rules.py D14)."""
     m = match(DUEL)
     while not m.pitches:
         m.step()
     p = m.pitches[0]
     assert p["result"] == "ball" and "timer" in p.get("why", "") and p["k"] * m.dt >= referee.PITCH_CLOCK, p
-    seen = m.ump
-    while m.stage != "over" and m.k < 4000:
+    seen, b = m.ump, m.game.batter
+    while m.game.delays < rules.DELAY_AWARD + 1 and m.k < 4000:
         if m.ump is not seen and m.stage == "ready":
             seen = m.ump
             seen.k0 -= round(referee.PITCH_CLOCK / DT)          # the next timers run out at once
         m.step()
-    assert [len(m.pitches), kinds(m).count("warning"), m.game.balls] == [rules.DELAY_FORFEIT - 1, 1, 3]
-    assert m.game.tiebreak == "delay_of_game" and m.tiebreaks()[0][1](m) == m.name[m.batting()]
+    awards = [d["who"] for d in m.game.log if d["kind"] == "award" and "delay of game" in d["text"]]
+    assert [len(m.pitches), kinds(m).count("warning")] == [rules.DELAY_AWARD - 1, 1] and awards[0] == b, awards
+    assert len(awards) == 2 and not m.errors and not m.game.over
 
 
 def test_exploit_dropping_the_ball_is_no_pitch_or_a_balk():

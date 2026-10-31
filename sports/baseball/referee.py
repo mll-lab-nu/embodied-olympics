@@ -9,7 +9,7 @@ rules engine's event (rules.py, its module docstring):
   its station, or the catcher out of its box: a ball, D10, D11; slower than SLIP_MPS towards the plate, the ball
   slipped from the hand (rules.py D12): over a foul line within PITCH_S a ball, else no_pitch, or balk with a runner on
   base, the timer running on at the next placing; the timer run out or the ball slipped is a delay first, rules.py
-  D14); reaching the batter (crossing the plate's middle
+  D14: from the 4th in a row the batter to first instead); reaching the batter (crossing the plate's middle
   plane, a bat contact or touching the batter: pitch_reached_batter, LL 7.13); the result (pitch_result): crossing
   the plane inside the zone (field.in_zone) a called strike, swung at (the bat square before the ball reached the
   plate) and missed a swinging strike, touching the ground first or outside the zone a ball, touching the batter's body
@@ -254,7 +254,7 @@ class Umpire:
         clock = PITCH_CLOCK_ON if any(r is not None for r in self.g.bases()) else PITCH_CLOCK
         if (k - self.k0) * DT > clock:
             self.report(k, "delay", "the pitch timer ran out")
-            if self.g.over:
+            if self.g.phase != rules.PITCH:                    # the batter awarded first (D14)
                 return
             self.released = k
             self.info.update(k=k, speed=None)
@@ -269,7 +269,7 @@ class Umpire:
         if not crossed and (k - self.slipped) * DT <= PITCH_S:
             return
         self.report(k, "delay", "the ball dropped")
-        if self.g.over:
+        if self.g.phase != rules.PITCH:                        # the batter awarded first (D14)
             return
         if crossed:
             self.released = k

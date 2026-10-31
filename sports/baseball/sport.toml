@@ -7,7 +7,9 @@ name = "baseball"
 title = "Robot baseball"
 summary = "baseball by Unitree G1 humanoids, five a side, on a diamond scaled to the robot (bases 10 m apart, the pitcher 6.5 m from the plate) under Little League Majors rules over MLB's: the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth gloves on the left hands, a Dex3-1 throwing hand) against the batting side's lineup of five (the batter with a youth bat; the runners on the bases are real robots: force, tag, tag-up, overrunning first, the infield fly, the dropped third strike), the umpire automatic; two innings, a half-inning over at 3 outs, the 4th run or 286 s of match time, then more hits, then a lot; you play the batting and the fielding side in turn, seeing only your robots' head cameras and the broadcast's two cameras (behind the backstop and behind the pitcher); at the high level the platform pitches, swings, fields and throws for you, at the low level you drive every joint of your robots yourself (open robot control: your gains within the caps and feed-forward torques; FALCON an optional walking service for the legs)"
 protocol = "realtime"
-revision = "baseball-g1-8+core-0.4"   # bump on any change that alters play (plugin.REVISION; g1-8, 2026-10-30, the
+revision = "baseball-g1-9+core-0.4"   # bump on any change that alters play (plugin.REVISION; g1-9, 2026-10-31, the
+                                      # user's decision: delay of game (D10) from the 4th in a row awards the batter
+                                      # first base instead of the forfeit, the match played to its end; g1-8, 2026-10-30, the
                                       # user's decisions: every exploit closed by the real rules: delay of game (D10,
                                       # OBR 7.03(a)(2)) warned at 2 pitches in a row, forfeited at 4; a ball slipping
                                       # from the pitcher's hand (D17) a ball over a foul line, else no pitch or a balk;
@@ -94,7 +96,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "5.07(c), 6.02(b), 7.03(a)(2) (the pitch timer, an illegal pitch, delay of game)"
-text = "the pitcher has 15 s from its placing to release the ball with the bases empty, 18 s with a runner on base (the 2026 pitch timer), else a ball; a pitch released with the pitcher's pelvis more than 0.6 m from the rubber is a ball (an illegal pitch). Delay of game: running out the timer or dropping the ball (D17) on 2 pitches in a row in a half-inning is warned; on 4 in a row the fielding side forfeits the game"
+text = "the pitcher has 15 s from its placing to release the ball (18 s with a runner on base: the 2026 pitch timer), else a ball; released with its pelvis over 0.6 m from the rubber, a ball (an illegal pitch). Delay of game: the timer run out or the ball dropped (D17) on 2 pitches in a row in a half-inning is warned; from the 4th in a row each awards the batter first (OBR: a forfeit; here the game is played out)"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -313,8 +315,8 @@ power = "every G1's power is metered (all G1 sports, the user's decision 2026-10
 observation = "the referee's information (game: inning, half, who bats, outs, count, the bases by lineup name, the batter, the runners (base, on a base, forced, must retouch), the runs and the hits, the rules' phase (pitch / live / dead) and the stage (ready / pitch / play / dead / over), the pitch timer, the latest decisions with their rules), your robots' bodies on the field (robots: pose, joints, what they hold, fallen) and, fielding, your stations; images: each of your robots' head camera on the field (the real G1's D435i colour camera, 424 x 240, fixed on the trunk and level on it; a G1 has no neck: the batter's faces the plate) and the broadcast's two cameras (960 x 540 behind the backstop: the diamond; 640 x 360 behind the pitcher: the pitch); no ball coordinates"
 
 [tiebreaks]
-order = ["delay_of_game", "runs", "hits", "lot"]
-text = "a side forfeiting for delay of game (D10) loses; else more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game"
+order = ["runs", "hits", "lot"]
+text = "more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game"
 last_resort_in_prompt = true
 
 [[exploits]]
@@ -323,7 +325,7 @@ text = "a pitcher who walks every batter concedes at most 4 runs a half-inning (
 test = "test_exploit_walks_are_capped"
 [[exploits]]
 id = "E2"
-text = "never pitching gains nothing: the pitch timer calls a ball, and on 4 pitches in a row the fielding side forfeits (D10: delay of game)"
+text = "never pitching gains nothing: the pitch timer calls a ball, and from the 4th pitch in a row each one awards the batter first base (D10: delay of game)"
 test = "test_exploit_no_pitch_is_a_ball"
 [[exploits]]
 id = "E3"

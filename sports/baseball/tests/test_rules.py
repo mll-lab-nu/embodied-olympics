@@ -915,10 +915,10 @@ def test_slipped_ball_is_no_pitch_or_a_balk():
     assert raises(ValueError, ev, g, "no_pitch") and raises(ValueError, ev, g, "balk")   # only before a release
 
 
-def test_delay_of_game_is_warned_then_forfeited():
-    """D14 (OBR 7.03(a)(2)): the fielding side's delays in a row (the timer run out, the ball dropped): a warning at
-    DELAY_WARN, a forfeit at DELAY_FORFEIT (the other side wins, the runs as they are); a pitch released in time ends
-    the run; a new half-inning starts it again."""
+def test_delay_of_game_is_warned_then_awards_the_batter():
+    """D14 (OBR 7.03(a)(2), its forfeit replaced): the fielding side's delays in a row (the timer run out, the ball
+    dropped): a warning at DELAY_WARN, from DELAY_AWARD on each one the batter to first (forced runners one base,
+    dead); a pitch released in time ends the run; a new half-inning starts it again."""
     def timer(g):
         return ev(g, "delay", "the pitch timer ran out") + call(g, "ball")
     g = R.Game()
@@ -932,12 +932,15 @@ def test_delay_of_game_is_warned_then_forfeited():
     timer(g)                                          # ball four: a walk, the run goes on
     hit(g, 3)                                         # a triple: the walked runner scores, A leads 1-0
     assert g.runs["A"] == 1 and g.delays == 0
-    for _ in range(R.DELAY_FORFEIT - 1):
-        timer(g)
+    for _ in range(R.DELAY_AWARD - 1):
+        timer(g)                                      # 3-0
+    b = g.batter
     d = ev(g, "delay", "the ball dropped")
-    assert (g.over, g.winner(), g.tiebreak, g.phase) == (True, "A", "delay_of_game", R.DEAD)
-    assert "B forfeits" in kinds(d, "game_over")[0]["text"] and kinds(d, "game_over")[0]["rule"] == \
-        "OBR 7.03(a)(2) (D14)"
+    assert not g.over and g.phase == R.DEAD and [x["who"] for x in kinds(d, "award")] == [b] and g.count()[:2] == (0, 0)
+    assert raises(ValueError, ev, g, "pitch_released")                  # no pitch follows the award
+    ev(g, "time")
+    d = ev(g, "delay", "the pitch timer ran out")     # the 5th in a row: the next batter to first, the runner forced
+    assert g.delays == R.DELAY_AWARD + 1 and len(kinds(d, "award")) == 2 and g.bases()[:2] == [g.bases()[0], b]
     g = R.Game()
     timer(g)
     ev(g, "time_limit")                               # the half over: its run of delays with it

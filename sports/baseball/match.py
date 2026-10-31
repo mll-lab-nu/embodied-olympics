@@ -493,8 +493,7 @@ class Baseball(MatchBase):
         def lead(d):
             a, b = d["A"], d["B"]
             return None if a == b else ("A" if a > b else "B")
-        return [("delay_of_game", lambda m: m.name.get(m.game.win) if m.game.tiebreak == "delay_of_game" else None),
-                ("runs", lambda m: m.name.get(lead(m.game.runs))),
+        return [("runs", lambda m: m.name.get(lead(m.game.runs))),
                 ("hits", lambda m: m.name.get(lead(m.game.hits))),
                 ("lot", lambda m: m.name[m.game.lot])]
 
