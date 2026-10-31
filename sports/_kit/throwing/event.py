@@ -113,6 +113,8 @@ class ThrowEvent:
     power_cap: dict | None = None     # {peak_10ms, sustained_1s} kW (world.POWER_CAP_KW), opt-in (the plugin, from
                                       # sport.toml): the robot's whole-body power metered in each player's trials
                                       # (world.PowerMeter) and recorded with the cap (final.json power), not enforced
+    power_foul: bool = False          # opt-in, with power_cap: every trial's power metered (every athlete's world),
+                                      # a trial over the cap (either window) a foul (sport.judge)
     robot_cameras: tuple = ()         # the robot's own cameras its athlete sees beside the venue's (opt-in: sport.toml
                                       # [observation] robot_cameras, each {camera = a camera of the robot library's
                                       # model, name, width, height, optional mount = {pos_m, pitch_rad, fovy_deg}: the

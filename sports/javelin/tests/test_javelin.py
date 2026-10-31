@@ -387,7 +387,7 @@ def test_kit_fist_hold_and_aligned_rule():
         d.qvel[w.dof:w.dof + 3] = 20.0 * (math.cos(math.radians(deg)) * axis + math.sin(math.radians(deg)) * side)
         f = rule.facts()
         w.style.release(d, f)
-        assert set(f) == {"above", "axis_deg"} and abs(f["axis_deg"] - deg) < 0.1, f
+        assert set(f) == {"above", "arm_deg", "axis_deg"} and abs(f["axis_deg"] - deg) < 0.1, f
         why = rule.rules[1].judge(f)
         assert (why is None) == (deg <= 30.0), (deg, why)
         assert rule.judge(f) == (rule.rules[0].judge(f) or why)         # the first rule broken is the reason

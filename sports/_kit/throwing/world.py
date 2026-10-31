@@ -320,6 +320,8 @@ class World:
         self.on_step = None                                        # called after every physics step of a trial
         self.power = None                                          # the robot's PowerMeter, if on (opt-in: a sport's
                                                                    # ThrowEvent.power_cap; the offline search's guard)
+        if ev.power_cap and ev.power_foul:                         # the referee judges every trial's power
+            self.power = PowerMeter(self.vadr)
         warn = BODY.decl["self_collision"].get("warn_force_n")
         self.monitors = {"robot": self.rig.selfcol, "implement": SC.Monitor(m, HELD, warn)}   # recorded only
         self.ready = self.stand()
@@ -413,7 +415,7 @@ class World:
         self.release_k = self.landed_k = None                      # physics steps (self.k) from the whistle
         self.out = {"release": None, "landing": None, "overstep": -math.inf, "out": None, "fell": None,
                     "unstable": False, "end": None, "implement": None, "refused": [],
-                    "style": self.ev.style.facts() if self.style else None}
+                    "style": self.ev.style.facts() if self.style else None, "power": None}
 
     def let_go(self, free: bool) -> None:
         """How the implement touches the robot: free (let go, ThrowEvent.free_after_release) touches the venue alone,
@@ -567,6 +569,8 @@ class World:
             self.style.step(d, out["style"])
         self.steps += 1
         out["end"] = self.ended()
+        if out["end"] and self.power is not None:
+            out["power"] = self.power.summary()
         if out["end"]:
             out["self_collision"] = self.contacts()
         return out["end"]
