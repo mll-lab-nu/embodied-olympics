@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:81dd947aab8fe57762826bc3cefa35c270c09576c908c0b4eba008d09c247315",
+   "digest": "sha256:68d5b724f342c6aeba1493b6cd2e687b950ffe10bdf4e466a4a238a994c91e45",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:22cdc895e4c5cde9d943488f0c34da4964d832664af99a3340aec16fafc115d4",
+   "digest": "sha256:70978c71a1a17775a6d903bad00d9274d570411402d83e62030c5febd598129a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-8+core-0.2"
   }
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:382ee8edd1d74939994224a08baa8f0a9c4040d99a573ac65faf99cfaf4f6422",
+   "digest": "sha256:a216ca4d1f884c4abdec8fa9425d0c4b4420b62ba17701d9a45d28b351136c2c",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:60178ec0e34e6c81e3ac6afbef29f07fda62eacc475e27bb00a86f40abf26b08",
+   "source": "sha256:a2bb5c1772488ca83b419e07ccf1bcec78ca0948bf46bcf8aeb0c8d486f85e7a",
    "stale": null
   },
   "resolver": "framework.task.lock",

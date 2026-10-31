@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:46901a49ab12182d079c6e6c7dc6127c9cea0371c39fee0bb503f6cfdbf7d818",
+   "digest": "sha256:aa25cd712d5bbe50400993418732daf3062a7fe64b9f8be1fbb7b9d513956b66",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-8+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-8+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:17ae3154088c48798b11db30bf142ada9ef1a235edad88bec2c21e3862ecb055",
+   "digest": "sha256:404c591b97cfd5b213a77311f92e898a59cefed2b73aeddd627f7a27914be347",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-8+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:72ff21878a4c266b256d701ce38a3018a7f81862c441fdb0674be9033aaa6830",
+   "digest": "sha256:2c109d00fcc35090198021cdece24243c6997a275053b7f47cbadd0a83279c69",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:4a1d31a25489868e18a31490de1c30a01e29f132f4a426845433097211d2435d",
+   "digest": "sha256:74124e64cc7ad02c5565a4357b956e50efbe293f46bd9e8849db1215770670d6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:22cdc895e4c5cde9d943488f0c34da4964d832664af99a3340aec16fafc115d4",
+   "digest": "sha256:70978c71a1a17775a6d903bad00d9274d570411402d83e62030c5febd598129a",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-8+core-0.2"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:382ee8edd1d74939994224a08baa8f0a9c4040d99a573ac65faf99cfaf4f6422",
+   "digest": "sha256:a216ca4d1f884c4abdec8fa9425d0c4b4420b62ba17701d9a45d28b351136c2c",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:60178ec0e34e6c81e3ac6afbef29f07fda62eacc475e27bb00a86f40abf26b08",
+   "source": "sha256:a2bb5c1772488ca83b419e07ccf1bcec78ca0948bf46bcf8aeb0c8d486f85e7a",
    "stale": null
   },
   "resolver": "framework.task.lock",

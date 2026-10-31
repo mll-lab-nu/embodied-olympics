@@ -129,7 +129,10 @@ COACH_LEVELS["2ckw"] = dict(COACH_LEVELS["2kw"], style="chase")
 COACH_LEVELS["ref_mix"] = dict(COACH_LEVELS["reference"], mix=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
-RL_LEVELS = {}                               # soccer_hsl: none (the RL opponents L4 / L5 belong to sports/soccer, 2 v 2)
+RL_LEVELS = {4: ("joint", "v3")}             # soccer_hsl: the joint-level RL opponent (rl_joint.py; draft, not an
+                                             # official level: sport.toml levels stay 1-3); RLJ_VERSION overrides the weights
+if __import__("os").environ.get("RLJ_VERSION"):
+    RL_LEVELS[4] = ("joint", __import__("os").environ["RLJ_VERSION"])
 for _k, (_kind, _ver) in RL_LEVELS.items():
     COACH_LEVELS[_k] = dict(COACH_LEVELS["reference"], rl=_ver, rl_kind=_kind)
 
