@@ -5,6 +5,7 @@ action layer, the outcome rule, the team channel). Run alone in the sim image: p
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import math
 import os
@@ -537,6 +538,37 @@ def test_exploit_no_draw_shootout():
     assert decide(m, None, None, ["A", "B"]).decided_by == "coin_toss"
 
 
+def test_round_robin_draw_and_playoff_shootout():
+    """core 0.5.2 (Chi 10-28 / 10-30): the fixture decides. Draws allowed (MatchConfig.draws = the declared draw point,
+    a Championship round-robin fixture): a level full time ends the world with no winner and the core calls it a draw
+    (the observation's result: winner None, how draw); a decided full time keeps its winner. Not allowed (a playoff,
+    the open board): the same level full time stops for the shoot-out (HSL Law 14)."""
+    assert P.DECL["tiebreaks"]["draw_after"] == "goals"
+    for draws, score, done, winner in (("goals", (1, 1), True, None), ("goals", (2, 1), True, "A"),
+                                       (None, (1, 1), False, None)):
+        c = cfg("duel")
+        try:
+            c = dataclasses.replace(c, draws=draws)                  # core 0.5.2's MatchConfig.draws
+        except TypeError:                                            # an older core: the field the world reads
+            object.__setattr__(c, "draws", draws)
+        m = P.SPORT.build(c)
+        w = m.w
+        w.period, w.score = 2, {"A": score[0], "B": score[1]}
+        w.state = "playing"
+        w.period_k = int(round((S.HALF_S + 1.0) / S.CONTROL_DT))      # the second half's clock has run out
+        w._period_end()
+        assert w.done == done and w.winner == winner, (draws, score, w.done, w.winner, w.end_reason)
+        if draws and score[0] == score[1]:
+            res = m.observe("A")["result"]
+            assert res["winner"] is None and res["how"] == "draw", res
+            import inspect
+            if "draw_after" in inspect.signature(decide).parameters:         # core 0.5.2 (not on this branch's base)
+                out = decide(m, None, None, ["A", "B"], draw_after=c.draws)
+                assert out.draw and out.winner is None and out.decided_by == "draw", out
+        if not draws:
+            assert w.stopped and w.stopped["kind"] == "full_time" and w.period == "pso", w.stopped
+
+
 # ------------------------------------------------------------------------------------------------ E11
 def walk_json(x, keys, values, path=""):
     if isinstance(x, dict):
@@ -766,7 +798,7 @@ def test_exploit_real_limits_hold():
     worst_tau, worst_drive = worst[0], 1.0 + worst[1]       # (the excess over the curve, N m)
     if not isinstance(w.skl["A1"]["loco"], S.StandSkill):
         steps = np.abs(np.diff(np.array(seen), axis=0)).max(axis=0)
-        assert np.all(steps <= S.SKL.CMD_ACC * S.CONTROL_DT + 1e-9), steps
+        assert np.all(steps <= S.skl_mod().CMD_ACC * S.CONTROL_DT + 1e-9), steps
         hi, lo = S.WALK_HI[0], S.WALK_LO[0]
         assert abs(seen[59][0] - min(hi, 2.0 * 60 * S.CONTROL_DT)) < 1e-9 and seen[60][0] < seen[59][0]
     assert worst_tau <= 1.0 + 1e-9 and worst_drive <= 1.0 + 1e-6, (worst_tau, worst_drive)
@@ -982,6 +1014,42 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
         for o in json.loads(r.stdout.strip().splitlines()[-1]):
             assert not o["off"] and not o["goal"], (body, o)
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
+
+
+def test_scripted_levels_walk_on_the_nat_gait():
+    """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
+    rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
+    nat gait walks at its command; Loco (its ball skills' base) takes the joints for a kick and for NAT_GETUP_V1_S
+    after a get-up."""
+    import nat_gait as NG
+    has = os.path.isfile(NG.nat_path(S.BODY_NAME))
+    w = world(2)
+    for r in S.ROBOTS:
+        assert bool(getattr(w.skl[r]["loco"], "is_nat", False)) == (has and r[0] == "B"), r
+    ref = S.World(scripted={"B": "reference"}, seed=1)
+    assert not any(getattr(ref.skl[r]["loco"], "is_nat", False) for r in S.ROBOTS)
+    if not has:
+        return
+    if "kick" in w.skl["B2"]:
+        assert w.skl["B2"]["kick"].loco is w.skl["B2"]["loco"].v1   # the kick is a residual over Loco
+    w = world(nat_gait={"A": "own"})                            # team A on the nat gait, commanded here
+    sw = w.skl["A2"]["loco"]
+    w.state, w.ko, w.ready = "play", None, None
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.place("A2", 0.0, 0.0, 0.0)
+    w.place_ball(-4.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    run_steps(w, 60)
+    w.command("A2", dict(type="walk", v=[float(x) for x in S.walk_api([0.5, 0.0, 0.0])]))
+    x0 = float(w.rob["A2"].xy(w.d)[0])
+    run_steps(w, 200)
+    assert w.fallen["A2"] is None and not sw.use_v1
+    assert float(w.rob["A2"].xy(w.d)[0]) - x0 > 1.5            # 4 s at 0.5 m/s (rate limited from rest)
+    w.sk["A2"]["mode"] = "getup"                                # back on its feet after a get-up: Loco first
+    w._skill_targets("A2")
+    assert sw.use_v1 and sw.hold_k == int(round(S.NAT_GETUP_V1_S / S.CONTROL_DT)) - 1
 
 
 def test_exploit_soft_net_and_delayed_reset():
@@ -1333,14 +1401,14 @@ def test_exploit_world_builds_without_the_official_coach():
 
 
 def test_exploit_practice_offers_no_official_opponent():
-    """E27: the practice worlds offer none (team B standing, no coach), npc (the black-box practice NPC on team B at
+    """E27: the practice worlds offer none (team B off the field), practice_player (the practice player on team B at
     the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
     refused; /set places robots and the ball; ground truth only through practice_truth."""
     from core import practice as practice_mod
     from core import taskspec
-    npc_dir = os.path.join(HERE, "npc")
-    if npc_dir not in sys.path:
-        sys.path.insert(0, npc_dir)
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
     plugin_path = os.path.join(HERE, "plugin.py")
     mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
                        action_level="low")
@@ -1359,21 +1427,38 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
-    c_npc = P.SPORT.practice_config(mcfg, "A", "npc", 5, None)
-    mn = P.SPORT.build(c_npc)
+    # opponent none: team B is off the field (Chi 10-30): out of the world, without contacts, in no state
+    assert m.w.absent == set(S.TEAM_ROBOTS["B"]) and all(m.w.on_bench(r) for r in S.TEAM_ROBOTS["B"])
+    assert not any(k.startswith("them") for k in tr["robots"]) and len(tr["robots"]) == len(S.TEAM_ROBOTS["A"])
+    for r in S.TEAM_ROBOTS["B"]:
+        assert abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0
+        assert all(m.w.m.geom_contype[g] == 0 and m.w.m.geom_conaffinity[g] == 0 for g in range(m.w.m.ngeom)
+                   if int(m.w.m.geom_bodyid[g]) in m.w.rob[r].bodies)
+    try:
+        P.SPORT.practice_set(m, "A", {"opponents": {"1": {"xy": [1.0, 0.0]}}})
+        raise AssertionError("placing opponents in a world without opponents must be refused")
+    except Refused:
+        pass
+    for _ in range(250):                                 # 5 s of play alone (the ready phase, the kick-off): B stays out
+        m.w.advance()
+    assert all(abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0 for r in S.TEAM_ROBOTS["B"])
+    mf = P.SPORT.build(P.SPORT.practice_config(mcfg, "A", "self", 5, None))   # the other worlds keep team B
+    assert not mf.w.absent
+    c_pp = P.SPORT.practice_config(mcfg, "A", "practice_player", 5, None)
+    mn = P.SPORT.build(c_pp)
     assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
     assert set(mn.w.joint) == set(S.TEAM_ROBOTS["A"])
-    os.environ["PRACTICE_NPC_LOCAL"] = "team:Practice"
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
     taskspec.reset()
     try:
-        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "npc", 0)
-        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0)
+        assert w.mine == ("A",) and w.pp_seats == ("B",)
         r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
-        assert r["npc"]["acts"] >= 1 and r["npc"]["faults"] == 0 and r["npc"]["refused"] == 0, r["npc"]
-        assert w.npc_view("B")["state"]["seat"] == "B"
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0 and r["practice_player"]["refused"] == 0, r["practice_player"]
+        assert w.pp_view("B")["state"]["seat"] == "B"
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 
@@ -1840,7 +1925,7 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
     import shutil
     import tempfile
     import hashlib
-    src = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    src = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     tmp = tempfile.mkdtemp(prefix="dummy_skills_")
     dst = os.path.join(tmp, S.BODY_NAME)
     os.makedirs(dst)
@@ -1859,11 +1944,11 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
                  body=np.array(S.BODY_NAME), body_revision=loco["body_revision"], task=np.array(k),
                  cmd_scale=np.array([1.0, 0.5, 1.0]), res_clip=np.array(0.2), task_max=np.array(task_max),
                  ctrl_pt=np.array(0.3), kick_after=np.array(30), loco_sha=np.array(sha))
-    old = S.SKL.SKILL_DIR
-    S.SKL.SKILL_DIR = tmp
+    old = S.skl_mod().SKILL_DIR
+    S.skl_mod().SKILL_DIR = tmp
 
     def restore():
-        S.SKL.SKILL_DIR = old
+        S.skl_mod().SKILL_DIR = old
         shutil.rmtree(tmp, ignore_errors=True)
     return tmp, restore
 
@@ -1952,7 +2037,7 @@ def dummy_stand_kick():
     real loco weights (never committed: it only drives the code path). Returns restore()."""
     import hashlib
     _, restore = dummy_ball_skills(kinds=())
-    dst = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    dst = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     loco = np.load(os.path.join(dst, "loco.npz"))
     sha = hashlib.sha256(open(os.path.join(dst, "loco.npz"), "rb").read()).hexdigest()
     nj = S.NJ
@@ -2052,3 +2137,31 @@ if __name__ == "__main__":
             f()
             print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)
 
+
+
+def test_engineer_worlds_need_no_skill_code():
+    """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
+    its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
+    the skill library unimportable; only robots on the skill layer load skills."""
+    real, real_mod = sys.modules.get("skills"), S._SKL
+    sys.modules["skills"] = None                     # `import skills` raises ImportError, as in such a seat
+    S._SKL = None
+    try:
+        mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
+                           action_level="low")
+        dcfg = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+        for c in (P.SPORT.practice_config(mcfg, "A", "none", 3, None), P.SPORT.practice_config(dcfg, "A", "self", 3, None)):
+            m = P.SPORT.build(c)
+            assert all(v == {} for v in m.w.skl.values()), {r: list(v) for r, v in m.w.skl.items()}
+            for _ in range(100):
+                m.w.advance()
+            st = m.observe("A")
+            assert "walk" not in P.SPORT.spec(c, "A", m)["robot"]   # no skill-layer entries for an Engineer seat
+            assert st is not None
+        assert S._SKL is None                       # never imported
+    finally:
+        if real is None:
+            sys.modules.pop("skills", None)
+        else:
+            sys.modules["skills"] = real
+        S._SKL = real_mod

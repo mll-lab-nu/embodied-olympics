@@ -1,7 +1,7 @@
 """The GPU training kit of Embodied Olympics (docs/gpu_training_kit.md): one GPU training setup for the Engineer
 track that every sport may adopt. Three parts:
 
-  * /opt/train in the seat image: a Python venv with PyTorch (CUDA 12 build), NVIDIA Warp, MuJoCo Warp, mjlab and
+  * /opt/train in the seat image: a Python venv with PyTorch (CUDA 13 build), NVIDIA Warp, MuJoCo Warp, mjlab and
     rsl_rl, pinned (tools/images/train-kit: VERSIONS below, the full lock in requirements.txt). The same in both
     tiers (the tiers restrict resources, not methods): without a GPU, torch runs on the CPU and Warp's CPU device works
     but slowly.
@@ -18,10 +18,10 @@ kit's modules that need the GPU stack import _imports first; chain.py and this p
 from __future__ import annotations
 
 KIT = "eai-train-kit"
-KIT_IMAGE = "ghcr.io/mll-lab-nu/eai-train-kit:0.1.0"   # tools/images/train-kit (tools/build_images.sh train-kit)
-KIT_VERSION = "0.1.0"
+KIT_IMAGE = "ghcr.io/mll-lab-nu/eai-train-kit:0.2.0"   # tools/images/train-kit (tools/build_images.sh train-kit)
+KIT_VERSION = "0.2.0"
 # the pinned stack (tools/images/train-kit/requirements.txt is the full lock; these are the ones that matter)
-VERSIONS = {"python": "3.12.14", "torch": "2.14.1+cu126", "warp-lang": "1.17.0+cu12", "mujoco": "3.11.0",
+VERSIONS = {"python": "3.12.14", "torch": "2.14.1+cu130", "warp-lang": "1.17.0+cu12", "mujoco": "3.11.0",
             "mujoco-warp": "3.11.0", "mjlab": "1.6.0", "rsl-rl-lib": "5.4.2"}
 MATCH_MUJOCO = "3.3.7"            # the match worlds' MuJoCo C (the CPU simulators); the kit's differs: parity.py
 TRAIN_PYTHON = "/opt/train/bin/python"

@@ -1,7 +1,7 @@
 {
  "schema": "eo-gpu-chain/1",
  "body": "booster_t1_23dof",
- "revision": "t1f-1",
+ "revision": "t1f-2",
  "joints": [
   "aahead_yaw_joint",
   "aahead_pitch_joint",

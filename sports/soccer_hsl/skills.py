@@ -9,7 +9,7 @@ action) plus the skill's command to joint targets, target = default + scale * cl
 ranges. The world feeds the targets to the body's JointPD (bodies/vendor_body.py) at every physics step; the PD's
 latency queue delays them by one control step, as in training.
 
-Skills (the observation layouts must stay equal to the trainers'; RLSKILL /data/user/rlskill/gpu):
+Skills (the observation layouts must stay equal to the trainers' (RLSKILL, kept outside the repository)):
   kick, receive, dribble  train_ball.py: see BallSkill (a residual over the robot's own Loco instance).
   loco   train_loco_fb.py: g_b, 0.25 w_b, cmd (vx, vy, wz), q - default, 0.05 qd, last action, the gait clock
          (sin, cos) and its frequency / 3 (zero when the command is zero). The command moves toward the requested

@@ -211,9 +211,12 @@ class Reference:
         cl = np.asarray(geo['centreline'], float)
         self.centre = Path(cl, ds=2.0)
         self.W = geo['width_m']
-        D = (spec.get('timing') or {}).get('reaction_delay_steps', 3)
+        # the act's lead (core 0.5.0, e = r + L): game spec action.layer_delay_steps (+ the layer's effect delay), 0
+        # for the driving layer; it was the declared reaction delay D = 3, now removed
+        act, tm = spec.get('action') or {}, spec.get('timing') or {}
+        lead = int(act.get('layer_delay_steps') or 0) + int(tm.get('effect_delay_steps') or 0)
         self.dt = spec['race_timing']['control_dt']
-        self.delay = int(D) * self.dt
+        self.delay = lead * self.dt
         self.passing = spec['config']['format'] == 'passing'
         c4 = self.centre.xy[::2]; n4 = self.centre.normal[::2]           # its own minimum-curvature line
         off = min_curvature_offsets(c4, n4, self.W / 2 - 1.8)

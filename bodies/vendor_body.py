@@ -1,6 +1,9 @@
 """A full vendor model entry of the robot library (bodies/__init__.py MODELS): the vendor's official MJCF, every joint
-with the vendor's limits, armature and torque-speed curves (body.toml), self-collision, and the platform's fixed PD at
-the vendor's control rate with the body's default action latency (the body-realism rule A + B, bodies/realism.py).
+with the vendor's limits, armature and torque-speed curves (body.toml), self-collision, and the platform's PD at the
+vendor's control rate with the body's default action latency (the body-realism rule A + B, bodies/realism.py): the
+platform's default gains; a sport may let the agent send its own gains (any non-negative kp / kd, clipped only at the
+simulator's numerical-stability bound, bodies/gainbound.py) and a feed-forward torque where the real low-level command
+takes them ([lowlevel]), and the joint sensing model ([sensing], bodies/sensing.py).
 
 No rig, servo layout or walking policy yet: an entry to train on (the next step), not one a sport drives. What it gives:
 
@@ -8,11 +11,13 @@ No rig, servo layout or walking policy yet: an entry to train on (the next step)
     info = B.mount(scene, "A_", pos, yaw)            # the robot in a scene's MJCF tree (prefix, pose; self-collision
                                                      # pairs, one torque motor per joint at the vendor's torque limit)
     xml = B.robot_only_xml()                         # the robot alone on a floor (training, checks)
-    pd = B.pd(model, "A_", physics_dt)               # the platform's PD: targets -> torques through servo.Actuators
+    pd = B.pd(model, "A_", physics_dt, sensing=seed) # the platform's PD: targets -> torques through servo.Actuators,
+                                                     # on the measured joint state (bodies/sensing.py; None: exact)
     pd.reset(q); pd.write(d, q_target)               # every physics step; targets take effect after the latency
+    pd.measured(d)                                   # the joint state the sensors reported at the latest step
 
-Deterministic: float64 numpy, no randomness. tools/make_model.py of each entry writes model.xml from the vendor's file
-(`make_model` below).
+Deterministic: float64 numpy; the only randomness is the joint sensing's seeded stream (bodies/sensing.py).
+tools/make_model.py of each entry writes model.xml from the vendor's file (`make_model` below).
 """
 from __future__ import annotations
 
@@ -152,17 +157,39 @@ class VendorBody:
         return q
 
     # ------------------------------------------------------------------ the platform's PD
-    def pd(self, model, prefix: str = "", physics_dt: float | None = None, latency_s: float | None = None):
+    def pd(self, model, prefix: str = "", physics_dt: float | None = None, latency_s: float | None = None,
+           sensing=None, gains: str = "fixed", feedforward: bool = False):
+        """The platform's PD for one robot. sensing: None (exact joint state) or the seed / (seed, stream) of the
+        body's joint sensing (bodies/sensing.py, [sensing]); gains "capped" lets write() take the agent's kp / kd
+        (any non-negative values, clipped at the simulator's stability bound, gain_bounds), feedforward=True a
+        feed-forward torque (only where [lowlevel] interface says the real low-level command accepts them)."""
         return JointPD(self, model, prefix, self.physics_dt if physics_dt is None else physics_dt,
-                       self.latency_s if latency_s is None else latency_s)
+                       self.latency_s if latency_s is None else latency_s, sensing=sensing, gains=gains,
+                       feedforward=feedforward)
+
+    def gain_bounds(self, dt: float | None = None):
+        """(kp_max, kd_max) per joint (model order): the simulator's numerical-stability bound at the PD step dt
+        (default the body's physics_dt_s) from [lowlevel.stability] (bodies/gainbound.py: 4 I / dt^2, 2 I / dt), or
+        None when the body's real low-level command takes no gains (no [lowlevel.stability])."""
+        from . import gainbound as GB
+        if "stability" not in (self.decl.get("lowlevel") or {}):
+            return None
+        return GB.bounds(GB.from_decl(self.decl, self.keys), self.physics_dt if dt is None else float(dt),
+                         GB.floors(self.decl, self.keys))
 
 
 class JointPD:
-    """The platform's fixed joint PD (the vendor's gains from the armature: kp = J w^2, kd = 2 zeta J w; [controller])
-    with the body's action latency: a target given at step k acts from step k + round(latency / dt). Its torques go
-    through servo.Actuators (the vendor's torque-speed curve and torque limit; the only writer of d.ctrl)."""
+    """The platform's joint PD (the vendor's gains from the armature: kp = J w^2, kd = 2 zeta J w; [controller])
+    with the body's action latency: a command given at step k acts from step k + round(latency / dt). The law is the
+    platform's: tau = kp (q_target - q_m) + kd (qd_target - qd_m) + tau_ff, on the measured joint state (q_m, qd_m:
+    bodies/sensing.py when sensing is on, else the exact state); kp / kd the platform's unless the body's real
+    command takes gains and the sport enabled them (gains="capped": any non-negative values; above the simulator's
+    stability bound, kp_max / kd_max, clipped to it and counted in gain_clips), tau_ff only with feedforward. Its
+    torques go through servo.Actuators (the vendor's torque-speed curve and torque limit; the only writer of
+    d.ctrl)."""
 
-    def __init__(self, body: VendorBody, model, prefix: str, dt: float, latency_s: float):
+    def __init__(self, body: VendorBody, model, prefix: str, dt: float, latency_s: float, sensing=None,
+                 gains: str = "fixed", feedforward: bool = False):
         jid = [model.joint(prefix + j).id for j in body.joint_names]
         self.qadr = np.array([model.jnt_qposadr[i] for i in jid], int)
         self.vadr = np.array([model.jnt_dofadr[i] for i in jid], int)
@@ -170,21 +197,90 @@ class JointPD:
         self.kp, self.kd = body.kp.copy(), body.kd.copy()
         self.act = SV.Actuators(model, aid, self.vadr, body.tau_max, dt, envelope=SV.unitree_envelope(body.decl, body.keys))
         self.delay = max(0, int(round(latency_s / dt)))
-        self.queue: list[np.ndarray] = []
+        self.queue: list = []
         self.target = None
+        self.sense = None
+        if sensing is not None:              # imported only when used (bodies/sensing.py)
+            from . import sensing as SN
+            self.sense = SN.make(body.decl, body.keys, sensing)
+        if gains not in ("fixed", "capped"):
+            raise ValueError('gains must be "fixed" or "capped"')
+        caps = body.gain_bounds(dt)
+        iface = str((body.decl.get("lowlevel") or {}).get("interface", ""))
+        if gains == "capped" and (caps is None or "gains" not in iface):
+            raise ValueError(f"{body.name}: its real low-level command takes no gains ([lowlevel] interface "
+                             f"{iface!r}, no [lowlevel.stability])")
+        if feedforward and "torque" not in iface:
+            raise ValueError(f"{body.name}: [lowlevel] interface {iface!r} takes no feed-forward torque")
+        self.gains_mode, self.feedforward = gains, bool(feedforward)
+        self.kp_max, self.kd_max = caps if caps is not None else (None, None)
+        self.gain_clips = np.zeros((2, len(body.keys)), dtype=np.int64)   # commands whose kp (0) / kd (1) were clipped
+        self.tau_max = np.asarray(body.tau_max, float)
 
     def reset(self, q):
         q = np.asarray(q, float).copy()
         self.target = q
-        self.queue = [q.copy() for _ in range(self.delay)]
+        self.queue = [(q.copy(), None, None, None, None) for _ in range(self.delay)]
         self.act.reset()
+        if self.sense is not None:
+            self.sense.clear()                   # the stream goes on (seeded once, at construction)
 
-    def write(self, d, q_target, qd_target=None):
-        """One physics step: the target enters the latency queue; the PD acts on the one that has arrived."""
-        self.queue.append(np.asarray(q_target, float).copy())
-        self.target = self.queue.pop(0)
-        qd_t = 0.0 if qd_target is None else np.asarray(qd_target, float)
-        tau = self.kp * (self.target - d.qpos[self.qadr]) + self.kd * (qd_t - d.qvel[self.vadr])
+    def check(self, kp=None, kd=None, tau=None):
+        """None, or why this command's gains / feed-forward are refused (the sport answers with it): gains when the
+        sport did not enable them, or negative / non-finite; gains above the stability bound are not refused (write()
+        clips them)."""
+        if (kp is not None or kd is not None) and self.gains_mode != "capped":
+            return "kp / kd are the platform's (gains fixed)"
+        if tau is not None and not self.feedforward:
+            return "feed-forward torques are not enabled"
+        for v, cap, name in ((kp, self.kp_max, "kp"), (kd, self.kd_max, "kd")):
+            if v is None:
+                continue
+            a = np.broadcast_to(np.asarray(v, float), cap.shape)
+            if not np.all(np.isfinite(a)) or (a < 0).any():
+                return f"{name} must be finite and >= 0"
+        if tau is not None and not np.all(np.isfinite(np.asarray(tau, float))):
+            return "tau must be finite"
+        return None
+
+    def _clip(self, v, k):
+        if v is None:
+            return None
+        cap = self.kp_max if k == 0 else self.kd_max
+        a = np.broadcast_to(np.asarray(v, float), cap.shape)
+        over = a > cap * (1.0 + 1e-9)
+        if not over.any():
+            return a
+        self.gain_clips[k, over] += 1
+        return np.where(over, cap, a)
+
+    def measured(self, d):
+        """The joint state as the sensors report it: (q, qd) of the latest PD step (no new draw; the exact state when
+        sensing is off or before the first step)."""
+        if self.sense is not None and self.sense.last is not None:
+            return self.sense.last[0].copy(), self.sense.last[1].copy()
+        return d.qpos[self.qadr].copy(), d.qvel[self.vadr].copy()
+
+    def write(self, d, q_target, qd_target=None, kp=None, kd=None, tau=None):
+        """One physics step: the command enters the latency queue; the PD acts on the one that has arrived, on the
+        measured joint state. kp / kd / tau: see the class (refused with ValueError when check() refuses them; gains
+        above the stability bound clipped to it and counted in gain_clips)."""
+        why = self.check(kp, kd, tau) if (kp is not None or kd is not None or tau is not None) else None
+        if why:
+            raise ValueError(why)
+        cp = lambda x: None if x is None else np.array(x, float, copy=True)  # noqa: E731
+        kp, kd = self._clip(kp, 0), self._clip(kd, 1)
+        self.queue.append((np.asarray(q_target, float).copy(), cp(qd_target), cp(kp), cp(kd), cp(tau)))
+        self.target, qd_t, kp_t, kd_t, tau_t = self.queue.pop(0)
+        q, qd = d.qpos[self.qadr], d.qvel[self.vadr]
+        if self.sense is not None:
+            q, qd = self.sense.measure(q, qd)
+        qd_t = 0.0 if qd_t is None else qd_t
+        kp_t = self.kp if kp_t is None else kp_t
+        kd_t = self.kd if kd_t is None else kd_t
+        tau = kp_t * (self.target - q) + kd_t * (qd_t - qd)
+        if tau_t is not None:
+            tau = tau + np.clip(tau_t, -self.tau_max, self.tau_max)
         return self.act.write(d, tau)
 
 

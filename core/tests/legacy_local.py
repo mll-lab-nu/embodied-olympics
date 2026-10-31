@@ -70,7 +70,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     else:
         plan = {s: sport.worker_init("plan", s, cfg) for s in cfg.seats} if getattr(layer, "worker", None) else {}
         delay = int(getattr(layer, "delay_steps", 0) or 0)
-        react = spec_mod.reaction_delay(decl)
+        react = 0                                       # core 0.5.0: no reaction delay (spec.reaction_delay gone)
         scheduled: list = []
         held: dict = {}                                 # seat -> (effect step, cmd): the declared reaction delay
 

@@ -96,6 +96,7 @@ ZONE_AHEAD, ZONE_RIGHT = 0.32, 0.06           # the swing kick's strike zone cen
 PSO_AIM_Y = 0.9                               # shoot-out: a corner
 STAGE_M = 0.30                                # line up this far behind the kick spot, then walk straight in
 PUSH_AHEAD, PUSH_RIGHT, CONTEST_M = 0.975, 0.15, 1.5   # the push kick's spot; used with an opponent near the ball
+BALL_V_MAX, BALL_PREDICT_S = 8.0, 0.3              # soccer-rc-10: the ball's velocity estimate (cap) and how far ahead
 BALL_MEMORY_S, BALL_MEMORY_NEAR_S = 2.0, 6.0  # how long a ball estimate is used; longer when the ball is too close
                                               # to the feet for the head camera (it sees the floor from ~0.55 m on)
 LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.0)
@@ -274,6 +275,104 @@ def _rect(I, y0, y1, x0, x1):
 
 
 def find_ball(tile, radius_at=None, valid=None, near_prior=None):
+    """(u, v, n) of the ball's centre in a tile, or None: find_ball_rows' result, computed for every candidate pixel at
+    once (soccer-rc-10, x1: ~10x faster; the same tests, thresholds and order, identical results:
+    tests/test_soccer_hsl.py and the frames check of review doc realtime1). A search over the fixed radii (radius_at
+    None) or the small-ball test (SMALL_R > 0) goes the row by row way."""
+    if radius_at is None or SMALL_R > 0:
+        return find_ball_rows(tile, radius_at, valid, near_prior)
+    H, W = tile.shape[:2]
+    cand, white, dark = ball_masks(tile)
+    if not white.any():
+        return None
+    # the rows with an expected radius (the camera geometry; beyond ~10 m the ball is a few pixels: not looked for)
+    rr = np.array([radius_at(v + 0.5) or 0.0 for v in range(H)], float)
+    # near a white pixel: the columns with white in rows v-2 .. v+2
+    cw = np.zeros((H + 1, W), np.int32)
+    cw[1:] = np.cumsum(white, 0, dtype=np.int32)
+    vv = np.arange(H)
+    band = cw[np.minimum(H, vv + 3)] - cw[np.maximum(0, vv - 2)]
+    A = np.maximum(1, np.rint(0.65 * rr)).astype(np.int64)
+    rowok = (rr >= 2.2) & (vv - A >= 0) & (vv + A < H)
+    V, U = np.nonzero((band > 0) & rowok[:, None])
+    if not len(V):
+        return None
+    Ic, Iw, Id, Ig = _integral(cand), _integral(white), _integral(dark), _integral(turf_mask(tile))
+    Im = _integral(cand & ~white & ~dark)
+    Ij = _integral(jersey_mask(tile))
+    r, a = rr[V], A[V]
+    b1 = np.maximum(a + 1, np.rint(1.35 * r).astype(np.int64))
+    b2 = np.maximum(a + 2, np.rint(1.8 * r).astype(np.int64))
+
+    def box(I, h):
+        y0, y1 = np.maximum(0, V - h), np.minimum(H, V + h + 1)
+        x0, x1 = np.clip(U - h, 0, W), np.clip(U + h + 1, 0, W)
+        return I[y1, x1] - I[y0, x1] - I[y1, x0] + I[y0, x0], (y1 - y0) * (x1 - x0)
+
+    sc, n1 = box(Ic, a)
+    sw, _ = box(Iw, a)
+    sd, _ = box(Id, a)
+    n1 = np.maximum(n1, 1)
+    fc, fw, fd = sc / n1, sw / n1, sd / n1
+    sm, _ = box(Im, a)
+    fm = sm / n1
+    ok = (fc >= np.where(r >= 3.5, 0.85, 0.7)) & (fw >= 0.2) & (fd <= 0.5) & \
+        (fm <= np.where(r >= 7.0, MID_MAX, np.where(r >= 4.0, 0.6, 0.7)))
+    ok &= (r < 4.0) | (fd >= DARK_MIN)
+    inner_weak = ok if near_prior is not None else np.zeros_like(ok)
+    inner = ok.copy()
+    c2, n2 = box(Ic, b2)
+    c1, m1 = box(Ic, b1)
+    g2, _ = box(Ig, b2)
+    g1, _ = box(Ig, b1)
+    na = np.maximum(n2 - m1, 1)
+    rw, rg = (c2 - c1) / na, (g2 - g1) / na
+    strong = (r >= 4.0) & (fd >= 0.15) & (fw >= 0.3) & (fm <= 0.35)
+    ring_ok = np.where(strong, (rw <= 0.65) & (rg >= 0.15), (rw <= RING_GREY_MAX) & (rg >= RING_TURF_MIN))
+    weak_ok = inner_weak & (rw <= 0.7) & (rg >= 0.25)
+    ring_ok &= inner
+    ok = ring_ok | weak_ok
+    hb = np.maximum(2, np.rint(JERSEY_ABOVE * r).astype(np.int64))
+    y0 = np.maximum(0, V - hb)
+    x0, x1 = np.clip(U - b1, 0, W), np.clip(U + b1 + 1, 0, W)
+    sj = Ij[V, x1] - Ij[y0, x1] - Ij[V, x0] + Ij[y0, x0]
+    fj = sj / np.maximum((V - y0) * (x1 - x0), 1)
+    ok &= fj <= JERSEY_MAX
+    if not ok.any():
+        return None
+    score = fc + 0.5 * fw - rw + 0.5 * rg + np.where((fd > 0.03) & (fd < 0.4), 0.15, 0.0) - \
+        np.where(ring_ok, 0.0, 0.3)
+    found = [(float(score[j]), int(U[j]), int(V[j]), float(r[j]), bool(ring_ok[j])) for j in np.nonzero(ok)[0]]
+    return _pick_ball(found, cand, valid, near_prior, H, W)
+
+
+def _pick_ball(found, cand, valid, near_prior, H, W):
+    """The best candidate (score, u, v, r, strict) -> its centre: the candidates passing the ring test first, then
+    the tracker's (within the gate only); the centre of the colourless pixels within 1.1 r."""
+    found.sort(key=lambda x: (-x[0], x[2], x[1]))
+    best = None
+    for strict in (True, False):
+        for c in (c for c in found if c[4] == strict):
+            if not strict and not near_prior(c[1] + 0.5, c[2] + 0.5):
+                continue
+            if valid is None or valid(c[1] + 0.5, c[2] + 0.5):
+                best = c
+                break
+        if best is not None:
+            break
+    if best is None:
+        return None
+    _, u0, v0, r, _ = best
+    R = int(np.ceil(1.1 * r))
+    y0, y1, x0, x1 = max(0, v0 - R), min(H, v0 + R + 1), max(0, u0 - R), min(W, u0 + R + 1)
+    yy, xx = np.nonzero(cand[y0:y1, x0:x1])
+    sel = (yy + y0 - v0) ** 2 + (xx + x0 - u0) ** 2 <= R * R
+    if sel.sum() < 3:
+        return float(u0) + 0.5, float(v0) + 0.5, 0
+    return float(xx[sel].mean() + x0) + 0.5, float(yy[sel].mean() + y0) + 0.5, int(sel.sum())
+
+
+def find_ball_rows(tile, radius_at=None, valid=None, near_prior=None):
     """(u, v, n) of the ball's centre in a tile, or None. radius_at(v) -> the ball's expected radius in pixels if
     its centre were at image row v (from the camera geometry); None: any radius from 2 to 30 px is tried.
 
@@ -745,29 +844,37 @@ class Reference:
         if not obs.get("image_png_b64") or not tiles:
             return False
         img = image_of(obs)
-        t_frame = now["t_sim"]
-        est, opp = [], []
+        # soccer-rc-10 (x1, the every-step camera): the frame's own time and the robots' state at that step (the
+        # control loop keeps the recent states; the camera saw the world latency_steps before the reply's `now`)
+        fr = obs.get("frames") or []
+        k_f = fr[0].get("step") if fr else None
+        st_at = (getattr(self, "hist", None) or {}).get(k_f) if k_f is not None else None
+        frame_now = st_at if st_at is not None else now
+        dt = now["t_sim"] / now["step"] if now.get("step") else 0.02
+        t_frame = k_f * dt if k_f is not None else now["t_sim"]
+        prior = self.ball[0] if self.ball is not None and t_frame - self.ball[1] <= PRIOR_S else None
+        jobs = []
         for r in self.robots:
-            st, t = now["robots"][r], tiles.get(f"robot{r}")
+            st, t = frame_now["robots"].get(r) or now["robots"][r], tiles.get(f"robot{r}")
             if t is None or st["fallen"] or st["penalized"]:
                 continue
-            tile = np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])
-            for (u, v, n) in find_robots(tile, self.opp_colour):
-                o = ball_from_pixel(u, v, st, self.K, self.C, z=0.78)
-                if o is not None:
-                    opp.append(o)
-            prior = self.ball[0] if self.ball is not None and t_frame - self.ball[1] <= PRIOR_S else None
-            gate = None if prior is None else (lambda u, v, st=st, q=prior: (lambda b: b is not None and float(
-                np.hypot(*(b - q))) < PRIOR_GATE_M)(ball_from_pixel(u, v, st, self.K, self.C)))
-            det = find_ball(tile, expected_radius_fn(st, self.K, self.C),
-                            valid=lambda u, v, st=st: ball_on_pitch(ball_from_pixel(u, v, st, self.K, self.C)),
-                            near_prior=gate)
-            if det:
-                b = ball_from_pixel(det[0], det[1], st, self.K, self.C)
-                if b is not None:
-                    est.append(b)
+            jobs.append((r, st, np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])))
+        pool = getattr(self, "tile_pool", None)
+        work = (lambda j: self.perceive_tile(j[1], j[2], prior))
+        res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
+        est = [b for (_, b) in res if b is not None]
+        opp = [o for (os_, _) in res for o in os_]
         if est:
-            self.ball = (np.mean(est, axis=0), t_frame)
+            b = np.mean(est, axis=0)
+            prev = self.ball
+            if prev is not None and 0.02 <= t_frame - prev[1] <= 0.5:     # the ball's velocity (smoothed, capped)
+                v = (b - prev[0]) / (t_frame - prev[1])
+                sp = float(np.hypot(*v))
+                v = v * (BALL_V_MAX / sp) if sp > BALL_V_MAX else v
+                self.ball_v = v if getattr(self, "ball_v", None) is None else 0.5 * self.ball_v + 0.5 * v
+            elif prev is None or t_frame - prev[1] > 0.5:
+                self.ball_v = None
+            self.ball = (b, t_frame)
             self.own = self.ball
         merged = []
         for o in opp:
@@ -792,6 +899,32 @@ class Reference:
                 (self.ball is None or self.mate["bt"] > self.ball[1] + 0.05):
             self.ball = (np.array(mb[:2], float), float(self.mate["bt"]))   # the teammate saw it more recently
         return bool(est)
+
+    def perceive_tile(self, st, tile, prior):
+        """One robot's tile -> (opponent ground points, the ball's ground point or None): jersey blobs and the ball
+        detector (find_ball) with the camera geometry of the robot's state at the frame (thread-safe: reads only)."""
+        opp = []
+        for (u, v, n) in find_robots(tile, self.opp_colour):
+            o = ball_from_pixel(u, v, st, self.K, self.C, z=0.78)
+            if o is not None:
+                opp.append(o)
+        gate = None if prior is None else (lambda u, v, st=st, q=prior: (lambda b: b is not None and float(
+            np.hypot(*(b - q))) < PRIOR_GATE_M)(ball_from_pixel(u, v, st, self.K, self.C)))
+        det = find_ball(tile, expected_radius_fn(st, self.K, self.C),
+                        valid=lambda u, v, st=st: ball_on_pitch(ball_from_pixel(u, v, st, self.K, self.C)),
+                        near_prior=gate)
+        b = ball_from_pixel(det[0], det[1], st, self.K, self.C) if det else None
+        return opp, b
+
+    def ball_pred(self, now):
+        """The ball estimate carried to now: the last sighting plus its velocity over the time since the frame (at
+        most BALL_PREDICT_S: the camera's latency and a little more), on the pitch."""
+        b, t = self.ball
+        v = getattr(self, "ball_v", None)
+        if v is None:
+            return b
+        p = b + v * min(max(0.0, now["t_sim"] - t), BALL_PREDICT_S)
+        return np.array([np.clip(p[0], -HALF_L - 0.3, HALF_L + 0.3), np.clip(p[1], -HALF_W - 0.3, HALF_W + 0.3)])
 
     def mate_pos(self, now):
         """{robot number: xy} of the teammate from its message of the last second (standing, on the pitch)."""
@@ -842,7 +975,7 @@ class Reference:
             age = now["t_sim"] - self.ball[1]
             near = min(float(np.hypot(*(q - self.ball[0]))) for q in mine.values()) < 0.7
             if age <= BALL_MEMORY_S or (near and age <= BALL_MEMORY_NEAR_S):
-                ball = self.ball[0]
+                ball = self.ball_pred(now)
         opps = [o for (o, t) in self.opps if now["t_sim"] - t < 1.0]
         so = ref.get("shootout") or {}
         cur = so.get("current")
@@ -1021,6 +1154,119 @@ class Reference:
         stop = (reply or {}).get("stoppage") or {}
         return f"stoppage: {stop.get('kind')}", "camera reference player: same plan"
 
+    # ---------------------------------------------------------------- the x1 loop (soccer-rc-10, review doc realtime1)
+    HIST_STEPS = 32                                     # recent states by step: a frame is seen with its own step's
+
+    def start_threads(self, c):
+        """The perception side of the x1 loop: a tile pool (the three cameras at once, within the seat's CPUs) and a
+        camera thread with its own client of the seat: one observation per new frame, perceived with the robots'
+        state at the frame's step, the estimate under self.lock."""
+        import os
+        import threading
+        import time as _time
+        from collections import OrderedDict
+        from concurrent.futures import ThreadPoolExecutor
+        self.lock = getattr(self, "lock", None) or threading.Lock()
+        self.hist = OrderedDict()
+        n = max(1, min(len(self.robots), len(os.sched_getaffinity(0)) - 1))
+        self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles") if n > 1 else None
+        try:
+            period = float(((c.call("spec") or {}).get("timing") or {}).get("period_s") or 0.02)
+        except Exception:  # noqa: BLE001
+            period = 0.02
+        self.period, stop, seen = period, threading.Event(), [None]
+        eye = type(c)(c.base, c.seat)
+        self.perceive_s = []                            # the wall time of each frame's perception (diagnostics)
+
+        def see():
+            while not stop.is_set():
+                try:
+                    v = eye.call("observe", {})
+                except Exception:                    # a dropped connection: try again
+                    _time.sleep(0.2)
+                    continue
+                now = v.get("now") or {}
+                if now.get("done"):
+                    break
+                ob = v.get("observation") or {}
+                fr = ob.get("frames") or []
+                k = fr[-1].get("step") if fr else None
+                if now.get("world") == "running" and ob.get("image_png_b64") and k != seen[0]:
+                    seen[0] = k
+                    t0 = _time.monotonic()
+                    with self.lock:
+                        now = self.localize(now)
+                        if now.get("stoppages") == self.unit:
+                            self.perceive(ob, now)
+                    dt = _time.monotonic() - t0
+                    self.perceive_s.append(dt)
+                    _time.sleep(max(0.0, 0.8 * period - dt))
+                elif now.get("world") == "running" and ob.get("image_png_b64"):
+                    _time.sleep(0.2 * period)       # the same frame again: its successor is due within the step
+                else:
+                    _time.sleep(0.1)
+        th = threading.Thread(target=see, daemon=True)
+        th.start()
+        return stop
+
+    def remember(self, now):
+        """Keep the state of this step (the camera thread looks up a frame's step)."""
+        k = now.get("step")
+        if k is not None:
+            self.hist[k] = now
+            while len(self.hist) > self.HIST_STEPS:
+                self.hist.popitem(last=False)
+
+    def play(self, c):
+        """The x1 HTTP loop (core/client.py main calls it after start): the control thread decides at every control
+        step from the newest state (the act's own reply when it sent one, else `status`) and the camera thread's
+        estimate (the ball carried forward over the camera latency, ball_pred), and sends one batch with every
+        robot whose command changed; the camera thread perceives each new frame (start_threads)."""
+        import time as _time
+        stop = self.start_threads(c)
+        last_k, nxt = None, None
+        try:
+            while True:
+                now = nxt if nxt is not None else c.call("status")
+                nxt = None
+                if now.get("done"):
+                    return now
+                if now.get("http_status") or now.get("world") is None:
+                    _time.sleep(0.05)
+                    continue
+                if now.get("world") == "frozen":
+                    if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
+                        why, plan = self.review(now)
+                        c.call("ready", {"why": why, "plan": plan})
+                    _time.sleep(0.1)
+                    continue
+                if now.get("step") == last_k:
+                    _time.sleep(0.2 * self.period)
+                    continue
+                last_k = now.get("step")
+                with self.lock:
+                    now = self.localize(now)
+                    self.remember(now)
+                    if now.get("stoppages") != self.unit:  # a new unit: forget the old ball estimate
+                        self.unit = now.get("stoppages")
+                        self.ball = self.own = None
+                        self.ball_v = None
+                        self.unit_t = float(now.get("t_sim", 0.0))
+                    want = self.decide(now)
+                todo = [r for r, cmd in want.items() if cmd["type"] == "kick" or cmd != self.last_cmd.get(r)
+                        or now["robots"][r]["command"].get("type") != cmd["type"]]
+                if todo:
+                    for r in todo:
+                        self.last_cmd[r] = want[r]
+                    rep = c.act([{**want[r], "entity": r} for r in todo])
+                    if not rep.get("http_status") and isinstance(rep.get("now"), dict):
+                        nxt = rep["now"]
+                text = self.message({"state": now})      # the team formats: pose and ball sighting every 0.2 s
+                if text:
+                    c.call("say", {"text": text})
+        finally:
+            stop.set()
+
 
 class Chase(Reference):
     """The simple baseline "everyone chases the ball" (screening, docs/screening/soccer.md): the camera reference
@@ -1112,7 +1358,8 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
-    DECIDE_S = 0.1                               # the camera reference's decisions every 0.1 game s
+    DECIDE_S = 0.04                              # the camera reference's decisions every 0.04 game s (soccer-rc-10, x1:
+                                                 # every 2nd control step; 0.1 before)
 
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed)
@@ -1127,7 +1374,12 @@ class JointReference(Reference):
         body = rob.get("body_id", "booster_t1_23dof")
         ranges = (spec.get("joint_level") or {}).get("range_rad")
         self.walk = {r: skill_walk.SkillWalk(body, ranges) for r in self.robots}
-        self.run_api = JP_RUN_MPS / float((rob.get("walk") or {}).get("range_max", [3.0])[0])
+        w0 = next(iter(self.walk.values()), None)     # the toolkit skill's own range (an Engineer spec has no walk)
+        if w0 is not None and not rob.get("walk"):
+            global WALK_LO, WALK_HI
+            WALK_LO, WALK_HI = [float(x) for x in w0.lo_cmd], [float(x) for x in w0.hi_cmd]
+        self.run_api = JP_RUN_MPS / float((rob.get("walk") or {}).get(
+            "range_max", [float(w0.hi_cmd[0]) if w0 is not None else 3.0])[0])
         try:
             self.getup = {r: skill_walk.SkillGetup(body, ranges) for r in self.robots}
         except (FileNotFoundError, OSError):
@@ -1149,7 +1401,7 @@ class JointReference(Reference):
     def ball_now(self, t):
         if self.ball is None or t - self.ball[1] > BALL_MEMORY_NEAR_S:
             return None
-        return self.ball[0]
+        return self.ball_pred({"t_sim": t})
 
     STUCK_GUARD_S, STUCK_MOVE_M, STUCK_NEAR_M, FK_CLEAR_M = 7.0, 0.3, 1.1, 2.1
 
@@ -1242,6 +1494,7 @@ class JointReference(Reference):
         if now.get("stoppages") != self.unit:
             self.unit = now.get("stoppages")
             self.ball = self.own = None
+            self.ball_v = None
             self.unit_t = float(now.get("t_sim", 0.0))
             self.kicks.clear()
         if (view.get("observation") or {}).get("image_png_b64"):
@@ -1253,39 +1506,18 @@ class JointReference(Reference):
         return {"acts": [{"type": "joints", "q": [round(x, 5) for x in q], "entity": r} for r, q in rows.items()]}
 
     def play(self, c):
-        """The HTTP loop (core/client.py main calls it after start): `status` (GET, no images) every control step and
-        the batch of rows for the step after it; the cameras through a second client of the seat in a second thread
-        (one observation in flight; each client keeps its own request pacing)."""
-        import threading
+        """The HTTP loop (core/client.py main calls it after start), the pattern the platform recommends at x1 (review
+        doc realtime1): the control thread sends one batch of rows per control step and takes the next state from the
+        act's own reply (it comes at the step the batch took effect, with the world's state then), `status` only when
+        there is nothing to send; the camera thread (Reference.start_threads) perceives each new frame with the robots'
+        state at the frame's step, the three tiles at once."""
         import time as _time
-        seat_cls = type(c)
-        eye = seat_cls(c.base, c.seat)
-        stop = threading.Event()
-
-        def see():
-            while not stop.is_set():
-                try:
-                    v = eye.call("observe", {})
-                except Exception:                    # a dropped connection: try again
-                    _time.sleep(0.5)
-                    continue
-                now = v.get("now") or {}
-                if now.get("done"):
-                    break
-                ob = v.get("observation") or {}
-                if now.get("world") == "running" and ob.get("image_png_b64"):
-                    with self.lock:
-                        if now.get("stoppages") == self.unit:
-                            self.perceive(ob, self.localize(now))
-                else:
-                    _time.sleep(0.2)
-
-        th = threading.Thread(target=see, daemon=True)
-        th.start()
-        last_k = None
+        stop = self.start_threads(c)
+        last_k, nxt = None, None
         try:
             while True:
-                now = c.call("status")               # GET: the state without images
+                now = nxt if nxt is not None else c.call("status")    # the act's reply carries the state at its effect
+                nxt = None
                 if now.get("done"):
                     return now
                 if now.get("http_status") or now.get("world") is None:
@@ -1298,13 +1530,17 @@ class JointReference(Reference):
                     _time.sleep(0.1)
                     continue
                 if now.get("step") == last_k:
-                    _time.sleep(0.01)
+                    _time.sleep(0.2 * self.period)
                     continue
                 last_k = now.get("step")
+                with self.lock:
+                    self.remember(self.localize(now))
                 view = {"state": now, "observation": {}}
                 body = self.act(view)
                 if body is not None:
-                    c.call("act", body)
+                    rep = c.call("act", body)
+                    if not rep.get("http_status") and isinstance(rep.get("now"), dict):
+                        nxt = rep["now"]
                 text = self.message(view)              # the team formats: pose and ball sighting every 0.2 s
                 if text:
                     c.call("say", {"text": text})
