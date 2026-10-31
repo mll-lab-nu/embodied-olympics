@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eb0e6cac35bf6434e25dd87ca5d0a8bf9b261ee43dfe864a90d4d0303b713536",
+   "digest": "sha256:4c8e1107f072747d72a4949232cfa5baa0e317d2fdf4ab8524a5c326fdf0cfcb",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:a60ca5dafcd366dc1aa00abe4513c364d6ee694f2611c49b2febb76ea68ccea0",
+   "digest": "sha256:e3ad804fc886334fa611ddafb2ba8effc7e93f5ef939ea0df7191ea3b7bb6e40",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a848db2256597a94b5d148bf1142279cb767a366bd660f249f1b8c4d13e71bf5",
+   "digest": "sha256:b66719aaaedb6854ac8353a766f0a3a917932a65cdccf39da7727b20007a08c5",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:b1da5d666f378ce6f73a5e825181e1ada861f7b8348193ecfa3a0b000123640c",
+   "digest": "sha256:068b07abe24c5e9a0507695fe1ea54b24ee5e4adbdc34e056cef360e7dc7573d",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f063fd4fa502c2031eb90c7c568efa7e46bc9f77d0d47938e155c52a66490f00",
+   "digest": "sha256:cce398e8cb444a7b35a2dace77b0fab3bb0e9bd925f2ca5d05d1edbd6ad087c8",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.first.meaning",

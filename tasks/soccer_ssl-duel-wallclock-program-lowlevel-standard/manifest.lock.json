@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a80cccc89df7f61894a677b9af58f9f5098b1faab7c1941ff2bff3e722f7f253",
+   "digest": "sha256:d94b74268506a7c3114658e296949dfaecc84613ef76da7cf275f39f2a7d5470",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:136b48b5acc0fb3e1549ef6603d671df3ef9fd15e0f24579cc3199d932d3992f",
+   "digest": "sha256:cdbf4c3639493aade00aab84ad1cb1ce0f8b1bfb5acfa5b117524fc16fafbec9",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ee66ec1f974d376b3976aca1df4aaa29e1d631e12048a1540c667dfc8600d8a2",
+   "digest": "sha256:7175e738ad8cce4b48c26372874fac98ca78f1ac1b93b65a602b82850f24697c",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:5daa69c6baccb7a0cc60a3b452c376e55d7ba130c41ee618420de1c123676786",
+   "digest": "sha256:4ba6573bd253d1ee0242b323924c5e0ffd1f83d66653bf4d951b3aee6e6a2ecf",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:5235aafa9f3b3e5c87cfe5e9eb4222fd82f010f99d5d2d2866be4e2795e81077",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a98cee7b66eeeaced27984b8d2e6a93486979deeaf85ebaebc31adae6b472305",
+   "digest": "sha256:9e7fcde40e4641e7ebd95d1ee812a6e5498cc419772e9a3d5e07ee930f26ac96",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.first.meaning",

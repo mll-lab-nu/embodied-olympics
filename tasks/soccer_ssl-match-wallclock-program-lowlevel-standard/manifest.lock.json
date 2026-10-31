@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f74b828dfb2d79832972dd0903b5ad90c9fddf854120153b10f7872b5618a7c0",
+   "digest": "sha256:a1c278c5b8546dc6ac96c6da52fdf0a747c4ab200b2363809163fbeb6ad9956f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:e641b1c5ea2ecacd2d057de8af1abede8e492c128388c7ce56c7a6a8ba79fcb7",
+   "digest": "sha256:38d0e48479682f9bf9f243fc60465f508725b88c8e1d2fb81387144c88178f97",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fd8055f174d409b7e50f9259be67aebeea50c9231594791d16981f4940eabd91",
+   "digest": "sha256:845881f0040e2ccd345cdbd194306434fc17dce514a3d585552d29d22b711783",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:f05356ade9b800665ac7c14cdf7273049ea55f041e2f136e2346ffe08a1ee9b2",
+   "digest": "sha256:23f462f7c868569f4b509f28f00af27430d8ad2f89f06fd732c2a85ddf42961b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:5235aafa9f3b3e5c87cfe5e9eb4222fd82f010f99d5d2d2866be4e2795e81077",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81e84d9410ed1a95710eff0c337ba506fe4b7da85059248d174eefbf2d106ec5",
+   "digest": "sha256:e1bade71248f784b4941a2beaa99924c8f609e1fd04ed64769664695b53e8db9",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

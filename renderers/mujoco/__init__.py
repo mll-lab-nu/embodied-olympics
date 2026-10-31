@@ -33,6 +33,20 @@ def compile_spec(spec, n_cams: int, size):
     return spec.compile()
 
 
+def visual_opts(spec, opts: dict):
+    """The drawing-only options (plane_grid, msaa) applied to an MjSpec (no kinematic change)."""
+    import mujoco as mj
+    grid = (opts or {}).get("plane_grid") or {}
+    for name, spacing in grid.items():
+        g = spec.geom(str(name))
+        if g is None or g.type != mj.mjtGeom.mjGEOM_PLANE:
+            raise ValueError(f"plane_grid: no plane geom named {name!r} in the scene")
+        g.size = [g.size[0], g.size[1], float(spacing)]
+    if (opts or {}).get("msaa") is not None:
+        spec.visual.quality.offsamples = int(opts["msaa"])
+    return spec
+
+
 def load_spec(scene: Scene):
     import mujoco as mj
     if scene.engine != "mujoco":
@@ -58,8 +72,12 @@ class MujocoRenderer(Renderer):
 
     # ---------------------------------------------------------------- model
     def make_spec(self):
-        """The MjSpec to draw (subclasses change only visual properties)."""
-        return load_spec(self.scene)
+        """The MjSpec to draw (subclasses change only visual properties). Options (core 0.5.4, the camera-only
+        simplification, core/observe.camera_opts): plane_grid {plane geom name: render grid spacing (m)}, the third
+        size of those planes (MuJoCo draws a plane as squares of that size; contact ignores it); msaa: the offscreen
+        multisampling (visual/quality offsamples; 0 = off)."""
+        spec = load_spec(self.scene)
+        return visual_opts(spec, self.opts)
 
     def _build(self):
         import mujoco as mj

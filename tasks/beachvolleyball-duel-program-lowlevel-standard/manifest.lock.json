@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:38cbec05bed4074f866f88acaf1307da810a4d06c742fc27d12f6cb4cfa7beda",
+   "digest": "sha256:2ee58e28bf86529f436d2c96d58321237f417d5be0baf96156ac8888eb425c0c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:31a130d056c6fc87458b196e8bb95a339e480b3462d967ee06aa34b4105f4901",
+   "digest": "sha256:4628b695dc554cadc73a8017bcf866c35fe3c900f213d81f735449a38cb0f1c8",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5c3f43b08589c0b53f45aaf7de54c89ef664f83e275984f690e0b2baca6c0b34",
+   "digest": "sha256:d079c4ddd2f423e2eb3f56d746ecc8e43035e8cf282d4c2fc4dfcc566affc95e",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:85b9deaa513293e832ca23377cdd906d6c2d9e036ccf84a31375db09b2326743",
+   "digest": "sha256:845e4958492ef4b0fbecd6c0f11a24f9dca695b614bed5342e19bff61aa99e6c",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:3e0f1c04abbfbf0f797131ed2ec1867c13d6cc8197990b30f78e7099c9211464",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c431b7e684e406e40fb338408912dffabbc1e26a3838e3d39b713bf92e8634c8",
+   "digest": "sha256:7e52920310da106b25f63f146cd39084f38ac2fddc85de77563d1e8c938c6da4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.first.meaning",

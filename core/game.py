@@ -442,7 +442,8 @@ def call(ep, body=None, base=None):
             if out is not HAND_OVER and out is not REFUSED:
                 return out
             ro_client = _client()        # the client module retries refused requests (core 0.3.0), same body and id
-            seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=ro_client.Ident("game", os.getppid(), cache=cache))
+            seat = ro_client.Seat(SIM, SEAT, timeout=600, ident=ro_client.Ident("game", os.getppid(), cache=cache),
+                                  learn_limits=False)   # one call per process: no pacing to learn (core 0.5.4)
             if out is REFUSED:           # its wait after a refusal, before it sends again
                 import time
                 backoff = getattr(seat, "backoff", None)

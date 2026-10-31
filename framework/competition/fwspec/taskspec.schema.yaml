@@ -259,6 +259,9 @@ definitions:
             latency_steps: {type: integer, minimum: 0, description: "第 c 步拍的帧在第 c + latency_steps 步交付；渲染在这段时间里并行完成，世界不等它。"}
             history: {type: integer, minimum: 1, description: "每次观测带最近几帧。"}
             mount: {type: string, description: "安装位置的说明。"}
+      delivery:
+        enum: [on_request, every_step]
+        description: "相机交付模型（core 0.5.4）：on_request（缺省）= observe 时画当前世界、按 latency_steps 扣住再交付；every_step = 每个控制步都拍一帧、后台画，observe 立刻返回 latency_steps 步之前拍的那一帧，一次一帧。"
       state:
         type: object
         additionalProperties: false

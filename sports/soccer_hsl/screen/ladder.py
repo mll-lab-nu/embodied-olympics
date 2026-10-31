@@ -21,6 +21,15 @@ for p in (SPORT_DIR, os.path.dirname(os.path.dirname(SPORT_DIR))):
         sys.path.insert(0, p)
 
 
+def cam_latency(given=None) -> int:
+    """The players' camera latency (sport.toml [observation] latency_steps), or the one given."""
+    if given is not None:
+        return int(given)
+    import tomllib
+    with open(os.path.join(SPORT_DIR, "sport.toml"), "rb") as f:
+        return int(tomllib.load(f)["observation"]["latency_steps"])
+
+
 def level(x):
     return int(x) if x.isdigit() else x
 
@@ -35,6 +44,9 @@ def main(argv=None):
     ap.add_argument("--gait-a", default=None)
     ap.add_argument("--gait-b", default=None)
     ap.add_argument("--json", default=None)
+    ap.add_argument("--latency", type=int, default=None,
+                    help="the scripted teams' camera latency in steps (default: the players', sport.toml [observation] "
+                         "latency_steps, as core/parity.py gives it in a match; soccer-rc-10: 2)")
     a = ap.parse_args(argv)
     if a.half_s:
         os.environ["SOCCER_HALF_S"] = str(a.half_s)
@@ -45,6 +57,9 @@ def main(argv=None):
     gait = {"A": a.gait_a or dflt["A"], "B": a.gait_b or dflt["B"]}
     w = S.World(seed=a.seed, first_kickoff=a.first, scripted=lv,
                 nat_gait={t: "own" for t, g in gait.items() if g == "nat"})
+    lat = cam_latency(a.latency)
+    for c in w.coaches.values():                 # the levels see what a player sees, as late (core/parity.py)
+        c.cam_latency = lat
     while not w.done:
         if w.stopped:
             w.resume()
@@ -58,7 +73,7 @@ def main(argv=None):
            "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "kicks_cancelled": {t: sum(int(v.get("kicks_cancelled", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
-           "gait": gait, "wall_s": round(time.time() - t0, 1)}
+           "gait": gait, "latency_steps": lat, "wall_s": round(time.time() - t0, 1)}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:

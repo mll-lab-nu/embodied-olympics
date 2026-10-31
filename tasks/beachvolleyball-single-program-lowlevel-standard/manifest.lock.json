@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6970d153d0dd9dc0127d935bb90508cc11889c9d8ea0817a530b313552f528be",
+   "digest": "sha256:208e3e3de794359c14b0cf54612a01467461adc23ce82e1f3daff014b46f07b3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:69f039f9646d8dc77a238100380558641f432110416630215dafa9208c56f19e",
+   "digest": "sha256:e851ac1a33895afaad376d28a88d0f0c4b57eecf3e662dd5442f2b6e81dd81cc",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:77a642f8836572820267dcbdb935de687c6d84f1200d13e9f1be386fa17dcafd",
+   "digest": "sha256:d3181cf12ddcfa3469c10e39d831702b639d08696e4eec42895207043113d2f6",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:e8c9fd6fcb83d87186ee3795c09d3d6d842f43bb6264056e3a251678d79c6217",
+   "digest": "sha256:0cd79a3606b26189ec1ccedd28b8373273b627c05f3ed2fc431488841335fb4b",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:3e0f1c04abbfbf0f797131ed2ec1867c13d6cc8197990b30f78e7099c9211464",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:839d328b72a211e62e6cab65af1ca9c9eaf987b7dfc5defb4736bd025a8fa269",
+   "digest": "sha256:ef921a9bc3ce002b50f2b3e2f0d197f7ccd1e0a3d8ccaeb27d99e32fee12981c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

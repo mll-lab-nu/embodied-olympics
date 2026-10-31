@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9ba0a19f3b762031ae6a0f8c6a0ac328a7540f9a6222d8038b278b9aa5274061",
+   "digest": "sha256:2e13dba6950d036d69e55d06026afe556ab8b9d25289067078bbc10e18b13c3c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.3"
+   "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:437d6a5cc7a6ba943287b01ecd06c1c702ab4f4bdaacb9538ea2e3984b5ae9b9",
+   "digest": "sha256:7f7cd9e0561385b282ff61c8197eed5855518ce0dbc0550934747d7a031abf26",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e6a02a7690ccbb46bfc4ebc20c1761ca33dee4b5f428e456420bebb5d1c92e0f",
+   "digest": "sha256:854d5cb83c02158390d100b7aaf3d8f51ec0e3e602da599d1c5800f71b99925d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:10b9710ff07e67bef4f57025d488a45063b47c9e1d7be52c3d716bbaa38e693b",
+   "digest": "sha256:b65c9e1f6169e3a494ff9e9888c77081a71309230706aca6db4dcdeabd4d8431",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:470ddcbed8ad94259fd33d1b4987a029b236cb9d70f0bf8ae5455c460341b495",
+   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.3"
+   "ref": "renderers@0.5.4"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8896f90f351e12b02fc499b9b4f8cf12dd190ed37f1401f4f430bd377fa177b9",
+   "digest": "sha256:26e50a84eb455c0a70d84e57b66f08a0cd26554c4cdc971b2110720d74b983b4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.3",
+  "core": "0.5.4",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
