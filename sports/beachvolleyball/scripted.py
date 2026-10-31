@@ -74,6 +74,11 @@ READY_NEAR = (3.4, 1.3)        # m: L3's and the BOSS's (tech "ready"): a high s
                                # reference's, 40 matches against the BOSS: its first touch the body 10 of 61 from 4.0,
                                # 0 of 52 from 3.4; 100 services of every kind: 28 points of the receive from 3.4, 19
                                # from 4.0, 28 from 3.0, which misses more deep ones)
+READY_STAGGER = ((2.1, 1.3), (4.2, 1.3))   # m: staggered receivers (tech "ready" as two spots), one near the net for
+                               # the short services, one deep (beach volleyball has no positional fault: FIVB 7.4);
+                               # task 27's bench, 0.35 and 0.7 of the half (these: of a 6 m half; scale with the
+                               # court): the BOSS 19 of 60 short services received against 3 (0.7 court), any 34 of
+                               # 100 against 30; the old service limit (no short services) 29 of 60 against 31
 SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (prepare): FALCON on the legs only, which
                                # stands still (on the runner the trunk sways 5-14 deg as it stands: its tosses scattered,
                                # 0 of 4 services legal, 7 of 8 on FALCON)
@@ -445,11 +450,14 @@ class Team:
 
     def stand_ready(self):
         """Their service to come: our robots to where receivers wait for it (READY, tech "ready": L3's and the
-        BOSS's READY_NEAR; either side of the middle as placed), facing the net."""
-        h, (x, y) = self.m.side_of_robot(self.robots[0]), self.tech.get("ready", READY)
+        BOSS's READY_NEAR; either side of the middle as placed), facing the net. tech "ready" may be two spots
+        (READY_STAGGER): the receiver on y < 0 waits at the first, the other at the second."""
+        h, ready = self.m.side_of_robot(self.robots[0]), self.tech.get("ready", READY)
         self.planned = "ready"
         for i in self.robots:
-            self.intent(i, {"type": "move", "x": h * x, "y": math.copysign(y, self.pos(i)[1]),
+            left = self.pos(i)[1] >= 0
+            x, y = ready[left] if isinstance(ready[0], tuple) else ready
+            self.intent(i, {"type": "move", "x": h * x, "y": math.copysign(y, 1.0 if left else -1.0),
                             "yaw": 0.0 if h < 0 else math.pi})
 
     def away(self, h):
