@@ -60,8 +60,8 @@ python3 -m renderers.presentation.lod build franka_emika_panda 25k
 
 The sport also sets `[observation] render_threads` (llvmpipe threads per render process: `LP_NUM_THREADS` in the
 generated task; without it llvmpipe starts one thread per visible host CPU whatever the container's quota: no measurable
-loss for one render process, but the seats' render processes then compete for the quota) and `sim_cpus` (the
-sim container's CPUs). Measured (one observation, osmesa, 2026-10-07): full Menagerie
+loss for one render process, but the seats' render processes then compete for the quota) (the sim container's
+CPUs are the platform's one world cap, core/machine.py). Measured (one observation, osmesa, 2026-10-07): full Menagerie
 meshes cost 1.3-6.3x the match scene (+300-470 ms for 8 tiles with two Pandas, still +250-290 ms at 8-16 threads:
 the extra vertex work barely scales with llvmpipe threads), the 25k level 1.0-2.1x (+80-95 ms at 1 thread, +40-75 ms
 at 2). One process per camera tile scales far better than threads: 8 tiles with two full Pandas, 8 CPUs: 1 process x 8

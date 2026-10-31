@@ -165,6 +165,7 @@ reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the c
 raw_rule = "never: under open control acro commands are accepted at any time (framework/skilleval/inloop.py)"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
 files = { "/opt/drone/toolkit.toml" = "seat/toolkit.toml", "/opt/drone/lib/quad_model.py" = "seat/lib/quad_model.py", "/opt/drone/fly_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{\"type\": \"acro\", \"throttle\": ..., \"rates\": [p, q, r], \"duration\": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers)"
 
@@ -207,7 +208,6 @@ on_exit = "park"
 text = "If your program stops sending acro commands, the last one runs to the end of its duration (at most 1 s), then the sticks are centred (body rates 0, the throttle stays) and 1.5 s later the flight controller's failsafe disarms the motors: the flight ends (reason failsafe), as Betaflight's failsafe stage 2 (drop). A side that leaves an event that goes on (format race) has its drone disarmed and taken off the course."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat and its practice service
-cpus = 6
 memory = "16g"
 
 [actions.cli]                         # the `game` shortcuts per action level (anything else: game act JSON)
@@ -495,3 +495,13 @@ text = "the RL racing policy reads the true world state instead of a camera: its
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = { racing = 4, duel = 4, match = 4, race = 6 }   # VCPUMIN 10-31, measured on the x1 FPV world
+                                      # (#488 38b8574d3, numquads 2); racing / duel / match: 4 is the fewest tested
+min_render = { racing = { workers = 2, procs = 1, threads = 1 }, duel = { workers = 2, procs = 1, threads = 1 }, match = { workers = 2, procs = 1, threads = 1 }, race = { workers = 2, procs = 1, threads = 1 } }

@@ -53,6 +53,7 @@ class FrameStream:
         self.cond = threading.Condition()
         self.pending = collections.deque()           # (k, unit, job, t_taken)
         self.ready: dict = {}                        # k -> (out, unit)
+        self.metas: dict = {}                        # k -> the camera job's metadata (a sport's own fields; core 0.5.5)
         self.dropped: set = set()                    # frames never drawn (backlog, failure): never waited for
         self.queued: set = set()                     # frames taken and not yet drawn (queued or being drawn)
         self.unit_first: dict = {}                   # unit -> its first frame's step
@@ -135,6 +136,8 @@ class FrameStream:
                 if len(self.ready) > KEEP_STEPS:
                     for old in sorted(self.ready)[:len(self.ready) - KEEP_STEPS]:
                         del self.ready[old]
+                for old in [x for x in self.metas if x not in self.ready and x not in self.queued]:
+                    del self.metas[old]
                 self.cond.notify_all()
 
     def lost(self, k):
@@ -144,11 +147,14 @@ class FrameStream:
             self.queued.discard(k)
             self.cond.notify_all()
 
-    def submit(self, k: int, unit, job):
-        """Under the world lock, after step k: the frame of step k (its job is a snapshot: nothing is drawn here)."""
+    def submit(self, k: int, unit, job, meta=None):
+        """Under the world lock, after step k: the frame of step k (its job is a snapshot: nothing is drawn here);
+        meta: the camera job's metadata, returned with the frame (meta_of)."""
         if job is None or self.closed:
             return
         with self.cond:
+            if meta:
+                self.metas[int(k)] = dict(meta)
             self.unit_first.setdefault(unit, int(k))
             self.pending.append((int(k), unit, job, time.monotonic()))
             self.queued.add(int(k))
@@ -195,6 +201,10 @@ class FrameStream:
                     k = max(ks)
                     return k, self.ready[k][0], waited
                 self.cond.wait(min(0.05, max(0.001, end - time.monotonic())))
+
+    def meta_of(self, k) -> dict:
+        with self.cond:
+            return dict(self.metas.get(k) or {})
 
     # ------------------------------------------------------------------ report
     def report(self) -> dict:

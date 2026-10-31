@@ -221,6 +221,28 @@ ENV: dict = {
                            "side (core/observe.TilePool; sport.toml [observation] render_procs)"),
     "RO_CAMERA_WORKERS": Var("deploy", "1", "the every-step camera (core/stream.py): frames of a seat drawn at once, "
                              "each in its own camera worker (sport.toml [observation] render_workers)"),
+    "MUJOCO_GL": Var("deploy", "osmesa", "MuJoCo's OpenGL backend of this process (osmesa: CPU, egl: GPU); core 0.5.5: "
+                     "checked against the task's sensors.render_backend"),
+    "RO_RENDER_BACKEND_OVERRIDE": Var("deploy", "", "core 0.5.5: 1 = draw the players' images with another backend "
+                                      "than the task declares (an experiment: recorded as an override, never official)"),
+    "RO_WORLD_CPU": Var("deploy", "", "core 0.5.5: the world thread's own CPU: 'first' (the lowest CPU of the "
+                        "process's affinity) or a CPU number; the worker processes (camera, render, plan) without "
+                        "their own RO_<KIND>_<SEAT>_CPUS then leave it free (sport.toml [observation] world_cpu)"),
+    "RO_HOST_CPUS": Var("deploy", "1", "core 0.5.5: with the world thread on its own CPU (RO_WORLD_CPU), how many CPUs "
+                        "the world process's other threads get next to it (core/workers.host_cpus)"),
+    "RO_CPUS_ALL": Var("deploy", "", "core 0.5.5: the world container's CPUs (set by the world process for the "
+                       "processes it starts: core/workers.pin_host_threads; their own affinity may be narrower)"),
+    "RO_PLATFORM_CPUS": Var("deploy", "", "core 0.5.5: the CPUs of a platform side's own planner process (a scripted "
+                            "opponent deciding as a player seat): 'last:N' (the last N of the world container's "
+                            "affinity) or a list; the worker processes without their own RO_<KIND>_<SEAT>_CPUS leave "
+                            "them free (sport.toml [formats.<f>] platform_cpus)"),
+    "RO_PLATFORM_SEAT": Var("deploy", "process", "core 0.5.6: how a platform seat's program runs (core/platform_seat.py): "
+                            "process (the rule: its own process on RO_PLATFORM_CPUS) or inline (in the world's process; "
+                            "a diagnostic, recorded as an override, never official)"),
+    "RO_PLAN_WORKERS": Var("deploy", "1", "core 0.5.6: the plan workers of each seat (the Athlete track's platform "
+                           "skill planning, core/workers.plan_workers; sport.toml plan_workers)"),
+    "RO_PLAN_CPUS": Var("deploy", "", "core 0.5.6: the CPUs of each seat's plan workers, the same N for every seat, "
+                        "exclusive (core/workers.plan_cpus; sport.toml plan_cpus); empty: not pinned apart"),
     "RO_PNG_LEVEL": Var("deploy", "6", "zlib level of the players' PNG images (lossless at any level; sport.toml "
                         "[observation] png_level)"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),

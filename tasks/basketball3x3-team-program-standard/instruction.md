@@ -70,10 +70,11 @@ You are encouraged to study your opponents: observe how they play, find their pa
 
 ### Development tools
 - Provided toolkit: the joint interface; robot models; a simulator of your robot; kinematics libraries; learned controllers (policies and their weights). The full list is in `/opt/ro/toolkit.toml`.
+- Platform policy: FALCON's lower-body actor (LeCAR-Lab's released G1 walking and balance policy, MIT licence): its NumPy code and weights are in your toolkit (module `falcon_policy`); every 20 ms it maps a velocity command (vx, vy, wz) and the waist angles to the targets of the legs and the waist.
 - Your robot's model: `/opt/ro/g1_robot_only.xml`.
 
 ### Compute and workspace
-- Your seat has 2 CPU cores, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

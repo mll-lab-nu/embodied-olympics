@@ -66,7 +66,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
-- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 4 vCPUs (hardware threads), 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

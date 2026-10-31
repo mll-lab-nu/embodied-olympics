@@ -1,0 +1,18 @@
+# A walker's parameters (bodies/unitree_g1/body.py: loaded into the body declaration's [walk] only where this file
+# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+# AGILE (S9; Apache-2.0, policy/LICENSE.agile): another optional walking policy, a sport opts in with
+# rig(..., walker="agile") (agile.py). NVIDIA's velocity-height policy, trained in Isaac Lab on the 29-DOF G1 (legs
+# only; the arms and the waist yaw moved at random while it stood, held at 0 while it walked). The weights and
+# constants of the released LEAPP bundle's ONNX graph (onnx_sha256), unchanged, with the bundle's joint order and a
+# parity fixture (tools/export_agile.py).
+[walk.agile]
+weights = "policy/agile_g1_velocity_height.npz"
+onnx_sha256 = "f9a8dfcb8cb8bb2816b92cf893650c53dea30bb041f4919a85f1cf73acbb29fc"
+rate_hz = 50                           # the bundle's pipeline frequency (S9)
+history = 5                            # frames of each observation term, kept by the graph (agile.py)
+kp = [100, 100, 100, 200, 20, 20, 100, 100, 100, 200, 20, 20]    # the legs' PD: the graph's gain outputs (S9; the
+kd = [2.5, 2.5, 2.5, 5.0, 0.2, 0.1, 2.5, 2.5, 2.5, 5.0, 0.2, 0.1] # export checks them); waist, arms: [controller]
+base_height_m = 0.72                   # the height command: training's walking height (DEFAULT_PELVIS_HEIGHT, S9)
+command_min = [-0.5, -0.5, -1.0]       # the training range (vx, vy, wz; S9); [limits.walk] clips the command first
+command_max = [1.5, 0.5, 1.0]
+command_min_norm = 0.1                 # training: a command (vx, vy, wz) of norm below 0.1 is 0 (S9 min_vel_norm)

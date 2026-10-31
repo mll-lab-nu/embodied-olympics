@@ -2,6 +2,8 @@
 
 Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
 
+**Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md) ([中文](docs/UPDATE_v0.1.md)).
+
 The design is [docs/framework_zh.md](docs/framework_zh.md) (v0.2): four parts (`players/`, `sports/`, `core/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
 them: ① the player protocol, ② the sport interface, ③ the match record. **Each kind of change touches one place**, and

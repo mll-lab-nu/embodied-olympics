@@ -424,6 +424,17 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
     return out
 
 
+def cpu_text(n: int) -> str:
+    """Chapter 5's CPU budget (Chi 10-31: the unit is the vCPU, one hardware thread)."""
+    return f"{int(n)} vCPU{'' if int(n) == 1 else 's'} (hardware threads)"
+
+
+def gpu_text(g: dict) -> str:
+    """Chapter 5's GPU line (TaskSpec seat_resources.gpu_slice; Chi 10-31: half an RTX PRO 6000 per seat)."""
+    return (f"Your GPU is half an {g['model']}: one MIG {g['mig_profile']} instance with {g['memory'].replace('GB', ' GB')} "
+            f"of GPU memory, {g['equivalent']}.")
+
+
 def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     """Chapter 5's GPU training kit bullets (docs/gpu_training_kit.md), every value from the kit's facts
     (tools/generate.py kit_facts: bodies/gpu VERSIONS and paths, the sport's twins and notes, the parity tolerances)."""
@@ -805,12 +816,15 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     tools = []
     if engineer:
         tools.append(toolkit_line(ts, ctx))
+        tools += policy_lines(ctx)
     if ctx.get("robot_model"):
         tools.append(f"- Your robot's model: `{ctx['robot_model']}`.")
     res = ts["seat_resources"]
     gpu = f" and {plural(res['gpus'], 'GPU')}" if res["gpus"] else " and no GPU"
-    comp = [f"- Your seat has {res['cpus']} CPU cores, {f['memory']} of memory{gpu}, shared by everything you run (your "
-            "tools, programs, training and practice)."]
+    comp = [f"- Your seat has {cpu_text(res['cpus'])}, {f['memory']} of memory{gpu}, shared by everything you run "
+            "(your tools, programs, training and practice)."]
+    if res["gpus"] and res.get("gpu_slice"):
+        comp.append(f"- {gpu_text(res['gpu_slice'])}")
     if res["gpus"]:
         comp.append("- Make full use of your resources, including your GPU, during preparation and whenever you train.")
     comp.append("- There is no internet: everything you need is installed.")
@@ -901,6 +915,15 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
             *notallowed, "`game rules` lists the sport's fouls and penalties.", "",
             CHAPTERS[7], *ref]
     return "\n".join(out) + "\n"
+
+
+POLICY_LEAD = "- Platform policy: "
+
+
+def policy_lines(ctx: dict) -> list[str]:
+    """Chapter 5's preset platform policies (Chi 10-31): one line per policy the sport lists ([seat.low] policies), the
+    catalog's sentence (bodies/policies.toml prompt: what is there and how to use it); nothing for an empty list."""
+    return [POLICY_LEAD + str(x) for x in ctx.get("policy_prompts") or []]
 
 
 def toolkit_line(ts: dict, ctx: dict) -> str:
