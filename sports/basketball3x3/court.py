@@ -3,8 +3,9 @@
 Art. 2 and its Basketball Equipment) at full size, the ring at the official 3.05 m, with two deviations (sport.toml D1;
 data: study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6):
 
-  the ball   FIBA's 3x3 ball (size 6, circumference 0.72-0.74 m, 567-650 g) times BALL_SCALE = 0.6 in size
-             (0.141 m) and 0.6^3 in mass (0.134 kg), with FIBA's rebound: sized by the hand, not by the court. The
+  the ball   FIBA's 3x3 ball (size 6, circumference 0.72-0.74 m, 580-620 g: FIBA 3x3 Equipment appendix, December
+             2024, 5.7 Table 1) times BALL_SCALE = 0.6 in size (0.141 m) and 0.6^3 in mass (0.134 kg), with FIBA's
+             rebound (the 2024 drop test, SOLREF_FLOOR below): sized by the hand, not by the court. The
              G1's hand is the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, "a 5 cm round
              hard object", unitree.com/Dex3-1): it cannot hold the 0.23 m, 0.6 kg ball in one hand (D18: one hand
              holds the ball).
@@ -75,15 +76,36 @@ POLE_X = BASE_X - 2.0  # the stanchion's front: x = -3.575
 NET_DEPTH, NET_BOTTOM = 0.45, 0.6
 NET_TAU_H, NET_TAU_Z = 0.03, 0.15
 
-# ball (FIBA 3x3 ball x BALL_SCALE, D1: diameter 0.141 m; 0.134 kg)
+# ball (FIBA 3x3 ball x BALL_SCALE, D1: diameter 0.141 m; 0.134 kg). The ball's physics is layer C of the realism rules
+# (low-11, agent U's audit of 2026-10-28): every number below is tagged MEASURED / SOURCE or ESTIMATE
 BALL_R = 0.0705
 BALL_KG = 0.134
-AIR_RHO, BALL_CD, MAGNUS_K = 1.2, 0.47, 1.0  # quadratic drag; Magnus force = MAGNUS_K * 0.5 rho A r (w x v)
-ROLL_DECEL = 0.25  # m/s^2 on the floor (rolling resistance of a ball on a wooden court)
-# contact restitution (direct spring-damper solref: -stiffness -damping; measured with a drop test at 2 ms steps)
-SOLREF_FLOOR = "-20000 -16"  # floor: coefficient of restitution 0.85 (FIBA's 1.80 m -> 1.30 m)
-SOLREF_BOARD = "-20000 -26"  # backboard: 0.75
-SOLREF_RIM = "-30000 -45"  # ring: about 0.65
+AIR_RHO = 1.2
+BALL_CD = 0.54  # quadratic drag; SOURCE: Okubo and Hubbard 2010 (Procedia Eng. 2(2) 3281, a basketball's Cd identified
+# from flight video), as used by Min 2016 (arXiv:1606.08145, p. 4); low-10 had 0.47, the smooth-sphere textbook value
+MAGNUS_K = 1.0  # Magnus force = MAGNUS_K * 0.5 rho A r (w x v), i.e. a lift coefficient R w / v (ESTIMATE: the common
+# approximation; no basketball measurement found)
+ROLL_DECEL = 0.25  # m/s^2 on the floor (ESTIMATE: no measurement of a basketball rolling on hardwood found)
+# The ball's contacts (direct spring-damper solref: -stiffness -damping; measured at 1 ms steps, the world's drag on:
+# tests C1-C3). All three surfaces share the ball's stiffness (the ball deforms the same whatever it hits): about 13 ms of
+# contact and 22 mm at 6 m/s (a real basketball's vertical contact: about 15 ms, Cross 2002, Sec. III)
+SOLREF_FLOOR = "-60000 -36"  # floor: e 0.80. SOURCE: FIBA OBR 2024 Basketball Equipment 2.4 and the 3x3 appendix 5.7:
+# dropped from 1,800 mm it rebounds to 1,035-1,085 mm, both to the ball's underside (this ball, with its drag: about
+# 1.07 m). low-10 had "-20000 -16" (e 0.84, 1.16 m) from FIBA's 2014 rule (1,200-1,400 mm to the ball's top)
+SOLREF_BOARD = "-60000 -45"  # backboard: e 0.75-0.76. SOURCE: FIBA OBR 2024 Equipment 1.1.9 and the 3x3 appendix 3.1.8:
+# a ball dropped onto the backboard from 1.8 m rebounds at least 50 % of that height (here 54 %)
+SOLREF_RIM = "-60000 -66"  # ring: e about 0.65 (ESTIMATE: FIBA rates the ring and its support by a weighted mass dropped
+# on the ring, 35-50 % of the impact energy absorbed, OBR 2024 Equipment 1.2.7; no ball-on-ring restitution published)
+SOLREF_FRICTION = "0.02 1"  # the friction rows of every ball pair (MuJoCo's pair solreffriction): without it they take
+# the direct solref's damping and friction acts as a weak damper (mu 0.04-0.13 in a bounce: a ball came off the floor,
+# the board and the ring nearly without spin). With it: sliding mu 0.61; Cross 2002 (Am. J. Phys. 70, 1093, Tables
+# II-III), a bounce at 66 deg and 2.4 m/s: e_x 0.69 (real 0.70), R w / v_x 0.63 (real 1.27: a rigid sphere cannot
+# spin past rolling, a real ball's tangential compliance can)
+PAIR_FRICTION = (0.7, 0.7, 0.005, 0.0003, 0.0003)  # ball x floor / ring / board: sliding (2), torsional, rolling (2)
+# (ESTIMATE: Okubo and Hubbard 2010 measured ball-rim and ball-board friction, their values not accessible here)
+SOLREF_BALL = "-20000 -28"  # the ball's geom: its contacts with the robots (the hands' boxes, the links): e 0.68 off the
+# torso and 0.76 off the hand's box, the robot held rigid (ESTIMATE: no robot data; a ball off a hard shell rebounds
+# about as off a hard floor or glass; low-10 had MuJoCo's default, e 0.1: the ball dropped dead off every robot)
 
 WOOD, PAINT, LINE = "0.78 0.58 0.36 1", "0.62 0.30 0.20 1", "1 1 1 1"
 BALL_RGBA = "0.93 0.42 0.08 1"
@@ -204,14 +226,16 @@ def world_xml() -> str:
         f'<body name="ball" pos="2 0 {BALL_R}"><freejoint name="ball"/>'
         f'<inertial pos="0 0 0" mass="{BALL_KG}" diaginertia="{I:.3e} {I:.3e} {I:.3e}"/>'
         f'<geom name="ball" type="sphere" size="{BALL_R}" rgba="{BALL_RGBA}" contype="{BALL_BIT}" '
-        f'conaffinity="{ROBOT_MASK}" condim="6" friction="0.8 0.01 0.002" mass="0"/></body>'
+        f'conaffinity="{ROBOT_MASK}" condim="6" friction="0.8 0.01 0.002" solref="{SOLREF_BALL}" mass="0"/>'
+        f"</body>"
     )
     return "".join(h)
 
 
 def contact_xml() -> str:
-    """Explicit ball pairs: floor, ring, bracket, board, stanchion (per-pair restitution)."""
-    fr = 'friction="0.7 0.7 0.005 0.0003 0.0003" condim="6"'
+    """Explicit ball pairs: floor, ring, bracket, board, stanchion (per-pair restitution, SOLREF_FRICTION on the
+    friction rows)."""
+    fr = f'friction="{" ".join(map(str, PAIR_FRICTION))}" solreffriction="{SOLREF_FRICTION}" condim="6"'
     out = [f'<pair geom1="ball" geom2="floor" solref="{SOLREF_FLOOR}" {fr}/>']
     out += [f'<pair geom1="ball" geom2="rim{i}" solref="{SOLREF_RIM}" {fr}/>' for i in range(RIM_SEGMENTS)]
     out += [

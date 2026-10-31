@@ -16,6 +16,7 @@ version = "3.0.0"                            # 1.0.1: [boundary] worded as the p
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
                                              # 2.0.0 (low-9): open robot control: the joints action (every joint, legs included, OpenArbiter), FALCON the robot library's (legs only, optional; its code and weights from bodies/), the robot library's code in the seat, the practice simulator rebuilt on it, g1_spec.json with open_control; the sport's own FALCON port removed
                                              # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again; the elliptic friction cone of the match (world.FRICTION_CONE)
+                                             # 2.2.0 (layer C, agent X's basketball3x3-cfix of 2026-10-28, merged in low-12; not released alone): the ball's contacts of the match in g1_spec.json ball and the practice simulator (the floor's restitution to FIBA's 2024 drop test, solref -60000 -36; the friction rows' solreffriction 0.02 1; the ball against the robot -20000 -28, was MuJoCo's default; Cd 0.54)
                                              # 3.0.0 (low-12, main's core 0.5 and robot library g1-7): no gain caps (#417: any kp / kd >= 0, a kp above the simulator's numerical-stability bound clipped; Unitree's deployment gains as the platform's default on the waist and arms), the PD's damping integrated implicitly, the joint sensors (bodies/sensing.py: the PD, the walker and the observed joints read them), Unitree's armature per motor (#403), no walking-command rate limit; the library's realism.py, sensing.py and FALCON's falcon.toml in the seat
 sport = "basketball3x3"
 level = "low"
@@ -68,7 +69,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "fb405e78735465a669d796a327ea142d2a2947964608acb80885f0124e6a7af0"
+sha256 = "a460bdb2989eb3ad4e6959673b6878de9260936b677e90c0c3a23d6c8558237b"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules, the default gains and the simulator's numerical-stability bound, open_control (OpenArbiter.spec(): the PD law, the platform's gains, the bound, the joint sensing, the walker; gains mode, feed-forward, walker), the walker's gains and command limits, the handover's stand gains, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -87,8 +88,8 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "75f46fc121989925b9a1b67eda428cc0bc5bc121323947a258c6eee18b3868c5"
-version = "2.0.0"
+sha256 = "c2131faf15e5086d653c2f26fb49f0af850bee071e5c91524bf7b4c2aaa46a39"
+version = "3.0.0"                            # 2.1.0 (low-11, layer C): the ball's solref against the robot and the floor's solreffriction from g1_spec.json; 3.0.0 (low-12): the joint sensors (Practice(sensing_seed=0)), the library's implicit damping and gains
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand, placed as the match's referee places it (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (joints, walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "sync(state): set to an observed state", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()", "arb, rig, m, d: the arbiter (OpenArbiter), the rig, the MuJoCo model and data"]
 notes = "built only from this toolkit's files (the robot model, the robot library under /opt/ro/bodies, robot_spec) and numpy + mujoco: the match's own arbiter, walker and servo code with this sport's hands and ball; it reproduces the match's robot alone (tests: the same release and the same pelvis from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"

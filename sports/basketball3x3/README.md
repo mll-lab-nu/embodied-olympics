@@ -59,9 +59,12 @@ separately, never scored.
   `RIM_Z = 2.60`), the official backboard (1.80 x 1.05 m, lower edge 0.15 m below the ring, front 0.151 m behind the
   ring's inner edge), bracket, stanchion (2 m behind the baseline) and net (0.45 m). low-9 and earlier scaled the floor
   by 0.375 (partly from FALCON's walking speed) and the hoop by 0.6 (ring 1.83 m): both gone.
-* **Two deviations, sized by the robot (D1)**: the ball is FIBA's 3x3 ball x 0.6 (0.141 m, 134 g, FIBA's rebound):
-  the Dex3-1 hand cannot hold the 0.23 m, 0.6 kg ball in one hand; the ring's inner diameter is 0.34 m, 1.25 x the
-  ring proportioned to that ball.
+* **Two deviations, sized by the robot (D1)**: the ball is FIBA's 3x3 ball x 0.6 (0.141 m, 134 g; FIBA's ball 0.72-0.74
+  m around, 580-620 g) with FIBA's bounce (below): the Dex3-1 hand cannot hold the 0.23 m, 0.6 kg ball in one hand; the
+  ring's inner diameter is 0.34 m, 1.25 x the ring proportioned to that ball. The owner kept 0.34 m on 2026-10-28: with
+  this ball it asks about the absolute aim FIBA's ring asks with FIBA's ball (the ball's centre +-98 mm at a vertical
+  entry, FIBA 107-115 mm; +-49 mm at 45 degrees, FIBA 41-48 mm); the official 0.45 m ring with this ball would be
+  1.35-2.15 times as forgiving (agent U's audit, `C_AUDIT.md` 2.2).
 * **Feasibility** (`tests` B9, D1's data): study C's upper-bound free-standing whole-body underhand thrower (the Dex3-1's
   mass, open control with capped gains and feed-forward, every real limit, the 30 N grip, standing 1 s after the release;
   up to 11.7 m/s) scores at least 90 % under the 2 ms release jitter from 15 of the court's 16 spots. On this world
@@ -73,7 +76,9 @@ separately, never scored.
   speeds needed: 6.8-7.0 m/s under the ring, 9.5 m/s mid-range, 10.5-10.6 m/s from the arc, 11.1 m/s at 7.73 m. B9
   replays the 16 throws through the world's joint interface at the spots' real headings: 16/16 made (also with the
   2.60 m switch). The verdict rests on the grip's 30 N (an estimate, D18: at 20 N the 3.05 m ring fails everywhere)
-  and on the open control with capped gains and feed-forward.
+  and on the open control with capped gains and feed-forward. These numbers are of low-10's ball (Cd 0.47, its old
+  contacts): low-11's drag asks +1.7-1.9 % of release speed from the arc (about +1 N of grip); study C's grid is re-run
+  once the maintainers' gain caps, sensing noise and armature are in (#416, #403).
 * **An isotropic floor** (`world.FRICTION_CONE = "elliptic"`, low-10): MuJoCo's default pyramidal friction cone has
   its edges along the world's x and y, so a foot's friction is mu N along them and mu N / sqrt(2) along the diagonals:
   the same joint commands threw differently when the robot faced 45 degrees (a 0.6 m shot's release velocity 0.3 m/s
@@ -92,6 +97,43 @@ separately, never scored.
   after a made basket nobody hands the ball over (FIBA Art. 9.1; a ball nobody takes is a held ball after 10 s, D11:
   `world.TAKE_S = None`, a number restores low-9's hand-over; low-11: the check ball of the team that was to take it); a ball that rises up through the ring never counts
   (FIBA's interference: a violation, E27); the check ball behind the arc (D5; low-11: 8.4-8.6 m from the ring, above).
+
+## The ball and its contacts (layer C of the realism rules, low-11)
+
+Agent U's audit of 2026-10-28 (`C_AUDIT.md`) and the owner's decisions; the numbers are measured in the world's own
+scene with its drag (1 ms steps, the robot held rigid), `tests` C1-C3; every constant is tagged in `court.py`.
+
+| Item | low-11 | Real value (source) | low-10 |
+|---|---|---|---|
+| Floor: FIBA's drop test | from 1.80 m to 1.07 m (e 0.80), to the ball's underside | 1.035-1.085 m to the underside (FIBA OBR 2024 Basketball Equipment 2.4; 3x3 appendix 5.7) | 1.16 m (e 0.84: FIBA's 2014 rule, 1.2-1.4 m to the ball's top) |
+| Contact time, depth | 13 ms; 21 mm at 6 m/s | about 15 ms (Cross 2002, Sec. III) | 22 ms; 39 mm |
+| A bounce's grip (66 deg, 2.39 m/s) | e_x 0.69, spin R w / v_x 0.63 | e_x 0.70, R w / v_x 1.27 (Cross 2002, Tables II-III; a rigid sphere cannot spin past rolling) | e_x 0.87, 0.21: friction acted as a weak damper |
+| Sliding friction | mu 0.61 (0.68 with the world's rolling force) | the pairs' declared 0.7 (an estimate) | 0.01-0.64 with slip |
+| Backboard | e 0.75-0.78; dropped onto it from 1.8 m: 54 % | at least 50 % (OBR 2024 Equipment 1.1.9; 3x3 appendix 3.1.8) | e 0.76, 53 % |
+| Ring | e 0.64-0.70 | none published (FIBA rates the ring by a mass drop, 35-50 % absorbed, 1.2.7): an ESTIMATE | e 0.65-0.70 |
+| Robot | e 0.69 off the torso, 0.75 off a hand's box (4 m/s); a standing robot's chest, not held: about 0.6 | none published: an ESTIMATE (a ball off a hard shell) | 0.1 off the links (MuJoCo's default); the hands' boxes touched nothing |
+| Drag | Cd 0.54 | Okubo and Hubbard 2010, as used by Min 2016 (arXiv:1606.08145) | 0.47 (a smooth sphere) |
+| Magnus, rolling, the net | MAGNUS_K 1, 0.25 m/s^2, NET_TAU 0.03 / 0.15 s | none found: ESTIMATES | the same |
+
+* **The hands' boxes touch** (D18): the Dex3-1 stand-in's box was compiled with contact bits 0 / 0 and given its bits
+  only afterwards (`world.contact_bits`); MuJoCo's mid-phase tests only the geoms that were collidable when the body's
+  bounding-volume tree was built, so the box touched nothing: a ball passed through every hand, a defender's hand
+  could not block or knock a ball. It is now compiled with the library's 4 / 0: it touches the ball, the other robots
+  and the floor. The ball ignores every geom of the robot holding it (its hand must not fight the grip's point
+  constraint) and, for 0.2 s after a release, the releaser (a stolen ball: its victim). An opponent's hand swept into a
+  held ball at 1 m/s knocks it loose (C3).
+* **No execution scatter** beyond the hand's 2 ms opening jitter: no humanoid's shot scatter is published (HumanX,
+  arXiv:2602.02473, reports completed sequences only), so a throw here is more precise than a real G1's would be (D18).
+* **Not changed here:** the G1's foot friction (0.6, MuJoCo Menagerie's; rubber court shoes on a FIBA floor about 0.9)
+  is a shared parameter of the robot library: for the maintainers. The ball's friction with the robots keeps MuJoCo's
+  contact model (its rows take the ball's solref; a geom has no solreffriction).
+* **The cost to the current throw table** (not rebuilt: it waits for the maintainers' gain caps, sensing noise and the
+  G1's armature, #416 / #403; agent T's `checktest.py` / `skilltest.py`, solo world, the 2 ms jitter): 60 seeded check
+  balls 55 planned, **0 made** (low-10: 51); per distance from the canonical state (12 shots each) 0.6 and 1.5 m 12, 3.0 m
+  10, 4.5 m 2, 5.33 m 10, 6.0-7.2 m 0 (low-10: 12 each, 7.0 m 9). The drag alone does it (Cd 0.54 with the old contacts:
+  0 made; the new contacts with Cd 0.47: 50 made): the table's throws were searched at Cd 0.47 and now fall about
+  0.1 m short at 3 m, 0.16 m at 5.3 m and 0.25 m from the arc. So the reference and the scripted levels L2 / L3 score
+  little until the table is rebuilt; the goldens are stale.
 
 ## Formats, termination and the safe action (low-9)
 
@@ -198,11 +240,13 @@ separately, never scored.
   there; 0.02 rad in 1 s). Walking straight it holds its heading less well than low-8's port (0.13-0.19 rad over 4 s
   at 0.3-0.6 m/s against 0.01-0.03); its steady speed for a command is the same (0.47 m/s for 0.5).
 * **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
-  for: its mass is in the model (low-10, above), its fingers are not simulated: a massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
+  for: its mass is in the model (low-10, above), its fingers are not simulated: a massless Dex3-1-sized collision box (it touches the ball, the other robots and the floor: low-11, above); a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
   moving at most 4 m/s relative to the palm (the fingers close in about 0.05 s at 11-23 rad/s and the arm gives; at
   3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m); a held ball slips out above 30 N
-  (an estimate from the finger motors' 1.4-3.1 N m; it now sets the court: the fastest throws hold the ball at
-  29.8-30 N); an opening hand lets the ball go 0.05 s after its command (the
+  (an estimate, kept by the owner on 2026-10-28: a finger hold along the hand. The fastest throws pull the ball 24-30 N
+  along the hand, over the fingertips, never into the palm; the curled index and middle fingers hold that by
+  back-driving their flexion joints, 1.37-1.4 N m at 0.045-0.09 m: 15-30 N per finger, 20-45 N the best-supported
+  range; it now sets the court: the fastest throws hold the ball at 29.8-30 N); an opening hand lets the ball go 0.05 s after its command (the
   fingers opening, an estimate), in a game with a seeded jitter of 2 ms per opening (each team its own stream, the
   first team's 1 and the other's 2, so the two matches of a pair swap them; none in the skill and B9 tests), with the
   hand's velocity (no aim or speed correction).
@@ -247,7 +291,8 @@ The match record: `walker_usage` and `saturation` per robot (final_fields).
 
 ## The toolkit (`seat/toolkit.toml`, shipped to `/opt/ro`)
 
-Toolkit 2.0.0 (low-9): `g1_robot_only.xml` (the match's robot alone: `toolkit_build.py`; its collision meshes in
+Toolkit 2.0.0 (low-9; 2.1.0 low-10: the hands' mass; 2.2.0 low-11: the ball's contacts of the match in
+`g1_spec.json` and the practice simulator): `g1_robot_only.xml` (the match's robot alone: `toolkit_build.py`; its collision meshes in
 `meshes/`, the match's self-collision pairs, no visual meshes), `g1_spec.json` (the interface's numbers, with
 `open_control`), the robot library itself under `/opt/ro/bodies` (the package, the servo path, the arbiter and
 OpenArbiter, the G1's body, declaration, model and meshes, FALCON's code, weights and MIT licence), `kinematics.py` (the
@@ -407,6 +452,7 @@ the live path its throw is refused.
 
 ## Known issues
 
+* **low-12: the throw table and the walk-in data under layer C and g1-7** (the low-12 section): LOW12_TABLE_NOTE
 * **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11: it walks in first, the
   walk-in shot above; the numbers below are low-10's). Its throws are open loop and reproducible only from the check
   ball's state and its turn programs (above): from there they score 85-93 % (60 seeded check balls in the solo world

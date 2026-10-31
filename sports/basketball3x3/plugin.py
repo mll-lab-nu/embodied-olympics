@@ -945,7 +945,11 @@ class Basketball3x3:
                 drag_coefficient=C.BALL_CD,
                 magnus_k=C.MAGNUS_K,
                 colour="orange",
-                restitution_floor=0.85,
+                restitution_floor=0.80,  # FIBA's 2024 drop test (court.SOLREF_FLOOR; tests C1)
+                restitution_board=0.76,  # FIBA: at least 50 % rebound height from 1.8 m (court.SOLREF_BOARD; C2)
+                restitution_ring=0.65,  # an estimate (court.SOLREF_RIM; C2)
+                restitution_robot=0.7,  # an estimate: 0.68 off the torso, 0.76 off a hand's box (court.SOLREF_BALL; C3)
+                contact_friction=C.PAIR_FRICTION[0],  # the floor, the ring, the board (court.SOLREF_FRICTION; C1)
                 rolling_deceleration_mps2=C.ROLL_DECEL,
             ),
             "robot": ROBOT_SPEC,

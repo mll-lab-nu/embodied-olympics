@@ -351,9 +351,9 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
                 type="box",
                 size=" ".join(map(str, HAND_BOX)),
                 pos=" ".join(map(str, HAND_POS[side])),
-                contype="0",
-                conaffinity="0",
-                mass="0",
+                contype="4",  # the library's robot convention (contact_bits sets the match's bits): compiled with a
+                conaffinity="0",  # contype, so that MuJoCo's mid-phase (each body's BVH, built by the compiler from its
+                mass="0",  # collidable geoms) tests the box; compiled with 0 / 0 (low-10) it touched nothing
                 rgba="0 0 0 0",
                 group="3",
             )
@@ -372,7 +372,7 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
 
 def self_collision_plan(root, prefix):
     """The robot's self-collision pairs in an MJCF tree (the library's declaration): its collision geoms and the
-    hands' boxes (contype 0 in the XML, their bits come from contact_bits), arm x body, arm x arm, leg x leg."""
+    hands' boxes (the match's bits come from contact_bits), arm x body, arm x arm, leg x leg."""
     hands = (f"{prefix}left_hand", f"{prefix}right_hand")
     return SC.plan(
         root,
@@ -389,6 +389,9 @@ FOOT_MASK = 0b111111 << FOOT_SHIFT
 def contact_bits(m, robots=ROBOTS):
     """Robot k's collision geoms (the library's, its hand boxes) get contact bit k: they touch the other robots, the
     floor and the ball, never their own robot through the bits (its self-collision: the explicit pairs of scene_xml).
+    A geom must be compiled with non-zero bits to be tested at all (MuJoCo's mid-phase: each body's BVH holds only the
+    geoms that were collidable at compile time), so the hands' boxes are compiled with the library's 4 / 0 (low-11:
+    with 0 / 0 they touched nothing, the ball passed through the hand).
     The library's convention, contype 4 / conaffinity 0, keeps robots apart from each other; basketball needs their
     contacts. A foot stands on its 4 sole spheres; its box (the library's kick strike box, the drawn foot's size) gets
     foot bit k: it touches the other robots, their feet and the ball, never the floor (without it two robots' feet
@@ -489,7 +492,8 @@ class World:
         self.grip_events = {r: [] for r in self.robots}  # (physics step, hand index, closed?)
         self.holder, self.ball_hand = None, None
         self.grip_k, self.grip_from = None, None
-        self.exclude, self.excl = {}, None
+        self.exclude = {}  # robot -> the last world step of its release window (EXCLUDE_S)
+        self._set_ball_contacts()
         self.rel = None  # the last release: robot, k, touched (by anything but the floor)
         self.last_throw, self.last_touch = None, None
         self.release_ball = None
@@ -622,15 +626,25 @@ class World:
     def ball_vel(self):
         return self.d.qvel[self.bv : self.bv + 3].copy()
 
-    def _set_ball_contacts(self, holder):
-        """While `holder` holds the ball (and for EXCLUDE_S after a release) the ball ignores that robot."""
+    def _set_ball_contacts(self):
+        """The ball ignores the robot that holds it (its holding hand must not fight the grip's point constraint) and,
+        for EXCLUDE_S after it let the ball go (an opening, a slip, a fall, a steal), the robot that released it: every
+        geom of theirs (links, the hands' boxes, the feet's boxes). Every other robot touches the ball (contact_bits):
+        a held ball can be knocked loose by an opponent's hand (the grip's 30 N), a loose one bounces off any robot."""
         m = self.m
-        if holder is None:
+        out = {r for r, k in self.exclude.items() if k > self.k}  # a window ends at world step exclude[r] (low-10's)
+        if self.holder is not None:
+            out.add(self.holder)
+        if not out:
             m.geom_contype[self.bg] = C.BALL_BIT
             m.geom_conaffinity[self.bg] = C.ROBOT_MASK
-        else:
-            m.geom_contype[self.bg] = 0
-            m.geom_conaffinity[self.bg] = C.ROBOT_MASK & ~(1 << self.idx[holder])
+            return
+        bits = 0
+        for r in out:
+            k = self.idx[r]
+            bits |= (1 << k) | (1 << (FOOT_SHIFT + k))
+        m.geom_contype[self.bg] = 0  # the robots' geoms have BALL_BIT in their conaffinity: the ball's own mask decides
+        m.geom_conaffinity[self.bg] = (C.ROBOT_MASK | FOOT_MASK) & ~bits
 
     def _attach(self, name, hand, instant=False):
         """Hand `hand` (0 left, 1 right) of `name` takes the ball, anchored where the ball is (then drawn into the
@@ -653,7 +667,7 @@ class World:
         same = self.holder == name or regrip  # hand to hand, or a toss or bounce caught back untouched: the same hold
         self.holder, self.ball_hand, self.grip_k = name, hand, self.k
         self.grip_from = anchor.copy()
-        self._set_ball_contacts(name)
+        self._set_ball_contacts()
         if self.rim_touched:
             self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         if self.possession != name[0]:
@@ -692,8 +706,7 @@ class World:
         hand = self.ball_hand
         self.holder, self.ball_hand = None, None
         self.exclude[name] = self.k + int(round(EXCLUDE_S / CONTROL_DT))
-        self.excl = (name, self.exclude[name])
-        self._set_ball_contacts(name)
+        self._set_ball_contacts()
         self.rel = dict(robot=name, k=self.k, touched=False)
         self.loose_k = 0
         if how not in ("open", "slip"):
@@ -752,8 +765,8 @@ class World:
             for e in self.grip_eq[r]:
                 self.d.eq_active[e] = 0
         self.holder, self.ball_hand = None, None
-        self.exclude, self.excl, self.rel = {}, None, None
-        self._set_ball_contacts(None)
+        self.exclude, self.rel = {}, None
+        self._set_ball_contacts()
 
     def _open_delay(self, name):
         """How long after its command an opening hand lets go (D18): HAND_OPEN_S, in a game with the team's jitter
@@ -818,6 +831,8 @@ class World:
                 d.eq_active[e] = 0
             self.stats[victim]["turnovers"] += 1
             self.rel = None
+            self.exclude[victim] = self.k + int(round(EXCLUDE_S / CONTROL_DT))  # its release window (its hand at the
+            # ball's surface must not fight the thief's grip)
             self._attach(name, h)  # a new possession: _new_possession counts the steal
             self.steal_free_k = self.k + int(round(STEAL_FREE_S / CONTROL_DT))
             self.event("steal", robot=name, hand=("left", "right")[h], victim=victim)
@@ -1153,9 +1168,7 @@ class World:
             self._pushing(fell)
             if self.stopped:
                 return
-        if self.holder is None and self.excl and self.k >= self.excl[1]:
-            self._set_ball_contacts(None)
-            self.excl = None
+        self._set_ball_contacts()  # a release window may have ended with this step
         if not self.game:
             return
         robots_touched = set()
