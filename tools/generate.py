@@ -1805,6 +1805,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     spec = taskspec(d, t, tid)
     v1 = task_v1(d, t, tid)                        # the Task's TaskSpec v1 (taskspec.json at the task's root)
     runtime = v1["ts"] if RUNTIME_TASKSPEC == "eo-taskspec/1" else spec
+    if runtime is spec and t.get("observation"):   # core 0.5.5: a [[tasks]] entry's own cameras (e.g. one track's
+        spec["sensors"] = v1["ts"]["sensors"]      # every-step camera at x1) reach the world: ro-taskspec/1 sensors
     sha = write_taskspec(out, runtime)             # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
