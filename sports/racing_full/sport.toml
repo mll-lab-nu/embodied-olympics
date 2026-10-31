@@ -201,3 +201,6 @@ b1 = 1                                # track limits, yellow flags, contact rule
 b2 = 0                                # not claimed yet: the defender has no habits to read; attacking earlier or later changed nothing (screening §6)
 b3 = 0
 physics = ["inertia_latency", "friction_rolling", "drag"]
+
+[seat.low]
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given

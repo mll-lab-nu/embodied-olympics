@@ -228,6 +228,12 @@
  "title": "Javelin throw · Fixed opponent · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [
+   "falcon",
+   "agile",
+   "unitree_walk",
+   "g1_kick"
+  ],
   "tier": "toolkit"
  },
  "track": "engineer",

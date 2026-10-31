@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:adbd3e965748d39b7bc62cb4de78549f99e1cafd9716019010e7184188644a46",
+   "digest": "sha256:5fd6f646a3441a8465af7fef2757c28e079c8af5d0748ac36cbf0fce8d59cb8f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:3563467b1e62d74105257c2fc83a82497c09a6890b83744c783b912f4b67893d",
+   "digest": "sha256:353047152c2eb63aafb6fbda4ad7617d961cdfb88868b9789376057e4b66bb94",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:40ec350a9dc638f72a222348a82eb608a89cb6e808af148a42e2df4379c75aaf",
+   "digest": "sha256:5e5b6bac1d253ba3a71a4d0a8004fde18afe6128a77fe7b1d35142b98f9cdb5a",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:cad77102f331da8f6e2f5cb81e66bd2e9dd9f9a0759c5a4dccc4cadfaf0066a2",
+   "digest": "sha256:6f57f1f143fb460f71389d3d522f81f0ea05bc062be7c58e01f6ede3c7bf4141",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4339634d150a6ef6d77e150861e69d63e79840b1ccb1a3dc2e52875ccfc6b28d",
+   "digest": "sha256:c828896ac315a3bf749a357d32ff61c47fb29de4260a205ca4107fdb25ca2835",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-11+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:a45690ef20630ba998d4de24dd42ea204e82ac7423ee3d5a7c4c9a1faa76e4dd",
+   "digest": "sha256:ebc5ed56db8962d8614062811ec13ababe2fad5854e08d42136a98d9a90a0d33",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b858c5abe80d8c1b688df6c0b61c732a4f62bf4bb1e1b224ee4b57e72d0e0596",
+   "digest": "sha256:3b9f4cc6c739a239a7b099a7e82a8ac6abca776b7e5ad26d30fad7f087ed013d",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-11+core-0.2"
   }
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-engineer",
  "taskspec": {
-  "digest": "sha256:3d9c4e92c19595939fcf4153f2297fa3086728bec49450b47ffc1712dca479b9",
+  "digest": "sha256:a1a3fd2c66ab8592feda5df6677cf549246baa88d2c5daf5122fade22a8663a8",
   "path": "taskspec.json"
  }
 }

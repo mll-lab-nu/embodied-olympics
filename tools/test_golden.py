@@ -147,11 +147,84 @@ class Record(unittest.TestCase):
         with mock.patch.object(golden, "record", fake_record), mock.patch("builtins.print"):
             golden.main(["record", "fixture", "c", "--format", "match", "--seed", "7", "--level", "low",
                          "--opponent-level", "2"])
-            self.assertEqual(seen["args"], ("fixture", "c", "match", 7, "A", "low", "", 2))
+            self.assertEqual(seen["args"], ("fixture", "c", "match", 7, "A", "low", "", 2, None))
             golden.main(["record", "fixture", "c", "--action-level", "low"])
-            self.assertEqual(seen["args"], ("fixture", "c", "duel", 1, "A", "low", "", None))
+            self.assertEqual(seen["args"], ("fixture", "c", "duel", 1, "A", "low", "", None, None))
             with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
                 golden.main(["record", "fixture", "c", "--level", "3"])          # old habit: refused by argparse
+
+
+class HangingPopen:
+    """A docker client whose container never finishes (communicate times out until the container is gone)."""
+    instances = []
+
+    def __init__(self, argv, **kw):
+        self.argv, self.killed, self.returncode = argv, False, None
+        HangingPopen.instances.append(self)
+
+    def communicate(self, timeout=None):
+        if self.killed:
+            return "", ""
+        raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def kill(self):
+        self.killed, self.returncode = True, -9
+
+
+class CaseTimeout(unittest.TestCase):
+    """replay_case: a replay past the case timeout stops and removes its own container by name, reports
+    {"ok": false, "error": "timeout"}; replay goes on with the next case."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.tmp, ignore_errors=True))
+        for c in ("a", "b"):
+            d = self.tmp / "golden" / c
+            d.mkdir(parents=True)
+            (d / "episode.jsonl").write_text("{}\n")
+            (d / "expected.json").write_text(json.dumps({"expect": {"state_sha": "x", "scores": {}, "winner": None,
+                                                                    "k": 1}}))
+        HangingPopen.instances = []
+        self.calls = []
+        for p in (mock.patch.object(sportlib, "decl", lambda sport: {"golden": {"case_timeout_s": 0.01}}),
+                  mock.patch.object(sportlib, "image", lambda sport: "fixture:latest"),
+                  mock.patch.object(golden.subprocess, "Popen", HangingPopen),
+                  mock.patch.object(golden.subprocess, "run",
+                                    lambda argv, **kw: self.calls.append(argv) or subprocess.CompletedProcess(argv, 0)),
+                  mock.patch.dict(golden.os.environ, {"RO_CI_TAG": "ci42-1"})):
+            p.start()
+            self.addCleanup(p.stop)
+        golden.os.environ.pop("RO_GOLDEN_CASE_TIMEOUT_S", None)
+
+    def test_timeout_removes_the_container(self):
+        res = [golden.replay_case("fixture", self.tmp, self.tmp / "golden" / c, self.tmp / "work") for c in "ab"]
+        self.assertEqual([(r["case"], r["ok"], r["error"]) for r in res], [("a", False, "timeout"),
+                                                                           ("b", False, "timeout")])
+        names = [p.argv[p.argv.index("--name") + 1] for p in HangingPopen.instances]
+        self.assertEqual(len(names), 2)
+        self.assertTrue(all(n.startswith("golden-ci42-1-fixture-") for n in names), names)
+        self.assertTrue(all(p.killed for p in HangingPopen.instances))         # the client too
+        for n in names:                                                          # by exact name, stop then rm -f
+            self.assertIn(["docker", "stop", "-t", "5", n], self.calls)
+            self.assertIn(["docker", "rm", "-f", n], self.calls)
+        self.assertFalse(any("ps" in c or "prune" in c for c in self.calls))   # never anyone else's containers
+
+    def test_timeout_setting(self):
+        self.assertEqual(golden.case_timeout("fixture"), 0.01)
+        with mock.patch.object(sportlib, "decl", lambda sport: {}):
+            self.assertEqual(golden.case_timeout("fixture"), 900)
+            with mock.patch.dict(golden.os.environ, {"RO_GOLDEN_CASE_TIMEOUT_S": "5"}):
+                self.assertEqual(golden.case_timeout("fixture"), 5)
+
+    def test_interrupt_removes_the_container(self):
+        class Interrupted(HangingPopen):
+            def communicate(self, timeout=None):
+                if self.killed:
+                    return "", ""
+                raise KeyboardInterrupt
+        with mock.patch.object(golden.subprocess, "Popen", Interrupted), self.assertRaises(KeyboardInterrupt):
+            golden.docker("fixture", self.tmp, self.tmp, "true", "golden-ci42-1-x-1", timeout=5)
+        self.assertIn(["docker", "rm", "-f", "golden-ci42-1-x-1"], self.calls)
 
 
 if __name__ == "__main__":

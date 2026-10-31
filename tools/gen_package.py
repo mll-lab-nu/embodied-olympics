@@ -24,6 +24,7 @@ sport.toml:
                                     # runs, loads or lays out its trained skills and policies; a path may name the
                                     # robot library's file): an Engineer seat holds none of it unless its toolkit
                                     # declares it by sha256 (Chi 10-30); the practice world keeps it
+    (a sport without [package] declares learned / not_weights / skill_code in a table [isolation] of their own)
 
 Rules (check_boundary):
   - every file of sports/<sport>/ is in exactly one group, outside tests/, golden/, screen/, diag* and the other parts
@@ -285,6 +286,21 @@ def _imports(tree: ast.AST) -> list[dict]:
     return out
 
 
+# (file, text) -> its imports (or the SyntaxError): the generator reads one sport's files once per package group,
+# seat and practice service (some 15 times a task); parsing depends only on the text, so each text is parsed once
+_IMPORTS_OF_TEXT: dict[tuple[str, str], list[dict] | SyntaxError] = {}
+
+
+def _text_imports(rel: str, text: str) -> list[dict] | SyntaxError:
+    key = (rel, text)
+    if key not in _IMPORTS_OF_TEXT:
+        try:
+            _IMPORTS_OF_TEXT[key] = _imports(ast.parse(text, filename=rel))
+        except SyntaxError as exc:
+            _IMPORTS_OF_TEXT[key] = exc
+    return _IMPORTS_OF_TEXT[key]
+
+
 def _module_file(base: Path, dotted: str, sport_dir: Path) -> str | None:
     """The sport file of module `dotted` under directory `base` (a .py file or a package's __init__.py)."""
     if not dotted:
@@ -342,13 +358,12 @@ def import_graph(sport_dir, groups: dict | None = None, cut: list[str] | None = 
         text = (sport_dir / rel).read_text()
         if cut and rel in cut:
             text = sandbox_cut(text)
-        try:
-            tree = ast.parse(text, filename=rel)
-        except SyntaxError as exc:
-            edges.append({"file": rel, "line": exc.lineno or 0, "lazy": False, "module": "", "target": None,
-                          "error": f"syntax error: {exc.msg}"})
+        imps = _text_imports(rel, text)
+        if isinstance(imps, SyntaxError):
+            edges.append({"file": rel, "line": imps.lineno or 0, "lazy": False, "module": "", "target": None,
+                          "error": f"syntax error: {imps.msg}"})
             continue
-        for imp in _imports(tree):
+        for imp in imps:
             for t in resolve(sport_dir, rel, imp, roots):
                 if t != rel:
                     edges.append({"file": rel, "line": imp["line"], "lazy": imp["lazy"],
@@ -433,9 +448,14 @@ def sandbox_taskspec(text: str) -> str:
 
 
 def learned_paths(decl: dict, key: str = "learned") -> list[str]:
-    """sport.toml [package] learned (or not_weights): paths relative to the sport directory."""
-    pk = decl.get("package") if isinstance(decl.get("package"), dict) else {}
-    return [str(x).strip("/") for x in pk.get(key) or []]
+    """sport.toml [package] learned (or not_weights, skill_code): paths relative to the sport directory. A sport without
+    a public package ([package]) declares them in [isolation] (the same keys): its seat image is checked all the same
+    (framework/task/practice.py, kinds "weights" and "skills")."""
+    out = []
+    for table in ("package", "isolation"):
+        pk = decl.get(table) if isinstance(decl.get(table), dict) else {}
+        out += [str(x).strip("/") for x in pk.get(key) or [] if str(x).strip("/") not in out]
+    return out
 
 
 def _under(rel: str, paths) -> bool:

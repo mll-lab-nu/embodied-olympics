@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:49b22650a940fa981626cd7974b79065406369d5f9e9b71118216238db25751c",
+   "digest": "sha256:1ac753c9b65727410a6c48038bedc6560b56ec8fd7d0b653dc54d0cf8c12034d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.5"
   },
   "judge": {
-   "digest": "sha256:61bd5bc3b75b722c65835c8b032bd6318a1947db451545ba46d95948e0b7b3bd",
+   "digest": "sha256:d379cd491a0e0834d21075c4b60028db8498a4cb79ada19d4fabc8cbf7b98c86",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:794533869e8965982f1b0f0be712096476b415f8e1256840b4c013d12421cf37",
+   "digest": "sha256:f0cf871fcf41f8d1fafe973ce96c89588bb31477df93efa6c9ddf5a98a7f68e7",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -29,7 +29,7 @@
    "ref": "renderers@0.5.5"
   },
   "robot_assets": {
-   "digest": "sha256:c4b490e02e39128b92df91c983c0172ae3f527c417828db49cc39007273d3f86",
+   "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b89f202d0a26666c6b773fce75063d151967e8925431d9fe1f35964ac9d7d681",
+   "digest": "sha256:340f776cd2a36436e20ac2133d096f8609636f60acc6241c60df90afae106a53",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:fecb837f4ced05b4e4966c7eaeb508c58f784f1183a123fd7cbc596e4a14390f",
+   "digest": "sha256:5271e3412a7ceff8864c07473ccb22dce11a8a2a736bbc8ccd21d282b334bb90",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:6d38a381deaab60d538f170123a2e90d7410b0eb452826cf78455cb3a9fc26ef",
+   "digest": "sha256:d58c6e36ad570739e7715a6f0f82edfcb3973dfe0d3dcad005829678226c1809",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
