@@ -201,7 +201,8 @@ observations, rewards and resets, plus the PPO update.
 2. In `sport.toml`, list the two files in `[seat.low] files`. Add `[seat.low.train_kit]` with `twins = [{ name,
    model, chain }]` and `notes = [...]` (the sport's notes and its parity numbers; `read_first` is the old name).
    `tools/generate.py` then does three things:
-   - copies `/opt/train` from the kit image and the kit's code into `/opt/robot/lib/bodies/gpu`;
+   - starts the seat image `FROM eai-train-base` (the seat's python base with the kit's `/opt/train` as one shared
+     layer: `tools/build_images.sh train-kit train-base`) and copies the kit's code into `/opt/robot/lib/bodies/gpu`;
    - checks the import in the image build;
    - writes the kit's facts into the instruction's chapter 5 (Resources & Practice), subsection "GPU training kit":
      the kit's Python and pinned versions, the CPU fallback when the seat has no GPU, the import order, the twins,
