@@ -1,25 +1,25 @@
 {
  "expect": {
-  "state_sha": "48ec75815bd351fa6f7f085e0c7e40c1ce10cbdc1ce6d4ab43d9bdc146c64dd2",
+  "state_sha": "1a6ab2324cec3f512d92ec907bbab5b0e68bb2df3d58d650460dfc7b298ebc88",
   "scores": {
-   "A": 0,
-   "opponent": 9
+   "A": 1,
+   "opponent": 6
   },
   "winner": "opponent",
-  "k": 76850
+  "k": 79700
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
  "re_recorded": {
-  "why": "world soccer-rc-9, L1-L3 on the natural gait at their own walking caps (NAT_CAPS reverted, Chi 10-30), main 895b975c2: 0:4, k 85700 -> 0:9, k 76850",
+  "why": "round 3 (soccer-rc-10: x1, the every-step camera; the nat-gait L1-L3 calibration NAT_DECISIONS, 806c20592; draws and half time of #453; the practice player of #462): 0:9, k 76850 -> 1:6, k 79700",
   "previous": {
    "expect": {
-    "state_sha": "b9201fc0628db62559224d0067e9e4715c85ca0718c2c78bcf9c3116ee62f824",
+    "state_sha": "48ec75815bd351fa6f7f085e0c7e40c1ce10cbdc1ce6d4ab43d9bdc146c64dd2",
     "scores": {
      "A": 0,
-     "opponent": 4
+     "opponent": 9
     },
     "winner": "opponent",
-    "k": 85700
+    "k": 76850
    },
    "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
   }
