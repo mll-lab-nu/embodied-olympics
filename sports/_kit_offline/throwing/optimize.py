@@ -49,9 +49,18 @@ HOME = dict(zip(R.JOINTS, R.home()))
 LEAN = HOME["left_hip_pitch_joint"] + HOME["left_knee_joint"] / 2            # home's hips ahead of the ankles
 # a hand-made standing throw per implement: (key poses, their times, release time, facing). G1's feet are short, so
 # every key pose stands on its own: the implement stays at the side, the trunk leans against it, the left arm balances.
-# The javelin is the discus's turn with the arm straight out at the side, the hand just above the shoulder (TR 38.1)
-# and the javelin pointing ahead (SIDEARM): the trunk's turn throws faster than the arm alone.
-SIDEARM = dict(right_shoulder_roll=-1.7, right_shoulder_yaw=-2.0, right_elbow=1.3)   # the hand 0.1 m over the shoulder
+# The javelin is thrown over the shoulder (TR 38.1; style.OverShoulder min_arm_deg, 2026-10-31: the sidearm turn of
+# the discus, the arm straight out at the side, is slinging): the arm drawn back high, cocked over the shoulder, let go
+# up and ahead of it, then down in front; each pose solved for the javelin's axis pointing ahead (25-35 deg up; the
+# fist hold's grip) and the joints kept close to the release's (WITHDRAW, COCKED, RELEASE, FOLLOW: the right arm;
+# the wrist from the shoulder (ahead, out to the right, up) about (-0.28, 0.20, 0.17), (-0.06, 0.16, 0.26),
+# (0.15, 0.08, 0.30), (0.35, 0.04, 0.07) m).
+_ARM = ("right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw", "right_elbow", "right_wrist_roll",
+        "right_wrist_pitch", "right_wrist_yaw")
+WITHDRAW = dict(zip(_ARM, (-2.936, -2.14, 1.323, 0.722, -0.599, -0.171, 0.368)))
+COCKED = dict(zip(_ARM, (-2.935, -1.834, 1.443, 0.035, -1.431, 0.676, 0.368)))
+RELEASE = dict(zip(_ARM, (-2.624, -1.062, 1.932, 0.814, -1.77, 1.334, 0.368)))
+FOLLOW = dict(zip(_ARM, (-1.868, -1.303, 2.02, 1.151, -1.875, 1.538, 0.368)))
 NECK = dict(right_shoulder_pitch=-0.905, right_shoulder_roll=-0.261, right_shoulder_yaw=0.48, right_elbow=-0.81)  # the
 # shot 5 cm from the chin point (robot.CHIN), 1 cm clear of the torso's collision shell (2026-10-11, contacts on)
 START = {
@@ -67,16 +76,16 @@ START = {
                    right_shoulder_pitch=-0.3, right_elbow=1.2, left_shoulder_pitch=0.5, left_shoulder_roll=0.4),
               dict(crouch=0.4, turn=0.2, waist_yaw=0.3)],
              (0.8, 1.1, 1.3, 1.55, 2.5), 1.35, -90.0),
-    "javelin": ([dict(crouch=0.6, turn=-0.3, waist_yaw=-0.9, waist_pitch=0.1, left_shoulder_pitch=-0.8,
-                     left_shoulder_roll=0.3, left_elbow=1.0, **SIDEARM),
-                 dict(crouch=0.5, turn=-0.2, waist_yaw=-0.6, waist_pitch=0.1, left_shoulder_pitch=-0.8,
-                     left_shoulder_roll=0.3, left_elbow=1.0, **SIDEARM),
-                 dict(crouch=0.4, turn=0.2, waist_yaw=0.4, waist_pitch=-0.1, left_shoulder_pitch=0.4,
-                     left_shoulder_roll=0.6, **SIDEARM),
-                 dict(crouch=0.45, turn=0.3, waist_yaw=0.9, waist_pitch=-0.1, left_shoulder_pitch=0.5,
-                     left_shoulder_roll=0.4, right_shoulder_roll=-1.5, right_shoulder_yaw=-1.5, right_elbow=1.2),
-                 dict(crouch=0.4, turn=0.2, waist_yaw=0.3, right_shoulder_roll=-0.3, right_elbow=1.2)],
-                (0.8, 1.1, 1.3, 1.55, 2.5), 1.35, -3.0),
+    "javelin": ([dict(crouch=0.6, turn=-0.3, waist_yaw=-0.9, waist_pitch=0.0, left_shoulder_pitch=-0.8,
+                     left_shoulder_roll=0.3, left_elbow=1.0, **WITHDRAW),
+                 dict(crouch=0.5, turn=-0.1, waist_yaw=-0.3, waist_pitch=0.0, left_shoulder_pitch=-0.6,
+                     left_shoulder_roll=0.3, left_elbow=1.0, **COCKED),
+                 dict(crouch=0.4, turn=0.0, waist_yaw=0.0, waist_pitch=0.0, left_shoulder_pitch=0.4,
+                     left_shoulder_roll=0.6, **RELEASE),
+                 dict(crouch=0.45, turn=0.1, waist_yaw=0.6, waist_pitch=0.3, left_shoulder_pitch=0.5,
+                     left_shoulder_roll=0.4, **FOLLOW),
+                 dict(crouch=0.4, turn=0.1, waist_yaw=0.3, right_shoulder_pitch=-0.6, right_elbow=1.2)],
+                (0.8, 1.1, 1.3, 1.55, 2.5), 1.32, -3.0),
     "shot": ([dict(crouch=0.254, sway=-0.079, waist_pitch=0.022, left_shoulder_pitch=0.108, right_elbow=-0.97),
               dict(crouch=0.254, sway=-0.079, waist_pitch=0.022, left_shoulder_pitch=0.108, **NECK),
               dict(crouch=0.45, sway=-0.06, turn=-0.3, waist_yaw=-0.5, waist_pitch=0.05, left_shoulder_pitch=-0.3,
@@ -103,6 +112,8 @@ NOSE_DOWN = 10.0                                          # credit for a javelin
 TAIL_FIRST = 10.0                                         # what a javelin landing tail first costs (m), else valid
 AIM_DEG = 10.0                                            # a valid score falls by 1/e per this many deg off
 LOW_HAND = 50.0                                           # score per m a hand let go below the shoulder (javelin)
+ARM_COST = 5.0                                            # an arm let go below the event's angle over the shoulder
+ARM_PER_DEG = 0.3                                         # (style.OverShoulder min_arm_deg): this, plus this per deg
 ALIGN_COST = 5.0                                          # a release off the javelin's axis beyond the event's rule
 ALIGN_PER_DEG = 0.5                                       # (kit.throwing.style.Aligned): this, plus this per deg beyond
 IK_STEPS = 6                                              # Gauss-Newton steps of a turn (Pose)
@@ -251,6 +262,7 @@ class Search:
         self.size = self.keys.size + len(self.times) + 3                        # + release, stance x, facing
         rules = getattr(ev.style, "rules", (ev.style,))
         self.align = next((r.max_deg for r in rules if isinstance(r, style.Aligned)), None)
+        self.arm_min = next((r.min_arm_deg for r in rules if isinstance(r, style.OverShoulder)), None)
 
     def technique(self, x) -> technique.Technique:
         nk = len(self.times)
@@ -296,6 +308,9 @@ class Search:
             return min(0.0, self.rate(tech, {**r, "guard": (None, 0.0)})) - 10.0 - r["guard"][1]   # valid one
         if r["guard"][1] > 0.0:                                   # under the power cap, within its margin
             return self.rate(tech, {**r, "guard": (None, 0.0)}) - r["guard"][1]
+        if (low := self.low_arm(r)) > 0.0:                        # slung, not over the shoulder: as if over it, less
+            return (self.rate(tech, {**r, "style": {**r["style"], "arm_deg": self.arm_min}}) - ARM_COST
+                    - ARM_PER_DEG * low)
         if (off := self.off_axis(r)) > 0.0:                       # thrown off the javelin's axis: as if along it, less
             return self.rate(tech, {**r, "style": {**r["style"], "axis_deg": 0.0}}) - ALIGN_COST - ALIGN_PER_DEG * off
         v = self.ev.venue
@@ -336,6 +351,12 @@ class Search:
         was off its velocity as the hand let go; else 0."""
         axis = (r["style"] or {}).get("axis_deg")
         return 0.0 if self.align is None or axis is None else max(0.0, axis - self.align)
+
+    def low_arm(self, r) -> float:
+        """For an event with the angle over the shoulder (kit.throwing.style.OverShoulder min_arm_deg): how far (deg)
+        below it the arm let go; else 0."""
+        arm = (r["style"] or {}).get("arm_deg")
+        return 0.0 if self.arm_min is None or arm is None else max(0.0, self.arm_min - arm)
 
     @staticmethod
     def below_shoulder(r) -> float:
