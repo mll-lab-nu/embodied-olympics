@@ -21,7 +21,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1）、`opencontrol.py`（G1 / H1-2 的开放全身关节控制，行走策略变成可选服务，§5 第 7 条） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），`body.py` 只有机体（模型、限位、驱动、rig），不含任何策略代码；行走策略各在独立模块，rig 用到时才按名字导入：Unitree 行走策略 `unitree_walk.py`、可选的 FALCON / AGILE（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条），踢球 `kick.py`。运动在 `[package] skill_code` 里声明它们，工程师座位只在 toolkit 声明时才有 |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |

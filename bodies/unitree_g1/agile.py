@@ -1,6 +1,6 @@
 """NVIDIA WBC-AGILE's velocity-height walking policy for the G1 (optional; body.toml [walk.agile]): a legs-only walking
 and balance policy, trained while the arms and the waist moved, that a sport may choose instead of Unitree's policy
-(body.py WalkPolicy, the default) or FALCON (falcon.py):
+(unitree_walk.py WalkPolicy, the default) or FALCON (falcon.py):
 
     rig = B.rig(model, prefix, hand="paddle", walker="agile")
 

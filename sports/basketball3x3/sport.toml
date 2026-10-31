@@ -312,3 +312,6 @@ b1 = 1                                # clearing, shot clock, travelling, out of
 b2 = 2                                # shot selection, defence, spacing
 b3 = 1                                # three robots, three players: passes, roles, the team channel
 physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "contact"]
+
+[isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
+skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (Chi 10-30; framework/task/practice.py kind "skills")
