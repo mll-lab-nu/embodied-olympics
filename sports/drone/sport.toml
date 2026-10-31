@@ -21,13 +21,18 @@
 # method; rl_pilot.py, weights rl/rl_pilot_v1.npz, an official opponent resource) on the level-3 circuit, acting
 # through the engineer interface with the player's timing, reading the true world state (declared in D11); the
 # revision-9 L2 is retired (opponent_pilot.RETIRED_PEERS, screening only); match/L3 got a new hidden seed set.
+# Revision 12 (2026-10-31, DRONEX1; Chi's real-time rule of the badminton work: a camera frame every control step, CPU
+# rendering, about 24 vCPUs per world, L = 2): every task runs at real time (slowdown 1) with the every-step camera
+# (camera_model "stream", latency_steps 2); the players' FPV scene is drawn without the centre light's shadow, without
+# multisampling, with coarse render grids on the floor and the net walls and MuJoCo's coarser tessellation of the
+# built-in shapes (race.camera_lite; the same geometry, colours and materials; the spectators' video unchanged).
 
 [sport]
 name = "drone"
 title = "Drone racing"
 summary = "fly a simulated 5-inch racing quadrotor three laps round a seeded F9U-sized circuit of numbered gates by its 110-degree FPV camera and its own telemetry; high level: world-frame velocity and yaw-rate commands through the platform's velocity controller; low level: the flight controller's throttle and body-rate (acro) commands, sent by your own program (open robot control); format racing: three qualifying rounds alone (level 1-3); in the formats duel (two players), race (four players) and match (you against the platform's pilot of level 1-3, with the same camera, telemetry, commands and delay as yours; L1 and L2 see only what a player sees, L3 flies with knowledge of the true course) the drones fly the same circuit in one airspace: you see the others in your FPV image and a mid-air collision ends both flights, the referee placing the drone at fault last and warning it; duel and match: the first to two heat wins wins; race: four heats from rotated start slots, F9U points 1-2-3-4 per place, fewer is better"
 protocol = "realtime"
-revision = "drone-race-11+core-0.2"    # drone-race-11 (core 0.4.7, Chi 10-24): the peer pilot's FPV image is the one a player's observe delivers (2 steps older; core/parity.py); bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
+revision = "drone-race-12+core-0.2"    # drone-race-12 (10-31): real time x1, the every-step camera, the players' FPV scene of race.camera_lite; drone-race-11 (core 0.4.7, Chi 10-24): the peer pilot's FPV image is the one a player's observe delivers (2 steps older; core/parity.py); bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
 physics = "mujoco (CPU, 500 Hz rigid-body 5-inch quadrotor: first-order rotors with an inflow loss, battery sag, rotor and body drag in a seeded wind with gusts, a Betaflight-like acro rate loop; kinematic shutters)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -87,7 +92,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "C.1, C.4"
-text = "an original simulated 5-inch quadrotor within the F9U limits (0.752 kg, motor axes within 330 mm, 5-inch props, 4S) flown by a program, not a pilot with goggles: the low level commands the flight controller's acro mode (throttle and body rates, as stick inputs), the high level a world-frame velocity through the platform's velocity controller (an automatic flight mode C.1 forbids); exact own-state telemetry (position and velocity, which a real flight controller does not have); FPV image 320 x 240, 30 ms late at the request and delivered 20 ms after it (sport.toml [observation] latency_steps)"
+text = "an original simulated 5-inch quadrotor within the F9U limits (0.752 kg, motor axes within 330 mm, 5-inch props, 4S) flown by a program, not a pilot with goggles: the low level commands the flight controller's acro mode (throttle and body rates, as stick inputs), the high level a world-frame velocity through the platform's velocity controller (an automatic flight mode C.1 forbids); exact own-state telemetry (position and velocity, which a real flight controller does not have); FPV image 320 x 240 taken at every control step, showing the world 30 ms before its step and delivered 20 ms after it (sport.toml [observation] latency_steps)"
 affects_result = false
 
 [[deviations]]
@@ -103,13 +108,16 @@ success = { score_at_least = 1 }
 levels = [1, 2, 3]                    # the circuit level (RCB_LEVEL; default 1)
 [formats.duel]                        # successive final races, level 2, one shared airspace
 seats = ["A", "B"]
+sim_cpus = 12                         # two seats' every-step cameras (revision 12; [observation] sim_cpus)
 first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot in heat 1; heat 2 swapped, then a seeded lot
 [formats.race]                        # four drones, four heats, start slots rotated, F9U C.6.5.3 points; level 2
 seats = ["A", "B", "C", "D"]
+sim_cpus = 16                         # four seats' every-step cameras (revision 12; [observation] sim_cpus)
 first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost slot in heat 1; one slot further each heat
 [formats.match]                       # against the peer pilot (seat "opponent", D11; opponent_pilot.PeerPilot); success = winning the event
 seats = ["A"]
 opponent = true
+sim_cpus = 12                         # the seat's every-step camera + the peer pilot's process and its own camera (revision 12)
 levels = [1, 2, 3]                    # the opponent's level (RCB_LEVEL; default 1): L1 flies the level-1 circuit, L2 and L3 the level-3 circuit (plugin.MATCH_COURSE)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
@@ -169,7 +177,8 @@ files = { "/opt/drone/toolkit.toml" = "seat/toolkit.toml", "/opt/drone/lib/quad_
 note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{\"type\": \"acro\", \"throttle\": ..., \"rates\": [p, q, r], \"duration\": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers)"
 
 [timing]
-slowdown = 10                         # RCB_SLOWDOWN default (the racing task; the duel task: 20)
+slowdown = 1                          # RCB_SLOWDOWN default: real time for every task (revision 12, 10-31; up to revision 11:
+                                      # 10 for racing and match, 20 for the duel and the race)
 layer_delay_steps = 0                 # L (decision 3): the fly layer plans nothing (FlyLayer.lower installs the velocity target at once,
                                       # its controller ticks in the world); the low level has no layer delay either
 start_timeout_s = 1800
@@ -220,18 +229,29 @@ fields = ["heat", "heat_tick", "tick", "time_s", "gates_passed", "gates_total", 
           "command_until_tick", "event_over", "results", "standing", "level", "last_heat", "heat_wins", "start_slot",
           "warnings", "midair_this_heat", "restart_of", "points", "retired"]
 renderer = "mujoco"
-frame_budget_ms = 500                 # one 320 x 240 FPV tile with one shadowed light and the floor reflection (CPU, osmesa)
+frame_budget_ms = 500                 # one 320 x 240 FPV tile (CPU, osmesa; revision 12's camera_lite scene: ~10 ms, see latency_steps)
 columns = 1
-latency_steps = 2                     # the camera latency the Host keeps (core 0.4.0: the image of an observation requested at
-                                      # step c is delivered at c + 2, never earlier; it shows the world 30 ms before c, the
-                                      # camera's own lag, race.CAMERA). Live with the oracle at x10 (10-21/22): ready p50 0, p99 3,
-                                      # max 4 steps after the request on an overloaded host without core reservations (2333
-                                      # observations); a hold of 4 slowed the camera reference's loop to an act every ~10 steps
-                                      # and it no longer finished a round (racing L1: 0/3), so 2 (the full-load calibration
-                                      # with reserved cores, decision 4, sets the final value)
-render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS; one render process per seat): unset,
-                                      # each starts 2 x host cores (64 on a 32-core host) and the 4-seat race used up the sim's
-                                      # pids_limit 256 ("can't start new thread": the seats' requests were dropped; step 5, 10-17)
+camera_model = "stream"               # revision 12 (10-31, real time x1): the camera takes a frame at every 10 ms control step,
+                                      # drawn in the background (core/stream.py); observe returns at once the frame taken
+                                      # latency_steps before (TaskSpec sensors.delivery = every_step)
+latency_steps = 2                     # L: the frame of step k is delivered at k + 2 (20 ms); it shows the world 30 ms before k
+                                      # (the camera's own lag, race.CAMERA), so an image is 50 ms old at delivery, as in
+                                      # revision 11. Measured at x1 on the official CPU tier (EPYC 7V13, review doc dronex1;
+                                      # 26 full events, both tracks, every format): a frame drawn in 7-11 ms (p99), ready
+                                      # within 2 steps for all but 0-14 frames per seat (<= 0.04 %; during rare world stalls of
+                                      # 20-150 ms, 0-4 per event)
+render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS): 100 frames per second per seat at x1
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS); unset, each starts 2 x host cores
+                                      # and the 4-seat race used up the sim's pids_limit 256 (step 5, 10-17)
+png_level = 1                         # zlib level of the images (lossless; level 6 cost ~4 ms of a ~10 ms frame)
+render_backend = "osmesa"             # the official tier's renderer (Chi 2026-10-31, D4: one per tier; the CPU): core 0.5.5 (PR #483,
+                                      # not on main yet) makes the world refuse another MuJoCo GL backend; on main the
+                                      # generator already sets MUJOCO_GL = osmesa for the sim
+sim_cpus = 8                          # the world's container (world thread + every seat's camera workers; format match: + the
+                                      # peer pilot's process on its last 2 CPUs). Measured at x1 on the official CPU tier (EPYC
+                                      # 7V13, review doc dronex1): busy 1.0-1.2 CPUs in racing, 1.3-1.9 in the match, 2.1-2.4
+                                      # in the duel, 3.9-4.6 in the race; with 8 / 12 / 12 / 16 CPUs no frame of racing, duel
+                                      # or match was late and the race had 0-2 late frames of 14 554 per seat; [formats.*] sim_cpus
 
 [devworld]                            # D1 development world (core/practice.py; pilot 2026-10-18: the racing tasks; 10-21: the duel and the match)
 opponents = ["none", "practice_player", "self"]   # none = a solo time trial; practice_player = the practice player ([devworld.practice_player]) in the duel's world; self = the duel's world with both drones yours. The official opponent (the match's scripted pilot, any level) is never offered (decided 10-21)
@@ -283,7 +303,7 @@ midair = "duel, race, match: every drone is in your world and in your FPV image 
 action_high = "high level, fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; |vx|, |vy| <= 25, |vz| <= 5, |yaw_rate| <= 6.9, 0.05 <= duration <= 1 (the ranges are the vehicle's: its velocity controller tracks a horizontal speed up to about 25 m/s within 0.2 m/s; the top speed is about 26 m/s, so a faster request is flown as fast as the vehicle goes, and the speed you choose is your risk); the platform's velocity controller (game spec fly) flies it through the acro flight controller (a new acro command every 20 ms) and replaces the one under way; after the duration the target is zero velocity and the heading is held (it brakes, it does not hold a position); the controller does not find gates or avoid obstacles"
 action_low = "low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred; with no new command for 1.5 s more the failsafe disarms the motors and the flight ends), taken by the Betaflight-like rate loop at 500 Hz; your program sends them at any time (open robot control; every command goes through act); the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py"
 drone = "a 5-inch racing quad: mass 0.752 kg, four rotors at (+-0.0775, +-0.10) m, 8.5 N each at full duty at 16 V (thrust to weight about 4.6), rotor lag 33 ms, a 4S 1800 mAh battery whose voltage sags under load, rotor drag 0.4 per second per kg at hover rotor speed plus body drag, gravity 9.81 m/s^2; starts each round hovering and facing gate 1 (racing: 5 m before it; the shared formats: your slot on the start line, game spec start.gate1_offset_m_by_slot and the observation's start_slot); physics 500 Hz, control 100 Hz"
-camera = "one FPV camera 0.07 m ahead of and 0.02 m above the drone's centre, tilted up 30 degrees from the body x axis (it tilts with the drone), 110 degrees wide (vertical field of view about 94 degrees), 320 x 240; the image shows the world 30 ms before the step at which you requested it (the camera's own lag), and the platform delivers it 2 control steps (20 ms) after that request, never earlier (game spec sensors.camera_latency_steps; observation.frames[].step is the request step, delivered_step the step of the state that comes with it): an image is at least 50 ms older than the state delivered with it; /spec camera gives the mount, /spec cameras its world pose"
+camera = "one FPV camera 0.07 m ahead of and 0.02 m above the drone's centre, tilted up 30 degrees from the body x axis (it tilts with the drone), 110 degrees wide (vertical field of view about 94 degrees), 320 x 240; the camera takes a frame at every control step, and a frame shows the world 30 ms before its step (the camera's own lag); `observe` returns at once the frame taken 2 control steps (20 ms) before (game spec sensors.camera_latency_steps; observation.frames[].step is the frame's step, delivered_step the step of the state that comes with it): an image is at least 50 ms older than the state delivered with it; /spec camera gives the mount, /spec cameras its world pose"
 observation = "your own telemetry (robot: position, body-to-world quaternion w x y z, world velocity, body angular velocity, battery voltage, current, used mAh, rotor speeds; the acro command in force), the referee's calls (gates passed, the next gate's number, the lap, gate times in this unit, your results, standing, the last heat with every drone's result; duel, race, match: your start slot, the mid-air collisions of this heat with the fault calls, everyone's warnings, heat wins or points, retired seats, whether this heat restarts another); no gate, panel or shutter coordinates, no other drone's position and no seed"
 world = { "+x" = "along the hall", "+y" = "left", "+z" = "up", units = "SI" }
 
@@ -427,25 +447,21 @@ track = "athlete"                 # the skill layer (decided 10-21, fwspec decis
 id = "drone-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
-slowdown = 20                         # the legacy duel default ([timing] slowdown = 10 is the racing default)
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
-slowdown = 20
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-race-wallclock-program-standard"
 format = "race"
 action_level = "high"
-slowdown = 20
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-race-wallclock-program-lowlevel-standard"
 format = "race"
 action_level = "low"
-slowdown = 20
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-match-wallclock-program-standard"
@@ -459,7 +475,7 @@ action_level = "low"
 
 [check]
 stage_timeout_s = 28800               # stage 2 plays ~30 in-process matches with the camera reference (~5-15 min each on the shared host); stage 4: 20 duels
-live_player_timeout_s = 9000          # stage 5: a duel at x20 is up to 5 heats x up to 180 s of world time
+live_player_timeout_s = 9000          # stage 5: a duel (x1 since revision 12) is up to 5 heats x up to 180 s of world time
 
 [broadcast]                           # spectators: the replay video's camera; its scene adds the drones (plugin.DroneSport.spectator_scene, core 0.2.28)
 camera = { name = "broadcast", pos = [20.0, -32.0, 24.0], lookat = [20.0, 0.0, 1.5], fovy_deg = 58, width = 640, height = 360 }

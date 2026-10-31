@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:339be9f94e32e7c527b0df1c273fbae2a8c64afa279738b1f3a35b38976aa504",
+   "digest": "sha256:b072783e8d0e59bf1f4dbc344ee63e88cebaaf134a5460d058bb19546372f829",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:9d82e631fd9d3584848b5c0d737aafbba5460f6f63a420814c6f33b7f80f2178",
-   "ref": "drone-judge@drone-race-11+core-0.2"
+   "digest": "sha256:5599d63eeae944d9e4b4f6e3980f996ba07e972fb7f6313faf12eec645981dbb",
+   "ref": "drone-judge@drone-race-12+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,28 +29,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:f77206f188e707842f4049c5ce3f5a39449cfa261043d1387b84d4cbb5bbb8a6",
+   "digest": "sha256:d4fe316b7fb4c5070f5bfdff51b20b62d60cb0faf9bc3d9618fcc23a464c9302",
    "in": "seat_runtime",
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad680c3af7f8f0aef950039c69e4e785880a90fa1fa91ce4edc42fc068d72104",
+   "digest": "sha256:be201ba0e1f5cd1c68ba66ff6174eeff075dde5ca90301acd896606e65206c10",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:006887946d94b60b41a90c76eb7402eb520e38b6ef5f7fdd4be4ec08eb647189",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-11+core-0.2"
+   "ref": "drone-toolkit@drone-race-12+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:306afea8ec5da75df2a39c1e9566b35b2c192817fdf70904e0f9a216fdcee8b2",
+   "digest": "sha256:2991576634426182f8486735bb9724105b82a1373a24bb42d9a1eae85db1e243",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-11+core-0.2"
+   "ref": "drone-world-decl@drone-race-12+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:b858c5abe80d8c1b688df6c0b61c732a4f62bf4bb1e1b224ee4b57e72d0e0596",
+   "digest": "sha256:72af44e6af1ed469b2e93d5298404261fff2e1d079b5224baa9fa30f104e0440",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-11+core-0.2"
+   "ref": "drone-world@drone-race-12+core-0.2"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ab6c5c31124c54774d21ccd944297688107bc168961ad7092b8b7fa8663befdc",
+  "digest": "sha256:d761568907fd02c514175eb99eacaf45f722413d303ba74c32ddc688667cb026",
   "path": "instruction.md"
  },
  "private": {
@@ -114,12 +114,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-11+core-0.2"
+  "sport_revision": "drone-race-12+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:43bff99f78aed555a0b9423876b112f1d1f0d4a8b63aee5a05cdb5fecf4e7dce",
+  "digest": "sha256:3e0fde1b3d43947ede8683bfdf52c45b941a0739dd080f11ac464a05bcb522b0",
   "path": "taskspec.json"
  }
 }

@@ -443,6 +443,29 @@ def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
     return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
 
 
+# The players' FPV images are drawn every control step on the CPU (revision 12, DRONEX1 2026-10-31: real time x1,
+# camera_model "stream", L = 2): their scene drops what costs most to draw and carries no information the course
+# needs: the shadow of the centre light, the offscreen multisampling (MSAA), the fine render grid of the floor and the
+# net walls (a plane is drawn as squares of its third size), and MuJoCo's tessellation of the built-in shapes
+# (visual/quality: the visual-only cylinders and boxes of looks.py). The geometry, the colours and the materials are
+# the same, so gates, number plates, shutters, panels and the other drones' LEDs look the same (review doc dronex1).
+# The players' scene only: every camera that serves a pilot (a seat's own, the peer pilot's, core/local's) draws it
+# (core/parity.py); the physics model and the spectators' video are unchanged.
+CAMERA_LITE = dict(plane_grid_m=2.0, offsamples=0, numslices=8, numstacks=4, numquads=2)   # numquads 2: a box face lit
+#                                     at 3 x 3 points (1: the corners only, a large panel close up turned paler)
+
+
+def camera_lite(xml: str, lite: dict = CAMERA_LITE) -> str:
+    """The players' scene (players_scene_xml / scene_xml(dressed=True)) as the FPV cameras draw it (CAMERA_LITE)."""
+    xml = xml.replace('castshadow="true"', 'castshadow="false"')
+    q = (f'<quality shadowsize="1024" offsamples="{int(lite["offsamples"])}" numslices="{int(lite["numslices"])}" '
+         f'numstacks="{int(lite["numstacks"])}" numquads="{int(lite["numquads"])}"/>')
+    xml = xml.replace('<quality shadowsize="1024"/>', q, 1)
+    grid = f'{float(lite["plane_grid_m"]):.6g}'
+    return re.sub(r'(<geom name="(?:floor|net_\d)" type="plane" pos="[^"]*" size="[^ "]+ [^ "]+ )[^"]+"',
+                  lambda m: m.group(1) + grid + '"', xml)
+
+
 def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=False):
     """The MJCF scene. dressed: the display look of looks.py (visual-only geoms and materials; the same bodies,
     collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed.
