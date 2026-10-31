@@ -6,7 +6,7 @@ For: the teammates who own sports, and your coding agents. This page matches mai
 
 **Deadline**: Monday morning, one release PR per sport (self-reviewed; the PR names one teammate as reviewer). The group meeting on Monday at 21:00 CT discusses only the "Blockers" of each sport's release card.
 
-Section 1 lists the hard rules, each with what to do in the sport's code and how to check it; section 4 is the checklist, in order.
+Section 1 lists the hard rules, each with what to do in the sport's code and how to check it; sections 2 and 3 cover L1–L3 and how each sport reached ×1; section 6 is the checklist, in order.
 
 ## 1. Hard rules (MUST)
 
@@ -41,7 +41,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 
 **How to check**: run a reference-program match with a 12-vCPU world; its `final.json` has late frames ≤ 0.05 %, world lag behind schedule p99 < 10 ms, zero late acts (`integrity.late_acts`), and a replay bit-identical to the match.
 
-**How ×1 was made fast enough**: drawing is split over parallel CPU workers (K frames in flight / P processes per frame / LP threads per process, i.e. `RO_CAMERA_WORKERS` / `RO_CAMERA_PROCS` / `LP_NUM_THREADS`); the players' images use simplified meshes (e.g. robots at about 20 % of the faces, the Panda at 30 %) with anti-aliasing off; scripted opponents and planners moved off the world thread onto CPUs of their own; the seat's `game` command went from about 100 ms to about 13 ms per call; the world container is 12 vCPU everywhere. The measured minimum stable world of every format lies between 4 and 10 vCPU, so 12 passes all. If your sport's images are too slow, apply these first, then report a blocker.
+**How ×1 was made fast enough**: drawing is split over parallel CPU workers (K frames in flight / P processes per frame / LP threads per process, i.e. `RO_CAMERA_WORKERS` / `RO_CAMERA_PROCS` / `LP_NUM_THREADS`); the players' images use simplified meshes (e.g. robots at about 20 % of the faces, the Panda at 30 %) with anti-aliasing off; scripted opponents and planners moved off the world thread onto CPUs of their own; the seat's `game` command went from about 100 ms to about 13 ms per call; the world container is 12 vCPU everywhere. The measured minimum stable world of every format lies between 4 and 10 vCPU, so 12 passes all. If your sport is too slow, apply section 3 first, then report a blocker.
 
 ### 1.3 Realism
 
@@ -111,7 +111,48 @@ CI now runs each sport's own test files (`tools/ci/runner/sport_tests.sh`). socc
 Framework page: http://host-1.example.org:8042/agent-sports-site/release/framework/
 Release overview: http://host-1.example.org:8042/agent-sports-site/release/ . The cards there are drafts under review; the HSL example follows after Chi's review. Write your own card in the five parts now, without waiting for an example.
 
-## 2. Updated
+## 2. L1–L3: the scripted opponent levels
+
+Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest. The levels are weakened only in decision-making (reaction delay, decision interval, aiming tolerance, shooting distance and the like), never in physics or body limits. They are the cheapest check during development, usable before any model run.
+
+**Use 1: calibration.** The platform reference program must beat each level at a known rate. Example: HSL after the natural-gait recalibration (decisions only): the truth reference vs L1 / L2 / L3, 40 matches each, wins 98 / 80 / 53 % (target 95 / 85 / 55 %); between the levels L2 beats L1 14/20, L3 beats L2 18/20, L3 beats L1 8/10. After implicit PD the re-check gave 95 / 82 / 52 %, within ±10 points, so no recalibration.
+
+**Use 2: bug finding.** A broken ladder exposes timing, physics, perception or rule bugs: L3 losing to L1, references failing at ×1, timeouts, late acts, wins through a loophole. Real cases:
+
+| Sport | What the ladder exposed |
+|---|---|
+| HSL | at ×1 the camera reference lost every match vs L2: the cause was the reference program itself (one thread, 120–130 ms per frame); timing and images were fine |
+| Drone | at ×1 the reference flew worse than at ×10 (4/6, 5/6, 3/6, 1/6 rounds); after the two-thread reference L1 and L2 went to 12/12 on both tracks; L3 is still 4/12, 6/12 |
+| Badminton G1 | at ×1 the platform's reference G1 cannot return (every point is a serve): the skill layer's planner is too slow |
+| SSL | moving the scripted team to a platform seat exposed a core bug: one reply per world step held the lock and the backlog grew (fixed) |
+
+**Use 3: recalibrate after this update.** Scripted opponents now run as player seats (section 1.4: same CPU, same latency L, same act path), which can change their strength. Example: SSL after the move: L1 10/10, L2 8–9/10, L3 2/10, strength unchanged, no recalibration.
+
+**What each sport does:**
+- Have L1–L3 (weakened only in decisions).
+- Record the reference's win rate vs each level in the release card's "Evidence".
+- Re-run after any change that alters play.
+
+## 3. How ×1 was reached (per sport)
+
+| Sport | Techniques (where in the code) | Status | Measured |
+|---|---|---|---|
+| Soccer HSL | every-step camera `core/stream.py FrameStream`; parallel drawing K/P/LP (`core/observe.py TilePool`, `core/workers.py`); camera-only simplified meshes, no anti-aliasing (`sport.toml [observation.camera_lod]`, `core/observe.camera_opts`); client pacing by the seat's request budget (`core/client.py _Pace`; before, a fixed 60 ms between calls); fast `game` (#471) | merged (#463, core 0.5.0–0.5.4) | at L = 2 the coach format has 0–0.05 % late frames; a duel fits 16 + 2 × 6 cores, world lag p99 2.5–3.1 ms, replays bit-identical |
+| Badminton Franka / G1 | every-step camera for sports that draw their own images (core 0.5.5, `Match.camera_job`); simplified meshes + several processes per frame (`render_procs`); the scripted opponent's planner off the world thread (`sim/opp_planner.py`, D2); the world process's other threads pinned to CPUs of their own (`core/workers.pin_host_threads`); one renderer per official tier (`[observation] render_backend`, D4); vectorised trajectory check (`plugin._take_effect`); faster Athlete stroke planners (`sim/bm.py PLANNER = "x1"`; G1 `fastplan.py`) | #482 merged today; #483 / #484 / #485 / #491 / #492 pending; the G1 Athlete track stays at ×20 until in-rally receiving is fixed | one frame 88/90 → 21/23 ms (simplified meshes) → 12/13 ms (2 processes); ×1 duels world lag p99 5.1–5.5 ms, late frames ≤ 0.05 %, late acts 0; Franka Athlete planner p99 3227 → 86 ms |
+| Drone | FPV drawn on the CPU from a lighter scene (`race.py CAMERA_LITE` / `camera_lite`: shadows off, tessellation numquads 2, coarse plane grids); L = 2; two-thread Engineer reference (a control thread commands every step, a camera thread decides every 0.1 s; `builtin_players.py OpenReference.play`) | #488, #499 pending | one frame p50 96–135 → 7–9 ms; 4-drone race frame p99 11 ms, no late frames at L = 2; late acts 0 in 60 events |
+| Soccer SSL | the 22 robots' servo step vectorised in one call (`bodies/servo.py PlanarBase.step_many`, bit-identical); 1 kHz misc only for robots that need it (`Group.substep`); faster trajectory planning (`Plan2D`); SSL-Vision in its own process (`sim/vision.py VisionProc`); observations built once per step, outside the world lock; the scripted team as a platform seat (#496) | #490, #496 pending | world step p99: duel 12.2 → 5.3–5.9 ms, match 22.2 → 9.7 ms; with the platform seat match 9.7 → 5.8 ms; 0 late of 108 619 commands, replays bit-identical |
+
+**Applying this to your sport**: find which kind of bottleneck you have and copy the matching row: slow images → HSL / drone; slow world step → SSL; slow planner → badminton.
+
+**Generic recipe: measure first, then fix in this order.**
+1. Measure three things: world step p99 (well below one control step); frame p99 against L × control step; in `final.json` late frames (≤ 0.05 %), late acts (0), world lag p99 (< 10 ms).
+2. Slow images: simplified meshes, anti-aliasing and shadows off, coarse plane grids, PNG level 1; then tune K / P / LP.
+3. Slow world step: profile first; vectorise or go scalar bit-identically; goldens unchanged.
+4. Move heavy work off the world thread: perception / vision processes, scripted opponents (platform seats), plan workers; build observations once per step outside the lock; pin other threads to CPUs of their own.
+5. Reference programs: separate control and camera threads; the control thread takes its state from the act reply's `now` and predicts over the latency.
+6. If all that is not enough, write it into the release card's "Blockers".
+
+## 4. Updated
 
 | PR | What changed |
 |---|---|
@@ -128,7 +169,7 @@ Release overview: http://host-1.example.org:8042/agent-sports-site/release/ . Th
 | #447, #455–#460, #462 | practice player (renamed + framework mechanism + weights isolation); practice opponent `none` takes the other side off the field |
 | #450–#453 | round-robin draws (no shoot-out); half-time review 600 s |
 
-## 3. Not updated yet / open
+## 5. Not updated yet / open
 
 - Seat vCPUs: Engineer 8 or 16 (Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
 - The MIG allocator (handing half cards to seats): a follow-up PR.
@@ -136,20 +177,20 @@ Release overview: http://host-1.example.org:8042/agent-sports-site/release/ . Th
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
 - The release-process docs (RELEASING / CHANGELOG / CONTRIBUTING, #501) are not merged yet.
 
-## 4. What you do (release PR checklist, in order)
+## 6. What you do (release PR checklist, in order)
 
 1. Merge main into your sport branch (a normal merge, no rebase).
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
 3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]`; write `"VCPUMIN"` if not measured.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
 5. Set `[seat.low] policies` (default `[]`); sports using G1 skills check `[isolation] skill_code`.
-6. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3; anything that alters play bumps the revision.
+6. Re-run the reference programs at ×1, L = 2, implicit PD; sports with scripted opponents move them to platform seats and recalibrate L1–L3, recording the reference's win rate vs each level in the card's "Evidence" (section 2); anything that alters play bumps the revision.
 7. `python3 tools/prompt_matrix.py <sport>`: 0 issues.
 8. Run your sport's tests: `tools/ci/runner/sport_tests.sh --only <sport>` (add the files to `FILES` first).
 9. Write the sport release card as `docs/release/<sport>_zh.md` (English `docs/release/<sport>_zh.en.md` optional), in the five parts (what it is / which capabilities matter / evidence / blockers / human decision), without waiting for an example card; the cards on the release overview are drafts under review and may help: http://host-1.example.org:8042/agent-sports-site/release/ . Do not put it under `sports/<sport>/`: every file there is copied into the simulator dir and enters the task's world_plugin digest, so each card edit would change task identities.
 10. PR description: one self-review checklist per step (design / implementation / validation / release), ticking section 1 rule by rule, and one named teammate as reviewer.
 11. Any rule you cannot meet goes into the card's "Blockers" (reason, owner, next step). **Submit on time anyway.**
 
-## 5. Who to ask
+## 7. Who to ask
 
 Chi. If a hard rule cannot be met for your sport, say so early.
