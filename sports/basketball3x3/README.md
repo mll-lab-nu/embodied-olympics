@@ -31,14 +31,15 @@ separately, never scored.
   the arc (6.87 m or more), no contact with the defender, no foul, no fall. The misses: a release that slipped (these
   throws hold the ball at 27.8-29.8 N, the limit 30 N, and the grip between two grid throws that hold may not) and one
   miss. Reference against reference (one game, seed 3): the check-ball team walked in and made 6 of 6 with the other
-  team's press on. L1 and L2 never walk with the ball, so they have no shot from the check ball; L3 (the reference
-  team) walks in (a short match: 2 of 3).
+  team's press on. The scripted levels walk in too ("The scripted levels" below: L1 a coarse aim, L2 this shot, L3
+  this shot with its throws started from its legs' state predicted to their effect step).
 * **The holder's defender in the walking path** (guard_ahead 1.1 m): the upper bound (the true state; a walk round the
   defender's true spot, 1 m off its line to the ring) with every robot at its check-ball placement and the others
   standing made 50/52 (96 %, Wilson 87-99 %; seeds 1-12 12/12), the two misses its planner's wall-clock budget under
   load, not the defender; no contact with any robot, least distance 0.59 m (R1, `bb3rel_scratch/bb3rel/R1/`, step 1).
-  The reference's programs keep at least 0.55 m from the defender's nominal spot. A defender that moves into the path
-  (a press with contact) is not measured.
+  The reference's programs keep at least 0.55 m from the defender's nominal spot. The reference's press (L3, agent LV)
+  backs off to 1.2 m from the ball and never stops the walk-in ("The scripted levels" below: 9 of 109 walk-ins
+  touched a defender, 8 made); a defender that steps into the path is not measured.
 * **A ball nobody takes after a made basket** (D11, `world.World._held_ball_team`, tests E33): after a basket the
   other team must take the ball under the ring (`world.inbound`, the possession already theirs); a ball nobody holds
   for 10 s is a held ball, and while no robot has held it since the basket it is now the check ball of the team that
@@ -105,8 +106,8 @@ separately, never scored.
   reaction delay of 60 ms) and its commands take effect the seat's D + L = 0 steps after it (`decided_step`,
   `info_steps`): handicaps only, nothing declared in `[[asymmetry]]`; `[parity] checked = true`. Its decisions
   are timed from the unit's placement (every 5 steps, so that a command takes effect a multiple of 5 steps after the
-  referee placed the robots). The levels (calibrated 2026-10-27, "The scripted levels" below): L1 `narrow`, L2
-  `shooter`, L3 `reference`; default level 2 when `RO_LEVEL` is empty.
+  referee placed the robots). The levels (low-11, development opponents, "The scripted levels" below): L1 `coarse`,
+  L2 `shooter`, L3 `reference`; default level 2 when `RO_LEVEL` is empty.
 * **The tasks** (`[[tasks]]`, 2026-10-28 W2): the coach match (`basketball3x3-match-program-standard`; its Series
   release `basketball3x3-match-program-persistent-standard`), the coach duel (`basketball3x3-duel-program-standard`;
   the Persistent Championship's `basketball3x3-duel-program-persistent-standard`, one seat per side as persistent v1
@@ -368,43 +369,51 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   violation or a held ball (D11's 10 s count from the shot), and the scorers get the next check ball (study C 5
   expected it: FALCON's speed leaves too little of 12 s on the official floor). low-11: a ball nobody takes is now
   the other team's check ball (D11, above); a ball taken and not cleared within 12 s still goes to the scorers.
-* **The scripted levels** (coach.py, 2026-10-27, agent T) are development opponents (to find bugs and rule loopholes),
-  not calibrated to targets: the fixed-opponent board is paused (the maintainer, 2026-10-27). low-11: with the check
-  ball beyond shooting range L1 and L2 (they never walk with the ball) have no shot from it and L3 walks in (the
-  reference's walk-in shot, above); the rest of this item is low-10's, and the levels are to be redesigned. Every
-  point of this game comes from check balls: a team keeps the check ball while it scores (after a made basket the
-  other team cannot clear and shoot within the 12 s shot clock: it loses the ball as a held ball or a violation; a
-  miss usually goes out of bounds to the other team), so a game is decided by each team's check-ball success and the
-  first possession. The levels differ in how surely they shoot at a check ball; none plays by contact:
-  * L1 `narrow`: the holder throws from where the referee placed it, never turning (the table's program-0 throw
-    whose bearing is nearest the ring's, its aim corrected only within the audited range); the others stand.
-  * L2 `shooter`: the holder shoots as the reference does (its check-ball turn programs, never walking with the
-    ball); the others stand.
-  * L3 `reference`: the reference team (shot, pick-up, take, defence) with only the aim corrections the waist audit
-    saw go in (`builtin_players.SAFE_DL_B64`, `safe_ranges`; none: the reference's throw), its own turn programs
-    (23 more, 436 cells, `LEVEL_PROGRAMS` from 100; the reference's `check_plan` leaves them out) and its throws timed as the
-    table's (`coach.Level3`: it decides for its commands' effect step and counts from the placement; the scripted
-    team decides on the placement's 5-step grid).
+* **The scripted levels** (coach.py; low-11, agent LV 2026-10-31) are development opponents (to find bugs and rule
+  loopholes; L2 the usual opponent of the test matches), not calibrated to targets: the fixed-opponent board is paused
+  (the maintainer, 2026-10-27). low-11's check ball is beyond any standing throw, so every level's holder walks in
+  with the reference's walk-in data (above); none plays by contact; every level plays on the placement's clock
+  (`coach.OnTime`: it decides for its commands' effect step and counts PLACE_S from the referee's placement, so its
+  programs start at phase 0 of their data):
+  * L1 `coarse`: its facing's bin's program and that program's nominal throw (`coach.coarse_throw`: the builder's
+    grid centre, solved for the bin's centre facing at 8.5 m, never re-aimed for the stance reached: the placement
+    moves the ring up to about 0.2 m sideways and 0.1 m in range); the others stand (no defence, no pick-up).
+  * L2 `shooter`: the reference's walk-in shot as it is; the others stand.
+  * L3 `reference`: the reference team (the walk-in shot, pick-up, take, defence with the press) with surer throws:
+    their joint rows start from its legs' state predicted to the step they take effect (`coach.Level3`: the joints'
+    q + 3 steps x dq of the state it answers; its own state, nothing a seat lacks), plus low-10's audited aim
+    corrections and turn programs for the table's throws.
 
-  Measured in the sport's image (the screening path, tools/screen/play.py with the hooks: the oracle's frames are 2
-  steps fresher than in the live service; not the live path), the camera reference coach on seat A, seeds 3-12 x
-  both first possessions (20 games a cell; first-possession split in brackets):
+  The scripted team's 3-step reaction delay (a parity handicap) costs the open-loop walk-in throw: it is planned on a
+  stance 60 ms old (the solo world, 60 seeded check balls each: without the delay 59/60, with it 43 and 45/60, with
+  L3's prediction 58 and 57/60; L1's coarse throw 10/60 and 8/60). Measured in the sport's image (the screening
+  path, tools/screen/play.py with the hooks: the oracle's frames are 2 steps fresher than in the live service and
+  its commands take effect at once), the camera reference coach on seat A, seeds 3-12 x both first possessions (20
+  games a cell; first-possession split in brackets; agent LV, `bb3rel_scratch/bb3rel/LV/`):
 
   | opponent | oracle wins (A first / B first) | points a game oracle : level | FG oracle | FG level | pushing fouls called (oracle / level) | falls a game (oracle / level) | slips a game (oracle / level) |
   |---|---|---|---|---|---|---|---|
-  | L1 narrow | 20 (10 / 10) | 12.0 : 0.9 | 120/139 | 9/65 | 0 / 0 | 0.75 / 0 | 1.6 / 0.1 |
-  | L2 shooter | 11 (5 / 6) | 8.8 : 8.8 | 88/105 | 88/111 | 0 / 0 | 0.6 / 0.4 | 1.15 / 0.95 |
-  | L3 reference+ | 10 (5 / 5) | 9.6 : 8.0 | 96/107 | 80/91 | 0 / 0 | 0.55 / 0.15 | 0.95 / 0.65 |
+  | L1 coarse | 20 (10 / 10) | 12.0 : 1.6 | 120/125 | 16/109 | 0 / 0 | 0.15 / 0 | 0.15 / 0.45 |
+  | L2 shooter | 12 (7 / 5) | 10.6 : 9.7 | 106/110 | 97/119 | 0 / 0 | 0.05 / 0 | 0.15 / 0.3 |
+  | L3 reference | 7 (5 / 2) | 10.5 : 11.3 | 105/109 | 113/114 | 0 / 0 | 0.1 / 0.2 | 0.05 / 0.05 |
 
-  L3's changes did not make it stronger than the reference (rounds 1-5: 10, 14, 10, 10, 10 of 20; its check-ball
-  success 0.72-0.75, the reference's 0.71-0.75): the throw table's in-game success is the ceiling for any player
-  using it (in a game the throws are not the table's exact starts: one world step earlier or later flips a throw
-  between slip, miss and basket), and no legal defence lowers it (a defender 0.8-1.1 m in front with the arms raised
-  blocks nothing: the G1's hands reach 1.43 m, the ball passes above 1.5 m). The screening hooks' baselines on a
-  coach seat (`CoachOf`, against L1, 10 games each, alternating first possession): stand, random and drive lose all
-  10 (L1 wins 2:0 to 8:0 at the game clock), shootnow and reflex win all 10 (shootnow plays the check ball exactly as
-  the reference; reflex's chasers: 2.1 pushing fouls called a game, L1's 5.8 falls and 6.0 slips a game). Agent T's
-  T/WORKLOG.md "Level calibration" has the rounds, the audits and the scripts.
+  Every game ended at the 11-point limit (12 : x) in 150-231 s of world time: no 0 : 0, no overtime, no time cap.
+  After a basket nobody ever took the ball under the ring (557 baskets: the reference's takers never caught it in
+  time, L1 and L2 do not try): 462 held balls to the other team 8.5-8.8 s after the basket (10 s after the release:
+  D11, low-11, works as meant), 20 balls out of bounds to the other team, 15 back to the scorers (a robot of the other
+  team touched it last); so possessions alternate and each team's walk-in success decides, with the first possession
+  (against L3, both near certain: the oracle won 5 of 10 when it had the first check ball, 2 of 10 when not).
+  Shot-clock violations: L1 0.75 a game (14 of its throws touched nothing, so the clock ran on), the others 0.05.
+  L3's press does not reach the walk-in: it keeps PRESS_GAP 1.2 m from the ball, so the holder's least distance to
+  a defender (median 1.04 m) is larger than to L1's and L2's standing defender (0.75 m); 9 of 109 walk-ins touched a
+  defender (8 made), the others 97 of 100; no steal, no foul, no walk deflected by more than 0.1 m. Falls are the
+  shooter's own about 1.2 s after its release (the throw's recovery). The screening hooks' baselines (`CoachOf`)
+  have not been measured on low-11 (low-10, against L1: stand, random and drive lost all 10, shootnow and reflex
+  won all 10; shootnow never walks with the ball, so on low-11 it has no shot from the check ball).
+
+  low-10 (agent T, 2026-10-27; check ball 6.95-7.25 m): L1 `narrow` (the table's throw from where it was placed),
+  L2 `shooter` (the reference's table shot with its turn programs), L3 the reference team with audited aims, its own
+  turn programs and the table's timing; the oracle won 20, 11 and 10 of 20 (T/WORKLOG.md "Level calibration").
 * **The optional throw diagnostic** (`skill_api.py`, `lowlevel/`): rebuilt on the new throw (a request carries its
   release point; cases from the table); `lowlevel/reference_results.json` (`tools/skill_eval.py --record`, low-10,
   2026-10-27): reference and platform API test 49/49 (median errors 0.001 m/s, 0.01°, 0.02°, 0.2 mm: the cases are
@@ -414,10 +423,10 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   about 8.8 m away (from the arc a robot leans back or relies on its exact pose and the ring's known place); a ball
   closer than about 1.2 m on the floor is out of view.
 
-* **The scripted team's levels are development opponents** (coach.py, 2026-10-27, above), not calibrated to targets;
-  under platform parity they have only handicaps against the entrant (a decision every 5 world steps, a 3-step
-  reaction delay, each robot on its own state and camera; in real time no decision before their process has
-  started). No hidden-seed cells are registered for
+* **The scripted team's levels are development opponents** (coach.py, above), not calibrated to targets; under
+  platform parity they have only handicaps against the entrant (a decision every 5 world steps, a 3-step reaction
+  delay, each robot on its own state and camera; in real time no decision before their process has started); L3
+  offsets its delay for its throws with its own state (its legs' velocities). No hidden-seed cells are registered for
   `match` and `duel` yet (the 20 hidden seeds of low-8 are in the cell `team`).
 * **Restarted for the release** (2026-10-22): low-8 was frozen on 2026-10-16 (20 hidden seeds in the cell `team`;
   screening report: docs/screening/basketball3x3.md, whose numbers are low-6 / low-7's); low-9 changes the
