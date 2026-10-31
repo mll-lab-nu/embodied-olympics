@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:83607365c6774aa141160a2e374c9d77a8821e55bb284dba983fc1ec82485e2a",
+   "digest": "sha256:d1141e31289fa56655f6d38d83d42a17f99f217d587960ae9cc8a2878d7f9581",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.6"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:c30cf9e582a85958483ec8838869457c2c830897a9eebe57cd75866e6da88914",
+   "digest": "sha256:ec2612f8cdece70bd9f56218731a4ce7653d1ff22634546218b24b7c4b61bda5",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:aeeb1fb9ddfb4599cb912cf0a660faa2c1921280eb1e2072342867109d103575",
+   "digest": "sha256:d46e2a0d38f0dccee339ff82b3a3dc77b602166a0bed7288a7ae58316fb48f35",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.6"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b23b44ffae20cec2376e91a6a8a488f8cc11803303fba3c60c51e115f324d704",
+   "digest": "sha256:3297fb067e715f08c35ae60445d25f37743590a489311403fa3aefa5a308d56e",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.6",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -123,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:4c85eb524506265cd942b7c89a746a3dd90ca5faae14754244558cc62f201af1",
+  "digest": "sha256:7abecbcb2308e542b03809978c7762bc56e71acc13384f7ba8c247351b44d934",
   "path": "taskspec.json"
  }
 }

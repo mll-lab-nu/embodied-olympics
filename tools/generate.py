@@ -515,6 +515,8 @@ def readme_machine(d, t) -> str:
     """The README's compute section (Chi 10-31): the official machine's parts and the task's declared minimum stable
     world for outside users (informational)."""
     m = machine(d, t)
+    if m.get("status") == "not_set":
+        return f"## Compute\nMachine: {m['note']}.\n"
     w, mw = m["world"], m["min_world"]
     gpu = f"; seat GPU: {resource(d, t)['gpus']} x `{task_defaults.get('seat.gpu.class')}`" if resource(d, t)["gpus"] else ""
     low = (f"{mw['vcpu']} vCPU" + (f" with render workers {mw['render']['workers']}, render procs "
@@ -796,6 +798,8 @@ def resource(d, t) -> dict:
     if d.get("pool") is None and t.get("pool") is None:
         return {"cpus": seat_cpus(d, t), "memory": "4g", "gpus": 0}
     p = {"memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    if int(p["gpus"]) and per_robot_team(d, t):    # Chi 10-31: an untuned per-robot team format gets no GPU yet
+        raise ValueError(f"{t.get('id')}: a per-robot Engineer team format has no GPU yet (machine not set, Chi 10-31)")
     return {"cpus": seat_cpus(d, t), "memory": str(p["memory"]), "gpus": int(p["gpus"])}
 
 
@@ -1812,6 +1816,8 @@ def machine(d, t) -> dict:
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
+    if per_robot_team(d, t):                       # Chi 10-31: left blank (never tuned)
+        return {"status": "not_set", "note": MACHINE_NOT_SET}
     pw, pc = plan_layout(d, t)
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
@@ -1827,12 +1833,27 @@ def machine(d, t) -> dict:
          "min_world": min_world(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
     m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
-    return m
+    return {"status": "set", **m}
+
+
+MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, "
+                   "so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per "
+                   "team)")
+
+
+def per_robot_team(d, t) -> bool:
+    """An Engineer task whose format gives a side more than one seat (one seat per robot): its machine is left blank
+    (Chi 10-31: never tuned; no GPU)."""
+    f = d["formats"][t["format"]]
+    sides = f.get("sides") or {x: x for x in f.get("seats", [])}
+    return track(d, t) == "engineer" and any(list(sides.values()).count(v) > 1 for v in set(sides.values()))
 
 
 def machine_line(m: dict) -> str:
     """One line of a task's machine: its parts, the total and the declared minimum world (tools/generate.py prints it
     for every task written)."""
+    if m.get("status") == "not_set":
+        return m["note"]
     w = m["world"]
     parts = [f"{m['seats']['count']} seat(s) x {m['seats']['vcpu_each']}",
              f"world {w['vcpu']} (physics+referee {w['physics_referee']}, render {w['render']}, plan {w['plan']})",
@@ -2376,6 +2397,9 @@ def machine_table(names) -> int:
         d = sportlib.decl(s)
         for tid, t in tasks_of(s):
             m = machine(d, t)
+            if m.get("status") == "not_set":
+                print(f"{tid:62} {track(d, t):8} machine not set (untuned per-robot team format, Chi 10-31)")
+                continue
             w, mw = m["world"], m["min_world"]
             low = (f"{mw['vcpu']}" + (f" K{mw['render']['workers']} P{mw['render']['procs']} LP{mw['render']['threads']}"
                                       if mw["render"] else "") if mw["vcpu"] else "-")

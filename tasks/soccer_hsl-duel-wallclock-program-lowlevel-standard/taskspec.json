@@ -62,6 +62,7 @@
    "count": 2,
    "vcpu_each": 8
   },
+  "status": "set",
   "system": {
    "vcpu": 2
   },

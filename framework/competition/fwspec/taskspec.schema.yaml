@@ -314,9 +314,11 @@ definitions:
   Machine:
     type: object
     additionalProperties: false
-    required: [unit, unit_is, seats, world, platform_seat, system, practice_players, machine_vcpu, total_vcpu, fits, min_world]
-    description: "一场比赛的机器（Chi 10-31，所有运动一套上限，core/machine.py）：参赛座位 + 世界容器 + 平台座位 + 系统 + 练习选手，各部分分开写，total_vcpu 是它们的和；min_world 是任务声明的最少稳定世界，只给外部用户参考（tools/generate.py machine）。"
+    required: [status]
+    description: "status not_set：每个机器人一个座位的工程师团队格式，从没调过，机器和 GPU 都先空着（Chi 10-31），只写 note。status set：一场比赛的机器（Chi 10-31，所有运动一套上限，core/machine.py）：参赛座位 + 世界容器 + 平台座位 + 系统 + 练习选手，各部分分开写，total_vcpu 是它们的和；min_world 是任务声明的最少稳定世界，只给外部用户参考（tools/generate.py machine）。"
     properties:
+      status: {enum: [set, not_set]}
+      note: {type: string, description: "not_set 的说明。"}
       unit: {const: vCPU, description: "单位：vCPU。"}
       unit_is: {type: string, description: "单位的含义：1 vCPU = 1 个硬件线程（逻辑 CPU）。"}
       seats:

@@ -40,38 +40,8 @@
   }
  },
  "machine": {
-  "fits": false,
-  "machine_vcpu": 48,
-  "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
-  },
-  "platform_seat": {
-   "vcpu": 0
-  },
-  "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
-  },
-  "seats": {
-   "count": 6,
-   "vcpu_each": 8
-  },
-  "system": {
-   "vcpu": 2
-  },
-  "total_vcpu": 62,
-  "unit": "vCPU",
-  "unit_is": "one hardware thread (a logical CPU)",
-  "world": {
-   "physics_referee": 2,
-   "plan": 0,
-   "plan_vcpu_per_seat": 0,
-   "plan_workers_per_seat": 0,
-   "render": 10,
-   "vcpu": 12
-  }
+  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
+  "status": "not_set"
  },
  "practice": {
   "access": "throughout",

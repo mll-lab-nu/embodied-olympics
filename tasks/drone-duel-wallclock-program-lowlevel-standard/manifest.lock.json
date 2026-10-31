@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d66fd1d26401a98a1d1bd28f49179c64819f4a66b70cb2e9bc8555be76fe5e3",
+   "digest": "sha256:87440ae00a9fb410f9ebfbd07644e48bbc33133a26e26464260bb35112b34005",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.6"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:bb6a0decdf4b13b4ab6afe07a5496bab3c17d8dfce76169932b1b0bec84f5c65",
+   "digest": "sha256:d404c4a5455c1f2734dc7c8302a56a1898baeb4ba8fa46f2656c9b7fdd10e4ff",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:345c031df39dc3ec19cf8f52dd1b5cf5ba128cac887332567b0dbcaba5c3fa55",
+   "digest": "sha256:1d812236f570f7ec2247662fee08d27ba93a82ba62a6bef7a0e66dff7d73031b",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-11+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:ac8a290b87ae34ebb29a4e4df13097610774b27d98abbb5fcd0bc89a39558b35",
+   "digest": "sha256:dffd951bc1e8b432130e2e9a0ee593a76cfd522f318cb07a111616a449d99a52",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-11+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.6"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8bf8450b44d92fb83659bae63f26b3eccbf1b1cd433c47d04c24deff64450797",
+   "digest": "sha256:3c23d66ecf98dcc6142e429396f83abce2c7c90b439e9a6b6c88b5ba9f4ace1c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.6",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-engineer",
  "taskspec": {
-  "digest": "sha256:c5144e7fe613e658944ada9de05798034ee6d742a9b4ebdab5b7e3a5dc223022",
+  "digest": "sha256:563e2b0b618df3bda7f6c5e5a8e03db041d9f2afd6812d2cc7c4813c5507a976",
   "path": "taskspec.json"
  }
 }

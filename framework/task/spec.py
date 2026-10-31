@@ -378,8 +378,8 @@ def machine_problems(ts: dict) -> list[str]:
     split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is a
     player seat's size and the seat count is the slots' entrant seats."""
     m = ts.get("machine")
-    if not m:
-        return []
+    if not m or m.get("status") == "not_set":      # Chi 10-31: an untuned per-robot team format, left blank
+        return [] if not m or ts["seat_resources"]["gpus"] == 0 else ["machine not set: the task gives no GPU"]
     out = []
     parts = machine_parts(m)
     if sum(parts.values()) != m.get("total_vcpu"):

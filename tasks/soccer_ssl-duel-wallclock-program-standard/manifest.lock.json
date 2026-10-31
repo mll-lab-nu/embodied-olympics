@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:20702355a599f67630e9dd2518ab11036532d2dee546bb7a1a609c0e3c18da54",
+   "digest": "sha256:81231c1b75b01c1c0e759433c8657197d5f0a03d7d6f2e0fcd545056f8510443",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.6"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:5fea4f51cefb40afe357cec82fba1680fbc06cc6b33aef16328078f1fa69e3aa",
+   "digest": "sha256:f48325868cbaa6c0c42085080ee4ca0cd6510a4cdc2c5abbe1def960e6c4e3e1",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:707b5b08986fa47a2bfeaeb973b25dc3568d1bef3257ea895534c7d61099bbcd",
+   "digest": "sha256:6018e741f12f86f2ac6bfc005314d7be1791c00a7e5190ef552307a6778f1840",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.6"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
    "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:88b517dcc6c0d6e562cbe2a018a4bbe518d5cc27faf906ca1fe8b975ea551d30",
+   "digest": "sha256:edc9f4cbe1b9aa2ebec1e1e4786538a49b5c515f4bb56c581113f0f68cf8262c",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.6",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:f19e9b6b58e504a16e855e73ce894528a1fe94a363bcdac50892a73fd2f1e906",
+  "digest": "sha256:fa851df8d906e7fe9b163cd7e1721d9ea15e243ba705c1d75a3aee48f20a03c6",
   "path": "taskspec.json"
  }
 }

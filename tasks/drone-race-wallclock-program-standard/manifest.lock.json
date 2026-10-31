@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f8a8e44a7b0c5c0a25f60bfb2a6268eb4841e9c30838ba7a0276de6d973f4f53",
+   "digest": "sha256:3bd4cb467454b6679517d9f35e22ee209281e341e089d294e341c55e69b6391a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.6"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:3746110226eaaf8cd24fca62f2ea6bde04fc82ce859b789fc47e110d9ea50192",
+   "digest": "sha256:afa27247230efd3ed3a16fcbf2c94fcf04660cc59656c13a83c5ae3c7437a27c",
    "ref": "drone-judge@drone-race-11+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.6"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.6",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -114,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:609e3b52263d8bf0a056253d2ae02bb88df42807c74aa3bf3d512e4e360ad14b",
+  "digest": "sha256:dd01e9fadab21f6292a6e8906566e7ea586f26a82a33821fb9a6faadd4362cd1",
   "path": "taskspec.json"
  }
 }

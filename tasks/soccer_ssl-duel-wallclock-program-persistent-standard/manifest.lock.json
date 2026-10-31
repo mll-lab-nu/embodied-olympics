@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1b67f77872b6405a113d07df81b899671a4553c485882e04dc7b5e25631aea65",
+   "digest": "sha256:cd6aba8ce0efd8e39b5871c0ec5c113caf86c3d7be8a041423232859282b06ce",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.6"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:daf83ea6e65078d55c423b4738ef921cdd7214bef1f7c37ecaee8eb295e27b18",
+   "digest": "sha256:3674c46f20fe2af65fe151299fb4ce15dc8f96e5f6bf346b5910e64f74e12efd",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7d6a42922f5463e9ef88ce32066231772a6e1aa4be3f2e74def6b359f3d8d850",
+   "digest": "sha256:fad49e3dcf958b286f46a49f42c7e3f8ec3f67f7875ffb4e0ddd593b54c317e7",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
    "in": "official_runtime",
-   "ref": "renderers@0.5.6"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
    "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:58efd2a25194eea43bcfdaced02bdc483daff0b515d367e0f24ed74b771108b4",
+   "digest": "sha256:85e6917190c04939c59a1912a1eeb215e11cc9f60e678277f2106621178048b1",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.6",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:45ef379957b1d51d3800fcf9f8cfc7f0ded2dae60abe9ab94c48706b656d2fab",
+  "digest": "sha256:49171141dbba00ba090535bedd12f2c6236a166299c8197ddf912de30f47a314",
   "path": "taskspec.json"
  }
 }
