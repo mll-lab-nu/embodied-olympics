@@ -1344,7 +1344,8 @@ class World:
                 rows, k0 = np.asarray(cmd["q"], float).reshape(1, NJ), self.k
             else:
                 rows = np.asarray(cmd["q"], float).reshape(-1, NJ)[:TRAJ_MAX]
-                k0 = max(int(cmd.get("k0", self.k)), self.k)
+                k0 = int(cmd.get("k0", self.k))          # soccer-rc-11: a k0 already past skips its rows (a late plan
+                                                         # starts at its row for this step; up to rc-10 it started at row 0)
             self.jplan[name] = (k0, rows)
             return
         if name in self.joint:

@@ -2226,6 +2226,11 @@ def test_engineer_plan_and_robust_fusion():
     c = SW.SkillPlan(S.BODY_NAME, ranges)
     c._load(after_100)
     assert np.allclose(b.snaps[101][0], (c.step(st, [0.2, 0.0, 0.0]), c.loco.act)[1])
+    wj = world(joint=("A",))                                  # a late plan (k0 past) acts from its row for this step
+    base = np.array(wj.rest_q, float)
+    rows = [list(base + 0.01 * i) for i in range(4)]
+    wj.command("A2", {"type": "traj", "k0": wj.k - 2, "q": rows})
+    assert np.allclose(wj._joint_targets("A2"), np.clip(rows[2], wj._jlo["A2"], wj._jhi["A2"]))
     p = SW.predict_state(dict(st, gyro=[0.0, 0.0, 1.0]), 0.1)
     assert abs(np.linalg.norm(p["trunk_quat"]) - 1.0) < 1e-9
     r = bp.Reference.__new__(bp.Reference)

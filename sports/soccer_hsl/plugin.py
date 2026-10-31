@@ -156,7 +156,7 @@ LOW_SCHEMA = {
     "joints": {"q": {"type": "vector", "len": NJ, "min": -3.3, "max": 3.3, "digits": 5, "unit": "rad",
                      "doc": "the %d joint targets for the next control step (order: spec robot.joint_level.joints); "
                             "clipped to the joint ranges" % NJ}},
-    "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row (earlier: now)"},
+    "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row; when it is already past, the rows of the steps gone are skipped (the plan acts from its row for the current step)"},
              "q": {"type": "rows", "len": NJ, "max_rows": S.TRAJ_MAX,
                    "doc": "row i = the %d joint targets of control step k0 + i (each limited like joints); after "
                           "the last row the robot holds it; a new joints / traj replaces the rest of the plan" % NJ}},
@@ -618,7 +618,7 @@ SIM_TEXT = ("mujoco 3.3.7 (5 ms physics, 20 ms control steps); six %s robots (bo
 JOINT_SPEC_TEXT = {
     "actions": ("the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
                "[%d joint targets, rad]} for the next 20 ms control step, {\"type\": \"traj\", \"k0\": K, \"q\": [[%d], "
-               "...]} a plan of up to 50 rows from control step K (a new act replaces the rest of the plan; after its "
+               "...]} a plan of up to 50 rows from control step K (rows of steps already past are skipped; a new act replaces the rest of the plan; after its "
                "last row the robot keeps that row), {\"type\": \"hold\"} (keep the row in effect). Order and ranges: "
                "joint_level.joints / range_rad (every joint of the robot: head, arms, waist, legs). Each row is limited "
                "to the ranges (" + ROW_RULE + "), then the platform's PD every 5 ms "
