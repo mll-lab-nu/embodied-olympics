@@ -62,9 +62,9 @@ def main():
     ap.add_argument("--procs", type=int, default=6)
     ap.add_argument("--max-steps", type=int, default=60000)
     ap.add_argument("--policy", default=None)
-    ap.add_argument("--v-side", type=float, default=0.6)
-    ap.add_argument("--v-fwd", type=float, default=0.8)
-    ap.add_argument("--t-start", type=float, default=0.3)
+    ap.add_argument("--v-side", type=float, default=0.7)        # the walker's measured go-to times (walkcheck,
+    ap.add_argument("--v-fwd", type=float, default=0.9)         # f2: 1 m sideways 1.66 s, 1.5 m 2.28 s, 2 m 2.98 s;
+    ap.add_argument("--t-start", type=float, default=0.2)       # 1 m forward 1.30 s, back 1.58 s)
     ap.add_argument("--t-react", type=float, default=0.25)
     ap.add_argument("--truth", action="store_true", help="machine: plan from the launch's true flight (diagnostic)")
     ap.add_argument("--out", required=True)
@@ -165,7 +165,7 @@ def main():
                 pending.append((k + 1 + int(d // 0.01), s, body))
         for s in seats:                          # diagnostics at the planned contact step of each stroke
             sw = players[s].swing
-            if sw and sw.get("k_c") - int(round(players[s].STROKE_SHIFT * sw.get("scale", 1.0) / 1.7)) == k and \
+            if sw and sw.get("k_c") - players[s].shift(sw.get("scale", 1.0)) == k and \
                     not sw.get("_logged"):                                                      # the contact step
                 sw["_logged"] = True
                 si = m.side_of[s]

@@ -440,9 +440,10 @@ class EngReference:
     DEAD = 0.03                                  # m: closer than this, stand still
     SEND = 3                                     # the stroke's rows go out once the contact is ROW + SEND steps ahead
     MIN_RETIME_STEPS = 30                        # a running stroke is re-timed until this close to its contact
-    STROKE_SHIFT = int(os.environ.get("ENGREF_SHIFT", "-5"))  # steps: the face meets the shuttle this much before the
+    STROKE_SHIFT = float(os.environ.get("ENGREF_SHIFT", "-3.5"))   # steps: the face meets the shuttle this much before the
                                                  # table's contact row (drills, the shuttle's true flight, 10-31), at
                                                  # the time scale 1.7 (in proportion to the scale)
+    STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
 
     def __init__(self, spec, seat, seed=0, walker_path=None):
         self.spec = spec
@@ -583,6 +584,11 @@ class EngReference:
             f, l = 0.12 * f / n, 0.12 * l / n
         return (f, l, wz)
 
+    def shift(self, scale):
+        """Steps the stroke's contact row is moved against the shuttle's predicted contact step (calibrated on drills:
+        the face meets the shuttle that much early, more for the slower strokes)."""
+        return int(round(self.STROKE_SHIFT * scale / 1.7 + self.STROKE_SHIFT0))
+
     def stroke_rows(self, k, pl):
         """The forehand's arm rows to send now (the plan's option, its contact index on the contact step), or None:
         the stroke starts once the contact is its approach + SEND steps ahead; while it runs, every new contact step
@@ -590,7 +596,7 @@ class EngReference:
         if pl is None or pl.get("k_c") is None or not pl.get("in", True):
             return None
         sc = float(pl.get("scale", 1.0))
-        k_c, row = int(pl["k_c"]) + int(round(self.STROKE_SHIFT * sc / 1.7)), int(pl.get("row", ROW))
+        k_c, row = int(pl["k_c"]) + self.shift(sc), int(pl.get("row", ROW))
         sw = self.swing
         if sw is None:
             if k_c - k > row + 1 + self.SEND:
