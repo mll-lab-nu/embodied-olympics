@@ -43,13 +43,13 @@ def contact_row(scale, base="fh"):
     return int(round(E.BASES[base][1] * scale))
 
 
-def measure(policy, scale, trial, lead=60, stand=False, base="fh"):
+def measure(policy, scale, trial, lead=60, stand=False, base="fh", before=6):
     """stand: the serve's stance (builtin_players.stand_plan: legs stiff, no walker), else the walker standing."""
     sim = WC.Sim(policy, 1, trial)
     sim.place(0.0, -1.6)
     rows = scaled_rows(scale, base)
     rc = contact_row(scale, base)
-    lo, hi = rc - 6, rc + 6
+    lo, hi = rc - before, rc + 6
     out = {}
     for i in range(lead + len(rows) + 10):
         if stand:
@@ -84,6 +84,7 @@ def main():
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(SPORT, "rl", "g1_strokes.json"))
     ap.add_argument("--stand", action="store_true", help="the serve's stiff stance (rl/g1_serves.json)")
+    ap.add_argument("--before", type=int, default=30, help="rows before the contact row kept (engref's reach check)")
     a = ap.parse_args()
     table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
     import hashlib
@@ -94,7 +95,8 @@ def main():
     for base in bases:
       table["bases"][base] = {}
       for sc in SCALES:
-        runs = [m for m in (measure(a.policy, sc, t, stand=a.stand, base=base) for t in range(a.trials)) if m]
+        runs = [m for m in (measure(a.policy, sc, t, stand=a.stand, base=base, before=a.before)
+                               for t in range(a.trials)) if m]
         if not runs:
             continue
         rows = {}

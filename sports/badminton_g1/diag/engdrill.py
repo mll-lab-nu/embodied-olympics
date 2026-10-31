@@ -184,7 +184,12 @@ def main():
                     "scale": sw.get("scale"), "base": sw.get("base"),
                     "row": sw.get("row"), "plan_rel": pl.get("rel"), "ret_land": pl.get("ret_land"),
                     "head_rel": np.round(c[:2] - np.array([rs["x"], rs["y"]]), 3).tolist() + [round(float(c[2]), 3)],
-                    "retimes": players[s].stats["retimes"], "waist": [round(float(x), 3) for x in rs["joints"][12:15]],
+                    "retimes": players[s].stats["retimes"], "sw_rt": sw.get("n_rt", 0), "sw_k_rt": sw.get("k_rt"),
+                    "dev": sw.get("dev"), "reach": sw.get("reach"),
+                    "u_now": round(float(sw["idx"][min(max(k - sw["k0"], 0), len(sw["idx"]) - 1)]), 2),
+                    "u_c": round(float(E.base_index(sw["scale"], sw["row"], sw.get("base", "fh"))), 2),
+                    "pelvis_z": round(float(rs.get("z", 0.0)), 3), "pitch": round(float(rs["pitch"]), 3),
+                    "roll": round(float(rs["roll"]), 3), "v_xy": [round(float(rs["vx"]), 3), round(float(rs["vy"]), 3)], "waist": [round(float(x), 3) for x in rs["joints"][12:15]],
                     "yaw": round(float(rs["yaw"]), 3),
                     "rarm": [round(float(x), 3) for x in rs["joints"][22:29]],
                     "rarm_target": [round(float(x), 3) for x in w.joint_view()["targets"][22:29]]})

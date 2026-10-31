@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-3a+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:bb113a3f505c3c038a34aa1ea7e7fc177a7b404eb9c9434002c814d82fa3e2a5",
+   "digest": "sha256:08f77683cdf415849fad090af4f614bfca511f6f09ae0d62bccd37df443ed4df",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-3a+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:db543fd06419eba2cc33a5d5e2aae69ce2aff81f72bcb8e0f6521345647eedd5",
+   "digest": "sha256:62e01d0196f10ae109aea671c55660f591acc0dd1ab829bbe928bc27d84ab696",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }

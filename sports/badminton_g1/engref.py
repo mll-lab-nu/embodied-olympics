@@ -222,12 +222,44 @@ class Eye:
     """Frames -> the shot's contact plan {key, k_c, contact, target, land, in, rms, k_fit}."""
 
     MIN_LEAD_S = 0.15                            # a contact at least this far ahead of the newest frame's time + L
+    MIN_SCALE = float(os.environ.get("ENGREF_MIN_SCALE", "0"))   # the fastest stroke allowed (time scale)
     SPEED = (0.7, 0.9)                           # m/s sideways, in depth: the walker's (set by EngReference)
     SKIP = 8                                     # the first frames after a hit are not used (the cork leaves the
                                                  # hitter partly hidden: sightings 4 px off, drills 10-31)
     SLOW_BONUS = float(os.environ.get("ENGREF_SLOW", "0"))
+    X_MARGIN = float(os.environ.get("ENGREF_XMARGIN", "0.4"))   # m: a return counts as good this far inside the
+    NET_MARGIN = float(os.environ.get("ENGREF_NETMARGIN", "0.5"))   # sidelines, and this far over the net top
+    W_X = float(os.environ.get("ENGREF_WX", "1.0"))   # the choice's weight on the return's distance from the middle
     SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
+    LAND_CORR_V2 = {"x": -0.39, "y": {0.8: -0.5, 0.9: -0.5, 1.0: -0.43, 1.1: -0.27, 1.25: -0.37, 1.4: -0.51, 1.6: -0.62,
+                                      1.8: -0.57}}   # the faster walker's forehands (678 hits of 24 drills, 10-31)
+    V2 = False                                   # set by EngReference when the walker is the faster one
+    HEAD_CORR = float(os.environ.get("ENGREF_HEADCORR", "0"))   # the share of HEAD_CORR_V2 applied (tuning;
+                                                 # 1: high 67 % vs 76 %, worse, 10-31)
+    HEAD_CORR_V2 = {1.0: (0.005, 0.072, 0.034), 1.1: (-0.001, 0.064, 0.055), 1.25: (-0.005, 0.073, 0.044),
+                    1.4: (-0.011, 0.047, 0.055), 1.6: (-0.021, 0.033, 0.074), 1.8: (-0.01, 0.003, 0.044)}
+                                                 # m, robot frame: the forehand head at contact minus the table's
+                                                 # (the table is measured standing; f4 walker, 640 contacts, 10-31)
+
+    def walk_corr(self):
+        """The faster walker's head offsets applied to the forehand options (once)."""
+        if getattr(self, "_walk_corr", False) or not self.HEAD_CORR:
+            return
+        self._walk_corr = True
+        for o in self.table.options:
+            d = self.HEAD_CORR_V2.get(o["scale"]) if o.get("base", "fh") == "fh" else None
+            if d is not None:
+                o["rel"] = [round(a + self.HEAD_CORR * b, 4) for a, b in zip(o["rel"], d)]
+
+    def land_corr(self, o):
+        b = o.get("base", "fh")
+        if b != "fh":
+            return self.LAND_CORR_BY.get(b, self.LAND_CORR)
+        if self.V2:
+            return (self.LAND_CORR_V2["x"], self.LAND_CORR_V2["y"].get(o["scale"], -0.42))
+        return self.LAND_CORR
+
     LAND_CORR_BY = {"bh1": (0.07, -0.29), "bh5": (-0.41, -0.33)}   # per base stroke (round 2: the backhands,
                                                  # 36 / 3 hits of truth-flight drills with the f2 walker)
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
@@ -242,6 +274,8 @@ class Eye:
         self.choice = None
         self.table = StrokeTable(table or os.environ.get("ENGREF_TABLE") or
                                  os.path.join(os.path.dirname(WK.DEFAULT), "g1_strokes.json"))
+        if self.V2:                              # the eye process's copy (forked after EngReference set V2)
+            self.walk_corr()
         self.stats = {"perceive_s": [], "fit_s": []}
 
     def frame(self, k_frame, png_b64, cams, key, k_from, k_now, me=None):
@@ -301,7 +335,7 @@ class Eye:
         T, Z, V = (np.array([x[0] for x in pts]) + t0 + self.T_BIAS, np.array([x[1] for x in pts]),
                    np.array([x[2] for x in pts]))
         ok = (T >= t_now + self.MIN_LEAD_S) & (Z[:, 1] <= -0.3) & (V[:, 2] < 0)
-        opts = self.table.options
+        opts = [o for o in self.table.options if o["scale"] >= self.MIN_SCALE]
         idx = []
         for o in opts:                          # the first point of the descent through the option's head height
             j = np.nonzero(ok & (Z[:, 2] <= o["rel"][2]))[0]
@@ -315,10 +349,10 @@ class Eye:
         vh = np.array([o["vel"] for _, o, _ in cand])
         vout = np.array([CT.impact(vh[m], vin[m], n[m], CT.M_NOMINAL, r=0.03)[0] for m in range(len(cand))])
         lands, z_net = fly(q, vout)
-        lands[:, :2] += np.array([self.LAND_CORR_BY.get(o.get("base", "fh"), self.LAND_CORR) for _, o, _ in cand])
+        lands[:, :2] += np.array([self.land_corr(o) for _, o, _ in cand])
                                                   # the hits' measured returns: the model's landings, corrected
-        good = (np.abs(lands[:, 0]) <= c.X - 0.25) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
-               (z_net >= c.NET_TOP + 0.3)
+        good = (np.abs(lands[:, 0]) <= c.X - self.X_MARGIN) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
+               (z_net >= c.NET_TOP + self.NET_MARGIN)
         prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
         pick = None
         if prev is not None:
@@ -328,7 +362,8 @@ class Eye:
             if len(gi):                          # deep and towards the middle of the far half's width
                 hs = np.hypot(vh[gi, 0], vh[gi, 1])          # slower heads forgive timing errors
                 slow = np.array([cand[m][1]["scale"] >= 1.4 for m in gi], float)   # the slow strokes' returns
-                sc = -np.abs(lands[gi, 1] - 0.6 * c.Y) - 0.5 * np.abs(lands[gi, 0]) - 0.3 * hs + self.SLOW_BONUS * slow   # match
+                sc = -np.abs(lands[gi, 1] - 0.6 * c.Y) - self.W_X * np.abs(lands[gi, 0]) - 0.3 * hs + \
+                    self.SLOW_BONUS * slow
                 if self.SHOT_AIM == "corners":                       # the far corners (the degeneracy probe)
                     sc = -np.min(np.stack([np.hypot(lands[gi, 0] - sx * (c.X - 0.25), lands[gi, 1] - (c.Y - 0.35))
                                            for sx in (-1.0, 1.0)]), 0)
@@ -350,7 +385,8 @@ class Eye:
         self.choice = (self.key, i)
         k_c = int(round(T[j] / DT))
         return {**base, "k_c": k_c, "contact": Z[j].round(4).tolist(), "rel": o["rel"], "scale": o["scale"],
-                "base": o.get("base", "fh"),
+                "base": o.get("base", "fh"), "normal": o["normal"], "vel": o["vel"], "vin": vin[pick].round(4).tolist(),
+                "lcorr": list(self.land_corr(o)),
                 "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
                 "ret_good": bool(good[pick])}
 
@@ -396,17 +432,37 @@ class StrokeTable:
         import json
         d = json.load(open(path))
         self.options = []
-        groups = d.get("bases") or {"fh": d["scales"]}
+        self.track = {}                          # (base, scale) -> (rows, rel (n, 3), Jacobian or None): the head
+        groups = d.get("bases") or {"fh": d["scales"]}   # along the stroke's last rows (the reach check)
         for base, scales in groups.items():
             if base not in BASES:
                 continue
             for sc, S in scales.items():
+                rr = sorted(int(r) for r in S["rows"])
+                self.track[(base, float(sc))] = (np.array(rr, float), np.array([S["rows"][str(r)]["rel"] for r in rr]),
+                                                 np.asarray(S["jac"], float) if S.get("jac") else None,
+                                                 np.asarray(S["jac_n"], float) if S.get("jac_n") else None,
+                                                 np.asarray(S["jac_v"], float) if S.get("jac_v") else None)
                 for r, R in S["rows"].items():
                     if abs(int(r) - S["contact_row"]) > 4:
                         continue
                     self.options.append({"base": base, "scale": float(sc), "row": int(r), "crow": int(S["contact_row"]),
                                          "n_rows": int(S["n_rows"]), "rel": R["rel"], "normal": R["normal"],
                                          "vel": R["vel"]})
+
+
+    def head_rel(self, base, scale, u):
+        """The table's head (robot frame, from the pelvis) at canned index u of the stroke at `scale`, or None
+        outside the rows measured."""
+        t = self.track.get((base, scale))
+        if t is None:
+            return None
+        N = len(BASES[base][0])
+        r = u * (int(round(N * scale)) - 1) / (N - 1)
+        rows, rel = t[0], t[1]
+        if r < rows[0] or r > rows[-1]:
+            return None
+        return np.array([np.interp(r, rows, rel[:, i]) for i in range(3)])
 
 
 CAN = np.asarray(BP.CANNED["q"], float)          # the canned forehand: 137 rows of the 14 arm joints
@@ -490,13 +546,30 @@ class EngReference:
     V_FWD, V_BACK, V_SIDE, W_MAX = 1.0, 0.8, 0.7, 0.8
     V2_LIMITS = (1.8, 1.1, 1.0, 3.0)             # the faster walker's forward, back, sideways (m/s), deceleration
     V_MAX = float(os.environ.get("ENGREF_VMAX", "9"))   # m/s: the command's norm (the faster walker: 1.4)
-    K_POS, A_MAX = 3.0, 2.0                      # the position controller: gain (1/s), deceleration (m/s^2)
+    K_POS, A_MAX = float(os.environ.get("ENGREF_KPOS", "3")), 2.0   # the position controller: gain (1/s),
+                                                 # deceleration (m/s^2)
     DEAD = 0.03                                  # m: closer than this, stand still
+    V_LAG_FWD = float(os.environ["ENGREF_VLAG_FWD"]) if os.environ.get("ENGREF_VLAG_FWD") else None   # s: depth
+    V_LAG = float(os.environ.get("ENGREF_VLAG", "0.15"))   # s: the error taken from where the pelvis's velocity carries
+                                                 # it this long ahead (the walker's lag: brakes earlier, damps drift)
+    ARRIVE_S = float(os.environ.get("ENGREF_ARRIVE", "0.15"))   # s: aim to be at the target this long before contact
+    Y_OFF = float(os.environ.get("ENGREF_YOFF", "0"))   # m: the pelvis target's depth offset (tuning)
+    REACH = float(os.environ.get("ENGREF_REACH", "0.5"))     # the late reach correction's gain (0: off)
+    REACH_N = int(os.environ.get("ENGREF_REACH_N", "16"))  # steps before the stroke's contact it is sent
+    REACH_TV = float(os.environ.get("ENGREF_REACH_TV", "0.1"))   # s of the pelvis's velocity carried to contact
+    REACH_MAX = 0.35                             # rad per joint
+    REACH_DEV = float(os.environ.get("ENGREF_REACH_DEV", "0"))   # the share of the head's deviation corrected
+    REACH_FACE = float(os.environ.get("ENGREF_REACH_FACE", "0.3"))   # weight of the face normal's rows (m per unit)
+    REACH_VEL = float(os.environ.get("ENGREF_REACH_VEL", "0.1"))     # weight of the head velocity's rows (m per m/s)
+    REACH_CHECK = os.environ.get("ENGREF_REACH_CHECK", "1") == "1"  # scale dq down until the return lands well
+    REACH_W = np.array([1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0])   # the wrist's joints cost a little more
+    REACH_DEV0 = np.zeros(3)                     # the deviation the drills average at REACH_N (the shift's share)
     LEAN = float(os.environ.get("ENGREF_LEAN", "0.3"))   # rad: the torso's lean back while tracking (waist pitch)
-    LEAN_OFF_S = float(os.environ.get("ENGREF_LEAN_OFF", "0.6"))   # s: upright this long before the contact
+    LEAN_OFF_S = float(os.environ.get("ENGREF_LEAN_OFF", "0.9"))   # s: upright this long before the contact
     LEAN_RATE = 1.5                              # rad/s
     SEND = 3                                     # the stroke's rows go out once the contact is ROW + SEND steps ahead
-    MIN_RETIME_STEPS = 30                        # a running stroke is re-timed until this close to its contact
+    RETIME_DK = int(os.environ.get("ENGREF_RETIME_DK", "1"))   # re-time a running stroke for a change of >= this
+    MIN_RETIME_STEPS = int(os.environ.get("ENGREF_MIN_RETIME", "30"))                       # a running stroke is re-timed until this close to its contact
     STROKE_SHIFT = float(os.environ.get("ENGREF_SHIFT", "-3"))     # steps: the face meets the shuttle this much before the
                                                  # table's contact row (drills, the shuttle's true flight, 10-31), at
                                                  # the time scale 1.7 (in proportion to the scale)
@@ -524,6 +597,8 @@ class EngReference:
             self.V_FWD, self.V_BACK, self.V_SIDE, self.A_MAX = self.V2_LIMITS
             self.V_MAX = min(self.V_MAX, 1.4)
             Eye.SPEED = (0.8 * self.V_SIDE, 0.6 * self.V_FWD)
+            Eye.V2 = True
+            self.eye.walk_corr()
         self.plan, self.swing, self.serving, self.target = None, None, None, None
         self.key = None
         self.stats = {"decide_s": [], "walk_steps": 0, "strokes": 0, "retimes": 0, "falls_seen": 0, "plans": 0,
@@ -617,7 +692,7 @@ class EngReference:
             c_, s_ = math.cos(dy), math.sin(dy)
             hr = pl.get("rel") or HIT_REL
             rel = np.array([c_ * hr[0] - s_ * hr[1], s_ * hr[0] + c_ * hr[1]])
-            tgt = np.asarray(pl["contact"][:2], float) - rel
+            tgt = np.asarray(pl["contact"][:2], float) - rel + np.array([0.0, self.Y_OFF])
             t_rem = max(0.05, (pl["k_c"] - k) * DT)
         elif pl is not None and not pl.get("in", True):
             self.stats["let_go"] += 1 if self.swing is None and not pl.get("_counted") else 0
@@ -632,14 +707,21 @@ class EngReference:
         self.lean = float(np.clip(lean, self.lean - self.LEAN_RATE * 2 * DT, self.lean + self.LEAN_RATE * 2 * DT))
         row15 = self.walker.step(robot, cmd, self.lean)
         self.stats["walk_steps"] += 1
+        dev = self.reach_check(k, st, robot)
         arms = self.stroke_rows(k, pl)
+        if arms is None and dev is not None:
+            arms = self.reach(k, robot, me, dev)
         if arms is None:
             return WK.Walker.plan(row15)
         r15 = [round(float(x), 5) for x in row15]
         return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [r15 + list(a) for a in arms]}
 
     def command(self, robot, me, tgt, t_rem):
-        e = tgt - me
+        vw = np.array([float(robot.get("vx", 0.0)), float(robot.get("vy", 0.0))])
+        if self.V_LAG_FWD is None:
+            e = tgt - me - self.V_LAG * vw
+        else:                                      # per axis of the robot's heading (+y: forward)
+            e = tgt - me - (self.V_LAG * np.array([vw[0], 0.0]) + self.V_LAG_FWD * np.array([0.0, vw[1]]))
         d = float(np.hypot(*e))
         jl = robot.get("joint_layer") or {}
         q = (jl.get("imu") or {}).get("quat") or [1, 0, 0, 0]
@@ -648,7 +730,7 @@ class EngReference:
                            -self.W_MAX, self.W_MAX))
         if d < self.DEAD:
             return (0.0, 0.0, wz if abs(wz) > 0.1 else 0.0)
-        sp = min(max(self.K_POS, 1.0 / max(t_rem - 0.15, 0.2)) * d, math.sqrt(2 * self.A_MAX * d))
+        sp = min(max(self.K_POS, 1.0 / max(t_rem - self.ARRIVE_S, 0.2)) * d, math.sqrt(2 * self.A_MAX * d))
         v = e / d * sp
         c, s = math.cos(yaw), math.sin(yaw)
         f, l = c * v[0] + s * v[1], -s * v[0] + c * v[1]
@@ -661,6 +743,95 @@ class EngReference:
             n = math.hypot(f, l) or 1.0
             f, l = 0.12 * f / n, 0.12 * l / n
         return (f, l, wz)
+
+    def reach_check(self, k, st, robot):
+        """The racket head (observed) against the table's head at the stroke row in force, robot frame: logged on
+        the swing as [k, steps to its contact, deviation (3), pelvis (2), velocity (2), pitch, roll]."""
+        sw = self.swing
+        rp = st.get("racket_pos")
+        if sw is None or rp is None:
+            return None
+        j = k - 1 - sw["k0"]
+        if j < 0 or j >= len(sw["idx"]):
+            return None
+        ref = self.eye.table.head_rel(sw.get("base", "fh"), sw["scale"], float(sw["idx"][j]))
+        if ref is None:
+            return None
+        a = float(robot.get("yaw", math.pi / 2)) - math.pi / 2
+        dx, dy = float(rp[0]) - float(robot.get("x", 0.0)), float(rp[1]) - float(robot.get("y", 0.0))
+        ca, sa = math.cos(-a), math.sin(-a)
+        dev = np.array([ca * dx - sa * dy, sa * dx + ca * dy, float(rp[2])]) - ref
+        sw.setdefault("dev", []).append([k, int(sw["k_c"] - k)] + dev.round(4).tolist() +
+                                        [round(float(robot.get(x, 0.0)), 4) for x in ("x", "y", "vx", "vy", "pitch", "roll")])
+        return dev
+
+    def reach(self, k, robot, me, dev):
+        """Once per stroke, REACH_N steps before its contact: the pelvis's predicted miss of its target (its velocity
+        carried REACH_TV) and the head's deviation from the table now, taken up by the right arm (the table's
+        Jacobian at the contact row, damped least squares, the wrist weighted down), ramped in over the stroke's
+        next rows and out after the contact. The arm rows to send, or None."""
+        sw = self.swing
+        if not self.REACH or sw is None or sw.get("reach") is not None or self.target is None:
+            return None
+        n = int(sw["k_c"] - k)
+        if n > self.REACH_N or n < self.REACH_N - 3:
+            return None
+        base = sw.get("base", "fh")
+        t = self.eye.table.track.get((base, sw["scale"]))
+        if t is None or t[2] is None:
+            return None
+        J, Jn, Jv = t[2], t[3], t[4]
+        v = np.array([float(robot.get("vx", 0.0)), float(robot.get("vy", 0.0))])
+        miss = np.asarray(self.target, float) - (me + v * min(n * DT, self.REACH_TV))
+        a = float(robot.get("yaw", math.pi / 2)) - math.pi / 2
+        ca, sa = math.cos(-a), math.sin(-a)
+        dp = np.array([ca * miss[0] - sa * miss[1], sa * miss[0] + ca * miss[1], 0.0]) - \
+            self.REACH_DEV * (dev - self.REACH_DEV0)
+        dp *= self.REACH
+        Wi = np.diag(1.0 / self.REACH_W)
+        A, b = [J], [dp]                          # metres; the face's normal and the head's velocity weighted in
+        if Jn is not None and self.REACH_FACE > 0:            # (the return: its direction and its speed)
+            A.append(self.REACH_FACE * Jn); b.append(np.zeros(3))
+        if Jv is not None and self.REACH_VEL > 0:
+            A.append(self.REACH_VEL * Jv); b.append(np.zeros(3))
+        A, b = np.vstack(A), np.concatenate(b)
+        dq = Wi @ A.T @ np.linalg.solve(A @ Wi @ A.T + 0.03 ** 2 * np.eye(len(b)), b)
+        dq = np.clip(dq, -self.REACH_MAX, self.REACH_MAX)
+        pl = self.plan or {}
+        used = 1.0
+        if self.REACH_CHECK and Jn is not None and Jv is not None and pl.get("vin") is not None:
+            used = 0.0                            # the largest share of dq whose predicted return lands well
+            for f in (1.0, 0.6, 0.3):
+                if self.return_good(pl, Jn @ (f * dq), Jv @ (f * dq)):
+                    used = f
+                    break
+        dq = dq * used
+        sw["reach"] = {"k": k, "n": n, "dp": dp.round(4).tolist(), "dq": dq.round(4).tolist(), "used": used}
+        if used == 0.0:
+            return None
+        self.stats["reaches"] = self.stats.get("reaches", 0) + 1
+        j = k + 1 - sw["k0"]
+        idx = list(sw["idx"][max(j, 0):])
+        if len(idx) < 2:
+            return None
+        rows = np.asarray(rows_at(idx, base), float)
+        m = np.arange(len(rows))
+        w = np.clip((m + 1) / 8.0, 0.0, 1.0) * np.clip(1.0 - (m - (n + 10)) / 20.0, 0.0, 1.0)
+        rows[:, 7:14] += w[:, None] * dq[None, :]
+        sw.update(k0=k + 1, idx=idx)
+        return rows.round(4).tolist()
+
+    def return_good(self, pl, dn, dv):
+        """The plan's return with the face normal and head velocity changed by dn, dv (the table's frame), by
+        the planner's model and landing correction: in court, deep enough, over the net."""
+        c = self.court
+        n = np.asarray(pl["normal"], float) + dn
+        n = n / np.linalg.norm(n)
+        vo = CT.impact(np.asarray(pl["vel"], float) + dv, np.asarray(pl["vin"], float), n, CT.M_NOMINAL, r=0.03)[0]
+        land, z_net = fly(np.asarray([pl["contact"]], float), np.asarray([vo], float))
+        lx, ly = land[0, 0] + pl["lcorr"][0], land[0, 1] + pl["lcorr"][1]
+        return bool(abs(lx) <= c.X - Eye.X_MARGIN and 0.5 <= ly <= c.Y - 0.3 and
+                    z_net[0] >= c.NET_TOP + Eye.NET_MARGIN - 0.1)
 
     def shift(self, scale):
         """Steps the stroke's contact row is moved against the shuttle's predicted contact step (calibrated on drills:
@@ -686,7 +857,7 @@ class EngReference:
                           "ret_land": pl.get("ret_land")}
             self.stats["strokes"] += 1
             return rows_at(idx, bs)
-        if k_c == sw["k_c"] and sc == sw["scale"] and row == sw["row"] and bs == sw["base"]:
+        if abs(k_c - sw["k_c"]) < self.RETIME_DK and sc == sw["scale"] and row == sw["row"] and bs == sw["base"]:
             return None
         if k_c - k < self.MIN_RETIME_STEPS:
             return None
@@ -699,7 +870,8 @@ class EngReference:
         idx, why = stroke_plan(sc, k, k_c, row, u0=u0, base=bs)
         if idx is None:
             return None
-        sw.update(k0=k + 1, idx=idx, k_c=k_c, row=row, scale=sc, base=bs, ret_land=pl.get("ret_land"))
+        sw.update(k0=k + 1, idx=idx, k_c=k_c, row=row, scale=sc, base=bs, ret_land=pl.get("ret_land"),
+                  n_rt=sw.get("n_rt", 0) + 1, k_rt=k)
         self.stats["retimes"] += 1
         return rows_at(idx, bs)
 
