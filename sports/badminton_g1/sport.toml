@@ -363,7 +363,9 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }   # Chi 2026-10-30: an Engineer seat has 8 CPUs (was 6)
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 1, png_level = 1, world_cpu = true }
+observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 8 }
+                                      # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
+                                      # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
 [[tasks]]
 track = "engineer"
 format = "duel"
@@ -373,7 +375,8 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 1, png_level = 1, world_cpu = true, sim_cpus = 10 }
+observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
+                                      # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 [[tasks]]
 track = "athlete"
 id = "badminton_g1-match-program-persistent-standard"   # the Series release (a line of matches carrying the seat over)
@@ -391,4 +394,6 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 1, png_level = 1, world_cpu = true }
+observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 8 }
+                                      # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
+                                      # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
