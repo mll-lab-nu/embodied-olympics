@@ -271,7 +271,8 @@ class World:
         j, v = r.fqadr, r.fvadr
         R = d.xmat[self.pelvis[0]].reshape(3, 3)
         return {"imu": {"quat": [float(x) for x in d.qpos[j + 3:j + 7]],
-                        "gyro": [float(x) for x in R.T @ d.qvel[v + 3:v + 6]],
+                        "gyro": [float(x) for x in d.qvel[v + 3:v + 6]],     # a free joint's angular velocity is
+                                                                            # already in its body's frame (MuJoCo)
                         "gravity": [float(x) for x in R.T @ np.array([0.0, 0.0, -1.0])]},
                 "targets": [float(x) for x in a.q_b], "kp": [float(x) for x in a.kp], "kd": [float(x) for x in a.kd],
                 "placed": int(self.placed[0]), "saturated": sorted({f"{jn}:{k}" for jn, k in getattr(a, "saturated", [])})}
