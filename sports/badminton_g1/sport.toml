@@ -291,7 +291,7 @@ note = "Your toolkit holds two libraries of this sport's physics (numpy only): /
 
 [seat.low]                             # the Engineer track's toolkit (10-28, Chi): the same image for the CPU and GPU tiers
 pip = ["mujoco==3.3.7"]                # the simulator's MuJoCo for the system python3 (the twin model, your own CPU tools)
-files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_badminton_robot_only.xml" = "seat/g1_badminton_robot_only.xml", "/opt/robot/g1_badminton_chain.json" = "seat/g1_badminton_chain.json" }
+files = { "/opt/ro/lib/court.py" = "court.py", "/opt/ro/lib/contact.py" = "contact.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_badminton_robot_only.xml" = "seat/g1_badminton_robot_only.xml", "/opt/robot/g1_badminton_chain.json" = "seat/g1_badminton_chain.json" }
 note = "The Engineer image also holds the GPU training kit (/opt/train: PyTorch, NVIDIA Warp, MuJoCo Warp, mjlab, rsl_rl; one GPU per seat in the Engineer tasks) and the official GPU twin of your robot (all 29 joints: /opt/robot/g1_badminton_robot_only.xml, /opt/robot/g1_badminton_chain.json; bodies.gpu in /opt/robot/lib); whether your task has a GPU: /opt/train/bin/python -c 'import torch; print(torch.cuda.is_available())'"
 
 [seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit), both tiers

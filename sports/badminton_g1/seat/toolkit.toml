@@ -5,7 +5,7 @@
 
 [toolkit]
 id = "badminton_g1-g1-racket-low"
-version = "2.0.0"   # 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+version = "2.0.1"   # 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
 sport = "badminton_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
@@ -57,7 +57,7 @@ name = "gpu_twin"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/twin.py"
 source = "../../bodies/gpu/twin.py"
-sha256 = "9aaf3586840c83018474a29c613a8beda2ab2564652059bdb7af4862ba66eceb"
+sha256 = "14645c7d85b0f370a4eda90b00813f761357faddb1165d304e9f6bd9720cf60c"
 version = "0.1.0"
 api = ["GpuTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs).reset(...) / .step(rows, n, qd, tau, kp, kd) / .state()", "throughput(twin)"]
 module = "bodies.gpu.twin"
@@ -68,7 +68,7 @@ name = "gpu_twin_chain"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/chain.py"
 source = "../../bodies/gpu/chain.py"
-sha256 = "6e8b2c02fb1af77c79ae058cab2d86961fb4c2c363db6be770645fba9b68c36c"
+sha256 = "99ea60b77d995c6ac5ecaec63d29871ef2efb981547a12ac8116938ec371c5c5"
 version = "0.1.0"
 api = ["Chain.from_json(path)", "CpuChain(model, chain): the robot-only simulator: the same chain on MuJoCo C (the match's MuJoCo 3.3.7 with the system python3, float64) for one robot: reset / step / state"]
 
@@ -104,9 +104,9 @@ name = "gpu_training_env"
 kind = "library"
 file = "/opt/train/requirements.txt"
 source = "../../tools/images/train-kit/requirements.txt"
-sha256 = "06e30bd91bbb47d48302c1e653660643a4dd67b2e53b8577d0d4112b4660782d"
-version = "eai-train-kit 0.1.0"
-api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 12.6 build; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
 license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
 
 [limits]
