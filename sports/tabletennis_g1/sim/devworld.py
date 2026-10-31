@@ -1,9 +1,10 @@
 """Practice worlds of tabletennis_g1 (core/practice.py serves them; practice shows public content plus the sport's
-declared non-official practice player: never the official opponent). A practice world is the match's own world (the same two G1s, joint interface, physics and
-referee) with the world seed 1 000 000 + S (S the practice seed) and one of:
+declared non-official practice player: never the official opponent). A practice world is the match's own world (the
+same G1s, joint interface, physics and referee) with the world seed 1 000 000 + S (S the practice seed) and one of:
 
-  opponent "none"  the ball machine (`/set`): robot B stands at its home and is never commanded; every unit one machine
-                   ball from behind the far end line to your half, judged exactly as in the match (a good return is
+  opponent "none"  the ball machine (`/set`): the other side is off the field (Chi 10-30: robot B is not built, not
+                   a standing dummy; the world holds robot A, the ball, the table and the net: plugin.SOLO); every
+                   unit one machine ball from behind the far end line to your half, judged exactly as in the match (a good return is
                    your point, anything else the machine's); you never serve; the world never ends (no game score:
                    units go on as long as balls are loaded). Both formats (a duel seat practises as seat A).
   opponent "practice_player"   the practice player (sport.toml [devworld.practice_player]; practice_player/partner.py in its own container, core/practice_player.py):

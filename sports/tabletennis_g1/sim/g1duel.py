@@ -65,14 +65,15 @@ def match_winner(score):
 
 class Game:
     """One game between side A and side B (module docstring). opponent: None (both sides are players) or a level
-    (B is the platform's opponent at that level)."""
+    (B is the platform's opponent at that level). sides: the robots built (default both; ("A",) is a practice world
+    with opponent none: the other side is off the field, robot B is not in the model)."""
 
     def __init__(self, seed: int = 1, first: str = "A", opponent_level: int | None = None, opponent_lv=None,
-                 opponent_timing=None, opponent_inline: bool = True):
+                 opponent_timing=None, opponent_inline: bool = True, sides=SIDES):
         if first not in SIDES:
             raise ValueError("first must be A or B")
         self.seed, self.first = int(seed), first
-        self.W = GW.World(SIDES)
+        self.W = GW.World(sides)
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
         self.events: list[dict] = []
@@ -246,7 +247,7 @@ class Game:
                             "score": dict(self.score), "hits": self.rs["hits_in_point"], "step": self.k,
                             "server": self.rs["server"], "receiver": self.rs["receiver"], "let": loser is None,
                             "net_touches": self.rs["net_touches"],
-                            "robots": {s: self.W.robots[s].status() for s in SIDES}})
+                            "robots": {s: self.W.robots[s].status() for s in self.W.sides}})
         self.rs["state"] = "over"
         w = match_winner(self.score) if self.machine is None else None   # the ball machine's world never ends
         if self.disqualified is not None:

@@ -190,9 +190,9 @@ class G1TT(MatchBase):
         pr = (cfg.params or {}).get("practice") or {}
         self.practice = pr.get("opponent")
         self.machine = None
-        if self.practice == "none":                     # the ball machine (robot B stands, never commanded)
+        if self.practice == "none":                     # the ball machine; the other side is off the field
             import devworld
-            self.g = g1duel.Game(seed=cfg.seed, first="A")
+            self.g = g1duel.Game(seed=cfg.seed, first="A", sides=SOLO)
             self.machine = devworld.Machine(self.g, cfg.seed)
         elif self.duel:
             self.g = g1duel.Game(seed=cfg.seed, first=cfg.first or "A")
@@ -333,7 +333,7 @@ class G1TT(MatchBase):
                     view_sim_times=[round(s["k"] * DT, 4) for s in sel],
                     view_times=[round((s["k"] - s["played_k"]) * DT, 3) for s in sel],
                     wall_mono=sel[-1].get("wall_mono", time.monotonic()), image_layout=IMAGE_LAYOUT)
-        return {"seat": _side(g, seat), "snaps": snaps}, meta
+        return {"seat": _side(g, seat), "snaps": snaps, "solo": self.machine is not None}, meta
 
     def render_state(self):
         return {"qpos": self.g.d.qpos.tolist()}
@@ -345,6 +345,7 @@ class G1TT(MatchBase):
         g = self.g
         W = g.W
         out = {"score": {self.side_names[s]: g.score[s] for s in GW.SIDES}, "points": g.points, "hits": g.hits,
+               "robots_built": list(W.sides),
                "first_server": g.first, "serves": g.serve_log,
                "delay_faults": {self.side_names[s]: g.delay_faults[s] for s in GW.SIDES},
                "disqualified": self.side_names.get(g.disqualified) if g.disqualified else None,
@@ -353,7 +354,7 @@ class G1TT(MatchBase):
                                                     selfcol_peak_n=round(W.robots[s].selfcol_peak, 1),
                                                     saturation=W.robots[s].arb.saturation(),
                                                     walker_usage=W.robots[s].arb.walker_usage())
-                          for s in GW.SIDES},
+                          for s in W.sides},
                "physics_steps": int(W.sim_steps_total)}
         if not self.duel and self.machine is None:
             out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",
@@ -410,11 +411,11 @@ class View:
     """A seat's cameras (behind and beside its robot, in its own frame): 2 cameras x 4 frames, 480 x 360 tiles, with a
     tile cache (a tile is a pure function of its snapshot)."""
 
-    def __init__(self, side):
+    def __init__(self, side, sides=None):
         import mujoco as mj
         import g1duel
         self.mj = mj
-        self.m = GW.model(GW.SIDES)
+        self.m = GW.model(sides or GW.SIDES)        # a ball machine's world (opponent none): robot A only (SOLO)
         self.r = mj.Renderer(self.m, height=360, width=480)
         self.rd = mj.MjData(self.m)
         self.cams, self.cache = [], {}
@@ -469,6 +470,14 @@ class View:
 
 
 _LOCAL: dict = {}
+SOLO = ("A",)                           # the robots of a ball machine's world (opponent none: robot B is not built)
+
+
+def scene_sides(cfg) -> tuple:
+    """The robots a world of cfg builds: both, or robot A alone in a practice world with opponent none (Chi 10-30:
+    the other side is off the field, never a standing dummy)."""
+    pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
+    return SOLO if pr.get("opponent") == "none" else GW.SIDES
 
 
 # ================================================================================================ the sport
@@ -519,22 +528,22 @@ class TableTennisG1:
         return JointLayer()
 
     def worker_init(self, kind, seat, cfg):
-        v = View(_side(None, seat) if seat != OPPONENT else "B")
+        v = View(_side(None, seat) if seat != OPPONENT else "B", sides=scene_sides(cfg))
         v.tile(0, v.rd.qpos.copy(), "warm-up")
         v.cache.clear()
         return v
 
     def worker_call(self, obj, kind, job):
         if obj is None:
-            side = job["seat"]
-            if side not in _LOCAL:
-                _LOCAL[side] = View(side)
-            obj = _LOCAL[side]
+            side, solo = job["seat"], bool(job.get("solo"))
+            if (side, solo) not in _LOCAL:
+                _LOCAL[(side, solo)] = View(side, sides=SOLO if solo else None)
+            obj = _LOCAL[(side, solo)]
         return {"png": obj.draw(job["snaps"])}
 
     def scene(self, cfg):
         from renderers.base import Scene
-        return Scene(xml=GW.scene_xml(GW.SIDES), assets={})
+        return Scene(xml=GW.scene_xml(scene_sides(cfg)), assets={})
 
     def players(self):
         import builtin_players as bp
@@ -585,6 +594,9 @@ class TableTennisG1:
                        serves="the first server serves 2 points, the other 2, ...; from 4:4 one each"))
         if not m.duel and m.machine is None:
             out["match"]["opponent_level"] = m.level
+        if m.machine is not None:
+            out["match"]["opponent"] = ("none (a practice world: the other side is off the field, robot B is not built; "
+                                        "the ball machine behind the far end line feeds every ball)")
         return out
 
 

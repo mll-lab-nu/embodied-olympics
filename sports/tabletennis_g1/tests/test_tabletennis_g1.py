@@ -218,6 +218,41 @@ def test_exploit_practice_public_only():
     assert plugin.SPORT.practice_seats(cp, "A") == ("A",)
 
 
+def test_practice_none_takes_the_other_side_off_the_field():
+    """Opponent none (Chi 10-30): robot B is not built (not a standing dummy) in either format: the model, the render
+    scene and the render worker hold robot A, the ball, the table and the net only; the ball machine's balls are
+    played and judged as before; the practice player's and the match's worlds keep both robots."""
+    import mujoco as mj
+    import plugin
+    import g1world as GW
+    for fmt, seats in (("match", ("A",)), ("duel", ("A", "B"))):
+        cfg = MatchConfig(sport="tabletennis_g1", format=fmt, seats=seats, seed=1, level=1 if fmt == "match" else None,
+                          action_level="low")
+        cp = plugin.SPORT.practice_config(cfg, "A", "none", 3, None)
+        m = plugin.SPORT.build(cp)
+        mm = m.g.W.m
+        names = [mj.mj_id2name(mm, mj.mjtObj.mjOBJ_BODY, i) or "" for i in range(mm.nbody)]
+        assert not [n for n in names if n.startswith(GW.PREFIX["B"])], names
+        assert [n for n in names if n.startswith(GW.PREFIX["A"])]
+        assert tuple(m.g.W.robots) == ("A",) and m.g.opp is None
+        scene = mj.MjModel.from_xml_string(plugin.SPORT.scene(cp).xml)
+        assert scene.nq == mm.nq == len(m.render_state()["qpos"])
+        job, _meta = m.camera_job("A")
+        assert job["solo"] is True
+        png = plugin.SPORT.worker_call(None, "render", job)["png"]
+        assert len(png) > 1000
+        assert "off the field" in plugin.SPORT.spec(cp, "A", m)["match"]["opponent"]
+        plugin.SPORT.practice_set(m, "A", {"balls": 2, "preset": "easy"})
+        for _ in range(600):
+            m.step()
+        assert m.machine.fed >= 1 and m.g.points, (m.machine.summary(), m.g.points)
+        assert set(m.final_fields()["robots"]) == {"A"}
+    full = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=1, level=1, action_level="low")
+    assert plugin.SPORT.build(full).g.W.m.nq > mm.nq                   # the match keeps both robots
+    cp = plugin.SPORT.practice_config(full, "A", "practice_player", 3, None)
+    assert tuple(plugin.SPORT.build(cp).g.W.robots) == ("A", "B")
+
+
 def test_practice_player_plays():
     """The practice player (sport.toml [devworld.practice_player], practice_player/partner.py) in a practice world with opponent practice_player
     (core/practice.py, the practice player in-process): it drives the other G1 every 2 control steps through the joint layer, no
