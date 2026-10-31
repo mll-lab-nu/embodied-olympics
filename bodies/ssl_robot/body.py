@@ -697,6 +697,11 @@ class Rig:
 
     def _reference(self, t):
         """the base's reference (r, rd) for time t (world frame)"""
+        r, rd = self._reference_rows(t)
+        return np.array(r), np.array(rd)
+
+    def _reference_rows(self, t):
+        """_reference as two lists (Group.step stacks every rig's rows into one array)"""
         if self.plan is not None and self.plan["direct"]:
             p, v, yaw_goal = self.target["p"], (0.0, 0.0), self.target["yaw"]
         elif self.plan is not None:
@@ -706,8 +711,8 @@ class Rig:
         else:
             p, v, yaw_goal = self._hold[0:2], (0.0, 0.0), self._hold[2]
         y_sp = self.pb.yaw
-        r = np.array([p[0], p[1], y_sp + _wrap(yaw_goal - y_sp)])
-        rd = np.array([v[0], v[1], 0.0])
+        r = [p[0], p[1], y_sp + _wrap(yaw_goal - y_sp)]
+        rd = [v[0], v[1], 0.0]
         if self._spin is not None:                           # tools/dribble_lab.py's turn test: spin on the spot
             r[2], rd[2] = y_sp + self._spin * self.sp_dt, self._spin
         return r, rd
@@ -733,8 +738,9 @@ class Rig:
         self.d = data
         self._now = t = float(data.time)
         q, qsp = self.pose(data), self.knots[-1][0]
-        err = float(math.hypot(q[0] - qsp[0], q[1] - qsp[1]))
-        if err > self.resync_m or abs(_wrap(q[2] - qsp[2])) > 0.2:
+        (q0, q1, q2), (s0, s1, s2) = q.tolist(), qsp.tolist()           # the same differences as on numpy scalars
+        err = float(math.hypot(q0 - s0, q1 - s1))
+        if err > self.resync_m or abs(_wrap(q2 - s2)) > 0.2:
             self.pb.reset(q, self.vel(data))
             self.events.append(dict(event="base_resync", t=round(t, 4), err_m=round(err, 4)))
             if self.target is None:
@@ -948,16 +954,16 @@ class Group:
         for r in self.rigs:
             kind, v, w = r._step_begin(self.m, data)
             if kind == "ref":
-                ref.append((r, *r._reference(r._now + r.sp_dt)))
+                ref.append((r, *r._reference_rows(r._now + r.sp_dt)))
             elif kind == "vel":
                 vel.append((r, v, w))
         if vel:
             R, RD = RatePlanarBase.vel_references([x[0].pb for x in vel], np.array([x[1] for x in vel], float),
                                                   np.array([x[2] for x in vel], float))
-            ref += [(x[0], R[i], RD[i]) for i, x in enumerate(vel)]
+            ref += [(x[0], R[i].tolist(), RD[i].tolist()) for i, x in enumerate(vel)]
         if ref:
-            Q, QD, QDD = SV.PlanarBase.step_many([x[0].pb for x in ref], np.array([x[1] for x in ref]),
-                                                 np.array([x[2] for x in ref]))
+            Q, QD, QDD = SV.PlanarBase.step_many([x[0].pb for x in ref], np.array([x[1] for x in ref], float),
+                                                 np.array([x[2] for x in ref], float))
             for i, x in enumerate(ref):
                 x[0].knots.append((Q[i], QD[i], QDD[i]))
         for r in self.rigs:

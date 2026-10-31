@@ -457,7 +457,7 @@ class VisionProc:
                 self.drawn_here += 1
                 return
             self.owed[(v.sid, k)] = (t, rob, b)
-            self._send(("cap", v.sid, k, t, rob, b))
+        self._send(("cap", v.sid, k, t, rob, b))             # the capturing thread only (never under cv)
 
     def _send(self, msg):
         try:
