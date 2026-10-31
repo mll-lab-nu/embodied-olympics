@@ -11,7 +11,7 @@ bounce, net cord and racket law are ball.py's.
     W.robots["A"].command(W.d, q=..., kp=..., kd=..., walk=...)   # the joint interface (OpenArbiter)
     W.step(scan)                             # one 10 ms control step: 10 physics steps of 1 ms, the ball beside them
 
-The robot (rule G1): bodies/unitree_g1 g1-4 (MuJoCo Menagerie's model, Unitree's URDF limits and motor torque-speed
+The robot (rule G1): bodies/unitree_g1 g1-5 (MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's URDF limits and motor torque-speed
 curves, self-collision pairs of body.toml [self_collision], the racket included) driven through the library's open-
 control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": PD at 1 kHz, targets held over the 10 ms
 step, saturated at the joint ranges and speed limits, the player's gains within body.toml [lowlevel] kp_max / kd_max,

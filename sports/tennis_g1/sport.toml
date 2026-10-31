@@ -27,7 +27,7 @@ revision = "tennis_g1-4+core-0.4"     # tennis_g1-4 (2026-10-27, the owner after
                                       # so the game changed (new goldens). tennis_g1-1 (2026-10-21): the first build: red
                                       # court and ball, toss serve, the ATHLETE racket, two G1s on OpenArbiter, the ITF
                                       # referee (sim/referee.py), the scripted baseline as the placeholder opponent
-physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: two Unitree G1s of the robot library (bodies/unitree_g1 g1-4: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and URDF limits, self-collision pairs) each with the ATHLETE G1 tennis robot's racket (seat/lib/rackets/tennis_racket_athlete.xml: 0.30 kg at the head centre, on a 3D-printed wrist connector; self-collision pairs planned by the library with the racket as the arm's tool) rigidly on the right wrist, a solid net and posts; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped) with FALCON as an optional walker; the ball integrated beside the physics at 1 ms (drag, Magnus lift, Cross's court bounce, the net cord), struck by a swept string-plane test with a two-body impact against the robot's effective mass at the contact point and the reaction impulse applied to the racket"
+physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: two Unitree G1s of the robot library (bodies/unitree_g1 g1-5: MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs) each with the ATHLETE G1 tennis robot's racket (seat/lib/rackets/tennis_racket_athlete.xml: 0.30 kg at the head centre, on a 3D-printed wrist connector; self-collision pairs planned by the library with the racket as the arm's tool) rigidly on the right wrist, a solid net and posts; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped) with FALCON as an optional walker; the ball integrated beside the physics at 1 ms (drag, Magnus lift, Cross's court bounce, the net cord), struck by a swept string-plane test with a two-body impact against the robot's effective mass at the contact point and the reaction impulse applied to the racket"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = false                       # not until the real opponents, the practice NPC and the weights' licence
@@ -303,9 +303,9 @@ source = "the G1 MJCF of the robot library (bodies/unitree_g1/model.xml: MuJoCo 
 where = "bodies/unitree_g1/model.xml, sim/g1world.py floor"
 [[realism.calibration]]
 item = "joint armature and friction loss"
-value = "armature 0.01, frictionloss 0.3 (every joint)"
-source = "the robot library's G1 model defaults (bodies/unitree_g1/model.xml); PR #403 replaces the armature with Unitree's per motor (0.0036-0.025): re-validate after it merges"
-where = "bodies/unitree_g1/model.xml"
+value = "armature per motor 0.0036-0.0251 kg m^2 (5020: 0.00361, 2 x 5020: 0.00722, 4010: 0.00425, 7520-14: 0.01018, 7520-22: 0.02510), frictionloss 0.3 (every joint)"
+source = "the armature: Unitree's rotor inertia x gear ratio^2 per motor (bodies/unitree_g1 g1-5 [motors], unitree_rl_lab / BeyondMimic; PR #403's rule A, its commit 693c0f75b merged here; written on every joint by bodies/realism.py set_armature; until tennis_g1-4 Menagerie's uniform 0.01); the friction loss: the robot library's G1 model default (bodies/unitree_g1/model.xml)"
+where = "bodies/unitree_g1/body.toml [motors], bodies/unitree_g1/body.py (set_armature), bodies/unitree_g1/model.xml"
 
 [[exploits]]
 id = "E1"

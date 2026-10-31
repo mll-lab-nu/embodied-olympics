@@ -539,8 +539,8 @@ class TennisG1Sport:
         side = _side(seat)
         R = g.W.robots[side]
         out = dict(
-            robot=("Unitree G1 humanoid (1.32 m; 29 joints; the robot library's g1-4: MuJoCo Menagerie's model, "
-                   "Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves, physical "
+            robot=("Unitree G1 humanoid (1.32 m; 29 joints; the robot library's g1-5: MuJoCo Menagerie's model, "
+                   "Unitree's armature per motor, Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves, physical "
                    f"self-collision) holding a tennis racket ({GW.RACKET['name']}) rigidly on its right wrist; it "
                    "stands behind your baseline facing +y"),
             joints=list(R.JOINTS), ready_pose=GW.READY_Q.tolist(),
