@@ -288,10 +288,11 @@ class Robot:
                 self.n_collision_reflex += why == "table"
                 self.hold = d.qpos[self.qadr].copy()
                 self.hold_until = float(d.time) + REFLEX_RECOVER_S
-        if not self.fallen:
-            root = d.qpos[self.root_q:self.root_q + 7]
-            up = qrot(root[3:7], np.array([0.0, 0.0, 1.0]))
-            if root[2] < FLOOR_Z + FALL_Z or up[2] < FALL_UP:
+        if not self.fallen:                 # g1tt-10: scalar (x1: every physics step; was qrot with np.cross)
+            j = self.root_q
+            x, y = float(d.qpos[j + 4]), float(d.qpos[j + 5])
+            up_z = 1.0 - 2.0 * (x * x + y * y)  # the pelvis z axis's world z (a unit quaternion w, x, y, z)
+            if float(d.qpos[j + 2]) < FLOOR_Z + FALL_Z or up_z < FALL_UP:
                 self.fallen = True
                 self.falls += 1
                 self.fall_log.append(round(float(d.time), 3))
