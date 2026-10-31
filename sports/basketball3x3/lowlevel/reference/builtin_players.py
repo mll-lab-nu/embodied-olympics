@@ -10042,8 +10042,9 @@ class CoachReference:
     0-3 steps after their ticks (the solo world: 8 of 60 made against 59 of 60 on the ticks), and its throw (one joints
     command of about 160 kB) was refused by the service's 64 KiB request limit: the reference never shot. play():
       * while a timed program runs or is due (Reference.timed: the walk-in, a turn program, a check ball's holder
-        before its program) it reads `status` (the state at once, no image) every world step; else `observe` (the
-        image, as before);
+        before its program) it reads the state every world step without an image (the reply of `wait` 0.02 s, or
+        `status` after an act), its calls paced at the seat's request rate (/spec request_limits); else `observe`
+        (the image, as before);
       * a command longer than SEAT_BODY_MAX goes as a SeatStream (its continuations first, each from the control step
         it takes effect at);
       * its act latency from the acks (effect step - the step of the state it read; the median of the last
@@ -10125,14 +10126,22 @@ class CoachReference:
 
         self.live = True
         lats = deque(maxlen=LAT_WINDOW)
+        try:  # the seat's own request rate (/spec request_limits), as Seat.senders paces: one step's calls closer
+            rate = float(((c.call("spec") or {}).get("request_limits") or {}).get("rate_per_s") or 0.0)
+            if rate > 0.0 and hasattr(c, "MIN_GAP_S"):
+                c.MIN_GAP_S = min(float(c.MIN_GAP_S), 1.0 / rate)
+        except Exception:  # noqa: BLE001 - the client's own pacing then
+            pass
+        now, obs = None, {}
         while True:
-            if self.timed():
-                now, obs = c.call("status"), {}
-                self.log["status"] += 1
-            else:
-                v = c.call("observe", {})
-                now, obs = v.get("now") or {}, v.get("observation") or {}
-                self.log["observe"] += 1
+            if now is None:
+                if self.timed():
+                    now, obs = c.call("status"), {}
+                    self.log["status"] += 1
+                else:
+                    v = c.call("observe", {})
+                    now, obs = v.get("now") or {}, v.get("observation") or {}
+                    self.log["observe"] += 1
             if now.get("done"):
                 print(json.dumps({"coach_reference_live": {**self.log, "lat_now": self.lat}}), file=sys.stderr,
                       flush=True)
@@ -10141,6 +10150,7 @@ class CoachReference:
                 why, plan = self.review(now)
                 c.call("ready", {"why": why, "plan": plan})
                 c.call("wait", {"dt": self.dt})
+                now = None
                 continue
             if now.get("world") == "running":
                 body = self.act({"state": now, "observation": obs})
@@ -10156,8 +10166,13 @@ class CoachReference:
                         lats.append(int(eff) - int(seen))
                         self.log["lat"][str(lats[-1])] = self.log["lat"].get(str(lats[-1]), 0) + 1
                         self.lat = max(0, sorted(lats)[len(lats) // 2])
+                    now = None  # the state now (it may still be this step: another robot's act)
                     continue
-            c.call("wait", {"dt": self.dt})
+            nxt = c.call("wait", {"dt": self.dt})  # the next step; a timed program acts on the wait's own state (no
+            now = nxt.get("now") if self.timed() and isinstance(nxt.get("now"), dict) else None  # call between)
+            obs = {}
+            if now is not None:
+                self.log["status"] += 1
 
     @staticmethod
     def tiles(obs):
