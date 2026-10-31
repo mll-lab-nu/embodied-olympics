@@ -7,7 +7,7 @@ Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist
 shoulder and along its axis (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer track is open
 robot control (sport.toml [modes.low]): the low level's /spec has no library of throws, the walking policy is FALCON on
 the legs only, and each seat's use of it is recorded (final.json walker_usage, not scored). A fall is the fall rule of
-our sports (D1, [spec] fall_rule); the robot's whole-body power is audited, not enforced ([spec] power: final.json power).
+our sports (D1, [spec] fall_rule); a trial over the robot's whole-body power cap is a foul (D13, [spec] power: final.json power).
 """
 from __future__ import annotations
 
@@ -66,13 +66,15 @@ EVENT = throwing.ThrowEvent(
     reference_m=S["reference_m"],
     levels=S["field_levels"],
     techniques=techniques(),
-    style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1]),        # D6
+    style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1], S["release_arm_min_deg"]),   # D6
                        style.Aligned(S["release_axis_max_deg"]))),                # D10
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
     rig=rig,
     fall_rule=S["fall_rule"],                                                     # D1
-    power_cap=S["power_cap_kw"],                                                  # audited, not enforced
+    power_cap=S["power_cap_kw"],
+    power_foul=True,                  # a trial over the power cap is a foul, every athlete's (D13; 2026-10-31, the
+                                      # coordinator's call for the user, revocable: False records it only)
     free_after_release=True,          # let go, the robot cannot touch it again: a push after the release gave marks
                                       # its release speed cannot (2026-10-30, the user's decision)
     boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)

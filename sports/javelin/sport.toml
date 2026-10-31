@@ -6,7 +6,11 @@ name = "javelin"
 title = "Javelin throw"
 summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
 protocol = "realtime"
-revision = "javelin-20"               # bump on any change that alters play (20, the user's decision of 2026-10-30:
+revision = "javelin-21"               # bump on any change that alters play (21, the user's decision of 2026-10-31:
+                                      # the throw over the shoulder, not slung (D6: the arm at least release_arm_min_deg
+                                      # above horizontal out to the side), D10's limit 30 -> 15 deg, a trial over the
+                                      # whole-body power cap a foul (D13; the coordinator's call for the user, revocable):
+                                      # every technique searched again; 20, the user's decision of 2026-10-30:
                                       # let go, the robot cannot touch the javelin again: a push after the release gave
                                       # marks its release speed cannot; 19, the user's decision of 2026-10-29:
                                       # the players' cameras as the real G1's: the head camera only, the D435i's colour
@@ -66,7 +70,7 @@ affects_result = true
 [[deviations]]
 id = "D6"
 rule = "TR 38.1"
-text = "the throw over the shoulder, measured on the robot: as the hand lets go, the origin of right_wrist_yaw_link (the throwing hand's wrist) is at least as high as the origin of right_shoulder_pitch_link (the throwing shoulder); slinging and hurling are otherwise judged by D10 only"
+text = "the throw over the shoulder, measured on the robot: as the hand lets go, the origin of right_wrist_yaw_link (the throwing hand's wrist) is at least as high as the origin of right_shoulder_pitch_link (the throwing shoulder), and the arm is at least release_arm_min_deg (45 deg) above horizontal out to the side: the wrist's height above the shoulder against its reach square to the javelin's horizontal heading (atan2), the wrist at least as high as it is out to the side; a sidearm sling (the arm out at the side, the hand just above the shoulder: 11-19 deg in the techniques of javelin-20) is a failure"
 affects_result = true
 [[deviations]]
 id = "D7"
@@ -86,7 +90,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "TR 38.1"
-text = "non-orthodox styles are not permitted, measured on the robot: as the hand lets go, the angle between the javelin's axis (tail to tip) and its velocity is at most release_axis_max_deg (30 deg); a javelin thrown sideways is a failure, however far it flies"
+text = "non-orthodox styles are not permitted, measured on the robot: as the hand lets go, the angle between the javelin's axis (tail to tip) and its velocity is at most release_axis_max_deg (15 deg; 30 until javelin-20); a javelin thrown sideways is a failure, however far it flies"
 affects_result = true
 [[deviations]]
 id = "D11"
@@ -97,6 +101,11 @@ affects_result = true
 id = "D12"
 rule = "-"
 text = "the javelin's flight is a model (flight): its axial drag k_axial = 0.15 gives an axial force coefficient on the frontal area of 12 x 0.15 = 1.8 along the axis (1.35 at 30 deg), inside the wind-tunnel range 1.2-2.3 of Seo et al. 2023 (Scientific Reports 13:391, women's 600 g javelins); the normal force is within 15 % of their data at 5-15 deg. No wind-tunnel data exist for the 500 g javelin or at 12-16 m/s. Gravity alone was checked against the release data of 83 real throws and is farther off (13 % short, none landing tip first)"
+affects_result = true
+[[deviations]]
+id = "D13"
+rule = "-"
+text = "a trial whose robot's whole-body power goes over the cap power_cap_kw (the largest 10 ms mean of the positive mechanical power over 2.7 kW, or its largest 1 s mean over 1.0 kW; [spec] power) is a foul, every athlete's alike (people have no such rule: the cap is what a real G1's battery can give, an estimate, _local/g1-power-cap.md); since javelin-21 (2026-10-31, the coordinator's call for the user, revocable: power_foul in plugin.py)"
 affects_result = true
 
 [body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
@@ -254,15 +263,16 @@ windsock_full_speed_m_s = 10.0
 windsocks = "a windsock points downwind and droops below horizontal by 90 deg x (1 - speed / windsock_full_speed_m_s), horizontal at that speed or more; 1.8 m long, 5 stripes (orange at the mouth, orange-white-orange-white-orange); two, on 4 m poles beside the sector (/spec `windsocks` gives their mouths)"
 release_jitter_s = 0.002
 settle_s = 1.0
-release_axis_max_deg = 30.0           # D10: the largest angle between the javelin's axis and its velocity at the release
+release_axis_max_deg = 15.0           # D10: the largest angle between the javelin's axis and its velocity at the release
+release_arm_min_deg = 45.0            # D6: the least angle of the throwing arm above horizontal out to the side
 fall_rule = { load_n = 82.0, load_window_s = 0.1, tilt_deg = 60.0, pelvis_z_m = 0.45 }   # D1: when the robot has fallen
                                       # (the rule of our five sports, 2026-10-23: sports/_kit/throwing/world.py FALL_RULE,
                                       # FallWatch; load_n: the mean normal force on the parts but the feet over
                                       # load_window_s; pelvis_z_m: robot.FALL_Z, /spec robot.fall_z_m)
 power_cap_kw = { peak_10ms = 2.7, sustained_1s = 1.0 }   # the whole-body power cap (2026-10-23, the same in our five
-                                      # sports: sports/_kit/throwing/world.py POWER_CAP_KW, PowerMeter): audited, not
-                                      # enforced; a player's trials are recorded (final.json power)
-power = "the robot's whole-body mechanical power is audited, not enforced: every 1 ms step the positive power, the sum over the 29 motor joints of max(joint torque x joint speed, 0) (regenerative power not counted), is metered in each of your trials; its largest 10 ms mean (peak) and its largest 1 s mean (sustained), in kW, go into the match record (final.json power, with the cap power_cap_kw: 2.7 kW peak, 1.0 kW sustained, and how many of your trials went over it); a trial over the cap still stands. Our own robots keep under the cap: the scripted robots of levels 1-4, the built-in reference and the practice partner"
+                                      # sports: sports/_kit/throwing/world.py POWER_CAP_KW, PowerMeter): a trial over
+                                      # it (either window) is a foul (D13); a player's trials are recorded (final.json power)
+power = "the robot's whole-body mechanical power is enforced (D13): every 1 ms step the positive power, the sum over the 29 motor joints of max(joint torque x joint speed, 0) (regenerative power not counted), is metered in each of your trials; its largest 10 ms mean (peak) and its largest 1 s mean (sustained), in kW, go into the match record (final.json power, with the cap power_cap_kw: 2.7 kW peak, 1.0 kW sustained, and how many of your trials went over it); a trial over the cap, either window, is a foul, every athlete's alike. Our own robots keep under the cap: the scripted robots of levels 1-4, the built-in reference and the practice partner"
 trial_cap_s = 60.0
 scatter = "the gripper lets go release_jitter_s (1 sigma, clipped at 3 sigma) early or late, its effect growing with the speed of the hand; each player's execution scatter is independent of the opponent's within a match (its own seeded stream, the scripted robots' too: your errors cannot be read off another athlete's throws)"
 plan = "low level, from the athlete on turn: game stance X Y FACING (before the robot moves: it stands ready in its stand, /spec robot.stand, held there by a plan of the sport, with its pelvis over (X, Y) on the runway (X from -36 to -1, Y from -1.5 to 1.5), facing FACING deg, 0 = +x, + = left); then, as often as you like (game act), plans of the robot library's joint arbiter: {'type': 'plan', 'groups': G, 'rows': [[targets], ...], 'release_s': T} with G one of the joint groups' combinations (default 'legs,waist,arms': all 29 joints; columns in /spec robot.groups order, the joints of /spec robot.joints): row i is the targets held over control step k0 + i (zero-order hold, 10 ms; k0 default: the next step), at most 300 rows; the servo's law is /spec robot.servo.law: each motor torque kp (target - q) + kd (qd - q') + tau within its torque-speed curve (/spec robot.joints motor) and peak torque; optional 'qd' and 'tau' (a row each per row: the joints' speeds and torques fed forward), 'kp' and 'kd' (both or neither, one per column, up to /spec robot.servo kp_max and kd_max per group; default: the gains in force, every trial starting with /spec robot.servo kp, kd). A plan whose rows move a joint faster than its max_speed (row to row, or its first row from the target in force) is refused with the reason, and so is a second plan within 20 ms; a plan replaces the groups' current one from its first row, and the last row holds when the rows run out. Optional 'k0': the match's control step (observation step) of row 0, ahead only for groups already under a plan: until then their current plan goes on (the two go to the arbiter as one plan, at most 300 rows in all), rows of steps already past are skipped, and T counts from the start of step k0 (at once if that is past). One request is at most 64 KiB (about 190 rows of all 29 joints with qd, 330 without): send a longer motion as several plans, each with its k0 where the one before ends; they join exactly whenever they arrive. {'type': 'walk', 'vx': VX, 'vy': VY, 'wz': WZ}: the robot's walking policy (/spec robot.walk; planned legs are handed back to it first); {'type': 'handback', 'group': G}: the legs back to the walking policy, the waist or the arms to the robot's hold. With T >= 0 the hand lets go T s after that plan starts (plus your timing error; once per trial). After the javelin lands the robot must stand settle_s more with only its feet on the ground; a trial without a release ends after trial_cap_s"
