@@ -195,7 +195,6 @@ prepare_timeout_s = 1800              # D2 (pilots 10-18, N9): first ready withi
 failure_rule = "If your program stops sending commands, each robot keeps its last command: a walk velocity stays in force, a finished joint plan holds its last row, a walk_plan or goal ends standing; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
-cpus = 6
 memory = "16g"
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
@@ -421,3 +420,11 @@ b1 = 1                                # three hits, blocks, the net, the service
 b2 = 0                                # not claimed: aiming the returns at the opponents' spots or away scores the same (capability sensitivity); the scripted pairs have no habit to exploit
 b3 = 1                                # the team format only, as process measures (who takes the ball, the team channel); not claimed by capability sensitivity
 physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})

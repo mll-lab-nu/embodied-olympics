@@ -14,6 +14,23 @@ from ..base import CameraDef, Renderer, RendererUnavailable, Scene, as_cameras
 SPARE = "_ro_cam"
 
 
+def release_current():
+    """With MUJOCO_GL=osmesa: leave no OSMesa context current in this thread. MuJoCo's osmesa GLContext.free() (also
+    from a garbage-collection pass, which runs in whichever thread allocates) unbinds a context only when it is current
+    in the calling thread; destroyed from another thread, it stays current in the thread that drew with it, and that
+    thread's next OSMesaMakeCurrent touched the freed context: a segfault (core/tests/test_core.py on the CI hosts,
+    10-31). mujoco.Renderer.render() makes its context current itself, so releasing it after drawing costs nothing."""
+    import os
+    if os.environ.get("MUJOCO_GL", "").lower() != "osmesa":
+        return
+    try:
+        from OpenGL import GL, osmesa
+        if osmesa.OSMesaGetCurrentContext():
+            osmesa.OSMesaMakeCurrent(None, None, GL.GL_FLOAT, 0, 0)
+    except Exception:  # noqa: BLE001  (no OSMesa here: nothing was current)
+        pass
+
+
 def camera_quat(cam: CameraDef):
     """MuJoCo camera frame: x = image right, y = image up, looking along -z."""
     import mujoco as mj
@@ -137,11 +154,14 @@ class MujocoRenderer(Renderer):
         mj.mj_camlight(self.m, self.d)                 # camera world poses from the new cam_pos / cam_quat
         self._clip(cams)
         out = []
-        for i in (range(len(cams)) if only is None else only):
-            cam, cid = cams[i], self.cam_ids[i]
-            r = self._renderer(cam.width, cam.height)
-            r.update_scene(self.d, camera=cid)
-            out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
+        try:
+            for i in (range(len(cams)) if only is None else only):
+                cam, cid = cams[i], self.cam_ids[i]
+                r = self._renderer(cam.width, cam.height)
+                r.update_scene(self.d, camera=cid)
+                out.append(self.post(np.array(r.render(), dtype=np.uint8, copy=True), cam))
+        finally:
+            release_current()                          # no context left current: freed from any thread, safely
         return out
 
     def _clip(self, cams):
