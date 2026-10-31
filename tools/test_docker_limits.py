@@ -63,7 +63,19 @@ class Argv(unittest.TestCase):
         def fake(cmd, *a, **kw):
             seen.append(list(cmd))
             return subprocess.CompletedProcess(cmd, 0, "", "")
-        with mock.patch("subprocess.run", side_effect=fake):
+
+        class FakePopen:                       # tools/golden.py docker(): Popen + communicate(timeout) (a case timeout)
+            returncode = 0
+
+            def __init__(self, cmd, *a, **kw):
+                seen.append(list(cmd))
+
+            def communicate(self, *a, **kw):
+                return "", ""
+
+            def kill(self):
+                pass
+        with mock.patch("subprocess.run", side_effect=fake), mock.patch("subprocess.Popen", FakePopen):
             fn()
         runs = [c for c in seen if c[:2] == ["docker", "run"]]
         self.assertTrue(runs, "no docker run")
