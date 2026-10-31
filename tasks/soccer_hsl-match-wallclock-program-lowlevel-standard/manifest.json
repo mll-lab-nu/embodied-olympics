@@ -61,6 +61,7 @@
    "bodies/booster_t1_23dof/model.xml",
    "bodies/booster_t2/body.toml",
    "bodies/booster_t2/model.xml",
+   "bodies/gainbound.py",
    "bodies/limits.py",
    "bodies/realism.py",
    "bodies/selfcollision.py",

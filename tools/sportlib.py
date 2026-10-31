@@ -239,7 +239,7 @@ def copy_leg_limits(body: str, dst: Path) -> Path:
     return dst
 
 
-MODEL_FILES = ("__init__.py", "vendor_body.py", "realism.py", "selfcollision.py", "servo.py", "limits.py", "sources.py")
+MODEL_FILES = ("__init__.py", "vendor_body.py", "realism.py", "selfcollision.py", "servo.py", "limits.py", "sources.py", "gainbound.py")
 
 
 def copy_models(bodies, dst: Path) -> Path:

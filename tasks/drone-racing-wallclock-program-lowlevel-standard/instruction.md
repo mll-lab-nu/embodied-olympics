@@ -45,7 +45,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `acro` (`game spec` gives each command's fields and units). Everything your robot does is yours to build (with what your toolkit provides).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `acro` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
@@ -66,7 +66,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`; nothing else is provided.
+- Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`.
 
 ### Compute and workspace
 - Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).

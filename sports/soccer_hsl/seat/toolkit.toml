@@ -14,8 +14,8 @@ version = "3.0.0"   # 3.0.0 (soccer-rc-9a, Chi 2026-10-29 / 10-30, the Engineer 
 sport = "soccer_hsl"
 level = "low"
 configuration = "the full Booster T1 (bodies/booster_t1_23dof revision t1f-1: head 2, arms 2 x 4, waist 1, legs 2 x 6 joints) or Booster T2 (bodies/booster_t2: 31 joints), the vendor's official model, joint ranges, armature and torque-speed curves, the platform's PD from the armature at 5 ms with a 20 ms action latency (bodies/realism.py rule A + B); three per team on the HSL M-Field, world revision soccer-rc-9"
-definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of every joint of each robot with its real limits and self-collision, no platform skill in the simulator and no learned skill in the seat (since 3.0.0): the player builds and trains its own controllers (gaits, get-ups, kicks), on one GPU per seat with the GPU training kit"
-decision = "Chi 2026-10-21: ENGINEER MODE FIRST for soccer_hsl (the joint interface, real limits, self-collision on, no platform skills; a walking policy may be offered as a tool); Chi 2026-10-27: match real HSL completely: the full robots, robots get up by themselves (no referee lifting); Chi 2026-10-29 / 10-30: the Engineer standard task is nothing given (no walking or get-up skill) + one GPU per seat + 2 h of preparation"
+definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-18 / 2026-10-21): the joint interface of every joint of each robot with its real limits and self-collision, the robot-only models and simulators (CPU, GPU) and the GPU training kit in the seat (since 3.0.0); the player's program controls each robot through joint targets for every joint"
+decision = "Chi 2026-10-21: ENGINEER MODE FIRST for soccer_hsl (the joint interface, real limits, self-collision on, no platform skills; a walking policy may be offered as a tool); Chi 2026-10-27: match real HSL completely: the full robots, robots get up by themselves (no referee lifting); Chi 2026-10-29 / 10-30: the Engineer standard task: the seat's toolkit, one GPU per seat and 2 h of preparation; Chi 2026-10-30: the seat's texts say what the seat has and how the robots are controlled"
 optional = true                              # every tool but the joint interface is optional
 
 [[tools]]
@@ -200,7 +200,7 @@ numpy = "2.2.6"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 
 [boundary]
-none = "open robot control without a skill API test (sport.toml [modes.low] has no deliverable): the match result is the only score; the core-skill boundary is the [forbidden] list (no walk / stand / get-up / kick skill in the simulator for the Engineer seat)"
+none = "open robot control without a skill API test (sport.toml [modes.low] has no deliverable): the match result is the only score; the core-skill boundary is the [forbidden] list (the simulator refuses walk / stand / get-up / kick from the Engineer seat)"
 
 [[tools]]
 name = "robot_sim_gpu"
