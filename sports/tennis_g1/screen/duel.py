@@ -2,11 +2,13 @@
 (sports/tennis_g1/trained/g1player.py) at a SEAT's timing: every 2 control steps each robot decides on the
 observation a seat would get at that step (Match.observe: state latency 0) and the camera frames a seat's observe
 delivers then (the newest taken camera_latency_steps = 6 before; frames drawn with the sport's own View, MuJoCo
-EGL here), or (truth) the true ball; its commands take effect one control step later (D = 1, L = 0).
+EGL here), or (truth) the true ball; its commands take effect --latency control steps later (default 0: core 0.5.0's
+rule without a wall clock, e = r + L with L = 0 and the decision received at its own step, as core/local.py and the
+platform side do; N > 0 simulates a program latency of N steps, as tools/screen/play.py --program-latency).
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_c3 --B cam:rally_c1 \
         --points 20 --seed 21 --out OUT.json        (then: python3 sports/tennis_g1/screen/levels.py record OUT.json ...)
-      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default D)
+      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default L = 0)
 The output has the B9 driver's shape (tests/b9.py game_numbers reads it) plus per-point winners by robot.
 """
 from __future__ import annotations
@@ -34,13 +36,13 @@ import g1_robot_sim as RS  # noqa: E402
 from core.sport import MatchConfig  # noqa: E402
 
 CAM_LAT = int(P.DECL["observation"]["latency_steps"])
-D = int(P.DECL["timing"]["reaction_delay_steps"])
+D = 0                                               # the decision -> effect steps (set by --latency; core 0.5.0: no D)
 
 
 def parse_player(s):
     parts = s.split(":")
     mode, rally = parts[0], parts[1]
-    serve, lead = "serve_s1c2", D                   # the ball flown on to the effect step (D; L = 0)
+    serve, lead = "serve_s1c2", 0                   # the ball flown on L steps (L = 0; the seat's /spec rule)
     for x in parts[2:]:
         if x.startswith("lead="):
             lead = int(x[5:])
@@ -50,6 +52,8 @@ def parse_player(s):
 
 
 def run(a):
+    global D
+    D = int(a.latency)
     specs = {"A": parse_player(a.A), "B": parse_player(a.B)}
     kin = GP.Kin(mj.MjModel.from_xml_string(RS.robot_xml()))
     views = {s: P.View(s) for s in ("A", "B") if specs[s]["mode"] == "cam"}
@@ -87,13 +91,6 @@ def run(a):
         n_pts0 = 0
         while not g.done and len(points) < a.points:
             k = g.k
-            now = [x for x in due if x[0] <= k]
-            due = [x for x in due if x[0] > k]
-            for _e, s, c in now:
-                if c["type"] == "toss":
-                    g.toss(s, c["pos"], c["height"])
-                else:
-                    g.install(s, c)
             if k % 2 == 0:
                 for s in ("A", "B"):
                     st = m.observe(s)
@@ -132,6 +129,13 @@ def run(a):
                             diag[s].setdefault("rows", []).append((float(st.get("t_since_played") or 0),
                                                                    diag[s]["dp"][-1], diag[s]["dv"][-1],
                                                                    float(tp[2]), float(tv[2]), float(tp[1])))
+            now = [x for x in due if x[0] <= k]            # after this step's decisions: a command decided at k with
+            due = [x for x in due if x[0] > k]             # latency 0 takes effect at k (before the step), as the core's
+            for _e, s, c in now:
+                if c["type"] == "toss":
+                    g.toss(s, c["pos"], c["height"])
+                else:
+                    g.install(s, c)
             for s in ("A", "B"):
                 if g.W.robots[s].fallen:
                     track["falls"][s] = 1
@@ -165,7 +169,7 @@ def run(a):
             points[-1]["game_over"] = {"winner": gw, "score": dict(g.score), "decided_by": getattr(g, "decided_by", None)}
     serves = [s for p in points for s in p["serves"]]
     summ = dict(venue={kk: (list(v) if isinstance(v, tuple) else v) for kk, v in P.CO.V.items()},
-                players=specs, reaction_delay_steps=D, camera_latency_steps=CAM_LAT, points=len(points),
+                players=specs, program_latency_steps=D, camera_latency_steps=CAM_LAT, points=len(points),
                 hits_per_point=float(np.mean([p["hits"] for p in points])),
                 serves_total=len([s for s in serves if s["verdict"] in ("good", "fault")]),
                 serves_good=len([s for s in serves if s["verdict"] == "good"]),
@@ -193,4 +197,5 @@ if __name__ == "__main__":
     ap.add_argument("--points", type=int, default=20)
     ap.add_argument("--seed", type=int, default=21)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--latency", type=int, default=0, help="steps from a decision to its effect (0: core 0.5's no-clock rule)")
     run(ap.parse_args())

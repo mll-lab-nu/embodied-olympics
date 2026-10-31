@@ -74,7 +74,7 @@ class Partner:
         self.mb = float(spec["ball"]["mass_kg"])
         self.ready = np.asarray(spec.get("ready_pose") or np.zeros(29), float)
         act = spec.get("action") or spec.get("timing") or {}     # the act's effect delay D (+ L) of the seat's /spec
-        self.D = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0) or 0)
+        self.D = int(act.get("layer_delay_steps", 0) or 0)     # its act's effect: L steps after its receipt (core 0.5.0)
         self.cx, self.cy = self.F.cx, self.F.cy
         self.rng = np.random.default_rng(int(seed) + 7919)
         self.serve_rng = np.random.default_rng(int(seed) + 104729)   # the serve's kind (its own stream: the returns'
@@ -314,7 +314,7 @@ class Partner:
             self.fail = {"k": k, "rel": np.round(c - pel, 3).tolist(), "n": np.round(n, 2).tolist(),
                          "err": round(err, 3), "ang": round(ang, 1), "v_in": np.round(v_in, 2).tolist()}
             return None
-        n_c = int(k_c - (k + self.D))                  # rows start at the act's effect step (D + L)
+        n_c = int(k_c - (k + self.D))                  # rows start at the act's effect step (r + L)
         cmd, info = BD.stroke(self.B, pel_p, quat_p, q, tgt, c, n, v_r, n_c, t_swing=sp["t_swing"],
                               t_follow=sp["t_follow"], vlim=self.vlim, q_contact=q_c, lead=int(sp.get("lead", 0)))
         if cmd is None:

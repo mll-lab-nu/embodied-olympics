@@ -278,8 +278,8 @@ class TrainedReference:
         if lib not in sys.path:
             sys.path.insert(0, lib)
         gp = importlib.import_module("g1player")
-        act = spec.get("action") or spec.get("timing") or {}     # /spec: the act's effect delay D + L
-        lead = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0) or 0)
+        act = spec.get("action") or spec.get("timing") or {}     # /spec: the act's planning budget L (core 0.5.0: no
+        lead = int(act.get("layer_delay_steps", 0) or 0)           # reaction delay D; an act takes effect at r + L)
         self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()),
                                 ball_lead_steps=lead)
         self.cams = self.player.tracker.cams
@@ -315,7 +315,7 @@ class TrainedReference:
         thread observes (each observe returns when its newest frame is delivered, camera_latency_steps after it was
         taken) and detects the ball in the frames it has not seen; the main loop decides every 2 control steps on
         `status` (the state now, no image) and the detections so far, and sends its act without waiting for the
-        reply (the act takes effect D + L after its receipt, as any act)."""
+        reply (the act takes effect L = 0 steps after its receipt, as any act: its own computing time is its latency)."""
         import threading
         import time
         obs = type(c)(c.base, c.seat, c.timeout)

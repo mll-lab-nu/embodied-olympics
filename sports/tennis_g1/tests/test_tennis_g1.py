@@ -498,7 +498,8 @@ def test_same_inputs_same_digest_and_replay():
 def test_platform_levels_at_seat_parity():
     """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks F1,
     F2b, F3 on the cameras, the BOSS (4) F3 on the true ball, all with the S1C2 drop serve; every command carries its
-    decision step and takes effect at the seat's D + L; L1-L3 decide on camera frames exactly camera_latency_steps
+    decision step and takes effect at the seat's r + L (core 0.5.0: no D; without a wall clock the decision is received
+    at its own step, so it takes effect there: L = 0); L1-L3 decide on camera frames exactly camera_latency_steps
     old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS)."""
     import tomllib
     import platform_side as PS
@@ -508,13 +509,16 @@ def test_platform_levels_at_seat_parity():
     assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
     boss = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
     assert len(boss) == 1 and boss[0]["levels"] == [4]
-    lat, D = decl["observation"]["latency_steps"], decl["timing"]["reaction_delay_steps"]
+    from core import spec as spec_mod
+    assert "reaction_delay_steps" not in decl["timing"]           # core 0.5.0 refuses it (spec.check_removed)
+    lat, L = decl["observation"]["latency_steps"], spec_mod.layer_delay(decl, "low")
+    assert L == 0
     for level in (1, 4):
         S, m = _build(level=level, seed=3)
         seen = []
         for _ in range(160):
             for side, c in m.platform_commands(m.k, wait=True):
-                assert c["decided_step"] + D == m.k, (c["decided_step"], m.k)
+                assert c["decided_step"] + L == m.k, (c["decided_step"], m.k)
                 seen.append(c["info_steps"])
                 m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
             m.step()

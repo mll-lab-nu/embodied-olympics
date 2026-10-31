@@ -7,7 +7,7 @@ seat's observe delivers (the newest taken camera_latency_steps before the decisi
 ball's true state. It answers with a seat's joint-level commands: joints {q, kp, kd} (gains within the body's caps)
 and its drop serve's toss {pos, height 0}.
 
-    Player(spec, rally="rally_f3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=D + L)   (rally: the level's network)
+    Player(spec, rally="rally_f3", serve="serve_s1c2", seed=0, kin=..., ball_lead_steps=L)   (rally: the level's network)
     Player.decide(k, state, frames=[(step, [tile per camera]), ...], truth=None) -> [commands]
 
 How it plays (the training harness's game driver, eo/train/harness/g1game_drive.py, on the seat's information):
@@ -20,7 +20,9 @@ How it plays (the training harness's game driver, eo/train/harness/g1game_drive.
                   network again from the placement
   rally/return    the rally network, its landing target 2.5 m beyond the net on the centre line
   the ball        cameras: camball.Tracker (detections in both cameras, triangulated, fitted, flown forward to the
-                  decision step + ball_lead_steps = D + L: the step its command takes effect, as the policies were trained
+                  decision step + ball_lead_steps = L (0 since core 0.5.0, no reaction delay D: the step its command takes
+                  effect when its program takes no time; the F networks were fine-tuned with a random command delay of
+                  0-3 control steps, so a live program's own latency is inside their training), as the policies were trained
                   on the ball's present state); no estimate yet: the harness's stand-in ball (6 m ahead, 0.9 m high,
                   at rest); truth (BOSS): the true ball of the decision step, flown on by ball_lead_steps
 """
@@ -47,7 +49,7 @@ def rotz(a):
 
 class Player:
     def __init__(self, spec: dict, rally: str = "rally_f3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
-                 ball_lead_steps: int = 2, cams=None):
+                 ball_lead_steps: int = 0, cams=None):
         self.pol = GP.Policy(rally)
         self.serve_net = GP.Actor(serve) if serve else None
         court = spec["court"]

@@ -15,8 +15,9 @@ What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's t
            snapshot is drawn and its ball detected as soon as it is taken (a pipeline: the decision itself then only
            fits and infers), but a decision uses only the frames a seat would have by then
   truth    (BOSS only) the ball's true position and velocity at the decision step
-Its commands take effect D + L control steps after the decision (the seat's reaction delay; the joint layer plans
-nothing): each carries decided_step and info_steps, the Host holds and measures them like a seat's acts.
+Its commands follow a seat's act's rule (core 0.5.0: e = r + L, no reaction delay; the joint layer plans nothing,
+L = 0): each carries decided_step and info_steps and takes effect at the boundary where the core receives it (its own
+computing time is its program latency, measured by the core like a seat's).
 platform_commands(k, wait): wait=True (no wall clock: core/local.py) waits for each decision, so the match is a
 function of its inputs; wait=False (real time) returns those ready (a late one names its late_steps) and a decision
 step whose previous decision is still being computed is skipped (counted). A replay never plans: it applies the
@@ -61,7 +62,7 @@ class Brain:
         self.side, self.ball = init["side"], init["ball"]
         self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
                                  kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
-                                 ball_lead_steps=int(init["lead"]))     # the ball flown to the effect step (D + L)
+                                 ball_lead_steps=int(init["lead"]))     # the ball flown on L steps (core 0.5.0: 0)
         self.view = None
         if self.ball == "camera":
             import plugin
@@ -177,7 +178,7 @@ def _brain_main():
 
 
 class PlatformSide:
-    def __init__(self, match, side: str, level: int, seed: int, lead: int = 1, cam_latency: int = 6,
+    def __init__(self, match, side: str, level: int, seed: int, lead: int = 0, cam_latency: int = 6,
                  process: bool | None = None):
         if int(level) not in LEVELS:
             raise ValueError(f"opponent level {level} not in {sorted(LEVELS)}")

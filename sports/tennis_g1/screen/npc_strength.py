@@ -2,8 +2,9 @@
 task's simulator): an official format-match world at level L (sim/platform_side.py: the trained player on robot B,
 its process, wait=True) and the NPC on seat A through the NPC path (core/npc.py Local: begin / act with the view a
 practice service gives an NPC seat: the match's observation state + the PNG of the frames a seat's observe delivers,
-camera_latency_steps old; its act parsed by the joint layer, held one act in flight, in effect D steps after its
-receipt, every [devworld.npc] every steps), whole games. Per point it records the NPC's serves with their kinds
+camera_latency_steps old; its act parsed by the joint layer, held one act in flight, in effect at its receipt + L
+(L = 0: the step it observed, as core/practice.py's synchronous practice world takes it; core 0.5.0, no reaction
+delay), every [devworld.npc] every steps), whole games. Per point it records the NPC's serves with their kinds
 (flat / lob: npc/partner.json serve.kinds); the table counts them per kind, with the level's returns of each.
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/npc_strength.py --level 1 --seed 11 \
@@ -54,10 +55,10 @@ def play_game(level: int, seed: int) -> dict:
     cfg = parity.with_timing(cfg, decl, None, "realtime")
     m = P.SPORT.build(cfg)
     g = m.g
-    D = int(decl["timing"]["reaction_delay_steps"])
+    D = 0                                    # core 0.5.0: in effect at r + L, L = 0 (r: the step it observed)
     lat = int(decl["observation"]["latency_steps"])
     sp = seat_spec(P.SPORT, cfg, "A", m, str(SPORT / "plugin.py"))
-    sp["action"] = {"reaction_delay_steps": D, "layer_delay_steps": 0}
+    sp["action"] = {"layer_delay_steps": D}       # what core/practice.py pp_spec gives the practice player
     npc.begin("w", "A", seed, json.loads(json.dumps(sp, default=float)))
     layer = P.SPORT.action_layer("low")
     view = P.View("A")
@@ -78,7 +79,7 @@ def play_game(level: int, seed: int) -> dict:
         for e in [x for x in pending if x[0] <= k]:
             m.apply("A", e[1])
         pending = [x for x in pending if x[0] > k]
-        if k % every == 0 and not pending and m.phase().state == "playing":
+        if k % every == 0 and not pending and m.phase().state == "playing":   # (core/practice.py pp_step)
             st = dict(m.observe("A"), seat="A", step=k, world="running")
             hist = [h for h in g.hist if h["k"] <= k - lat]
             ob = {}
@@ -96,6 +97,9 @@ def play_game(level: int, seed: int) -> dict:
                     acts += 1
                 except Exception:  # noqa: BLE001  (refused as in a match)
                     refused += 1
+        for e in [x for x in pending if x[0] <= k]:          # due now (L = 0): before the step, as pp_step's second
+            m.apply("A", e[1])                               # apply_due
+        pending = [x for x in pending if x[0] > k]
         n = len(g.points)
         m.step()
         if len(g.points) > n:
