@@ -90,6 +90,28 @@ def _defs(path: Path) -> tuple[set, dict]:
     return names, keys
 
 
+
+# What a seat with the GPU training kit holds besides its [seat.<level>] files (tools/generate.py seat_extras: the
+# kit's code under /opt/robot/lib/bodies/gpu, the library files its CPU copy imports, and /opt/train from the seat's
+# base image eai-train-base): a toolkit manifest may list them as tools.
+KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
+            "README.md")                         # the same lists as tools/generate.py KIT_CODE / KIT_LIB
+KIT_LIB = ("__init__.py", "servo.py", "limits.py")
+KIT_TRAIN = ("requirements.txt", "kitcheck.py", "LICENSES.md")
+
+
+def kit_files(d: dict, level: str) -> dict:
+    """{seat path: source} the GPU training kit ships when the sport declares [seat.<level>] train_kit (or
+    [seat] train_kit); {} otherwise."""
+    top = d.get("seat") or {}
+    if not ((top.get(level) or {}).get("train_kit", top.get("train_kit"))):
+        return {}
+    out = {f"/opt/robot/lib/bodies/gpu/{f}": f"../../bodies/gpu/{f}" for f in KIT_CODE}
+    out.update({f"/opt/robot/lib/bodies/{f}": f"../../bodies/{f}" for f in KIT_LIB})
+    out.update({f"/opt/train/{f}": f"../../tools/images/train-kit/{f}" for f in KIT_TRAIN})
+    return out
+
+
 def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
     """Rows (name, ok, detail) for tools/check stage 1 and CI. A sport without [modes.high] / [modes.low] gets one
     passing row (the two modes are declared when a sport is migrated to them)."""
@@ -184,6 +206,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         row("toolkit [limits] enforced by the shared limit / servo path (B0)", "bodies/" in src, src)
     # ---------------------------------------------------------------- seat
     seat = ((d.get("seat") or {}).get("low") or {}).get("files") or {}
+    seat = {**kit_files(d, "low"), **seat}
     want = {t["file"]: t["source"] for t in m.get("tools", []) if t.get("kind") != "interface"
             and not str(t.get("file", "")).startswith("/opt/practice/")}   # the practice sandbox ships those
     want[str(lo.get("toolkit_path", ""))] = lo.get("toolkit")

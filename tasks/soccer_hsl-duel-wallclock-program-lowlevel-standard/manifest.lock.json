@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:816795ed385405e237101203c6fb28c4588aa2b68bb47a00dafcb929608ababe",
+   "digest": "sha256:fc0fb17170667d0e9477b3183baddc894dc08e8cc2d273829833631bb8b01533",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:16c87d466c532ef68670683d660e26b0720f81191311adccfdff0b9d99fb4cb8",
+   "digest": "sha256:94d61eb80c246e882f895a874ab671e81d7682c8295bc4c85ef144f432ee9b70",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8ae9ded8d2dfbd231bc7dfd6e0fadf038fc982a589fcecb293be33096bd1a041",
+   "digest": "sha256:113c0331e8e35647f2bec0e52457f36c0b3040836b6bed38346f0d9f06c78bf4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-10+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:69098853ae330623bde9fc8c5ba40aa99a2e8b2fbb978c7962b0e349f72b6a8f",
+   "digest": "sha256:01361e84bd9af8454efc86d5c73f942ea7c364619ceac2e6696064c2aa9c5f17",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6d318194ae8acf3dce67a9f653bab1c26a4ae0aac46152b79e11e96381cc10dd",
+   "digest": "sha256:9835246f931eccaca2ed96d05a9a5ea46be82de195d1b033e73863efb91f1590",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:654ffc7c2b0bd48bd13f8c3731b794ea142153617877031280d84853ef0024ba",
+  "digest": "sha256:a5448bb84b19ebccde586b044bcd5d2acfe3149866e0e8a7008ebe372445e7cd",
   "path": "instruction.md"
  },
  "private": {
