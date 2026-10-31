@@ -16,6 +16,10 @@ what the golden replay and the checks run:
                        trajopt.py)
   <sim>/bodies/        only for a sport that declares [legs] body (a limits-only legged robot): bodies/<body>/body.toml
                        and the limit / servo path (limits.py, servo.py, sources.py)
+  <sim>/bodies/        only for a sport that declares [models] bodies (full vendor model entries, bodies/__init__.py
+                       MODELS; the sport's scene mounts them through bodies/vendor_body.py): each entry without its
+                       fine meshes and provenance tools, and vendor_body.py with what it imports (realism.py,
+                       selfcollision.py, servo.py, limits.py, sources.py, __init__.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -174,6 +178,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         copy_leg_limits(d["legs"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
+    if (d.get("models") or {}).get("bodies"):
+        copy_models(d["models"]["bodies"], out / "bodies")
     if (d.get("self_collision") or {}).get("body"):
         copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if uses_kit(sport):
@@ -233,13 +239,30 @@ def copy_leg_limits(body: str, dst: Path) -> Path:
     return dst
 
 
+MODEL_FILES = ("__init__.py", "vendor_body.py", "realism.py", "selfcollision.py", "servo.py", "limits.py", "sources.py", "gainbound.py")
+
+
+def copy_models(bodies, dst: Path) -> Path:
+    """Full vendor model entries (sport.toml [models] bodies; bodies/__init__.py MODELS) as a sport's simulator needs
+    them: each entry (model.xml, its standard meshes, body.toml, body.py; no fine meshes or provenance tools) and
+    bodies/vendor_body.py with the modules it imports."""
+    src = REPO / "bodies"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in MODEL_FILES:
+        shutil.copy2(src / f, dst / f)
+    for name in bodies:
+        shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
+            x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])
+    return dst
+
+
 def copy_body(spec: dict, dst: Path) -> Path:
     """A robot of the robot library as a sport's simulator needs it (sport.toml [body]: name, hand, other_hand, arm,
     controllers; bodies/README.md), and configuration.json: the assembled configuration (bodies/assembly.py)."""
     src = REPO / "bodies"
     name = spec["name"]
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
-    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py"):
+    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py"):
         shutil.copy2(src / f, dst / f)
     for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
         if (src / f).is_file():

@@ -221,23 +221,24 @@ def seat_extras(d, t) -> dict:
 
 
 # The GPU training kit (bodies/gpu, tools/images/train-kit, docs/gpu_training_kit.md): a sport adopts it with
-# [seat.<level>] train_kit = { twins = [{ name, model, chain }], read_first = ["..."] } (or train_kit = true). The
-# seat image then gets /opt/train (the kit image's venv, the same in both resource tiers) and the kit's code under
-# /opt/robot/lib/bodies/gpu, and the task's instruction a "Read first: your resources" section.
+# [seat.<level>] train_kit = { twins = [{ name, model, chain }], notes = ["..."] } (or train_kit = true; `read_first` is
+# the old name of `notes`). The seat image then gets /opt/train (the kit image's venv, the same in both resource
+# tiers) and the kit's code under /opt/robot/lib/bodies/gpu, and the instruction's chapter 5 (Resources & Practice)
+# the kit's facts (kit_facts).
 KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
             "README.md")
 KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the kit's CPU copy (chain.CpuChain) imports
 
 
 def train_kit(d, t) -> dict | None:
-    """The sport's train_kit declaration for this task ({"twins", "read_first"}), None when it has none."""
+    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     k = lv.get("train_kit", top.get("train_kit"))
     if not k:
         return None
     k = {} if k is True else dict(k)
-    return {"twins": list(k.get("twins") or []), "read_first": list(k.get("read_first") or [])}
+    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
 
 
 def kit_image() -> str:
@@ -246,29 +247,34 @@ def kit_image() -> str:
     return f"ghcr.io/mll-lab-nu/eai-train-kit:{v}"
 
 
-def kit_read_first(d, t, kit: dict, gpus: int) -> list[str]:
-    """The instruction's "Read first: your resources" bullets of a task whose seat has the GPU training kit."""
+def kit_base_image() -> str:
+    """The base of a seat image with the kit: PY_IMAGE plus the kit's /opt/train as one layer (tools/images/train-base,
+    the same VERSION as the kit), so every kit seat image shares that layer instead of copying ~8 GB per build."""
+    v = (REPO / "tools" / "images" / "train-base" / "VERSION").read_text().strip()
+    return f"ghcr.io/mll-lab-nu/eai-train-base:{v}"
+
+
+def seat_base(d, t) -> str:
+    """The FROM of the task's player image: the kit base when the seat has the GPU training kit, else PY_IMAGE."""
+    return kit_base_image() if train_kit(d, t) is not None else PY_IMAGE
+
+
+def kit_facts(d, t) -> dict | None:
+    """The GPU training kit's facts for the instruction's chapter 5 (framework/task/instruction.py kit_lines), None
+    when the task's seat has no kit: the kit's Python and pinned versions, the match's MuJoCo, the seat paths, the
+    sport's twins, the parity test's tolerances (bodies/gpu/parity.py TOLERANCES) and the sport's own notes."""
+    kit = train_kit(d, t)
+    if kit is None:
+        return None
     sys.path.insert(0, str(REPO))
     from bodies import gpu as KIT
-    V = KIT.VERSIONS
-    dev = ("Your seat has a GPU." if gpus else
-           "Your seat has no GPU: the same kit runs on the CPU (torch on the CPU; MuJoCo Warp on Warp's CPU device, "
-           "much slower).")
-    out = [f"The GPU training kit: `{KIT.TRAIN_PYTHON}` (PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo "
-           f"Warp {V['mujoco-warp']} on MuJoCo {V['mujoco']}, mjlab {V['mjlab']}, rsl_rl {V['rsl-rl-lib']}); the system "
-           f"`python3` (MuJoCo {KIT.MATCH_MUJOCO}, the match's) has no CUDA. {dev} Every part is optional: train or "
-           "build however you like.",
-           "Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab` (another order can crash with a "
-           "segmentation fault); the kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) do it for you."]
-    if kit["twins"]:
-        calls = "; ".join(f"{tw.get('name', 'your robot')}: `bodies.gpu.twin.GpuTwin(\"{tw['model']}\", "
-                          f"\"{tw['chain']}\", num_envs=4096)`" for tw in kit["twins"])
-        out.append(f"The official GPU twin ({calls}): thousands of copies of the match robot on the GPU, executing "
-                   "your rows exactly as the match does (the chain file: row limiter, action latency, PD, motor "
-                   "curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example), `bodies.gpu.mjlab_compat` "
-                   "gives mjlab the same robot and chain; `/opt/robot/lib/bodies/gpu/README.md` explains them. It is "
-                   "the robot alone (no ball, no opponents): check what you train in the practice world.")
-    return out + list(kit["read_first"])
+    from bodies.gpu import parity as KP
+    lib = "/opt/robot/lib"
+    return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
+            "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
+            "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
+            "twins": [dict(x) for x in kit["twins"]],
+            "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 
 def robot_configuration(d) -> str:
@@ -358,7 +364,7 @@ def robot_name(d) -> str:
     """the robot named in task.toml / README: the shared body ([body] name), the arm ([arm] body) or the legs ([legs]
     body), else none"""
     return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body") \
-        or "none"
+        or ((d.get("models") or {}).get("bodies") or ["none"])[0]
 
 
 def task_id(d, t) -> str:
@@ -589,12 +595,20 @@ def sim_env(d, t) -> dict:
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_SEAT_CODES": "${RO_SEAT_CODES:-}",          # the fixture's anonymous codes (the Runner; core/taskspec.py)
            "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
+           # core 0.5.2: the fixture allows a draw (the Runner; only for a sport with a draw point)
+           **({"RO_DRAWS": "${RO_DRAWS:-}"} if (d.get("tiebreaks") or {}).get("draw_after") else {}),
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
            "RO_T0": "${RO_T0:-" + opts["timing.t0"] + "}",   # the start barrier (core/phases.py; tools: service_start)
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
-              if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+              if d.get("observation", {}).get("render_threads") else {}),         # process (osmesa)
+           **({"RO_CAMERA_PROCS": str(int(d["observation"]["render_procs"]))}      # render processes per seat's
+              if int(d.get("observation", {}).get("render_procs") or 1) > 1 else {}),   # camera worker (TilePool)
+           **({"RO_CAMERA_WORKERS": str(render_workers(d, t))}                     # the every-step camera: frames
+              if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
+           **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
+              if d.get("observation", {}).get("png_level") is not None else {})}
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         env.update(skill_gen.sim_env(seats))
@@ -865,9 +879,6 @@ def task_key_of(d, t) -> str:
     if t.get("_variant_id") and t.get("_variant_of"):
         parts = t["_variant_id"][len(t["_variant_of"]):].split(VARIANT_SEP)
         arm = "-".join(x for x in parts if x and not x.startswith("continuity-"))
-    gpus = int({**(d.get("pool") or {}), **(t.get("pool") or {})}.get("gpus") or 0)
-    if gpus and "gpu" not in arm.split("-"):       # a GPU-tier task (pool gpus >= 1) next to its CPU twin: its own key,
-        arm = "-".join(x for x in (arm, "gpu") if x)   # or both resolve to one key and one release
     return task_spec.task_key(d["sport"]["name"], t["format"], track(d, t), continuity(t), arm)
 
 
@@ -1021,6 +1032,15 @@ def robot_model_path(d, t) -> str | None:
     return None
 
 
+def robot_model_src(d, t) -> str | None:
+    """The source file of the seat's robot model (robot_model_path), for the instruction's joint count."""
+    dst = robot_model_path(d, t)
+    if dst is None:
+        return None
+    src = sportlib.SPORTS / d["sport"]["name"] / seat_extras(d, t)["files"][dst]
+    return str(src.resolve()) if src.is_file() else None
+
+
 def public_closure(d) -> tuple[list[str], list[str]]:
     """The source manifest's public_closure (repository paths): allow = the sport's public files (its [package]
     public groups, its [seat] files) and the platform's seat and practice code; deny = its secret set."""
@@ -1038,6 +1058,19 @@ def public_closure(d) -> tuple[list[str], list[str]]:
             allow.add(((sd / rel).resolve().relative_to(REPO)).as_posix())
     deny = sorted(f"sports/{sport}/{f}" for f in secretset.secret_files(sport, d))
     return sorted(allow), deny
+
+
+def toolkit_kinds(d) -> dict:
+    """{tool: kind} from the sport's toolkit manifest ([modes.low] toolkit; framework/skilleval/toolkit.py), {} without
+    one: the instruction groups the tools by category."""
+    import tomllib
+    lo = (d.get("modes") or {}).get("low")
+    rel = lo.get("toolkit") if isinstance(lo, dict) else None
+    f = sportlib.SPORTS / d["sport"]["name"] / rel if rel else None
+    if f is None or not f.is_file():
+        return {}
+    return {str(x.get("name")): str(x.get("kind")) for x in tomllib.loads(f.read_text()).get("tools") or []
+            if x.get("name")}
 
 
 def task_context(d, t, tid) -> dict:
@@ -1075,13 +1108,19 @@ def task_context(d, t, tid) -> dict:
         "facts_stale": task_facts.stale(d["sport"]["name"]),
         "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
-        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
+        # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
+        # withholds ([modes.low] forbidden: "the Athlete track's skills")
+        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"]
+        or [a for a in (lo.get("forbidden") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_kinds": toolkit_kinds(d) if track(d, t) == "engineer" else {},
+        # the skills `game spec` marks available (a spec section with an `available` list; framework/task/facts.py)
+        "skills_available": list(seat0.get("skills_available") or []),
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
-        "read_first": (kit_read_first(d, t, train_kit(d, t), (pool(d, t) or {}).get("gpus", 0))
-                       if track(d, t) == "engineer" and train_kit(d, t) is not None else []),
-        "robot_model": robot_model_path(d, t), "body_text": body_text(d),
+        "train_kit": kit_facts(d, t) if track(d, t) == "engineer" else None,
+        "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
+        "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
@@ -1105,8 +1144,7 @@ def task_records(out: Path, d, t, tid, seat_ctx: Path, v1: dict | None = None) -
     v1 = v1 or task_v1(d, t, tid)
     ctx, ts, gaps = v1["ctx"], v1["ts"], v1["gaps"]
     (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
-    bullets = task_rules.rule_bullets(d, t, ts)
-    text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
+    text = task_instruction.render(ts, d, t, ctx)
     if legacy(d, t):                               # the legacy skill contract: its deliverable is part of the task
         text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
     task_lock.write_json(out / "taskspec.json", ts)
@@ -1307,7 +1345,17 @@ def practice_readme(d, t, tree: Path) -> None:
                   "o = w.observe(truth=True)             # the match's observation, plus ground truth",
                   "w.truth(); w.reset(); w.close()",
                   "w.match                               # the world object itself (its MuJoCo model and data, its referee)",
+                  *(["r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # a world on the wall clock at your pace",
+                     "# then run your program with SIM_URL=r.url SEAT=r.seat; r.set(...), r.truth(), r.close()"]
+                    if realtime else []),
                   "```", "",
+                  *(["Speed: `w.step()` runs as fast as your CPUs allow (images only when you observe; ground truth "
+                     "any time). `rp.rehearsal(...)` runs the match's own service code on the wall clock at the "
+                     "slowdown you choose (1 = real time, 2 = half speed, ...). The match's cameras draw a frame at "
+                     "every control step, which at real time needs more CPUs than your seat has: rehearse real time "
+                     "with `cameras=False` (state only), or with cameras at a slowdown your CPUs keep up with (frames "
+                     "marked `late` mean they do not); a real-time rehearsal with cameras runs in the practice service "
+                     "below.", ""] if realtime else []),
                   f"Opponents here: {', '.join(names.get(x, '`' + x + '`') for x in sb)}. The code: "
                   "`/opt/practice/core/sandbox.py`. Every call is logged to `/var/log/ro_practice/usage.jsonl` "
                   "(a record for the platform's audit; it changes nothing in what you may do).", ""]
@@ -1317,7 +1365,8 @@ def practice_readme(d, t, tree: Path) -> None:
                   "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
                   f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
                   + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
-                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
+                     "true}'` (add `\"slowdown\": S` for 1/S of real time, `\"cameras\": false` for no images; "
+                     "`game practice help` explains), then point your program at `SIM_URL=http://practice:8100/rt/ID`. The step-based worlds "
                      "have no wall clock (an act there returns at once); in the match and the realtime rehearsal an "
                      "act's reply comes only once it has taken effect, so try your loop's timing there."
                      if realtime else ""),
@@ -1499,6 +1548,16 @@ def official_image(d) -> str:
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
+def render_workers(d, t=None) -> int:
+    """The every-step camera's frames drawn at once per seat (core/stream.py, RO_CAMERA_WORKERS): the task's format's
+    own render_workers (sport.toml [formats.<f>]), else [observation] render_workers, else 1."""
+    if t is not None:
+        own = (d.get("formats", {}).get(t.get("format"), {}) or {}).get("render_workers")
+        if own is not None:
+            return int(own)
+    return int(d.get("observation", {}).get("render_workers") or 1)
+
+
 def sim_cpus(d, t=None) -> int:
     """The sim container's CPUs: the task's format's own sim_cpus (sport.toml [formats.<f>] sim_cpus: a format that
     draws no images needs less), else sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g.
@@ -1651,6 +1710,36 @@ memory_mb = 1024
 """
 
 
+# core 0.5.3 (CLIFAST 10-30): the seat's `game` command is a short launcher of ro_game (core/game.py with the task's
+# shortcuts and the seat settings' defaults filled in), and the client modules are compiled once in the image (the seat
+# user cannot write site-packages: before, every call compiled game, ro_client and ro_taskspec again). The launcher
+# runs the image's interpreter with -S (no site: ~3-5 ms of a call) and adds the client modules' directory itself.
+SEAT_PYTHON, SEAT_SITE = "/usr/local/bin/python3", "/usr/local/lib/python3.12/site-packages"     # PY_IMAGE's
+GAME_LAUNCHER = (                         # @PYTHON@, @SITE@: game_launcher()
+    "#!@PYTHON@ -S\n"
+    '"""game - your seat in the match (`game` alone lists the commands). The command is ro_game (core/game.py),\n'
+    'compiled in the image; -S: no site at the start, its directory is added here."""\n'
+    "import sys\n\nsys.path.append('@SITE@')\nfrom ro_game import main  # noqa: E402\n\nmain(sys.argv[1:])\n")
+
+
+def game_launcher(python: str = SEAT_PYTHON, site: str = SEAT_SITE) -> str:
+    return GAME_LAUNCHER.replace("@PYTHON@", python).replace("@SITE@", site)
+
+
+GAME_COMPILE = (f"RUN python3 -m compileall -q {SEAT_SITE}/ro_game.py {SEAT_SITE}/ro_client.py "
+                f"{SEAT_SITE}/ro_taskspec.py\n")
+
+
+def seat_env_literal() -> str:
+    """core/game.py SEAT_ENV: the declared defaults of the seat's settings (core/taskspec.py seat_defaults), as JSON
+    inside the source's single quotes."""
+    from core import taskspec
+    text = json.dumps(taskspec.seat_defaults(), sort_keys=True)
+    if "'" in text or "\\" in text:
+        raise ValueError(f"a seat default does not fit core/game.py SEAT_ENV: {text}")
+    return text
+
+
 def seat_layers(src: Path, d, t, player: Path) -> str:
     """The player image's extra layers ([seat], [seat.<level>]); "" if there are none."""
     ex, out = seat_extras(d, t), []
@@ -1677,7 +1766,7 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
             (player / ctx).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(lib / "gpu" / f, player / ctx)
             out.append(f"COPY {ctx.as_posix()} /opt/robot/lib/bodies/gpu/{f}\n")
-        out.append(f"COPY --from={kit_image()} /opt/train /opt/train\n")
+        # /opt/train itself comes with the image's base (seat_base(): FROM eai-train-base)
         out.append('ENV WARP_CACHE_PATH="/tmp/warp-cache" GIT_PYTHON_REFRESH="quiet"\n')
         out.append("RUN /opt/train/bin/python /opt/train/kitcheck.py && cd /opt/robot/lib && /opt/train/bin/python -c "
                    "\"import bodies.gpu.twin, bodies.gpu.rl, bodies.gpu.mjlab_compat\"\n")
@@ -1718,7 +1807,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     game = game.replace("@@COMMANDS@@", json.dumps({k: [k, *v] for k, v in cli.items()}))
     game = game.replace("@@SHORTCUTS@@", "\n".join(f"  game {k} {' '.join(x.upper() for x in v)}" for k, v in
                                                    cli.items()) or "  (none)")
-    (player / "game").write_text(game)
+    (player / "ro_game.py").write_text(game.replace("@@SEAT_ENV@@", seat_env_literal()))
+    (player / "game").write_text(game_launcher())   # core 0.5.3: the command is ro_game, compiled in the image
     (player / "game").chmod(0o755)
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(REPO / "core" / "taskspec.py", player / "ro_taskspec.py")   # its settings reader (core 0.4.0)
@@ -1728,11 +1818,12 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py), the rules\n"
         "# (RULES.md, `game rules`) and the task's public list (toolkit, practice sandbox); it runs as the non-root\n"
         f"# user {SEAT_USER} (gen-2, design review D5).\n"
-        f"FROM {PY_IMAGE}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
+        f"FROM {seat_base(d, t)}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "COPY RULES.md /opt/rules/RULES.md\n"
         "COPY ro_taskspec.py /usr/local/lib/python3.12/site-packages/ro_taskspec.py\n"
+        "COPY ro_game.py /usr/local/lib/python3.12/site-packages/ro_game.py\n" + GAME_COMPILE +
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
         f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"

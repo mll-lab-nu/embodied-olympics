@@ -1,7 +1,8 @@
 """The official GPU twin of a match robot: thousands of copies of the robot alone in its match model, batched on a
 GPU with MuJoCo Warp, each driven through the match's own execution chain (bodies/gpu/chain.py: the row limiter, the
-action latency, the platform's PD at the body's rate, the vendor's torque-speed curves and torque limits, gain caps,
-feed-forward and joint sensing where the body has them). Optional: a seat may train however it likes.
+action latency, the platform's PD at the body's rate, the vendor's torque-speed curves and torque limits, the gains'
+numerical-stability bound (bodies/gainbound.py; no sourced caps), feed-forward and joint sensing where the body has
+them). Optional: a seat may train however it likes.
 
 Run it with the kit's Python (/opt/train/bin/python: PyTorch, NVIDIA Warp, MuJoCo Warp, mjlab, rsl_rl):
 

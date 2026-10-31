@@ -82,7 +82,8 @@ FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering"
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__",
-                       "threading"}   # threading: a player with its own loop (control and perception apart)
+                       "threading", "concurrent"}   # threading / concurrent.futures: a player with its own loop (control and
+                                                    # perception apart; soccer_hsl's x1 camera reference draws its tiles in a pool)
 
 
 def registry() -> dict:
@@ -233,6 +234,14 @@ def contract(sport: str, R: Report):
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
         R.add(S, "[tiebreaks] last resort in the prompt", tb.get("last_resort_in_prompt") is True)
+    if tb.get("draw_after") is not None:              # core 0.5.2: where a fixture may allow a draw
+        order = list(tb.get("order") or [])
+        R.add(S, "[tiebreaks] draw_after names a tiebreak before the last", multi and tb["draw_after"] in order[:-1],
+              f"draw_after = {tb['draw_after']!r}, order = {order}")
+    for reason, w in ((d.get("timing") or {}).get("review_windows") or {}).items():     # core 0.5.2
+        ok = isinstance(w, dict) and isinstance(w.get("window_s"), (int, float)) and w["window_s"] >= 0 and \
+            isinstance(w.get("max_units"), int) and w["max_units"] >= 0
+        R.add(S, f"[timing.review_windows] {reason}: window_s and max_units", ok, w)
     tests = "\n".join(p.read_text() for p in sorted((src / "tests").glob("test_*.py"))) if (src / "tests").is_dir() else ""
     ex = d.get("exploits", [])
     R.add(S, "[[exploits]] declared", bool(ex), f"{len(ex)} exploit(s)")
@@ -318,6 +327,21 @@ def limit_rows(d: dict) -> list[tuple]:
         except Exception as e:  # noqa: BLE001
             ok, lim = False, e
         rows.append(("[legs] body in bodies LEGS with body.toml [limits.leg], [limits.walk] and [motors]", ok, name))
+    models = (d.get("models") or {}).get("bodies")
+    if models is not None:              # full vendor model entries (bodies/__init__.py MODELS, bodies/vendor_body.py)
+        tree = ast.parse((sportlib.REPO / "bodies" / "__init__.py").read_text())
+        reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                    and any(getattr(t, "id", "") == "MODELS" for t in n.targets)), ())
+        bad = []
+        for name in models:
+            try:
+                bt = tomllib.loads((sportlib.REPO / "bodies" / str(name) / "body.toml").read_text())
+                if name not in reg or not all(k in bt for k in ("limits", "motors", "controller", "rest", "realism")):
+                    bad.append(name)
+            except Exception:  # noqa: BLE001
+                bad.append(name)
+        rows.append(("[models] bodies in bodies MODELS with body.toml [limits], [motors], [controller], [rest] and "
+                     "[realism]", bool(models) and not bad, ", ".join(map(str, models)) + (f" (bad: {bad})" if bad else "")))
     bd = d.get("body")
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
         rows.append(("[body] a library robot, its attachments and control libraries exist; a test-use robot is not "

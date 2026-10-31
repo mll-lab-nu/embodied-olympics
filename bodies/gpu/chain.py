@@ -57,7 +57,8 @@ class Chain:
     envelope: dict | None = None                # {"X1", "X2", "Y1", "Y2"} per joint (inf = no curve), or None
     agent: list = field(default_factory=list)   # True: the rows command this joint; False: held (hold_*)
     rate_limit_rad_s: np.ndarray | None = None  # row-to-row speed limit (saturation), None = none
-    gains: str = "fixed"                        # "fixed" (the platform's) or "capped" (rows may carry kp / kd)
+    gains: str = "fixed"                        # "fixed" (the platform's) or "capped" (rows may carry kp / kd, clipped
+                                                # only at kp_max / kd_max: the simulator's stability bound, #417 4′)
     kp_max: np.ndarray | None = None
     kd_max: np.ndarray | None = None
     feedforward: bool = False                   # rows may carry feed-forward torques
@@ -227,10 +228,10 @@ def _torque_rate(act):
 
 def from_joint_pd(pd, model, joints, body=None, prefix: str = "", control_dt: float | None = None,
                   rate_limit_rad_s=None) -> Chain:
-    """The chain of a vendor model entry's platform PD (bodies/vendor_body.py JointPD; any revision: the gain caps,
-    feed-forward and sensing of the body-realism layer B are read where the object has them). The row limiter is the
-    joint ranges (rate_limit_rad_s: a sport's own row-to-row limit, default none). body: the VendorBody (rest pose,
-    names, rates)."""
+    """The chain of a vendor model entry's platform PD (bodies/vendor_body.py JointPD; any revision: the gains'
+    stability bound (bodies/gainbound.py), feed-forward and sensing of the body-realism layer B are read where the
+    object has them). The row limiter is the joint ranges (rate_limit_rad_s: a sport's own row-to-row limit, default
+    none). body: the VendorBody (rest pose, names, rates)."""
     jid, lo, hi = _joint_arrays(model, prefix, joints)
     act = pd.act
     gains = getattr(pd, "gains", "fixed")
@@ -257,14 +258,15 @@ def from_joint_pd(pd, model, joints, body=None, prefix: str = "", control_dt: fl
 
 def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int = 0, hold_legs=None,
                  base_z: float | None = None) -> Chain:
-    """The chain of a legged rig's joint-group arbiter (bodies/control/arbiter.py Arbiter or opencontrol.py
-    OpenArbiter) for plan rows of `groups`: rows held over the control step (zero-order hold), saturated at the joint
-    ranges and speed limits (the arbiter refuses what the twin saturates and counts), the plan's gains (the walker's
-    for the legs, the servo's for waist and arms; agent gains within [lowlevel] kp_max / kd_max and feed-forward
-    torques where the arbiter takes them: the plain arbiter's plan always, open control as the sport set it), the motors through
-    bodies/servo.py Actuators. Groups not in `groups` are held: the legs at the walking policy's stance and gains
-    (hold_legs: other leg targets), waist and arms at their current target with the servo gains and gravity
-    compensation (the arbiter's "hold"). delay_control_steps: the sport's action latency (D) in control steps."""
+    """The chain of a legged rig's joint-group arbiter (bodies/control/arbiter.py Arbiter or opencontrol.py OpenArbiter)
+    for plan rows of `groups`: rows held over the control step (zero-order hold), saturated at the joint ranges and
+    speed limits (the arbiter refuses what the twin saturates and counts), the plan's gains (the walker's for the legs,
+    the servo's for waist and arms; agent gains up to the simulator's stability bound (kp_max / kd_max,
+    bodies/gainbound.py; no sourced caps) and feed-forward torques where the arbiter takes them: the plain arbiter's
+    plan always, open control as the sport set it), the motors through bodies/servo.py Actuators. Groups not in `groups`
+    are held: the legs at the walking policy's stance and gains (hold_legs: other leg targets), waist and arms at their
+    current target with the servo gains and gravity compensation (the arbiter's "hold"). delay_control_steps: the
+    sport's action latency (D) in control steps."""
     m = arb.m
     G = arb.GROUPS
     n = arb.n
@@ -281,7 +283,7 @@ def from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps: int
     hold_kd = np.r_[arb.walk_kd, arb.servo_kd[len(G["legs"]):]]
     grav = np.zeros(n, bool)
     grav[len(G["legs"]):] = ~agent[len(G["legs"]):]          # held waist / arms: servo + gravity compensation
-    gains = getattr(arb, "gains_mode", "capped")    # the plain arbiter's plan takes gains within the caps and TAU;
+    gains = getattr(arb, "gains_mode", "capped")    # the plain arbiter's plan takes gains up to the stability bound and TAU;
     ff = bool(getattr(arb, "feedforward", True))   # open control only where the sport enables them
     pre = arb.rig.prefix
     joints = list(arb.JOINTS)

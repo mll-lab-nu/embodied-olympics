@@ -1,20 +1,24 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
+ "source": "sha256:6f673e3c57898b0dc7a48279ca078a8cc91e4ace588328d3615ea6779f9ce9b4",
  "sport": "soccer_hsl",
  "tasks": {
-  "soccer_hsl-duel-wallclock-program-lowlevel-standard": {
+  "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -44,6 +48,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -80,7 +85,11 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -110,6 +119,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -147,17 +157,21 @@
     }
    }
   },
-  "soccer_hsl-duel-wallclock-program-standard": {
+  "soccer_hsl-duel-wallclock-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.02,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -187,6 +201,174 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "duel_format",
+      "format",
+      "frame",
+      "joint_level",
+      "kickoff",
+      "match",
+      "match_format",
+      "observation",
+      "penalties",
+      "pitch",
+      "play",
+      "player_identity",
+      "protocol",
+      "referee",
+      "revision",
+      "robot",
+      "robots",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "team_format",
+      "team_match_format",
+      "tiebreaks",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
+     "cameras": [
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot1",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot2",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "duel_format",
+      "format",
+      "frame",
+      "joint_level",
+      "kickoff",
+      "match",
+      "match_format",
+      "observation",
+      "penalties",
+      "pitch",
+      "play",
+      "player_identity",
+      "protocol",
+      "referee",
+      "revision",
+      "robot",
+      "robots",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "team_format",
+      "team_match_format",
+      "tiebreaks",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "soccer_hsl-duel-wallclock-program-persistent-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "soccer-rc-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
+     "cameras": [
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot1",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot2",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -222,7 +404,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -252,6 +440,198 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "duel_format",
+      "format",
+      "frame",
+      "kickoff",
+      "match",
+      "match_format",
+      "observation",
+      "penalties",
+      "pitch",
+      "play",
+      "player_identity",
+      "protocol",
+      "referee",
+      "revision",
+      "robot",
+      "robots",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "team_format",
+      "team_match_format",
+      "tiebreaks",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "soccer_hsl-duel-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.02,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "soccer-rc-10+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
+     "cameras": [
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot1",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot2",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "camera",
+      "cameras",
+      "duel_format",
+      "format",
+      "frame",
+      "kickoff",
+      "match",
+      "match_format",
+      "observation",
+      "penalties",
+      "pitch",
+      "play",
+      "player_identity",
+      "protocol",
+      "referee",
+      "revision",
+      "robot",
+      "robots",
+      "seat",
+      "side",
+      "simulator",
+      "stoppages",
+      "team",
+      "team_format",
+      "team_match_format",
+      "tiebreaks",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
+     "cameras": [
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot1",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot2",
+       "width": 480
+      },
+      {
+       "focal_px": 214.51564666695782,
+       "fovy_deg": 80.0,
+       "height": 360,
+       "name": "robot3",
+       "width": 480
+      }
+     ],
+     "entities": [
+      "1",
+      "2",
+      "3"
+     ],
+     "side": "B",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -295,10 +675,14 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -328,6 +712,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -372,10 +757,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -405,6 +796,19 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -448,10 +852,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -465,6 +875,19 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -500,7 +923,13 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -514,6 +943,19 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -549,7 +991,13 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -563,6 +1011,19 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -606,10 +1067,14 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -623,6 +1088,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -659,7 +1125,11 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -673,6 +1143,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -709,7 +1180,11 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -723,6 +1198,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -759,7 +1235,11 @@
      ]
     },
     "B1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -773,6 +1253,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -809,7 +1290,11 @@
      ]
     },
     "B2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -823,6 +1308,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -859,7 +1345,11 @@
      ]
     },
     "B3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "traj",
+      "hold"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -873,6 +1363,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -917,10 +1408,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-6a+core-0.2",
+   "revision": "soccer-rc-10+core-0.2",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -934,6 +1431,19 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -969,7 +1479,13 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -983,6 +1499,19 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -1018,7 +1547,13 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1032,6 +1567,19 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -1067,7 +1615,13 @@
      ]
     },
     "B1": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1081,6 +1635,19 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -1116,7 +1683,13 @@
      ]
     },
     "B2": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1130,6 +1703,19 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",
@@ -1165,7 +1751,13 @@
      ]
     },
     "B3": {
-     "actions": null,
+     "actions": [
+      "walk",
+      "stand",
+      "receive",
+      "dribble",
+      "kick"
+     ],
      "cameras": [
       {
        "focal_px": 214.51564666695782,
@@ -1179,6 +1771,19 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [
+      {
+       "among": [
+        "dribble",
+        "receive"
+       ],
+       "available": [
+        "dribble",
+        "receive"
+       ],
+       "path": "robot.ball_skills"
+      }
+     ],
      "spec_keys": [
       "act",
       "action_level",

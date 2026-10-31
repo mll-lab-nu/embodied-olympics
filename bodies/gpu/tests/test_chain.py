@@ -171,15 +171,25 @@ def test_self_contained_model_same_physics():
 def test_generate_train_kit_declaration():
     sys.path.insert(0, str(ROOT / "tools"))
     import generate as G
+    from framework.task import instruction as I
     d = {"seat": {"low": {"train_kit": {"twins": [{"name": "the robot", "model": "/opt/robot/x.xml",
-                                                     "chain": "/opt/robot/x_chain.json"}], "read_first": ["extra"]}}}}
+                                                     "chain": "/opt/robot/x_chain.json"}], "notes": ["extra"]}}}}
     k = G.train_kit(d, {"action_level": "low"})
-    assert k["twins"][0]["chain"].endswith("_chain.json") and k["read_first"] == ["extra"]
+    assert k["twins"][0]["chain"].endswith("_chain.json") and k["notes"] == ["extra"]
     assert G.train_kit(d, {"action_level": "high"}) is None
-    assert G.train_kit({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}) == {"twins": [],
-                                                                                          "read_first": []}
-    rf = G.kit_read_first(d, {"action_level": "low"}, k, 0)
-    assert any("torch._dynamo" in x for x in rf) and any("no GPU" in x for x in rf) and rf[-1] == "extra"
+    assert G.train_kit({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}) == {"twins": [], "notes": []}
+    old = {"seat": {"low": {"train_kit": {"read_first": ["old"]}}}}          # the old name of `notes`
+    assert G.train_kit(old, {"action_level": "low"})["notes"] == ["old"]
+    kf = G.kit_facts(d, {"action_level": "low"})
+    assert kf["python"] == "/opt/train/bin/python" and kf["tolerances"]["held"]["joint_rad"] > 0
+    # chapter 5's kit bullets (framework/task/instruction.py kit_lines): every number from the kit's facts
+    cpu, gpu = I.kit_lines(kf, 0, True), I.kit_lines(kf, 1, False)
+    assert any("torch._dynamo" in x for x in cpu) and any("Without a GPU" in x for x in cpu)
+    assert not any("Without a GPU" in x for x in gpu) and cpu[-1] == "- extra"
+    assert any(f"PyTorch {kf['versions']['torch']}" in x for x in cpu)
+    assert any("`GpuTwin(\"/opt/robot/x.xml\", \"/opt/robot/x_chain.json\", num_envs=4096)`" in x for x in cpu)
+    assert any(f"within {kf['tolerances']['held']['joint_rad']:g} rad" in x for x in cpu)
+    assert any(kf["readme"] in x for x in cpu) and all(x.startswith("- ") for x in cpu)
     assert G.kit_image().startswith("ghcr.io/mll-lab-nu/eai-train-kit:")
 
 
