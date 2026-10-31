@@ -6,7 +6,7 @@ tools/check stage 5, screen/reference.py). Variants:
                    control steps of the frames the cameras would draw (the plugin's camera_job selection), on the ball's
                    own clock; no images. The sport declares no perception noise for a player, so none is added
   idle             never acts (the skill-necessity floor: it never serves, so it loses by its undue-delay faults)
-  stand            hands its legs to the walker once and never serves
+  stand            holds the ready pose (one joints command) and never serves
   astra_serve      the open-loop service GPT-6 Astra found in its first trial (screen/astra_serve.json: a pose, the
                    lowest toss, one joint trajectory) on its own services, and nothing else (it never returns a ball):
                    the simple-baseline check of a service the lowest level could not return (screening report §7)

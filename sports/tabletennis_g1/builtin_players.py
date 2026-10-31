@@ -10,8 +10,8 @@ interface as a model's program): camera images, the replies and /spec only; no s
                  to 29 joint targets at 50 Hz. Live (a wall clock) it runs its control loop in a thread of its own
                  (wait / act calls, one joints act every 20 ms of game time); in-process (core/local.py: no wall
                  clock) every call of act() is one control cycle.
-  Stand          stands still: hands its legs to the walker once, never serves (three undue-delay faults lose it the
-                 match)
+  Stand          stands still: holds the ready pose with one joints command (no walking service), never serves (three
+                 undue-delay faults lose it the match)
   Idle           never acts
 numpy + Pillow only (+ the reference library): this file is also the task's oracle (solution/)."""
 from __future__ import annotations
@@ -541,15 +541,16 @@ class OpenReference:
 
 
 class Stand:
-    """Stands: the legs to the walker once (then nothing), never serves."""
+    """Stands: holds the ready pose with one joints command (then nothing), never serves."""
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         self.done = False
+        self.q = list(spec.get("ready_pose") or [])
 
     def act(self, view):
-        if self.done:
+        if self.done or len(self.q) != 29:
             return None
         self.done = True
-        return {"type": "walk", "v": [0.0, 0.0, 0.0]}
+        return {"type": "joints", "q": self.q}
 
     def review(self, reply):
         return "stand: never strikes", "stand"

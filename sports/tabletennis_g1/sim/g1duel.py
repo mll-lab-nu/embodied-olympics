@@ -45,7 +45,7 @@ READY_STEPS = 80                # the serve opens 0.8 s after a point
 CAM_EVERY = 2
 DEAD_STEPS = 250                # 2.5 s after the last event without a decisive one: the player to hit loses
 HIDE = np.array([0.0, -9.0, 4.0])   # the ball before its toss (server's frame): far behind and above, out of view
-REVISION = "g1tt-9"             # bump on any change that alters play (the world, the rules, the observation)
+REVISION = "g1tt-10"            # bump on any change that alters play (the world, the rules, the observation)
 CAMS = (([0.0, 0.30, 0.05], 3.6, 72.0, -33.0),      # behind and above the robot, looking down the table
         ([0.0, 0.05, 0.25], 4.0, 0.0, -8.0))        # from the side
 CAM_INFO = [{"name": "behind", "position": [-0.933, -2.5714, 2.0107], "forward": [0.2592, 0.7976, -0.5446],
@@ -65,8 +65,11 @@ def match_winner(score):
 
 class Game:
     """One game between side A and side B (module docstring). opponent: None (both sides are players) or a level
-    (B is the platform's opponent at that level). sides: the robots built (default both; ("A",) is a practice world
-    with opponent none: the other side is off the field, robot B is not in the model)."""
+    (B is the platform's opponent at that level: its program, opponent.Program, plays as a player seat (g1tt-10,
+    core 0.5.6): the Host feeds it opp_view() after every step and applies its commands through opp_command();
+    opponent_inline=True (a Game used directly: the screens) runs the program in this thread at every step, with the
+    same views and commands). sides: the robots built (default both; ("A",) is a practice world with opponent none:
+    the other side is off the field, robot B is not in the model)."""
 
     def __init__(self, seed: int = 1, first: str = "A", opponent_level: int | None = None, opponent_lv=None,
                  opponent_timing=None, opponent_inline: bool = True, sides=SIDES):
@@ -91,16 +94,23 @@ class Game:
         self.review_due = False
         self.rejected = {s: 0 for s in SIDES}
         self.commands = {s: None for s in SIDES}       # the latest command taken per side (shown in the observation)
-        self.opp = None
+        self.opp = None                                 # the opponent's program run in line (opponent_inline)
+        self.opp_level = None if opponent_level is None else int(opponent_level)
+        self.ball_hist: dict = {}                       # step -> (in play, p, v, w): the ball as the world had it
         self.machine = None                             # a practice world's ball machine (devworld.Machine)
         self.listeners: list = []
         if opponent_level is not None:
             import opponent
-            self.opp = opponent.Opponent(self, "B", int(opponent_level), self.seed, lv=opponent_lv,
-                                         timing=opponent_timing, inline=opponent_inline)
-            self.listeners.append(self.opp)
+            tm = opponent_timing or opponent.default_timing()
+            self.opp_cam = int(tm.latency("camera") or 0)
+            self.opp_lead = int(tm.lead())
+            self.opp_tlag = opponent.truth_lag(self.opp_level, self.opp_cam)
+            if opponent_inline:
+                self.opp = opponent.Program("B", self.opp_level, self.seed, self.opp_cam, self.opp_lead,
+                                            lv=opponent_lv, threaded=False)
         self._start_point(0)
         self._apply_reset()
+        self._keep_ball()
 
     # ------------------------------------------------------------------ points
     def server(self) -> str:
@@ -131,8 +141,6 @@ class Game:
         self.W.d.qacc_warmstart[:] = 0.0
         import mujoco as mj
         mj.mj_forward(self.m, self.d)
-        if self.opp is not None:
-            self.opp.new_point(self.k)
         self._reset_robots = False
 
     def _park(self):
@@ -279,13 +287,34 @@ class Game:
                                   if cmd["type"] == "joints" else {"v": [float(x) for x in cmd["v"]]})}
         return {"command": cmd["type"], "step": int(self.k)}
 
+    # ------------------------------------------------------------------ the platform's opponent (side B, format match)
+    def opp_view(self) -> dict:
+        """The opponent's view of this step (opponent.view: its seat's channels and latencies)."""
+        import opponent
+        return opponent.view(self, "B", self.opp_cam, self.opp_tlag)
+
+    def opp_command(self, cmd: dict) -> dict:
+        """One command of the opponent's program (joints or toss), as a seat's act takes effect."""
+        if cmd.get("type") == "toss":
+            return self.toss("B", cmd["pos"], cmd["height"])
+        return self.install("B", cmd)
+
+    def _keep_ball(self):
+        """The ball of this step as the world has it (the opponent's camera and truth channels read it later)."""
+        p, v, w = self.W.ball()
+        self.ball_hist[self.k] = (self.rs["state"] == "live", np.asarray(p, float).copy(),
+                                  np.asarray(v, float).copy(), np.asarray(w, float).copy())
+        self.ball_hist.pop(self.k - 64, None)
+
     # ------------------------------------------------------------------ one control step
     def step(self):
         if self.done:
             return
         d, sv = self.d, self.rs["serve"]
-        if self.opp is not None:
-            self.opp.control(self.k)                     # the platform's opponent: its commands for this step
+        if self.opp is not None:                         # the program in line (a Game used directly): its view of
+            res = self.opp.decide({"k": self.k, "unit": len(self.points), "obs": self.opp_view()})   # this step,
+            for c in res.get("commands") or ():                                                     # its commands
+                self.opp_command(c)
         if self.rs["state"] == "rest" and self.k - sv["toss"]["k"] >= SV.TOSS_REST_STEPS:
             d.qpos[0:3] = sv["toss"]["world"]
             d.qvel[0:3] = [0.0, 0.0, sv["toss"]["vz"]]
@@ -315,6 +344,7 @@ class Game:
             self._commit_point()
         if self._reset_robots and not self.done:
             self._apply_reset()
+        self._keep_ball()
 
     def _snap(self):
         return {"k": self.k, "qpos": self.d.qpos.copy(), "played_k": self.rs["played_k"], "point": self.rs["point"],

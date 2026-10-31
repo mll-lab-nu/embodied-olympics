@@ -1,14 +1,15 @@
 """Your G1 alone on a flat floor, exactly as tabletennis_g1 mounts and drives it (no table, net or ball): the robot
 library's G1 (bodies/unitree_g1) with the racket on its right wrist mount re-weighed to a real racket, the same
 1 ms physics, the same open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": your kp / kd
-clipped at the simulator's stability bound, the PD and your observation on the joint sensors' reading, targets saturated at the ranges and speed limits, the motors' torque-speed curves) and FALCON
-as the optional walker of the legs. Use it to develop and test your control (standing, stepping, the swing) off the
+clipped at the simulator's stability bound, the PD and your observation on the joint sensors' reading, targets saturated at the ranges and speed limits, the motors' torque-speed curves); no walking
+service: the legs are yours from the start, held at the ready pose at the body's leg PD until your first command
+(lib/g1_hold.py fills the library rig's walker slot without a policy). Use it to develop and test your control (standing, stepping, the swing) off the
 match. Numpy and MuJoCo only; the match's world with the ball is the practice service's.
 
     import sys; sys.path[:0] = ["/opt/ro", "/opt/ro/lib"]
     from g1_robot_sim import RobotSim, READY_Q
-    s = RobotSim(x=-0.30, y=-1.52)           # standing in the ready pose (the walker holds it until you command it)
-    s.command(q=[...29...], kp=..., kd=...)  # = act joints (rows: one per control step); s.command(walk=[vx, vy, wz])
+    s = RobotSim(x=-0.30, y=-1.52)           # standing in the ready pose (the legs held there until you command them)
+    s.command(q=[...29...], kp=..., kd=...)  # = act joints (rows: one per control step)
     s.step(n)                                # n control steps of 10 ms
     s.observe()                              # what your match observation gives (the robot's part), your frame
     s.model, s.data, s.arb                   # the MuJoCo model and data, the arbiter
@@ -52,9 +53,11 @@ class RobotSim:
     def __init__(self, x=-0.30, y=-1.52, yaw=math.pi / 2, sensing_seed=0):
         from bodies import load_body
         from bodies.control.opencontrol import OpenArbiter
+        import g1_hold                                   # no walking policy (g1tt-10): the walker slot holds the stance
+        g1_hold.install(READY_Q[:12])
         self.model = m = mj.MjModel.from_xml_string(robot_xml(x, y, yaw))
         self.data = d = mj.MjData(m)
-        self.rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker="falcon_legs")
+        self.rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker="hold")
         self.arb = OpenArbiter(self.rig, gains="capped", sensing=(int(sensing_seed), 0))   # the match's joint sensors (#417)
         self.site = mj.mj_name2id(m, mj.mjtObj.mjOBJ_SITE, "hand_center")
         j, v = self.rig.fqadr, self.rig.fvadr
@@ -69,14 +72,17 @@ class RobotSim:
         d.qpos[self.arb.qadr] = READY_Q
         self.rig.policy.reset()
         self.rig.walk.reset()
-        self.arb.reset(d, legs="walk")
+        self.arb.reset(d, legs="agent")
         self.arb.act.reset()
         mj.mj_forward(m, d)
         self.k = 0
 
     def command(self, q=None, walk=None, kp=None, kd=None, qd=None):
-        """= the match's joints / walk act (None: taken from the next step; else the reason it was refused)."""
-        return self.arb.command(self.data, q=q, walk=walk, kp=kp, kd=kd, qd=qd)
+        """= the match's joints act (None: taken from the next step; else the reason it was refused). No walking
+        service: walk is refused, as in the match."""
+        if walk is not None:
+            return "no walking service in this task: your program drives the legs (joints with all 29 targets)"
+        return self.arb.command(self.data, q=q, kp=kp, kd=kd, qd=qd)
 
     def step(self, n=1):
         m, d = self.model, self.data

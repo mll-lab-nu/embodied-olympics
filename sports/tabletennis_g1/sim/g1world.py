@@ -72,7 +72,8 @@ SIDES = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 PREFIX = {"A": "A_", "B": "B_"}
 MIR = np.array([-1.0, -1.0, 1.0])
-WALKER = "falcon_legs"                  # the optional walking service (FALCON on the legs only: the arms are wholly yours)
+WALKER = "hold"                         # g1tt-10 (framework v0.1, [seat.low] policies = []): no walking policy (seat/lib/
+                                        # g1_hold.py); g1tt-1 to -9: "falcon_legs", FALCON as an optional walking service
 # The ready pose every point starts in (29 joints, Unitree SDK order): knees bent, the racket in front of the body at
 # about the table's height (the stance the learned striker of the reference was trained from; sport.toml G3)
 READY_Q = np.array([-0.35, 0.0, 0.0, 0.75, -0.4, 0.0, -0.35, 0.0, 0.0, 0.75, -0.4, 0.0, 0.0, 0.0, 0.0,
@@ -117,6 +118,10 @@ def qrot(q, v):
 
 def g1_body():
     from bodies import load_body
+    if str(HERE.parent / "seat" / "lib") not in sys.path:
+        sys.path.insert(0, str(HERE.parent / "seat" / "lib"))
+    import g1_hold
+    g1_hold.install(READY_Q[:12])                       # the walker "hold": no policy (g1tt-10)
     return load_body("unitree_g1")
 
 
@@ -219,9 +224,10 @@ class Robot:
 
     # ------------------------------------------------------------------ placing
     def place(self, d):
-        """Standing still in the ready pose at home (rule G3), the arbiter reset: until the robot is commanded the
-        walker (FALCON) keeps it standing and the body holds its waist and arms (its servo gains with gravity
-        compensation); a command with all 29 targets takes the legs from the walker."""
+        """Standing still in the ready pose at home (rule G3), the arbiter reset: until the robot is commanded its
+        legs are held at the ready pose at the body's leg PD (the vendor's deployment gains) and the body holds its
+        waist and arms (its servo gains with gravity compensation); no walker (g1tt-10: the legs are the program's
+        from the start of every point)."""
         q, v = d.qpos, d.qvel
         q[self.root_q:self.root_q + 3] = [self.home[0], self.home[1], self.stand_z]
         q[self.root_q + 3:self.root_q + 7] = [math.cos(self.yaw / 2), 0.0, 0.0, math.sin(self.yaw / 2)]
@@ -230,7 +236,7 @@ class Robot:
         v[self.vadr] = 0.0
         self.rig.policy.reset()
         self.rig.walk.reset()
-        self.arb.reset(d, legs="walk")                      # until commanded: the legs to the walker (standing),
+        self.arb.reset(d, legs="agent")                     # until commanded: the legs held at the ready pose,
         self.arb.act.reset()                                # the waist and arms held by the body in the ready pose
         self.reset_records()
 
@@ -313,8 +319,7 @@ class Robot:
     def status(self) -> dict:
         return {"fallen": self.fallen, "reflex": None if self.hold is None or self.fallen else self.reflex[1],
                 "reflex_until": None if self.hold_until is None else round(self.hold_until, 3),
-                "reflexes": self.n_reflex, "falls": self.falls, "selfcol_events": self.selfcol_events,
-                "walker": self.arb.owner["legs"] == "walk"}
+                "reflexes": self.n_reflex, "falls": self.falls, "selfcol_events": self.selfcol_events}
 
     def memory(self) -> np.ndarray:
         return np.r_[self.arb.memory(), self.arb.act.tau, self.arb.act.h,

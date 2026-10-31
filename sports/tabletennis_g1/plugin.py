@@ -7,12 +7,12 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
                    and the BOSS level 4); format duel: seats A and B. step = Game.step(); a point end freezes the
                    world for the reviews.
   actions          the joint layer (no skill): joints {q (rows of 29 targets, or 17 of the waist and arms), kp, kd,
-                   qd, walk} and walk {v} through the robot's open-control arbiter (bodies/control/opencontrol.py:
+                   qd} through the robot's open-control arbiter (bodies/control/opencontrol.py:
                    targets saturated at the ranges and speed limits, the gains clipped at the simulator's stability
-                   bound, the PD on the joint sensors' reading, the motors' torque-speed curves; FALCON an optional walking service for the legs), toss {pos, height} (the
+                   bound, the PD on the joint sensors' reading, the motors' torque-speed curves; no walking service: the legs are the program's from every point's start), toss {pos, height} (the
                    service); every position in the seat's own frame.
   observation      the robot's own sensors (joints, motor torques, the pelvis IMU), the pelvis's pose and velocity from
-                   the venue's motion capture, the racket's pose, the robot's status (reflex, fall, walker), score,
+                   the venue's motion capture, the racket's pose, the robot's status (reflex, fall), score,
                    the serve, heard contacts; the cameras behind and beside the seat's robot (4 frames 40 ms apart,
                    drawn by the sport itself, the declared latency).
   practice         sim/devworld.py: the ball machine (opponent none), the practice player (opponent practice_player: the duel's
@@ -48,7 +48,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-9+core-0.5"                              # = sport.toml revision
+REVISION = "g1tt-10+core-0.5"                             # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -58,10 +58,11 @@ IMAGE_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking dow
                 "view_times). Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
                 "robot is on the right.")
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
-            "17 (waist and arms; the legs keep their owner), optional 'kp', 'kd' (one number or one per column of q, "
-            "any non-negative value; above limits.kp_max / kd_max, the simulator's stability bound, clipped to it), 'qd' (velocity targets, q's shape), 'walk':[vx,vy,wz]} | "
-            "{'type':'walk','v':[vx,vy,wz]} (the walking service on the legs) | "
-            "{'type':'toss','pos':[x,y,z],'height':H} (your service)")
+            "17 (waist and arms; the legs keep their last targets), optional 'kp', 'kd' (one number or one per column "
+            "of q, any non-negative value; above limits.kp_max / kd_max, the simulator's stability bound, clipped to "
+            "it), 'qd' (velocity targets, q's shape)} | {'type':'toss','pos':[x,y,z],'height':H} (your service)")
+NO_WALK = ("no walking service in this task: your program drives the legs itself (joints with all 29 targets); walk "
+           "is refused")
 
 
 def _vec(n, doc):
@@ -75,10 +76,7 @@ LOW_SCHEMA = {
                             "now + 1 + i, the last row held"},
                "kp": {"type": "number|vector", "default": None, "doc": "PD stiffness (N m/rad): one or one per column"},
                "kd": {"type": "number|vector", "default": None, "doc": "PD damping (N m s/rad): one or one per column"},
-               "qd": {"type": "list", "default": None, "doc": "optional velocity targets (rad/s), q's shape"},
-               "walk": _vec(3, "optional: the walking service's command [vx, vy, wz] (the legs to the walker)")},
-    "walk": {"v": _vec(3, "the walking service's velocity command [vx (m/s), vy (m/s), wz (rad/s)] in the robot's "
-                          "frame; the legs go to the walker (FALCON) from the next step")},
+               "qd": {"type": "list", "default": None, "doc": "optional velocity targets (rad/s), q's shape"}},
     "toss": {"pos": _vec(3, "the toss point (your frame): behind your end line (y <= -1.39), 0.02 <= z <= 0.9, within "
                             "0.9 m of your pelvis horizontally"),
              "height": {"type": "number", "min": 0.16, "max": 1.0, "doc": "how far the ball rises above pos (m)"}}}
@@ -98,8 +96,10 @@ def validate(body: dict) -> dict:
     if not isinstance(body, dict):
         raise Refused("an act is a JSON object: " + ACT_CALL)
     t = body.get("type")
+    if t == "walk" or (t == "joints" and body.get("walk") is not None):
+        raise Refused(NO_WALK)
     if t == "joints":
-        bad = sorted(set(body) - {"type", "q", "kp", "kd", "qd", "walk", "request_id", "entity"})
+        bad = sorted(set(body) - {"type", "q", "kp", "kd", "qd", "request_id", "entity"})
         if bad:
             raise Refused(f"joints: unknown fields {bad}")
         if "q" not in body:
@@ -118,22 +118,9 @@ def validate(body: dict) -> dict:
                 if len(qd) not in (1, len(q)):
                     raise Refused("qd: one row or one per row of q")
                 out["qd"] = qd.tolist()
-            if body.get("walk") is not None:
-                w = np.asarray(body["walk"], float)
-                if w.shape != (3,) or not np.all(np.isfinite(w)):
-                    raise Refused("walk: [vx, vy, wz]")
-                out["walk"] = w.tolist()
         except (TypeError, ValueError) as exc:
             raise Refused(f"joints: numbers only ({exc})")
         return out
-    if t == "walk":
-        try:
-            v = np.asarray(body.get("v"), float)
-        except (TypeError, ValueError):
-            v = np.zeros(0)
-        if v.shape != (3,) or not np.all(np.isfinite(v)):
-            raise Refused("walk: {'type':'walk','v':[vx, vy, wz]}")
-        return {"type": "walk", "v": v.tolist()}
     if t == "toss":
         try:
             p = np.asarray(body.get("pos"), float)
@@ -203,10 +190,13 @@ class G1TT(MatchBase):
                 lv = c.get("level")
             level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
             self.level = level
-            # core 0.4.7 (core/parity.py): the opponent plays under the seat's timing (L, the camera latency; core 0.5.0);
-            # its rally decisions are planned off the world thread and come back through platform_commands
+            # g1tt-10 (core 0.5.6, v0.1 1.4): the opponent is a platform seat: its program (opponent.Program) in a
+            # process of its own sees platform_observe() of every step at the seat's latencies and its commands come
+            # back as a seat's acts (apply(OPPONENT, ...)). Without a platform seat (a config the Host did not set
+            # up, an episode recorded before g1tt-10) the program runs in line in the world, with the same views
             self.g = g1duel.Game(seed=cfg.seed, first="A", opponent_level=level,
-                                 opponent_timing=parity.seat_timing(cfg, DECL), opponent_inline=False)
+                                 opponent_timing=parity.seat_timing(cfg, DECL),
+                                 opponent_inline=not getattr(cfg, "platform_seat", None))
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
@@ -227,23 +217,22 @@ class G1TT(MatchBase):
             return [{"kind": "point", **{k: v for k, v in p.items() if k != "robots"}}]
         return []
 
-    def platform_commands(self, k, wait=True):
-        """The opponent's rally decisions (core 0.4.1 / 0.4.7, Match.platform_commands): planned in its own process
-        from the snapshot of their decision step, each with its decided_step (the core holds it until decided + D +
-        L), applied through apply(OPPONENT, ...) and recorded, so a replay installs them without planning."""
-        opp = getattr(self.g, "opp", None)
-        return [(OPPONENT, c) for c in opp.due(k, wait)] if opp is not None else []
+    def platform_seats(self):
+        """core 0.5.6: format match's opponent is a platform seat (none in a duel or a practice world, or when its
+        program runs in line)."""
+        g = self.g
+        return [OPPONENT] if g.opp_level is not None and g.opp is None and self.machine is None else []
 
-    def platform_report(self):
-        """core 0.4.7: the opponent's in-world timing (its PlatformLink: the striker's joint targets, the toss, the
-        service's stroke; the camera and state channels)."""
-        opp = getattr(self.g, "opp", None)
-        return {OPPONENT: opp.report()} if opp is not None else {}
+    def platform_observe(self, side, k):
+        """core 0.5.6, under the world's lock after step k: the opponent's view (sim/opponent.py view: its robot at
+        the state latency, the ball at the camera latency, the referee's state, the contacts heard; the truth of
+        TP1 / TP2 for levels 3-4)."""
+        return self.g.opp_view() if side == OPPONENT else None
 
     def apply(self, seat, cmd):
         g = self.g
-        if seat == OPPONENT:                            # a platform command: the opponent's rally decision
-            return g.opp.install(cmd, g.k) if g.opp is not None else {"rejected": "no opponent"}
+        if seat == OPPONENT:                            # the opponent's program (a platform seat): joints, toss
+            return g.opp_command(cmd) if g.opp_level is not None else {"rejected": "no opponent"}
         side = _side(g, seat)
         if cmd.get("type") == "noop":
             return {}
@@ -305,8 +294,6 @@ class G1TT(MatchBase):
              "base_xy": _r(st["pelvis"][:2]),
              "paddle_pos": _r(st["paddle_pos"], 4), "paddle_normal": _r(st["paddle_normal"], 4),
              "robot": R.status(),
-             "walker": {"active": R.arb.owner["legs"] == "walk", "cmd": _r(R.arb.cmd, 4),
-                        "targets": _r(R.arb.walker_q)},
              "owners": dict(R.arb.owner),
              "command": copy.deepcopy(g.commands[side]),
              "points": [{k: v for k, v in p.items() if k in ("point", "winner", "how", "score")}
@@ -358,8 +345,9 @@ class G1TT(MatchBase):
                "physics_steps": int(W.sim_steps_total)}
         if not self.duel and self.machine is None:
             out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",
-                       opponent_decisions=g.opp.shots if g.opp else [],
-                       opponent_timing=g.opp.timing_report() if g.opp else {})
+                       opponent=("platform seat" if g.opp is None else "in line"))
+            if g.opp is not None:                       # the program in line: its decisions and planning
+                out.update(opponent_decisions=g.opp.shots, opponent_timing=g.opp.timing_report())
         if self.machine is not None:
             out["machine"] = self.machine.summary()
         return out
@@ -527,6 +515,17 @@ class TableTennisG1:
             raise ValueError("tabletennis_g1 has one action layer: joint (the Engineer track)")
         return JointLayer()
 
+    def platform_program(self, side, cfg):
+        """core 0.5.6: the opponent's program (in its platform seat's process): its level, the match seed, the seat's
+        camera latency and planning budget L (core/parity.py)."""
+        import opponent
+        c = next(iter((cfg.platform or {}).values()), {}) or {}
+        lv = c.get("level")
+        level = int(str(lv).lstrip("L")) if lv else int(cfg.level or 1)
+        tm = parity.seat_timing(cfg, DECL)
+        return opponent.Program("B", level, int(cfg.seed), int(tm.latency("camera") or 0), int(tm.lead()),
+                                threaded=((getattr(cfg, "platform_seat", None) or {}).get("mode") != "inline"))
+
     def worker_init(self, kind, seat, cfg):
         v = View(_side(None, seat) if seat != OPPONENT else "B", sides=scene_sides(cfg))
         v.tile(0, v.rd.qpos.copy(), "warm-up")
@@ -566,14 +565,18 @@ class TableTennisG1:
                    "end line facing +y"),
             joints=list(R.JOINTS), ready_pose=GW.READY_Q.tolist(),
             home=GW.HOME.tolist(),
-            interface=dict(R.arb.spec(), reflexes=dict(
+            interface=dict({k: v for k, v in R.arb.spec().items() if k != "walker"},
+                           walker="none: no walking service in this task (walk is refused); the legs are yours",
+                           reflexes=dict(
                 speed=f"a joint faster than {GW.REFLEX} x its speed limit stops the robot: its joints hold that pose "
                       f"for {GW.REFLEX_RECOVER_S} s (commands refused), then it holds it until your next command",
                 table=f"the robot's links or racket pressing on the table with more than {GW.COLLISION_REFLEX_N} N: "
                       "the same", fall=f"the pelvis below {GW.FALL_Z} m above the floor or tilted more than 60 "
                       "degrees: the robot lies until the point ends"),
-                each_point=("every point starts with both robots standing still in the ready pose at home, the walker "
-                            "holding them standing and the body holding the waist and arms until you command them")),
+                each_point=("every point starts with both robots standing still in the ready pose at home; your "
+                            "robot's legs are yours from that moment (held at the ready pose at the body's leg PD "
+                            "until your first command: nothing else balances it) and the body holds the waist and arms "
+                            "until you command them")),
             cameras=cams, image_layout=IMAGE_LAYOUT,
             frame=("your frame: x to your right, y towards the opponent, z up; table top z = 0, |x| <= 0.7625, "
                    "|y| <= 1.37, net at y = 0 (top z = 0.1525); your half y < 0; floor at z = -0.76; every position "

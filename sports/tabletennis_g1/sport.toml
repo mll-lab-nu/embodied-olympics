@@ -11,7 +11,12 @@ name = "tabletennis_g1"
 title = "Table tennis (G1)"
 summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "g1tt-9+core-0.5"         # g1tt-9 (2026-10-31, the port to main 950bf8e6b): core 0.5 (no reaction delay D:
+revision = "g1tt-10+core-0.5"        # g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10),
+                                      # the every-step camera at L = 2 (was 4 frames on request at L = 6), the opponent a
+                                      # platform seat (core 0.5.6; was planned off the world thread inside the world), no
+                                      # walking service ([seat.low] policies = []: FALCON gone; the legs the program's from
+                                      # every point's start), implicit PD damping (bodies g1-7, #489), L1-L3 recalibrated.
+                                      # g1tt-9 (2026-10-31, the port to main 950bf8e6b): core 0.5 (no reaction delay D:
                                       # e = r + L, L = 0; the opponent's commands at L after their decision), the body
                                       # realism rule A+B+C (#403: Unitree's armature per motor, g1-5), the practice
                                       # player (#447) and opponent none with the other side off the field (#459), the
@@ -189,7 +194,7 @@ tools = ["joint_interface", "robot_model", "robot_sim", "bodies_package", "bodie
 forbidden = ["hit"]                   # no task skill: no stroke, no striker, no planner is given
 
 [timing]
-slowdown = 10                         # as the Franka sport (x10): a 50 Hz control loop over HTTP has 200 ms of wall time
+slowdown = 1                          # real time (framework v0.1, docs/UPDATE_v0.1.md 1.2; g1tt-10). Up to g1tt-9: 10
 layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the step it is received (core 0.5.0: e = r + L; the reaction delay D = 1 of g1tt-1 to g1tt-8 was removed)
 start_timeout_s = 1800
 ready_timeout_s = 300
@@ -197,9 +202,9 @@ prepare_timeout_s = 1800
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
 video_timeout_s = 1200
 
-[pool]
-cpus = 6
+[pool]                                # the seat: its track's vCPU budget (framework/task/defaults.toml [seat.cpus]); g1tt-9: cpus = 6
 memory = "16g"
+gpus = 1                              # GPU mode (v0.1 1.6, 6 step 5): the Engineer seat's half RTX PRO 6000 ([seat.gpu])
 
 [devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents and the declared non-official practice player only
 opponents = ["none", "practice_player", "self"]   # none = the ball machine (the other side is off the field: robot B is not built); practice_player = the practice player ([devworld.practice_player]); self = format duel: both robots yours. The official opponent (format match's robot B, any level) is never offered
@@ -256,15 +261,24 @@ notes = ["The twin's rows command all 29 joints (Unitree's order) through the ro
 [observation]
 fields = ["point", "score", "ball", "t_since_played", "serve_in_s", "ball_in_play", "ball_state", "you_serve",
           "you_receive_serve", "serve", "q", "qd", "tau", "q_target", "kp", "kd", "imu", "pelvis", "base_xy",
-          "paddle_pos", "paddle_normal", "robot", "walker", "owners", "command", "points", "heard"]
+          "paddle_pos", "paddle_normal", "robot", "owners", "command", "points", "heard"]
 renderer = "mujoco"                   # the sport draws its own images (camera_job: a 4-frame history)
 frame_budget_ms = 1500
 columns = 4
 render_threads = 2
-latency_steps = 6                     # the camera latency the Host keeps (the frame of step c delivered at c + 6): two G1s
-                                      # cost 41 ms a tile at 2 llvmpipe threads (Franka scene ~11 ms): 2-4 new tiles per
-                                      # observation at x10; to be calibrated under full load (FWSPEC-4)
-sim_cpus = 6
+camera_model = "stream"               # every control step a frame (core 0.5.4 / 0.5.5, camera_job: the current step's
+                                      # frame, its two cameras side by side), drawn in the background; observe returns the
+                                      # frame of step k - L at once (v0.1 1.2)
+latency_steps = 2                     # L = 2 control steps (20 ms; v0.1 1.2). Up to g1tt-9: 6 at x10 (request model)
+
+[platform_seat]                       # core 0.5.6 (v0.1 1.4): the platform's opponent (levels 1-4) plays as a player seat:
+formats = ["match"]                   # its program (plugin.OpponentProgram: perception, the striker, the planning) in a
+                                      # process of its own on the Engineer seat budget, its view after every step at the
+                                      # seat's latencies (Match.platform_observe), its commands received like a seat's acts
+
+[machine]                             # for outside users (v0.1 1.1): the fewest world vCPU at which the matches run stably
+min_world_vcpu = "VCPUMIN"            # (x1, L = 2, CPU rendering) and the render config there; never the official setting
+min_render = "VCPUMIN"                # (core/machine.py: world 12 vCPU)
 
 [spec]
 # no game_format (g1tt-9): the instruction's winner line is [tiebreaks] text, whole (the undue-delay loss and the
@@ -339,7 +353,7 @@ mirror = "statistical"
 [official]
 seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
 levels = [1, 2, 3, 4]
-slowdowns = { program = [10] }
+slowdowns = { program = [1] }
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
