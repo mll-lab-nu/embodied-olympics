@@ -609,14 +609,19 @@ ABSENT_XY = (0.0, -5000.0)    # where an absent robot is kept (World absent): ou
 
 class World:
     def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), absent=(),
-                 nat_gait=None):
+                 nat_gait=None, remote=()):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
         robots under joint control (the Engineer track; the others are on the skill layer); absent: teams (or robots)
         that are off the field for the whole world (the practice opponent none: core/practice.py) - out of the world
         (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
         referee count and in no state; nat_gait: {team: head} teams that walk on the scripted teams' gait
         (SCRIPTED_GAIT; None: the teams of the official levels SCRIPTED_LEVELS, head "own"; the truth reference and the
-        screening levels keep Loco)."""
+        screening levels keep Loco); remote (core 0.5.6, SCRIPTSEAT 10-31): scripted teams whose coach decides in a
+        platform seat's process (plugin.py platform_seats, coach.CoachProgram) from coach.snapshot(): the world builds
+        their coach as before (its level's gait and joint flags) but never asks it (World.advance), and counts the
+        coach resets (coach_resets) for the snapshot."""
+        self.remote = tuple(remote)
+        self.coach_resets = 0
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
@@ -683,6 +688,7 @@ class World:
         self.foot_off = self._foot_offsets()
         self.k = 0
         self.reset()
+        self.coach_resets = 0                           # (core 0.5.6) a remote coach starts as the reset one
 
     def use_nat_gait(self, team, head="own"):
         """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
@@ -841,6 +847,7 @@ class World:
         mujoco.mj_forward(self.m, self.d)
         for c in self.coaches.values():
             c.reset()
+        self.coach_resets += 1                          # (core 0.5.6) a remote coach resets here too
         self._prev_xy = {r: self.rob[r].xy(self.d) for r in ROBOTS}
         self.snap()
 
@@ -921,6 +928,7 @@ class World:
         mujoco.mj_forward(self.m, self.d)
         for c in self.coaches.values():
             c.reset()
+        self.coach_resets += 1                          # (core 0.5.6) a remote coach resets here too
 
     # ------------------------------------------------------------------ penalties
     def bench_xy(self, name):
@@ -1619,6 +1627,8 @@ class World:
         if self.stopped or self.done:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
+            if t in self.remote:                  # core 0.5.6: decided in a platform seat's process (its commands
+                continue                          # arrive through the plugin's apply, as a seat's acts)
             got = c.decide(self)
             link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + L)
             if link is None:

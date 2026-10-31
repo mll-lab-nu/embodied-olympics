@@ -1451,3 +1451,99 @@ class Coach:
                                  X=[round(float(x), 3) for x in pl["X"]], v0=round(float(pl["v0"]), 3),
                                  setplay=bool(pl.get("setplay"))))
             self.plan = None
+
+
+# ---------------------------------------------------------------------------------------------- the platform seat
+# core 0.5.6 (SCRIPTSEAT, Chi 10-31: the official levels play as player seats): the coach decides in a process of its
+# own (core/platform_seat.py; plugin.py Soccer.platform_program) from a snapshot of what Coach.decide reads of the
+# world, taken by the world after every step (plugin.py SoccerMatch.platform_observe); WorldView gives the coach that
+# snapshot through the World's own names. Every step's snapshot carries the step, the seed, the true state of the
+# team's frame (World.truth: CamView turns it into what the team's cameras give, at the players' camera latency) and the
+# world's coach-reset count; a decision step's (the level's `every`) also the referee state and the robots' programs.
+# The decisions are those of the coach inside the world, bit for bit (tests/test_platform_seat.py).
+SNAP_FIELDS = ("state", "pk", "ko", "fk", "pso", "ready", "kickoff_team")
+
+
+class Opaque:
+    """A world object inside a robot's program (e.g. the kick skill's instance) in a snapshot: equal only to itself,
+    as the object was to anything the coach compares it with."""
+    __slots__ = ("kind",)
+
+    def __init__(self, kind):
+        self.kind = kind
+
+    def __repr__(self):
+        return f"<{self.kind}>"
+
+
+def _plain(x):
+    """A copy of a robot's program with plain values (dicts, lists, numbers, strings, numpy arrays); any other object
+    becomes an Opaque: the keys and every comparison the coach makes stay the same."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return type(x)(_plain(v) for v in x)
+    if isinstance(x, np.ndarray):
+        return x.copy()
+    if x is None or isinstance(x, (bool, int, float, str, np.generic)):
+        return x
+    return Opaque(type(x).__name__)
+
+
+def snapshot(w, team, every):
+    """World w's snapshot for the coach of `team` at step w.k (plain data: picklable, never shared with the world)."""
+    import copy
+    snap = {"k": int(w.k), "seed": int(w.seed), "resets": int(w.coach_resets), "truth": w.truth(team)}
+    if w.k % int(every) == 0:                           # a decision step: what decide() reads besides the truth
+        snap["world"] = copy.deepcopy({f: getattr(w, f) for f in SNAP_FIELDS})
+        snap["prog"] = {r: _plain(w.prog[r]) for r in TEAM_ROBOTS[team]}
+        snap["kicking"] = {r: bool(w.kicking(r)) for r in ROBOTS}
+        snap["ball_contact"] = dict(w.ball_contact)
+        snap["cancelled"] = {r: int(w.stats[r]["kicks_cancelled"]) for r in TEAM_ROBOTS[team]}
+    return snap
+
+
+class WorldView:
+    """The World as Coach.decide reads it, from a snapshot (module text above)."""
+
+    def __init__(self, snap, team):
+        self._snap, self._team = snap, team
+        self.k, self.seed = snap["k"], snap["seed"]
+        for f, v in (snap.get("world") or {}).items():
+            setattr(self, f, v)
+        self.prog = snap.get("prog") or {}
+        self.ball_contact = snap.get("ball_contact") or {}
+        self.stats = {r: {"kicks_cancelled": n} for r, n in (snap.get("cancelled") or {}).items()}
+        self._kicking = snap.get("kicking") or {}
+
+    def truth(self, team):
+        import copy
+        if team != self._team:
+            raise ValueError("a coach reads its own team's frame only")
+        return copy.deepcopy(self._snap["truth"])       # a fresh dict per call, as World.truth makes one
+
+    def kicking(self, name):
+        return self._kicking[name]
+
+
+class CoachProgram:
+    """The scripted team's program in its platform seat (core 0.5.6): the coach of the level, fed every step's snapshot
+    in order (its reaction buffer, CamView's draws), reset where the world resets it (the snapshot's reset count)."""
+
+    def __init__(self, team, level, cam_latency=None):
+        self.team = team
+        self.coach = make_coach(team, level)
+        if cam_latency is not None:
+            self.coach.cam_latency = cam_latency
+        self.resets = 0
+
+    def decide(self, job):
+        snap = job["obs"]
+        if snap["resets"] != self.resets:
+            self.coach.reset()
+            self.resets = snap["resets"]
+        w = WorldView(snap, self.team)
+        got = self.coach.decide(w)
+        cmds = [{"robot": r, "cmd": c} for r, c in got.items() if c is not None]
+        f = getattr(self.coach, "info_steps", None)
+        return {"commands": cmds, **({"info_steps": f(w.k)} if cmds and f is not None else {})}

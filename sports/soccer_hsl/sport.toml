@@ -155,6 +155,13 @@ tools = ["joint_interface", "robot_model_t1", "robot_model_t2", "robot_sim", "pl
 forbidden = ["walk", "stand", "kick", "receive", "dribble"]  # the Athlete track's skills: never given at this level (soccer-rc-9a: nor the learned walking / get-up weights)
 open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (real time: 20 ms of wall time per control step). Play from a program that keeps running (the python client `ro_client`, not one `game` command per step: starting a command costs about 0.3 s): send one batch per control step and take the next state from the act's reply (it comes at the step the batch took effect, with the state then), and observe the cameras in a second thread once per new frame (`game observe` / observe returns at once the frame taken a few steps before; one new frame per control step). Your rows reach the motors through the platform's PD with a 20 ms action latency (a row acts one control step after it is applied). After every placement by the referee (kick-off, restart, back from a penalty) the robot stands at the body's rest pose, held 1 s (`held_s`) while your rows already act: your controller must take over its balance at once. A fallen robot is never lifted (HSL 2026): your program must get it up (no attempt within 20 s, or 3 failed attempts: a removal penalty)."
 
+[platform_seat]                       # core 0.5.6 (SCRIPTSEAT, Chi 10-31): the scripted levels L1-L3 play as player seats in
+                                      # the formats with the scripted team (match, team_match: opponent = true): the coach in a
+                                      # process of its own on the seat budget of the task's track (Athlete 4, Engineer 8 CPUs,
+                                      # added to the world's container), its snapshot after every step (plugin platform_observe;
+                                      # CamView: the players' camera latency L = 2), its commands received like a seat's acts
+                                      # (in effect at the first control step after they arrive)
+
 [timing]
 slowdown = 1                          # real time (Chi 2026-10-30: the launch target is x1, x2 the fallback): match and duel;
                                       # the PREVIEW team formats keep x10 ([[tasks]] slowdown). Up to 2026-10-30: 10
