@@ -4,7 +4,7 @@
 
 ## Focus of this version
 
-- What we want most now is **the humanoid Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. A sport's release PR may leave the Athlete track unsupported for now; say so in the card's "Blockers".
+- What we want most now is **the humanoid Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. **The Athlete track is not required in this version**: a release PR may leave it out; say so in the card's "Blockers". Every rule below that concerns only the Athlete track is marked "If the sport supports the Athlete track:".
 - Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 - If a sport truly cannot meet this principle, a preset policy from the catalog (for example FALCON for G1) may be listed in `policies` as a fallback, with the reason in the release card. The goal stays one uniform principle, nothing given, and we think it is achievable.
 
@@ -23,7 +23,7 @@ One match = one 48-vCPU machine (g4-standard-48). A vCPU is a hardware thread: 1
 | Part | vCPU | GPU |
 |---|---|---|
 | Engineer seat | 8 (provisional; 8 vs 16 under test) | Humanoid formats: half an RTX PRO 6000 (MIG `2g.48gb+gfx`, 48 GB, about 1.1 × an RTX 4090); non-humanoid: none |
-| Athlete seat | 4 (provisional) | none |
+| If the sport supports the Athlete track: Athlete seat | 4 (provisional) | none |
 | Platform seat (scripted opponent) | the size of a player seat of the same track | none |
 | World container | 12, fixed inner split: physics + referee 2 / rendering 8 / plan workers 2 (the Engineer track has no plan workers: the 2 go to rendering) | none (camera images are drawn on the CPU) |
 | System | 2 | — |
@@ -46,7 +46,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 - Every match runs at real time ×1, no slow-down: official formats have `slowdown = 1`.
 - The camera gives one frame every control step (`camera_model = "stream"`) with latency L = 2 control steps (`latency_steps = 2`): soccer 20 ms step → 40 ms; badminton 10 ms → 20 ms.
 - The render backend is fixed per official tier; today that is CPU.
-- Exception: the badminton G1 Athlete track stays at ×20 for now (the planner's long tail; it moves to ×1 once fixed), as the decision log records (decision "Athlete plan workers (generic rule) + 5 stroke-planning items": the Franka Athlete tasks go to ×1, G1 once in-rally receiving is fixed).
+- Exception (if the sport supports the Athlete track): the badminton G1 Athlete track stays at ×20 for now (the planner's long tail; it moves to ×1 once fixed), as the decision log records (decision "Athlete plan workers (generic rule) + 5 stroke-planning items": the Franka Athlete tasks go to ×1, G1 once in-rally receiving is fixed).
 
 **How to check**: run a reference-program match with a 12-vCPU world; its `final.json` has late frames ≤ 0.05 %, world lag behind schedule p99 < 10 ms, zero late acts (`integrity.late_acts`), and a replay bit-identical to the match.
 
@@ -69,11 +69,11 @@ A platform scripted opponent (L1–L3 and the like) is always a player seat: its
 
 ### 1.5 Athlete plan workers
 
-The Athlete track's platform planning (for example stroke planning) runs in plan workers dedicated to each seat: fixed exclusive vCPUs per seat, the same for every seat, results due within the set number of steps, recorded, and replayed from the record.
+If the sport supports the Athlete track: the Athlete track's platform planning (for example stroke planning) runs in plan workers dedicated to each seat: fixed exclusive vCPUs per seat, the same for every seat, results due within the set number of steps, recorded, and replayed from the record.
 
-**What to do in the code**: set `plan_workers` in `sport.toml` (0 = no planner; the Engineer track has none). Do not set `plan_cpus`.
+**What to do in the code** (if the sport supports the Athlete track): set `plan_workers` in `sport.toml` (0 = no planner; the Engineer track has none). Do not set `plan_cpus`.
 
-**How to check**: `final.json` `integrity.plan_workers`; late plans (plan_miss) are 0, or listed as a blocker.
+**How to check** (if the sport supports the Athlete track): `final.json` `integrity.plan_workers`; late plans (plan_miss) are 0, or listed as a blocker.
 
 ### 1.6 Which policies the Engineer seat gets
 
@@ -180,7 +180,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 ## 5. Not updated yet / open
 
-- Seat vCPUs: Engineer 8 or 16 (Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
+- Seat vCPUs: Engineer 8 or 16 (if the sport supports the Athlete track: Athlete 4 or 8) is under test; build for 8 / 4 for now. The worst case 16 + 16 + 12 + 2 = 46 still fits one machine.
 - MIG half-card allocation (handing half cards to seats): in PR #505, the next merge round.
 - Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them, and 6 × 8 + 12 + 2 = 62 does not fit 48. Team play uses the coach format (one seat per team) for now.
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
