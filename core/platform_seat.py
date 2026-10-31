@@ -158,6 +158,7 @@ class PlatformSeats:
         self.mode = (cfg.platform_seat or {}).get("mode", "process") if self.sides else None
         self.workers: dict = {}
         self.queues: dict = {}
+        self.replies: dict = {}
         self.threads: dict = {}
         self.dead: set = set()
         self.stats = {s: {"observations": 0, "replies": 0, "commands": 0, "dropped_replies": 0, "backlog_max": 0,
@@ -172,10 +173,16 @@ class PlatformSeats:
                 from .workers import ProcessWorker
                 self.workers[side] = ProcessWorker(plugin, KIND, side, cfg.to_json(), timeout=PROGRAM_TIMEOUT_S)
             if self.live:
+                # two threads per side: the feeder sends the observations to the program in order and reads its
+                # replies; the receiver takes the world's lock to stamp them (every reply waiting then, at once). A
+                # feeder that waited for the lock itself (it is held through each world step) answered at most about
+                # one observation per step: a backlog never drained (SCRIPTSEAT-SSL smoke, 10-31: up to 51 steps)
                 self.queues[side] = queue_mod.SimpleQueue()
-                th = threading.Thread(target=self._loop, args=(side,), daemon=True, name=f"platform-seat-{side}")
-                self.threads[side] = th
-                th.start()
+                self.replies.setdefault(side, queue_mod.SimpleQueue())
+                for fn, nm in ((self._loop, "feed"), (self._recv_loop, "recv")):
+                    th = threading.Thread(target=fn, args=(side,), daemon=True, name=f"platform-seat-{side}-{nm}")
+                    self.threads[f"{side}:{nm}"] = th
+                    th.start()
 
     def __bool__(self):
         return bool(self.sides)
@@ -235,12 +242,33 @@ class PlatformSeats:
                 return
             res = self._call(side, job)
             if res is None:
+                self.replies[side].put(None)
                 return
-            with self.lock:
-                if not self.accept(job["unit"]):
-                    self.stats[side]["dropped_replies"] += 1
-                    continue
-                self._received(side, job, res, int(self.now()))
+            self.replies[side].put((job, res))
+
+    def _recv_loop(self, side):
+        """The replies of `side`'s program, received under the world's lock at the step the world is at then (as a
+        seat's act is admitted): one lock for every reply that has arrived meanwhile, in order."""
+        rq = self.replies[side]
+        while True:
+            got = [rq.get()]
+            while True:                                   # every reply already here goes in with it
+                try:
+                    got.append(rq.get_nowait())
+                except queue_mod.Empty:
+                    break
+            stop = any(x is None for x in got)
+            got = [x for x in got if x is not None]
+            if got:
+                with self.lock:
+                    r = int(self.now())
+                    for job, res in got:
+                        if not self.accept(job["unit"]):
+                            self.stats[side]["dropped_replies"] += 1
+                            continue
+                        self._received(side, job, res, r)
+            if stop:
+                return
 
     # ------------------------------------------------------------------ records
     def report(self) -> dict:
@@ -258,7 +286,7 @@ class PlatformSeats:
 
     def close(self):
         for q in self.queues.values():
-            q.put(None)
+            q.put(None)                                   # the feeder ends, then (its None) the receiver
         for th in self.threads.values():
             th.join(timeout=5)
         for w in self.workers.values():
