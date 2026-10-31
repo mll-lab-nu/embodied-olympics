@@ -326,6 +326,18 @@ builder) and only interpolated online:
   same plan for the stance reached: one `joints` command (`ThrowSkill.throw_genes`). Another skill (the competition
   test) gets the request of the table throw with the same genes, its azimuth turned by the waist's correction.
 
+**Rebuilding the walk-in data** (`screen/walkin_build.py`, R1's builder; not in the simulator). `python3
+sports/basketball3x3/screen/walkin_build.py bin OUT/b_<YC> <YC> <SIDE>` builds one bin of the holder's facing error
+(YC its centre, -0.325 to 0.325 in steps of 0.05; SIDE -1 below 0, +1 above) in the solo world: the design search for
+the detour program, two of the table's throws re-solved for its end stance, the grids at the five phases, 12
+validation placements (13-18 min of one core a bin); `pack OUT.txt OUT/b_-0.325 ... OUT/b_0.325` writes the
+`WALKIN_B64` text, the programs in that order. The design, the replays and the grids are deterministic; the planner's
+choice of the base throws has a wall-clock budget and may differ under another load. `check P PH` re-derives an
+embedded (program, phase) block from the shipped program and centre and compares it with `WALKIN_B64`; `design YC
+SIDE` compares a bin's commands. 2026-10-31: programs 6 and 13 (phases 0, 1, 4) exact; the bins -0.125 and 0.125
+(programs 4 and 9, R1's earlier build: designed at 7.05 m, full rollouts only at the grid's centre) exact with
+`--d-end 7.05` and `--full centre` (program 4 then also records the grip forces its shipped block lacks).
+
 **The pick-up** (D22 dropped in low-10): study C's squat (d22 seed 0) with the right arm re-solved onto the ball by the
 numpy kinematics, the hand closed on the way down, one `joints` command (0.9 s down, 0.3 s, 0.9 s up), then the legs to
 FALCON; a ball seen lying still on the floor within 4 m is walked to (the robot keeps its heading when it is near).
