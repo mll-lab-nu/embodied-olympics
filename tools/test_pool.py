@@ -160,6 +160,23 @@ class Pool(unittest.TestCase):
             with self.assertRaises(pool_alloc.NoRoom):                   # both halves held by t1
                 pool_alloc.allocate("t2", {"A": 8}, 12, ["A"])
 
+    def test_seats_get_one_l3_domain_each(self):
+        """Chi 10-31 (SEATCPU B): on the official machine (g4-standard-48: 3 L3 domains of 8 cores, CPU c and c + 24
+        the two threads of a core) a duel's world (12) lands in core 0's domain and each 16-vCPU seat gets one whole
+        domain of its own (sysfs cache/index3/shared_cpu_list, tools/pool_alloc.py topology / take)."""
+        import tempfile
+        from unittest import mock
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            out = pool_alloc.allocate("duel", {"A": 16, "B": 16}, 12)
+        in_dom = lambda cpus, d: set(pool_alloc.parse_list(cpus)) <= set(pool_alloc.parse_list(dom[d]))  # noqa: E731
+        self.assertTrue(in_dom(out["RCB_SIM_CPUS"], 0), out)
+        self.assertEqual({out["RCB_POOL_CPUS_A"], out["RCB_POOL_CPUS_B"]}, {dom[1], dom[2]})
+
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]
         free = set(range(16))
