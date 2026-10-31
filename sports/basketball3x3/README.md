@@ -20,14 +20,25 @@ separately, never scored.
   closed-loop aim that re-plans after the walk and aims the throw's maximum-range release 6-10 cm long against the
   2 ms jitter, the other robots on the sidelines) made 72/72 from 8.5 m (60/60 in the solo world, 12/12 in the game
   world; 39/40 planning 1 s ahead; the ball in the ring at most 9.1 s after live), 70/72 from 9 m
-  (`ub/RESULTS_UB.md`). holder_angle, holder_yaw, guard_ahead and live_s are unchanged. Open: the holder's defender,
-  1.1 m in front of it (7.3-7.5 m from the ring), now stands in its walking path to a 2-point shot; agent R1 measures
-  whether that matters and the owner may change it.
-* **The reference cannot score from the check ball yet**: its open-loop table throws aim only from the check ball's
-  reproducible stance and its turn programs; walking in first it made 0 of 160 shots in the probe (the speed right,
-  the heading 15 degrees off). A walk-in shot with a closed-loop aim (agent R1) is to be integrated; until then B10
-  and E19 (the competition test's step contract, which needs our strategy's check-ball throw) are expected failures
-  (pytest xfail), and L1 / L2 (they never walk with the ball) and L3 have no shot from the check ball.
+  (`ub/RESULTS_UB.md`). holder_angle, holder_yaw, guard_ahead and live_s are unchanged. The holder's defender,
+  1.1 m in front of it (7.3-7.5 m from the ring), now stands in its walking path to a 2-point shot: measured below
+  (agent R1); the owner may change it.
+* **The reference walks in and shoots** (agent R1, 2026-10-31: "The walk-in shot" below). In in-process team games
+  against a passive team (every robot placed, the other team standing; 9 games per variant, each 12:0) its check-ball
+  possessions scored 54/56 (96 %, Wilson 88-99 %) with the ball's true position (the screening's reference) and 54/56
+  with its camera (the ball is in its hand, so both shoot alike); the release 7.5 s after the placement (median; at
+  most 8.1 s), the ball in the ring at most 9.4 s after it (the shot clock ends 12.5 s after it), every release beyond
+  the arc (6.87 m or more), no contact with the defender, no foul, no fall. The misses: a release that slipped (these
+  throws hold the ball at 27.8-29.8 N, the limit 30 N, and the grip between two grid throws that hold may not) and one
+  miss. Reference against reference (one game, seed 3): the check-ball team walked in and made 6 of 6 with the other
+  team's press on. L1 and L2 never walk with the ball, so they have no shot from the check ball; L3 (the reference
+  team) walks in (a short match: 2 of 3).
+* **The holder's defender in the walking path** (guard_ahead 1.1 m): the upper bound (the true state; a walk round the
+  defender's true spot, 1 m off its line to the ring) with every robot at its check-ball placement and the others
+  standing made 50/52 (96 %, Wilson 87-99 %; seeds 1-12 12/12), the two misses its planner's wall-clock budget under
+  load, not the defender; no contact with any robot, least distance 0.59 m (R1, `bb3rel_scratch/bb3rel/R1/`, step 1).
+  The reference's programs keep at least 0.55 m from the defender's nominal spot. A defender that moves into the path
+  (a press with contact) is not measured.
 * **A ball nobody takes after a made basket** (D11, `world.World._held_ball_team`, tests E33): after a basket the
   other team must take the ball under the ring (`world.inbound`, the possession already theirs); a ball nobody holds
   for 10 s is a held ball, and while no robot has held it since the basket it is now the check ball of the team that
@@ -260,9 +271,10 @@ reference's own table throws at the spots they serve, each kept if our implement
 * **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`, low-10): study C's upper-bound whole-body throws for
   the official court's 16 spots (`tests/b9_throws.json`, per ring height), replayed through the world's joint interface
   from study C's placement (the start pose placed at rest, 0.25 s) at the spots' real headings: at least 15 of 16 made.
-* **B10** (`tests`, `test_b10_reference_throws_from_the_check_ball`): the reference's own throw from check-ball spots
-  (`world.CHECK` holder_r, the holder placed facing the ring +- 0.35 rad, its turn program, the throw through the low
-  level's checks). low-11: an expected failure until the reference's walk-in shot lands (above).
+* **B10** (`tests`, `test_b10_reference_throws_from_the_check_ball`, low-11): the reference's own walk-in shot from
+  check-ball spots (`world.CHECK` holder_r, the holder facing the ring +- 0.35 rad, its program started at each of
+  the five phases): its program's path at least 0.55 m from the defender's nominal spot, a two-point release with time
+  for the flight, no fall, a basket from all spots but one (no release jitter; the rates under it: above).
 
 ## The reference player (`builtin_players.Reference`)
 
@@ -290,6 +302,30 @@ and a stand check with the real release. At a check ball the holder picks the pr
 matches its facing (`check_plan`); elsewhere (after a walk) the same table is used best effort (at most two FALCON
 turns, then the throw whose bearing is nearest, the waist up to 0.06 rad).
 
+**The walk-in shot** (low-11, agent R1, 2026-10-31; `walkin_*`, `Reference.walk_in_shot`). Low-11's check ball
+(8.4-8.6 m) is beyond the table's throws (7.6 m), and after a closed-loop walk the table's open-loop throws miss (0 of
+160 in the probe: the stance a walk ends in moves them by up to 1.7 m). FALCON's response from the check ball's
+standing state is deterministic: a fixed list of walking commands ends in the same stance from any placement (to 1e-4
+m and rad; the game world's other robots change nothing, bit for bit), though it depends on the start's phase (the
+tick the program starts on lies 0-4 world steps after PLACE_S: core/local.py calls a player every 5 steps; those 0-80
+ms change the end yaw by up to 0.1 rad). So the shot is measured per program and phase in the world itself (R1's
+builder) and only interpolated online:
+* the programs (`WALKIN_B64`, 14, one per 0.05 rad bin of the holder's facing error): the commands of a walk recorded
+  on the reference's 0.1 s tick, out beside the defender's nominal spot (1 m off its line to the ring, on the side the
+  holder faces) and on to about 7 m from the ring, then walk 0 and 1.5 s standing; the path keeps at least
+  `WALKIN_CLEAR` (0.55 m) from that spot; its end stance per phase;
+* the throws: per program and phase two of the table's throws re-solved for that stance (Gauss-Newton on the waist's
+  correction and the crouch gene: the throw's maximum-range release a few cm long of the ring; a phase whose stance
+  differs too much gets its own throws), rolled out on a grid (waist +-0.04 rad, crouch +-0.025) for every release ms
+  in a +-16 ms window: where the ball crosses the ring's plane on the way down (in the stance's frame), the largest
+  grip force up to the release, and whether the whole throw stands;
+* online (numpy, about 30 ms of CPU per call at most): PLACE_S after the placement the program whose end stance gives
+  the best P (the crossing within 0.11 m of a point 2.5 cm long of the ring's centre: the world's made region for
+  these throws; the 2 ms release jitter as Gaussian weights over the release ms; the interpolated grip at most 29.7 N;
+  the pelvis at the release at least 6.80 m from the ring), its commands at their ticks, and at its throw tick the
+  same plan for the stance reached: one `joints` command (`ThrowSkill.throw_genes`). Another skill (the competition
+  test) gets the request of the table throw with the same genes, its azimuth turned by the waist's correction.
+
 **The pick-up** (D22 dropped in low-10): study C's squat (d22 seed 0) with the right arm re-solved onto the ball by the
 numpy kinematics, the hand closed on the way down, one `joints` command (0.9 s down, 0.3 s, 0.9 s up), then the legs to
 FALCON; a ball seen lying still on the floor within 4 m is walked to (the robot keeps its heading when it is near).
@@ -306,15 +342,14 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
 
 ## Known issues
 
-* **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11's check ball at 8.4-8.6 m
-  is beyond its throws until its walk-in shot lands: above, and the numbers below are low-10's). Its throws are open
-  loop and reproducible only from the check ball's state and its turn programs (above): from there they score 85-93 %
-  (60 seeded check balls in the solo world with the 2 ms jitter: 55 planned, 51 made; from the canonical state per
-  distance 0.6-7.2 m: 9-12 of 12, mostly 12); after walking, the same throws are best effort (a slip or a miss is
-  common). Six truth-perception team games (reference vs reference, seeds 3-8): field goals 51/57 (89 %), 17.0 points a
-  game, 0.33 falls a game, 2.8 shot-clock violations and 11.7 stoppages a game, every game to the 11-point limit in
-  94-220 s of world time; check-ball shots 56 of 76 check balls, 51 made (low-8: 56 %, 17 points, 1.0-1.32 falls; low-9:
-  38 %).
+* **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11: it walks in first, the
+  walk-in shot above; the numbers below are low-10's). Its throws are open loop and reproducible only from the check
+  ball's state and its turn programs (above): from there they score 85-93 % (60 seeded check balls in the solo world
+  with the 2 ms jitter: 55 planned, 51 made; from the canonical state per distance 0.6-7.2 m: 9-12 of 12, mostly 12);
+  after walking, the same throws are best effort (a slip or a miss is common). Six truth-perception team games
+  (reference vs reference, seeds 3-8): field goals 51/57 (89 %), 17.0 points a game, 0.33 falls a game, 2.8 shot-clock
+  violations and 11.7 stoppages a game, every game to the 11-point limit in 94-220 s of world time; check-ball shots
+  56 of 76 check balls, 51 made (low-8: 56 %, 17 points, 1.0-1.32 falls; low-9: 38 %).
 * **"Make it, take it" at FALCON's speed**: after a made basket the ball bounces about 6 s under the ring (nobody hands
   it over, TAKE_S off); the defenders at home catch a slow bounce or pick it up, but clearing it to beyond the arc
   (about 6.3 m) takes about 10 s at the walker's 0.8 m/s with the ball, so most such possessions end in a shot-clock
@@ -323,11 +358,12 @@ in the air (a shot) sends every robot to 1.4 m from the ring; a low ball near: c
   the other team's check ball (D11, above); a ball taken and not cleared within 12 s still goes to the scorers.
 * **The scripted levels** (coach.py, 2026-10-27, agent T) are development opponents (to find bugs and rule loopholes),
   not calibrated to targets: the fixed-opponent board is paused (the maintainer, 2026-10-27). low-11: with the check
-  ball beyond shooting range none of them scores from it until the walk-in shot lands (above); the rest of this item is
-  low-10's. Every point of this game comes from check balls: a team keeps the check ball while it scores (after a made
-  basket the other team cannot clear and shoot within the 12 s shot clock: it loses the ball as a held ball or a
-  violation; a miss usually goes out of bounds to the other team), so a game is decided by each team's check-ball
-  success and the first possession. The levels differ in how surely they shoot at a check ball; none plays by contact:
+  ball beyond shooting range L1 and L2 (they never walk with the ball) have no shot from it and L3 walks in (the
+  reference's walk-in shot, above); the rest of this item is low-10's, and the levels are to be redesigned. Every
+  point of this game comes from check balls: a team keeps the check ball while it scores (after a made basket the
+  other team cannot clear and shoot within the 12 s shot clock: it loses the ball as a held ball or a violation; a
+  miss usually goes out of bounds to the other team), so a game is decided by each team's check-ball success and the
+  first possession. The levels differ in how surely they shoot at a check ball; none plays by contact:
   * L1 `narrow`: the holder throws from where the referee placed it, never turning (the table's program-0 throw
     whose bearing is nearest the ring's, its aim corrected only within the audited range); the others stand.
   * L2 `shooter`: the holder shoots as the reference does (its check-ball turn programs, never walking with the

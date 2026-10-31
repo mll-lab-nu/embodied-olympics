@@ -14,6 +14,9 @@ plays them over HTTP; core.local in process).
   Random     seeded random low-level commands within the limits (check policy; a coach seat: one robot drawn per call).
 
 The tactics (one robot; no messages between the seats: a team plan every robot knows, and the referee's events):
+  check ball    (low-11: the holder placed 8.4-8.6 m from the ring, beyond the table's throws) the walk-in shot: a
+                walking program round the defender's nominal spot to about 7 m, then the throw its data plans for the
+                stance reached (the section "the walk-in shot")
   holder        the ball into the right hand (our throw is right-handed), the arms to the carry pose; not cleared
                 and inside the arc: dribble out (D19: walk) to 0.2 m beyond the arc on its side, round a blocker;
                 then stand still 0.8 s facing the ring and shoot (the speed for the distance from the ballistic model
