@@ -66,6 +66,7 @@ def main():
     ap.add_argument("--v-fwd", type=float, default=0.8)
     ap.add_argument("--t-start", type=float, default=0.3)
     ap.add_argument("--t-react", type=float, default=0.25)
+    ap.add_argument("--truth", action="store_true", help="machine: plan from the launch's true flight (diagnostic)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.environ.setdefault("MUJOCO_GL", "egl")
@@ -138,7 +139,13 @@ def main():
                 t0 = time.perf_counter()
                 sk = pl.shot_key(st)
                 plan = None
-                if sk is not None:
+                if sk is not None and a.truth and m.machine is not None and m.machine.launches:
+                    ln = m.machine.launches[-1]
+                    if pl.eye.key != sk[0]:
+                        pl.eye.key, pl.eye.choice = sk[0], None
+                    plan = pl.eye.plan((ln["k"] * 0.01, np.array(RL.to_side(1, ln["p0"]), float),
+                                        np.array(RL.to_side(1, ln["v0"]), float), 0.0), k)
+                elif sk is not None:
                     plan = pl.eye.frame(kf, ob["image_png_b64"], ob["view_cameras"][-1], sk[0], sk[1], k)
                 dt = time.perf_counter() - t0
                 if plan is not None:
@@ -158,7 +165,8 @@ def main():
                 pending.append((k + 1 + int(d // 0.01), s, body))
         for s in seats:                          # diagnostics at the planned contact step of each stroke
             sw = players[s].swing
-            if sw and sw.get("k_c") == k and not sw.get("_logged"):
+            if sw and sw.get("k_c") - int(round(players[s].STROKE_SHIFT * sw.get("scale", 1.0) / 1.7)) == k and \
+                    not sw.get("_logged"):                                                      # the contact step
                 sw["_logged"] = True
                 si = m.side_of[s]
                 w = m.g.worlds[si]
@@ -169,15 +177,35 @@ def main():
                 rec.setdefault("contacts", []).append({
                     "k": k, "seat": s, "racket": np.round(c, 3).tolist(), "shuttle": np.round(sh, 3).tolist(),
                     "err": np.round(sh - c, 3).tolist(), "pelvis": [round(rs["x"], 3), round(rs["y"], 3)],
-                    "target": pl.get("target"), "plan_contact": pl.get("contact"), "k_fit": pl.get("k_fit"),
+                    "target": None if players[s].target is None else np.round(players[s].target, 3).tolist(),
+                    "plan_contact": pl.get("contact"), "plan_k_c": pl.get("k_c"), "k_fit": pl.get("k_fit"),
+                    "scale": sw.get("scale"),
+                    "row": sw.get("row"), "plan_rel": pl.get("rel"), "ret_land": pl.get("ret_land"),
                     "head_rel": np.round(c[:2] - np.array([rs["x"], rs["y"]]), 3).tolist() + [round(float(c[2]), 3)],
                     "retimes": players[s].stats["retimes"], "waist": [round(float(x), 3) for x in rs["joints"][12:15]],
                     "yaw": round(float(rs["yaw"]), 3),
                     "rarm": [round(float(x), 3) for x in rs["joints"][22:29]],
                     "rarm_target": [round(float(x), 3) for x in w.joint_view()["targets"][22:29]]})
+        n_shots = len(m.g.shots)
         t0 = time.perf_counter()
         m.step()
         rec["world_s"].append(time.perf_counter() - t0)
+        for sh in m.g.shots[n_shots:]:                # diagnostics: what the hit did against the plan's model
+            s = m.names[sh["side"]]
+            if s not in players or sh.get("serve"):
+                continue
+            w = m.g.worlds[sh["side"]]
+            c, n, v = w.racket()
+            pl = players[s].plan or {}
+            sw = players[s].swing or {}
+            opt = next((o for o in players[s].eye.table.options if o["scale"] == sw.get("scale") and o["row"] == sw.get("row")), {})
+            rec.setdefault("hits", []).append({
+                "k": int(m.k), "seat": s, "v_out": np.round(np.asarray(RL.to_side(sh["side"], m.g.sh.v), float), 3).tolist(),
+                "racket_n": np.round(n, 3).tolist(), "racket_v": np.round(v, 3).tolist(),
+                "plan_n": opt.get("normal"), "plan_v": opt.get("vel"), "plan_ret": sw.get("ret_land"),
+                "sw_scale": sw.get("scale"), "sw_row": sw.get("row"),
+                "k_c": (players[s].swing or {}).get("k_c"), "hit_k": sh.get("k"), "hit_pos": sh.get("pos"),
+                "plan_contact": pl.get("contact"), "offcentre": sh.get("offcentre"), "racket_speed": sh.get("racket_speed"), "yaw": round(float(w.robot_state(0)["yaw"]), 3)})
         if m.k % 2000 == 0:
             print(f"k {m.k} scores {m.scores()} wall {time.time() - t_wall:.0f}s", flush=True)
     pool.shutdown(wait=False, cancel_futures=True)
@@ -203,7 +231,7 @@ def main():
            "refused": rec["refused"], "refused_why": rec["refused_why"][:30], "applied": rec["applied"],
            "render_s": E._pct(rec["render_s"]), "world_s": E._pct(rec["world_s"]),
            "players": {s: players[s].summary() for s in seats},
-           "contacts": rec.get("contacts", []),
+           "contacts": rec.get("contacts", []), "hit_diag": rec.get("hits", []),
            "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
     if a.mode == "machine":
         feeds = []
@@ -216,7 +244,8 @@ def main():
             inside = abs(land[0]) <= m.court.X and -m.court.Y <= land[1] <= 0.0
             con = next(((t, q) for t, q, qv in fl if q[1] < -0.3 and qv[2] < 0 and q[2] <= E.ZC), None)
             at = rec["robot_at"]["A"].get(ln["k"])
-            row = {"point": ln["point"], "k": ln["k"], "in": bool(inside), "land": land[:2].round(3).tolist()}
+            row = {"point": ln["point"], "k": ln["k"], "in": bool(inside), "land": land[:2].round(3).tolist(),
+                   "p0": p0.round(4).tolist(), "v0": v0.round(4).tolist()}
             if con is not None and at is not None:
                 tgt = con[1][:2] - E.HIT_REL[:2]
                 dx, dy = float(tgt[0] - at[0]), float(tgt[1] - at[1])

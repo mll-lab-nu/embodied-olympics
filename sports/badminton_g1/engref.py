@@ -6,8 +6,10 @@ twin, the platform's weights, never in a player seat) and hits it with the joint
   perception  (Eye, its own process over HTTP) each camera frame: the orange cork in both head-camera tiles -> rays;
               a flight (drag model) fitted to the rays of the shot under way (the last FIT_N frames, Gauss-Newton,
               warm-started); the prediction to the floor -> the contact: the first point on its half where it falls
-              through the canned stroke's contact height (HIT_TABLE[77], 1.10 m) at least MIN_LEAD_S ahead; the
-              pelvis target = contact - HIT_REL; shots predicted to land out are let go
+              through the head's height of a stroke option (rl/g1_strokes.json: the canned stroke at time scales
+              0.8-1.25 x contact rows, measured on the walking G1) whose return (the impact law, the flight) lands
+              in the far court, at least MIN_LEAD_S ahead; the pelvis target = contact - the option's head offset
+              (turned by the pelvis's yaw); shots predicted to land out are let go
   legs        (control loop, every 2 control steps = 20 ms) the walking policy on the seat's own state: the command
               from a position controller towards the target (facing the net), home after its own shot
   stroke      the canned forehand's arm rows sent with the legs' rows once the contact is CANNED_CONTACT_ROW + SEND
@@ -32,6 +34,7 @@ import time
 import numpy as np
 
 import builtin_players as BP
+import contact as CT                             # the impact law (the toolkit's /opt/ro/lib/contact.py)
 import walker_g1 as WK
 
 DT = 0.01
@@ -73,15 +76,39 @@ def _integrate(X, t_out, dt=0.002):
     return out
 
 
+def detect_size(img):
+    """builtin_players.detect plus the cork's pixel count: (u, v, n) or None."""
+    r, g, b = (img[..., i].astype(np.int16) for i in range(3))
+    c = r - b
+    m = (r > 90) & (c > 45) & (g - b > 0.15 * c) & (g - b < 0.75 * c)
+    ys, xs = np.nonzero(m)
+    if len(xs) < 3 or len(xs) > 4000:
+        return None
+    mx, my = np.median(xs), np.median(ys)
+    sel = (np.abs(xs - mx) <= 40) & (np.abs(ys - my) <= 40)
+    h, w = img.shape[:2]
+    if not sel.any() or xs[sel].min() <= 0 or ys[sel].min() <= 0 or xs[sel].max() >= w - 1 or ys[sel].max() >= h - 1:
+        return None
+    return float(xs[sel].mean()) + 0.5, float(ys[sel].mean()) + 0.5, int(sel.sum())
+
+
 class FlightFit:
     """Rays of the cork (frame time, origin, direction) -> (t0, p0, v0) under the documented flight (drag)."""
 
-    FIT_N = 30                                   # frames in a fit (0.6 s at one frame per 20 ms)
+    FIT_N = 60                                   # frames in a fit (1.2 s at one frame per 20 ms)
     MIN_FRAMES, MIN_SPAN = 4, 0.06
+    SIGMA_RAY = 0.005                            # m: a ray's miss at the cork's distance (the priors' unit)
+    OUTLIER_RAD = 2.0 / 325.0                    # a sighting more than 2 px off the fitted flight is dropped
+    RANGE_REL = 0.07                             # the cork's size gives its range to 7 % (one tile, 1 sigma)
+    USE_RANGE = False                            # the cork's size as its range: biased the fits (drills): off
+    RANGE_K = 36.9                               # range (m) = RANGE_K / sqrt(cork pixels) (measured: the 12 cm cork)
+    PRIOR = {"z": (1.4, 0.35), "y": (1.6, 0.8)}  # where a shot starts (the hitter's half, the hitter's racket
+                                                 # height: robots 0.9-1.9 m, the machine 1.6 m), at the heard time
 
-    def __init__(self):
+    def __init__(self, t_hit=None):
         self.frames = []                         # (t, [(o, d), ...])
         self.est = None                          # (t0, p0, v0, rms)
+        self.t_hit = t_hit                       # when the shot was played (state.t_since_played): the prior's time
 
     def add(self, t, rays):
         if not rays or any(abs(t - f[0]) < 1e-6 for f in self.frames):
@@ -96,8 +123,11 @@ class FlightFit:
             return None
         t0 = fr[0][0]
         ts = np.array([t - t0 for t, rs in fr for _ in rs])
-        O = np.array([o for _, rs in fr for o, _ in rs])
-        D = np.array([d for _, rs in fr for _, d in rs])
+        O = np.array([r[0] for _, rs in fr for r in rs])
+        D = np.array([r[1] for _, rs in fr for r in rs])
+        RG = np.array([r[2] if len(r) > 2 and r[2] else np.nan for _, rs in fr for r in rs])
+        has_rg = np.isfinite(RG)
+        wr = np.where(has_rg, self.SIGMA_RAY / (self.RANGE_REL * np.where(has_rg, RG, 1.0)), 0.0)
         P = np.eye(3)[None] - D[:, :, None] * D[:, None, :]
         tu, inv = np.unique(np.round(ts, 6), return_inverse=True)
         if self.est is not None:                 # warm start: the last estimate carried to t0
@@ -107,25 +137,59 @@ class FlightFit:
                 q = _integrate(x[None], np.array([t0 - e0]))[0, 0]
                 q2 = _integrate(x[None], np.array([t0 - e0 + 0.01]))[0, 0]
                 x = np.r_[q, (q2 - q) / 0.01]
-        else:                                    # no drag, linear: P (p + v t + g t^2 / 2 - o) = 0
+        dh = None if self.t_hit is None or self.t_hit > t0 else t0 - self.t_hit
+        wz = self.SIGMA_RAY / self.PRIOR["z"][1]
+        wy = self.SIGMA_RAY / self.PRIOR["y"][1]
+        if self.est is None:                     # no drag, linear: P (p + v t + g t^2 / 2 - o) = 0 (+ the prior)
             A = np.concatenate([np.concatenate([P, ts[:, None, None] * P], 2)], 0).reshape(-1, 6)
             g = np.array([0.0, 0.0, -GRAV])
             B = np.einsum("nij,nj->ni", P, O - 0.5 * g * ts[:, None] ** 2).reshape(-1)
+            if dh is not None:
+                A = np.vstack([A, wz * np.array([0, 0, 1, 0, 0, -dh]), wy * np.array([0, 1, 0, 0, -dh, 0])])
+                B = np.r_[B, wz * (self.PRIOR["z"][0] + 0.5 * GRAV * dh * dh), wy * self.PRIOR["y"][0]]
             x = np.linalg.lstsq(A, B, rcond=None)[0]
         eps = np.r_[np.full(3, 1e-3), np.full(3, 1e-3)]
         lam = 1e-3
         for _ in range(8):
             X = np.vstack([x, x + np.diag(eps)])
             Q = _integrate(X, tu)[:, inv]                                  # (7, nrays, 3)
-            R = np.einsum("nij,bnj->bni", P, Q - O[None])                  # residuals
-            r0 = R[0].reshape(-1)
-            J = ((R[1:] - R[:1]).reshape(6, -1) / eps[:, None]).T
+            R = np.einsum("nij,bnj->bni", P, Q - O[None]).reshape(7, -1)   # residuals
+            if has_rg.any():                                               # the cork's size: its range
+                rgq = np.linalg.norm(Q - O[None], axis=2)
+                R = np.hstack([R, (wr[None] * np.where(has_rg[None], rgq - np.nan_to_num(RG)[None], 0.0))])
+            if dh is not None:                                             # the prior on the shot's start
+                zh = X[:, 2] - X[:, 5] * dh - 0.5 * GRAV * dh * dh
+                yh = X[:, 1] - X[:, 4] * dh
+                R = np.hstack([R, (wz * (zh - self.PRIOR["z"][0]))[:, None], (wy * (yh - self.PRIOR["y"][0]))[:, None]])
+            r0 = R[0]
+            J = ((R[1:] - R[:1]) / eps[:, None]).T
             H = J.T @ J
             dx = np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-9), -J.T @ r0)
             x = x + dx
             if np.abs(dx[:3]).max() < 1e-4 and np.abs(dx[3:]).max() < 1e-3:
                 break
         Q = _integrate(x[None], tu)[0][inv]
+        miss = np.linalg.norm(np.einsum("nij,nj->ni", P, Q - O), axis=1) / np.maximum(np.linalg.norm(Q - O, axis=1), 0.1)
+        bad = miss > self.OUTLIER_RAD
+        if bad.any() and not getattr(self, "_refit", False) and (~bad).sum() >= 6:
+            keep = set(np.nonzero(~bad)[0].tolist())            # drop the outlying sightings (a cork partly hidden
+            i = 0                                                # or merged with something orange) and fit again
+            frames = []
+            for t, rs in self.frames:
+                rs2 = []
+                for r in rs:
+                    if t < fr[0][0] - 1e-9 or i in keep or t > fr[-1][0] + 1e-9:
+                        rs2.append(r)
+                    if fr[0][0] - 1e-9 <= t <= fr[-1][0] + 1e-9:
+                        i += 1
+                if rs2:
+                    frames.append((t, rs2))
+            self.frames, self._refit = frames, True
+            self.est = None
+            try:
+                return self.solve()
+            finally:
+                self._refit = False
         rms = float(np.sqrt(np.mean(np.einsum("nij,nj->ni", P, Q - O) ** 2) * 3))
         if not np.isfinite(rms) or not np.all(np.isfinite(x)):
             self.est = None
@@ -158,12 +222,21 @@ class Eye:
     """Frames -> the shot's contact plan {key, k_c, contact, target, land, in, rms, k_fit}."""
 
     MIN_LEAD_S = 0.15                            # a contact at least this far ahead of the newest frame's time + L
+    SKIP = 8                                     # the first frames after a hit are not used (the cork leaves the
+                                                 # hitter partly hidden: sightings 4 px off, drills 10-31)
+    SLOW_BONUS = float(os.environ.get("ENGREF_SLOW", "0"))
+    T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
+    LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
+                                                 # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
 
-    def __init__(self, f_px, court):
+    def __init__(self, f_px, court, table=None):
         self.f = float(f_px)
         self.court = court
         self.key, self.fit, self.k_from = None, None, 0
+        self.npx = []
+        self.choice = None
+        self.table = StrokeTable(table or os.path.join(os.path.dirname(WK.DEFAULT), "g1_strokes.json"))
         self.stats = {"perceive_s": [], "fit_s": []}
 
     def frame(self, k_frame, png_b64, cams, key, k_from, k_now):
@@ -171,7 +244,8 @@ class Eye:
         k_now: the world's step now. A plan or None."""
         t0 = time.perf_counter()
         if key != self.key:
-            self.key, self.fit, self.k_from = key, FlightFit(), int(k_from)
+            self.key, self.fit, self.k_from = key, FlightFit(t_hit=(int(k_from) - 2) * DT), int(k_from) + self.SKIP
+            self.npx = []
         if key is None or k_frame < self.k_from or not png_b64:
             return None
         T = BP.tiles({"image_png_b64": png_b64})
@@ -179,36 +253,182 @@ class Eye:
             return None
         rays = []
         for i, img in enumerate(T[0][:len(cams)]):
-            uv = BP.detect(img)
-            if uv is not None:
-                rays.append(BP.ray(cams[i], uv, self.f))
+            det = detect_size(img)
+            if det is not None and self.npx and det[2] < 0.6 * float(np.median(self.npx[-10:])):
+                det = None                       # a cork partly hidden (the launch, a racket): its centre is off
+            if det is not None:
+                self.npx.append(det[2])
+                o, d = BP.ray(cams[i], det[:2], self.f)
+                rays.append((o, d, FlightFit.RANGE_K / math.sqrt(det[2]) if FlightFit.USE_RANGE and det[2] >= 12
+                             else None))
+                if DEBUG:
+                    self.stats.setdefault("sizes", []).append([int(k_frame), i, det[2], o.round(4).tolist(),
+                                                               d.round(5).tolist()])
         self.stats["perceive_s"].append(time.perf_counter() - t0)
+        if DEBUG:
+            self.stats.setdefault("trace", []).append([int(k_frame), len(rays)])
         if not rays:
             return None
         t1 = time.perf_counter()
         est = self.fit.add(k_frame * DT, rays)
         self.stats["fit_s"].append(time.perf_counter() - t1)
+        if DEBUG:
+            self.stats["trace"][-1].append(None if est is None else round(est[3], 4))
+            if est is not None:
+                pr = predict(est[1], est[2], t_max=4.0)
+                self.stats["trace"][-1] += [np.round(pr[-1][1][:2], 3).tolist(), round(est[0] + pr[-1][0], 3)]
         if est is None or est[3] > self.MAX_RMS:
             return None
         return self.plan(est, k_now)
 
     def plan(self, est, k_now):
+        """The contact for the stroke option that returns the shuttle into the other court (the stroke table: time
+        scale x contact row -> the head's height, offset, face and velocity), the one closest to the robot's
+        reach; the option is kept for the shot once chosen (only re-chosen while its return would land out)."""
         t0, p, v, rms = est
         c = self.court
         pts = predict(p, v, t_max=4.0)
         t_now = k_now * DT
         land = pts[-1][1]
         inside = abs(land[0]) <= c.X + 0.05 and -c.Y - 0.05 <= land[1] <= 0.0
-        for t, q, qv in pts:
-            ta = t0 + t
-            if ta < t_now + self.MIN_LEAD_S or q[1] > -0.3 or qv[2] >= 0 or q[2] > ZC:
-                continue
-            k_c = int(round(ta / DT))
-            return {"key": self.key, "k_c": k_c, "contact": q.round(4).tolist(),
-                    "target": [round(float(q[0] - HIT_REL[0]), 4), round(float(q[1] - HIT_REL[1]), 4)],
-                    "land": land.round(3).tolist(), "in": bool(inside), "rms": round(rms, 4), "k_fit": int(k_now)}
-        return {"key": self.key, "k_c": None, "land": land.round(3).tolist(), "in": bool(inside), "rms": round(rms, 4),
+        base = {"key": self.key, "land": land.round(3).tolist(), "in": bool(inside), "rms": round(rms, 4),
                 "k_fit": int(k_now)}
+        T, Z, V = (np.array([x[0] for x in pts]) + t0 + self.T_BIAS, np.array([x[1] for x in pts]),
+                   np.array([x[2] for x in pts]))
+        ok = (T >= t_now + self.MIN_LEAD_S) & (Z[:, 1] <= -0.3) & (V[:, 2] < 0)
+        opts = self.table.options
+        idx = []
+        for o in opts:                          # the first point of the descent through the option's head height
+            j = np.nonzero(ok & (Z[:, 2] <= o["rel"][2]))[0]
+            idx.append(int(j[0]) if len(j) else -1)
+        cand = [(i, o, j) for i, (o, j) in enumerate(zip(opts, idx)) if j >= 0]
+        if not cand:
+            return {**base, "k_c": None}
+        q = np.array([Z[j] for _, _, j in cand])
+        vin = np.array([V[j] for _, _, j in cand])
+        n = np.array([o["normal"] for _, o, _ in cand])
+        vh = np.array([o["vel"] for _, o, _ in cand])
+        vout = np.array([CT.impact(vh[m], vin[m], n[m], CT.M_NOMINAL, r=0.03)[0] for m in range(len(cand))])
+        lands, z_net = fly(q, vout)
+        lands[:, :2] += self.LAND_CORR            # the hits' measured returns: the model's landings, corrected
+        good = (np.abs(lands[:, 0]) <= c.X - 0.25) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
+               (z_net >= c.NET_TOP + 0.3)
+        prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
+        pick = None
+        if prev is not None:
+            pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1] and good[m]), None)
+        if pick is None:
+            gi = np.nonzero(good)[0]
+            if len(gi):                          # deep and towards the middle of the far half's width
+                hs = np.hypot(vh[gi, 0], vh[gi, 1])          # slower heads forgive timing errors
+                slow = np.array([cand[m][1]["scale"] >= 1.4 for m in gi], float)   # the slow strokes' returns
+                sc = -np.abs(lands[gi, 1] - 0.6 * c.Y) - 0.5 * np.abs(lands[gi, 0]) - 0.3 * hs + self.SLOW_BONUS * slow   # match
+                                                                                   # the model best (drills)
+                pick = int(gi[int(np.argmax(sc))])
+            elif prev is not None:
+                pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1]), None)
+            if pick is None:                     # nothing lands in: the nominal stroke
+                pick = next((m for m, (_, o, _) in enumerate(cand) if o["scale"] == 1.0 and o["row"] == o["crow"]), 0)
+        i, o, j = cand[pick]
+        self.choice = (self.key, i)
+        k_c = int(round(T[j] / DT))
+        return {**base, "k_c": k_c, "contact": Z[j].round(4).tolist(), "rel": o["rel"], "scale": o["scale"],
+                "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
+                "ret_good": bool(good[pick])}
+
+
+def fly(q, v, dt=0.004, t_max=3.0):
+    """Batched flights from q (B, 3) at v (B, 3) to the floor: the landing points and each one's height at the net
+    (y = 0)."""
+    p, v = q.astype(float).copy(), v.astype(float).copy()
+    g = np.array([0.0, 0.0, -GRAV])
+    land = np.full_like(p, np.nan)
+    z_net = np.full(len(p), -1.0)
+    live = np.ones(len(p), bool)
+    t = 0.0
+    while live.any() and t < t_max:
+        s = np.sqrt((v * v).sum(1, keepdims=True))
+        v = v + (g - K_DRAG * s * v) * dt
+        p1 = p + v * dt
+        cross = live & (p[:, 1] < 0) & (p1[:, 1] >= 0)
+        z_net[cross] = p1[cross, 2]
+        down = live & (p1[:, 2] <= 0)
+        land[down] = p1[down]
+        live &= ~down
+        p = p1
+        t += dt
+    land[live] = p[live]
+    return land, z_net
+
+
+class StrokeTable:
+    """rl/g1_strokes.json (diag/strokecal.py): per time scale and contact row the head's offset from the pelvis, its
+    height, the face normal and the head velocity (the robot facing +y, standing on the walking policy)."""
+
+    def __init__(self, path):
+        import json
+        d = json.load(open(path))
+        self.options = []
+        for sc, S in d["scales"].items():
+            for r, R in S["rows"].items():
+                if abs(int(r) - S["contact_row"]) > 4:
+                    continue
+                self.options.append({"scale": float(sc), "row": int(r), "crow": int(S["contact_row"]),
+                                     "n_rows": int(S["n_rows"]), "rel": R["rel"], "normal": R["normal"],
+                                     "vel": R["vel"]})
+
+
+CAN = np.asarray(BP.CANNED["q"], float)          # the canned forehand: 137 rows of the 14 arm joints
+CAN_N = len(CAN)
+KEEP_ROWS = 25                                   # a re-timed stroke's last rows before the contact keep their speed
+
+
+def base_index(scale, row):
+    """The canned stroke's (fractional) row that row `row` of its version resampled to `scale` is."""
+    n = int(round(CAN_N * scale))
+    return row * (CAN_N - 1) / (n - 1)
+
+
+def rows_at(idx):
+    """Arm rows at fractional indices of the canned stroke."""
+    idx = np.clip(np.asarray(idx, float), 0, CAN_N - 1)
+    return np.stack([np.interp(idx, np.arange(CAN_N), CAN[:, j]) for j in range(14)], -1).round(4).tolist()
+
+
+def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4):
+    """The forehand's rows for a plan sent at k_now (row 0 takes effect at k_now + 1) whose canned index reaches the
+    option's contact index (base_index(scale, row)) at k_contact: from index u0 (0: the ready pose, holding it first
+    when early; otherwise the index the arm is at, re-timed by warping the rest of the approach, at most max_warp
+    faster or slower than the option's speed), then the follow-through at the option's speed. (indices, None) or
+    (None, why)."""
+    bc = base_index(scale, row)
+    rate = (CAN_N - 1) / (int(round(CAN_N * scale)) - 1)          # canned rows per 10 ms at this scale
+    N = k_contact - (k_now + 1)                                    # rows until the contact row (exclusive)
+    if N < 1 or bc - u0 <= 0:
+        return None, "too late"
+    nominal = (bc - u0) / rate
+    if u0 <= 0.0 and N >= nominal:                                 # from the ready pose: hold, then the stroke
+        hold = int(round(N - nominal))
+        app = list(np.linspace(0.0, bc, int(round(nominal)) + 1)[:-1])
+        idx = [0.0] * hold + app
+    else:                                                          # keep the last KEEP rows at the option's speed
+        keep = min(KEEP_ROWS, N - 1)                               # (the head's speed at contact is the table's);
+        u1 = bc - rate * keep                                      # warp only the approach before them
+        if keep >= 1 and u1 > u0 and N - keep >= 1:
+            warp = (u1 - u0) / rate / (N - keep)
+            if not (1 / max_warp <= warp <= max_warp):
+                return None, f"warp {warp:.2f}"
+            idx = list(np.linspace(u0, u1, N - keep + 1)[:-1]) + list(bc - rate * np.arange(keep, 0, -1))
+        else:
+            warp = nominal / N
+            if not (1 / max_warp <= warp <= max_warp):
+                return None, f"warp {warp:.2f}"
+            idx = list(np.linspace(u0, bc, N + 1)[:-1])
+    tail = list(np.arange(bc, CAN_N - 1, rate)) + [CAN_N - 1.0]
+    idx = idx + tail
+    if len(idx) > 300:
+        return None, "longer than a plan"
+    return idx, None
 
 
 # ---------------------------------------------------------------------------------------------- the player
@@ -219,7 +439,10 @@ class EngReference:
     K_POS, A_MAX = 3.0, 2.0                      # the position controller: gain (1/s), deceleration (m/s^2)
     DEAD = 0.03                                  # m: closer than this, stand still
     SEND = 3                                     # the stroke's rows go out once the contact is ROW + SEND steps ahead
-    RETIME_STEPS, RETIME_DK = 12, 2              # re-time a sent stroke while within this many rows, by >= this many
+    MIN_RETIME_STEPS = 30                        # a running stroke is re-timed until this close to its contact
+    STROKE_SHIFT = int(os.environ.get("ENGREF_SHIFT", "-5"))  # steps: the face meets the shuttle this much before the
+                                                 # table's contact row (drills, the shuttle's true flight, 10-31), at
+                                                 # the time scale 1.7 (in proportion to the scale)
 
     def __init__(self, spec, seat, seed=0, walker_path=None):
         self.spec = spec
@@ -319,7 +542,12 @@ class EngReference:
         tgt = np.asarray(self.HOME, float)
         t_rem = 1.0
         if pl is not None and pl.get("k_c") is not None and pl.get("in", True):
-            tgt = np.asarray(pl["target"], float)
+            q = ((robot.get("joint_layer") or {}).get("imu") or {}).get("quat") or [1, 0, 0, 0]
+            dy = WK.yaw_of(q) - math.pi / 2       # the head's offset turns with the pelvis
+            c_, s_ = math.cos(dy), math.sin(dy)
+            hr = pl.get("rel") or HIT_REL
+            rel = np.array([c_ * hr[0] - s_ * hr[1], s_ * hr[0] + c_ * hr[1]])
+            tgt = np.asarray(pl["contact"][:2], float) - rel
             t_rem = max(0.05, (pl["k_c"] - k) * DT)
         elif pl is not None and not pl.get("in", True):
             self.stats["let_go"] += 1 if self.swing is None and not pl.get("_counted") else 0
@@ -356,28 +584,35 @@ class EngReference:
         return (f, l, wz)
 
     def stroke_rows(self, k, pl):
-        """The canned forehand's arm rows to send now (or None)."""
+        """The forehand's arm rows to send now (the plan's option, its contact index on the contact step), or None:
+        the stroke starts once the contact is its approach + SEND steps ahead; while it runs, every new contact step
+        (or option) warps the rest of its approach from where the arm is (stroke_plan)."""
         if pl is None or pl.get("k_c") is None or not pl.get("in", True):
             return None
-        k_c = int(pl["k_c"])
-        if self.swing is None:
-            if k_c - k > ROW + 1 + self.SEND:
-                return None
-            rows = BP.canned_rows(k, k_c)
-            if rows is None:
-                return None
-            self.swing = {"k_sent": k, "k_c": k_c}
-            self.stats["strokes"] += 1
-            return rows
+        sc = float(pl.get("scale", 1.0))
+        k_c, row = int(pl["k_c"]) + int(round(self.STROKE_SHIFT * sc / 1.7)), int(pl.get("row", ROW))
         sw = self.swing
-        start = sw["k_c"] - ROW                     # the step its first moving row takes effect
-        if k < start + self.RETIME_STEPS and abs(k_c - sw["k_c"]) >= self.RETIME_DK:
-            rows = BP.canned_rows(k, k_c)
-            if rows is not None:
-                sw.update(k_sent=k, k_c=k_c)
-                self.stats["retimes"] += 1
-                return rows
-        return None
+        if sw is None:
+            if k_c - k > row + 1 + self.SEND:
+                return None
+            idx, why = stroke_plan(sc, k, k_c, row)
+            if idx is None:
+                return None
+            self.swing = {"k0": k + 1, "idx": idx, "k_c": k_c, "row": row, "scale": sc, "ret_land": pl.get("ret_land")}
+            self.stats["strokes"] += 1
+            return rows_at(idx)
+        if k_c == sw["k_c"] and sc == sw["scale"] and row == sw["row"]:
+            return None
+        if k_c - k < self.MIN_RETIME_STEPS:
+            return None
+        j = k + 1 - sw["k0"]                        # the row of the sent plan that would be in force at k + 1
+        u0 = sw["idx"][min(max(j, 0), len(sw["idx"]) - 1)]
+        idx, why = stroke_plan(sc, k, k_c, row, u0=u0)
+        if idx is None:
+            return None
+        sw.update(k0=k + 1, idx=idx, k_c=k_c, row=row, scale=sc, ret_land=pl.get("ret_land"))
+        self.stats["retimes"] += 1
+        return rows_at(idx)
 
     # -------------------------------------------------------------- the serve (stiff stand)
     def serve(self, st, k, serve):
@@ -410,7 +645,7 @@ class EngReference:
         return None
 
     def summary(self):
-        return {"decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
+        return {"trace": self.eye.stats.get("trace"), "sizes": self.eye.stats.get("sizes"), "decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
                 "fit_s": _pct(self.eye.stats["fit_s"]),
                 **{k: v for k, v in self.stats.items() if k not in ("decide_s",)}}
 

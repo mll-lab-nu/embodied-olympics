@@ -1,0 +1,102 @@
+"""G1ENG: the canned forehand's racket at contact, measured in the CPU match world on a G1 that stands on the
+platform's walking policy (walker_g1.py, zero command): for each time scale of the stroke (its rows resampled) and
+each row around its contact, the head centre relative to the pelvis (court frame, the robot facing +y), the face
+normal and the head velocity, averaged over a few placements. Writes the stroke table engref.py loads
+(rl/g1_strokes.json: data, not weights).
+
+    python3 diag/strokecal.py --policy rl/g1_walk.npz --out rl/g1_strokes.json
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPORT = os.path.dirname(HERE)
+ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
+for p in (SPORT, ROOT, os.path.join(ROOT, "framework"), HERE):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import numpy as np  # noqa: E402
+
+import builtin_players as BP  # noqa: E402
+import walker_g1 as WK  # noqa: E402
+import walkcheck as WC  # noqa: E402
+
+SCALES = (0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8)
+
+
+def scaled_rows(scale):
+    can = np.asarray(BP.CANNED["q"], float)
+    n = int(round(len(can) * scale))
+    src = np.linspace(0, len(can) - 1, n)
+    return np.stack([np.interp(src, np.arange(len(can)), can[:, j]) for j in range(14)], -1)
+
+
+def contact_row(scale):
+    return int(round(BP.CANNED_CONTACT_ROW * scale))
+
+
+def measure(policy, scale, trial, lead=60):
+    sim = WC.Sim(policy, 1, trial)
+    sim.place(0.0, -1.6)
+    rows = scaled_rows(scale)
+    rc = contact_row(scale)
+    lo, hi = rc - 6, rc + 6
+    out = {}
+    for i in range(lead + len(rows) + 10):
+        if i % 2 == 0:
+            r = sim.robot()
+            row15 = sim.wk.step(r, (0.0, 0.0, 0.0))
+            body = WK.Walker.plan(row15)
+            if i == lead:                         # the stroke's row 0 takes effect at step lead + 1 (delay 1)
+                body = {"type": "plan", "groups": ["legs", "waist", "arms"],
+                        "q": [[round(float(x), 5) for x in row15] + [round(float(y), 5) for y in a] for a in rows]}
+            sim.send(body)
+        sim.step()
+        j = sim.k - (lead + 1)                    # the row in force during the step just taken
+        if lo <= j <= hi:
+            w = sim.w
+            c, n, v = w.racket()
+            st = w.robot_state(0)
+            out[j] = {"rel": [float(c[0] - st["x"]), float(c[1] - st["y"]), float(c[2])], "normal": n.tolist(),
+                      "vel": v.tolist(), "yaw": float(st["yaw"])}
+        if sim.robot()["joint_layer"]["down"]:
+            return None
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--policy", default=WK.DEFAULT)
+    ap.add_argument("--trials", type=int, default=1)
+    ap.add_argument("--out", default=os.path.join(SPORT, "rl", "g1_strokes.json"))
+    a = ap.parse_args()
+    table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
+    import hashlib
+    table["policy_sha"] = hashlib.sha256(open(a.policy, "rb").read()).hexdigest()[:16]
+    for sc in SCALES:
+        runs = [m for m in (measure(a.policy, sc, t) for t in range(a.trials)) if m]
+        rows = {}
+        for j in sorted(runs[0]):
+            R = [r[j] for r in runs if j in r]
+            rel = np.mean([x["rel"] for x in R], 0)
+            nrm = np.mean([x["normal"] for x in R], 0)
+            nrm = nrm / np.linalg.norm(nrm)
+            vel = np.mean([x["vel"] for x in R], 0)
+            rows[str(j)] = {"rel": np.round(rel, 4).tolist(), "normal": np.round(nrm, 4).tolist(),
+                            "vel": np.round(vel, 3).tolist(),
+                            "spread_m": round(float(np.max(np.std([x["rel"] for x in R], 0))), 4)}
+        table["scales"][str(sc)] = {"n_rows": len(scaled_rows(sc)), "contact_row": contact_row(sc), "rows": rows,
+                                    "trials": len(runs)}
+        print(sc, contact_row(sc), rows.get(str(contact_row(sc))), flush=True)
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    json.dump(table, open(a.out, "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

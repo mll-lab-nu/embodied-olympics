@@ -381,6 +381,8 @@ class Machine:
         # G1ENG 10-31: high lobs (apex about 4.5 m) that give a walking G1 time to cover 1-2 m on the x0.4 court:
         # the shuttle falls through 1.1 m 1.5-1.8 s after the launch (standard: 0.8-1.1 s)
         "high": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 15.0), "angle": (65.0, 80.0)},
+        # and higher still (apex about 5.5 m, the contact 1.7-2.0 s after the launch): room for moves of 1-2 m
+        "lob": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 18.0), "angle": (70.0, 82.0)},
     }
 
     def __init__(self, seed, court, preset="standard", balls=None):
