@@ -5,8 +5,8 @@ kicker or dribbler numbers is meant to be realistic beyond the limits it shares 
 
 - hull: a cylinder 0.18 m wide, 0.148 m high (rulebook §3.2.2 <= 0.18 x 0.15; TIGERs v2020 ETDP table 1), 2.62 kg
   (TIGERs v2020), floating 2 mm above the carpet (the base is a planar joint: slide x, slide y, hinge yaw);
-- base: bodies/servo.PlanarBase on the norm with the proposal's limits (3 m/s, 3 m/s^2 accelerating and braking,
-  150 m/s^3 ESTIMATE, 20 rad/s, 50 rad/s^2, yaw jerk ESTIMATE), tracked by a PD with velocity feed-forward on each joint;
+- base: bodies/servo.PlanarBase on the norm with the proposal's limits (3 m/s, 4.7 m/s^2 accelerating and braking,
+  235 m/s^3 ESTIMATE, 20 rad/s, 50 rad/s^2, yaw jerk ESTIMATE), tracked by a PD with velocity feed-forward on each joint;
   the drive force is capped at 40 N (ESTIMATE, stub only);
 - kicker: an impulse when the ball is in the kick zone (the "light barrier" in front of the hull): flat <= 8.5 m/s
   (TIGERs v2020 ETDP), chip at 45 deg <= 5.5 m/s (Sumatra config), speed error sd 0.18 m/s (ZJUNlict 2024 TDP), heading
@@ -39,8 +39,9 @@ LIMITS = dict(
     base=dict(
         mode="norm",
         speed_m_s=3.0,
-        accel_m_s2=3.0,
-        jerk_m_s3=150.0,
+        accel_m_s2=4.7,
+        brake_m_s2=5.9,
+        jerk_m_s3=235.0,
         yaw_rate_rad_s=20.0,
         yaw_accel_rad_s2=50.0,
         yaw_jerk_rad_s3=2500.0,

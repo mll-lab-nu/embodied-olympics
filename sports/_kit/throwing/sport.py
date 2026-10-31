@@ -7,7 +7,8 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                them ends (the player's world stays as it ended for the review; the next trial starts on time)
   actions      low (PlanLayer), from the athlete on turn: {"type": "stance", x, y, facing} before the robot moves;
                {"type": "plan", groups, rows[, qd, tau, kp, kd, k0], release_s}: the robot library's joint arbiter's
-               plan (bodies/control/arbiter.py: rows held over their control step, its limits and gain caps) of some
+               plan (bodies/control/arbiter.py: rows held over their control step, its limits; gains clipped only at
+               the simulator's stability bound) of some
                joint groups, when the hand lets go, and the match's control step of the first row (a plan in parts
                joins exactly, as tabletennis's traj); {"type": "walk", vx, vy, wz}: the walking policy;
                {"type": "handback", group}. A command takes effect only in the trial it was sent in.
@@ -35,7 +36,7 @@ from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase,
 from kit import timeline, wind as windmod
 from kit.throwing import field as fieldmod, library, robot as R, scene, venue as rules
 from kit.throwing.series import Series, compare
-from kit.throwing.world import (GROUPS, HIDDEN, MAX_ROWS, RATE_HZ, READY_GAINS, TRIAL_CAP_S, WALKER, WALKERS, World, player_model,
+from kit.throwing.world import (GROUPS, HIDDEN, MAX_ROWS, RATE_HZ, READY_GAINS, TRIAL_CAP_S, WALKER, WALKERS, World, gain_bounds, player_model,
                                 world_xml)
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -362,7 +363,8 @@ def plan_fields() -> dict:
                                                                      "feed-forward; default 0)"},
             "tau": {**rows, "optional": True, "unit": "N m", "doc": "optional: each row's feed-forward torques"},
             "kp": {**gain, "unit": "N m/rad", "doc": "optional, with kd: the joints' stiffness from step k0 on "
-                                                     "(default: the gains in force; caps in /spec robot.servo)"},
+                                                     "(default: the gains in force; any value >= 0, clipped at the "
+                                                     "stability bound /spec robot.servo kp_max)"},
             "kd": {**gain, "unit": "N m s/rad", "doc": "optional, with kp: the joints' damping"},
             "k0": timeline.field(),
             "release_s": {**num, "min": -1.0, "max": MAX_ROWS / RATE_HZ, "unit": "s", "default": -1.0,
@@ -378,7 +380,8 @@ def no_entity(body: dict) -> None:
 
 def check_plan(body: dict, n: int, now: int) -> dict:
     """The rows, speeds, torques, gains and k0 of a plan of n columns, as numbers (rows to 4 decimals, speeds and
-    torques to 3); the arbiter checks the rest (ranges, speed limits, continuity, gain caps) as the plan is applied."""
+    torques to 3); the arbiter checks the rest (ranges, speed limits, continuity; gains above the simulator's stability
+    bound clipped) as the plan is applied."""
     out = {}
     for key, digits in (("rows", 4), ("qd", 3), ("tau", 3)):
         if key not in body:
@@ -574,6 +577,11 @@ PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); eve
             "plan takes them over from the walking policy) refuses the plan; one plan per 20 ms; the last row holds "
             "when the rows run out. Groups under no plan: the legs on the walking policy, the waist and the arms "
             "holding where they are (with gravity compensation)")
+GAIN_BOUND = ("kp / kd: any values >= 0, as the real G1's LowCmd takes them; every torque still within the motor's "
+              "torque-speed curve and peak torque. kp_max / kd_max are only the simulator's numerical-stability bound "
+              "(not a property of the real robot: the 1 ms PD is explicit and stable while 1e-6 kp + 2e-3 kd < 4 I, I "
+              "the joint's effective inertia; kp_max = 4 I / h^2, kd_max = 2 I / h, each gain alone): a gain above it "
+              "is clipped to it (the arbiter's event gain_clipped)")
 
 
 def inside(lo: float, hi: float) -> list[float]:
@@ -584,7 +592,8 @@ def inside(lo: float, hi: float) -> list[float]:
 def robot_spec(robot) -> dict:
     """The robot as its maker would document it, from the robot library (bodies/unitree_g1): its joints in the
     arbiter's order (range, speed limit, peak torque, the motor's torque-speed curve), the joint groups (columns),
-    the servo (the plan's law, the gains a plan runs at by default, their caps, the plan limits), the walking policy's
+    the servo (the plan's law, the gains a plan runs at by default, the simulator's gain bound, the plan limits), the
+    walking policy's
     command range, the stand, where the implement is held, and its MJCF (the library's floating G1 without a hand, a
     site `grip` where the implement is held; its mesh files beside it in the seat)."""
     D = R.BODY.decl
@@ -595,9 +604,10 @@ def robot_spec(robot) -> dict:
                         "motor": R.motor(j.name)} for j in robot.joints],
             "groups": {g: [int(i) for i in R.GROUPS[g]] for g in GROUPS},
             "servo": {"law": PLAN_LAW, "kp": r4(READY_GAINS[0]), "kd": r4(READY_GAINS[1]),
-                      "kp_max": LL["kp_max"], "kd_max": LL["kd_max"], "max_rows": MAX_ROWS,
+                      "kp_max": r4(gain_bounds()[0]), "kd_max": r4(gain_bounds()[1]), "bound": GAIN_BOUND,
+                      "max_rows": MAX_ROWS,
                       "plan_interval_steps": LL["min_plan_interval_steps"], "control_dt_s": 1.0 / RATE_HZ},
-            "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"]["command_accel"],
+            "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"].get("command_accel"),
                      "walker": WALKER, "policy": f"{WALKERS[WALKER]}; a walk command hands planned legs back to it "
                                                  "first (0.3 s blend, then it holds still until the robot is stable)"},
             "stand": r4(robot.home), "hold": {"hand": robot.hand, "pos": list(robot.grip_pos),

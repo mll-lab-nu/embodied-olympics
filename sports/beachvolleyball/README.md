@@ -23,8 +23,8 @@ the player's program sends `joints` (all 29 targets, or the 17 of waist and arms
 `plan`, `walk_plan`, `release`, and `toss`; no skill is given (no `hit`, no kick); the walker's use is recorded
 (`final.json` `walker_usage`, not scored). Toolkit (`seat/toolkit.toml` 2.0.0): the robot model, the robot library's
 code, FALCON, the IK library, robot-only physics (`seat/lib/robot_sim.py`) and the practice service's client
-(`seat/lib/practice.py`; the practice worlds, D1: a ball launcher or the public L1 pair, run next to the simulator,
-not in the seat). A `hit` of the player's own is an optional diagnostic, evaluated after the match on hidden requests
+(`seat/lib/practice.py`; the practice worlds, D1: a ball launcher with the other side's robots off the field (not
+built), or the public L1 pair, run next to the simulator, not in the seat). A `hit` of the player's own is an optional diagnostic, evaluated after the match on hidden requests
 and with our reference strategy (`lowlevel/`, not scored). The oracle is `OpenReference`. B9 (`b9.py`): the
 upper-bound receivers against legal services.
 

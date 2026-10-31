@@ -322,7 +322,7 @@ class G1Rig:
         W = D["walk"]
         self.LO = np.r_[-np.array(L["walk"]["command_max"]), jr[2, 0], jr[0, 0], jr[3:10, 0]]
         self.HI = np.r_[np.array(L["walk"]["command_max"]), jr[2, 1], jr[0, 1], jr[3:10, 1]]
-        self.VEL = np.r_[L["walk"]["command_accel"], L["waist"]["speed_rad_s"][2], L["waist"]["speed_rad_s"][0],
+        self.VEL = np.r_[SV.walk_rate(L["walk"]), L["waist"]["speed_rad_s"][2], L["waist"]["speed_rad_s"][0],
                          L["arm"]["speed_rad_s"]]
         if self.planar:                           # the planar copy: u[0:3] = the pelvis position, as a mobile base
             self.LO[0:3], self.HI[0:3] = -np.inf, np.inf
@@ -367,7 +367,7 @@ class G1Rig:
             self.leg_targets = self.policy.default.copy()
         # the servos (bodies/servo.py): the upper body's commanded joints (setpoints at the speed limits, the motor
         # curves at the output), the legs' output stage (the motor curves), the walking command (the real joystick
-        # range, rate-limited)
+        # range; no rate limit: Unitree's deployment has none)
         upper_keys = ([None] * 3 if self.planar else []) + [short(j) for j in body.joints(arm, fixed_base=True)]
         leg_keys = [] if self.fixed_base else [short(j) for j in LEGS]
         self.servo, self.legs_act, self.ACC = SV.legged_layout(model, self, D, body.dt / body.substeps, upper_keys,
@@ -431,7 +431,7 @@ class G1Rig:
         (or the kick's leg targets)."""
         if self.fixed_base:
             return
-        self.cmd = self.walk(u[0:3]).copy()        # the real joystick range, rate-limited (bodies/servo.py)
+        self.cmd = self.walk(u[0:3]).copy()        # the real joystick range (bodies/servo.py)
         if self.mode == "kick":
             self.leg_targets = self.kicker.step(d)
             if self.kicker.done:

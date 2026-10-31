@@ -52,7 +52,7 @@ TARGET = {"a1": "A1", "a2": "A2", "a4": "A4", "b2": "B2", "b3np": "B3", "b3sw": 
 MAIN = ["ref", "rep1", "rep2", "ctrl", "a1", "a2", "a4", "b2", "b3np", "b3sw"]     # 40 seeds per level
 SECOND = ["a1s", "a2w", "a4s", "b2w", "b3rnd"]                                     # 15 seeds per level
 CALIB = ["cal", "cals"]                                                            # 40 / 15 seeds per level
-EVERY = 8          # control steps between observations: effect D = 2 steps after the observation, then the camera
+EVERY = 8          # control steps between observations: effect 2 steps after the observation (the former D), then the camera
                    # reference observes again 6 steps later (the service timing measured at x10, worldrun.py
                    # ServiceLatency: effect 2, wait 6)
 

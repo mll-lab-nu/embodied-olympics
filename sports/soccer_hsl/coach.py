@@ -2,7 +2,7 @@
 (Coach, plan_robot, the ready-state formations, the pass / shot helpers) and the truth reference (level "reference").
 Split from soccer.py (the world) on 2026-10-21 so that the world can be built without the official opponent: soccer.py is
 shared physics (the simulator, the practice sandbox), this file is private_official (sport.toml [package]): it is never
-in a seat, the practice sandbox or the practice NPC's container. The world imports it lazily, only for a scripted team
+in a seat, the practice sandbox or the practice player's container. The world imports it lazily, only for a scripted team
 (World(scripted=...)); the code moved unchanged (the goldens replay to the same state hashes).
 
 It reads the world only through its public state (World.truth: the true state, the scripted opponent's privilege).
@@ -99,6 +99,30 @@ COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
 for _k in (1, 2, 3):
     COACH_LEVELS[f"{_k}t"] = dict(COACH_LEVELS[_k])
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], obs="camera")
+# soccer-rc-10 (Chi 2026-10-30, review doc realtime1): on the natural gait (soccer.SCRIPTED_GAIT "nat", a body with
+# loco_nat.npz) L1-L3 walk and kick much better than on Loco (truth reference vs L3: 0 / 10 wins, goals 7:47); their
+# strength is brought back by weakening their DECISIONS only, never their speed: the reaction delay (delay_s), the
+# decision cadence (every, control steps), how loosely they line up a kick (pos_tol / yaw_tol, x their Loco values) and
+# the distance they shoot from (shoot_m). Calibrated at x1 on the camera latency L = 2 (world-level matches, cluster A, the
+# truth reference on Loco vs the level; seeds 11-50): reference vs L1 19 / 20 wins (goals 71:9), vs L2 17 / 20
+# (55:19), vs L3 10 / 20 (40:34); ladder L2 vs L1 8 / 10, L3 vs L2 9 / 10 (review doc realtime1, natcal/r4-r5).
+NAT_DECISIONS = {1: dict(delay_s=3.0, every=50, pos_tol=0.35, yaw_tol=0.525, shoot_m=2.5),
+                 2: dict(delay_s=3.0, every=50, pos_tol=0.21, yaw_tol=0.30, shoot_m=3.0),
+                 3: dict(delay_s=2.0, every=25, pos_tol=0.10, yaw_tol=0.16, shoot_m=4.0)}
+
+
+def _nat_levels():
+    """The official levels on the natural gait: NAT_DECISIONS over their Loco parameters."""
+    import os as _os
+    import soccer as _S
+    if _S.SCRIPTED_GAIT != "nat" or not _os.path.exists(_os.path.join(
+            _os.path.dirname(_os.path.abspath(__file__)), "rl", "scripted", _S.BODY_NAME, "loco_nat.npz")):
+        return
+    for k, d in NAT_DECISIONS.items():
+        COACH_LEVELS[k] = dict(COACH_LEVELS[k], **d)
+
+
+_nat_levels()
 # level 4 (L-RL, not official; RCB_LEVEL=4): the RL-trained opponent of rl_opponent.py (a fixed-weight policy that
 # chooses skills per robot); levels 1-3 unchanged
 # level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with

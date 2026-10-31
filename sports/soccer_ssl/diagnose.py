@@ -36,13 +36,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 VALIDITY_REPORT = "http://host-1.example.org:8042/read/?doc=diagssl"   # screening/diag_ssl_zh.md
-def _d_steps():
-    import tomllib
-    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
-        return int((tomllib.load(f).get("timing") or {}).get("reaction_delay_steps", 0))
-
-
-D_STEPS = _d_steps()     # sport.toml [timing] reaction_delay_steps (local episodes: an act takes effect exactly D after)
+D_STEPS = 0              # an act without a known observation step answered the state of its effect step (core 0.5.0:
+                         # e = r + L, L = 0 here; in-process episodes take every act in effect at once)
 DT = 0.01                # control step (s)
 REACH = 0.09             # robot centre -> the ball at its dribbler (bodies/ssl_robot; builtin_players.KICK_REACH)
 HALF_L, GOAL_HW = 6.0, 0.9      # the field of the replayed match (trace() sets them: Division A 6.0 / 0.9, B 4.5 / 0.5)
@@ -233,7 +228,7 @@ def _flip_for(seat, tr):
 def _touch_steps(tr):
     """per robot index: sorted array of step indices with a touch."""
     tm = tr["touch"]
-    return {i: np.nonzero((tm >> i) & 1)[0] for i in range(10)}
+    return {i: np.nonzero((tm >> i) & 1)[0] for i in range(2 * NT)}  # both teams (Division A: 22 robots)
 
 
 def _next_touch(tr, i0):
@@ -251,7 +246,7 @@ def _last_toucher(tr, i):
         return None, None
     s = int(nz[j])
     m = int(tr["touch"][s])
-    who = [r for r in range(10) if (m >> r) & 1]
+    who = [r for r in range(2 * NT) if (m >> r) & 1]
     return who[0], s
 
 
@@ -332,7 +327,7 @@ def _phase_numbers(tr, cmds, i0, i1, team):
         b = tr["ball"][i]
         R = tr["robots"][i]
         on = tr["on"][i]
-        ours = [n for n in range(1, 5) if on[n]]
+        ours = [n for n in range(1, NT) if on[n]]
         if not ours:
             continue
         S["n"] += 1
@@ -384,7 +379,7 @@ def _implied_seat(rep, us, seat, tr):
              path; err_space = the offset vector's length, err_time = when the true ball was / will be nearest to the
              implied point minus the effect time (searched over the last 0.6 s too: a point the ball already passed
              gives a negative time); extra: the offset (dx, dy), ball speed, robot-ball distance, the time the robot
-             needs to get there at the platform's limits (3 m/s, 3 m/s^2) vs the ball's true arrival
+             needs to get there at the platform's limits (3 m/s, 4.7 m/s^2) vs the ball's true arrival
       pass   a kick of ours whose true heading points within 0.6 m of a teammate's latest move target (>= 0.8 m ahead):
              implied = that target, truth = the true ball path's nearest point to it; err_space = the miss distance;
              extra: the ball's true speed there, the lane's openness (nearest opponent to the kick-target segment at
@@ -496,7 +491,7 @@ def _implied_seat(rep, us, seat, tr):
         nxt, who = None, None
         for s_ in tr["_any_touch"][np.searchsorted(tr["_any_touch"], i + 1):]:
             m_ = int(tr["touch"][s_])
-            ws = [r for r in range(10) if (m_ >> r) & 1 and (r != n or s_ - i > 30)]
+            ws = [r for r in range(2 * NT) if (m_ >> r) & 1 and (r != n or s_ - i > 30)]
             if ws:
                 nxt, who = int(s_), ws[0]
                 break
@@ -586,7 +581,7 @@ def _who(who, recv=None):
 
 
 def _reach_time(p, v, q, vmax=3.0, amax=3.0):
-    """the platform's limits (bodies/ssl_robot: 3 m/s, 3 m/s^2): bang-bang time from (p, v) to stop at q (upper bound
+    """the platform's limits (bodies/ssl_robot: 3 m/s, 4.7 m/s^2): bang-bang time from (p, v) to stop at q (upper bound
     of arriving: braking included), a property of the robot, not of the player."""
     dx, dy = q[0] - p[0], q[1] - p[1]
     d = math.hypot(dx, dy)

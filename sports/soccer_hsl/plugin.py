@@ -220,8 +220,8 @@ class SoccerMatch(MatchBase):
         self.cfg = cfg
         self.single = len(set(cfg.side_of(s) for s in cfg.seats)) == 1   # one side (match, team_match): vs Coach
         pr = (cfg.params or {}).get("practice") or {}
-        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B stands still on the
-        # skill layer (no scripted coach); never set by a match (RO_PARAMS has no such key)
+        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B is off the field
+        # (World absent: out of the world, no contacts, in no state; no scripted coach); never set by a match
         self.no_opponent = pr.get("opponent") == "none" and self.single
         self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
         if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
@@ -229,16 +229,20 @@ class SoccerMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
         self.joint_level = (cfg.action_level or "high") == "low"
-        # each seat's action level: the task's, except a practice world's NPC seat (the black-box practice NPC plays
+        # each seat's action level: the task's, except a practice world's practice player seat (the black-box practice player plays
         # its team at the high level, the seat's team at the joint level: a mixed-level world)
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
+                         absent=("B",) if self.no_opponent else ())
+        # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
+        # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
+        self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
-        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
         timing = parity.seat_timing(cfg, DECL)
         for t, c in self.w.coaches.items():
@@ -377,17 +381,18 @@ class SoccerMatch(MatchBase):
     def tiebreaks(self):
         """The legacy winner rule (soccer.World: _finish / _pso_winner), named: more goals (in regulation or by the
         mercy rule) -> the shoot-out's 3 kicks each -> sudden death ranked by the HSL kick categories -> the seeded
-        coin toss (the last resort, not from the rulebook)."""
+        coin toss (the last resort, not from the rulebook). A fixture that allows a draw ([tiebreaks] draw_after =
+        "goals", core 0.5.2): a level full time ends the world with no winner, the core calls it a draw."""
         def by(*hows):
             return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows else None
         return [("goals", by("regulation", "mercy")), ("shootout", by("pso")),
                 ("sudden_death", by("pso_sudden_death")),
-                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done else None)]
+                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.winner else None)]
 
     def ranking(self):
         """Only when the core gives every seat of the team format its own side (no MatchConfig.sides): the winning
         team's seats first."""
-        if not self.w.done:
+        if not self.w.done or self.w.winner is None:
             return None
         win = self.w.winner
         return [s for s in self.cfg.seats if s[0] == win] + [s for s in self.cfg.seats if s[0] != win]
@@ -444,7 +449,8 @@ class SoccerMatch(MatchBase):
         if w.done:
             pso = w.pso_score()
             out["result"] = {"score": {"us": w.score[team], "them": w.score[S.OTHER[team]]},
-                             "winner": "us" if w.winner == team else "them", "how": w.end_reason,
+                             "winner": None if w.winner is None else "us" if w.winner == team else "them",   # None: draw
+                             "how": w.end_reason,
                              "shootout": None if not pso else {"us": pso[team], "them": pso[S.OTHER[team]]}}
         return out
 
@@ -627,14 +633,14 @@ class Soccer:
     # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, skill layer, referee,
     # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
     # L1-L3 are never a practice opponent, decided 10-21):
-    #   none  format match's world, team B standing on the skill layer (no coach): drills against nobody
-    #   npc   the duel's world with the black-box practice NPC (sport.toml [devworld.npc], npc/ in its own container,
-    #         core/npc.py) playing team B at the high level from team B's own observation (cameras, own robots,
+    #   none  format match's world, team B off the field (World absent): drills against nobody
+    #   practice_player   the duel's world with the black-box practice player (sport.toml [devworld.practice_player], practice_player/ in its own container,
+    #         core/practice_player.py) playing team B at the high level from team B's own observation (cameras, own robots,
     #         referee); you play team A at your task's level
     #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
     # In every world you are team A, in team A's frame (you attack +x), whatever your match seat. /set places robots
     # and the ball (team A's frame).
-    PRACTICE_OPPONENTS = ("none", "npc", "self")
+    PRACTICE_OPPONENTS = ("none", "practice_player", "self")
     PRACTICE_SEED_BASE = 1_000_000
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
@@ -655,9 +661,9 @@ class Soccer:
         if opponent == "none":
             return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
                                        params={**params, "practice": {"opponent": "none", "seat": seat}}, **base)
-        if opponent == "npc":
+        if opponent == "practice_player":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
-                                       params={**params, "practice": {"opponent": "npc", "seat": seat,
+                                       params={**params, "practice": {"opponent": "practice_player", "seat": seat,
                                                                       "levels": {"B": "high"}}}, **base)
         if opponent == "self":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
@@ -667,7 +673,7 @@ class Soccer:
 
     def practice_seats(self, cfg_practice, seat):
         """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
-        "self" world (the NPC plays B in an "npc" world)."""
+        "self" world (the practice player plays B in an "practice_player" world)."""
         pr = (cfg_practice.params or {}).get("practice") or {}
         return ("A", "B") if pr.get("opponent") == "self" else ("A",)
 
@@ -700,6 +706,9 @@ class Soccer:
             return float(v[0]), float(v[1])
 
         todo = []
+        if body.get("opponents") and w.absent:
+            raise Refused("opponents: there are none in this practice world (opponent none: the other team is off the "
+                          "field); open one with opponent practice_player or self to place opponents", 409)
         for key, t in (("robots", team), ("opponents", S.OTHER[team])):
             group = body.get(key) or {}
             if not isinstance(group, dict):
@@ -879,7 +888,7 @@ class Soccer:
                                "range_max": [round(float(x), 3) for x in _WHI],
                                "rate": "the walking skill moves its command toward yours by at most %s (m/s^2, m/s^2, "
                                        "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
-                                       % [float(x) for x in S.SKL.CMD_ACC],
+                                       % [float(x) for x in (S.skl_mod().CMD_ACC if not m.is_joint(seat) else ())],
                                "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
                                         "it holds the head at %s rad (yaw, pitch): the camera's view" % (
                                             S.BODY_NAME, list(S.BW["athlete_head"]))},
@@ -983,8 +992,10 @@ class Soccer:
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
-            out["robot"] = dict(out["robot"], walk_limits_note="walk, walk_limits, strike_zone and kick describe the "
-                                "scripted team's skill layer, not your robots")
+            # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
+            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
+            out["robot"] = {k: v for k, v in out["robot"].items()
+                            if k not in ("walk", "walk_limits", "kick", "ball_skills", "strike_zone")}
         return out
 
     def players(self):

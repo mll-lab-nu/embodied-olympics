@@ -91,11 +91,18 @@ DA_KEEPOUT = 0.2 + ROBOT_R  # §8.4.1.1
 configure_field("A")
 
 # ------------------------------------------------------------------------------------------------ the robot (body.toml)
-V_MAX, A_MAX = 3.0, 3.0
+V_MAX, A_MAX = 3.0, 4.7
+# the crash guard's and the Engineer base controller's planned braking (m/s^2), below the robot's 4.7 / 5.9: with the
+# faster robots of ssl-3 the built-in teams crashed several times as often as the 2025 teams; a guard planning at 2.0
+# from 2.5 m out (Division A) brings it near (review-notes/screening/ssl_teamtactics_1026_zh.md 9)
+A_GUARD = 2.0
 YAW_RATE_MAX, YAW_ACCEL_MAX = 20.0, 50.0   # [limits.base] yaw_rate_rad_s, yaw_accel_rad_s2 (the low level's BaseDriver)
 STOP_SPEED = 1.5            # §5.1.1 (agent's own duty, interfaces §0)
 KICK_MAX_LEGAL = 6.5        # §8.4.2.2; the kicker's speed error is 3 % (sigma), so aim below
 KICK_SAFE = 6.0
+# never sit on the ball (§8.1 no progress after 5 s; S21): a carrier that has had the ball this long without a pass or
+# shot plays it (a pass, back if need be, else a push into space ahead); this long, it kicks along its heading now
+HOLD_RELEASE_S, HOLD_KICK_S = 2.5, 3.5
 RECEIVE_MAX = 4.0           # the dribbler holds a ball arriving up to ~4.5 m/s (A's lab: 10/10 at 4 m/s)
 
 # ------------------------------------------------------------------------------------------------ the ball (measured)
@@ -635,7 +642,7 @@ class TeamBase:
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
         self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
-        #                                  D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
+        #                                  the former D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
@@ -740,7 +747,7 @@ class TeamBase:
             # keep the closing speed under ~1.1 m/s, whatever the other robot does. Division A (11 v 11, crowded):
             # from further away, with the braking distance (the robot slows at ~2.4 m/s^2 before the contact)
             ux, uy = unit(p[0] - r.p[0], p[1] - r.p[1])
-            reach = 1.6 if DIVISION == "A" else 0.6
+            reach = 2.5 if DIVISION == "A" else 0.6
             for k, o in list(self.v.own.items()) + [(-1 - k, o) for k, o in self.v.opp.items()]:
                 if k == n or not o.on:
                     continue
@@ -750,7 +757,7 @@ class TeamBase:
                     towards = max(0.0, -(o.v[0] * rx + o.v[1] * ry) / dd)
                     ok_v = max(0.3, 1.1 - towards)
                     if DIVISION == "A":
-                        ok_v = math.sqrt(ok_v * ok_v + 2 * 0.8 * A_MAX * max(0.0, dd - 0.25))
+                        ok_v = math.sqrt(ok_v * ok_v + 2 * 0.8 * A_GUARD * max(0.0, dd - 0.25))
                     elif dd >= 0.6:
                         continue
                     vmax = min(vmax if vmax is not None else self.vmax, ok_v)
@@ -1893,6 +1900,10 @@ class Reference(TeamBase):
                 self.locked_until[n] = v.t + 0.3
             self.plan = None
             return
+        h = self.hold_start.get(n)
+        held = v.t - h[2] if h is not None else 0.0
+        if held > HOLD_RELEASE_S and (r.beam or r.engaged) and self.release(n, held):
+            return
         if pl["kind"] == "shield":
             err = wrap(pl["yaw"] - r.yaw)
             self.move(n, r.p, r.yaw + max(-0.9, min(0.9, err)), avoid=False, da=False)
@@ -1934,6 +1945,57 @@ class Reference(TeamBase):
                 if pl.get("redirect"):
                     self.stats["redirects"] = self.stats.get("redirects", 0) + 1
             self.plan = None
+
+    def release(self, n, held):
+        """the carrier has had the ball for `held` > HOLD_RELEASE_S without playing it (no lane for a pass or a shot,
+        pressed, or a kick that never fired): play it now so the game does not stop for no progress (§8.1; the same
+        team holding the ball at two no-progress stops in a row gives the other team a free kick, S21). The best pass
+        with a margin above -0.3 s (also backwards), else the push into space ahead; after HOLD_KICK_S a kick along
+        the heading at once unless that points at the own goal (then the robot turns towards the push first).
+        Returns True when it commanded the robot."""
+        v = self.v
+        r = v.own[n]
+        pl = self.plan
+        if pl is None or pl.get("why") != "release":
+            pl = None
+            if self.passing:
+                cands = [(k, q) for k in self.receivers(n) for q in self.pass_points(k)]
+                for (k, q), o in zip(cands, self._pass_options(n, cands)):
+                    if o is not None and o["margin"] > -0.3 and (pl is None or o["margin"] > pl["margin"]):
+                        pl = dict(num=n, kind="pass", target=o["target"], speed=o["speed"], mode=o["mode"], recv=k,
+                                  T=o["T"], t=v.t, margin=o["margin"], redirect=o.get("redirect"), why="release")
+            if pl is None:
+                tgt, sp = self.push_target(v.ball)
+                pl = dict(num=n, kind="push", target=tgt, speed=sp, mode="flat", t=v.t, why="release")
+            self.plan = pl
+            self.stats["releases"] = self.stats.get("releases", 0) + 1
+        hx, hy = math.cos(r.yaw), math.sin(r.yaw)
+        ga = math.atan2(OWN_GOAL[1] - r.p[1], OWN_GOAL[0] - r.p[0])
+        at_own_goal = abs(wrap(r.yaw - ga)) < 0.6
+        if held > HOLD_KICK_S and not at_own_goal and self.kick_ready(n, 2.5) and \
+                v.t - self.last_kick.get(n, -9.0) > 0.3:
+            fwd = r.v[0] * hx + r.v[1] * hy
+            self.kick(n, min(3.0, KICK_SAFE - max(0.0, fwd)), "flat")
+            self.kick_cool[n] = v.t + 0.4
+            self.locked_until[n] = v.t + 0.25
+            self.hold_start.pop(n, None)
+            self.plan = None
+            self.stats["release_kicks"] = self.stats.get("release_kicks", 0) + 1
+            self.log.append((round(v.t, 2), "release_kick", n))
+            return True
+        tol = 0.3 if pl["kind"] == "push" else max(0.06, min(0.15, math.atan2(0.3, max(dist(r.p, pl["target"]), 0.5))))
+        if self.turn_and_kick(n, pl["target"], pl["speed"], pl["mode"], tol=tol):
+            self.kick_cool[n] = v.t + 0.4
+            self.locked_until[n] = v.t + 0.25
+            if pl["kind"] == "pass":
+                self.pass_ = dict(recv=pl["recv"], q=pl["target"], t=v.t, deadline=v.t + pl["T"] + 1.2,
+                                  redirect=pl.get("redirect"), **{"from": n})
+                self.stats["passes"] = self.stats.get("passes", 0) + 1
+            else:
+                self.stats["clears"] = self.stats.get("clears", 0) + 1
+            self.log.append((round(v.t, 2), "release_" + pl["kind"], n))
+            self.plan = None
+        return True
 
     def decide(self, n, dd):
         """the carrier's choice: shot, pass, carry, or push / clear."""
@@ -2598,12 +2660,12 @@ class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
     called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
-    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the 3 m/s^2 so that the robot's own
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the robot's acceleration limit so that the robot's own
     jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
     min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
     the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
-    delay, (D + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency sets it from
-    the task's spec latency, 0.055 s at D = 1; the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
+    delay, (command_delay + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency
+    sets it from the task's spec latency, 0.045 s at command_delay 0 (core 0.5.0; 0.055 s at the former D = 1); the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
     over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
     frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
     velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
@@ -2614,7 +2676,7 @@ class BaseDriver:
 
     def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
         self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
-        self.a_brake = float(a_brake) * A_MAX
+        self.a_brake = float(a_brake) * A_GUARD
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
 
@@ -2875,7 +2937,7 @@ class VisionTrack:
     dribblers without the ball in that robot's beam is the break beam's light (dropped); a ball in an own robot's
     break beam (its own sensor) sits at that robot's front; a ball unseen for 0.12 s is under the front of the other
     team's robot nearest to where it was. Velocity: a least-squares fit over the last 70 ms (follows bounces). The
-    other team: the newest capture, velocities from differences. (The practice NPC's tracking, npc/coach.py, as an
+    other team: the newest capture, velocities from differences. (The practice player's tracking, practice_player/coach.py, as an
     own implementation: the official files never import practice files.)"""
 
     WINDOW, GATE, HIDDEN_S, DRIB_FALSE = 0.07, 0.3, 0.12, 0.08
