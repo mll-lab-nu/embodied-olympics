@@ -5,10 +5,14 @@ are players' robots; format match: B is the platform's (plugin: its commands com
 The rules are the ITF Rules of Tennis 2026 (sport.toml [rulebook]) with the deviations of sport.toml, judged as a
 deterministic function of the world's events inside every 1 ms physics step (g1world.World.step's scan):
 
-  the game (D1)        first to 7 points with a lead of 2, at 10:10 the next point wins (11 at most); the tie-break
-                       order of service (Rule 5 b: the first server serves point 1, then two each) from alternate
-                       halves (Rule 17, the first from the right); guards: MAX_UNITS points played (point replays
-                       included) and MAX_SIM_S of game time: the player ahead wins
+  the game (D1)        first to 7 points with a lead of 2; at 10:10 (each player has served 10 points) the game ends
+                       LEVEL (the owner, 2026-10-31; ITF's next-point rule until tennis_g1-5); the tie-break order of
+                       service (Rule 5 b: the first server serves point 1, then two each) from alternate halves (Rule
+                       17, the first from the right); guards (D8): MAX_UNITS points played (point replays included)
+                       and MAX_SIM_S of game time: the player ahead wins, at a level score the game ends LEVEL. A level
+                       game has no winner here (winner None, level True): the plugin's tiebreaks make it a draw where
+                       the fixture allows one (sport.toml [tiebreaks] draw_after = "game", core 0.5.2) and otherwise
+                       the last resort decides, coin_toss(): a fair coin drawn from the match seed
   each point (G3)      both robots are placed standing still in the ready pose at their spots (the server behind its
                        baseline on the half of the point, the receiver behind its own), the walker holding them;
                        the serve opens READY_STEPS after the placement (Rule 21: the receiver is ready)
@@ -54,7 +58,9 @@ from g1world import CONTROL_DT, OTHER, SIDES, own
 REVISION = "tennis_g1-1"        # bump on any change that alters play (the world, the rules, the observation)
 WIN_POINTS = 7                  # D1: the standard tie-break game (ITF Rule 5 b): first to 7 ...
 WIN_BY = 2                      # ... with a lead of 2 ...
-CAP_POINTS = 11                 # ... at 10:10 the next point wins (11 at most; 21 decided points at most)
+LEVEL_AT = 10                   # ... at 10:10 the game ends level (the owner 2026-10-31; 20 decided points at most)
+CAP_POINTS = LEVEL_AT + 1       # the most points a player can have (11:9)
+COIN_SALT = 0x7E1C0             # the last resort's coin (coin_toss): its own stream of the match seed
 MAX_UNITS = 60                  # D8: points played, point replays (lets) included: then the player ahead wins
 MAX_SIM_S = 1500.0              # D8: game time: then the player ahead wins (sport.toml [termination]: the derivation)
 UNIT_CAP_S = 88.0               # D9: a point lasting this long (game time from its placement) is replayed (a let)
@@ -86,9 +92,22 @@ RECEIVE_SPOT = (CO.RECEIVE_SPOT_X, CO.COURT_Y + CO.RECEIVE_SPOT_BACK)  # net (pe
 def match_winner(score):
     for s in SIDES:
         a, b = score[s], score[OTHER[s]]
-        if a >= CAP_POINTS or (a >= WIN_POINTS and a - b >= WIN_BY):
+        if a >= WIN_POINTS and a - b >= WIN_BY:
             return s
     return None
+
+
+def level_end(score) -> bool:
+    """D1: the tie-break reached 10:10 (each player served 10 points): the game ends level."""
+    return score["A"] == score["B"] == LEVEL_AT
+
+
+def coin_toss(seed: int, first: str) -> str:
+    """The last resort (not from the rulebook) for a level game in a fixture without draws: a fair coin drawn from
+    the match seed (its own stream, COIN_SALT): the first server or the other, each with probability 1/2; the same
+    side for the same seed, whatever happened in the game."""
+    heads = np.random.default_rng([int(seed), COIN_SALT]).random() < 0.5
+    return first if heads else OTHER[first]
 
 
 def server_index(n_scored: int) -> int:
@@ -162,6 +181,8 @@ class Game:
         self.done = False
         self.winner = None
         self.decided_by = None
+        self.level = False                       # the game ended level (10:10, or a level score at a D8 guard)
+        self.level_why = None                    # "10:10" | "points" | "game_time" (which bound, D8)
         self.hist: deque = deque(maxlen=12)
         self.review_hist: list = []
         self.review_due = False
@@ -295,7 +316,7 @@ class Game:
         self.W.step(self._scan)
         self.k += 1
         if self.machine is None and self.k * CONTROL_DT >= MAX_SIM_S - 1e-9:
-            self.force_end("guard")                     # D8: the game-time guard, inside a point too
+            self.force_end("game_time")                 # D8: the game-time guard, inside a point too
             return
         if self._pending_point is None:
             self._referee_time()
@@ -557,8 +578,10 @@ class Game:
         by = "game" if w else None
         if self.disqualified is not None:
             w, by = OTHER[self.disqualified], "undue_delay"
+        if w is None and self.machine is None and level_end(self.score):
+            return self._end_level("10:10")
         if w is None and self.machine is None and (len(self.points) >= MAX_UNITS or self.k * CONTROL_DT >= MAX_SIM_S):
-            w, by = self.guard_winner(), "guard"
+            return self.force_end("points" if len(self.points) >= MAX_UNITS else "game_time")
         if w is not None:
             self.winner, self.decided_by = w, by
             self.done = True
@@ -567,19 +590,30 @@ class Game:
         self.review_due = True
 
     def guard_winner(self):
-        """D8: the player ahead; at a level score the winner of the last point; with no point won, the player who did
-        not serve first."""
+        """D8: the player ahead; None at a level score (0:0 included): the game ends level."""
         a, b = self.score["A"], self.score["B"]
         if a != b:
             return "A" if a > b else "B"
-        won = [p["winner"] for p in self.points if p["winner"]]
-        return won[-1] if won else OTHER[self.first]
+        return None
 
-    def force_end(self, why="guard"):
-        """The game-time guard reached inside a point (D8): the game ends now."""
+    def force_end(self, why="game_time"):
+        """A D8 guard (why: "points" | "game_time", the latter also reached inside a point): the game ends now, the
+        player ahead winning; at a level score it ends level."""
         if self.done:
             return
-        self.winner, self.decided_by, self.done = self.guard_winner(), why, True
+        w = self.guard_winner()
+        if w is None:
+            return self._end_level(why)
+        self.winner, self.decided_by, self.done = w, "guard", True
+
+    def _end_level(self, why):
+        """The game ends level (D1 at 10:10, or D8 at a level score): no winner here; a draw where the fixture allows
+        one, otherwise coin_toss() (the plugin's tiebreaks)."""
+        self.winner, self.done, self.level, self.level_why = None, True, True, why
+        self.decided_by = "level" if why == "10:10" else "guard_level"
+
+    def coin_toss(self) -> str:
+        return coin_toss(self.seed, self.first)
 
     def review_done(self):
         self.review_due = False

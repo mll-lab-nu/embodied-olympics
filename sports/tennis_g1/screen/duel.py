@@ -166,7 +166,8 @@ def run(a):
               f"({getattr(g, 'decided_by', None)}) stats A {pl['A'].stats} B {pl['B'].stats}", flush=True)
         if g.done:
             gw = getattr(g, "winner", None)
-            points[-1]["game_over"] = {"winner": gw, "score": dict(g.score), "decided_by": getattr(g, "decided_by", None)}
+            points[-1]["game_over"] = {"winner": gw, "score": dict(g.score), "decided_by": getattr(g, "decided_by", None),
+                                       "level": bool(getattr(g, "level", False))}   # level: never a win
     serves = [s for p in points for s in p["serves"]]
     summ = dict(venue={kk: (list(v) if isinstance(v, tuple) else v) for kk, v in P.CO.V.items()},
                 players=specs, program_latency_steps=D, camera_latency_steps=CAM_LAT, points=len(points),

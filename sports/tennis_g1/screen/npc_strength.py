@@ -121,6 +121,7 @@ def play_game(level: int, seed: int) -> dict:
         if m.phase().state == "unit_over":
             m.resume()
     return {"level": level, "seed": seed, "score": dict(g.score), "winner": g.winner, "decided_by": g.decided_by,
+            "level_end": bool(g.level),                       # a level game (10:10 / a level bound): never a win
             "points": points, "npc_acts": acts, "npc_refused": refused, "k": g.k, "wall_s": round(time.time() - t0, 1)}
 
 
@@ -132,6 +133,7 @@ def table(files):
             X = T[gm["level"]]
             X["games"] += 1
             X["games_won"] += gm["winner"] == "A"
+            X["games_level"] += bool(gm.get("level_end"))
             for p in gm["points"]:
                 if p["let"]:
                     X["lets"] += 1
@@ -155,7 +157,8 @@ def table(files):
                 X["npc_hits"] += p["npc_hits"]
     out = {}
     for lv, X in sorted(T.items()):
-        out[f"L{lv}"] = {"games": [X["games_won"], X["games"]], "points": [X["won"], X["decided"]],
+        out[f"L{lv}"] = {"games": [X["games_won"], X["games"]], "games_level": X["games_level"],
+                         "points": [X["won"], X["decided"]],
                          "points_wilson95": wilson(X["won"], X["decided"]), "lets": X["lets"],
                          "npc_serves_good": [X["serves_good"], X["serves"]],
                          "npc_returns_of_serve": [X["ret_in"], X["ret_n"]], "npc_hits": X["npc_hits"]}

@@ -268,8 +268,25 @@ class TennisG1(MatchBase):
         return {"A": s["A"], self.side_names["B"]: s["B"]}
 
     def tiebreaks(self):
+        """game (D1 / D8: the winner of the tie-break; None when it ended level: 10:10, or a level score at a D8
+        bound) -> coin_toss (the last resort: a fair coin from the match seed, referee.coin_toss). A fixture that
+        allows a draw (MatchConfig.draws = "game", sport.toml [tiebreaks] draw_after; core 0.5.2) ends a level game
+        as a draw instead (core/outcome.py never asks the coin then)."""
         names = self.side_names
-        return [("game", lambda m: names.get(m.g.winner) if m.g.winner else None)]
+        return [("game", lambda m: names.get(m.g.winner) if m.g.winner else None),
+                ("coin_toss", lambda m: names[m.g.coin_toss()])]
+
+    def level_end(self) -> dict | None:
+        """The record of a game that ended level (None otherwise): the score, why (10:10 | points | game_time), what
+        decided it (draw: the fixture allows one; coin_toss: the last resort, with its winner). Analyses count such a
+        game as level, never as a win (final.json level_end; core decided_by "draw" or "coin_toss")."""
+        g = self.g
+        if not g.level:
+            return None
+        draws = bool(getattr(self.cfg, "draws", None))
+        return {"score": {self.side_names[s]: g.score[s] for s in GW.SIDES}, "why": g.level_why,
+                "result": "draw" if draws else "coin_toss",
+                "coin_toss_winner": None if draws else self.side_names[g.coin_toss()]}
 
     def state_digest(self):
         return hashlib.sha256(self.g.state_sha().encode()).hexdigest()
@@ -336,6 +353,7 @@ class TennisG1(MatchBase):
         W = g.W
         out = {"score": {self.side_names[s]: g.score[s] for s in GW.SIDES}, "points": g.points, "hits": g.hits,
                "first_server": self.side_names[g.first], "serves": g.serve_log, "decided_by": g.decided_by,
+               "level_end": self.level_end(),
                "venue": CO.describe(), "game_time_s": round(g.k * DT, 3),
                "delay_faults": {self.side_names[s]: g.delay_faults[s] for s in GW.SIDES},
                "disqualified": self.side_names.get(g.disqualified) if g.disqualified else None,
@@ -349,7 +367,7 @@ class TennisG1(MatchBase):
                           for s in GW.SIDES},
                "physics_steps": int(W.sim_steps_total)}
         if not self.duel:
-            out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",
+            out.update(level=self.level, seed=int(self.cfg.seed), won=g.winner == "A",   # won: the game, never a coin
                        opponent=self.platform.report() if self.platform else {})
         return out
 
@@ -585,7 +603,11 @@ class TennisG1Sport:
                        spots={"server": list(RF.SERVE_SPOT), "receiver": list(RF.RECEIVE_SPOT)}),
             calls={"observe": "{} -> the state + the newest camera frames (observation.image_png_b64)",
                    "act": ACT_CALL, "wait": "{'dt': game seconds, 0 < dt <= 1}"},
-            match=dict(win_points=RF.WIN_POINTS, win_by=RF.WIN_BY, cap_points=RF.CAP_POINTS,
+            match=dict(win_points=RF.WIN_POINTS, win_by=RF.WIN_BY, level_at=[RF.LEVEL_AT, RF.LEVEL_AT],
+                       level=("the game ends level at 10:10 (each player has served 10 points) and at a level score "
+                              "when a bound ends it (max_points_played, max_game_time_s; ahead, the player ahead "
+                              "wins): a draw where this fixture allows one (result.draws), otherwise the last "
+                              "resort, a fair coin drawn from the match seed"),
                        max_points_played=RF.MAX_UNITS, max_game_time_s=RF.MAX_SIM_S, point_cap_s=RF.UNIT_CAP_S,
                        first_server="you" if g.first == side else "opponent",
                        serves="the tie-break order: the first server serves point 1, then two each, from alternate "

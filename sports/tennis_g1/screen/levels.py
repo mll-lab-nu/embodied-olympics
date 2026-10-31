@@ -1,11 +1,13 @@
 """tennis_g1's level calibration record (screen/levels_record.json) from in-process games (screen/duel.py, a seat's
-timing on both robots: decisions every 2 control steps, the camera frames 6 steps old, effect 1 step later).
+timing on both robots: decisions every 2 control steps, the camera frames 6 steps old, in effect --latency steps
+later: 0 since tennis_g1-6, core 0.5.0; 1 step until tennis_g1-3, 2 in tennis_g1-4 / 5).
 
     python3 levels.py record GAME.json ...     compact the games (per point: server, winner, let, hits, the return
                                                of serve, each side's rally continuation) into the record + the table
     python3 levels.py table                    the pairwise table of the record
 
-Per pair: decided points (a D9 let decides nothing) with the Wilson 95 % interval of the first's share, games, the
+Per pair: decided points (a D9 let decides nothing) with the Wilson 95 % interval of the first's share, games (won by
+each; a game that ended level, 10:10 or a level bound since tennis_g1-6, is counted as level, never as won), the
 return of serve (the receiver's first shot lands in, of the good serves) and the rally continuation (of the
 opponent's in-shots from hit 2 on, the fraction returned in; a shot whose point ended in a D9 let is censored).
 Players: L1 = cam:rally_f1, L2 = cam:rally_f2b, L3 = cam:rally_f3, BOSS = truth:rally_f3; all with the S1C2 drop
@@ -91,6 +93,8 @@ def table(games: list) -> list:
         for gg in g["games"]:
             if gg.get("winner") in ("A", "B"):
                 X["games_" + sp[gg["winner"]]] += 1
+            elif gg.get("level"):
+                X["games_level"] += 1
         for p in g["points"]:
             X["points"] += 1
             if p["let"]:
@@ -110,7 +114,7 @@ def table(games: list) -> list:
         out.append({"pair": [a, b], "points": X["points"], "lets": X["lets"], "decided": dec,
                     "won": {a: X["won_" + a], b: X["won_" + b]},
                     "share_first": round(X["won_" + a] / max(dec, 1), 3), "wilson95_first": wilson(X["won_" + a], dec),
-                    "games": {a: X["games_" + a], b: X["games_" + b]},
+                    "games": {a: X["games_" + a], b: X["games_" + b], "level": X["games_level"]},
                     "return_of_serve": {s: [X["ret_" + s], X["retn_" + s]] for s in (a, b)},
                     "rally_continuation": {s: [X["cont_" + s], X["contn_" + s]] for s in (a, b)}})
     return out

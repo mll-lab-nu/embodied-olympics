@@ -402,14 +402,15 @@ def test_exploit_termination_bound():
         S, m = _build(fmt="duel")
         g = m.g
         _until(m, lambda: g.done, 20000)
-        assert g.done and g.decided_by == "guard" and len(g.points) == RF.MAX_UNITS, (len(g.points), g.decided_by)
+        assert g.done and g.decided_by == "guard_level" and len(g.points) == RF.MAX_UNITS, (len(g.points), g.decided_by)
         assert all(p["let"] and "D9" in p["how"] for p in g.points)
         assert all((p["step"] - p["k0"]) * 0.01 <= 3.0 + 0.011 for p in g.points)
-        assert g.winner == "B"                                      # no point won: the player who did not serve first
+        assert g.winner is None and g.level and g.level_why == "points"   # no point won: level (D8, tennis_g1-6)
         RF.SERVE_CLOCK_S, RF.UNIT_CAP_S, RF.MAX_SIM_S = saved[0], saved[2], 12.0     # (b)
         S, m = _build(fmt="duel")
         _until(m, lambda: m.g.done, 5000)
-        assert m.g.done and m.g.decided_by == "guard" and abs(m.g.k * 0.01 - 12.0) < 0.011, m.g.k
+        assert m.g.done and abs(m.g.k * 0.01 - 12.0) < 0.011, m.g.k
+        assert (m.g.decided_by, m.g.level_why) in (("guard", None), ("guard_level", "game_time")), m.g.decided_by
     finally:
         RF.SERVE_CLOCK_S, RF.MAX_SIM_S, RF.UNIT_CAP_S = saved
 
@@ -603,3 +604,134 @@ def test_oracle_acts_pass_the_core_checks():
         m.step()
         m.step()
     assert n >= 3 and plugin.SPORT
+
+
+# ------------------------------------------------------------------------------------------------ the level game (D1, D8)
+def _end_point_won_by(m, winner):
+    """The referee's end of a point won by `winner` (the point's own bookkeeping, as at the end of a rally)."""
+    g = m.g
+    g._pending_point = ({"A": "B", "B": "A"}[winner], f"test: {winner} wins the point")
+    g._commit_point()
+
+
+def _outcome(m, draws):
+    from core import outcome
+    return outcome.decide(m, sides=tuple(m.cfg.seats) if m.duel else ("A", "opponent"), draw_after="game" if draws else None)
+
+
+def test_level_at_10_10_is_a_draw_or_a_coin_toss():
+    """D1 (the owner, 2026-10-31): 10:10 ends the game level (each player has served 10 points). A fixture that allows a
+    draw (MatchConfig.draws = "game", sport.toml [tiebreaks] draw_after) ends the match as a draw: winner None,
+    decided_by "draw"; any other fixture goes to the last resort, the coin toss of the match seed. The record says
+    level (final.json level_end; won False); 11:9 is still a win."""
+    import dataclasses
+    import tomllib
+    import referee as RF
+    from core import outcome
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    tb = decl["tiebreaks"]
+    assert tb["order"] == ["game", "coin_toss"] and tb["draw_after"] == "game" and tb["last_resort_in_prompt"] is True
+    for fmt in ("match", "duel"):
+        for draws in (False, True):
+            S, m = _build(fmt=fmt, seed=7)
+            if draws:
+                m.cfg = outcome.with_draws(m.cfg, decl, True)
+                assert m.cfg.draws == "game"
+            g = m.g
+            g.score = {"A": 10, "B": 9}
+            g._start_point(g.k)
+            _end_point_won_by(m, "B")
+            assert g.done and g.winner is None and g.level and g.level_why == "10:10" and g.decided_by == "level"
+            assert m.phase().state == "finished"
+            o = _outcome(m, draws)
+            names = m.side_names
+            if draws:
+                assert o.winner is None and o.decided_by == outcome.DRAW and o.draw, o
+            else:
+                assert o.decided_by == "coin_toss" and o.winner == names[RF.coin_toss(7, "A")] and not o.draw, o
+            rec = m.final_fields()["level_end"]
+            assert rec["score"] == {names["A"]: 10, names["B"]: 10} and rec["why"] == "10:10"
+            assert rec["result"] == ("draw" if draws else "coin_toss")
+            assert rec["coin_toss_winner"] == (None if draws else names[RF.coin_toss(7, "A")])
+            if fmt == "match":
+                assert m.final_fields()["won"] is False             # a level game is never counted as won
+                m.platform.close()
+    S, m = _build(fmt="duel", seed=7)                                 # 10:9 -> 11:9 wins; 9:9 -> 10:9 goes on
+    m.g.score = {"A": 10, "B": 9}
+    _end_point_won_by(m, "A")
+    assert m.g.done and m.g.winner == "A" and m.g.decided_by == "game" and not m.g.level
+    assert _outcome(m, True).winner == "A"
+    S, m = _build(fmt="duel", seed=7)
+    m.g.score = {"A": 9, "B": 9}
+    _end_point_won_by(m, "A")
+    assert not m.g.done and m.g.score == {"A": 10, "B": 9}
+    assert RF.match_winner({"A": 7, "B": 5}) == "A" and RF.match_winner({"A": 7, "B": 6}) is None
+    assert RF.level_end({"A": 10, "B": 10}) and not RF.level_end({"A": 9, "B": 9})
+
+
+def test_level_at_the_bound_is_a_draw_or_a_coin_toss():
+    """D8 at a level score (the points bound and the game-time bound, inside a point too) ends the game level as at
+    10:10; ahead there, the player ahead wins (decided_by guard)."""
+    import referee as RF
+    for draws in (False, True):
+        S, m = _build(fmt="duel", seed=11)
+        g = m.g
+        g.score = {"A": 3, "B": 3}
+        g.points = [{"let": True}] * (RF.MAX_UNITS - 1)
+        g._pending_point = (None, "test: a let")
+        g._commit_point()
+        assert len(g.points) == RF.MAX_UNITS and g.done and g.level and g.level_why == "points"
+        assert g.decided_by == "guard_level" and g.winner is None
+        o = _outcome(m, draws)
+        assert (o.decided_by, o.winner) == (("draw", None) if draws else ("coin_toss", RF.coin_toss(11, "A"))), o
+    S, m = _build(fmt="duel", seed=11)                                # the game-time bound inside a point, level
+    g = m.g
+    g.score = {"A": 2, "B": 2}
+    g.k = int(round(RF.MAX_SIM_S / 0.01)) - 1
+    m.step()
+    assert g.done and g.level and g.level_why == "game_time" and g.winner is None, (g.decided_by, g.level_why)
+    assert _outcome(m, False).decided_by == "coin_toss" and _outcome(m, True).decided_by == "draw"
+    S, m = _build(fmt="duel", seed=11)                                # ahead at the bound: the player ahead wins
+    g = m.g
+    g.score = {"A": 2, "B": 4}
+    g.k = int(round(RF.MAX_SIM_S / 0.01)) - 1
+    m.step()
+    assert g.done and not g.level and g.winner == "B" and g.decided_by == "guard"
+    assert _outcome(m, True).winner == "B"
+
+
+def test_coin_toss_is_seeded_and_fair():
+    """The last resort: a coin drawn from the match seed alone (its own stream): the same side for the same seed and
+    first server, whatever the game did; the first server wins it about half the time over seeds (and so does the
+    other), in format match and duel alike."""
+    import referee as RF
+    n = 20000
+    first_wins = sum(RF.coin_toss(s, "A") == "A" for s in range(n))
+    assert abs(first_wins / n - 0.5) < 0.015, first_wins / n
+    assert sum(RF.coin_toss(s, "B") == "B" for s in range(n)) == first_wins     # relative to the first server
+    for s in (1, 2, 3, 101, 2 ** 62 + 12345):                               # deterministic (hidden-seed worlds too)
+        assert RF.coin_toss(s, "A") == RF.coin_toss(s, "A")
+    S, m1 = _build(fmt="duel", seed=5)
+    S, m2 = _build(fmt="duel", seed=5)
+    for _ in range(300):                                                     # the play does not move the coin
+        m2.step()
+    assert m1.g.coin_toss() == m2.g.coin_toss() == RF.coin_toss(5, "A")
+
+
+def test_level_texts_for_the_fixtures():
+    """The players' texts (the framework requires the last resort in the prompt): the instruction's winner line of a
+    fixture without draws names the coin toss and says there are no draws; a fixture that allows a draw says the
+    match ends as a draw and names no coin toss (framework/task/instruction.win_sentence, prompt_lint's rule)."""
+    import tomllib
+    from framework.task import instruction as ins, spec as fw_spec, prompt_lint
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    text = fw_spec.termination_text(decl, "match", {"sides": [{"kind": "entrant"}]})
+    ts = {"termination": {"rule": {"text": text}}, "scoring": {"draws": {"after": "game"}}}
+    decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
+    assert "10:10" in decided and "coin" in decided and decided.endswith("there are no draws."), decided
+    assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn), drawn
+    for t in (decl["tiebreaks"]["text"], decl["spec"]["game_format"]):
+        assert "10:10" in t and "coin" in t and "draw" in t and "last resort" in t
+    d1 = next(x for x in decl["deviations"] if x["id"] == "D1")["text"]
+    d8 = next(x for x in decl["deviations"] if x["id"] == "D8")["text"]
+    assert "level" in d1 and "coin" in d1 and "level" in d8 and "coin toss" in d8
