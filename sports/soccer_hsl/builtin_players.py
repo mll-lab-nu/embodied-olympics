@@ -1665,8 +1665,9 @@ class JointReference(Reference):
                 out[r] = w.step(st, v, head=heads.get(r))
             return out
 
-    HEAD_I, HEAD_OFF_MAX, HEAD_V = 0.12, 0.8, 8.0     # the Engineer's head controller: integral gain per step, offset
-                                                       # bound (rad), the goal's top speed (rad/s)
+    HEAD_I, HEAD_OFF_MAX, HEAD_V = 0.02, 0.8, 8.0     # the Engineer's head controller: integral gain per step, offset
+                                                       # bound (rad), the goal's top speed (rad/s); 0.12 oscillated
+                                                       # (pitch sd 0.35 rad walking; 0.02: 0.13, HEADLOOK 10-31)
 
     def head_row(self, r, st, now):
         """The head joints' targets of this control step (Engineer): the goal moves toward head_target at most its
