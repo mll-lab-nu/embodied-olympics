@@ -683,10 +683,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                          f"skills your {robot_s} have).")
     else:
         acts = f["commands"]
-        kit = " (with what your toolkit provides)" if ctx.get("toolkit") else ""
-        build = (f" Everything your {robot_s} {v('do')}, including balance, walking and getting up after a fall, is "
-                 f"yours to build{kit}." if f["legged"] else f" Everything your {robot_s} {v('do')} is yours to "
-                                                             f"build{kit}.")
+        build = " How you prepare and what you build is up to you."   # what the seat has, never what to build (Chi 10-30)
         what = listing(["fields", "units"] + (["the joint order"] if f["joints"] else []))
         cmds = (f": {listing([f'`{a}`' for a in acts])} (`game spec` gives each command's {what})"
                 if acts else f" (`game spec` lists them with their {what})")
@@ -910,14 +907,12 @@ def toolkit_line(ts: dict, ctx: dict) -> str:
     """The Engineer's toolkit as a few categories (10-30) and the file with the full list."""
     tl = ctx.get("toolkit") or []
     if ts["tools"]["tier"] != "toolkit":
-        return "- Provided toolkit: the joint interface and your robot's model; nothing else."
+        return "- Provided toolkit: the joint interface and your robot's model."
     ifaces = [x.replace("_", " ") for x in interface_names(tl, ctx.get("toolkit_kinds"))] or ["joint interface"]
     cats = [text for _, text in tool_categories(tl, ctx.get("toolkit_kinds"))]
     line = "- Provided toolkit: " + "; ".join([listing([f"the {x}" for x in ifaces])] + cats) + "."
     if ctx.get("toolkit_path"):
-        line += f" The full list is in `{ctx['toolkit_path']}`; nothing else is provided."
-    else:
-        line += " Nothing else is provided."
+        line += f" The full list is in `{ctx['toolkit_path']}`."
     return line
 
 
