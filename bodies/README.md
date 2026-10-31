@@ -11,7 +11,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 |---|---|
 | `__init__.py` | 登记表：`BODIES`（有模型的机器人）、`ARMS`（只有限位的机械臂条目）、`CONTROLLERS`；`load_body(name)`、`assemble(...)`、`planner(name)` |
 | `limits.py` | 机械臂限位的原语（S 曲线、`JerkLimiter`、`TorqueRateLimiter`、`check_rows`、测量统计）。击剑在用，**行为未改** |
-| `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围 + 变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
+| `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围；机体声明了才限变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
 | `sources.py` | 声明规则（只用标准库）：每个限位必须有来源；servo、一致性测试和 CI 共用 |
 | `selfcollision.py` | **自碰撞**（§4.1）：按 `body.toml [self_collision]` 生成 MuJoCo 接触对、比赛中记录自碰撞（`Monitor`）、检查声明和模型是否相符 |
 | `contacts.py` | **机器人之间的接触**（§4.2）：`between(model, ["A_", "B_"])` 让几台机器人互相碰、碰到对方的器具（剑、拍），不碰自己 |
@@ -27,6 +27,9 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
 | `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
+| `realism.py` | **机体真实度规则 A + B + C**（§3.1）：每个机体在 `body.toml [realism]` 声明自己的部分和来源，`problems()` 检查（CI L6），`set_armature()` 把厂商 armature 写进模型 |
+| `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台固定 PD（带默认动作延迟）；`mount`、`robot_only_xml`、`pd` |
+| `booster_t1_23dof/`、`booster_t2/` | **Booster T1（23 自由度，含手臂和头）**、**Booster T2（31 自由度）**：Booster 官方 booster_assets MJCF（BSD-3-Clause），booster_train 的电机模型（峰值力矩、拐点、空载转速、armature、并联踝 / 腰换算）、PD 增益和控制节奏；登记在 `MODELS`，还没有行走策略，用来训练（下一步） |
 | `booster_t1/` | **Booster T1** 只有限位的腿式条目（`body.toml`，登记在 `LEGS`）：足球场景自带模型（sai-mujoco 下半身）和行走策略；运动在 `sport.toml` 写 `[legs] body = "booster_t1"`，腿经 `servo.Actuators`（`[motors]` 电机曲线 + 力矩上限）和 `servo.WalkCommand` 执行 |
 
 每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
@@ -66,13 +69,43 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 |---|---|---|---|
 | RB-Y1（wh-3） | 手臂速度 URDF；**加速度 15 rad/s²**（URDF 10 × 控制器最大倍率 1.5）；躯干、升降：URDF 5 × 1.5；加加速度 = 50 × 加速度（估） | 合速度 1.5 m/s（产品页）、2.0 m/s²（推算）；**偏航加速度 1.0 rad/s²**（SDK 默认）；加加速度 25 ×（估） | URDF 力矩 |
 | Galaxea R1 Pro（r1p-2） | **手臂 SDK {3,3,3,3,5,5,5} rad/s，加速度 / 加加速度 = 1.5 × 速度**；**躯干 1.5 rad/s**，加速度 / 加加速度 2.25 | **逐轴**（机器人坐标系）：1.5 / 1.5 m/s，**x 2.5、y 1.0 m/s²**，偏航 3 rad/s、1.0 rad/s²（文档矛盾，取小值） | 数据表 / URDF 力矩 |
-| Unitree G1（g1-2） | URDF 速度；加速度、加加速度：NOT PUBLISHED（Unitree SDK 不限，电机曲线约束） | **行走指令截到 Unitree 摇杆上限 [0.8, 0.5, 1.57]**，变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线**（unitree_rl_lab）+ URDF 力矩，所有 29 个关节 |
-| Unitree H1-2（h1-2） | 同 G1 | **[0.8, 0.5, 1.57]** | **电机扭矩-转速曲线（估）**：Unitree 没有公开 H1-2 的电机分配，按 G1 公开曲线的形状估计（X2 = URDF 速度 / 0.9，X1 = 0.6 X2，Y = URDF 力矩），所有 27 个关节 |
+| Unitree G1（g1-5） | URDF 速度；加速度、加加速度：NOT PUBLISHED（Unitree SDK 不限，电机曲线约束）；**armature 宇树值** | **行走指令截到 Unitree 摇杆上限 [0.8, 0.5, 1.57]**，不限变化率（宇树部署 `deploy_real.py` 每个控制周期直接写入摇杆值） | **电机扭矩-转速曲线**（unitree_rl_lab）+ URDF 力矩，所有 29 个关节 |
+| Unitree H1-2（h1-5） | 同 G1；armature 用官方 MJCF 的 0.01（宇树没公布） | **[0.8, 0.5, 1.57]** | URDF 力矩 + 限速（宇树没公布 H1-2 的电机曲线，按真实度规则不再自己估） |
 | Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
 | Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |
 | ABB IRB 1100 + 龙门（abb-1） | 速度 ABB（460/360/280/560/420/750 °/s）；**加速度：轴 1–3 由 ABB 的 0 类停止数据推算（30.9 / 20.3 / 22.2 rad/s²），轴 4–6 估计**；加加速度 50 ×（估）；力矩 DeepMind 仿真的值 | **龙门逐轴**：2 m/s（DeepMind），8 m/s²、200 m/s³（估，同乒乓 Franka 导轨），驱动力 4102 / 1499 N（DeepMind 仿真） | 力矩 / 驱动力上限 |
-| Booster T1（t1-1，只有限位） | 腿：URDF 速度和力矩（45 / 30 / 30 / 60 / 24 / 15 N·m）；加速度、加加速度：NOT PUBLISHED | 行走指令 [1, 1, 1]（策略训练范围），变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线（估）**：URDF 速度的 80% 以前满力矩，到 URDF 速度降到 0；URDF 力矩 |
+| Booster T1 旧条目（t1-2，只有限位，足球世界用，`realism.LEGACY`） | 腿：URDF 速度和力矩（45 / 30 / 30 / 60 / 24 / 15 N·m）；加速度、加加速度：NOT PUBLISHED | 行走指令 [1, 1, 1]（策略训练范围），变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线（估）**：URDF 速度的 80% 以前满力矩，到 URDF 速度降到 0；URDF 力矩 |
+| Booster T1 23 自由度（t1f-1）/ T2（t2-1），完整模型 | 速度 = booster_train 空载转速，力矩 = 电机峰值（T1 腿 98.8 / 68 / 68 / 130.5 / 73.1 / 17.2，T2 腿 135 / 132 / 72）；armature booster_train；加速度、加加速度：NOT PUBLISHED | 无行走策略（训练用） | **booster_train 电机曲线**（拐点前满力矩，到空载转速线性降到 0；制动侧保持峰值），所有关节 |
 | KUKA iiwa 14（iiwa14-limits-3） | 速度 KUKA；**加速度 = 10 × 速度（Air Hockey Challenge）**；加加速度 50 ×（估）；力矩变化率（估）= 力矩 × Franka 同类关节的 1000/87、1000/12 每秒 | — | — |
+
+### 3.1 真实度规则：A + B + C
+
+库里每个腿式 / 人形机体按同一条规则建模（`realism.py`，`body.toml [realism]` 写来源，CI L6 检查）：
+
+| 层 | 内容 | 在哪 |
+|---|---|---|
+| A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下的固定 PD；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
+| B 执行（常见，影响比赛结果） | 动作延迟：人形默认约 20 ms（`[realism] action_latency_ms`，机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速 | `[realism]`、`[motors]` |
+| C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
+| 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
+| 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
+
+各机体现状：G1（g1-5）宇树 armature（7520-14 0.0102、7520-22 0.0251、5020 0.0036、2 × 5020 0.0072、4010 0.0043），`mount()` 写进每个关节；H1-2（h1-5）去掉估计曲线，只用力矩上限 + 限速，armature 保留官方 MJCF 的 0.01（宇树没公布）；Booster T1（23 自由度）和 T2 是新的完整模型条目，全部关节用 booster_train 的数值。
+**旧条目**：`booster_t1`（只有下半身、45 / 60 N·m、估计曲线、发热、1 kW 母线）原样保留给足球世界（`sports/soccer`、`sports/soccer_hsl`），登记在 `realism.LEGACY`；足球世界换成完整 T1 时另出修订，然后删掉它和 `servo.Actuators` 的发热 / 功率两级。
+待定：C ② 随机执行误差是否推广到所有运动；T1 力矩上限以哪份为准（booster_train / 23 自由度 URDF 98.8 / 130.5，booster_gym URDF 和论文 45 / 60）。
+
+#### 运动怎么用这条规则（How a sport uses this）
+
+1. **A 和 B 的曲线 / armature 随库里的机体自动生效**：`sport.toml` 写库里的机体（`[body] name = "unitree_g1"` 等），
+   用 `load_body(...).mount()` 装进场景（厂商 armature 在 `mount()` 里写进每个关节），力矩经库的唯一路径
+   （`control.Arbiter`、`servo.legged_layout`，或 `vendor_body.pd`）走 `servo.Actuators`（厂商曲线 + 力矩上限）。
+   运动不用另外声明；绕过这条路径直接写 `d.ctrl` 的运动拿不到曲线。
+2. **动作延迟**：`[realism] action_latency_ms` 只由完整厂商模型条目的 PD（`vendor_body.pd`，T1 23 自由度 / T2）施加；
+   G1 / H1-2 走 `Arbiter`，现在不加这 20 ms，指令时序只按 core 的 e = r + L。
+3. **C 由运动自己做，写在自己的 `sport.toml` 和世界代码里**：① 球、器械、场地和接触参数按真实值标定并写出处；
+   ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
+   C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
+4. 换了机体版本（例如 G1 g1-5 的 armature）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
 
 ## 4. 限位与伺服：唯一路径，不能绕过
 
@@ -315,7 +348,7 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
 - 只有击剑通过这条路径执行机械臂限位；乒乓、网球、羽毛球、篮球、空气曲棍球还没有接入（审计 G1–G5，各运动的 PR）。
 - 全身规划器只按速度上限规划；R1 Pro 的 SDK 加速度（4.5 rad/s²）下挥拍会被伺服明显放慢，快速项目基本打不了
   （审计 D5：慢项目身体）。RB-Y1 乒乓在 15 rad/s² 下要重新测（审计 §7.3 #10）。
-- H1-2 的电机曲线是估计值（Unitree 没有公开它的电机分配）。电机曲线的制动侧按 unitree_actuators.py 的示意图保持 Y2 不随速度下降（它的代码也让制动力矩衰减，会让被推过 X2 的关节失去制动）。
+- H1-2 没有电机曲线（Unitree 没有公开），只用力矩上限 + 限速。电机曲线的制动侧按 unitree_actuators.py 的示意图保持 Y2 不随速度下降（它的代码也让制动力矩衰减，会让被推过 X2 的关节失去制动）。
 - 附件都没有执行器限位（审计 G10）：第一个真正驱动夹爪 / 吸盘的运动要补上真实夹爪的数值。
 - 关节的实际速度（物理，不是设定点）在冲击和 PD 跟踪下可能超过限位，按审计 D9 只记录。
 - 自碰撞（§4.1）：KUKA iiwa 14（空气曲棍球）还没有 `[self_collision]`；用 Franka 的运动（乒乓、网球、羽毛球、击剑、篮球）

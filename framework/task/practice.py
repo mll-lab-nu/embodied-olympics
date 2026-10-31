@@ -1,10 +1,10 @@
-"""Practice shows public content plus declared non-official black-box NPCs (decided 10-21, SIDECAR rule 1, amended the
-same evening: TaskSpec practice.sidecar `exposes: public_only` or `public_and_npc`): the official opponents of a Task
+"""Practice shows public content plus declared non-official black-box practice players (decided 10-21, SIDECAR rule 1, amended the
+same evening: TaskSpec practice.sidecar `exposes: public_only` or `public_and_practice_player`): the official opponents of a Task
 (its platform side's controller at any of its levels, the lock's private entries) are never reachable in practice,
 testing or training - not as an opponent of the practice sidecar or of the in-seat sandbox, and not as files in the
 sidecar or the seat (no black box of them either). Practice offers public practice opponents (`none`, the sport's own
-public ones), self-play (`self`) and the sport's black-box practice NPC: a player program of its own, declared in
-sport.toml [devworld.npc] with official = false, run in its own container (core/npc.py), whose files are none of the
+public ones), self-play (`self`) and the sport's black-box practice player: a player program of its own, declared in
+sport.toml [devworld.practice_player] with official = false, run in its own container (core/practice_player.py), whose files are none of the
 official opponents' (or the reference player's) files and import none of their modules.
 
     violations(task_dir) -> [{"kind", "where", "what"}]
@@ -15,14 +15,24 @@ official opponents' (or the reference player's) files and import none of their m
                        - by digest: a file in a practice sidecar's mount or in the seat image has the content of an
                          official-opponent file (the sport's private_official files, which the lock commits to as
                          private.opponent; the commitment is recomputed and must match the lock);
-                       - the TaskSpec does not declare practice.sidecar.exposes = public_only (no NPC) or
-                         public_and_npc (an NPC that the sport declares and the sidecar offers);
-      kind "npc"       the sport's practice NPC breaks its rule: not declared non-official (official = false), named as
+                       - the TaskSpec does not declare practice.sidecar.exposes = public_only (no practice player) or
+                         public_and_practice_player (a practice player that the sport declares and the sidecar offers);
+      kind "practice_player"       the sport's practice player breaks its rule: not declared non-official (official = false), named as
                        an official opponent, a file of its directory with an official-opponent / reference / private
                        file's content, an import of an official module (the sport's private_official / reference
                        modules, e.g. opponent, builtin_players), or its files in the seat image or the practice tree.
                        Behaviour similarity (its return placements against each official level's) is not checked here:
-                       it needs matches (sport.toml [devworld.npc] strength, the screening hooks).
+                       it needs matches (sport.toml [devworld.practice_player] strength, the screening hooks).
+      kind "weights"   weights isolation (Chi 10-30): an Engineer Task's seat image holds a learned weight (a file of
+                       the sport's [package] learned paths, or any *.npz / .pt / .pth / .onnx / .safetensors / .ckpt
+                       that [package] not_weights does not name) whose sha256 its toolkit does not declare (the
+                       toolkit.toml files of the seat image: [[tools]] sha256, the files of a declared directory).
+                       The platform's trained skills stay in the sidecar's practice world (environment/practice_world),
+                       never in /opt/practice or /opt/robot of the seat unless the toolkit gives them.
+      kind "skills"    the same for the platform's skill code (Chi 10-30: nothing of the platform's skills beyond the
+                       toolkit, not even the code that runs, loads or lays out a policy): a file of the sport's
+                       [package] skill_code (by content) in an Engineer Task's seat image that its toolkit does not
+                       declare.
       kind "declared"  the sport's practice world declares an official opponent for this Task (sport.toml [devworld]
                        opponents / opponents_by_format, as core/practice.py resolves them) while the Task ships a
                        practice service: the release filters it out today (defaults.toml [practice] sidecar_mount =
@@ -49,7 +59,7 @@ from . import canon, secretset
 
 REPO = Path(__file__).resolve().parents[2]
 PUBLIC_ONLY = "public_only"
-PUBLIC_AND_NPC = "public_and_npc"         # public content plus the sport's declared non-official black-box NPC
+PUBLIC_AND_PRACTICE_PLAYER = "public_and_practice_player"         # public content plus the sport's declared non-official black-box practice player
 GAP_PATH = "practice.sidecar.opponents"
 LEVEL = re.compile(r"^L\d+$")
 PRACTICE_ENV = ("PRACTICE_OPPONENTS", "RO_SERVICE_OPPONENTS", "RO_SANDBOX_OPPONENTS")
@@ -97,18 +107,24 @@ def declared_official(d: dict, t: dict, has_practice: bool) -> list[str]:
     return [x for x in world_opponents(d, t["format"], t.get("action_level", "high")) if is_official(x, set())]
 
 
-def npc_decl(d: dict) -> dict | None:
-    """sport.toml [devworld.npc] with its defaults (core/practice.py npc_decl), or None."""
-    n = (d.get("devworld") or {}).get("npc")
-    return {"name": "npc", "dir": "npc", **n} if isinstance(n, dict) else None
+PRACTICE_PLAYER = "practice_player"      # the practice player's opponent name and its directory sports/<sport>/practice_player/
+LEGACY_KEY = "npc"                        # the old [devworld] key (renamed 10-30): a declaration under it is refused
 
 
-def npc_files(sport: str, d: dict) -> dict:
-    """{file relative to the NPC's directory: sha256} of the sport's NPC (empty: none)."""
-    n = npc_decl(d)
+def practice_player_decl(d: dict) -> dict | None:
+    """sport.toml [devworld.practice_player] with its defaults (core/practice.py practice_player_decl), or None. Its
+    name and directory are the framework's (practice_player), the same in every sport."""
+    n = (d.get("devworld") or {}).get(PRACTICE_PLAYER)
+    return {**n, "name": PRACTICE_PLAYER, "dir": PRACTICE_PLAYER} if isinstance(n, dict) else None
+
+
+def practice_player_files(sport: str, d: dict, root: str | None = None) -> dict:
+    """{file relative to the practice player's directory: sha256} of the sport's practice player (empty: none).
+    root: another directory of the sport in its place (the tests)."""
+    n = practice_player_decl(d)
     if n is None:
         return {}
-    root = secretset.SPORTS / sport / n["dir"]
+    root = secretset.SPORTS / sport / (root or n["dir"])
     return secretset.files_of(root) if root.is_dir() else {}
 
 
@@ -121,25 +137,49 @@ def _official_modules(sport: str, d: dict) -> set:
     return out | {Path(f).stem for f in (d.get("package") or {}).get("transitional_cut") or [] if f.endswith(".py")}
 
 
-def npc_problems(sport: str, d: dict, names: set | None = None) -> list[str]:
-    """Why the sport's declared practice NPC is not a non-official black box ([] = it is, or there is none)."""
+def practice_player_problems(sport: str, d: dict, names: set | None = None, root: str | None = None) -> list[str]:
+    """Why the sport's declared practice player is not a non-official black box ([] = it is, or there is none)."""
     import ast  # noqa: PLC0415
-    n = npc_decl(d)
+    legacy = (d.get("devworld") or {}).get(LEGACY_KEY)
+    if isinstance(legacy, dict):
+        return ["[devworld.npc] was renamed: declare the practice player as [devworld.practice_player] (its files in "
+                "practice_player/, its opponent name practice_player)"]
+    n = practice_player_decl(d)
     if n is None:
         return []
     out = []
+    raw = (d.get("devworld") or {}).get(PRACTICE_PLAYER) or {}
+    for key in ("name", "dir"):
+        if key in raw and raw[key] != PRACTICE_PLAYER:
+            out.append(f"[devworld.practice_player] {key} = {raw[key]!r}: the practice player's {key} is "
+                       f"{PRACTICE_PLAYER!r} in every sport (leave the key out)")
     if n.get("official") is not False:
-        out.append("[devworld.npc] must declare official = false (a non-official practice NPC)")
+        out.append("[devworld.practice_player] must declare official = false (a non-official practice player)")
     if is_official(n["name"], names or set()):
-        out.append(f"[devworld.npc] name {n['name']!r} is an official opponent's name")
-    root = secretset.SPORTS / sport / n["dir"]
+        out.append(f"[devworld.practice_player] name {n['name']!r} is an official opponent's name")
+    rel_root = root or n["dir"]                  # root: another directory in its place (the tests)
+    root = secretset.SPORTS / sport / rel_root
     if not root.is_dir():
-        return out + [f"[devworld.npc] dir {n['dir']!r}: no such directory of the sport"]
+        return out + [f"the practice player's directory sports/{sport}/{rel_root}/ does not exist"]
     secret = secretset.secret_hashes(sport, d)
     official_mods = _official_modules(sport, d)
-    for rel, h in sorted(npc_files(sport, d).items()):
+    public = None
+    for key in ("files", "needs"):               # extra files of its container; the learned skills its robots need
+        for rel in n.get(key) or []:
+            if public is None:
+                public = {Path(f).as_posix() for f in secretset.public_files(sport, d)}
+            src = secretset.SPORTS / sport / rel
+            hit = [rel] if src.is_file() else ([q.relative_to(secretset.SPORTS / sport).as_posix()
+                                                for q in src.rglob("*") if q.is_file()] if src.is_dir() else [])
+            if not hit:
+                out.append(f"[devworld.practice_player] {key}: {rel}: no such file or directory of the sport")
+            bad = [f for f in hit if f not in public and "__pycache__" not in f]
+            if bad:
+                out.append(f"[devworld.practice_player] {key}: {', '.join(bad[:3])} not in the sport's public list "
+                           "([package] shared_physics / public_practice): the practice player gets public files only")
+    for rel, h in sorted(practice_player_files(sport, d, rel_root).items()):
         if h in secret:
-            out.append(f"npc/{rel} = sports/{sport}/{secret[h][0][0]} ({secret[h][0][1]})")
+            out.append(f"practice_player/{rel} = sports/{sport}/{secret[h][0][0]} ({secret[h][0][1]})")
         if rel.endswith(".py"):
             tree = ast.parse((root / rel).read_bytes())
             for node in ast.walk(tree):
@@ -147,7 +187,45 @@ def npc_problems(sport: str, d: dict, names: set | None = None) -> list[str]:
                         [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
                 bad = sorted({m.split(".")[0] for m in mods} & official_mods)
                 if bad:
-                    out.append(f"npc/{rel} imports {', '.join(bad)} (an official module)")
+                    out.append(f"practice_player/{rel} imports {', '.join(bad)} (an official module)")
+    return out
+
+
+def weight_leaks(task: Path, ts: dict, d: dict, seat_files: dict | None = None) -> list[dict]:
+    """Weights isolation (kinds "weights" and "skills"): the learned weights and the skill code in an Engineer Task's
+    seat image that its toolkit does not declare ([] for an Athlete Task)."""
+    if ts.get("track") != "engineer":
+        return []
+    sys.path.insert(0, str(REPO / "tools"))
+    import gen_package  # noqa: PLC0415  (tools/gen_package.py)
+    from ..skilleval import toolkit  # noqa: PLC0415
+    sport = ts["sport"]
+    sd = secretset.SPORTS / sport
+    seat_files = seat_files if seat_files is not None else secretset.seat_image_files(task)
+    declared, kits = set(), []
+    for rel in sorted(seat_files):
+        if rel.endswith("toolkit.toml"):
+            for ctx in secretset.seat_contexts(task):
+                if (ctx / rel).is_file():
+                    declared |= toolkit.declared_sha256(ctx / rel, sd)
+                    kits.append(rel)
+    learned, data = gen_package.weight_hashes(sd, d)
+    code = gen_package.skill_hashes(sd, d)
+    out = []
+    for rel, h in sorted(seat_files.items()):
+        if h in data or h in declared:
+            continue
+        if h in code:
+            out.append({"kind": "skills", "where": f"seat image {rel}",
+                        "what": "the platform's skill code ([package] skill_code) that the seat's toolkit does not "
+                                "declare (" + (", ".join(kits) if kits else "the seat has no toolkit")
+                                + "): declare it there by sha256, or keep it in the practice world only"})
+            continue
+        if rel.lower().endswith(gen_package.WEIGHT_SUFFIXES) or h in learned:
+            out.append({"kind": "weights", "where": f"seat image {rel}",
+                        "what": "a learned weight the seat's toolkit does not declare ("
+                                + (", ".join(kits) if kits else "the seat has no toolkit")
+                                + "): declare it there by sha256, or keep it in the practice world only"})
     return out
 
 
@@ -189,16 +267,16 @@ def violations(task: Path, d: dict | None = None) -> list[dict]:
     out = []
     prac = ts.get("practice") or {}
     side = prac.get("sidecar") or {}
-    nd = npc_decl(d)
-    npc_name = nd["name"] if nd else None
-    offers_npc = bool(npc_name) and npc_name in (side.get("opponents") or [])
-    want = PUBLIC_AND_NPC if offers_npc else PUBLIC_ONLY
+    nd = practice_player_decl(d)
+    practice_player_name = nd["name"] if nd else None
+    offers_practice_player = bool(practice_player_name) and practice_player_name in (side.get("opponents") or [])
+    want = PUBLIC_AND_PRACTICE_PLAYER if offers_practice_player else PUBLIC_ONLY
     if side.get("exposes") != want:
         out.append({"kind": "exposed", "where": "taskspec practice.sidecar.exposes",
-                    "what": f"{side.get('exposes')!r}, not {want!r}" + (" (the sidecar offers the practice NPC)"
-                                                                         if offers_npc else "")})
-    for why in npc_problems(sport, d, names) if offers_npc or nd else []:
-        out.append({"kind": "npc", "where": f"sports/{sport}/sport.toml [devworld.npc]", "what": why})
+                    "what": f"{side.get('exposes')!r}, not {want!r}" + (" (the sidecar offers the practice player)"
+                                                                         if offers_practice_player else "")})
+    for why in practice_player_problems(sport, d, names) if offers_practice_player or nd else []:
+        out.append({"kind": "practice_player", "where": f"sports/{sport}/sport.toml [devworld.practice_player]", "what": why})
     bad = [x for x in side.get("opponents") or [] if is_official(x, names)]
     if bad:
         out.append({"kind": "exposed", "where": "taskspec practice.sidecar.opponents", "what": ", ".join(bad)})
@@ -230,20 +308,22 @@ def violations(task: Path, d: dict | None = None) -> list[dict]:
                     out.append({"kind": "exposed", "where": f"practice sidecar {mount.name}/{rel}",
                                 "what": f"= sports/{sport}/{secret[h]} (an official opponent's file)"})
         seat_files = secretset.seat_image_files(task)
+        out += weight_leaks(task, ts, d, seat_files)
         for rel, h in sorted(seat_files.items()):
             if h in secret:
                 out.append({"kind": "exposed", "where": f"seat image {rel}",
                             "what": f"= sports/{sport}/{secret[h]} (an official opponent's file)"})
-        npc_h = {h: f for f, h in npc_files(sport, d).items()
-                 if (secretset.SPORTS / sport / (nd or {}).get("dir", "npc") / f).stat().st_size >= secretset.MIN_BYTES}
-        tree_rel = (task / "environment" / "practice_sandbox", task / "environment" / "seat" / "practice_sandbox")
+        pp_h = {h: f for f, h in practice_player_files(sport, d).items()
+                 if (secretset.SPORTS / sport / (nd or {}).get("dir", "practice_player") / f).stat().st_size >= secretset.MIN_BYTES}
+        tree_rel = (task / "environment" / "practice_sandbox", task / "environment" / "seat" / "practice_sandbox",
+                    task / "environment" / "practice_world")
         holders = [("seat image", seat_files)] + [(f"practice tree {p.relative_to(task / 'environment')}",
                                                    secretset.files_of(p)) for p in tree_rel if p.is_dir()]
         for where, files in holders:
             for rel, h in sorted(files.items()):
-                if h in npc_h:
-                    out.append({"kind": "npc", "where": f"{where} {rel}",
-                                "what": f"= the practice NPC's npc/{npc_h[h]} (its code is never in the seat)"})
+                if h in pp_h:
+                    out.append({"kind": "practice_player", "where": f"{where} {rel}",
+                                "what": f"= the practice player's practice_player/{pp_h[h]} (its code is never in the seat)"})
     # declared: the sport's practice world offers an official opponent for this Task
     has_practice = bool(side.get("max_worlds")) or bool((prac.get("sandbox") or {}).get("in_seat"))
     fmt = ((ts.get("world") or {}).get("params") or {}).get("format") or ts.get("format")
@@ -286,7 +366,7 @@ def main(argv) -> int:
         if not v:
             continue
         mk = marked(t)
-        unmarked = [x for x in v if x["kind"] in ("exposed", "npc") or not mk]
+        unmarked = [x for x in v if x["kind"] in ("exposed", "practice_player", "weights", "skills") or not mk]
         key = json.loads((t / "taskspec.json").read_text())["task_key"]
         failing.append((key, t.name, mk, v))
         if cmd == "check":

@@ -3,6 +3,7 @@
 python3.11+ tools/test_check.py"""
 from __future__ import annotations
 
+import io
 import sys
 import tempfile
 import unittest
@@ -155,22 +156,99 @@ class CameraEvidence(unittest.TestCase):
 
 
 class StageReference(unittest.TestCase):
-    def run_stage(self, decl, results):
+    def run_stage(self, decl, results, seen=None):
+        """The stage's verdict rows (the calibration-seeds row apart: self.seed_row) and the hook calls."""
         R = Rep()
         calls = []
 
         def fake(sport, hook, fmt, level, seeds, perception):
             calls.append((perception, level, len(seeds)))
+            if seen is not None:
+                seen.append(list(seeds))
             return results[(perception, level)]
         with mock.patch.object(check.sportlib, "decl", return_value=decl), \
                 mock.patch.object(check, "run_hook", side_effect=fake), \
-                mock.patch.object(check, "registered_wins", return_value=(["Opus won L1 14:12"], [])):
+                mock.patch.object(check, "registered_wins", return_value=(["Opus won L1 14:12"], [])), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             with tempfile.TemporaryDirectory() as t:
                 (Path(t) / "x").mkdir()
                 (Path(t) / "x" / "builtin_players.py").write_text("")
                 with mock.patch.object(check.sportlib, "SPORTS", Path(t)):
                     check.stage_reference("x", R, "match")
-        return R.rows, calls
+        self.stderr = err.getvalue()
+        seed_rows = [r for r in R.rows if "calibration seeds" in r[0]]
+        self.assertEqual(len(seed_rows), 1, R.rows)
+        self.seed_row = seed_rows[0]
+        return [r for r in R.rows if r not in seed_rows], calls
+
+    def test_run_hook_passes_calibration_worlds_in_a_file(self):
+        """Calibration worlds reach the container in /out/seeds.json (never its command line); a match not played
+        comes back under its label, with the world seed blanked out of the error text."""
+        import json  # noqa: PLC0415
+        import types  # noqa: PLC0415
+        got = {}
+
+        def fake(sport, args, script=None, files=(), screen=False):
+            got["args"] = args
+            got["pairs"] = json.loads(Path([f for f in files if Path(f).name == "seeds.json"][0]).read_text())
+            return types.SimpleNamespace(rows=[{"seed": "match/L1#0", "won": True, "scores": [1, 0]}], returncode=1,
+                                         stderr=f"boom at world {2 ** 62 + 7}", stdout="")
+        with mock.patch.object(check, "in_image", side_effect=fake):
+            rows_ = check.run_hook("x", "m:f", "match", 1, [("match/L1#0", 2 ** 62 + 5), ("match/L1#1", 2 ** 62 + 7)],
+                                   "truth")
+        self.assertEqual(got["args"][-1], "@seeds.json")
+        self.assertNotIn(str(2 ** 62 + 5), " ".join(got["args"]))
+        self.assertEqual(got["pairs"], [["match/L1#0", 2 ** 62 + 5], ["match/L1#1", 2 ** 62 + 7]])
+        self.assertEqual([r["seed"] for r in rows_], ["match/L1#0", "match/L1#1"])
+        self.assertIn("<world>", rows_[1]["error"])
+        self.assertNotIn(str(2 ** 62 + 7), rows_[1]["error"])
+
+    def test_public_seeds_fallback_warns_loudly(self):
+        """No calibration set registered: the public seeds 1..20, with a WARN row and a banner on stderr."""
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("camera", 1): rows(4, 5)}
+        seen = []
+        out, _ = self.run_stage(decl, res, seen)
+        self.assertEqual(seen[0], list(range(1, 21)))
+        name, ok, det = self.seed_row
+        self.assertTrue(ok)
+        self.assertIn("WARN public seeds", name)
+        self.assertIn("PUBLIC seeds 1..20", det)
+        self.assertIn("no calibration seed set registered", det)
+        self.assertIn("WARNING [stage 5 calibration seeds]", self.stderr)
+
+    def test_calibration_set_is_used_when_registered(self):
+        """A registered calibration set on this host: every level plays its cell's world seeds (labels only in the
+        results), the camera matches the lowest cell's first ones; no seed is printed."""
+        import os  # noqa: PLC0415
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match", "camera_seeds": 4}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("camera", 1): rows(3, 4)}
+        toml = ('[sport]\nname = "x"\n\n[official]\nseeds = [1, 2, 3]\nlevels = [1, 2]\n\n[formats.match]\n'
+                'seats = ["A"]\nopponent = true\nlevels = [3, 1, 2]\n')
+        ts = check.seedtool
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d) / "repo"
+            (repo / "sports" / "x").mkdir(parents=True)
+            (repo / "sports" / "x" / "sport.toml").write_text(toml)
+            with mock.patch.object(ts, "REPO", repo), \
+                    mock.patch.dict(os.environ, {"RO_SEEDS_DIR": str(Path(d) / "seeds")}), \
+                    mock.patch("sys.stdout", new_callable=io.StringIO) as printed:
+                self.assertEqual(ts.main(["new", "x", "--pool", "calibration", "--count", "25"]), 0)
+                priv = ts.load_private("x", pool="calibration")
+                seen = []
+                out, calls = self.run_stage(decl, res, seen)
+        self.assertEqual(sorted(calls), [("camera", 1, 4), ("truth", 1, 20), ("truth", 2, 20)])
+        self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
+        name, ok, det = self.seed_row
+        self.assertTrue(ok and "registered calibration set" in name, self.seed_row)
+        by_label = {lab: w for batch in seen for lab, w in batch}
+        self.assertEqual(sorted(lab for lab, _ in seen[0])[:2], ["match/L1#0", "match/L1#1"])
+        self.assertEqual({lab.split("#")[0] for lab in by_label}, {"match/L1", "match/L2"})
+        e = priv["cells"]["match/L2"][3]
+        self.assertEqual(by_label["match/L2#3"], check.seedtool.seeds.world_seed("x", e["seed"], e["salt"]))
+        hidden = {str(e["seed"]) for v in priv["cells"].values() for e in v}
+        self.assertFalse([x for x in hidden if x in printed.getvalue() + self.stderr], "a seed was printed")
+        self.assertNotIn("WARNING", self.stderr)
 
     def missing(self, decl, fmt="match"):
         R = check.Report()
@@ -264,48 +342,71 @@ class BodyRegistry(unittest.TestCase):
         self.assertNotIn("franka_panda", reg)
 
 
-class TestReactionDelay(unittest.TestCase):
-    """The declared reaction delay (core 0.2.18): tools/check stage 1, tools/screen/play.py's D and the prompt."""
+class TestRemovedKeys(unittest.TestCase):
+    """[timing] reaction_delay_steps was removed in core 0.5.0 (e = r + L): tools/check stage 1 refuses it, and the
+    screening's simulated program latency (tools/screen/play.py) reads no sport.toml declaration."""
 
-    def checks(self, decl, hooks=None):
-        with tempfile.TemporaryDirectory() as tmp:
-            if hooks is not None:
-                (Path(tmp) / "screen").mkdir()
-                (Path(tmp) / "screen" / "hooks.py").write_text(hooks)
-            return [(ok, warn) for _, ok, _, warn in check.reaction_delay_checks(decl, Path(tmp))]
+    def checks(self, decl):
+        return [(ok, warn) for _, ok, _, warn in check.removed_key_checks(decl)]
 
-    def test_contract(self):
-        rt, turn = {"sport": {"protocol": "realtime"}}, {"sport": {"protocol": "turn"}}
-        self.assertEqual(self.checks(rt), [(True, True)])                       # not declared: a warning
-        self.assertEqual(self.checks(turn), [])
-        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 2}}), [(True, False)])
-        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 0}}), [(True, False)])
-        for bad in (-1, 1.5, True, "2"):
-            self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": bad}}), [(False, False)], bad)
-        self.assertEqual(self.checks({**turn, "timing": {"reaction_delay_steps": 2}}), [(False, False)])
-        d2 = {**rt, "timing": {"reaction_delay_steps": 2}}
-        self.assertEqual(self.checks(d2, "DELAY = 2   # steps\n"), [(True, False), (True, False)])
-        self.assertEqual(self.checks(d2, "DELAY = 4\n"), [(True, False), (False, False)])
-        self.assertEqual(self.checks(d2, "FORMAT = 'match'\n"), [(True, False)])
+    def test_stage1_refuses_the_reaction_delay(self):
+        rt = {"sport": {"protocol": "realtime"}}
+        self.assertEqual(self.checks(rt), [(True, False)])
+        self.assertEqual(self.checks({**rt, "timing": {"slowdown": 10}}), [(True, False)])
+        for v in (0, 2):
+            rows = check.removed_key_checks({**rt, "timing": {"reaction_delay_steps": v}})
+            self.assertEqual([(ok, warn) for _, ok, _, warn in rows], [(False, False)], v)
+            self.assertIn("removed in core 0.5.0", rows[0][2])
 
-    def test_screen_delay(self):
+    def play(self):
         import importlib.util
         sys.path.insert(0, str(check.sportlib.REPO))
         spec = importlib.util.spec_from_file_location("screen_play", check.sportlib.REPO / "tools/screen/play.py")
         play = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(play)
-        d2 = {"timing": {"reaction_delay_steps": 2}}
-        self.assertEqual(play.screen_delay(d2, None, None)[0], 2)
-        self.assertEqual(play.screen_delay(d2, 2, None)[0], 2)
-        self.assertEqual(play.screen_delay(d2, None, 7), (7, "--delay"))        # an experiment
-        with self.assertRaises(SystemExit):
-            play.screen_delay(d2, 4, None)                                     # hooks DELAY disagrees
-        self.assertEqual(play.screen_delay({}, 5, None)[0], 5)                  # not declared: the hooks, as before
-        self.assertEqual(play.screen_delay({}, None, None)[0], 0)
+        return play
 
-    def test_reference_hook_delay_follows_the_declaration(self):
-        """reference_hook.py's delay= reaches play.py as --sport-delay: the declared D wins, a different one stops."""
-        import importlib.util
+    def test_program_latency_source(self):
+        play = self.play()
+        pl = play.program_latency(None, None, None, None)
+        self.assertEqual((pl["mode"], pl["source"]), ("off", "default"))
+        self.assertEqual(play.program_latency(None, None, 5, None)["steps"], 5)          # the hooks' DELAY
+        self.assertEqual(play.program_latency(None, None, 5, None)["source"], "hooks DELAY")
+        self.assertEqual(play.program_latency(None, None, 5, 3)["source"], "--sport-delay")
+        got = play.program_latency(7, None, 5, 3)                                       # an experiment wins
+        self.assertEqual((got["mode"], got["steps"], got["source"]), ("fixed", 7, "--program-latency"))
+        self.assertEqual(play.program_latency(0, None, 5, None)["mode"], "off")
+
+    def test_program_latency_dist(self):
+        """--program-latency-dist: a list or {"steps"/"values", "weights"}; a seeded, reproducible sampler."""
+        import json as js
+        play = self.play()
+        with tempfile.TemporaryDirectory() as tmp:
+            f1, f2, bad = Path(tmp, "lat.json"), Path(tmp, "w.json"), Path(tmp, "bad.json")
+            f1.write_text(js.dumps([1, 2, 2, 3, 9]))
+            f2.write_text(js.dumps({"steps": [0, 4], "weights": [0, 1]}))
+            bad.write_text(js.dumps([1, -2]))
+            pl = play.program_latency(None, str(f1), 5, None)
+            self.assertEqual((pl["mode"], pl["source"]), ("dist", "--program-latency-dist"))
+            self.assertEqual(pl["dist"], {"file": "lat.json", "n": 5, "median": 2.0, "p90": 9, "max": 9,
+                                          "weighted": False})
+            self.assertEqual(play.nominal_steps(pl), 2)
+            self.assertNotIn("_steps", play.public(pl))
+            a, b = play.latency_sampler(pl, 7), play.latency_sampler(pl, 7)
+            xs = [a() for _ in range(50)]
+            self.assertEqual(xs, [b() for _ in range(50)])                  # seeded: reproducible
+            self.assertTrue(set(xs) <= {1, 2, 3, 9} and len(set(xs)) > 1)
+            w = play.latency_sampler(play.program_latency(None, str(f2), None, None), 1)
+            self.assertEqual({w() for _ in range(20)}, {4})                 # weight 0: never drawn
+            self.assertEqual(play.load_dist(str(f2)), ([0, 4], [0.0, 1.0]))
+            with self.assertRaises(SystemExit):
+                play.load_dist(str(bad))
+            with self.assertRaises(SystemExit):
+                play.program_latency(2, str(f1), None, None)                 # not both
+        self.assertEqual(play.latency_sampler(play.program_latency(3, None, None, None), 1)(), 3)
+
+    def test_reference_hook_delay_reaches_play(self):
+        """reference_hook.py's delay= reaches play.py as --sport-delay (the hook's default program latency)."""
         import json as js
         import types
         sys.path.insert(0, str(check.sportlib.REPO / "tools" / "screen"))
@@ -321,17 +422,7 @@ class TestReactionDelay(unittest.TestCase):
         a = seen["argv"]
         self.assertEqual(a[a.index("--sport-delay") + 1], "5")
         self.assertNotIn("--delay", a)
-        spec = importlib.util.spec_from_file_location("screen_play2", check.sportlib.REPO / "tools/screen/play.py")
-        play = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(play)
-        with self.assertRaises(SystemExit):
-            play.screen_delay({"timing": {"reaction_delay_steps": 2}}, 5, None)
-
-    def test_prompt(self):
-        self.assertEqual(check.generate.reaction_delay_text({}), "")
-        self.assertEqual(check.generate.reaction_delay_text({"timing": {"reaction_delay_steps": 0}}), "")
-        self.assertIn("no earlier than 2 control steps", check.generate.reaction_delay_text(
-            {"timing": {"reaction_delay_steps": 2}}))
+        self.assertNotIn("--program-latency", a)
 
 
 class CapabilitiesPreview(unittest.TestCase):
@@ -385,38 +476,39 @@ class Kit(unittest.TestCase):
                 self.assertEqual([s for s in "abcd" if sportlib.uses_kit(s)], ["a", "b"])
 
 
-class NpcInCheckSim(unittest.TestCase):
-    """A check's sim (assemble_sim with_tests) carries the sport's black-box practice NPC directory ([devworld.npc]
+class PracticePlayerInCheckSim(unittest.TestCase):
+    """A check's sim (assemble_sim with_tests) carries the sport's black-box practice player directory ([devworld.practice_player]
     dir), so a test that plays against it in-process (soccer_hsl E27) runs in stage 2; a task's sim never does, and the
     practice sandbox built from either sim leaves it out."""
 
-    def test_npc_only_with_the_tests(self):
+    def test_practice_player_only_with_the_tests(self):
         import gen_package
         import sportlib
         for sport in ("soccer_hsl", "sim3d"):
             d = sportlib.decl(sport)
-            nd = sportlib.npc_dir(d)
-            self.assertEqual(nd, "npc")
-            npc_files = sorted(p.relative_to(sportlib.SPORTS / sport / nd).as_posix()
+            nd = sportlib.practice_player_dir(d)
+            self.assertEqual(nd, "practice_player")
+            practice_player_files = sorted(p.relative_to(sportlib.SPORTS / sport / nd).as_posix()
                                for p in (sportlib.SPORTS / sport / nd).rglob("*")
                                if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc"))
-            self.assertTrue(npc_files, sport)
+            self.assertTrue(practice_player_files, sport)
             with tempfile.TemporaryDirectory() as tmp:
                 task_sim = sportlib.assemble_sim(sport, Path(tmp) / "task")
                 self.assertFalse((task_sim / "sport" / nd).exists(), sport)
                 sim = sportlib.assemble_sim(sport, Path(tmp) / "check", with_tests=True)
                 got = sorted(p.relative_to(sim / "sport" / nd).as_posix() for p in (sim / "sport" / nd).rglob("*")
                              if p.is_file())
-                self.assertEqual(got, npc_files, sport)
+                self.assertEqual(got, practice_player_files, sport)
                 man = gen_package.build_sandbox(sim, d, Path(tmp) / "sandbox")
                 self.assertFalse([f for f in man["files"] if f.startswith(f"sport/{nd}/")], sport)
                 self.assertFalse((Path(tmp) / "sandbox" / "sport" / nd).exists(), sport)
 
-    def test_no_npc_declared(self):
+    def test_no_practice_player_declared(self):
         import sportlib
-        self.assertIsNone(sportlib.npc_dir({}))
-        self.assertIsNone(sportlib.npc_dir({"devworld": {"access": "throughout"}}))
-        self.assertEqual(sportlib.npc_dir({"devworld": {"npc": {"name": "x", "dir": "partner"}}}), "partner")
+        self.assertIsNone(sportlib.practice_player_dir({}))
+        self.assertIsNone(sportlib.practice_player_dir({"devworld": {"access": "throughout"}}))
+        self.assertEqual(sportlib.practice_player_dir({"devworld": {"practice_player": {"player": "m:C"}}}),
+                         "practice_player")      # the directory is the framework's, the same in every sport
 
 
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)

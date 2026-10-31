@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import floatmode
 from . import deploys as deploys_mod
 from . import parity as parity_mod
 from . import reviews as reviews_mod
@@ -26,6 +27,7 @@ from .diaglog import Acts, safe
 from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
+from .outcome import with_draws as outcome_with_draws
 from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
 from .sport import PluginFault, Refused, layer_for
 from .seats import Seat, validity_fields
@@ -279,6 +281,8 @@ class Service(Views, PhaseRules):
         # core 0.4.7 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
         # (so the episode header carries it and a replay builds the same platform side)
         self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
+        # core 0.5.2: a fixture that allows a draw (a round-robin fixture) gives the world the sport's draw point
+        self.cfg = cfg = outcome_with_draws(cfg, self.decl, bool(self.fx.get("draws")) or bool(cfg.draws))
         self.m = sport.build(cfg)
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
@@ -302,7 +306,7 @@ class Service(Views, PhaseRules):
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
-                      source_sha=self.source_sha, versions=self.versions,
+                      source_sha=self.source_sha, versions=self.versions, numeric=floatmode.current(),
                       player_modes={s: st.mode for s, st in self.seats.items()},
                       **({"seed_hidden": {"commitment": self.hidden["commitment"], "world": seeds_mod.WORLD}}
                          if self.hidden else {}),
@@ -565,7 +569,8 @@ class Service(Views, PhaseRules):
                 self.write_final()
 
     def outcome(self):
-        return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired)
+        return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired,
+                      draw_after=self.cfg.draws)
 
     def continuous(self) -> dict | None:
         """With the lock held: the continuous score of every side (sport.toml [score], core/score.py; core 0.2.14). A
@@ -816,7 +821,10 @@ class Service(Views, PhaseRules):
         for side in self.cfg.side_list():
             sides.setdefault(side, {"status": "playing", "score": None, "rank": None})
         over = self.phase == "over"
-        if over and out.winner is not None and len(sides) == 2:       # two sides (a platform side too): the winner
+        if over and out.draw:                    # core 0.5.2: a draw ranks every side first
+            for side in sides:
+                sides[side]["rank"] = 1
+        elif over and out.winner is not None and len(sides) == 2:     # two sides (a platform side too): the winner
             for side in sides:
                 sides[side]["rank"] = 1 if side == out.winner else 2
         elif over and out.ranking:
@@ -941,6 +949,18 @@ class Service(Views, PhaseRules):
         return {"cap_bytes": int(disk["cap_bytes"]), "warn_at": float(disk["warn_at"]),
                 "counts": {k: list((paths or {}).get(k) or []) for k in ("include", "exclude", "skip")}}
 
+    def result_rule(self) -> dict:
+        """/spec `result` (core 0.5.2): whether this match may end in a draw (the fixture's choice, e.g. a round-robin
+        fixture of a sport with a draw point) or is always decided by the sport's tiebreaks."""
+        order = list((self.decl.get("tiebreaks") or {}).get("order") or [])
+        if self.cfg.draws:
+            used = order[:order.index(self.cfg.draws) + 1] if self.cfg.draws in order else [self.cfg.draws]
+            return {"draws": True, "draw_after": self.cfg.draws, "tiebreaks": used,
+                    "rule": f"this match may end in a draw: level after {self.cfg.draws} it is over (the later "
+                            "tiebreaks are not played)"}
+        return {"draws": False, "tiebreaks": order,
+                "rule": "this match is always decided: a level match goes on through the tiebreaks in order"}
+
     def spec(self, seat, body=None):
         # core 0.4.0 (eo-seat/1 9.2): /spec names no player: `versions` without the seats' player configurations
         versions = {k: v for k, v in self.versions.items() if k != "players"}
@@ -952,6 +972,7 @@ class Service(Views, PhaseRules):
         out["first"] = self.cfg.first
         out["track"] = self.ts.track
         out["continuity"] = self.continuity_view(seat)
+        out["result"] = self.result_rule()
         sa = self.safe_action()
         if sa:                                   # core 0.4.0 (eo-seat/1 9.8): what the robots do when silent / exited
             out["safe_action"] = sa

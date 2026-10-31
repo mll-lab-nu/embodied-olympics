@@ -118,7 +118,8 @@ def grade(d, r, contract, evaluate, audits=None):
                   and (not d.get("seed_proof") or r.get("seed_commitment") == d["seed_proof"].get("commitment")))
     solo = bool(d.get("solo"))
     single = len(set(side.values())) == 1
-    complete = d.get("reason") in COMPLETE and (single or d.get("match_winner") in side.values())
+    draw = d.get("decided_by") == "draw" and d.get("reason") == "match_over" and d.get("match_winner") is None
+    complete = d.get("reason") in COMPLETE and (single or d.get("match_winner") in side.values() or draw)
     errors = bool(d.get("errors") or any(d["meter_error"].values()) or any(d["proxy_error"].values()))
     valid = bool(d.get("valid_trial") and d.get("finalized") and replay and complete and not errors)
     direct = d.get("play") == "direct"
@@ -142,7 +143,8 @@ def grade(d, r, contract, evaluate, audits=None):
                seed=int(d.get("seed") or 0), official_config=int(official(d, contract)),
                video_rendered=int(bool(d.get("video")) or (DATA / "replay.mp4").exists()), direct_play=int(direct),
                lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo),
-               no_show=int(d.get("reason") == "no_show"), abandoned=int(d.get("reason") == "abandoned"))
+               no_show=int(d.get("reason") == "no_show"), abandoned=int(d.get("reason") == "abandoned"),
+               draw=int(valid and draw and not any(bad.values())))    # core 0.5.2: a draw the fixture allows
     hidx = hidden_index(d, contract)
     out.update(hidden_seed=int(hidx is not None), hidden_seed_index=hidx if hidx is not None else -1)
     if cont is not None:                       # the continuous score (core 0.2.14): larger is better

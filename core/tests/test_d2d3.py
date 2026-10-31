@@ -309,10 +309,14 @@ def test_client_program_identity():
         h = client.Ident("client").headers()
     got = deploys.from_headers(h)
     assert got["program_sha"] == sha2 and got["program_files"] == 2 and got["proc"]["pid"] == os.getpid(), got
-    # the `game` command uses the same code: it imports the client module (core 0.3.0; in a seat, ro_client)
+    # the `game` command sends the same headers (core 0.5.3: the same rules without the client module's imports;
+    # core/tests/test_game_fast.py compares them in more cases)
     game = {"__name__": "game"}
     exec(compile((ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}"), "game", "exec"), game)
-    assert game["Ident"] is client.Ident and game["ro_client"] is client
+    with env(RO_PROGRAM_DIR=str(d)):
+        game["_CF"].update(game["_settings"]())
+        assert game["ident_headers"]({}) == client.Ident("game", os.getppid()).headers()
+    assert game["_client"]() is client
 
 
 def test_deploys_over_http_from_the_client_and_the_game_command():
