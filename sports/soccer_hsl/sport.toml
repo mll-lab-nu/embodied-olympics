@@ -165,12 +165,12 @@ replay_timeout_s = 3600               # the fresh-process replay of a whole matc
 half_time = { window_s = 600, max_units = 1 }
 
 [devworld]                            # the practice service (core/practice.py, D1; plugin.py practice_config): full copies of the match world (decided 10-21: public content + a declared non-official practice player)
-opponents = ["none", "practice_player", "self"]   # none: format match's world, team B standing on the skill layer (no coach); practice_player: the practice player team ([devworld.practice_player]) plays team B at the high level; self: the duel with both teams yours. The official scripted levels L1-L3 are never a practice opponent (decided 10-21)
-set = "place your robots, the opponents and the ball (team A's frame: you attack +x): {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}}, \"opponents\": {...}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; robots 1-3; a placed robot stands upright at the body's rest pose (the joint level: held 1 s); reply {ok, placed}, nothing derived"
+opponents = ["none", "practice_player", "self"]   # none: format match's world, team B off the field (World absent); practice_player: the practice player team ([devworld.practice_player]) plays team B at the high level; self: the duel with both teams yours. The official scripted levels L1-L3 are never a practice opponent (decided 10-21)
+set = "place your robots, the opponents and the ball (team A's frame: you attack +x): {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}}, \"opponents\": {...} (opponent practice_player or self only), \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; robots 1-3; a placed robot stands upright at the body's rest pose (the joint level: held 1 s); reply {ok, placed}, nothing derived"
 max_worlds = 2                        # each world: a 0.7 GB world process + a render worker (three 480 x 360 tiles); the practice share of the seat's pool is 4 GB
 formats = ["match", "duel"]
 levels = ["low"]                      # the Engineer tasks (the Athlete tasks keep their resources and have no practice service yet)
-note = "A practice world is the match's world (the same scene, robots, limits, skill layer for the high level, referee, cameras) with the world seed 1 000 000 + your seed; you are always team A in team A's frame (attacking +x), whatever your match seat. Opponent none: format match's world with team B standing still on the skill layer (no scripted coach): drills, set pieces, walking and kicking. Opponent practice_player: the duel's world with the practice player on team B (a camera-only practice team, a program of its own in its own container, not the official opponent at any of its levels; about as strong as level 1, see [devworld.practice_player] strength), playing from team B's own observation at the high level (walk / stand / kick); scene {first: you | opponent}. Opponent self: the duel itself with both teams yours (acts {A: [...], B: [...]}, team B in its own frame; scene {first: A | B}). A stoppage (goal, half time, ...) is resumed at once (no reviews). Practice runs as fast as your resources allow and never counts; with the open package (/opt/practice, ro_practice) the same worlds also run in your own container and give the ground truth (practice only)."
+note = "A practice world is the match's world (the same scene, robots, limits, skill layer for the high level, referee, cameras) with the world seed 1 000 000 + your seed; you are always team A in team A's frame (attacking +x), whatever your match seat. Opponent none: format match's world with team B off the field (no other robot anywhere: drills, set pieces, walking and kicking alone; /set places your robots and the ball). Opponent practice_player: the duel's world with the practice player on team B (a camera-only practice team, a program of its own in its own container, not the official opponent at any of its levels; about as strong as level 1, see [devworld.practice_player] strength), playing from team B's own observation at the high level (walk / stand / kick); scene {first: you | opponent}. Opponent self: the duel itself with both teams yours (acts {A: [...], B: [...]}, team B in its own frame; scene {first: A | B}). A stoppage (goal, half time, ...) is resumed at once (no reviews). Practice runs as fast as your resources allow and never counts; with the open package (/opt/practice, ro_practice) the same worlds also run in your own container and give the ground truth (practice only)."
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -181,6 +181,7 @@ calls = [{ op = "set", body = { robots = { "2" = { xy = [-2.0, 0.5], yaw = 0.0 }
 [devworld.practice_player]             # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/soccer_hsl/practice_player/ (never in the sim, the seat image or the practice tree)
 official = false                      # none of the scripted levels L1-L3 (coach.py) and not the reference player (builtin_players.py); framework/task/practice.py refuses a practice player that is official, holds an official file or imports an official module
 player = "team:Practice"              # module:class with core/local.py's player interface (Practice(spec, seat, seed).act(view))
+needs = ["rl/skills"]                 # its robots run the skill layer (loco, getup, kick) in the practice world
 level = "high"                        # its action level: team B on the walking policy and the kicks (walk / stand / kick), whatever the task's level (a mixed-level world)
 every = 5                             # it observes every 5 control steps (100 ms of game time) when it has no act in flight; one act per call (round robin over its robots)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>]); perception ~0.05 s per observation
@@ -192,6 +193,8 @@ practice_package = "open"             # package 1, the fully open practice (the 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "soccer.py", "soccer_scene.py", "skills.py", "overhead.py", "models",
                   "rl/skills"]                 # the world, the scene, the skill layer and its weights (the Athlete level and the practice player's), the overhead cameras, the ball's texture
+learned = ["rl/skills"]               # the platform's trained skills (weights isolation, Chi 10-30): the practice world has them all; an Engineer seat's /opt/practice only those its toolkit declares by sha256
+skill_code = ["skills.py", "seat/lib/skill_walk.py"]   # the platform's skill code (the skill runtime: networks, observation order, loaders; the walking-skill wrapper): an Engineer seat holds it only where its toolkit declares it (Chi 10-30)
 public_practice = ["seat"]            # the Engineer toolkit (seat/toolkit.toml)
 private_official = ["coach.py", "builtin_players.py", "grade.py", "reference_check.py", "rl_joint.py", "rl_team.py",
                     "rl/joint", "rl/team", "nat_gait.py", "rl/scripted"]   # coach.py: the official scripted levels L1-L3 and the truth reference (split from soccer.py 2026-10-21); builtin_players: the reference players
@@ -427,7 +430,7 @@ test = "test_exploit_world_builds_without_the_official_coach"
 
 [[exploits]]
 id = "E27"
-text = "practice never offers an official opponent: none (team B standing, no coach), practice_player (the declared non-official black-box practice team, team B at the high level) and self only; L1-L3 are refused; ground truth only in practice"
+text = "practice never offers an official opponent: none (team B off the field), practice_player (the declared non-official black-box practice team, team B at the high level) and self only; L1-L3 are refused; ground truth only in practice"
 test = "test_exploit_practice_offers_no_official_opponent"
 
 [players]

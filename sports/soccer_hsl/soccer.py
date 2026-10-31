@@ -42,7 +42,6 @@ from collections import deque
 import numpy as np
 
 import mujoco
-import skills as SKL
 import soccer_scene as SC
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
@@ -197,8 +196,33 @@ SHOT_AIM_Y = 0.8                            # the scripted striker's shots: at y
 LOCO_RANGE_DEFAULT = (np.array([-1.0, -1.0, -2.0]), np.array([3.0, 1.0, 2.0]))
 
 
+_SKL = None
+
+
+def skl_mod():
+    """The platform's skill library (skills.py), imported on first use: only robots on the skill layer need it (the
+    Athlete track, a scripted team, the practice player's team). An Engineer seat's practice tree holds no skill code
+    unless its toolkit gives it (Chi 10-30), so the world never imports it for joint-level or absent robots."""
+    global _SKL
+    if _SKL is None:
+        import skills as m
+        _SKL = m
+    return _SKL
+
+
+def skill_npz(body, kind):
+    """rl/skills/<body>/<kind>.npz (skills.skill_path), without importing the skill library"""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "rl", "skills", body, f"{kind}.npz")
+
+
+def _gravity_body(quat_wxyz):
+    """world gravity direction (0, 0, -1) in the trunk frame (the same arithmetic as skills.gravity_body)"""
+    w, x, y, z = (float(v) for v in quat_wxyz)
+    return -np.array([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)])
+
+
 def _loco_range(body=BODY_NAME):
-    p = SKL.skill_path(body, "loco")
+    p = skill_npz(body, "loco")
     if not os.path.isfile(p):
         return LOCO_RANGE_DEFAULT
     z = np.load(p, allow_pickle=False)
@@ -446,7 +470,7 @@ def jdefault(o):
 # ---------------------------------------------------------------------------------------------- the robots
 def tilt_of(quat_wxyz) -> float:
     """the angle (rad) between the trunk's up axis and the vertical"""
-    g = SKL.gravity_body(quat_wxyz)
+    g = _gravity_body(quat_wxyz)
     return float(math.acos(max(-1.0, min(1.0, -g[2]))))
 
 
@@ -470,7 +494,7 @@ class Robot:
         self.s_quat, self.s_gyro, self.s_acc = s("torso_quat"), s("torso_gyro"), s("accelerometer")
         self.imu = m.site(p + "imu").id
         self.trunk = m.body(p + "trunk").id
-        bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
+        bodies = self.bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
         self.gset = {g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in bodies and m.geom_contype[g]}
         self.gsorted = sorted(self.gset)
         part = {g: SC.link_part(m.body(int(m.geom_bodyid[g])).name) for g in self.gsorted}
@@ -535,6 +559,7 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
     (else none: a fallen Athlete robot then lies still and the referee removes it after GETUP_START_S), and the ball
     skills (kick for the kick slot; receive and dribble for their commands) when their weights exist,
     were trained over this loco (skills.BallSkill's sha256 check) and KICK_SKILL is not off."""
+    SKL = skl_mod()
     names = [k for k in SKL.KINDS if os.path.isfile(SKL.skill_path(body, k))]
     out = dict(SKL.load(body, JOINT_NAMES, lo, hi, tuple(names)))
     if "loco" not in out:
@@ -579,15 +604,23 @@ def _rest_joints():
 
 
 # ---------------------------------------------------------------------------------------------- the world
+ABSENT_XY = (0.0, -5000.0)    # where an absent robot is kept (World absent): out of the world, beyond the far planes
+
+
 class World:
-    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), nat_gait=None):
+    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), absent=(),
+                 nat_gait=None):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
-        robots under joint control (the Engineer track; the others are on the skill layer); nat_gait: {team: head}
-        teams that walk on the scripted teams' gait (SCRIPTED_GAIT; None: the teams of the official levels
-        SCRIPTED_LEVELS, head "own"; the truth reference and the screening levels keep Loco)."""
+        robots under joint control (the Engineer track; the others are on the skill layer); absent: teams (or robots)
+        that are off the field for the whole world (the practice opponent none: core/practice.py) - out of the world
+        (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
+        referee count and in no state; nat_gait: {team: head} teams that walk on the scripted teams' gait
+        (SCRIPTED_GAIT; None: the teams of the official levels SCRIPTED_LEVELS, head "own"; the truth reference and the
+        screening levels keep Loco)."""
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
+        self.absent = {r for r in ROBOTS if r in set(absent) or r[0] in set(absent)}
         self.seed, self.first_kickoff = int(seed), first_kickoff
         self.rob = {r: Robot(m, r, i) for i, r in enumerate(ROBOTS)}
         self.joint = tuple(r for r in ROBOTS if r in set(joint) or r[0] in set(joint))
@@ -605,6 +638,12 @@ class World:
             for g in r.gset:
                 self._geom_robot[g] = r.name
         self._geom_arm = set().union(*(r.garm for r in self.rob.values()))
+        for r in self.absent:                            # off the field: no contact with anything, never drawn
+            rb = self.rob[r]
+            for g in range(m.ngeom):
+                if int(m.geom_bodyid[g]) in rb.bodies:
+                    m.geom_contype[g] = m.geom_conaffinity[g] = 0
+                    m.geom_rgba[g][3] = 0.0
         self.scripted = dict(scripted or {})
         # {team: level} or {team: (level, style)} (style: the 5 v 5 team plan of the feasibility study)
         if self.scripted:                               # the scripted team: coach.py (private_official), imported
@@ -622,7 +661,10 @@ class World:
         self.rest_q = _rest_joints()                   # the entry's rest pose ([rest] joints) and stand height
         self.base_z = float(BODY.decl["rest"]["base_z_m"])
         # the skill layer (the Athlete track): each robot's own skill instances (their last action and gait clock)
-        self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) for r, rb in self.rob.items()}
+        # (only robots on the skill layer load skills: a joint-level robot runs its program's rows, an absent one
+        # nothing; neither imports the skill library)
+        self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) if r not in self.joint and r not in self.absent else {}
+                    for r, rb in self.rob.items()}
         if nat_gait is None:                            # the scripted teams' gait (SCRIPTED_GAIT)
             nat_gait = {t: "own" for t, lv in self.scripted.items()
                         if SCRIPTED_GAIT == "nat" and lv in SCRIPTED_LEVELS and not getattr(self.coaches[t], "joint", False)}
@@ -650,7 +692,7 @@ class World:
         if not os.path.isfile(path):
             return False
         for r in ROBOTS:
-            if r[0] == team and isinstance(self.skl[r]["loco"], SKL.Loco):
+            if r[0] == team and isinstance(self.skl[r].get("loco"), skl_mod().Loco):
                 rb = self.rob[r]
                 self.skl[r]["loco"] = NG.NatSwitch(NG.NatGait(path, JOINT_NAMES, rb.lo, rb.hi), self.skl[r]["loco"], head)
         return True
@@ -685,7 +727,9 @@ class World:
 
     def place(self, name, x, y, yaw, world=True):
         """Put a robot upright at the entry's rest pose and stand height at (x, y, yaw) (world frame): its PD, its
-        skills and its command start afresh."""
+        skills and its command start afresh. An absent robot goes to its spot out of the world instead."""
+        if name in self.absent:
+            x, y, yaw = ABSENT_XY[0] + 2.0 * self.rob[name].idx, ABSENT_XY[1], 0.0
         r, d = self.rob[name], self.d
         d.qpos[r.rq:r.rq + 3] = [x, y, self.base_z]
         d.qpos[r.rq + 3:r.rq + 7] = _yaw_quat(yaw)
@@ -886,7 +930,7 @@ class World:
         return from_team(name[0], (-(HALF_L - PEN_MARK) + 0.8 * (int(name[1:]) - 1), -(HALF_W + 0.35)))
 
     def on_bench(self, name):
-        return self.penalty[name] is not None
+        return name in self.absent or self.penalty[name] is not None
 
     def _to_bench(self, name):
         x, y = self.bench_xy(name)
@@ -2491,8 +2535,8 @@ class World:
             cmd = dict(type="dribble", v=[round(float(x), 3) for x in p["v"]], s=round((self.k - p["k0"]) * CONTROL_DT, 2))
         else:
             cmd = dict(p) if p["type"] == "walk" else dict(type="stand")
-        loco = self.skl[name]["loco"]
-        cmd["walk_now"] = [round(float(x), 3) for x in walk_api(loco.cmd)]   # the loco skill's command now (after its
+        loco = self.skl[name].get("loco")                  # (a joint-level robot has none: its walk command is 0)
+        cmd["walk_now"] = [round(float(x), 3) for x in walk_api(loco.cmd if loco is not None else np.zeros(3))]   # the loco skill's command now (after its
         f = self.fall[name]                                                    # rate limit), in the walk's units
         getup = None if self.fallen[name] is None or f is None else dict(
             down_s=round((self.k - f["k0"]) * CONTROL_DT, 2), attempts=f["attempts"], failed=f["failed"],
@@ -2636,6 +2680,8 @@ class World:
         d = self.d
         out = dict(ball=to_team(team, self.ball_xy()), ball_v=to_team(team, self.ball_v()), k=self.k, robots={})
         for r in ROBOTS:
+            if r in self.absent:                          # off the field: in no state
+                continue
             rb = self.rob[r]
             out["robots"][r] = dict(xy=to_team(team, rb.xy(d)), yaw=yaw_to_team(team, rb.yaw(d)),
                                     fallen=self.fallen[r] is not None, bench=self.on_bench(r),

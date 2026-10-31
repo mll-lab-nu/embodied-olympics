@@ -220,8 +220,8 @@ class SoccerMatch(MatchBase):
         self.cfg = cfg
         self.single = len(set(cfg.side_of(s) for s in cfg.seats)) == 1   # one side (match, team_match): vs Coach
         pr = (cfg.params or {}).get("practice") or {}
-        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B stands still on the
-        # skill layer (no scripted coach); never set by a match (RO_PARAMS has no such key)
+        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B is off the field
+        # (World absent: out of the world, no contacts, in no state; no scripted coach); never set by a match
         self.no_opponent = pr.get("opponent") == "none" and self.single
         self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
         if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
@@ -235,7 +235,8 @@ class SoccerMatch(MatchBase):
         self.levels.update(pr.get("levels") or {})
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
+                         absent=("B",) if self.no_opponent else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
         self.w.draws = bool(getattr(cfg, "draws", None))
@@ -632,8 +633,8 @@ class Soccer:
     # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, skill layer, referee,
     # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
     # L1-L3 are never a practice opponent, decided 10-21):
-    #   none  format match's world, team B standing on the skill layer (no coach): drills against nobody
-    #   pp   the duel's world with the black-box practice player (sport.toml [devworld.practice_player], practice_player/ in its own container,
+    #   none  format match's world, team B off the field (World absent): drills against nobody
+    #   practice_player   the duel's world with the black-box practice player (sport.toml [devworld.practice_player], practice_player/ in its own container,
     #         core/practice_player.py) playing team B at the high level from team B's own observation (cameras, own robots,
     #         referee); you play team A at your task's level
     #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
@@ -705,6 +706,9 @@ class Soccer:
             return float(v[0]), float(v[1])
 
         todo = []
+        if body.get("opponents") and w.absent:
+            raise Refused("opponents: there are none in this practice world (opponent none: the other team is off the "
+                          "field); open one with opponent practice_player or self to place opponents", 409)
         for key, t in (("robots", team), ("opponents", S.OTHER[team])):
             group = body.get(key) or {}
             if not isinstance(group, dict):
@@ -884,7 +888,7 @@ class Soccer:
                                "range_max": [round(float(x), 3) for x in _WHI],
                                "rate": "the walking skill moves its command toward yours by at most %s (m/s^2, m/s^2, "
                                        "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
-                                       % [float(x) for x in S.SKL.CMD_ACC],
+                                       % [float(x) for x in (S.skl_mod().CMD_ACC if not m.is_joint(seat) else ())],
                                "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
                                         "it holds the head at %s rad (yaw, pitch): the camera's view" % (
                                             S.BODY_NAME, list(S.BW["athlete_head"]))},
@@ -988,8 +992,10 @@ class Soccer:
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
-            out["robot"] = dict(out["robot"], walk_limits_note="walk, walk_limits, strike_zone and kick describe the "
-                                "scripted team's skill layer, not your robots")
+            # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
+            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
+            out["robot"] = {k: v for k, v in out["robot"].items()
+                            if k not in ("walk", "walk_limits", "kick", "ball_skills", "strike_zone")}
         return out
 
     def players(self):

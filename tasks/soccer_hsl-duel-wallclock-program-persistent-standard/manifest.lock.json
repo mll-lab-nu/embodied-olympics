@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.4"
   },
   "judge": {
-   "digest": "sha256:3096c058ec56751389bd0e6a1b809cfeecf25b1dad1131e42d3a9ee9e7495d1d",
+   "digest": "sha256:6944ffef134e4e42d1062230eae8718b7584a89f08c903c5243c2f6270cbe915",
    "ref": "soccer_hsl-judge@soccer-rc-10+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:39f7195164806b3c9c8a09a6edffc6fa6d0210d94b55abad6211f4c207729942",
+   "digest": "sha256:655d9bd4d3bd9977f800bfb71d6f6098dd8a7d5059e283049dba372dafed3096",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dbab298fb8240ab22be7cd916c7f5776feaad130adf24f4426fecf009e19b0c2",
+   "digest": "sha256:1bc32332408befa20e3550b585c41e6a7d4015a678b8e7d20ce6b42b81c4422b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:bee8c52c34f6169f30206f58b61ccecd8e05f295d095fe066537b60f79a714bc",
+   "source": "sha256:6f673e3c57898b0dc7a48279ca078a8cc91e4ace588328d3615ea6779f9ce9b4",
    "stale": null
   },
   "resolver": "framework.task.lock",

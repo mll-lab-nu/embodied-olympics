@@ -798,7 +798,7 @@ def test_exploit_real_limits_hold():
     worst_tau, worst_drive = worst[0], 1.0 + worst[1]       # (the excess over the curve, N m)
     if not isinstance(w.skl["A1"]["loco"], S.StandSkill):
         steps = np.abs(np.diff(np.array(seen), axis=0)).max(axis=0)
-        assert np.all(steps <= S.SKL.CMD_ACC * S.CONTROL_DT + 1e-9), steps
+        assert np.all(steps <= S.skl_mod().CMD_ACC * S.CONTROL_DT + 1e-9), steps
         hi, lo = S.WALK_HI[0], S.WALK_LO[0]
         assert abs(seen[59][0] - min(hi, 2.0 * 60 * S.CONTROL_DT)) < 1e-9 and seen[60][0] < seen[59][0]
     assert worst_tau <= 1.0 + 1e-9 and worst_drive <= 1.0 + 1e-6, (worst_tau, worst_drive)
@@ -1395,7 +1395,7 @@ def test_exploit_world_builds_without_the_official_coach():
 
 
 def test_exploit_practice_offers_no_official_opponent():
-    """E27: the practice worlds offer none (team B standing, no coach), pp (the black-box practice player on team B at
+    """E27: the practice worlds offer none (team B off the field), practice_player (the practice player on team B at
     the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
     refused; /set places robots and the ball; ground truth only through practice_truth."""
     from core import practice as practice_mod
@@ -1421,6 +1421,23 @@ def test_exploit_practice_offers_no_official_opponent():
     tr = P.SPORT.practice_truth(m, "A")["truth"]
     assert abs(tr["ball"][0] - 0.5) < 1e-3
     assert "truth" not in m.observe("A")
+    # opponent none: team B is off the field (Chi 10-30): out of the world, without contacts, in no state
+    assert m.w.absent == set(S.TEAM_ROBOTS["B"]) and all(m.w.on_bench(r) for r in S.TEAM_ROBOTS["B"])
+    assert not any(k.startswith("them") for k in tr["robots"]) and len(tr["robots"]) == len(S.TEAM_ROBOTS["A"])
+    for r in S.TEAM_ROBOTS["B"]:
+        assert abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0
+        assert all(m.w.m.geom_contype[g] == 0 and m.w.m.geom_conaffinity[g] == 0 for g in range(m.w.m.ngeom)
+                   if int(m.w.m.geom_bodyid[g]) in m.w.rob[r].bodies)
+    try:
+        P.SPORT.practice_set(m, "A", {"opponents": {"1": {"xy": [1.0, 0.0]}}})
+        raise AssertionError("placing opponents in a world without opponents must be refused")
+    except Refused:
+        pass
+    for _ in range(250):                                 # 5 s of play alone (the ready phase, the kick-off): B stays out
+        m.w.advance()
+    assert all(abs(m.w.rob[r].xy(m.w.d)[1]) > 1000.0 for r in S.TEAM_ROBOTS["B"])
+    mf = P.SPORT.build(P.SPORT.practice_config(mcfg, "A", "self", 5, None))   # the other worlds keep team B
+    assert not mf.w.absent
     c_pp = P.SPORT.practice_config(mcfg, "A", "practice_player", 5, None)
     mn = P.SPORT.build(c_pp)
     assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
@@ -1901,7 +1918,7 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
     import shutil
     import tempfile
     import hashlib
-    src = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    src = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     tmp = tempfile.mkdtemp(prefix="dummy_skills_")
     dst = os.path.join(tmp, S.BODY_NAME)
     os.makedirs(dst)
@@ -1920,11 +1937,11 @@ def dummy_ball_skills(kinds=("receive", "dribble"), task_max=50):
                  body=np.array(S.BODY_NAME), body_revision=loco["body_revision"], task=np.array(k),
                  cmd_scale=np.array([1.0, 0.5, 1.0]), res_clip=np.array(0.2), task_max=np.array(task_max),
                  ctrl_pt=np.array(0.3), kick_after=np.array(30), loco_sha=np.array(sha))
-    old = S.SKL.SKILL_DIR
-    S.SKL.SKILL_DIR = tmp
+    old = S.skl_mod().SKILL_DIR
+    S.skl_mod().SKILL_DIR = tmp
 
     def restore():
-        S.SKL.SKILL_DIR = old
+        S.skl_mod().SKILL_DIR = old
         shutil.rmtree(tmp, ignore_errors=True)
     return tmp, restore
 
@@ -2013,7 +2030,7 @@ def dummy_stand_kick():
     real loco weights (never committed: it only drives the code path). Returns restore()."""
     import hashlib
     _, restore = dummy_ball_skills(kinds=())
-    dst = os.path.join(S.SKL.SKILL_DIR, S.BODY_NAME)
+    dst = os.path.join(S.skl_mod().SKILL_DIR, S.BODY_NAME)
     loco = np.load(os.path.join(dst, "loco.npz"))
     sha = hashlib.sha256(open(os.path.join(dst, "loco.npz"), "rb").read()).hexdigest()
     nj = S.NJ
@@ -2113,3 +2130,31 @@ if __name__ == "__main__":
             f()
             print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)
 
+
+
+def test_engineer_worlds_need_no_skill_code():
+    """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
+    its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
+    the skill library unimportable; only robots on the skill layer load skills."""
+    real, real_mod = sys.modules.get("skills"), S._SKL
+    sys.modules["skills"] = None                     # `import skills` raises ImportError, as in such a seat
+    S._SKL = None
+    try:
+        mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
+                           action_level="low")
+        dcfg = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+        for c in (P.SPORT.practice_config(mcfg, "A", "none", 3, None), P.SPORT.practice_config(dcfg, "A", "self", 3, None)):
+            m = P.SPORT.build(c)
+            assert all(v == {} for v in m.w.skl.values()), {r: list(v) for r, v in m.w.skl.items()}
+            for _ in range(100):
+                m.w.advance()
+            st = m.observe("A")
+            assert "walk" not in P.SPORT.spec(c, "A", m)["robot"]   # no skill-layer entries for an Engineer seat
+            assert st is not None
+        assert S._SKL is None                       # never imported
+    finally:
+        if real is None:
+            sys.modules.pop("skills", None)
+        else:
+            sys.modules["skills"] = real
+        S._SKL = real_mod
