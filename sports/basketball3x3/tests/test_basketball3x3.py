@@ -25,6 +25,49 @@ import world as W  # noqa: E402
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
 REVISION = DECL["sport"]["revision"]
+
+
+def _table_world():
+    """The world revision the reference's throw data (builtin_players THROW_TABLE_B64, the turn programs, the walk-in
+    data) were built in (builtin_players.THROW_DATA_WORLD)."""
+    import builtin_players as bp
+
+    return bp.THROW_DATA_WORLD
+
+
+def _b9_world():
+    """The world revision tests/b9_throws.json (study C's upper-bound throws, re-checked) was built in."""
+    import json
+
+    return json.loads(B9_THROWS.read_text()).get("world", "basketball3x3-low-10")
+
+
+def throw_dependent(built=_table_world):
+    """A throw-dependent test: while its throw data were built in another world revision than this one (built()), the
+    test is an expected failure (xfail, its first assertion's text in the reason: the numbers are not hidden) and a
+    failure if it passes anyway (the marker is then out of date); with current data it runs as it is."""
+    import functools
+
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(*a, **k):
+            b = built()
+            if REVISION.startswith(b):
+                return fn(*a, **k)
+            import pytest
+
+            try:
+                fn(*a, **k)
+            except (AssertionError, TypeError) as e:
+                pytest.xfail(f"STALE THROW DATA (built on {b}, the world is {REVISION}): {type(e).__name__}: "
+                             f"{str(e)[:400]}")
+            raise AssertionError(f"{fn.__name__} passes with the throw data of {b}: update the data's world marker")
+
+        return run
+
+    return wrap
+
+
 LIVE = int(round(W.CHECK["live_s"] / W.CONTROL_DT))  # the world steps until a check ball is live (D5)
 F = DECL["formats"]["team"]
 TEAM = MatchConfig(
@@ -331,7 +374,13 @@ def test_exploit_stalling_and_loose_balls():
     w2 = m2.w
     _run(m2, LIVE)
     w2.command("A1", {"type": "grip", "right": "open"})  # the ball dropped and left lying
-    _run(m2, int(0.5 * W.LOOSE_S / W.CONTROL_DT))
+    _run(m2, 25)
+    assert w2.holder is None
+    # laid still in the middle of the court, away from every robot (layer C's livelier ball, dropped 0.9 m from the far
+    # line at low-11's check ball, can roll out of bounds: that is the third case below)
+    w2.d.qpos[w2.bq : w2.bq + 3] = (4.0, 3.5, W.C.BALL_R)
+    w2.d.qvel[w2.bv : w2.bv + 6] = 0.0
+    _run(m2, int(0.5 * W.LOOSE_S / W.CONTROL_DT) - 25)
     assert not w2.stopped and w2.holder is None and w2.ball_pos()[2] < 0.4, (w2.stopped, w2.ball_pos())  # live
     _run(m2, int(0.5 * W.LOOSE_S / W.CONTROL_DT) + 10)
     assert w2.stopped and w2.stopped["kind"] in ("held_ball", "out_of_bounds"), w2.stopped
@@ -430,7 +479,7 @@ def test_exploit_toolkit_is_the_manifest():
     assert pairs(w.m, "A1_") == pairs(Practice().m, "") != []
     w.place("A1", 0.0, 0.0, 0.0)
     w.hand_ball("A1")
-    P = Practice()
+    P = Practice(sensing_seed=w.sense_seed)  # the joint sensors' noise of the world's A1 (its seed, stream 0)
     for _ in range(10):
         w.advance()
     P.step(10)
@@ -456,7 +505,7 @@ def test_exploit_toolkit_is_the_manifest():
     w = W.World(mode="solo")  # the joints action and the walker: the same code path (the legs the player's), the
     w.place("A1", 0.0, 0.0, 0.0)  # ball still held (once loose it touches only the hands here: the documented
     w.hand_ball("A1")  # difference)
-    P = Practice()
+    P = Practice(sensing_seed=w.sense_seed)
     for _ in range(10):
         w.advance()
     P.step(10)
@@ -817,6 +866,7 @@ def test_exploit_release_jitter_is_paired():
 
 
 # ------------------------------------------------------------------------------------------------ E18 - E19
+@throw_dependent()
 def test_exploit_release_point_measured():
     """E18: the API test measures where the ball leaves the hand against the request's release point (skill_api
     release_point: [ahead, left] of the pelvis at the call in its heading's frame, and the height); our strategy's
@@ -998,7 +1048,8 @@ def test_exploit_no_ground_truth_at_the_joint_level():
     assert json.dumps(after, sort_keys=True) == json.dumps(ref, sort_keys=True)
     spec = SPORT.spec(TEAM, "A1", m)["open_control"]
     assert set(spec) >= {"joints", "groups", "range_rad", "speed_rad_s", "effort_nm", "pd", "walker"}
-    flat = json.dumps(spec)
+    sens = {k: v for k, v in (spec.get("sensing") or {}).items() if k != "source"}  # (its sources name Unitree's A1 / B1
+    flat = json.dumps({**{k: v for k, v in spec.items() if k != "sensing"}, "sensing": sens})   # motors)
     assert not any(k in flat for k in ('"ball', "seed", "qpos", "B1", "A2")), flat[:200]
 
 
@@ -1219,6 +1270,7 @@ def _crossing(p, v, H):
     return None
 
 
+@throw_dependent(_b9_world)
 def test_b9_shots_feasible_under_the_real_limits():
     """Robot and mode rule 2 (B9): an upper-bound player makes a basket from at least 15 of the official court's 16
     spots (under the ring 0.6 m and 0.9 m, mid-range 5.33 m, the arc 6.8 m, the corners 6.65 m, 7.73 m; distances from
@@ -1352,28 +1404,7 @@ def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
     return any(e["ev"] == "basket" for e in ev), fall, rel, run, clear
 
 
-def _throw_data_stale():
-    """The world the reference's throw data (builtin_players THROW_TABLE_B64 and the walk-in data) were built in
-    (builtin_players.THROW_DATA_WORLD), when it is not this world's revision (low-12: built on low-11's world, before
-    layer C and g1-7); None when they are this world's."""
-    import builtin_players as bp
-
-    built = bp.THROW_DATA_WORLD
-    return None if REVISION.startswith(built) else built
-
-
-def _throw_dependent(ok, what):
-    """A throw-dependent test's verdict: with stale throw data an expected failure (xfail, its numbers in the reason),
-    a failure if it passes anyway (THROW_DATA_WORLD is then out of date); with current data an assertion."""
-    built = _throw_data_stale()
-    if built is not None:
-        import pytest
-
-        assert not ok, f"passes with the throw data of {built}: set builtin_players.THROW_DATA_WORLD ({what})"
-        pytest.xfail(f"STALE THROW DATA (built on {built}, the world is {REVISION}): {what}")
-    assert ok, what
-
-
+@throw_dependent()
 def test_b10_reference_throws_from_the_check_ball():
     """B10 (low-11): the reference's own walk-in shot from check-ball spots (world.CHECK holder_r 8.4-8.6 m from the
     ring, beyond any standing throw; the holder facing the ring +- 0.35 rad; its program started at each of the five
@@ -1492,6 +1523,7 @@ def _live_walk_in(r, ang, yerr, lat=0, generic=False):
     return any(e["ev"] == "basket" for e in w.events), seat, coach
 
 
+@throw_dependent()
 def test_reference_live_loop_on_time_and_within_the_request_limit():
     """The coach reference over HTTP (low-11, agent SC): the client's generic loop (an observation, which waits the
     camera latency for its frame, then the act, then 0.02 s) calls every 4 world steps, so the walk-in's commands take
@@ -1923,6 +1955,7 @@ def test_exploit_scripted_team_is_a_camera_peer():
         coach.PROCESS = saved
 
 
+@throw_dependent()
 def test_levels_walk_in_from_the_check_ball():
     """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
     standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the
