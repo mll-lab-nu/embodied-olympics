@@ -129,7 +129,7 @@ name = "platform_pd"
 kind = "library"
 file = "/opt/robot/lib/bodies/vendor_body.py"
 source = "../../bodies/vendor_body.py"
-sha256 = "717889ab943a206e2cfbcbad7289a836c3da6324155c1b98693fd13c75009063"
+sha256 = "fb15a27dbf5272f2551f7234266ff31ac5897619a0795695f2754264a16cda0e"
 version = "rc-9"
 api = ["VendorBody (load(dir)), JointPD: the platform's PD and action latency, imported by robot_sim.py"]
 module = "bodies.vendor_body"
@@ -140,7 +140,7 @@ name = "body_realism"
 kind = "library"
 file = "/opt/robot/lib/bodies/realism.py"
 source = "../../bodies/realism.py"
-sha256 = "05d6b415d2c42dfe31a23c8c9f50d6c676104fd3493df410af10753aab100da0"
+sha256 = "8d7ae6c66ef27124f4d0143c51a09945d3a7bddb035612ac1d57cb68e62a69f3"
 version = "rc-9"
 api = ["the body-realism rule's gains (pd_gains) and latency, imported by vendor_body.py"]
 module = "bodies.realism"
@@ -206,7 +206,7 @@ name = "robot_limits_t1"
 kind = "data"
 file = "/opt/robot/lib/bodies/booster_t1_23dof/body.toml"
 source = "../../bodies/booster_t1_23dof/body.toml"
-sha256 = "445b88a13e50b28c453791a99c48a7b4d2090d87e32d415e2dcf26d956353420"
+sha256 = "4ead8803b1d133131fa6cd0437c16587994a0cbf0cbdae9d5da56b7ba591dfe6"
 api = ["the booster_t1_23dof entry: joint limits, motors (torque-speed curves, armature), the controller (PD frequency, damping ratio, physics and policy step), the action latency, the rest pose and stand height, the self-collision parts, with their sources (game spec robot.joint_limits shows the same)"]
 
 [[tools]]
@@ -223,7 +223,7 @@ name = "robot_limits_t2"
 kind = "data"
 file = "/opt/robot/lib/bodies/booster_t2/body.toml"
 source = "../../bodies/booster_t2/body.toml"
-sha256 = "7f63c9e986dd56146ea3a0b637b8912df5c1f4bef6fa6a9c9b9302b5a79d0127"
+sha256 = "812924cc7b29a129855047be6c48404ae5e7341fbba99524e1638c8b4ee32866"
 api = ["the booster_t2 entry: joint limits, motors (torque-speed curves, armature), the controller (PD frequency, damping ratio, physics and policy step), the action latency, the rest pose and stand height, the self-collision parts, with their sources (game spec robot.joint_limits shows the same)"]
 
 [[tools]]

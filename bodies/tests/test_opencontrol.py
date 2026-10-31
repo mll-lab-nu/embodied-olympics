@@ -187,10 +187,14 @@ def test_ownership():
     m, d, r, arb = make("unitree_g1", None, gains="capped", feedforward=True)
     arb.reset(d, legs="agent")
     assert arb.owner["legs"] == "plan"
-    assert arb.command(d, q=d.qpos[arb.qadr], kp=2000.0) is not None
-    assert arb.command(d, q=d.qpos[arb.qadr], kp=arb.kp_max, kd=1.0, tau=np.zeros(n)) is None
+    assert "kp" in arb.command(d, q=d.qpos[arb.qadr], kp=-1.0)          # negative: refused
+    assert arb.command(d, q=d.qpos[arb.qadr], kp=2000.0, kd=1.0) is None  # any gain >= 0 (#417 option 4')
     run(m, d, arb, 1)
+    assert np.allclose(arb.kp, 2000.0) and not arb.gain_clipping()["kp"]
+    assert arb.command(d, q=d.qpos[arb.qadr], kp=2 * arb.kp_max, kd=1.0, tau=np.zeros(n)) is None
+    run(m, d, arb, 1)                                                   # above the stability bound: clipped
     assert np.allclose(arb.kp, arb.kp_max) and np.allclose(arb.kd, 1.0)
+    assert len(arb.gain_clipping()["kp"]) == n and any(e[2] == "gain_clipped" for e in arb.events)
 
 
 def test_limits():
@@ -310,10 +314,14 @@ def switching(robot, walker=None):
     """walker 3 s at 0.4 m/s -> the agent copies the walker's shadow targets 2 s (walking on) and 1 s more while the
     shadow walker stops -> the agent's standing controller (blended in over 0.5 s to the walker's stance) 4 s -> the
     walker again 3 s at 0.3 m/s -> stop 2 s; the agent takes over standing once both feet are level. Returns per
-    phase (dx m, min pelvis z m) and the arbiter."""
-    m, d, r, arb = make(robot, walker)
+    phase (dx m, min pelvis z m) and the arbiter. The agent sends its own gains on the waist
+    (gains "capped", sensing off: the hold servo's 400 / 10 on the G1, 600 / 15 on the H1-2): at the default, Unitree's
+    walking deployment's 300 / 3, the torso sways and this simple controller tips the G1 over (#417 option 4')."""
+    m, d, r, arb = make(robot, walker, gains="capped", sensing=None)
     arb.reset(d)
-    L = arb.GROUPS["legs"]
+    L, W = arb.GROUPS["legs"], arb.GROUPS["waist"]
+    kp, kd = arb.open_kp.copy(), arb.open_kd.copy()
+    kp[W], kd[W] = arb.servo_kp[W], arb.servo_kd[W]
     out = []
 
     def go(n, fn=None):
@@ -335,7 +343,7 @@ def switching(robot, walker=None):
         o = arb.observe(d)
         q = o["target"].copy()
         q[L] = o["walker"]["targets"]
-        why = arb.command(d, q=q)
+        why = arb.command(d, q=q, kp=kp, kd=kd)
         arb.cmd_req = shadow_cmd[0]                          # the shadow walker's command (a test shortcut)
         return why
     go(200, copy)
@@ -360,7 +368,7 @@ def switching(robot, walker=None):
     def standing(k):
         q = ctl.targets(arb.observe(d), 0.0)
         a = min(1.0, (k + 1) / 50)
-        return arb.command(d, q=q_from + (q - q_from) * a)
+        return arb.command(d, q=q_from + (q - q_from) * a, kp=kp, kd=kd)
     go(400, standing)
     arb.walk(d, (0.3, 0.0, 0.0))
     go(300)

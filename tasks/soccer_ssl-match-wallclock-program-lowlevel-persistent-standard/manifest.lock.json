@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:84c03d5099788bf0753102c5a698992a4f70c12ab5cf3517f18f27a1dc998a22",
+   "digest": "sha256:442034f60af2343585109ab5cdebfadc73d6ef4434072fcc71ddf5f6334dc17c",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:c96b19867a9b1b4c1770509b398154648182608484d0a02ebab79689f9bc5f4d",
+   "digest": "sha256:5649849454b42ccc5aaa89a7a075c1c9b2e23521b8bbdabb9a97c063feaba2f6",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:5235aafa9f3b3e5c87cfe5e9eb4222fd82f010f99d5d2d2866be4e2795e81077",
+   "digest": "sha256:c4b490e02e39128b92df91c983c0172ae3f527c417828db49cc39007273d3f86",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fce407bd0fe4bcd7ec65484dec7e9decf9296fba4c13484a7e56a72a96bec7c0",
+   "digest": "sha256:4eb4c3fa8daee44dd51712fc3583b501dc721e9303a62f8fbd5a8e93dccb9379",
    "ref": "build:environment"
   },
   "world_decl": {
