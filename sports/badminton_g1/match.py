@@ -330,6 +330,8 @@ class G1Match:
                            "offcentre": round(hit["offcentre"], 4), "m_eff": round(hit["m_eff"], 4)})
 
     def match_over(self) -> bool:
+        if getattr(self, "balls_cap", None):       # a practice machine drill of N feeds (plugin.Machine balls)
+            return len(self.points) >= self.balls_cap
         hi, lo = max(self.score), min(self.score)
         return (hi >= WIN_POINTS and hi - lo >= 2) or hi >= CAP_POINTS
 

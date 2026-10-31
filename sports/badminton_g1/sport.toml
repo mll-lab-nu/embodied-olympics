@@ -126,6 +126,9 @@ implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stanc
 official = "open"                      # open robot control (2026-10-18): no skill contract in the match
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/robot/toolkit.toml"
+oracle_class = "engref:EngReference"   # the x1 Engineer reference (G1ENG 10-31): the platform's trained walking policy
+                                       # (walker_g1.py, rl/g1_walk.npz) + the canned forehand; its files go into the
+oracle_files = ["builtin_players.py", "walker_g1.py", "rl/g1_walk.npz"]   # oracle's solution/ only (never a seat)
 tools = ["joint_interface", "court_library", "contact_library", "twin_model", "execution_chain", "gpu_twin", "gpu_twin_chain",
          "gpu_rl", "gpu_mjlab", "gpu_parity", "gpu_training_env"]
 
@@ -326,11 +329,13 @@ practice_package = "open"              # package 1, the fully open practice (the
 [package]                              # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py", "navigate.py", "waiting.py",
                   "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py", "glsel.py", "camera_lod"]
-public_practice = ["seat"]               # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain)
-private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
+public_practice = ["seat", "walker_g1.py", "rl"]   # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain);
+                                       # the platform's walking policy (runtime + weights: skill_code / learned below)
+private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py", "engref.py"]
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
-skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)
+learned = ["rl"]                       # the platform's trained G1 walking policy (G1ENG 10-31: rl/g1_walk.npz): weights isolation
+skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py", "walker_g1.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)
 
 [capabilities]                         # docs/capabilities_zh.md
 a1 = 2                                 # the shuttle's flight only from the head cameras (rays, a flight fit)
@@ -363,7 +368,7 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }   # Chi 2026-10-30: an Engineer seat has 8 CPUs (was 6)
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 8 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
 [[tasks]]
@@ -375,7 +380,7 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 24 }
                                       # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 [[tasks]]
 track = "athlete"
@@ -394,6 +399,6 @@ timing = { start_timeout_s = 7200 }
 pool = { cpus = 8, memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 4, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 8 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4

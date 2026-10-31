@@ -140,7 +140,7 @@ class BadmintonG1(MatchBase):
                 self.opp.wall_step = DT * float(cfg.slowdown)   # give its plans their wall-clock budget
                 self.opp.warm_up()
         elif not self.duel:
-            self.machine = Machine(int(cfg.seed), self.court)
+            self.machine = Machine(int(cfg.seed), self.court, **((cfg.params or {}).get("machine") or {}))
             self.machine.setup(self.g)
         if getattr(cfg, "slowdown", None):              # real time: load the camera code now (lazily, at the second
             import scene as SC                          # step, it cost 2.7-4.6 s on a network file system, 10-28)
@@ -376,13 +376,27 @@ class Machine:
     shuttle per point to your half (its launch drawn from a public distribution, seeded by the practice seed and the
     point); your return is judged as in the match (in: your point, else the machine's). You never serve."""
 
-    def __init__(self, seed, court):
+    PRESETS = {                            # depth / x: of the half's length / width; speed m/s; angle above the horizontal
+        "standard": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 9.0), "angle": (25.0, 55.0)},
+        # G1ENG 10-31: high lobs (apex about 4.5 m) that give a walking G1 time to cover 1-2 m on the x0.4 court:
+        # the shuttle falls through 1.1 m 1.5-1.8 s after the launch (standard: 0.8-1.1 s)
+        "high": {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 15.0), "angle": (65.0, 80.0)},
+    }
+
+    def __init__(self, seed, court, preset="standard", balls=None):
+        if preset not in self.PRESETS:
+            raise ValueError(f"machine preset must be one of {sorted(self.PRESETS)}")
         self.rng = np.random.default_rng([int(seed), 99])
         self.court = court
-        self.params = {"depth": (0.45, 0.95), "x": (-0.8, 0.8), "speed": (5.0, 9.0), "angle": (25.0, 55.0)}
+        self.preset = preset
+        self.params = dict(self.PRESETS[preset])
+        self.balls = None if balls is None else int(balls)
+        self.launches = []
 
     def setup(self, g):
         g.leg.update(server=1, receiver=0, machine=True)
+        if self.balls is not None:
+            g.balls_cap = self.balls               # the drill ends after this many feeds (not at 11 points)
 
     def tick(self, g):
         leg = g.leg
@@ -395,6 +409,8 @@ class Machine:
                                       net_top=c.NET_TOP)
                 if sols:
                     v = sols[0][2]
+                    self.launches.append({"k": int(g.k), "point": len(g.points), "p0": [round(float(x), 4) for x in p0],
+                                          "v0": [round(float(x), 4) for x in v], "target": [round(float(x), 4) for x in tgt]})
                     g.sh.launch(RL.to_side(1, p0), RL.to_side(1, v), hitter=0)
                     leg.update(state="rally", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
                     g.feet0 = None

@@ -1,0 +1,231 @@
+"""G1ENG: an in-process badminton_g1 match (the Engineer track, joint layer) of the x1 Engineer reference (engref.py)
+at x1 timing, emulated without a wall clock (BMX1's x1drill.py for the Franka sport, here for the G1):
+
+  * the every-step camera: the frame of step k (both head cameras, one row of 2 tiles, the match's own Views and
+    camera_lod) is delivered at k + L (--latency); the reference sees one frame per 2 control steps (its HTTP loop
+    observes every 2 steps);
+  * perception: a frame's plan is usable from step k + ceil(compute / 10 ms) (compute = its measured perception + fit);
+  * a decision is made on the state of its step; its command takes effect at k + 1 + floor(compute / 10 ms).
+
+    python3 diag/engdrill.py --mode machine --preset high --balls 40 --seed 1 --out m.json
+    python3 diag/engdrill.py --mode duel --seed 1 --out d.json            (reference vs reference, a game to 11)
+Machine drills also classify every feed: lands in, the contact (the flight through 1.10 m on our half), the time
+from the launch to the contact, the pelvis move it needs from where the robot stood at the launch, and "returnable"
+by the walker's measured capability (--v-side, --v-fwd, --t-start, --t-react): t_contact >= t_react + t_start +
+max(|dx| / v_side, |dy| / v_fwd).
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import math
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPORT = os.path.dirname(HERE)
+ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
+for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+_V = {}
+
+
+def _init_worker():
+    for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    os.environ.setdefault("MUJOCO_GL", "egl")
+
+
+def _render(job):
+    import plugin as P
+    if "v" not in _V:
+        _V["v"] = P.Views(procs=1)
+    t0 = time.perf_counter()
+    png = _V["v"].draw(job)
+    return png, time.perf_counter() - t0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--mode", default="machine", choices=["machine", "duel"])
+    ap.add_argument("--preset", default="high")
+    ap.add_argument("--balls", type=int, default=40)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--first", default="A")
+    ap.add_argument("--latency", type=int, default=2)
+    ap.add_argument("--procs", type=int, default=6)
+    ap.add_argument("--max-steps", type=int, default=60000)
+    ap.add_argument("--policy", default=None)
+    ap.add_argument("--v-side", type=float, default=0.6)
+    ap.add_argument("--v-fwd", type=float, default=0.8)
+    ap.add_argument("--t-start", type=float, default=0.3)
+    ap.add_argument("--t-react", type=float, default=0.25)
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    os.environ.setdefault("MUJOCO_GL", "egl")
+    import numpy as np
+    from core.episode import load_plugin
+    from core.sport import FINISHED, UNIT_OVER, MatchConfig, Refused
+    sport = load_plugin(os.path.join(SPORT, "plugin.py"))
+    import engref as E
+    import rally as RL
+    if a.mode == "machine":
+        cfg = MatchConfig(sport="badminton_g1", format="duel", seats=("A", "B"), seed=a.seed, first="A", slowdown=1,
+                          action_level="low", params={"practice": {"opponent": "none"},
+                                                      "machine": {"preset": a.preset, "balls": a.balls}})
+    else:
+        cfg = MatchConfig(sport="badminton_g1", format="duel", seats=("A", "B"), seed=a.seed, first=a.first,
+                          slowdown=1, action_level="low")
+    m = sport.build(cfg)
+    m.camera_model = "stream"
+    seats = tuple(m.cfg.seats)
+    layer = sport.action_layer("low")
+    players = {}
+    for s in seats:
+        spec = sport.spec(m.cfg, s, m)
+        players[s] = E.EngReference(spec, s, a.seed, walker_path=a.policy)
+    pool = ProcessPoolExecutor(a.procs, initializer=_init_worker)
+    frames = {s: {} for s in seats}             # step -> (future, meta)
+    pend_plans = {s: [] for s in seats}         # (usable step, plan)
+    pending = []                                # (effect step, seat, body)
+    rec = {"refused": {s: 0 for s in seats}, "refused_why": [], "applied": {s: 0 for s in seats},
+           "render_s": [], "world_s": [], "late_frames": 0, "robot_at": {s: {} for s in seats}}
+    t_wall = time.time()
+    while m.k < a.max_steps:
+        k = m.k
+        ph = m.phase()
+        if ph.state == FINISHED:
+            break
+        if ph.state == UNIT_OVER:
+            m.resume()
+            frames = {s: {} for s in seats}
+            pend_plans = {s: [] for s in seats}
+            pending = []
+            continue
+        for ek, s, body in [x for x in pending if x[0] <= k]:
+            try:
+                cmd = layer.parse(s, body, m, None)
+                res = m.apply(s, cmd)
+            except Refused as e:
+                res = {"rejected": str(e)}
+            if isinstance(res, dict) and "rejected" in res:
+                rec["refused"][s] += 1
+                rec["refused_why"].append([k, s, body.get("type"), str(res["rejected"])[:160]])
+            else:
+                rec["applied"][s] += 1
+        pending = [x for x in pending if x[0] > k]
+        for s in seats:
+            st = {**m.observe(s), "step": k, "world": "running"}
+            rec["robot_at"][s][k] = (st["robot"]["x"], st["robot"]["y"])
+            pl = players[s]
+            # frames: drawn at k when the reference will look at them (k + L even), delivered at k + L
+            if (k + a.latency) % 2 == 0 and st.get("ball_state") == "coming to you":
+                job, meta = m.camera_job(s)
+                frames[s][k] = (pool.submit(_render, job), meta)
+            kf = k - a.latency
+            if k % 2 == 0 and kf in frames[s]:
+                fut, meta = frames[s].pop(kf)
+                png, rs = fut.result()
+                rec["render_s"].append(rs)
+                ob = {"image_png_b64": base64.b64encode(png).decode(), "view_steps": [kf],
+                      "view_cameras": meta["view_cameras"][-1:]}
+                t0 = time.perf_counter()
+                sk = pl.shot_key(st)
+                plan = None
+                if sk is not None:
+                    plan = pl.eye.frame(kf, ob["image_png_b64"], ob["view_cameras"][-1], sk[0], sk[1], k)
+                dt = time.perf_counter() - t0
+                if plan is not None:
+                    pend_plans[s].append((k + max(1, math.ceil(dt / 0.01)), plan))
+            ready = [p for u, p in pend_plans[s] if u <= k]
+            pend_plans[s] = [(u, p) for u, p in pend_plans[s] if u > k]
+            for p in ready:
+                pl.take_plan(p)
+            for old in [x for x in frames[s] if x < kf]:
+                frames[s].pop(old)
+            if any(x[1] == s for x in pending):
+                continue
+            t0 = time.perf_counter()
+            body = pl.decide(st)
+            d = time.perf_counter() - t0
+            if body is not None:
+                pending.append((k + 1 + int(d // 0.01), s, body))
+        t0 = time.perf_counter()
+        m.step()
+        rec["world_s"].append(time.perf_counter() - t0)
+        if m.k % 2000 == 0:
+            print(f"k {m.k} scores {m.scores()} wall {time.time() - t_wall:.0f}s", flush=True)
+    pool.shutdown(wait=False, cancel_futures=True)
+    g = m.g
+    pts = g.points
+    hows = {}
+    for p in pts:
+        h = p["how"]
+        key = (h.split(":")[0] + ":" + h.split(":")[1]) if h.startswith(("serve_fault", "receive_fault")) else (
+            "net" if "net" in h else "out" if "landed out" in h else "own side" if "own side" in h else
+            "not returned (landed in court)" if "landed in" in h else "not played in time" if "in time" in h else
+            "let" if h.startswith("let") else h[:40])
+        hows[key] = hows.get(key, 0) + 1
+    shots_by_point = {}
+    for sh in g.shots:
+        shots_by_point.setdefault(sh["point"], []).append(sh)
+    out = {"args": vars(a), "k": m.k, "scores": m.scores(), "done": bool(g.done), "wall_s": round(time.time() - t_wall, 1),
+           "points": len(pts), "hits": int(g.hits), "point_endings": hows,
+           "rally_hits": {"mean": round(float(np.mean([len(shots_by_point.get(p["point"], [])) for p in pts])), 2)
+                          if pts else None,
+                          "max": max([len(shots_by_point.get(p["point"], [])) for p in pts] or [0])},
+           "falls": {m.names[s]: g.falls[s] for s in (0, 1)}, "getups": list(g.getups),
+           "refused": rec["refused"], "refused_why": rec["refused_why"][:30], "applied": rec["applied"],
+           "render_s": E._pct(rec["render_s"]), "world_s": E._pct(rec["world_s"]),
+           "players": {s: players[s].summary() for s in seats},
+           "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
+    if a.mode == "machine":
+        feeds = []
+        mach = m.machine
+        for ln in mach.launches:
+            p0 = np.array(RL.to_side(1, ln["p0"]), float)
+            v0 = np.array(RL.to_side(1, ln["v0"]), float)
+            fl = E.predict(p0, v0, t_max=5.0)
+            land = fl[-1][1]
+            inside = abs(land[0]) <= m.court.X and -m.court.Y <= land[1] <= 0.0
+            con = next(((t, q) for t, q, qv in fl if q[1] < -0.3 and qv[2] < 0 and q[2] <= E.ZC), None)
+            at = rec["robot_at"]["A"].get(ln["k"])
+            row = {"point": ln["point"], "k": ln["k"], "in": bool(inside), "land": land[:2].round(3).tolist()}
+            if con is not None and at is not None:
+                tgt = con[1][:2] - E.HIT_REL[:2]
+                dx, dy = float(tgt[0] - at[0]), float(tgt[1] - at[1])
+                need = a.t_react + a.t_start + max(abs(dx) / a.v_side, abs(dy) / a.v_fwd)
+                row.update(t_contact=round(float(con[0]), 3), move=[round(dx, 3), round(dy, 3)],
+                           move_m=round(math.hypot(dx, dy), 3), need_s=round(need, 3),
+                           returnable=bool(inside and con[0] >= need))
+            else:
+                row["returnable"] = False
+            pt = next((p for p in pts if p["point"] == ln["point"]), None)
+            row["returned"] = bool(pt is not None and pt["winner"] == 0)
+            row["hit"] = any(sh["side"] == 0 for sh in shots_by_point.get(ln["point"], []))
+            row["how"] = None if pt is None else pt["how"][:120]
+            feeds.append(row)
+        R = [f for f in feeds if f["returnable"]]
+        bins = {}
+        for lo, hi in ((0, 0.5), (0.5, 1.0), (1.0, 1.5), (1.5, 2.0), (2.0, 9.0)):
+            b = [f for f in R if lo <= f.get("move_m", -1) < hi]
+            bins[f"{lo}-{hi} m"] = {"returnable": len(b), "returned": sum(f["returned"] for f in b),
+                                    "hit": sum(f["hit"] for f in b)}
+        out["machine"] = {"preset": a.preset, "feeds": len(feeds), "in": sum(f["in"] for f in feeds),
+                          "returnable": len(R), "returned_of_returnable": sum(f["returned"] for f in R),
+                          "hit_of_returnable": sum(f["hit"] for f in R),
+                          "returned_all": sum(f["returned"] for f in feeds), "by_move": bins}
+        out["feeds"] = feeds
+    json.dump(out, open(a.out, "w"), indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o))
+    print(json.dumps({k_: out.get(k_) for k_ in ("scores", "points", "hits", "rally_hits", "point_endings", "falls",
+                                                    "refused", "machine")}), flush=True)
+
+
+if __name__ == "__main__":
+    main()
