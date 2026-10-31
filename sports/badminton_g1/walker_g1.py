@@ -77,6 +77,9 @@ class Walker:
         self.period = float(m["period_s"])
         self.cmd_scale = np.asarray(m["cmd_scale"], float)
         self.dt = 0.01 * int(m["decimation"])
+        self.v2 = m.get("schema") == "g1walk/2"          # the faster walker: speed-dependent clock, torso lean
+        self.period_min = float(m.get("period_min_s", self.period))
+        self.lean_max = float(m.get("lean_max", 0.0))
         self.reset()
 
     def reset(self, phase: float = 0.0):
@@ -84,7 +87,13 @@ class Walker:
         self.action = np.zeros(self.pol.n_act)
         self.row = self.rest[:self.pol.n_act].copy()
 
-    def obs(self, robot: dict, cmd) -> np.ndarray:
+    def period_of(self, cmd) -> float:
+        if not self.v2:
+            return self.period
+        sp = min(1.0, math.hypot(float(cmd[0]), float(cmd[1])) / 2.0)
+        return self.period - (self.period - self.period_min) * sp
+
+    def obs(self, robot: dict, cmd, lean: float = 0.0) -> np.ndarray:
         """The policy's observation from a joint-layer seat's state.robot (joints, joint_speeds, vx, vy and
         joint_layer: imu quat / gyro / gravity, targets)."""
         jl = robot.get("joint_layer") or {}
@@ -101,15 +110,19 @@ class Walker:
         tg = np.asarray(jl.get("targets") or robot.get("joints"), float)
         arm_t = tg[15:29] - self.rest[15:29]
         ph = 2 * math.pi * self.phase
-        return np.concatenate([gyro * 0.25, grav, v, np.asarray(cmd, float) * self.cmd_scale, jp, jv * 0.05, arm_t,
-                               self.action, [math.sin(ph), math.cos(ph)]])
+        o = [gyro * 0.25, grav, v, np.asarray(cmd, float) * self.cmd_scale, jp, jv * 0.05, arm_t, self.action,
+             [math.sin(ph), math.cos(ph)]]
+        if self.v2:
+            o.append([2.0 * min(max(float(lean), 0.0), self.lean_max)])
+        return np.concatenate(o)
 
-    def step(self, robot: dict, cmd=(0.0, 0.0, 0.0)) -> np.ndarray:
-        """One policy step: the legs + waist targets (15) to hold for the next 2 control steps."""
-        o = self.obs(robot, cmd)
+    def step(self, robot: dict, cmd=(0.0, 0.0, 0.0), lean: float = 0.0) -> np.ndarray:
+        """One policy step: the legs + waist targets (15) to hold for the next 2 control steps. lean: the torso's lean
+        back (rad, the faster walker only: its waist pitch to -lean, so the head cameras look up)."""
+        o = self.obs(robot, cmd, lean)
         a = np.clip(self.pol.forward(o), -10.0, 10.0)
         self.action = a
-        self.phase = (self.phase + self.dt / self.period) % 1.0
+        self.phase = (self.phase + self.dt / self.period_of(cmd)) % 1.0
         self.row = self.rest[:self.pol.n_act] + self.scale * a
         return self.row
 

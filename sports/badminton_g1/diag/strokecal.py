@@ -41,7 +41,8 @@ def contact_row(scale):
     return int(round(BP.CANNED_CONTACT_ROW * scale))
 
 
-def measure(policy, scale, trial, lead=60):
+def measure(policy, scale, trial, lead=60, stand=False):
+    """stand: the serve's stance (builtin_players.stand_plan: legs stiff, no walker), else the walker standing."""
     sim = WC.Sim(policy, 1, trial)
     sim.place(0.0, -1.6)
     rows = scaled_rows(scale)
@@ -49,7 +50,12 @@ def measure(policy, scale, trial, lead=60):
     lo, hi = rc - 6, rc + 6
     out = {}
     for i in range(lead + len(rows) + 10):
-        if i % 2 == 0:
+        if stand:
+            if i == 0:
+                sim.send(BP.stand_plan(sim.robot()["joints"]))
+            elif i == lead:
+                sim.send({"type": "plan", "groups": ["arms"], "q": [[round(float(y), 5) for y in a] for a in rows]})
+        elif i % 2 == 0:
             r = sim.robot()
             row15 = sim.wk.step(r, (0.0, 0.0, 0.0))
             body = WK.Walker.plan(row15)
@@ -75,12 +81,13 @@ def main():
     ap.add_argument("--policy", default=WK.DEFAULT)
     ap.add_argument("--trials", type=int, default=1)
     ap.add_argument("--out", default=os.path.join(SPORT, "rl", "g1_strokes.json"))
+    ap.add_argument("--stand", action="store_true", help="the serve's stiff stance (rl/g1_serves.json)")
     a = ap.parse_args()
     table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
     import hashlib
     table["policy_sha"] = hashlib.sha256(open(a.policy, "rb").read()).hexdigest()[:16]
     for sc in SCALES:
-        runs = [m for m in (measure(a.policy, sc, t) for t in range(a.trials)) if m]
+        runs = [m for m in (measure(a.policy, sc, t, stand=a.stand) for t in range(a.trials)) if m]
         rows = {}
         for j in sorted(runs[0]):
             R = [r[j] for r in runs if j in r]

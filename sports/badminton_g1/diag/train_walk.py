@@ -63,7 +63,13 @@ BASE_Z = 0.77
 CMD_SCALE = (2.0, 2.0, 0.25)
 # the shipped policy (rl/g1_walk.npz) is run f2 (G1ENG 10-31): the defaults below; --variant heading is run f3 (stopped
 # at 930 iterations: no better): 60 % of the commands hold a heading, tighter yaw tracking, sideways to 1.0 m/s
-VARIANT = {"f2": {"vy": 0.8, "heading_p": 0.0, "ang": (1.5, 0.5)}, "heading": {"vy": 1.0, "heading_p": 0.6, "ang": (2.0, 0.25)}}
+VARIANT = {"f2": {"vy": 0.8, "heading_p": 0.0, "ang": (1.5, 0.5)}, "heading": {"vy": 1.0, "heading_p": 0.6, "ang": (2.0, 0.25)},
+           # G1ENG round 2 (Chi 10-31 D3, D2-b): up to Unitree's published 2 m/s forward, +-1.0 m/s sideways (the
+           # command range of Unitree's own G1 config, rl_gym), a gait clock that quickens with speed, and a torso-lean
+           # command (the waist pitch, 0-0.4 rad back, within its +-0.52 rad) so the head cameras can look up
+           "fast": {"vy": 1.0, "vx": (-1.2, 2.0), "heading_p": 0.3, "ang": (1.5, 0.5), "lean": 0.4, "period_min": 0.55,
+                    "curriculum_it": 800}}
+FAST = None                             # the "fast" variant's settings when it runs (schema g1walk/2)
 CMD_RANGE = {"vx": (-1.0, 1.2), "vy": (-0.8, 0.8), "wz": (-1.0, 1.0)}
 DELAY_P = (0.15, 0.65, 0.20)            # P(action in force after 0 / 1 / 2 control steps)
 HEADING_P = 0.0                         # envs whose yaw rate holds a heading (as the reference, facing the net)
@@ -144,6 +150,9 @@ class G1Walk(RL.TwinEnv):
         self.cmd_scale = 1.0
         self.head_mode = torch.zeros(N, dtype=torch.bool, device=dev)
         self.head = torch.zeros(N, device=dev)
+        self.lean = torch.zeros(N, device=dev)
+        self.phase = torch.zeros(N, device=dev)
+        self.n_steps = 0
         std_w = [0.3, 0.15, 0.15, 0.35, 0.25, 0.1] * 2 + [0.2, 0.08, 0.1]      # mjlab G1 std_walking (legs, waist)
         self.pose_std_walk = torch.tensor(std_w, device=dev)
         self.pose_std_stand = torch.full((N_ACT,), 0.05, device=dev)
@@ -182,6 +191,9 @@ class G1Walk(RL.TwinEnv):
         small_w = torch.rand(k, generator=self.gen, device=self.device) < 0.5
         c[small_w, 2] = c[small_w, 2] * 0.2                           # mostly facing the net: small turns
         c[(c[:, :2].norm(dim=-1) < 0.1) & (c[:, 2].abs() < 0.1)] = 0.0
+        if FAST:                                  # a lean now and then, while standing or walking
+            ln = self._u(k, 0.1, FAST["lean"]) * (torch.rand(k, generator=self.gen, device=self.device) < 0.4)
+            self.lean[ids] = ln
         self.cmd[ids] = c
         self.cmd_t[ids] = self._u(k, 1.0, 6.0)
         # heading hold (the reference faces the net while it walks): wz from the heading error, every step
@@ -215,6 +227,7 @@ class G1Walk(RL.TwinEnv):
         self.st = self.tw.reset(env_ids=ids, q=q, yaw=yaw)
         self._sample_cmd(ids)
         self.phase0[ids] = self._u(k, 0.0, 1.0)
+        self.phase[ids] = self.phase0[ids]
         self.arm_i[ids] = 0
         self.arm_k[ids] = 0
         self.push_t[ids] = self._u(k, *self.push_s)
@@ -227,7 +240,14 @@ class G1Walk(RL.TwinEnv):
         return torch.stack([self.tw.site_pos("left_foot"), self.tw.site_pos("right_foot")], 1).float()
 
     def _phase(self):
+        if FAST:
+            return self.phase
         return torch.remainder(self.phase0 + self.t / PERIOD_S, 1.0)
+
+    def _period(self):
+        """The gait clock's period: PERIOD_S, falling linearly to FAST period_min at 2 m/s of command (FAST)."""
+        sp = torch.clamp(self.cmd[:, :2].norm(dim=-1) / 2.0, 0.0, 1.0)
+        return PERIOD_S - (PERIOD_S - FAST["period_min"]) * sp
 
     def _arm_rows(self):
         T_ = self.bank.shape[1]
@@ -255,6 +275,9 @@ class G1Walk(RL.TwinEnv):
         feet = self._feet()
         crit = torch.cat([clean, st["root_pos"][:, 2:3], v[:, 2:3], feet[:, :, 2], (feet[:, :, 2] < CONTACT_Z).float(),
                           self.delay.float()[:, None], (self.arm_i > 0).float()[:, None]], -1)
+        if FAST:                                  # appended last (a warm start pads the f2 networks' inputs)
+            actor = torch.cat([actor, 2.0 * self.lean[:, None]], -1)
+            crit = torch.cat([crit, 2.0 * self.lean[:, None]], -1)
         return TensorDict({"actor": actor, "critic": crit}, batch_size=[self.N])
 
     # ------------------------------------------------------------------ the step
@@ -281,6 +304,10 @@ class G1Walk(RL.TwinEnv):
             self.arm_k += 1
         self.prev15 = new15
         self.t += POLICY_DT
+        if FAST:
+            self.phase = torch.remainder(self.phase + POLICY_DT / self._period(), 1.0)
+            self.n_steps += 1
+            self.cmd_scale = min(1.0, 0.5 + 0.5 * self.n_steps / (24.0 * FAST["curriculum_it"]))
         self.episode_length_buf += 1
         # pushes
         self.push_t -= POLICY_DT
@@ -338,7 +365,10 @@ class G1Walk(RL.TwinEnv):
         over = torch.clamp((jp - mid).abs() - 0.9 * half, min=0.0)[:, :N_ACT].sum(-1)
         feet_rel = heading_frame(q, feet[:, 0] - feet[:, 1])
         dt = POLICY_DT
-        dq = (jp - self.q_rest)[:, :N_ACT] / torch.where(stand[:, None], self.pose_std_stand, self.pose_std_walk)
+        jt = (jp - self.q_rest)[:, :N_ACT].clone()
+        if FAST:
+            jt[:, 14] = jt[:, 14] + self.lean        # the waist pitch's target: -lean (back)
+        dq = jt / torch.where(stand[:, None], self.pose_std_stand, self.pose_std_walk)
         terms = {                                # mjlab's velocity task style: bounded positive terms dominate
             "track_lin": 2.0 * torch.exp(-((v[:, :2] - self.cmd[:, :2]) ** 2).sum(-1) / 0.25),
             "track_ang": TRACK_ANG[0] * torch.exp(-(wz - self.cmd[:, 2]) ** 2 / TRACK_ANG[1]),
@@ -356,7 +386,8 @@ class G1Walk(RL.TwinEnv):
             "hip_pos": -0.5 * (jp[:, [1, 2, 7, 8]] ** 2).sum(-1),
             "contact_no_vel": -0.2 * ((fvel ** 2).sum(-1) * contact).sum(-1),
             "swing_height": -10.0 * (((feet[:, :, 2] - FOOT_Z0 - SWING_H) ** 2) * (~contact) * (~stand[:, None])).sum(-1),
-            "waist": -0.5 * (jp[:, 12] ** 2 * 0.3 + jp[:, 13] ** 2 + jp[:, 14] ** 2),
+            "waist": -0.5 * (jp[:, 12] ** 2 * 0.3 + jp[:, 13] ** 2 + (jp[:, 14] + (self.lean if FAST else 0.0)) ** 2),
+            **({"lean": 1.0 * torch.exp(-(jp[:, 14] + self.lean) ** 2 / 0.005) * (self.lean > 0)} if FAST else {}),
             "feet_dist": -2.0 * torch.clamp(0.16 - feet_rel[:, 1], min=0.0),
             "torque": -5e-6 * (st["tau"][:, :N_ACT] ** 2).sum(-1),
         }
@@ -365,6 +396,30 @@ class G1Walk(RL.TwinEnv):
 
     def terminated(self):
         return (self.st["root_pos"][:, 2] < 0.45) | (self.tw.tilt_deg() > 60.0)
+
+
+def warm_start(run, path):
+    """Load an rsl_rl checkpoint's actor and critic into run, padding the inputs that were added since (appended last:
+    zero weights, normaliser mean 0 / std 1). The optimiser starts fresh."""
+    ck = torch.load(path, map_location=run.device, weights_only=False)
+    for name in ("actor", "critic"):
+        mod = getattr(run.alg, name)
+        src = ck.get(f"{name}_state_dict") or ck.get("model_state_dict", {})
+        if not src:
+            raise KeyError(f"no {name} weights in {path}: {list(ck)}")
+        dst = mod.state_dict()
+        for k, v in dst.items():
+            if k not in src:
+                continue
+            w = src[k].to(v.device)
+            if w.shape != v.shape and w.dim() == v.dim() and w.shape[:-1] == v.shape[:-1]:
+                pad = v.shape[-1] - w.shape[-1]
+                fill = torch.ones if k.endswith(("_var", "_std")) else torch.zeros
+                w = torch.cat([w, fill(*w.shape[:-1], pad, device=w.device, dtype=w.dtype)], -1)
+            if w.shape == v.shape:
+                dst[k] = w
+        mod.load_state_dict(dst)
+    print(json.dumps({"warm_start": str(path)}), flush=True)
 
 
 def make_runner(env, log_dir, iters, seed=0):
@@ -396,7 +451,8 @@ def export(run, path):
     for i, m in enumerate(lin):
         out[f"W{i}"] = m.weight.detach().cpu().numpy()
         out[f"b{i}"] = m.bias.detach().cpu().numpy()
-    meta = {"schema": "g1walk/1", "obs_dim": OBS_DIM, "n_act": N_ACT, "action_scale": ACTION_SCALE,
+    meta = {"schema": "g1walk/2" if FAST else "g1walk/1", "obs_dim": OBS_DIM, "n_act": N_ACT, "action_scale": ACTION_SCALE,
+            **({"lean_max": FAST["lean"], "period_min_s": FAST["period_min"], "lean_obs": "2 x lean (last)"} if FAST else {}),
             "decimation": DECIM, "period_s": PERIOD_S, "stance": STANCE, "cmd_scale": CMD_SCALE,
             "cmd_range": CMD_RANGE, "rest_q": rest_q().tolist(), "activation": "elu",
             "obs": ["gyro*0.25 (pelvis frame)", "gravity (pelvis frame)", "v_xy heading frame", "cmd*cmd_scale",
@@ -426,11 +482,17 @@ def main(argv=None):
     ap.add_argument("--resume", default=None)
     ap.add_argument("--export_every", type=int, default=100)
     ap.add_argument("--variant", default="f2", choices=sorted(VARIANT))
+    ap.add_argument("--init", default=None, help="warm start from an rsl_rl checkpoint (inputs padded for new ones)")
     a = ap.parse_args(argv)
-    global HEADING_P, TRACK_ANG
+    global HEADING_P, TRACK_ANG, FAST, OBS_DIM
     v = VARIANT[a.variant]
     CMD_RANGE["vy"] = (-v["vy"], v["vy"])
+    if "vx" in v:
+        CMD_RANGE["vx"] = v["vx"]
     HEADING_P, TRACK_ANG = v["heading_p"], v["ang"]
+    if a.variant == "fast":
+        FAST = v
+        OBS_DIM = OBS_DIM + 1
     torch.set_num_threads(int(os.environ.get("TORCH_NUM_THREADS", "12")))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -440,6 +502,8 @@ def main(argv=None):
     run = make_runner(env, str(out), a.iters, a.seed)
     if a.resume:
         run.load(a.resume)
+    elif a.init:
+        warm_start(run, a.init)
     t0 = time.time()
     log = []
     done = 0

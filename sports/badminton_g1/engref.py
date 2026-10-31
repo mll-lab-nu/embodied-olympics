@@ -225,6 +225,7 @@ class Eye:
     SKIP = 8                                     # the first frames after a hit are not used (the cork leaves the
                                                  # hitter partly hidden: sightings 4 px off, drills 10-31)
     SLOW_BONUS = float(os.environ.get("ENGREF_SLOW", "0"))
+    SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
@@ -323,6 +324,9 @@ class Eye:
                 hs = np.hypot(vh[gi, 0], vh[gi, 1])          # slower heads forgive timing errors
                 slow = np.array([cand[m][1]["scale"] >= 1.4 for m in gi], float)   # the slow strokes' returns
                 sc = -np.abs(lands[gi, 1] - 0.6 * c.Y) - 0.5 * np.abs(lands[gi, 0]) - 0.3 * hs + self.SLOW_BONUS * slow   # match
+                if self.SHOT_AIM == "corners":                       # the far corners (the degeneracy probe)
+                    sc = -np.min(np.stack([np.hypot(lands[gi, 0] - sx * (c.X - 0.25), lands[gi, 1] - (c.Y - 0.35))
+                                           for sx in (-1.0, 1.0)]), 0)
                                                                                    # the model best (drills)
                 pick = int(gi[int(np.argmax(sc))])
             elif prev is not None:
@@ -335,6 +339,15 @@ class Eye:
         return {**base, "k_c": k_c, "contact": Z[j].round(4).tolist(), "rel": o["rel"], "scale": o["scale"],
                 "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
                 "ret_good": bool(good[pick])}
+
+
+def toss_speed(drop):
+    """The shuttle's speed after falling `drop` m from rest (drag)."""
+    z, v, dt = 0.0, 0.0, 0.002
+    while z < drop:
+        v += (GRAV - K_DRAG * v * v) * dt
+        z += v * dt
+    return v
 
 
 def fly(q, v, dt=0.004, t_max=3.0):
@@ -434,6 +447,8 @@ def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4):
 # ---------------------------------------------------------------------------------------------- the player
 class EngReference:
     every_s = 0.02
+    SERVE_AIM = os.environ.get("ENGREF_SERVE", "canned")   # canned (the joint reference's two serves) | middle |
+                                                 # corner (the hardest legal serve: the degeneracy probe)
     HOME = (-0.55, -1.45)                        # the pelvis between shots: the racket head over the court's middle
     V_FWD, V_BACK, V_SIDE, W_MAX = 1.0, 0.8, 0.7, 0.8
     K_POS, A_MAX = 3.0, 2.0                      # the position controller: gain (1/s), deceleration (m/s^2)
@@ -453,6 +468,8 @@ class EngReference:
         self.court = BP.Court(spec.get("court") or {})
         self.walker = WK.Walker(walker_path or WK.DEFAULT)
         self.eye = Eye(self.f, self.court)
+        sp = os.path.join(os.path.dirname(WK.DEFAULT), "g1_serves.json")
+        self.serves = StrokeTable(sp) if os.path.exists(sp) and self.SERVE_AIM != "canned" else None
         self.rng = np.random.default_rng([int(seed), 7])
         self.placed, self.mode, self.k_walk = None, "stand", -10
         self.plan, self.swing, self.serving, self.target = None, None, None, None
@@ -630,13 +647,19 @@ class EngReference:
         if sv is None or sv.get("point") != point:
             if serve.get("phase") != "open" and float(serve.get("opens_in_s") or 0) > 0.3:
                 return None
-            row = BP.SERVE_ROW["right" if serve.get("court") == "right" else "left"]
-            rel = BP.HIT_TABLE[row]
+            right = serve.get("court") == "right"
+            opt = self.serve_option(me, right) if self.SERVE_AIM != "canned" else None
+            if opt is not None:
+                row, sc, rel = opt["row"], opt["scale"], opt["rel"]
+            else:
+                row, sc = BP.SERVE_ROW["right" if right else "left"], None
+                rel = BP.HIT_TABLE[row]
             pc = np.array([me[0] + rel[0], me[1] + rel[1], rel[2]])
             z0, h = min(1.8, pc[2] + 0.7), 0.5
             self.serving = sv = {"point": point, "toss": [round(float(pc[0]), 4), round(float(pc[1]), 4), round(z0, 4)],
-                                 "height": h, "toss_steps": BP.toss_steps(z0, h, pc[2]), "row": row, "tossed": False,
-                                 "swung": False, "toss_at": t_now + max(0.0, float(serve.get("opens_in_s") or 0)) + 0.05}
+                                 "height": h, "toss_steps": BP.toss_steps(z0, h, pc[2]), "row": row, "scale": sc,
+                                 "tossed": False, "swung": False, "aim": None if opt is None else opt.get("land"),
+                                 "toss_at": t_now + max(0.0, float(serve.get("opens_in_s") or 0)) + 0.05}
         if not sv["tossed"]:
             if t_now >= sv["toss_at"]:
                 sv["tossed"] = True
@@ -645,10 +668,58 @@ class EngReference:
             return None
         if not sv["swung"] and serve.get("tossed_at_step") is not None:
             sv["swung"] = True
-            rows = BP.canned_rows(k, int(serve["tossed_at_step"]) + sv["toss_steps"], sv["row"])
+            k_c = int(serve["tossed_at_step"]) + sv["toss_steps"]
+            if sv.get("scale") is None:
+                rows = BP.canned_rows(k, k_c, sv["row"])
+            else:
+                idx, _ = stroke_plan(sv["scale"], k, k_c, sv["row"])
+                rows = None if idx is None else rows_at(idx)
             if rows is not None:
                 return {"type": "plan", "groups": ["arms"], "q": rows}
         return None
+
+    def serve_option(self, me, right):
+        """The serve (rl/g1_serves.json: the stroke from the serve's stiff stance) for the aim: "corner" the legal
+        serve the receiver needs the most time to reach (from its spot, at the walker's measured speeds) - the
+        degeneracy probe (Chi 10-31, P4); "middle" the one landing nearest the service court's middle. None: none."""
+        tab = self.serves
+        if tab is None:
+            return None
+        c = self.court
+        lo_y, hi_y = 1.98 * c.scale + 0.1, c.Y - 0.1           # the short service line .. the back line
+        best = None
+        for o in tab.options:
+            if o["rel"][2] > 1.10:                             # Law 9.1.6 with a margin (1.15 m)
+                continue
+            q = np.array([me[0] + o["rel"][0], me[1] + o["rel"][1], o["rel"][2]])
+            vin = np.array([0.0, 0.0, -toss_speed(0.7 + 0.5)])
+            vout = CT.impact(o["vel"], vin, o["normal"], CT.M_NOMINAL, r=0.03)[0]
+            if vout[2] <= 0:
+                continue
+            land, znet = fly(q[None], vout[None])
+            land = land[0] + np.r_[Eye.LAND_CORR, 0.0]
+            x, y = land[0], land[1]
+            if not (lo_y <= y <= hi_y and znet[0] >= c.NET_TOP + 0.1):
+                continue
+            xr = -x                                             # the receiver's frame
+            if not ((0.1 <= xr <= c.X - 0.1) if right else (-c.X + 0.1 <= xr <= -0.1)):
+                continue
+            if self.SERVE_AIM == "corner":
+                spot = np.array([-(0.5 * c.X - 0.25) if right else (0.5 * c.X + 0.25), 4.0 * c.scale])  # mirrored
+                pts = predict(q, vout, t_max=3.0)
+                rc = next(((t, p_) for t, p_, v_ in pts if p_[1] > 0.3 and v_[2] < 0 and p_[2] <= ZC), None)
+                if rc is None:
+                    continue
+                tgt = np.array([rc[1][0] + HIT_REL[0], rc[1][1] + HIT_REL[1]])   # the receiver's pelvis (mirrored)
+                d = np.abs(tgt - spot)
+                need = 0.25 + 0.2 + max(d[0] / 0.7, d[1] / 0.9)
+                score = need - rc[0]
+            else:
+                mid = np.array([-(0.5 * c.X) if right else 0.5 * c.X, 0.5 * (lo_y + hi_y)])
+                score = -float(np.hypot(*(land[:2] - mid)))
+            if best is None or score > best[0]:
+                best = (score, {**o, "land": land[:2].round(3).tolist(), "score": round(float(score), 3)})
+        return None if best is None else best[1]
 
     def summary(self):
         return {"trace": self.eye.stats.get("trace"), "sizes": self.eye.stats.get("sizes"), "decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
