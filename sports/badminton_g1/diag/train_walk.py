@@ -89,15 +89,24 @@ def arm_bank(seed: int = 0) -> np.ndarray:
     rng = np.random.default_rng(seed)
     q0 = rest_q()[ARMS]
     can = np.asarray(B.CANNED["q"], float)
+    extra = []                                   # round 2: the backhand-side strokes (rl/g1_strokes_base.json)
+    bp = SPORT / "rl" / "g1_strokes_base.json"
+    if FAST and bp.exists():
+        extra = [np.asarray(v["q"], float) for v in json.loads(bp.read_text())["strokes"].values()]
     lo = np.asarray(json.loads(CHAIN.read_text())["lo"], float)[ARMS]
     hi = np.asarray(json.loads(CHAIN.read_text())["hi"], float)[ARMS]
     trajs = [q0[None]]
-    for ts in (0.8, 0.9, 1.0, 1.1, 1.25):
-        n = int(round(len(can) * ts))
-        src = np.linspace(0, len(can) - 1, n)
-        rows = np.stack([np.interp(src, np.arange(len(can)), can[:, j]) for j in range(14)], -1)
-        for amp in (0.8, 1.0, 1.1):
-            trajs.append(np.clip(q0 + amp * (rows - q0), lo, hi))
+    for base in [can] + extra:
+        b0 = base[0]
+        for ts in ((0.8, 0.9, 1.0, 1.1, 1.25, 1.4, 1.6, 1.8) if FAST else (0.8, 0.9, 1.0, 1.1, 1.25)):
+            n = int(round(len(base) * ts))
+            src = np.linspace(0, len(base) - 1, n)
+            rows = np.stack([np.interp(src, np.arange(len(base)), base[:, j]) for j in range(14)], -1)
+            if np.abs(b0 - q0).max() > 1e-3:          # a stroke from another start: reach it from the ready pose
+                s_ = np.linspace(0, 1, 30)[:, None]
+                rows = np.vstack([q0 + (10 * s_ ** 3 - 15 * s_ ** 4 + 6 * s_ ** 5) * (b0 - q0), rows])
+            for amp in ((1.0,) if base is not can else (0.8, 1.0, 1.1)):
+                trajs.append(np.clip(q0 + amp * (rows - q0), lo, hi))
     for _ in range(24):
         tgt = q0.copy()
         tgt[7:] = q0[7:] + rng.uniform(-1, 1, 7) * np.array([1.5, 0.8, 1.2, 1.0, 1.2, 0.8, 0.8])
