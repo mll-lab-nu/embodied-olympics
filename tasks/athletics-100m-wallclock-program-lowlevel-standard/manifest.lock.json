@@ -48,7 +48,7 @@
    "ref": "athletics-world-decl@athletics-9"
   },
   "world_plugin": {
-   "digest": "sha256:a262b723c63eb3c3518e5a4dd12a9314a315a7b0bf43c121c11705913811185b",
+   "digest": "sha256:2be595fcdf86c5382cd1842cba33f2633c43acc203c8c55809d9ca3a60779179",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-9"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:f5c420665d025ab8f9d004a7a2afdcc8d5c27f17b71b36c2e0f81e0456958345",
+   "source": "sha256:4e18a8352629c154f8c2496804dbeccfe2be22de3ebe12318250cd954b44ce67",
    "stale": null
   },
   "resolver": "framework.task.lock",
