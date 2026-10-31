@@ -29,7 +29,7 @@ api = ["act walk {v: [vx, vy, wz], waist: [yaw, 0, 0]}: FALCON's velocity comman
 rate = "commands take effect at the next 20 ms world step; plan rows every 10 ms; the PD at 1 kHz; one plan per 20 ms"
 checks = ["joint ranges (the model's)", "consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml)",
           "the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON or a hold)",
-          "kp, kd >= 0 (above kp_max / kd_max, the simulator's numerical-stability bound, clipped); tau rows within the URDF effort; qd within the speed limits"]
+          "kp, kd >= 0 (kp above kp_max, the simulator's numerical-stability bound, clipped; kd no bound, the damping implicit); tau rows within the URDF effort; qd within the speed limits"]
 servo = "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row (plans), the hold gains with gravity compensation (held groups), FALCON's gains (FALCON's groups); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
@@ -63,7 +63,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "41db635db169ab4ee4108e6742db582e2223d90ee1baaaa3b5c6164033e09537"
+sha256 = "b297bee2b4b4cf9a5931799ffcf1d5d3719363c767eceed4e04159b8a0fabac6"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules, the default gains and the simulator's numerical-stability bound, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -102,7 +102,7 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "a73b4e435d3fa0004b166378cacce2fffdab02a5c49e6a484f66646f0529e179"
+sha256 = "1f6bfa1855abfad87c9cc96e7c0d8588f63646776612bcada5b343dd1b9a25e7"
 version = "1.0.0"
 api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"

@@ -5,7 +5,7 @@
 [body]
 name = "unitree_g1"
 title = "legged humanoid (Unitree G1, 29 DOF)"
-revision = "g1-6"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "g1-7"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
                                        # g1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
                                        # g1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
@@ -16,6 +16,8 @@ revision = "g1-6"                      # bump on any change that alters play (mo
                                        # ([lowlevel.stability]) and Unitree's deployment gains as the default
                                        # ([lowlevel.default]), [sensing]: the joint sensing model (bodies/sensing.py;
                                        # #416 / #417 option 4'), Unitree's action latency 0
+                                       # g1-7: [controller] pd_damping implicit: the PD's damping integrated implicitly
+                                       # (bodies/servo.py Actuators), no kd stability bound (kd_floor gone)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -91,7 +93,11 @@ jerk_rad_s3 = "NOT PUBLISHED: Unitree publishes no joint acceleration or jerk li
 torque_nm = "S2 (with the motor curves, S6)"
 
 [controller]                           # waist and arms: as the wheeled humanoid's servo (M qdd_des + PD + bias,
-[controller.kp]                        # clipped at the torques, every 1 ms); legs: the policy's PD (or the kick's)
+                                       # clipped at the torques, every 1 ms); legs: the policy's PD (or the kick's)
+pd_damping = "implicit"                # the PD's damping term integrated implicitly (bodies/servo.py Actuators: the
+                                       # actuator carries -kd qd, MuJoCo implicitfast), as Isaac Lab ImplicitActuator
+                                       # and mjlab position actuators; stable for any kd (bodies/gainbound.py)
+[controller.kp]
 waist = [400.0, 400.0, 400.0]
 arm = [300.0, 300.0, 300.0, 300.0, 100.0, 60.0, 60.0]
 [controller.kd]
@@ -207,20 +213,16 @@ waist_kd = [3.0, 3.0, 3.0]
 arm_kp = [100.0, 100.0, 50.0, 50.0, 20.0, 20.0, 20.0]
 arm_kd = [2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0]
 [lowlevel.stability]                   # the simulator's numerical-stability bound on the gains, NOT a realism value
-                                       # (bodies/gainbound.py): the PD is explicit at the physics step h, stable while
-                                       # h^2 kp + 2 h kd < 4 I; kp_max = 4 I / h^2, kd_max = 2 I / h per joint (at 1 ms:
-                                       # the wrist roll's kd_max 7.88, the knee's kp_max 216800); I: the lowest effective
-                                       # inertia 1 / (M^-1)_jj (armature included) over the rest pose and 200 seeded poses
-kd_floor = { shoulder_yaw = 10.0, wrist_roll = 10.0, wrist_pitch = 10.0, wrist_yaw = 10.0 }   # the bound never binds
-                                       # a documented real gain: unitree_rl_lab's arm kd 10 (S15) lies above the edge
-                                       # (7.88-9.96) on these joints; between the edge and 10 the simulated joint chatters
+                                       # (bodies/gainbound.py): the damping is implicit ([controller] pd_damping), so kd
+                                       # has no bound; the stiffness is explicit at the physics step h, kp_max = 4 I / h^2
+                                       # per joint (at 1 ms: the knee's 216800); I: the lowest effective inertia
+                                       # 1 / (M^-1)_jj (armature included) over the rest pose and 200 seeded poses
 inertia_kg_m2 = { hip_pitch = 0.0184, hip_roll = 0.0595, hip_yaw = 0.015, knee = 0.0542, ankle_pitch = 0.00918, ankle_roll = 0.0075, waist_yaw = 0.0502, waist_roll = 0.0433, waist_pitch = 0.0342, shoulder_pitch = 0.0057, shoulder_roll = 0.0187, shoulder_yaw = 0.00481, elbow = 0.00793, wrist_roll = 0.00394, wrist_pitch = 0.00491, wrist_yaw = 0.00498 }
 [lowlevel.source]
 interface = "S11 (unitree_hg MotorCmd_: mode, q, dq, tau, kp, kd; LowCmd_ 35 motor slots; the dual-arm example sends tau)"
 default = "S5 (unitree_rl_gym 276801e deploy/deploy_real/configs/g1.yaml: arm_waist_kps 300 x 3, 100 / 100 / 50 / 50 / 20 / 20 / 20 per arm; arm_waist_kds 3 x 3, 2 / 2 / 2 / 2 / 1 / 1 / 1; the real walking deployment; its legs' kps / kds are [walk])"
-stability = "DERIVED (bodies/gainbound.py: the explicit PD's stability edge from the model's effective joint inertia and the physics step; python -m bodies.gainbound unitree_g1)"
-floor = "S15 (unitree_rl_lab 4960b84 velocity deploy.yaml: the arms' kd 10 on the real G1; with the damping mode's kd 8, S5, the documented gains above the 1 ms edge)"
-real_gains = "S5, S12, S13, S14, S15: the gains documented on the real G1 (Unitree's walking deployment and damping mode kd 8, xr_teleoperate's lock 300 / 80 / 40, ASAP, HOMIE, unitree_rl_lab's arms 40 / 10); none is a cap. bodies/tests/test_gain_bounds.py checks them against the stability bound: at the 1 ms step two lie above its edge on the distal arm joints (unitree_rl_lab's kd 10 on the shoulder yaw and wrists, the damping mode's kd 8 on the wrist roll), so kd_floor raises the bound there to 10; the real driver's faster PD loop is stable at them, the simulated joint chatters between the edge and 10"
+stability = "DERIVED (bodies/gainbound.py: the stability edge of the explicit stiffness term, kp_max = 4 I / h^2, from the model's effective joint inertia and the physics step; the damping is implicit, no kd bound; python -m bodies.gainbound unitree_g1)"
+real_gains = "S5, S12, S13, S14, S15: the gains documented on the real G1 (Unitree's walking deployment and damping mode kd 8, xr_teleoperate's lock 300 / 80 / 40, ASAP, HOMIE, unitree_rl_lab's arms 40 / 10); none is a cap. bodies/tests/test_gain_bounds.py checks them against the stability bound: all lie within it (kd has none: the damping is implicit; with an explicit 1 ms PD unitree_rl_lab's kd 10 on the shoulder yaw and wrists and the damping mode's kd 8 on the wrist roll lay above the edge, 7.88-9.96, and the simulated joints chattered)"
 [lowlevel.handover]                    # a group handed back to the walking policy (legs) or to the body's hold
 blend_steps = 30                       # legs: targets blended to the policy's stance (0.3 s), at the stand gains
 blend_steps_after_skill = 0            # the kick ends in the stance itself: the policy takes over at once (as kick.py)

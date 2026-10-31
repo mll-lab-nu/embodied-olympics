@@ -1,11 +1,11 @@
 {
  "expect": {
-  "state_sha": "2a440d786edd6e4d5581fc3713d267c2cd3b4d3408ecdde255454bbeeae84efd",
+  "state_sha": "c2978cf2a2de9573209d034f19f8a3caefca529536fc1579c88b2bec345ae600",
   "scores": {
-   "A": 18.5
+   "A": 18.31
   },
   "winner": "A",
-  "k": 2472
+  "k": 2287
  },
  "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'javelin', 'format': 'single', 'seats': ['A'], 'seed': 3, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }

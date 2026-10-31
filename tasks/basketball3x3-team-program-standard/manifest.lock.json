@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:067be5adf069c031691f86ea47da70b782d4a7d567fc179560df59f2a4f293b8",
+   "digest": "sha256:c4de49b7d03c7e5952831211ac5abddb27b6963618ab6af12a4ce8bbf1951e11",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -24,31 +24,31 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:1af0e76a5e3e2e22780c3e25e7b4122728efc38deb2fe915da046cb5bbd055fb",
+   "digest": "sha256:58bf0fd22b50975f671e272b47523aedaaf450f49485176deae1802bab1ebea8",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:68ee83947f00b3559dae217fdb2f09fdf4a3951c6a35141cd06c5b80adf691b4",
+   "digest": "sha256:a2c6353631f8a169778ff22c7e0f81a1176e4e6566779190d7518bb63baa8ec4",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:646e4105de1867b9d959248f42c6ad3e199ec49d6f0a14569388e0899a7aec49",
+   "digest": "sha256:0a74b03fcaf9d2675d8b8ed8c922acaa25c1ea48979e1489ff2db6fb6128e6c4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:f90f02dbf4ee93d26adc397de0eceb99e6af7f5524c22137302e30e0ac44d899",
+   "digest": "sha256:e65bec044f0b4056b44d1611a09b3f7e43abd54fd2cc8e529d2c771ec7ca2070",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:92fe1dcfa0bcfe92acb53471c0e03b4eb5758b058da88e5191317e19c7fdc610",
+   "digest": "sha256:6af0a4f8e1501a697fbb3cfaeb0cf9554b6bf1a9be0987e3ea4efe087aa915dd",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:c9be8fa58b719e41097908163cdaae8ad6e8db387d8b4395c04cc047ee2254bf",
+   "digest": "sha256:66f45b62005474a29255bb1b4d84b0f66c00f953cb95ca19cca61824be5d0048",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }

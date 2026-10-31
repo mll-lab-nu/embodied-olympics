@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:363fb82a9d38d850a3f90eb9ecd70c6451a3f82939334688446fead5c178975a",
+   "digest": "sha256:7cd2a1e704a5e14f8070f446f2a2c703ce5d263f719df06cfedbe323f3f3e847",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -24,31 +24,31 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:a17c6f6814a01e811723c50f442062647cf2bda34d611506e8489872f4b1ef82",
+   "digest": "sha256:e475ab9a938aa4f77a28f99cad1dc6b99348a8c3319527f9c12caefa413b87a3",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:9d18518699bd42c1f32ee15a0912493e32b79b76d6d377886f30f2d267e9c81a",
+   "digest": "sha256:885e8d304514768699b2df0e0eeebf818246801d73a809718566e546c35ff43f",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4f86108af8918a7cec6b6a822b04eb4f1c63d5daa529e753c940913114e6d014",
+   "digest": "sha256:5eb0fc80b278a618fa31bd2ff18613851e2a5f02bb81c6c0220d94d4bde595e5",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:6aa31557e388efda1a8aa8818c73a60d93a1ebe21f2763287035a3eb1f5fc231",
+   "digest": "sha256:4c4e4837ab2c04d0ac0e7f14699de4f2f33c39330dc5746a4be4031a707948c6",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
   "world_decl": {
-   "digest": "sha256:40c620f6fa30354d453d8f6866afe9db6d6849c897d6fb9e103f927728e4631d",
+   "digest": "sha256:fa08e693edc77ce29aadd5e03b42542f1be7c60a91117ad898a487823958b373",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:f8830cb0c2daf55504ca9ca361d79d539014d2927873236b24529443df5b9a4a",
+   "digest": "sha256:f3112452886df53543b4f9f46a4440aa8440e4635804d58fc2672b68970f9080",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }

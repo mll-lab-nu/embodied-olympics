@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:25d90753414930173149b069cf7f3924958a661ad98f6db6cf463eab65b839b0",
+   "digest": "sha256:407ecb1516f3686ffcd357b82c23c48d95faccf0e9bebb79fd91fee6b14372cf",
    "in": "official_runtime",
    "ref": "eo-host@0.5.4"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a11be9d0e05a7e117fdcd5c5ba69588cae7be42d9a3efd0f590a3314a7a66cc0",
+   "digest": "sha256:fd1360b4dd35da79d189070ad0590c0f794d8f9e8dde9f594ac637322507b20d",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:02eabba83606af331a21fcaccde2c7a09a024d18ce76743b54d722ee11a8fdc8",
+   "digest": "sha256:5325581151ba202cf917de06330aa8911722cfbe70e26d78dbe2b108f0e0a98f",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.4"
   },
   "robot_assets": {
-   "digest": "sha256:45c62cd84ce1cb4513f95b330d4dcec67cc4e0e31c3154f84e11d5d4c40f14ac",
+   "digest": "sha256:0f35d271573d3c0aa7c58dee47621459966af7374fb47393efa8b0977afcc353",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,16 +44,16 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6ba6ff3618dc3c2e2eba530d0109a0ea7c7d56c161a5a956ae0a0ae6c76daa0e",
+   "digest": "sha256:c8bac970ddc1970a100ddd2763e47af5f2d78a92892aa2f803656b30449f52a2",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:93d325ff35d57098fd2cb7d6248b99b359816f8c8e11b368a3db73250f4678a4",
+   "digest": "sha256:02cde6d6c42cffb0059f0ffe95c9e7c526e749e78ffecd4610d5a09daa50aaf0",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-9a"
   },
   "world_plugin": {
-   "digest": "sha256:7050d2c16b023b6a1444f2ceb7d53beeba36e4a0aa75e9970d12909320684587",
+   "digest": "sha256:d58c6e36ad570739e7715a6f0f82edfcb3973dfe0d3dcad005829678226c1809",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-9a"
   }
