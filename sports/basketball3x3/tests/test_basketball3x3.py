@@ -1360,6 +1360,173 @@ def test_b10_reference_throws_from_the_check_ball():
     assert sum(bool(r[0]) for r in res) >= len(spots) - 1, [(sp, r[0], r[2] and r[2]["at"]) for sp, r in zip(spots, res)]
 
 
+class _LiveSeat:
+    """The live service as the reference's seat meets it (measured 2026-10-31, tools/live.py at x10; core/realtime.py),
+    over a solo world with A1 holding the ball: `observe` returns the frame of step k once it is delivered at k + 2, with
+    the state then; `status` the state at once; an act takes effect `lat` steps after the state it answered and its
+    reply comes after that boundary; `wait` 0.02 s is one step; a POST body above 64 KiB is refused (core/http.py).
+    The coach's other robots are absent from the observation."""
+
+    seat = "A"
+
+    def __init__(self, w, layer, lat=0, end_s=None):
+        self.w, self.layer, self.lat, self.pend, self.t_stop = w, layer, lat, [], None
+        self.end_s = end_s if end_s is not None else W.CHECK["live_s"] + W.SHOT_CLOCK_S
+        self.applied, self.sizes = [], []
+
+        class _M:
+            def __init__(self, w):
+                self.w = w
+
+            def robot(self, seat):
+                return seat
+
+        self.mm = _M(w)
+
+    def done(self):
+        return self.w.t() >= (self.t_stop if self.t_stop is not None else self.end_s)
+
+    def step(self):
+        from core.sport import parse_action
+
+        w = self.w
+        while self.pend and self.pend[0][0] <= w.k:
+            _, body = self.pend.pop(0)
+            cmd = parse_action(self.layer, "A1", {k: v for k, v in body.items() if k != "entity"}, self.mm, {})
+            assert w.command("A1", cmd) == {}, body.get("type")
+            self.applied.append((int(w.k), body))
+        w.advance()
+        if self.t_stop is None and any(e["ev"] == "release" for e in w.events):
+            self.t_stop = w.t() + 2.0
+
+    def state(self):
+        w = self.w
+        if self.done():
+            return {"done": True, "phase": "over", "world": "frozen"}
+        ref = w.referee("A")
+        ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - w.t()), 2)
+        return {"phase": "running", "world": "running", "done": False, "step": int(w.k), "t": round(w.t(), 3),
+                "robots": {"1": w.self_state("A1")}, "referee": ref, "events": [], "stoppages": 0, "team": "A",
+                "your_robots": [1, 2, 3]}
+
+    def call(self, ep, body=None, tries=20):
+        import json
+
+        if ep in ("session", "start", "ready"):
+            return {"phase": "running"}
+        if ep == "status":
+            return self.state()
+        if ep in ("observe", "wait"):
+            for _ in range(2 if ep == "observe" else 1):
+                if not self.done():
+                    self.step()
+            return {"now": self.state(), "observation": {}}
+        assert ep == "act", ep
+        self.sizes.append(len(json.dumps({**body, "request_id": "0" * 32})))
+        if self.sizes[-1] > 65536:
+            return {"error": "request too large (at most 64 KiB)", "http_status": 400}
+        k = int(self.w.k)
+        self.pend = sorted(self.pend + [(k + self.lat, body)], key=lambda x: x[0])
+        while int(self.w.k) <= k + self.lat and not self.done():
+            self.step()
+        return {"call": "act", "received_step": k, "effect_step": k + self.lat, "now": self.state()}
+
+
+def _live_walk_in(r, ang, yerr, lat=0, generic=False):
+    """The coach reference's walk-in shot through _LiveSeat: its own live loop (CoachReference.play) or the client's
+    generic loop (core/client.py play_realtime); lat > 0: the latency its earlier acts measured (in a game its mates
+    act from the first steps). Returns (basket, the seat, the coach)."""
+    import builtin_players as bp
+    import mujoco
+    from core import client, local
+
+    spec = local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN)
+    x, y = r * math.cos(ang), r * math.sin(ang)
+    w = W.World(mode="solo")
+    w.place("A1", x, y, math.atan2(-y, -x) + yerr)
+    w.hand_ball("A1")
+    mujoco.mj_forward(w.m, w.d)
+    coach = bp.Reference(spec, "A", 1)
+    coach.lat = lat
+    seat = _LiveSeat(w, SPORT.action_layer("low"), lat)
+    if generic:
+        client.play_realtime(seat, coach)
+    else:
+        coach.play(seat)
+    return any(e["ev"] == "basket" for e in w.events), seat, coach
+
+
+def test_reference_live_loop_on_time_and_within_the_request_limit():
+    """The coach reference over HTTP (low-11, agent SC): the client's generic loop (an observation, which waits the
+    camera latency for its frame, then the act, then 0.02 s) calls every 4 world steps, so the walk-in's commands take
+    effect 0-3 steps after their ticks, and its throw, one joints command of about 160 kB, is refused by the service's
+    64 KiB request limit: no shot. Its own loop (CoachReference.play): its walk-in commands take effect exactly on their
+    ticks (every step read while the program runs), also with a latency of 1 step (decided for their effect step), every
+    act fits the limit (the throw as a SeatStream), and the shot goes in. A SeatStream's acts give the robot exactly the
+    rows of the one command (the solo world, bitwise)."""
+    import builtin_players as bp
+    import mujoco
+    from core import local
+    from core.sport import parse_action
+
+    meta = bp.walkin_data(W.C.RIM_Z)["meta"]
+    lo, hi = W.CHECK["holder_r"]
+    made, seat, coach = _live_walk_in(round(0.5 * (lo + hi), 4), 0.2, -0.1, generic=True)
+    assert not made and max(seat.sizes) > 65536 and not any(b.get("type") == "joints" and len(b.get("q") or []) > 100
+                                                             for _, b in seat.applied)
+    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (0, (0.2, -0.45, 0.3)), (1, (0.7, 0.4, -0.25))):
+        made, seat, coach = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, lat=lat)
+        run = coach.players[1].walkin_last
+        assert run is not None and run["phase"] == 0, (lat, run)
+        walks = [k for k, b in seat.applied if b.get("type") == "walk"]
+        k0 = walks[0]
+        assert k0 == int(round(bp.PLACE_S / W.CONTROL_DT)), (lat, walks[:3])  # PLACE_S after the placement
+        ticks = {k0 + 5 * int(c[0]) for c in meta["programs"][run["p"]]["cmds"]}
+        assert set(walks[: len(ticks)]) == ticks, (lat, walks[: len(ticks)], sorted(ticks))
+        parts = [b for _, b in seat.applied if b.get("type") == "joints"]
+        assert len(parts) >= 2 and sum("grip" in b for b in parts) == 1 and "grip" in parts[0], len(parts)
+        assert max(seat.sizes) <= bp.SEAT_BODY_MAX and coach.log["refused"] == 0, (max(seat.sizes), coach.log)
+        assert set(coach.log["lat"]) == {str(lat)} and made, (lat, coach.log, run)
+    # the stream is the command: the same throw sent whole or as a SeatStream's acts (continuations every 4 steps)
+    spec = {**local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN), "your_robot": 1}
+    layer = SPORT.action_layer("low")
+    finals = []
+    for streamed in (False, True):
+        w = W.World(mode="solo")
+        w.place("A1", 7.0, 0.3, math.pi + 0.05)
+        w.hand_ball("A1")
+        mujoco.mj_forward(w.m, w.d)
+        _run_world(w, 1.0)
+
+        class _M:
+            def robot(self, seat):
+                return seat
+
+        mm = _M()
+        mm.w = w
+        st = w.self_state("A1")
+        pr = meta["programs"][0]
+        cmd = bp.ThrowSkill().throw_genes(np.array(pr["base"][0]["x"], float), 0.0, 280, state={**st, "t": w.t()},
+                                          spec=spec)
+        assert bp.too_long(cmd) and len(cmd["q"]) > 200
+        s = bp.SeatStream(cmd, w.k, 2) if streamed else None
+        body = s.first() if streamed else cmd
+        w.command("A1", parse_action(layer, "A1", body, mm, {}))
+        sent = 1
+        for i in range(200):
+            if streamed and i % 4 == 3:
+                part = s.next(w.k)
+                if part is not None:
+                    assert len(__import__("json").dumps(part)) <= bp.SEAT_BODY_MAX
+                    w.command("A1", parse_action(layer, "A1", part, mm, {}))
+                    sent += 1
+            w.advance()
+        rel = next((e for e in w.events if e["ev"] == "release"), None)
+        finals.append((w.d.qpos.copy(), w.d.qvel.copy(), None if rel is None else (rel["k"], tuple(rel["at"])), sent))
+    assert finals[1][3] >= 3 and finals[0][2] is not None and finals[0][2] == finals[1][2], finals[1][2:]
+    assert np.array_equal(finals[0][0], finals[1][0]) and np.array_equal(finals[0][1], finals[1][1])
+
+
 def test_reference_picks_a_floor_ball_up():
     """The reference's pick-up (builtin_players.PickUp: study C's squat with the right arm re-solved onto the ball,
     the hand closed on the way down, the legs' support per row, then the legs to FALCON) takes a ball lying 8 cm off
