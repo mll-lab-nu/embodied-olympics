@@ -1,0 +1,285 @@
+"""Platform seats (core 0.5.6; Chi 10-31, a framework rule): a platform opponent (the official scripted levels L1-L3 and
+any other opponent the platform runs) plays as a player seat does.
+
+    budget       its program runs in a process of its own (core/workers.py, kind "platform"), pinned to CPUs of its
+                 own: RO_PLATFORM_CPUS ("last:N" of the world's container; the generator gives the world's container N
+                 CPUs more and its other processes leave them free, core/workers.affinity). N is the seat budget of
+                 the task's track (TRACK_CPUS: Athlete 4, Engineer 8; sport.toml [platform_seat] cpus overrides it)
+    observation  it sees what Match.platform_observe(side, k) gives at step k: the side's channel with the seat's
+                 latency (core/parity.py: what a seat of its team gets L steps late; the plugin's rule), taken under
+                 the world's lock right after each step (and when a unit starts running), as a seat's frame is
+    act path     its commands come back as a seat's acts do: received at r, the step the world is at when its reply
+                 arrives (stamped under the world's lock, as Service.act_admit stamps an act), in effect at r + L
+                 (core/acts.py ActionQueue.platform_receive: L the seat's planning budget), applied through
+                 Match.apply(side, low) and recorded as command rows; a replay applies the rows and never runs it.
+                 A reply for an ended unit (or one that arrives while the world is frozen) is dropped, as a seat's
+                 act would be refused then. Its own compute time is its program latency (final.json
+                 integrity.platform_parity, reaction.platform), never a plan miss
+    no clock     core/local.py, the golden recordings, the practice service's synchronous worlds: the world waits for
+                 the reply to step k's observation and receives it at r = k (a program that takes no time: the rule
+                 of the built-in seats there), so the match stays a function of its inputs
+
+The sport (all optional; a sport without them keeps its platform side inside the world, or its own
+Match.platform_commands):
+
+    sport.toml [platform_seat]        formats = [...] (default: the formats that declare opponent = true), cpus = N
+                                      (default: the track's seat budget)
+    MatchConfig.platform_seat         set by the Host before it builds the match ({"cpus", "mode"}; the episode header
+                                      records it, so a replay builds the same match: no inline decisions)
+    Match.platform_seats() -> [side]  the sides played by a platform seat in this match ([] : none, e.g. a duel)
+    Match.platform_observe(side, k)   under the lock: the observation of step k (plain, picklable data), or None
+                                      (nothing this step)
+    Sport.platform_program(side, cfg) the program (in its process): .decide(job) -> {"commands": [low, ...],
+                                      "info_steps": {channel: step}?}; job = {"k", "unit", "obs"}; every job of a match
+                                      in order (a program keeps its own state, e.g. a level's reaction buffer)
+"""
+from __future__ import annotations
+
+import os
+import queue as queue_mod
+import threading
+import time
+from dataclasses import replace
+
+KIND = "platform"
+TRACK_CPUS = {"athlete": 4, "engineer": 8}     # the official seat budget by track (Chi 10-31)
+PROGRAM_TIMEOUT_S = 60.0                       # one reply of the program (a stuck program: a technical failure)
+MODES = ("process", "inline")
+
+
+def declared(decl: dict, fmt: str | None) -> dict | None:
+    """sport.toml [platform_seat] as it applies to format `fmt` (None: the format's platform side, if any, is not a
+    platform seat). Default formats: those with opponent = true."""
+    ps = decl.get("platform_seat")
+    if not isinstance(ps, dict) or ps.get("enabled") is False:
+        return None
+    fmts = ps.get("formats")
+    if fmts is None:
+        fmts = [f for f, v in (decl.get("formats") or {}).items() if isinstance(v, dict) and v.get("opponent")]
+    if fmt not in fmts:
+        return None
+    return dict(ps)
+
+
+def cpus_for(decl: dict, fmt: str | None, track: str | None) -> int | None:
+    """The platform seat's CPUs for a task of format `fmt` and track `track` (None: no platform seat)."""
+    ps = declared(decl, fmt)
+    if ps is None:
+        return None
+    if ps.get("cpus") is not None:
+        return int(ps["cpus"])
+    return TRACK_CPUS.get(str(track or "athlete"), TRACK_CPUS["athlete"])
+
+
+def config(cfg, decl: dict, ts=None, environ=None):
+    """cfg with MatchConfig.platform_seat set when the sport declares a platform seat for its format (unchanged when
+    it has one already, e.g. from an episode header, and for a format without one)."""
+    if getattr(cfg, "platform_seat", None) is not None:
+        return cfg
+    track = getattr(cfg, "track", None) or getattr(ts, "track", None)
+    n = cpus_for(decl, getattr(cfg, "format", None), track)
+    if n is None:
+        return cfg
+    from . import taskspec
+    mode = (taskspec.setting("RO_PLATFORM_SEAT", environ=environ) or "process").strip().lower()
+    if mode not in MODES:
+        raise ValueError(f"RO_PLATFORM_SEAT must be one of {list(MODES)}, not {mode!r}")
+    return replace(cfg, platform_seat={"cpus": int(n), "mode": mode})
+
+
+def sides(m, cfg) -> list[str]:
+    """The sides of match `m` that a platform seat plays (the plugin's answer; none without cfg.platform_seat)."""
+    if not getattr(cfg, "platform_seat", None):
+        return []
+    f = getattr(m, "platform_seats", None)
+    return [str(s) for s in (f() if f is not None else ()) or ()]
+
+
+class _Inline:
+    """The program in this process (mode "inline": a diagnostic, never official)."""
+
+    def __init__(self, prog):
+        self.prog = prog
+
+    def call(self, job, wait=True):
+        t0 = time.monotonic()
+        res = dict(self.prog.decide(job) or {})
+        res["worker_s"] = time.monotonic() - t0
+        return res
+
+    def close(self):
+        pass
+
+
+class _Dist:
+    """Samples of one quantity (seconds or steps) as a histogram (bins of `res`: a whole match's samples cost O(bins)
+    to report, never a sort under the world's lock) -> {n, mean, p50, p99, max}."""
+
+    def __init__(self, res: float = 1e-4):
+        self.res, self.h, self.n, self.sum, self.mx = float(res), {}, 0, 0.0, None
+
+    def add(self, x):
+        x = float(x)
+        b = int(round(x / self.res))
+        self.h[b] = self.h.get(b, 0) + 1
+        self.n += 1
+        self.sum += x
+        self.mx = x if self.mx is None or x > self.mx else self.mx
+
+    def report(self, nd=6):
+        if not self.n:
+            return {"n": 0}
+        items = sorted(dict(self.h).items())
+
+        def q(p):
+            want, c = p * (self.n - 1), 0
+            for b, m in items:
+                c += m
+                if c > want:
+                    return b * self.res
+            return items[-1][0] * self.res
+        return {"n": self.n, "mean": round(self.sum / self.n, nd), "p50": round(q(.5), nd), "p99": round(q(.99), nd),
+                "max": round(self.mx, nd)}
+
+
+class PlatformSeats:
+    """The platform seats of one match (module text). live=True (a real-time Service): one thread per side feeds its
+    program in order and stamps each reply's receipt under `lock` at the world's step now(); live=False (no wall
+    clock): observe() waits for the reply and receives it at the observation's own step."""
+
+    def __init__(self, sport, plugin: str, cfg, m, *, receive, live: bool, lock=None, now=None, accept=None,
+                 on_error=None, worker_factory=None):
+        self.sides = sides(m, cfg)
+        self.live, self.receive = bool(live), receive
+        self.lock = lock if lock is not None else threading.RLock()
+        self.now = now if now is not None else (lambda: m.k)
+        self.accept = accept if accept is not None else (lambda unit: m.unit() == unit)
+        self.on_error = on_error
+        self.mode = (cfg.platform_seat or {}).get("mode", "process") if self.sides else None
+        self.workers: dict = {}
+        self.queues: dict = {}
+        self.threads: dict = {}
+        self.dead: set = set()
+        self.stats = {s: {"observations": 0, "replies": 0, "commands": 0, "dropped_replies": 0, "backlog_max": 0,
+                          "observe_s": _Dist(), "program_s": _Dist(), "receipt_steps": _Dist(1.0), "cpus": None}
+                      for s in self.sides}
+        for side in self.sides:
+            if worker_factory is not None:
+                self.workers[side] = worker_factory(side)
+            elif self.mode == "inline":
+                self.workers[side] = _Inline(sport.platform_program(side, cfg))
+            else:
+                from .workers import ProcessWorker
+                self.workers[side] = ProcessWorker(plugin, KIND, side, cfg.to_json(), timeout=PROGRAM_TIMEOUT_S)
+            if self.live:
+                self.queues[side] = queue_mod.SimpleQueue()
+                th = threading.Thread(target=self._loop, args=(side,), daemon=True, name=f"platform-seat-{side}")
+                self.threads[side] = th
+                th.start()
+
+    def __bool__(self):
+        return bool(self.sides)
+
+    # ------------------------------------------------------------------ the world's side (under its lock)
+    def observe(self, m, k: int, unit) -> None:
+        """Right after step k (and when a unit starts running): each side's observation of step k to its program."""
+        for side in self.sides:
+            if side in self.dead:
+                continue
+            st = self.stats[side]
+            t0 = time.perf_counter()
+            obs = m.platform_observe(side, int(k))
+            st["observe_s"].add(time.perf_counter() - t0)
+            if obs is None:
+                continue
+            st["observations"] += 1
+            job = {"k": int(k), "unit": unit, "obs": obs}
+            if self.live:
+                self.queues[side].put(job)
+                st["backlog_max"] = max(st["backlog_max"], self.queues[side].qsize())
+                continue
+            res = self._call(side, job)
+            if res is not None:
+                self._received(side, job, res, int(k))
+
+    # ------------------------------------------------------------------ the program's side
+    def _call(self, side, job):
+        try:
+            res = self.workers[side].call(job, wait=True)
+        except Exception as exc:  # noqa: BLE001  (the program or its process failed: a technical failure)
+            self.dead.add(side)
+            if self.on_error is not None:
+                self.on_error(side, exc)
+                return None
+            raise
+        st = self.stats[side]
+        st["program_s"].add(float(res.get("worker_s") or 0.0))
+        if st["cpus"] is None and res.get("cpus") is not None:
+            st["cpus"] = list(res["cpus"])
+        return res
+
+    def _received(self, side, job, res, r: int):
+        st = self.stats[side]
+        st["replies"] += 1
+        st["receipt_steps"].add(r - job["k"])
+        cmds = list(res.get("commands") or ())
+        if cmds:
+            st["commands"] += len(cmds)
+            self.receive(side, cmds, job["k"], r, res.get("info_steps"))
+
+    def _loop(self, side):
+        q = self.queues[side]
+        while True:
+            job = q.get()
+            if job is None:
+                return
+            res = self._call(side, job)
+            if res is None:
+                return
+            with self.lock:
+                if not self.accept(job["unit"]):
+                    self.stats[side]["dropped_replies"] += 1
+                    continue
+                self._received(side, job, res, int(self.now()))
+
+    # ------------------------------------------------------------------ records
+    def report(self) -> dict:
+        """final.json integrity.platform_seat: per side the observations sent, replies, commands, dropped replies, the
+        program's time per observation, the steps from an observation to its reply's receipt, the backlog's maximum,
+        the observation's cost on the world thread and the program's CPUs."""
+        out = {}
+        for side, st in self.stats.items():
+            out[side] = {"mode": self.mode, "observations": st["observations"], "replies": st["replies"],
+                         "commands": st["commands"], "dropped_replies": st["dropped_replies"],
+                         "backlog_max": st["backlog_max"], "cpus": st["cpus"], "failed": side in self.dead,
+                         "program_s": st["program_s"].report(), "receipt_steps": st["receipt_steps"].report(3),
+                         "observe_s": st["observe_s"].report()}
+        return out
+
+    def close(self):
+        for q in self.queues.values():
+            q.put(None)
+        for th in self.threads.values():
+            th.join(timeout=5)
+        for w in self.workers.values():
+            try:
+                w.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def worker_main_init(sport, side: str, cfg):
+    """core/workers.py main, kind "platform": pin this process to the platform seat's CPUs (RO_PLATFORM_CPUS within
+    the world's container) and build the program -> (program, its CPUs)."""
+    from . import workers
+    cpus = workers.platform_cpus()
+    if cpus:
+        try:
+            os.sched_setaffinity(0, cpus)
+        except OSError:
+            pass
+    try:
+        have = sorted(os.sched_getaffinity(0))
+    except (AttributeError, OSError):
+        have = None
+    return sport.platform_program(side, cfg), have
