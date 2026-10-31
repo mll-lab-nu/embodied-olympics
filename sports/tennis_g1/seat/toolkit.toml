@@ -1,4 +1,4 @@
-# Toolkit manifest: tennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-4) with ATHLETE's
+# Toolkit manifest: tennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-5: Unitree's armature per motor) with ATHLETE's
 # racket on a rigid connector at the right wrist, the Engineer track (open robot control; schema:
 # framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's model
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot, arbiter and walker without the court), the
@@ -10,10 +10,10 @@
 
 [toolkit]
 id = "tennis_g1-g1-low"
-version = "1.1.0"
+version = "1.2.0"
 sport = "tennis_g1"
 level = "low"
-configuration = "unitree_g1@g1-4 (ATHLETE's racket on the right wrist connector, 0.30 kg) + arbiter + opencontrol + kinematics: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
+configuration = "unitree_g1@g1-5 (ATHLETE's racket on the right wrist connector, 0.30 kg) + arbiter + opencontrol + kinematics: OpenArbiter with capped gains (the player's kp / kd within body.toml [lowlevel] kp_max / kd_max), no feed-forward; FALCON on the legs only (rig walker='falcon_legs'), an optional walking service"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3); open robot control (2026-10-18)"
 optional = true
 
@@ -34,7 +34,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
 source = "seat/g1_robot_only.xml"
-sha256 = "4f9afb8556118c11daaf6a74c43706f2c53c10a887e71e52422cd6d122b3a98e"
+sha256 = "75ef93c0888e0ea263ea9c00eb79f165f25d69cdfab0e4cf4d39b84330235cca"
 api = ["MJCF of your G1 alone on the court as this sport mounts it (floating base, ATHLETE's racket rigidly on the right wrist connector, self-collision pairs; meshes under /opt/ro/bodies/unitree_g1/meshes): written by lib/g1_robot_sim.py robot_xml(0, 0)"]
 
 [[tools]]
@@ -69,7 +69,7 @@ kind = "library"
 file = "/opt/ro/bodies/control/kinematics.py"
 source = "../../bodies/control/kinematics.py"
 sha256 = "22ec714424c36c391a3b5658fa33c7f5bd8a0125308d33d2b881e5695a9974a9"
-version = "g1-4"
+version = "g1-5"
 api = ["Kinematics(xml_path): FK (site_pose, com), Jacobians, bias torques (gravity + Coriolis), damped least-squares IK with self-collision avoidance (solve), min_self_distance; numpy and MuJoCo only (bodies/control/kinematics.py)"]
 
 [[tools]]
@@ -77,8 +77,8 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/ro/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
-version = "g1-4"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
+version = "g1-5"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 
 [[tools]]
@@ -87,7 +87,7 @@ kind = "library"
 file = "/opt/ro/bodies/limits.py"
 source = "../../bodies/limits.py"
 sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
-version = "g1-4"
+version = "g1-5"
 api = ["the library's limit checks"]
 
 [[tools]]
@@ -96,7 +96,7 @@ kind = "library"
 file = "/opt/ro/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
 sha256 = "92634c19d3e7cb005f79b7ffe5af9a119bda1538a4ceab1cd32927029277c7c2"
-version = "g1-4"
+version = "g1-5"
 api = ["the robot's self-collision (body.toml [self_collision]): its contact pairs (arms x trunk and legs, arm x arm, the palms too: robot.py palm_pairs), plan / add_pairs, the Monitor that records them; the arms cannot pass through the body"]
 
 [[tools]]
@@ -105,7 +105,7 @@ kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
 sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
-version = "g1-4"
+version = "g1-5"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 
 [[tools]]
@@ -114,8 +114,17 @@ kind = "library"
 file = "/opt/ro/bodies/sources.py"
 source = "../../bodies/sources.py"
 sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
-version = "g1-4"
+version = "g1-5"
 api = ["the sources of the library's numbers"]
+
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/ro/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "9535d7dd251ac590e3ec65a9cd6e022cc8f10aa80ddafa18d1c1dd0e6963dd0e"
+version = "g1-5"
+api = ["the body-realism rule A + B (the G1's body.py writes Unitree's armature per motor with it: set_armature, armature_of)"]
 
 [[tools]]
 name = "bodies_assembly"
@@ -123,7 +132,7 @@ kind = "library"
 file = "/opt/ro/bodies/assembly.py"
 source = "../../bodies/assembly.py"
 sha256 = "2b72a2866a282aead0dc2e77024d52d4a576871110114715d5b56a73f53f4f07"
-version = "g1-4"
+version = "g1-5"
 api = ["the assembled configuration (robot + attachments + controllers) and its hash"]
 
 [[tools]]
@@ -140,7 +149,7 @@ kind = "library"
 file = "/opt/ro/bodies/control/__init__.py"
 source = "../../bodies/control/__init__.py"
 sha256 = "f3258ccb9d5239a1794787012b271f050136cbfa73c08dc244f1daf5bbbe43d3"
-version = "g1-4"
+version = "g1-5"
 api = ["the control libraries' package"]
 
 [[tools]]
@@ -149,7 +158,7 @@ kind = "controller"
 file = "/opt/ro/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
 sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
-version = "g1-4"
+version = "g1-5"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface"]
 
 [[tools]]
@@ -158,7 +167,7 @@ kind = "controller"
 file = "/opt/ro/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
 sha256 = "2907528088986fefafe127654c8d3ea60cdc4e3e000b89cd12cf3563f5a5d283"
-version = "g1-4"
+version = "g1-5"
 api = ["OpenArbiter(rig, gains='fixed', feedforward=False): the match's joint interface itself (open robot control): command(d, q, walk, qd) every control step, targets saturated, the walker in the shadow, observe(), spec()", "walker_usage(arb): the record of the walker's use"]
 
 [[tools]]
@@ -167,7 +176,7 @@ kind = "library"
 file = "/opt/ro/bodies/unitree_g1/__init__.py"
 source = "../../bodies/unitree_g1/__init__.py"
 sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-version = "g1-4"
+version = "g1-5"
 api = ["the G1 package"]
 
 [[tools]]
@@ -175,8 +184,8 @@ name = "g1_body"
 kind = "library"
 file = "/opt/ro/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
-version = "g1-4"
+sha256 = "9863143262d587549bff5d111ffc134a80f86d7b80df1fa70db10d10a5117129"
+version = "g1-5"
 api = ["G1Body: mount, rig (walker='falcon'), robot_only_xml; G1Rig: place, the legs' policy"]
 
 [[tools]]
@@ -184,7 +193,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/ro/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+sha256 = "c756fea29ede655e934a71f71bc2a189471eaf0c6849e222c176e668d0532817"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon]), the plan rules ([lowlevel]) and their sources"]
 
 [[tools]]
@@ -193,7 +202,7 @@ kind = "policy"
 file = "/opt/ro/bodies/unitree_g1/falcon.py"
 source = "../../bodies/unitree_g1/falcon.py"
 sha256 = "54766d6d95c115b6123b57ff2e47c400b500d83c7e4f6a3e3e5c87313ac5a392"
-version = "g1-4"
+version = "g1-5"
 api = ["Falcon(decl): FALCON's released G1 walking and balance policy in numpy (step every 20 ms: the 15 leg + waist targets; wrist_torque); the same file the simulator runs"]
 
 [[tools]]
@@ -218,7 +227,7 @@ kind = "policy"
 file = "/opt/ro/bodies/unitree_g1/agile.py"
 source = "../../bodies/unitree_g1/agile.py"
 sha256 = "34f2ba002a957f4a833479c8aeb0f161f3b00b019d0361ca58c5ffa7c42275a8"
-version = "g1-4"
+version = "g1-5"
 api = ["Agile(decl): NVIDIA WBC-AGILE's released G1 velocity-height policy in numpy (step every 20 ms: the 12 leg targets); the other walker (sport.toml [body] walker), the same file the simulator runs"]
 
 [[tools]]
@@ -278,7 +287,7 @@ sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the gain caps ([lowlevel] kp_max / kd_max), the G1's joystick range of the walking command ([limits.walk])"
+source = "bodies/unitree_g1/body.toml (g1-5): the joint ranges of the model, Unitree's armature per motor ([motors] armature), the URDF speed and torque limits, Unitree's motor torque-speed curves, the gain caps ([lowlevel] kp_max / kd_max), the G1's joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/opencontrol.py (OpenArbiter: saturation at the ranges and speed limits, the gain caps) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library; the sport's reflexes (sim/g1world.py)"
 
 [forbidden]
