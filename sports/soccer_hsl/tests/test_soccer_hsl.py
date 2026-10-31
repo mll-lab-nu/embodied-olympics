@@ -102,7 +102,7 @@ def test_exploit_out_of_range_commands_refused():
         refused(layer, m, "A", b)
     assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "speed": None,
                                                                              "aim": 0.0, "at": None, "foot": None, "v": None,
-                                                                             "style": "swing", "entity": "2"}
+                                                                             "style": "swing", "head": None, "entity": "2"}
     assert layer.parse("B", dict(robot=2, type="kick", style="step", v=[0.4, 0.0, 0.1]), m, {})["v"] == [0.4, 0.0, 0.1]
     assert layer.parse("B", dict(robot=2, type="kick", at=[2.5, -1.0, 0.25]), m, {})["at"] == [2.5, -1.0, 0.25]
     assert layer.parse("B", dict(robot=2, type="kick", foot="left"), m, {})["foot"] == "left"
