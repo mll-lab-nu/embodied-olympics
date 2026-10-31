@@ -9,7 +9,9 @@ plays them over HTTP; core.local in process).
                   pixel's ray at the distance its apparent size gives;
                2. the tactics (below) on that picture; at most one command per call.
   CoachReference  a coach seat's reference (formats match, duel): a Reference per robot of its team, one act per call
-             (Reference(spec of a coach seat) gives it).
+             (Reference(spec of a coach seat) gives it); over HTTP its own live loop (play: the state every world step
+             while a timed program runs, a long command streamed within the request limit, its act latency from the
+             acks).
   Stand      starts and stands still (check policy).
   Random     seeded random low-level commands within the limits (check policy; a coach seat: one robot drawn per call).
 
@@ -9390,6 +9392,8 @@ class Reference:
         self.walkin = None  # low-11: a walk-in program under way (dict: p, phase, t0, the ticks sent)
         self.walkin_last = None  # the last walk-in throw's plan (diagnostics)
         self.place_exact = None  # the referee's placement time (from live_in_s; None: unknown)
+        self.ack_lead_s = 0.0  # the live loop's measured act latency (CoachReference.play, from the acks): the state's
+        # t is then read that much later (its commands decided for their effect step) and the throw's legs predicted
         m = spec.get("match") or {}
         self.live_s = float(m.get("check_ball_live_s", 0.5))
         self.world_dt = float(m.get("world_step_s", 0.02))
@@ -9433,7 +9437,16 @@ class Reference:
 
     # -------------------------------------------------------------- the skill
     def _skill_state(self, st, t):
-        return {**st, "t": t}
+        """The state the skill plans on; with a measured act latency (live loop, ack_lead_s > 0) the legs' joints
+        extrapolated by their velocities to the act's effect step (as the scripted L3 does for its reaction delay)."""
+        s = {**st, "t": t}
+        j = s.get("joints") or {}
+        if self.ack_lead_s <= 0.0 or "q" not in j or "dq" not in j:
+            return s
+        q = [float(v) for v in j["q"]]
+        for i in range(min(12, len(q))):  # the legs (the arbiter's order: legs, waist, arms)
+            q[i] += self.ack_lead_s * float(j["dq"][i])
+        return {**s, "joints": {**j, "q": q}}
 
     def _call_skill(self, name, *args, **kw):
         f = getattr(self.skill, "call", None)
@@ -9481,7 +9494,15 @@ class Reference:
         self.still_t = t - SETTLE_S  # a settled stance, whatever the robot did before the stoppage
         self.placed_t = t
         live = (now.get("referee") or {}).get("live_in_s")
-        self.place_exact = t - (self.live_s - float(live)) if live is not None and float(live) > 0.0 else None
+        self.place_exact = (t - self.ack_lead_s - (self.live_s - float(live)) if live is not None and float(live) > 0.0
+                            else None)  # (t: the effect step's clock when the live loop measured a latency)
+
+    def timed(self):
+        """A program whose commands must take effect on their steps is under way or due: a walk-in, a turn program, or
+        a check ball's holder that has not moved since the placement (its program starts PLACE_S after it). The live
+        loop (CoachReference.play) then reads the state every world step, without an image."""
+        return (self.walkin is not None or self.prog_run is not None
+                or (self.hold_t0 is not None and not self.moved and self.placed_t is not None))
 
     def act(self, view):
         now = view["state"]
@@ -9943,6 +9964,69 @@ class Reference:
         return f"stoppage: {stop.get('kind')}", "camera reference player: same plan"
 
 
+SEAT_BODY_MAX = 60000  # bytes: the live loop sends an act's JSON at most this long (core/http.py refuses a POST body
+# above 64 KiB; the act's request id and entity are added): a longer command goes as a stream (SeatStream)
+STREAM_MARGIN = 40  # rows (10 ms control steps): a stream's continuation goes out once fewer of its rows are left
+LAT_WINDOW = 15  # the live loop's latency estimate: the median of the last acts' (effect step - the state's step)
+
+
+class SeatStream:
+    """A long command (a joints command's rows, one per 10 ms control step: the whole-body throw's 270 rows of q, qd and
+    tau are about 160 kB of JSON, the pick-up's 212 about 125 kB) sent as acts that each fit SEAT_BODY_MAX: the first
+    carries rows [0, chunk) and the hand events (t_s after it takes effect), each continuation the rows from the
+    control step it takes effect at, so the robot runs exactly the same targets (open control takes a new joints
+    command from the next control step; the hand events still to come stay when a command has none). e0: the world step
+    the first act takes effect at; cps: control steps per world step."""
+
+    ROWS = ("q", "qd", "tau")
+
+    def __init__(self, cmd, e0, cps=2, max_bytes=SEAT_BODY_MAX):
+        self.cmd, self.e0, self.cps = cmd, int(e0), int(cps)
+        self.n = len(cmd["q"])
+        per_row = len(json.dumps([cmd[k] for k in self.ROWS if self._rows(k)])) / self.n
+        fixed = len(json.dumps({k: v for k, v in cmd.items() if k not in self.ROWS})) + 200
+        self.max_bytes = int(max_bytes)
+        self.chunk = max(1, min(self.n, int((max_bytes - fixed) / per_row) - 2))
+        self.upto = 0
+
+    def _rows(self, k):
+        v = self.cmd.get(k)
+        return isinstance(v, list) and len(v) == self.n and bool(v) and isinstance(v[0], list)
+
+    def part(self, j, m, first):
+        """Rows [j, j + m) (fewer if their act would not fit max_bytes with its request id and entity)."""
+        while True:
+            out = {k: v for k, v in self.cmd.items() if k not in self.ROWS and (first or k != "grip")}
+            for k in self.ROWS:
+                if k in self.cmd:
+                    out[k] = self.cmd[k][j : j + m] if self._rows(k) else self.cmd[k]
+            if m <= 1 or len(json.dumps(out)) <= self.max_bytes - 100:
+                self.upto = j + m
+                return out
+            m -= max(1, m // 16)
+
+    def first(self):
+        return self.part(0, self.chunk, True)
+
+    def over(self, e):
+        """Every row has run by step e."""
+        return self.cps * (int(e) - self.e0) >= self.n
+
+    def next(self, e):
+        """The continuation of an act that takes effect at world step e, when its rows are due (else None)."""
+        j = self.cps * (int(e) - self.e0)
+        if j < 0 or j >= self.n or self.upto >= self.n or self.upto - j > STREAM_MARGIN:
+            return None
+        return self.part(j, min(self.chunk, self.n - j), False)
+
+
+def too_long(body, max_bytes=SEAT_BODY_MAX):
+    """A command with rows whose act would not fit the live service's request limit."""
+    q = body.get("q") if isinstance(body, dict) else None
+    return (isinstance(q, list) and len(q) > 1 and isinstance(q[0], list)
+            and len(json.dumps(body)) > max_bytes - 200)
+
+
 class CoachReference:
     """The coach seats' reference (formats match and duel: one seat commands its team's three robots): a Reference
     per robot, each on its robot's part of the seat's observation (its own state; the team's referee information and
@@ -9950,7 +10034,22 @@ class CoachReference:
     under one seat. One act per call (core/local.py and the built-in client take one body per call; the act names
     its robot, "entity"): the robot holding the ball first (its throw is timed), then the robot whose command has
     waited longest; a robot whose command has not gone out yet is not asked for a new one; a stoppage drops the
-    commands not sent."""
+    commands not sent.
+
+    The live loop (play: core/client.py runs a player's own loop after start; core/local.py, the screening and the
+    goldens call act() and never this; low-11, agent SC 2026-10-31). The client's generic loop (observe, which waits
+    the camera latency for its frame, act, wait 0.02 s) calls every 4 world steps, so the walk-in's commands took effect
+    0-3 steps after their ticks (the solo world: 8 of 60 made against 59 of 60 on the ticks), and its throw (one joints
+    command of about 160 kB) was refused by the service's 64 KiB request limit: the reference never shot. play():
+      * while a timed program runs or is due (Reference.timed: the walk-in, a turn program, a check ball's holder
+        before its program) it reads `status` (the state at once, no image) every world step; else `observe` (the
+        image, as before);
+      * a command longer than SEAT_BODY_MAX goes as a SeatStream (its continuations first, each from the control step
+        it takes effect at);
+      * its act latency from the acks (effect step - the step of the state it read; the median of the last
+        LAT_WINDOW): with a latency its players read the state's t that much later (their commands decided for their
+        effect step, the placement counted from the referee's) and plan the throw's legs extrapolated to it (as L3 does
+        for its reaction delay); 0 at the official x10 (every act so far took effect at the step it read)."""
 
     every_s = 0.02  # the live client's cadence (game seconds): a call every world step, one act per call
 
@@ -9960,29 +10059,105 @@ class CoachReference:
         self.players = {n: Reference({**spec, "your_robot": n}, f"{seat}{n}", seed) for n in self.robots}
         self.pending = {}  # robot -> (the call it was decided at, its command)
         self.calls, self.unit = 0, None
+        m = spec.get("match") or {}
+        self.dt = float(m.get("world_step_s", 0.02))
+        row = float(((spec.get("robot") or {}).get("plan") or {}).get("row_dt_s", 0.01) or 0.01)
+        self.cps = max(1, int(round(self.dt / row)))  # control steps (rows) per world step
+        self.live, self.lat = False, 0  # play() sets live; lat: the measured act latency (world steps)
+        self.streams, self.sent_at = {}, {}  # robot -> SeatStream; robot -> the effect step of its last act
+        self.log = {"acts": 0, "refused": 0, "lat": {}, "streams": 0, "parts": 0, "status": 0, "observe": 0}
+
+    def timed(self):
+        return any(p.timed() for p in self.players.values())
 
     def act(self, view):
         now = view.get("state") or {}
         robots = now.get("robots") or {}
         if now.get("stoppages") != self.unit:
-            self.unit, self.pending = now.get("stoppages"), {}
+            self.unit, self.pending, self.streams = now.get("stoppages"), {}, {}
+        step = now.get("step")
+        e = int(step) + self.lat if self.live and step is not None else None  # this act's effect step (live)
+        for n in sorted(self.streams):  # a stream's continuation first (its rows are timed)
+            s, st = self.streams[n], robots.get(str(n))
+            if e is None or st is None or st.get("fallen") or s.over(e):
+                del self.streams[n]
+                continue
+            part = s.next(e)
+            if part is not None and self.sent_at.get(n, -1) < e:
+                self.sent_at[n] = e
+                self.log["parts"] += 1
+                return {**part, "entity": str(n)}
         tiles = self.tiles(view.get("observation") or {})
         self.calls += 1
+        lead = self.lat * self.dt
         for n, p in self.players.items():
             st = robots.get(str(n))
+            p.ack_lead_s = lead
             if st is None or n in self.pending:
                 continue
             sub = {k: v for k, v in now.items() if k not in ("robots", "your_robots")}
             sub.update(robot=st, your_robot=n)
+            if lead > 0.0 and "t" in sub:  # decide for the effect step (the live loop's measured latency)
+                sub["t"] = round(float(sub["t"]) + lead, 6)
             body = p.act({"state": sub, "observation": tiles.get(n, {})})
             if isinstance(body, dict):
                 self.pending[n] = (self.calls, body)
-        if not self.pending:
+        ready = [n for n in self.pending if e is None or self.sent_at.get(n, -1) < e]  # (live: one act a robot a step)
+        if not ready:
             return None
-        holder = next((n for n in self.pending if (robots.get(str(n)) or {}).get("has_ball")), None)
-        n = holder if holder is not None else min(self.pending, key=lambda r: (self.pending[r][0], r))
+        holder = next((n for n in ready if (robots.get(str(n)) or {}).get("has_ball")), None)
+        n = holder if holder is not None else min(ready, key=lambda r: (self.pending[r][0], r))
         _, body = self.pending.pop(n)
+        if e is not None:
+            self.sent_at[n] = e
+            if too_long(body):
+                self.streams[n] = SeatStream(body, e, self.cps)
+                body = self.streams[n].first()
+                self.log["streams"] += 1
+            elif n in self.streams and body.get("type") in ("joints", "plan", "walk", "release"):
+                del self.streams[n]  # its player commands the robot otherwise: the rest of the stream is dropped
         return {**body, "entity": str(n)}
+
+    def play(self, c):
+        """The live loop (the class text): c is core/client.py's Seat; returns the final state."""
+        import sys
+        from collections import deque
+
+        self.live = True
+        lats = deque(maxlen=LAT_WINDOW)
+        while True:
+            if self.timed():
+                now, obs = c.call("status"), {}
+                self.log["status"] += 1
+            else:
+                v = c.call("observe", {})
+                now, obs = v.get("now") or {}, v.get("observation") or {}
+                self.log["observe"] += 1
+            if now.get("done"):
+                print(json.dumps({"coach_reference_live": {**self.log, "lat_now": self.lat}}), file=sys.stderr,
+                      flush=True)
+                return now
+            if now.get("world") == "frozen" and now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
+                why, plan = self.review(now)
+                c.call("ready", {"why": why, "plan": plan})
+                c.call("wait", {"dt": self.dt})
+                continue
+            if now.get("world") == "running":
+                body = self.act({"state": now, "observation": obs})
+                if body is not None:
+                    rep = c.call("act", body)
+                    self.log["acts"] += 1
+                    eff, seen = rep.get("effect_step"), now.get("step")
+                    if rep.get("http_status") or eff is None or seen is None:
+                        self.log["refused"] += 1
+                        if self.log["refused"] <= 5:
+                            print("coach reference: act refused", json.dumps(rep)[:300], file=sys.stderr, flush=True)
+                    else:
+                        lats.append(int(eff) - int(seen))
+                        self.log["lat"][str(lats[-1])] = self.log["lat"].get(str(lats[-1]), 0) + 1
+                        self.lat = max(0, sorted(lats)[len(lats) // 2])
+                    continue
+            c.call("wait", {"dt": self.dt})
 
     @staticmethod
     def tiles(obs):
@@ -10001,7 +10176,7 @@ class CoachReference:
     def review(self, reply):
         for p in self.players.values():
             p.review(reply)
-        self.pending = {}
+        self.pending, self.streams = {}, {}
         stop = (reply or {}).get("stoppage") or {}
         return f"stoppage: {stop.get('kind')}", "camera reference coach: the same plan for its three robots"
 
