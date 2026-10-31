@@ -4,7 +4,10 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.4"   # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+VERSION = "0.5.5"   # 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
+# Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),
+# the extra camera workers are the sport's own render kind, and a stream observation carries the job's metadata.
+# 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
 # every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
 # of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
 # (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the
