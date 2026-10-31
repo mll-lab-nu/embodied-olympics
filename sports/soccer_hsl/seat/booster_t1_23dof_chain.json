@@ -1,7 +1,7 @@
 {
  "schema": "eo-gpu-chain/1",
  "body": "booster_t1_23dof",
- "revision": "t1f-2",
+ "revision": "t1f-3",
  "joints": [
   "aahead_yaw_joint",
   "aahead_pitch_joint",
@@ -369,6 +369,32 @@
   0.0
  ],
  "base_z": 0.679,
- "source": "bodies/vendor_body.py JointPD (gains from the armature, the action latency queue) + bodies/servo.py Actuators (torque-speed envelope, torque limit)",
+ "damping": "implicit",
+ "inertia": [
+  0.00368,
+  0.00881,
+  0.0297,
+  0.0563,
+  0.029,
+  0.0366,
+  0.0297,
+  0.0563,
+  0.029,
+  0.0366,
+  0.1,
+  0.0642,
+  0.0918,
+  0.0547,
+  0.104,
+  0.0703,
+  0.022,
+  0.0642,
+  0.0918,
+  0.0547,
+  0.104,
+  0.0703,
+  0.022
+ ],
+ "source": "bodies/vendor_body.py JointPD (gains from the armature, the action latency queue) + bodies/servo.py Actuators (torque-speed envelope, torque limit, the PD's damping)",
  "prefix": ""
 }

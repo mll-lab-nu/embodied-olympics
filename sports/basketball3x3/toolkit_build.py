@@ -134,7 +134,9 @@ def spec() -> dict:
             "max_rows": int(LL["max_rows"]),
             "one_plan_per_s": float(LL["min_plan_interval_steps"]) * float(W.B.dt),
             "kp_max": [float(x) for x in arb.kp_max],
-            "kd_max": [float(x) for x in arb.kd_max],
+            "kd_max": None if all(float(x) == float("inf") for x in arb.kd_max) else [float(x) for x in arb.kd_max],
+            "pd_damping": "implicit" if arb.act.implicit else "explicit",
+            "inertia_kg_m2": [float(x) for x in arb.act.inertia],
             "default_kp": [float(x) for x in arb.default_kp],
             "default_kd": [float(x) for x in arb.default_kd],
             "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): "
@@ -143,8 +145,12 @@ def spec() -> dict:
             "every row is inside the joint ranges, consecutive rows differ by at most the speed limit x "
             "10 ms, the first row is within that of the group's current target (or, for a group taken "
             "from FALCON or a hold, of where its joints are), tau_row within the torque limits and the "
-            "gains >= 0; gains above kp_max / kd_max (the simulator's numerical-stability bound, not a "
-            "property of the real robot: bodies/gainbound.py) are clipped to it; without gains the legs "
+            "gains >= 0; a kp above kp_max (the simulator's numerical-stability bound, not a property of "
+            "the real robot: bodies/gainbound.py) is clipped to it, kd has no bound (kd_max null): the "
+            "damping is integrated implicitly (pd_damping \"implicit\": the actuator carries -kd qd and "
+            "MuJoCo's implicitfast integrator treats it implicitly, on every motor the motor curve leaves "
+            "unclipped and on a clipped one braking its joint to a stop within the 1 ms step, |qd| "
+            "inertia_kg_m2 < 1 ms x |tau|; bodies/servo.py Actuators); without gains the legs "
             "run at FALCON's and the waist and arms at default_kp / default_kd (Unitree's walking "
             "deployment); when the rows run out the group holds the last row (same gains)",
         },

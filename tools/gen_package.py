@@ -24,6 +24,7 @@ sport.toml:
                                     # runs, loads or lays out its trained skills and policies; a path may name the
                                     # robot library's file): an Engineer seat holds none of it unless its toolkit
                                     # declares it by sha256 (Chi 10-30); the practice world keeps it
+    (a sport without [package] declares learned / not_weights / skill_code in a table [isolation] of their own)
 
 Rules (check_boundary):
   - every file of sports/<sport>/ is in exactly one group, outside tests/, golden/, screen/, diag* and the other parts
@@ -447,9 +448,14 @@ def sandbox_taskspec(text: str) -> str:
 
 
 def learned_paths(decl: dict, key: str = "learned") -> list[str]:
-    """sport.toml [package] learned (or not_weights): paths relative to the sport directory."""
-    pk = decl.get("package") if isinstance(decl.get("package"), dict) else {}
-    return [str(x).strip("/") for x in pk.get(key) or []]
+    """sport.toml [package] learned (or not_weights, skill_code): paths relative to the sport directory. A sport without
+    a public package ([package]) declares them in [isolation] (the same keys): its seat image is checked all the same
+    (framework/task/practice.py, kinds "weights" and "skills")."""
+    out = []
+    for table in ("package", "isolation"):
+        pk = decl.get(table) if isinstance(decl.get(table), dict) else {}
+        out += [str(x).strip("/") for x in pk.get(key) or [] if str(x).strip("/") not in out]
+    return out
 
 
 def _under(rel: str, paths) -> bool:

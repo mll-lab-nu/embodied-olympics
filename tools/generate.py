@@ -61,6 +61,11 @@ Optional declarations (absent = nothing changes in the written task):
                                   pip = ["pkg==version", ...] (installed with the client pins as constraints, then
                                   `pip check`), files = {"/image/path" = "path in sports/<sport>/"}, run = ["shell
                                   command run at build time", ...], note = "one sentence for the prompt"
+  [seat.low] policies             the Engineer seat's preset platform policies (Chi 10-31; default [] = nothing given):
+                                  ids of the robot library's catalog (bodies/policies.toml) that fit the sport's
+                                  bodies; the seat holds exactly their files, the layer's commands of unlisted policies
+                                  stop the generation, chapter 5 states one catalog line per id (sport_bodies,
+                                  policy_problems, policy_context below)
   [body] name, hand, controllers  a robot of the robot library (bodies/README.md) with its attachment and the control
                                   libraries the sport imports: the simulator directory gets them with configuration.json
                                   (tools/sportlib.copy_body); task.toml names the robot and the configuration id
@@ -139,6 +144,7 @@ from framework.task import rules as task_rules  # noqa: E402
 from framework.task import secretset  # noqa: E402
 from framework.task import spec as task_spec  # noqa: E402
 from framework.skilleval import toolkit as task_toolkit  # noqa: E402  (the seat toolkit's declared weights)
+from bodies import policies as policy_catalog  # noqa: E402  (the robot library's preset policy catalog)
 
 PINS = REPO / "tools" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
@@ -792,7 +798,9 @@ def taskspec(d, t, tid) -> dict:
             "deliverables": task_spec.deliverables(opts["final_program"]),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
-            "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]}
+            "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+            # the Engineer seat's preset platform policies ([seat.low] policies; only an Engineer task has the key)
+            **({"policies": list(seat_policies(d, t))} if seat_policies(d, t) is not None else {})}
 
 
 def toml_value(v) -> str:
@@ -1000,6 +1008,109 @@ def seat_weights(d, t) -> set | None:
     return task_toolkit.declared_sha256(sd / rel, sd)
 
 
+# The Engineer seat's preset platform policies (Chi 10-31): one list in sport.toml, checked against the robot library's
+# catalog (bodies/policies.toml, bodies/policies.py):
+#     [seat.low]
+#     policies = []          # default: empty = nothing given
+# The seat gets exactly the listed policies' files (the sport's [seat] files copy them; a file of an unlisted policy in
+# the seat stops the generation, and framework/task/practice.py refuses it at release, kind "policies"), the Engineer
+# action layer offers a command a policy provides only when a listed policy provides it, chapter 5 of the instruction
+# states one line per listed policy (its catalog sentence) and nothing about policies for an empty list, and the Task
+# records the list (taskspec.json tools.policies, environment/sim/taskspec.json policies, manifest.json
+# sources.policies; the verdict's diagnostics.policies). An experiment arm may set the list like any declaration.
+def sport_bodies(d) -> list[str]:
+    """The robot library entries the sport's robots are: [body] name, [arm] body, [legs] body, [models] bodies."""
+    out: list[str] = []
+    for sec, key in (("body", "name"), ("arm", "body"), ("legs", "body")):
+        v = (d.get(sec) or {}).get(key)
+        if v and str(v) not in out:
+            out.append(str(v))
+    for v in (d.get("models") or {}).get("bodies") or []:
+        if str(v) not in out:
+            out.append(str(v))
+    return out
+
+
+def seat_policies(d, t):
+    """The task's preset platform policies ([seat.<level>] policies, default []); None for an Athlete task."""
+    if track(d, t) != "engineer":
+        return None
+    lv = (d.get("seat") or {}).get(t.get("action_level", "high")) or {}
+    v = lv.get("policies", [])
+    return list(v) if isinstance(v, list) else v
+
+
+def seat_file_hashes(d, t) -> dict:
+    """{sha256: seat path} of the files the task's [seat] / [seat.<level>] declarations copy into the seat image."""
+    sd = sportlib.SPORTS / d["sport"]["name"]
+    out: dict = {}
+    for dst, rel in sorted(seat_extras(d, t)["files"].items()):
+        p = sd / rel
+        if p.is_file():
+            out.setdefault(hashlib.sha256(p.read_bytes()).hexdigest(), dst)
+        elif p.is_dir():
+            for q in sorted(p.rglob("*")):
+                if q.is_file() and "__pycache__" not in q.parts:
+                    out.setdefault(hashlib.sha256(q.read_bytes()).hexdigest(),
+                                   f"{dst.rstrip('/')}/{q.relative_to(p).as_posix()}")
+    return out
+
+
+def policy_problems(d, t, actions=()) -> list[str]:
+    """The task's [seat.<level>] policies against the catalog, the seat's files and the Engineer layer's commands."""
+    ids = seat_policies(d, t)
+    if ids is None:
+        return []
+    cat = policy_catalog.load()
+    bodies = sport_bodies(d)
+    bad = cat.problems(ids, bodies)
+    if bad:
+        return bad
+    seat = seat_file_hashes(d, t)
+    listed = set(ids)
+    for h, pids in sorted(cat.policy_hashes().items()):
+        if h in seat and not pids & listed:
+            bad.append(f"seat file {seat[h]} is a file of the platform policy {', '.join(sorted(pids))}, which "
+                       "[seat.low] policies does not list: list it, or take the file out of the seat")
+    for pid in ids:
+        for f in cat.files(pid, bodies):
+            if f["sha256"] not in seat:
+                bad.append(f"[seat.low] policies lists {pid!r}, but its file {f['path']} is not in the seat "
+                           "([seat.low] files)")
+    given = cat.commands(ids)
+    for e in cat.fitting(bodies):
+        for c in (e.get("commands") or {}) if e["id"] not in listed else ():
+            if c in (actions or ()) and c not in given:
+                bad.append(f"the Engineer action layer offers `{c}`, which only the unlisted policy {e['id']} provides: "
+                           "list the policy, or refuse the command in the layer (it is then forbidden on this track)")
+    return sorted(set(bad), key=bad.index)
+
+
+def policy_context(d, t, actions=()) -> dict:
+    """ctx keys of the task's policies: `policies` (the ids, None for an Athlete task), `policy_prompts` (chapter 5's
+    lines, from the catalog) and `policy_records` (manifest.json sources.policies). ValueError on a problem."""
+    ids = seat_policies(d, t)
+    if ids is None:
+        return {"policies": None, "policy_prompts": [], "policy_records": None}
+    bad = policy_problems(d, t, actions)
+    if bad:
+        raise ValueError(f"{d['sport']['name']} [seat.low] policies: " + "; ".join(bad))
+    cat = policy_catalog.load()
+    bodies = sport_bodies(d)
+    return {"policies": list(ids), "policy_prompts": [cat.get(p)["prompt"] for p in ids],
+            "policy_records": [policy_catalog.record(cat.get(p), bodies) for p in ids]}
+
+
+def policy_shas(d, t) -> tuple[set, set]:
+    """(contents of the listed policies' files, contents of the other catalog policies' files, licences left out): an
+    Engineer seat's practice sandbox keeps the first and withholds the second."""
+    ids = seat_policies(d, t) or []
+    cat = policy_catalog.load()
+    keep = {f["sha256"] for p in ids for f in cat.files(p)}
+    other = {h for h, pids in cat.policy_hashes().items() if not pids & set(ids)}
+    return keep, other - keep
+
+
 def practice_tree_rel(d, t) -> str | None:
     """The task's practice tree (environment-relative): the practice sandbox, built from the public list only. A task
     whose seat has the sandbox (practice.package = open) copies it into the seat image; its sidecar mounts the same
@@ -1124,6 +1235,8 @@ def task_context(d, t, tid) -> dict:
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
+        # the Engineer seat's preset platform policies (sport.toml [seat.low] policies, bodies/policies.toml)
+        **policy_context(d, t, list(seat0.get("actions") or [])),
     }
 
 
@@ -1831,7 +1944,11 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     tree = practice_tree_rel(d, t)
     if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
         keep = seat_weights(d, t) if pkg_open(d, t) else None
-        sandbox_tree(d, env / "sim", env / tree, keep_weights=keep, skill_sha=seat_skill_code(d) if keep is not None else None)
+        skill_sha = seat_skill_code(d) if keep is not None else None
+        if keep is not None and seat_policies(d, t) is not None:   # the listed policies stay, the others never
+            listed, other = policy_shas(d, t)
+            keep, skill_sha = (keep - other) | listed, skill_sha | other
+        sandbox_tree(d, env / "sim", env / tree, keep_weights=keep, skill_sha=skill_sha)
         practice_readme(d, t, env / tree)
     world_tree = sidecar_tree_rel(d, t)
     if world_tree is not None and world_tree != tree:   # weights isolation: the sidecar's full tree, never the seat's

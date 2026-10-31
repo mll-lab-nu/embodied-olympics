@@ -21,12 +21,13 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1）、`opencontrol.py`（G1 / H1-2 的开放全身关节控制，行走策略变成可选服务，§5 第 7 条） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），`body.py` 只有机体（模型、限位、驱动、rig），不含任何策略代码；行走策略各在独立模块，rig 用到时才按名字导入：Unitree 行走策略 `unitree_walk.py`、可选的 FALCON / AGILE（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条），踢球 `kick.py`。运动在 `[package] skill_code` 里声明它们；工程师座位只拿 `sport.toml [seat.low] policies` 列出的那些（§5.1，`policies.toml`） |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
 | `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
+| `policies.toml`、`policies.py` | **预置策略目录**（§5.1）：工程师座位可以拿到的平台策略、适用机体、提示词里的一句话、指令、来源、进座位的文件和 sha256 |
 | `realism.py` | **机体真实度规则 A + B + C**（§3.1）：每个机体在 `body.toml [realism]` 声明自己的部分和来源，`problems()` 检查（CI L6），`set_armature()` 把厂商 armature 写进模型 |
 | `vendor_body.py` | **完整厂商模型条目**（`MODELS`）的公共代码：厂商官方 MJCF、每个关节的厂商限位 / armature / 电机曲线、自碰撞、平台 PD（带默认动作延迟；运动可开有上限的增益和前馈、关节测量噪声）；`mount`、`robot_only_xml`、`pd` |
 | `gainbound.py` | **仿真增益稳定上限**（#417 选 4′，不是真实度数值）：显式 PD 的稳定条件 h² kp + 2 h kd < 4 I，I 取每个关节的最小有效惯量 1 / (M⁻¹)ⱼⱼ（含 armature，静止姿态 + 200 个带种子的随机姿态）；`python -m bodies.gainbound <机体>` 打印，`--check` 和 `body.toml [lowlevel.stability]` 对照 |
@@ -87,7 +88,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | 层 | 内容 | 在哪 |
 |---|---|---|
 | A 机体（主流 sim-to-real 框架都有） | 官方 URDF / MJCF；关节位置范围；厂商力矩上限；厂商 armature（转子惯量 × 减速比²）；厂商关节限速；厂商控制频率下平台定的 PD 公式和默认增益；自碰撞 | `body.toml` 各节、`[motors] armature`、`[controller]`、`[self_collision]` |
-| B 执行（常见，影响比赛结果） | 动作延迟按厂商自己的代码（`[realism] action_latency_ms` + 来源 `action_latency`；Booster T1 / T2 20 ms，booster_train 训练用 10–40 ms；宇树 G1 / H1-2 0，unitree_rl_lab、unitree_rl_gym 都不加延迟，底层环 500 Hz），机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可逐关节发任意非负 kp / kd 和前馈力矩，和真机 LowCmd 一样（#417 选 4′）；不发增益时用厂商实机部署值（腿 `[walk]`、腰和手臂 `[lowlevel.default]`、T1 / T2 `[controller]`）；所有力矩都过厂商曲线和力矩上限，增益再高力矩也不超过电机上限；增益只有一个仿真数值稳定上限（`[lowlevel.stability]`，`gainbound.py`：PD 在物理步长 h 上显式计算，h² kp + 2 h kd < 4 I 才稳定，kp_max = 4 I / h²、kd_max = 2 I / h），和真实度无关，超过的截到上限并记录；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
+| B 执行（常见，影响比赛结果） | 动作延迟按厂商自己的代码（`[realism] action_latency_ms` + 来源 `action_latency`；Booster T1 / T2 20 ms，booster_train 训练用 10–40 ms；宇树 G1 / H1-2 0，unitree_rl_lab、unitree_rl_gym 都不加延迟，底层环 500 Hz），机体自己的属性，由机体的 PD 施加，`vendor_body.JointPD`；core 0.5.0 起运动侧没有反应延迟 D，动作在 e = r + L 生效）；力矩–转速曲线只用厂商公布的（G1：宇树；T1 / T2：booster_train）；没有厂商曲线的机体只用力矩上限 + 限速；真机底层接口接受增益和力矩的机体（`[lowlevel] interface = "gains+torque"`：宇树 LowCmd、Booster LowCmd），工程师赛道可逐关节发任意非负 kp / kd 和前馈力矩，和真机 LowCmd 一样（#417 选 4′）；不发增益时用厂商实机部署值（腿 `[walk]`、腰和手臂 `[lowlevel.default]`、T1 / T2 `[controller]`）；所有力矩都过厂商曲线和力矩上限，增益再高力矩也不超过电机上限；PD 的阻尼项隐式积分（`[controller] pd_damping`，任何 kd 都稳定），增益只有一个仿真数值稳定上限（`[lowlevel.stability]`，`gainbound.py`：刚度项在物理步长 h 上显式计算，kp_max = 4 I / h²，kd 没有上限），和真实度无关，超过的截到上限并记录；关节测量带真机级噪声（`[sensing]`，`sensing.py`：编码器量化、位置噪声、速度估计噪声），PD 和座位看到同一个读数，按种子确定，两边一样（#416） | `[realism]`、`[motors]`、`[lowlevel]`、`[sensing]` |
 | C 物体与接触（运动侧，我们的证据） | ① 通用标定（所有运动）：球、器械、场地表面和物体间接触（摩擦、回弹）按真实测量标定并写出处；② 随机执行误差（按运动）：真机有散布的动作加带种子的随机误差 | 各运动的 `sport.toml` 和世界代码 |
 | 去掉 | 发热（I²t）、母线功率、腿式关节的力矩变化率 / 加速度 / 加加速度、反电动势制动、我们自己估的电机曲线 | — |
 | 保留 | 机械臂厂商控制器真实执行的行为（libfranka 限速、加加速度、力矩变化率和反射；KUKA）；厂商行走接口（`WalkCommand` 的指令范围和变化率） | `limits.py`、`servo.py` |
@@ -108,19 +109,26 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
    ② 真机有散布的动作加随机执行误差，按比赛种子生成，每个选手一条独立的随机数流（`docs/conventions/racket_serve_zh.md` §6）。
    C 没有统一的 `sport.toml` 小节，CI 也不检查，运动在 README 的真实度表里列出来。
 4. **增益没有按来源定的上限，只有仿真稳定上限**（#417 选 4′）：`control.Arbiter` 的计划可以带任意非负 kp / kd；
-   超过仿真数值稳定上限（`arb.kp_max / kd_max`，由 `[lowlevel.stability]` 和物理步长算出）的截到上限，记一条
-   `gain_clipped` 事件（`gain_clipping()` 按关节计数），负数被拒绝；运动自己的计划（参考选手、平台技能）也一样。
+   kp 超过仿真数值稳定上限（`arb.kp_max`，由 `[lowlevel.stability]` 和物理步长算出）的截到上限，记一条
+   `gain_clipped` 事件（`gain_clipping()` 按关节计数），负数被拒绝；kd 没有上限（PD 的阻尼项隐式积分，见下）；
+   运动自己的计划（参考选手、平台技能）也一样。
    计划不带增益时：腿用行走策略的增益，腰和手臂用 `[lowlevel.default]`（宇树实机行走部署值）。工程师赛道要让选手
    自定增益和前馈力矩，运动用 `OpenArbiter(rig, gains="capped", feedforward=True)`（只在 `[lowlevel] interface =
    "gains+torque"` 的机体上），完整厂商模型条目用 `vendor_body.pd(..., gains="capped", feedforward=True)`。
-   上限不压任何有出处的真机增益：G1 在 1 ms 步长下，宇树 unitree_rl_lab 部署的手臂 kd 10 和阻尼模式的 kd 8 在手腕和
-   肩偏航上高于稳定边界（7.9–10），这几个关节的 kd 上限用 `[lowlevel.stability] kd_floor` 抬到 10；边界和 10 之间仿真关节
-   会来回抖（真机驱动器的 PD 环快得多，没有这个问题），是已知差距，`bodies/tests/test_gain_bounds.py` 列出。
+   **PD 积分**（G1 g1-7、H1-2 h1-7、T1 t1f-3、T2 t2-3，`[controller] pd_damping = "implicit"`）：PD 的阻尼项隐式积分，
+   和 Isaac Lab ImplicitActuator、mjlab 的 MuJoCo position 执行器一样。`servo.Actuators.write(d, tau, kd)` 在输出级没截断的
+   电机上把 -kd·qd 放进执行器的速度偏置（`biasprm[2] = -kd`，`ctrl = tau + kd·qd`），步首的力仍是 tau，MuJoCo 的
+   implicitfast 积分器隐式处理阻尼，任何 kd 都稳定；被截断（力矩曲线、力矩上限）的电机已经饱和，按截断后的力矩显式施加，
+   和 MuJoCo ≥ 3.4、MuJoCo Warp 跳过截断执行器的速度导数一致；例外是截断力矩在制动、这一步内就会把关节停下的情况
+   （|qd|·I < h·|tau|），这时保留隐式阻尼，否则整步满力矩会把关节反转，在弱电机上（G1 手腕 5 N·m、kd 20）形成每步翻转。
+   刚度项仍是显式的，所以 kp 还有稳定上限 4 I / h²（G1 膝 216800，实际用不到）。1 ms 显式 PD 下 G1 肩偏航和手腕的 kd
+   边界 7.88–9.96 低于宇树部署的 kd 10，这是改成隐式的原因；原来的 `kd_floor` 已删除。GPU 孪生（`bodies/gpu`）按同样规则
+   逐个世界写执行器偏置。`bodies/tests/test_gain_bounds.py` 测 kd 8 / 10 / 20 下 G1 肩偏航和手腕不抖。
 5. **关节测量噪声默认关闭**，运动自己打开：`Arbiter(rig, sensing=seed)`、`vendor_body.pd(..., sensing=seed)`；
    `OpenArbiter` 在 `gains="capped"` 或 `feedforward=True` 时默认打开（种子 0），运动要传比赛种子。双方对应的机器人用同一个种子和
    同一个流号（按角色编号，不按边），噪声序列才一样。座位工具包要在本地复现比赛时，连同 `bodies/sensing.py` 一起给。
    HSL 世界在 T1 步态 v2 之前保持关闭（Chi 10-28）。
-6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的默认增益和稳定上限）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
+6. 换了机体版本（例如 G1 g1-5 的 armature、g1-6 的默认增益和稳定上限、g1-7 的隐式阻尼）后，运动重录 golden、重跑可行性门槛，`tools/generate.py` 重新生成任务。
 
 ## 4. 限位与伺服：唯一路径，不能绕过
 
@@ -325,6 +333,52 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
      （`kinematics.export_robot_only`，浮动基座、带腿）。
    - 测试与可行性：`python bodies/tests/test_opencontrol.py`（只有行走指令时和 `Arbiter` 逐位一致；归属；限位；
      智能体站立 + 下蹲；智能体照抄影子行走不爆；行走 → 智能体 → 行走切换不倒；确定性），`--report` 给出数字。
+
+### 5.1 工程师座位的预置策略：一张清单（Chi 10-31）
+
+工程师赛道的座位拿到哪些平台预置策略（行走、踢球、学来的技能），由运动在 `sport.toml` 里用一个列表声明：
+
+```toml
+[seat.low]
+policies = []          # 默认：空 = 什么都不给
+```
+
+它只是工程师赛道的一个设置：不新增模式、赛道或单独的榜单。可选的条目都在库里的目录
+`bodies/policies.toml`（读取：`bodies/policies.py`，`python3 -m bodies.policies check | table`）。每个条目写明：id、
+适用的机体、给提示词的一句话（有什么、怎么用）、它提供的指令和字段、来源（仓库 + commit + 许可证，或"平台训练"+
+训练记录，或平台自己写的基于模型的代码）、进座位的文件和各自的 sha256、需要的世界侧服务。
+
+生成器（`tools/generate.py` `policy_problems` / `policy_context`）按清单执行：
+
+- 每个 id 必须在目录里、适合这项运动的机体，`requires` 也要列上。
+- 座位里恰好有列出策略的文件：列出策略的文件缺一个，或者座位里有未列出策略的文件（按内容比对，许可证文本不算），
+  生成就停；发布检查（`framework/task/practice.py`，kind `policies`）再查一遍整份座位镜像。
+- 工程师动作层提供的指令里，只要有一条只由未列出的策略提供（例如 `walk`），生成就停：要么列上策略，要么在动作层里
+  拒绝这条指令（像今天的 soccer_hsl 一样，在这条赛道上是禁止的）。
+- 提示词第 5 章：清单为空时不提策略；不为空时每个策略一行（`- Platform policy: ` + 目录里的那句话）。只写有的，
+  不写没有的。`prompt_lint` 检查这些行和清单一一对应。
+- 任务记下清单：`taskspec.json` `tools.policies`、`environment/sim/taskspec.json` `policies`、`manifest.json`
+  `sources.policies`（每个策略的来源和文件 sha256），每场比赛的判定 `verdict.json` `diagnostics.policies`；空清单记成 `[]`。
+- 实验分支（#474 的 `--variant controller=NAME`，`sports/<sport>/variants/NAME/arm.toml [decl]` 盖在 sport.toml
+  上）可以用 `[decl.seat.low] policies = [...]` 换一份清单，走同一套检查。
+
+可选的策略（从目录生成，改目录后用 `python3 -m bodies.policies table` 重新生成）：
+
+<!-- policies table: python3 -m bodies.policies table -->
+| id | policy | bodies | commands | source | files in the seat |
+|---|---|---|---|---|---|
+| `falcon` | FALCON (G1 walking and balance) | unitree_g1 | `walk` | LeCAR-Lab/FALCON @ `a967a6d84`, MIT | LICENSE.falcon, falcon.py, falcon.toml, falcon_g1_29dof.npz |
+| `falcon_lowerbody` | FALCON lower-body actor (basketball3x3's port) | unitree_g1 | `walk` | LeCAR-Lab/FALCON @ `a967a6d84`, MIT | LICENSE.FALCON, falcon_g1_29dof.npz, falcon_policy.py |
+| `agile` | AGILE (G1 velocity-height walking) | unitree_g1 | `walk` | nvidia-isaac/WBC-AGILE @ `6830cf995`, Apache-2.0 | LICENSE.agile, agile.py, agile.toml, agile_g1_velocity_height.npz |
+| `unitree_walk` | Unitree RL walking (unitree_rl_gym) | unitree_g1, unitree_h1 | `walk` | unitreerobotics/unitree_rl_gym @ `276801e46`, BSD-3-Clause | LICENSE.unitree_rl_gym, g1_deploy_mujoco.yaml, h1_2_deploy_mujoco.yaml, motion.npz, unitree_walk.py, unitree_walk.toml |
+| `g1_kick` | G1 model-based kick | unitree_g1 | `kick` | platform code: model-based | kick.py |
+| `sai_t1_walk` | T1 lower-body walking (booster_soccer_models) | booster_t1 | `walk`, `stand` | SaiResearch/booster_soccer_models @ `c742ca866`, MIT | NOTICE.md, lower_t1.yaml, lower_t1_control.pt |
+| `hsl_loco` | T1 / T2 learned walking (RLSKILL loco) | booster_t1_23dof, booster_t2 | `walk`, `stand` | platform-trained: RLSKILL (handoff rlskill_1027.md) | loco.npz, skills.py |
+| `hsl_getup` | T1 / T2 learned get-up (RLSKILL getup) | booster_t1_23dof, booster_t2 | none | platform-trained: RLSKILL (handoff rlskill_1027.md) | getup.npz, skills.py |
+| `hsl_kick` | T1 / T2 learned kick (RLSKILL kick) | booster_t1_23dof, booster_t2 | `kick` | platform-trained: RLSKILL (handoff rlskill_1027.md) | kick.npz, skills.py |
+| `hsl_receive` | T1 / T2 learned receive (RLSKILL receive) | booster_t1_23dof, booster_t2 | `receive` | platform-trained: RLSKILL (handoff rlskill_1027.md) | receive.npz, skills.py |
+| `hsl_dribble` | T1 / T2 learned dribble (RLSKILL dribble) | booster_t1_23dof, booster_t2 | `dribble` | platform-trained: RLSKILL (handoff rlskill_1027.md) | dribble.npz, skills.py |
+<!-- /policies table -->
 
 ## 6. 怎么加一个机器人（准入）
 

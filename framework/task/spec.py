@@ -311,7 +311,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                                  "opponents": list(ctx.get("sidecar_opponents") or []),   # (+ a declared practice player)
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
-        "tools": tools_of(d, t, track),
+        # the Engineer seat's preset platform policies (sport.toml [seat.low] policies; [] = none given)
+        "tools": {**tools_of(d, t, track),
+                  **({"policies": list(ctx["policies"])} if ctx.get("policies") is not None else {})},
         "review": {"after": "unit" if realtime else "action", "window_s": tm["review_s"] if realtime else 0,
                    # core 0.5.2: the windows of units that end for a named reason (sport.toml [timing.review_windows])
                    **({"windows_s": {r: float(w["window_s"]) for r, w in sorted(windows.items())}} if windows else {}),
