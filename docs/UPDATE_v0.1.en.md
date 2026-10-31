@@ -38,6 +38,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 - Every match runs at real time ×1, no slow-down: official formats have `slowdown = 1`.
 - The camera gives one frame every control step (`camera_model = "stream"`) with latency L = 2 control steps (`latency_steps = 2`): soccer 20 ms step → 40 ms; badminton 10 ms → 20 ms.
 - The render backend is fixed per official tier; today that is CPU.
+- Exception: the badminton G1 Athlete track stays at ×20 for now (the planner's long tail; it moves to ×1 once fixed), as the decision log records (decision "Athlete plan workers (generic rule) + 5 stroke-planning items": the Franka Athlete tasks go to ×1, G1 once in-rally receiving is fixed).
 
 **How to check**: run a reference-program match with a 12-vCPU world; its `final.json` has late frames ≤ 0.05 %, world lag behind schedule p99 < 10 ms, zero late acts (`integrity.late_acts`), and a replay bit-identical to the match.
 
