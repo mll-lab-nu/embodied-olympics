@@ -39,19 +39,6 @@ TEAM = MatchConfig(
 MATCH = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low")
 DUEL = MatchConfig(sport="basketball3x3", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 
-try:  # pytest's expected failure (core/testkit imports this module in the sport's image, which has no pytest)
-    import pytest
-
-    WALK_IN_PENDING = pytest.mark.xfail(
-        strict=False,
-        reason="low-11: the reference's walk-in shot from the 8.5 m check ball (agent R1) not yet integrated",
-    )
-except ImportError:  # pragma: no cover
-
-    def WALK_IN_PENDING(f):
-        return f
-
-
 def _mod(path, name):
     spec = importlib.util.spec_from_file_location(f"{name}_{len(sys.modules)}", path)
     m = importlib.util.module_from_spec(spec)
@@ -880,21 +867,20 @@ class _CountingSkill:
         return None
 
 
-@WALK_IN_PENDING
 def test_exploit_competition_calls_step_as_the_contract_says():
     """E19: in the competition test our strategy decides to throw, and the evaluated step() is then called at every
     team-program tick (skill_api.COMPETITION_STEP_S, 0.1 s; the API test: every world step) with the world's clock in
     state["t"], until STEP_AFTER_S after the ball leaves the hand: the first seconds of seed 1, team A's check ball
     (robot 1 throws once it has stood PLACE_S, its request the reference's own), without images; each robot has its
     own instance, the others are never called. low-11 (the check ball 8.4-8.6 m, beyond any standing throw): our
-    strategy does not throw from the check ball within these 400 steps until the reference's walk-in shot lands (agent
-    R1): xfail (core/testkit's exploit:E19 fails until then)."""
+    strategy walks in first (its walk-in shot, agent R1) and calls throw() about 5.5 s after the placement (its
+    request: the release state of the table throw of the planned genes), so the match runs 600 steps."""
     ev = _evaluator()
     import skill_api as S
     from skilleval.sandbox import InProcessSkill
 
     _CountingSkill.made.clear()
-    ev.competition_match(InProcessSkill(_CountingSkill(), context={"spec": ev.skill_spec()}), 1, max_steps=400,
+    ev.competition_match(InProcessSkill(_CountingSkill(), context={"spec": ev.skill_spec()}), 1, max_steps=600,
                          render=False)
     a1, a2, a3 = _CountingSkill.made
     assert a2.calls == [] and a3.calls == [] and a1.calls and a1.calls[0][:2] == ("throw", 1), a1.calls[:2]
@@ -1291,14 +1277,25 @@ def test_reference_gravity_model_is_the_arbiters_support():
         assert np.abs(ref - got).max() < 2e-3, (np.round(ref, 3), np.round(got, 3))
 
 
-def _check_ball_shot(r, ang, yerr, jitter_seed=None):
-    """The reference's check-ball shot in the solo world (its shot path, builtin_players.check_plan / shot_entry /
-    ThrowSkill, through the low level's checks): the holder placed at (r, ang) facing the ring + yerr, the ball in its
-    right hand, FALCON PLACE_S; the planned turn program, then the throw; (basket, fell, the plan)."""
+def _run_world(w, s):
+    for _ in range(int(round(s / W.CONTROL_DT))):
+        w.advance()
+
+
+def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
+    """The reference's walk-in shot (low-11) in the solo world, played by builtin_players.Reference itself on a team
+    seat's /spec and its own state (it holds the ball: no image is needed): the holder placed at (r, ang) facing the
+    ring + yerr, the ball in its right hand; the player called every 5 world steps (core/local.py's tick) from `off`
+    steps after the placement, so its program starts PLACE_S + off steps after it (the phase its data has); every
+    command through the low level's checks; the referee's live_in_s as a game's (the solo world places no check
+    ball). Returns (basket, the first fall's time or None, the release event, the walk-in run (program, phase), the
+    program's path's least distance from the defender's nominal spot)."""
     import builtin_players as bp
+    import mujoco
+    from core import local
     from core.sport import parse_action
 
-    spec = _evaluator().skill_spec()
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
     x, y = r * math.cos(ang), r * math.sin(ang)
     w = W.World(mode="solo")
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
@@ -1306,25 +1303,8 @@ def _check_ball_shot(r, ang, yerr, jitter_seed=None):
     if jitter_seed is not None:
         g = np.random.default_rng(jitter_seed)
         w.hand_rng = {"A": g, "B": g}
-    import mujoco
-
     mujoco.mj_forward(w.m, w.d)
-    _run_world(w, bp.PLACE_S)
-    plan = bp.check_plan(w.self_state("A1"), spec)
-    if plan is None:
-        return None, None, None
-    pid = plan[1]
-    if pid:
-        pr = bp.turn_programs(W.C.RIM_Z)[pid]
-        w.command("A1", {"type": "walk", "v": [0.0, 0.0, float(pr["wz"])]})
-        _run_world(w, pr["t"])
-        w.command("A1", {"type": "walk", "v": [0.0, 0.0, 0.0]})
-        _run_world(w, bp.PLACE_S)
-    st = w.self_state("A1")
-    st["t"] = round(w.t(), 3)
-    se = bp.shot_entry(st, spec, prog=pid)
-    assert se is not None, ("the program's pose was not the planned one", pid, st["pose"])
-    layer, sk = SPORT.action_layer("low"), bp.ThrowSkill()
+    layer = SPORT.action_layer("low")
 
     class _M:
         def __init__(self, w):
@@ -1333,41 +1313,51 @@ def _check_ball_shot(r, ang, yerr, jitter_seed=None):
         def robot(self, seat):
             return seat
 
-    mm = _M(w)
-    assert w.command("A1", parse_action(layer, "A1", sk.throw(*bp.request_of(*se), state=st, spec=spec), mm, {})) == {}
-    t_end, fell = sk.req["t_hand"] + 1.5, False
-    while w.t() < t_end:
+    mm, p = _M(w), bp.Reference(spec, "A1", 1)
+    run, t_stop, clear = None, None, None
+    while w.t() < (t_stop if t_stop is not None else W.CHECK["live_s"] + W.SHOT_CLOCK_S):
+        if (w.k - off) % 5 == 0:
+            ref = w.referee("A")
+            ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - w.t()), 2)
+            st = w.self_state("A1")
+            body = p.act({"state": {"t": round(w.t(), 3), "robot": st, "referee": ref, "events": [], "stoppages": 0,
+                                    "team": "A", "your_robot": 1}, "observation": {}})
+            if p.walkin is not None and run is None:
+                run = dict(p.walkin)
+                path = np.asarray(bp.walkin_data(W.C.RIM_Z)["meta"]["programs"][run["p"]]["path"], float)
+                _, bear = bp.ring_geometry(st, spec)  # the defender's nominal spot in the start frame
+                clear = float(np.min(np.hypot(*(path - bp.WALKIN_GUARD * np.array([math.cos(bear), math.sin(bear)])).T)))
+            if body is not None:
+                assert w.command("A1", parse_action(layer, "A1", body, mm, {})) == {}, body
         w.advance()
-        s2 = w.self_state("A1")
-        s2["t"] = round(w.t(), 3)
-        c = sk.step(state=s2, spec=spec)
-        if c is not None:
-            w.command("A1", parse_action(layer, "A1", c, mm, {}))
-        fell = fell or w.fallen["A1"] is not None
-    return any(e["ev"] == "basket" for e in w.events), fell, plan
+        if t_stop is None and any(e["ev"] == "release" for e in w.events):
+            t_stop = w.t() + 2.0
+    ev = w.events
+    rel = next((e for e in ev if e["ev"] == "release"), None)
+    fall = next((e["t"] for e in ev if e["ev"] == "fall"), None)
+    return any(e["ev"] == "basket" for e in ev), fall, rel, run, clear
 
 
-def _run_world(w, s):
-    for _ in range(int(round(s / W.CONTROL_DT))):
-        w.advance()
-
-
-@WALK_IN_PENDING
 def test_b10_reference_throws_from_the_check_ball():
-    """B10: the reference's own whole-body throw (builtin_players: the table searched and verified in the world from
-    the check ball's reproducible states, a turn program when the holder's facing needs one) scores from check-ball
-    spots (world.CHECK: holder_r from the ring, the holder facing the ring +- 0.35 rad) through the low level's
-    checks, and the robot stands through the throw and its recovery. No release jitter here (deterministic); the
-    rates under the jitter are the table's (README). The spots are fractions of CHECK holder_r (low-10's 6.95-7.25 m
-    gave 7.0, 7.2, 6.97, 7.1, 7.05). low-11 (the check ball 8.4-8.6 m, beyond any standing throw): the table's
-    throws reach 7.6 m, so the reference has no check-ball throw until its walk-in shot lands (agent R1): xfail."""
+    """B10 (low-11): the reference's own walk-in shot from check-ball spots (world.CHECK holder_r 8.4-8.6 m from the
+    ring, beyond any standing throw; the holder facing the ring +- 0.35 rad; its program started at each of the five
+    phases of its tick after PLACE_S): its walking program, whose path keeps WALKIN_CLEAR from the defender's nominal
+    spot, then the whole-body throw it plans on its data for the stance reached, through the low level's checks: a
+    two-point release (the pelvis beyond the arc) with time for the flight before the shot clock ends, the robot
+    standing through the throw and 1 s after it, and a basket from all spots but one. No release jitter here
+    (deterministic: the release aimed a few cm long of the ring's centre; the rates under the jitter: README)."""
     lo, hi = W.CHECK["holder_r"]
-    fr = [(1 / 6, 0.0, 0.0), (5 / 6, 0.4, -0.2), (0.02 / 0.3, -0.5, 0.25), (0.5, 0.2, 0.33), (1 / 3, -0.2, -0.3)]
-    spots = [(round(lo + f * (hi - lo), 4), a, y) for f, a, y in fr]
-    res = [_check_ball_shot(*sp) for sp in spots]
-    planned = [r for r in res if r[2] is not None]
-    assert len(planned) >= 4, res
-    assert sum(bool(r[0]) for r in planned) >= len(planned) - 1 and not any(r[1] for r in planned), res
+    spots = [(0.5, 0.0, 0.0, 0), (1.0, 0.4, -0.2, 1), (0.0, -0.5, 0.25, 2), (0.3, 0.2, 0.33, 3), (0.8, -0.2, -0.32, 4),
+             (0.6, 0.55, 0.12, 0)]
+    spots = [(round(lo + f * (hi - lo), 4), a, y, off) for f, a, y, off in spots]
+    res = [_walk_in_shot(*sp) for sp in spots]
+    for sp, (basket, fall, rel, run, clear) in zip(spots, res):
+        assert run is not None, (sp, "no walk-in program")
+        assert clear >= 0.55 - 1e-9, (sp, clear)
+        assert rel is not None and rel["two_point"] and not rel["slipped"], (sp, rel)
+        assert rel["t"] < W.CHECK["live_s"] + W.SHOT_CLOCK_S - 1.5, (sp, rel["t"])  # the flight's time is left
+        assert fall is None, (sp, fall, rel["t"])  # none within 2 s of the release (the swing ends ~0.3 s after it)
+    assert sum(bool(r[0]) for r in res) >= len(spots) - 1, [(sp, r[0], r[2] and r[2]["at"]) for sp, r in zip(spots, res)]
 
 
 def test_reference_picks_a_floor_ball_up():
