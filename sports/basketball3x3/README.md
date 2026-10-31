@@ -33,9 +33,9 @@ separately, never scored.
   miss. Reference against reference (one game, seed 3): the check-ball team walked in and made 6 of 6 with the other
   team's press on. The scripted levels walk in too ("The scripted levels" below: L1 a coarse aim, L2 this shot, L3
   this shot with its throws started from its legs' state predicted to their effect step).
-  Through the live path (real time at x10, against L2) it scored 39 of its 45 check balls (87 %; 34 of 36 when
-  every command took effect on its step) with its own live loop; with the client's generic loop it never threw
-  ("Over HTTP" below).
+  Through the live path (real time at x10, against L2) it scored 60 of its 66 check balls with its own live loop (91 %;
+  55 of 57 when every command took effect on its step, the misses under host load); with the client's generic loop it
+  never threw ("Over HTTP" below).
 * **The holder's defender in the walking path** (guard_ahead 1.1 m): the upper bound (the true state; a walk round the
   defender's true spot, 1 m off its line to the ring) with every robot at its check-ball placement and the others
   standing made 50/52 (96 %, Wilson 87-99 %; seeds 1-12 12/12), the two misses its planner's wall-clock budget under
@@ -381,21 +381,24 @@ step, the placement on the referee's clock) and plan the throw's legs extrapolat
 reaction delay). With a fake live seat in the solo world (the service's measured timing, 60 placements): latency 0
 59/60 (the largest act 59 kB), latency 1 57/60 (30/60 uncompensated), latency 2 30/30.
 
-Measured through the live path against L2 (seeds 3-6 x both first possessions, 2 matches at a time, `RO_LIVE_CPUS` 8,
-every match a valid trial; host load 8-37 from other users' jobs):
+Measured through the live path against L2 (both first possessions per seed, 2 matches at a time, `RO_LIVE_CPUS` 8,
+every match a valid trial; the host load from other users' jobs):
 
 | the reference's loop | matches | oracle wins | A's check balls: made | on-time possessions: made | act latency 0 / 1 / 2 steps | late acts, refused acts | host load (1 min) |
 |---|---|---|---|---|---|---|---|
 | the client's generic loop (before) | 2 | 0 (0 : 12 twice) | 12: 0 (no throw) | - | 4,668 / 0 / 0 | 0; every throw refused by the HTTP layer (not counted by the match) | 9-15 |
 | its own loop (bfa2f76a5) | 8 | 4 (12 : 10, 12 : 10, 8 : 12, 6 : 12, 12 : 8, 8 : 12, 8 : 12, 12 : 8) | 45: 39 (87 %, Wilson 74-94 %; 39 of 44 shots) | 34 of 36 (94 %) | 33,013 / 193 / 4 | 0, 0 | 8-37 |
+| its own loop, paced (1f21bd96a; seeds 3-4) | 4 | 2 (12 : 10, 12 : 10, 8 : 12, 10 : 12) | 21: 21 | 21 of 21 | 16,021 / 5 / 5 (2-4 steps) | 0, 0 | 7-57 (mostly 7-16) |
 
 The act latency was 0 in 99.4 % of the acts; the possessions whose walk-in commands all took effect on their ticks
-scored as on the screening path (96 %, LV's 106/110); every possession with a late command came while the host load
-was 20-37 (a request that reached the service after the world had stepped, or a step the loop did not read in time:
-host load, not the program, whose act takes milliseconds). These numbers are of the loop before its pacing change
-(1f21bd96a: in a timed program it acts on the state `wait` returns and paces its calls at the seat's request rate, to
-leave the act more of the world step under load), not yet measured on the live path. The team format's reference
-(one robot per seat) still plays the generic loop: on the live path its throw is refused.
+scored as on the screening path (55 of 57 over both loops, 96 %; LV's 106/110); every possession with a late command
+came while the host load was 20-37 (a request that reached the service after the world had stepped, or a step the
+loop did not read in time: host load, not the program, whose act takes milliseconds). The pacing change (1f21bd96a:
+in a timed program the loop acts on the state `wait` returns, its calls paced at the seat's request rate, so the act
+has more of the world step) left no walk-in command or throw late in its 4 matches (11 late acts of 16,032, none of
+them timed; most while the load rose to 50-57); its host was quieter than the first loop's for most of the time, so
+the two are not a clean comparison. The team format's reference (one robot per seat) still plays the generic loop: on
+the live path its throw is refused.
 
 ## Known issues
 
