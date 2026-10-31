@@ -55,6 +55,17 @@
     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
    ]
+  },
+  "ghcr.io/mll-lab-nu/eai-train-kit:0.2.0": {
+   "created": "2026-10-30T15:12:51.750002092-05:00",
+   "digest": "sha256:45460c35d76f369fb064ae3cf87c17e7e7f251d072e5c977f8dcf60b3850ff86",
+   "pinned_at": "2026-10-30T20:20:00Z",
+   "pinned_on": "host-1",
+   "recipe": "tools/images/train-kit",
+   "ref": "ghcr.io/mll-lab-nu/eai-train-kit",
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-train-kit@sha256:f19f2f56ccaf9ca3c03cb7d243824d468991687c6dc4c275967add5edcdd3f19"
+   ]
   }
  },
  "schema": "eo-image-pins/1"

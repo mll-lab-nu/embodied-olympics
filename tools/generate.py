@@ -202,14 +202,61 @@ def verifier_collect(d, t) -> tuple[str, int]:
 
 
 def seat_extras(d, t) -> dict:
-    """[seat] (every task) + [seat.<action level>] (that level's tasks): pip pins, files, build commands, a note."""
+    """[seat] (every task) + [seat.<action level>] (that level's tasks): pip pins, files, build commands, a note, and
+    the GPU training kit (train_kit, train_kit())."""
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     files = {**(top.get("files") or {}), **(lv.get("files") or {})}
     return {"pip": list(top.get("pip", [])) + list(lv.get("pip", [])),
             "files": files,
             "run": list(top.get("run", [])) + list(lv.get("run", [])),
-            "note": " ".join(x for x in (top.get("note"), lv.get("note")) if x)}
+            "note": " ".join(x for x in (top.get("note"), lv.get("note")) if x),
+            "train_kit": train_kit(d, t)}
+
+
+# The GPU training kit (bodies/gpu, tools/images/train-kit, docs/gpu_training_kit.md): a sport adopts it with
+# [seat.<level>] train_kit = { twins = [{ name, model, chain }], notes = ["..."] } (or train_kit = true; `read_first` is
+# the old name of `notes`). The seat image then gets /opt/train (the kit image's venv, the same in both resource
+# tiers) and the kit's code under /opt/robot/lib/bodies/gpu, and the instruction's chapter 5 (Resources & Practice)
+# the kit's facts (kit_facts).
+KIT_CODE = ("__init__.py", "_imports.py", "chain.py", "model.py", "twin.py", "rl.py", "mjlab_compat.py", "parity.py",
+            "README.md")
+KIT_LIB = ("__init__.py", "servo.py", "limits.py")      # the library files the kit's CPU copy (chain.CpuChain) imports
+
+
+def train_kit(d, t) -> dict | None:
+    """The sport's train_kit declaration for this task ({"twins", "notes"}), None when it has none."""
+    top = d.get("seat") or {}
+    lv = top.get(t.get("action_level", "high")) or {}
+    k = lv.get("train_kit", top.get("train_kit"))
+    if not k:
+        return None
+    k = {} if k is True else dict(k)
+    return {"twins": list(k.get("twins") or []), "notes": list(k.get("notes") or k.get("read_first") or [])}
+
+
+def kit_image() -> str:
+    """The kit image's tag (bodies/gpu/__init__.py KIT_IMAGE = tools/images/train-kit/VERSION)."""
+    v = (REPO / "tools" / "images" / "train-kit" / "VERSION").read_text().strip()
+    return f"ghcr.io/mll-lab-nu/eai-train-kit:{v}"
+
+
+def kit_facts(d, t) -> dict | None:
+    """The GPU training kit's facts for the instruction's chapter 5 (framework/task/instruction.py kit_lines), None
+    when the task's seat has no kit: the kit's Python and pinned versions, the match's MuJoCo, the seat paths, the
+    sport's twins, the parity test's tolerances (bodies/gpu/parity.py TOLERANCES) and the sport's own notes."""
+    kit = train_kit(d, t)
+    if kit is None:
+        return None
+    sys.path.insert(0, str(REPO))
+    from bodies import gpu as KIT
+    from bodies.gpu import parity as KP
+    lib = "/opt/robot/lib"
+    return {"python": KIT.TRAIN_PYTHON, "requirements": str(Path(KIT.TRAIN_PYTHON).parents[1] / "requirements.txt"),
+            "versions": dict(KIT.VERSIONS), "match_mujoco": KIT.MATCH_MUJOCO, "lib": lib,
+            "readme": f"{lib}/bodies/gpu/README.md", "num_envs": 4096,
+            "twins": [dict(x) for x in kit["twins"]],
+            "tolerances": {k: dict(v) for k, v in KP.TOLERANCES.items()}, "notes": list(kit["notes"])}
 
 
 def robot_configuration(d) -> str:
@@ -1045,6 +1092,7 @@ def task_context(d, t, tid) -> dict:
         # the skills `game spec` marks available (a spec section with an `available` list; framework/task/facts.py)
         "skills_available": list(seat0.get("skills_available") or []),
         "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
+        "train_kit": kit_facts(d, t) if track(d, t) == "engineer" else None,
         "robot_model": robot_model_path(d, t), "robot_model_src": robot_model_src(d, t), "body_text": body_text(d),
         "seat_files": sorted(seat_extras(d, t)["files"]),
         "public_allow": allow, "public_deny": deny,
@@ -1677,6 +1725,25 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
     if ex["pip"]:
         out.append(f"RUN pip install --no-cache-dir -c /opt/client-requirements.txt {' '.join(ex['pip'])} && pip check\n")
     out += [f"RUN {cmd}\n" for cmd in ex["run"]]
+    if ex["train_kit"] is not None:                # the GPU training kit (train_kit())
+        out.append("# the GPU training kit (docs/gpu_training_kit.md): /opt/train and the kit's code\n")
+        lib = REPO / "bodies"
+        for f in KIT_LIB:
+            dst = f"/opt/robot/lib/bodies/{f}"
+            if dst not in ex["files"]:
+                ctx = Path("seat_files") / dst.lstrip("/")
+                (player / ctx).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(lib / f, player / ctx)
+                out.append(f"COPY {ctx.as_posix()} {dst}\n")
+        for f in KIT_CODE:
+            ctx = Path("seat_files") / "opt/robot/lib/bodies/gpu" / f
+            (player / ctx).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(lib / "gpu" / f, player / ctx)
+            out.append(f"COPY {ctx.as_posix()} /opt/robot/lib/bodies/gpu/{f}\n")
+        out.append(f"COPY --from={kit_image()} /opt/train /opt/train\n")
+        out.append('ENV WARP_CACHE_PATH="/tmp/warp-cache" GIT_PYTHON_REFRESH="quiet"\n')
+        out.append("RUN /opt/train/bin/python /opt/train/kitcheck.py && cd /opt/robot/lib && /opt/train/bin/python -c "
+                   "\"import bodies.gpu.twin, bodies.gpu.rl, bodies.gpu.mjlab_compat\"\n")
     if out:
         out.insert(0, f"# sport.toml [seat] / [seat.{t.get('action_level', 'high')}]: the "
                    "player image's extras for this task\n")

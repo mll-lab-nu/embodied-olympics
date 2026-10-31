@@ -5,6 +5,7 @@
 #   tools/images/olympiad-soccer/     -> eai-olympiad-soccer     (soccer)
 #   tools/images/olympiad-tennis-h1/  -> eai-olympiad-tennis-h1  (tennis_h1)
 #   tools/images/olympiad-sim3d/      -> eai-olympiad-sim3d      (sim3d: rcssservermj + Apollo3D)
+#   tools/images/train-kit/           -> eai-train-kit           (the GPU training kit's /opt/train, copied into Engineer seats)
 # Tag: $RCB_IMAGE_REGISTRY/eai-<name>:<tools/images/<name>/VERSION> (default registry: the one the tasks pin).
 # Usage: tools/build_images.sh [name ...]      (default: every tools/images/*/)
 set -euo pipefail
