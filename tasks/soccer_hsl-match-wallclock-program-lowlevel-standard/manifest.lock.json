@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9bfaa373cbd2a92c2975278dfacb7c59a2023b5a9a98dcd6511d0acce1ea1ab5",
+   "digest": "sha256:337573311f143535fb394863fa7756e74c8831288ed9e5bdbdd7849750d392be",
    "in": "official_runtime",
    "ref": "eo-host@0.5.7"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:a93a1289e1a82950f9465e80955ef28dfedf5aa8696c32b352a98c8fd02d337d",
+   "digest": "sha256:b2f71af9a7eb724aa07f484bda080b5f914bb48adc768bde14c9467bc4a9f795",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-10+core-0.2"
   },
@@ -24,12 +24,12 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-10+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:5b60b2a1f5ece82298fdccacffd366dc448282a9b0d8e9a9372b55c3afeed806",
+   "digest": "sha256:8902605023f5aeb4d3dc1e533664eec3b89e84232dd5235a3a6214249be3d498",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-10+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
+   "digest": "sha256:8e2c0842596012c683b967d592d50341096f106a2886ed83c4d45baf2dd0de5c",
    "in": "official_runtime",
    "ref": "renderers@0.5.7"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5ca603590339c987622d8ab900cba1d54b359b295c8c9e978460fa1f187d952b",
+   "digest": "sha256:78dae352329d97b07a151b40fa18fbb4c9ba70a9cd457197cdceb5564e41e239",
    "ref": "build:environment"
   },
   "toolkit": {

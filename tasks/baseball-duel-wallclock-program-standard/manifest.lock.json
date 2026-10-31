@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cc815a4621789babd38fc73d7e840b2533f10520c499f6ed3ccd133a96e54e6e",
+   "digest": "sha256:fa86c376ee8b082a6081f6ebb15822b4ac2f09d50de340cc65224df250db4386",
    "in": "official_runtime",
    "ref": "eo-host@0.5.7"
   },
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
+   "digest": "sha256:8e2c0842596012c683b967d592d50341096f106a2886ed83c4d45baf2dd0de5c",
    "in": "official_runtime",
    "ref": "renderers@0.5.7"
   },
