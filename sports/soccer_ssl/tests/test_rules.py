@@ -536,7 +536,7 @@ def test_referee_options():
     """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
     from sim.referee import RULE_DEFAULTS, parse_rules
 
-    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "platform", "pushing": "platform", "ball_holding": "on"}
+    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a
     assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
     assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
     try:
