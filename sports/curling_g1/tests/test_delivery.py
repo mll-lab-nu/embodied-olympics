@@ -14,9 +14,10 @@ if str(HERE) not in sys.path:
 import delivery as D  # noqa: E402
 import skill as K  # noqa: E402
 
-TOL_SPEED = 0.001                # m/s: the skill's noiseless release speed against the request (the scatter: 0.004)
-TOL_DIR = 0.035                  # deg: its direction (the scatter: 0.03; the turn under the open control's 10 ms
-                                 # steps shakes it by about +-0.01 deg: measured <= 0.031 at 0.5-1 m/s, cw)
+TOL_SPEED = 0.001                # m/s: the skill's noiseless release speed against the request (the scatter: 0.0076)
+TOL_DIR = 0.1031                 # deg: its direction, one sigma of the scatter (curling_g1-12: DigitalCurling3's;
+                                 # the joint sensing moves the slowest throws' direction by up to about 0.08 deg: a
+                                 # 9 s slide at 0.5 m/s; 0.002 deg at 3.2 m/s)
 TOL_X = 0.002                    # m: its release x against the planners' ideal point P(angle)
 
 
@@ -78,11 +79,13 @@ def test_b9_every_throw_request_is_feasible():
 
 def test_plan_holding_the_pose_is_no_plan():
     """Before k0 a plan's joints are the body's hold, as with no plan (bit for bit); rows that hold the pose's
-    targets with their gravity feed-forward (gravity_tau: the plan's joints get no gravity compensation) deliver as
-    no plan within the scatter's tenth: no handle turn, no spin."""
+    targets with their gravity feed-forward (gravity_tau: the plan's joints get no gravity compensation) at the hold's
+    gains (the body's servo gains: K.skill_kp / skill_kd) deliver as no plan within the scatter's tenth: no handle
+    turn, no spin."""
     P, rows, k0 = D.push_rows(3.0), [list(dl().pose_row)] * 5, 30
     h = dl().run(P, 0.5, release_s=2.9)
-    r = dl().run(P, 0.5, rows=rows, k0=k0, tau=dl().gravity_tau(rows), release_s=2.9)
+    r = dl().run(P, 0.5, rows=rows, k0=k0, kp=K.skill_kp(dl()), kd=K.skill_kd(dl()), tau=dl().gravity_tau(rows),
+                 release_s=2.9)
     assert h["log"][:k0 + 1] == r["log"][:k0 + 1] and h["log"][k0 + 1:] != r["log"][k0 + 1:]
     assert abs(r["speed"] - h["speed"]) < 4e-4 and abs(r["direction_deg"] - h["direction_deg"]) < 3e-3, (r, h)
     for x in (h, r):
@@ -200,8 +203,8 @@ def test_sensor_log():
     assert log[0]["joints"][12:] == [round(float(v), D.SENSOR_DIGITS) for v in dl().q_start[dl().A.row_q]]
     assert (dl().run(D.push_rows(2.0), 4.0, release_s=0.5)["log"][0]["pelvis_quat"] ==
             dl().run(D.push_rows(2.0), -3.0, release_s=0.5)["log"][0]["pelvis_quat"])
-    full = dl().run(cmd["accel"], cmd["angle"], rows=cmd["plan"]["rows"], k0=cmd["plan"]["k0"],
-                    tau=cmd["plan"]["tau"], start_x=cmd["start_x"], release_s=cmd["release_s"])
+    full = dl().run(cmd["accel"], cmd["angle"], rows=cmd["plan"]["rows"], k0=cmd["plan"]["k0"], kp=cmd["plan"]["kp"],
+                    kd=cmd["plan"]["kd"], tau=cmd["plan"]["tau"], start_x=cmd["start_x"], release_s=cmd["release_s"])
     assert full["log"][:len(log)] == log and len(full["log"]) > len(log)
     assert r["log_self_collisions"]["pairs"] == r["self_collisions"]["pairs"]
 

@@ -11,6 +11,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[1]
 PLUGIN = str(HERE / "plugin.py")
+FRAMEWORK = HERE.parents[1] / "framework"       # skilleval: the repository's (tools/ci/runner/sport_tests.sh puts only
+if FRAMEWORK.is_dir() and str(FRAMEWORK) not in sys.path:   # the checkout and the sport on PYTHONPATH)
+    sys.path.insert(0, str(FRAMEWORK))
 SIMULATOR = {"plugin", "curling", "duel_core", "delivery", "skill", "builtin_players", "refcheck", "render", "grade",
              "core", "kit", "skilleval", "evaluator"}
 
@@ -252,7 +255,7 @@ def test_exploit_open_robot_control():
     go = {"type": "deliver", "accel": [9.1] * 13 + [5.0], "angle": 0.0, "release_s": 3.0}
     for body in (req, {**go, "accel": [9.2]}, {**go, "accel": [9.1] * 19}, {**go, "accel": 2.5},
                  {**go, "plan": {"k0": 0, "rows": [rows[0][:16]]}}, {**go, "plan": {"k0": 0, "rows": [[9.0] * 17]}},
-                 {**go, "plan": {"k0": 0, "rows": rows[:1], "kp": 1e5}},
+                 {**go, "plan": {"k0": 0, "rows": rows[:1], "kp": -1.0}},
                  {**go, "plan": {"k0": 0, "rows": rows[:1], "tau": [[0.0] * 16]}},
                  {k: v for k, v in go.items() if k != "release_s"}):
         try:
