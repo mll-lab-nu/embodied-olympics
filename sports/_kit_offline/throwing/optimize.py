@@ -107,6 +107,13 @@ START = {
 # where the robot stands: x from x0 within its range (a circle: the stance limit; the javelin: on the runway), y = 0
 STAND = {"circle": (0.3, (-0.55, 0.55)), "arc": (-3.0, (-6.0, -1.5))}
 ROBUST = ((1.02, 0.002), (1.0, -0.002))                   # (tempo, release timing error) that must stay valid
+# --match: a technique valid in at least 90 % of a match's rounds (the scripted levels, 2026-10-31): the gripper's timing
+# error at 2 sigma either way (the tempo as ROBUST), a head wind of 4 m/s (a standing throw lands tail first beyond about
+# that), every trial judged MARGIN inside the rules (2026-11-01, implicit PD: the 10-31 search had pushed its techniques
+# onto the fall rule's and the arm's edges, torso 60.0 deg, pelvis 0.449 m, arm 45-47 deg, and 1 ms of timing moves
+# the arm 1 deg: 0.4-0.7 of a match's rounds valid)
+ROBUST_MATCH = ((1.02, 0.004, 0.0), (1.0, -0.004, 0.0), (1.0, 0.0, -4.0))   # (tempo, timing error, wind along x)
+MARGIN = {"tilt_deg": -2.0, "pelvis_z_m": 0.01, "load_n": -10.0, "min_arm_deg": 1.0, "max_deg": -1.0}
 PASSED = 5.0                                              # score credit for each variant a failing technique passed
 NOSE_DOWN = 10.0                                          # credit for a javelin landing nose down beyond the line
 TAIL_FIRST = 10.0                                         # what a javelin landing tail first costs (m), else valid
@@ -248,12 +255,27 @@ class Guard:
                 + POWER_COST * sum(max(0.0, p[k + "_kw"] - cap + POWER_MARGIN_KW) for k, cap in POWER_CAP_KW.items()))
 
 
+def strict(ev):
+    """The event judged MARGIN inside its fall rule and its style rules (--match)."""
+    from dataclasses import fields, replace
+
+    def tight(rule):
+        if isinstance(rule, style.Rules):
+            return replace(rule, rules=tuple(tight(r) for r in rule.rules))
+        names = {f.name for f in fields(rule)} if rule is not None else set()
+        return replace(rule, **{k: getattr(rule, k) + d for k, d in MARGIN.items()
+                                if k in names and getattr(rule, k) is not None})
+    fall = ev.fall_rule and {k: v + MARGIN.get(k, 0.0) for k, v in ev.fall_rule.items()}
+    return replace(ev, style=tight(ev.style) if ev.style is not None else None, fall_rule=fall)
+
+
 class Search:
     """The search space of one event: x -> a technique; a technique -> its score in the event's world."""
 
-    def __init__(self, ev, wind=(0.0, 0.0), exact: bool = False):
+    def __init__(self, ev, wind=(0.0, 0.0), exact: bool = False, match: bool = False):
+        ev = strict(ev) if match else ev
         self.ev, self.world, self.wind = ev, World(ev), np.array([wind[0], wind[1], 0.0])
-        self.robust = () if exact else ROBUST
+        self.robust = () if exact else ROBUST_MATCH if match else ROBUST
         self.guard = Guard(self.world)
         self.pose = Pose(self.world.model, ev.robot)
         keys, times, release, self.facing0 = START[ev.implement.name]
@@ -276,11 +298,12 @@ class Search:
         return technique.Technique(keys, tuple(round(float(t), 4) for t in times), round(release, 4), stand, 0.0,
                                    facing)
 
-    def trial(self, tech: technique.Technique, jitter_s: float = 0.0) -> dict:
+    def trial(self, tech: technique.Technique, jitter_s: float = 0.0, wind=None) -> dict:
         stance, plan = tech.commands(self.ev.robot)
         start = (stance["x"], stance["y"], math.radians(stance["facing"]))
         self.guard.reset()
-        r = self.world.throw(plan["rows"], plan["release_s"], start, self.wind, jitter_s, qd=plan["qd"])
+        r = self.world.throw(plan["rows"], plan["release_s"], start, self.wind if wind is None else np.asarray(wind),
+                             jitter_s, qd=plan["qd"])
         return {**r, "guard": (self.guard.why(), self.guard.penalty())}
 
     def verdict(self, x) -> tuple[float, str | None]:
@@ -288,11 +311,11 @@ class Search:
         that fails, plus PASSED for each one before it (a way towards robustness). With why it is not valid (the
         failing variant and the referee's reason), or None."""
         tech = self.technique(x)
-        for k, (tempo, jitter) in enumerate(self.robust):
-            r = self.trial(tech.at_tempo(tempo), jitter)
+        for k, (tempo, jitter, *wx) in enumerate(self.robust):
+            r = self.trial(tech.at_tempo(tempo), jitter, (wx[0], self.wind[1], 0.0) if wx else None)
             if (why := judge(self.ev, r)[1] or r["guard"][0]) is not None:
                 return (self.rate(tech.at_tempo(tempo), r) + PASSED * k,
-                        f"{why}: tempo {tempo}, timing {jitter * 1000:+.0f} ms")
+                        f"{why}: tempo {tempo}, timing {jitter * 1000:+.0f} ms" + (f", wind {wx[0]:+g}" if wx else ""))
         r = self.trial(tech)
         return self.rate(tech, r), judge(self.ev, r)[1] or r["guard"][0]
 
@@ -427,10 +450,10 @@ def embed(path: str, t: technique.Technique) -> None:
 _SEARCH = None
 
 
-def _init(plugin, wind=(0.0, 0.0), exact=False):
+def _init(plugin, wind=(0.0, 0.0), exact=False, match=False):
     global _SEARCH
     from core.episode import load_plugin
-    _SEARCH = Search(load_plugin(plugin).ev, wind, exact)
+    _SEARCH = Search(load_plugin(plugin).ev, wind, exact, match)
 
 
 def _score(x) -> tuple[float, bool]:
@@ -522,6 +545,105 @@ def bold(plugin: str, here: str, way_path: str) -> dict:
     return {k: (m, v) for k, (m, v, _) in out.items()}
 
 
+PICK_ROUNDS = 100                                         # pick: a match's rounds drawn per technique
+LEVEL_VALID = 0.9                                         # pick: a level's technique valid in this share of them
+PICK_NEAR = 0.02                                          # pick: a level's technique within this of its fraction of R
+
+
+def _rounds(job) -> list:
+    """A technique's trials in rounds k0..k1-1 of a match's conditions (library.match_validity's draws: seed 100 + k,
+    round 1's wind, bib 1's gripper timing error; k = -1: still air), each (mark or None, peak kW, sustained kW): a mark
+    only if the referee gives one and the Guard has no reason (_init: the event's own referee, not strict)."""
+    tech, k0, k1 = job
+    from core.rng import stream
+    from core.sport import MatchConfig
+    from kit import wind as windmod
+    S = _SEARCH
+    ev, out = S.ev, []
+    for k in range(k0, k1):
+        wind, jitter = np.zeros(3), 0.0
+        if k >= 0:
+            c = MatchConfig(sport=ev.name, format="single", seats=("A",), seed=100 + k, first="A", action_level="low")
+            jitter = float(np.clip(stream(c, "jitter/1/round1").normal(0.0, ev.jitter_s), -3 * ev.jitter_s,
+                                   3 * ev.jitter_s))
+            wind = windmod.draw(c, "round1", ev.wind_max)
+        r = S.trial(tech, jitter, wind)
+        p = S.guard.power()
+        out.append((judge(ev, r)[0] if r["guard"][0] is None else None, p["peak_10ms_kw"], p["sustained_1s_kw"]))
+    return out
+
+
+def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds: int = PICK_ROUNDS) -> dict:
+    """techniques.json from the ways of --match searches (2026-10-31: R, the reference's mark, is the farthest standing
+    throw valid in LEVEL_VALID of a match's rounds; level k throws levels[k] of R, valid as often; its bold technique
+    the farthest beyond it and short of the next level, beyond R for the last, valid in BOLD_VALID of the rounds):
+    "standing" the R technique, "level<k>" the one nearest levels[k] x R (within PICK_NEAR), "level<k>_bold"; then the
+    builtin TECHNIQUE, [spec] reference_m and throws.json. Every candidate's rounds are tried in a pool of `workers`.
+    Returns {name: (way entry, still-air mark, valid share, peak kW, sustained kW)}."""
+    techs = {}
+    for w in ways:
+        stem = os.path.splitext(os.path.basename(w))[0]
+        techs.update({f"{stem}:{n}": t for n, t in technique.load(w).items()})
+    names = list(techs)
+    res: dict = {}
+    with mp.Pool(workers, initializer=_init, initargs=(plugin,)) as pool:
+        still = dict(zip(names, (r[0] for r in pool.map(_rounds, [(techs[n], -1, 0) for n in names]))))
+        mark = {n: m for n, (m, _, _) in still.items() if m}
+        print(f"pick: {len(mark)} of {len(names)} techniques valid in still air; the farthest "
+              f"{max(mark.values(), default=0):.2f} m", flush=True)
+
+        def rate(cands):
+            todo = [n for n in cands if n not in res]
+            jobs = [(techs[n], k, min(k + 10, rounds)) for n in todo for k in range(0, rounds, 10)]
+            out = pool.map(_rounds, jobs)
+            per = (rounds + 9) // 10
+            for i, n in enumerate(todo):
+                rs = [x for o in out[i * per:(i + 1) * per] for x in o] + [still[n]]
+                res[n] = (sum(m is not None for m, _, _ in rs[:-1]) / rounds, max(p for _, p, _ in rs),
+                          max(q for _, _, q in rs))
+            return {n: res[n][0] for n in cands}
+
+        def best(cands, need, key):
+            cands = sorted(cands, key=key)
+            for i in range(0, len(cands), workers):
+                share = rate(cands[i:i + workers])
+                ok = [n for n in cands[i:i + workers] if share[n] >= need]
+                if ok:
+                    return ok[0]
+            return None
+        far = best(list(mark), LEVEL_VALID, lambda n: -mark[n])
+        if far is None:
+            raise SystemExit(f"pick: no technique valid in {LEVEL_VALID} of a match's rounds")
+        R = mark[far]
+        found = {}
+        for k, frac in enumerate(sorted(levels), 1):
+            near = [n for n in mark if abs(mark[n] / R - frac) <= PICK_NEAR]
+            found[f"level{k}"] = far if frac >= 1.0 else best(near, LEVEL_VALID, lambda n: abs(mark[n] - frac * R))
+            if found[f"level{k}"] is None:
+                raise SystemExit(f"pick: no level{k} technique within {PICK_NEAR} of {frac} R valid in {LEVEL_VALID}")
+        lv = [mark[found[f"level{k}"]] for k in range(1, len(levels) + 1)] + [math.inf]
+        for k in range(1, len(levels) + 1):
+            bold_ = best([n for n in mark if lv[k - 1] < mark[n] < lv[k]], BOLD_VALID, lambda n: -mark[n])
+            if bold_:
+                found[f"level{k}_bold"] = bold_
+        found["standing"] = far
+    technique.dump(os.path.join(here, "techniques.json"), {k: techs[n] for k, n in found.items()})
+    embed(os.path.join(here, "builtin_players.py"), techs[far])
+    toml = os.path.join(here, "sport.toml")
+    with open(toml) as f:
+        text = f.read()
+    text, n = re.subn(r"^reference_m = [0-9.]+", f"reference_m = {R:.2f}", text, count=1, flags=re.M)
+    assert n == 1, "sport.toml [spec] has no reference_m"
+    with open(toml, "w") as f:
+        f.write(text)
+    out = {k: (n, round(mark[n], 2), res[n][0], round(res[n][1], 2), round(res[n][2], 2)) for k, n in found.items()}
+    for k, v in out.items():
+        print(f"pick: {k:12s} {v[0]:28s} {v[1]:6.2f} m ({v[1] / R:.3f} R), valid {v[2]:.2f} of {rounds} rounds, "
+              f"power {v[3]:.2f} kW peak, {v[4]:.2f} kW 1 s", flush=True)
+    write_library(plugin, here)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("plugin")
@@ -545,12 +667,18 @@ def main():
     ap.add_argument("--wind", type=float, nargs=2, metavar=("WX", "WY"), help="search in this wind (m/s, +x down the "
                     "runway): writes only the way (--way), never techniques.json")
     ap.add_argument("--exact", action="store_true", help="with --wind: no ROBUST variants (the trial itself only)")
+    ap.add_argument("--pick", metavar="WAY", nargs="+", help="only write techniques.json from --match searches' ways "
+                                                             "(pick: R, the levels as fractions of it, their bold ones)")
+    ap.add_argument("--match", action="store_true", help="valid in a match's rounds: the ROBUST_MATCH variants, every "
+                                                         "trial judged MARGIN inside the rules (strict)")
     a = ap.parse_args()
     here = os.path.dirname(os.path.abspath(a.plugin))
     if a.library:
         return write_library(a.plugin, here)
     if a.from_way:
         return from_way(here, a.from_way, a.levels)
+    if a.pick:
+        return pick(a.plugin, here, a.pick, a.levels, a.workers)
     if a.bold:
         bold(a.plugin, here, a.bold)
     if a.select or a.bold:
@@ -559,7 +687,7 @@ def main():
     if a.wind and not a.way:
         raise SystemExit("--wind writes only the way: give --way FILE")
     wind = tuple(a.wind or (0.0, 0.0))
-    _init(a.plugin, wind, a.exact)
+    _init(a.plugin, wind, a.exact, a.match)
     x0 = np.zeros(_SEARCH.size)
     if a.start:
         path, name = a.start.rsplit(":", 1)
@@ -567,7 +695,7 @@ def main():
         print("start:", name, "from", path, "| max key error",
               round(float(np.abs(np.asarray(_SEARCH.technique(x0).keys) - np.asarray(technique.load(path)[name].keys)).max()), 4),
               flush=True)
-    way = run(a.plugin, x0, a.gens, a.workers, a.sigma, a.seed, wind, a.way, a.exact, a.hours)
+    way = run(a.plugin, x0, a.gens, a.workers, a.sigma, a.seed, wind, a.way, a.exact, a.hours, a.match)
     if a.wind or a.way_only:
         return print(f"way: {len(way)} techniques, best {way[-1][0] if way else float('nan'):.2f}")
     if not way:
@@ -585,13 +713,13 @@ def main():
 
 
 def run(plugin: str, x0, gens: int, workers: int, sigma: float = 0.3, seed: int = 0, wind=(0.0, 0.0),
-        way_path: str | None = None, exact: bool = False, hours: float | None = None) -> list:
+        way_path: str | None = None, exact: bool = False, hours: float | None = None, match: bool = False) -> list:
     """The CMA-ES search from x0 in `wind` (exact: without ROBUST; _init has made this process's Search), for `gens`
     generations or `hours` of wall clock: its way, every new best valid technique in order, [(score, x)] (also written
     to way_path every 50 generations and at the end)."""
     es = CMA(x0, sigma, 60, seed)
     stop = time.time() + 3600 * hours if hours else math.inf
-    with mp.Pool(workers, initializer=_init, initargs=(plugin, wind, exact)) as pool:
+    with mp.Pool(workers, initializer=_init, initargs=(plugin, wind, exact, match)) as pool:
         s0, valid0 = pool.apply(_score, (x0,))
         way = [(s0, x0)] if valid0 else []                     # every new best valid technique: (score, x)
         for g in range(gens):
