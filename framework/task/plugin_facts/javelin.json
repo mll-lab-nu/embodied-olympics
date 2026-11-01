@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:634f4c5b8fbc7e68f81013cdb4460185d3a86a129bb57383b7253d5417299ad4",
+ "source": "sha256:6e6e02c51ee3fef9ef4c52a7758c3404c3b9df55b50baab589de3c315421d425",
  "sport": "javelin",
  "tasks": {
   "javelin-single-program-lowlevel-standard": {
@@ -11,14 +11,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "javelin-20",
+   "revision": "javelin-22",
    "seats": {
     "A": {
      "actions": [
-      "handback",
-      "plan",
       "stance",
-      "walk"
+      "plan",
+      "handback"
      ],
      "cameras": [
       {
@@ -33,6 +32,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -58,6 +58,7 @@
       "practice",
       "protocol",
       "reference_m",
+      "release_arm_min_deg",
       "release_axis_max_deg",
       "release_jitter_s",
       "revision",

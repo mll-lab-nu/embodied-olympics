@@ -125,3 +125,6 @@ class ThrowEvent:
     free_after_release: bool = False  # from the release on, the robot and the implement do not touch: it flies by its
                                       # state at the release alone (opt-in: the plugin; world.World.let_go); False: the
                                       # robot may still push it
+    walking: bool = True              # the low level's walk command and the legs' handback to the walking policy
+                                      # (the rig's walker); False: neither (the legs always under a plan, the sport's
+                                      # stand until the athlete's own; the rig's walker is a stand-in, stand.py)

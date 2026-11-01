@@ -11,7 +11,7 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                the simulator's stability bound) of some
                joint groups, when the hand lets go, and the match's control step of the first row (a plan in parts
                joins exactly, as tabletennis's traj); {"type": "walk", vx, vy, wz}: the walking policy;
-               {"type": "handback", group}. A command takes effect only in the trial it was sent in.
+               {"type": "handback", group} (walk and the legs' handback only in an event that walks: ThrowEvent.walking). A command takes effect only in the trial it was sent in.
                high (HighLayer): a throw: the release the planner makes with the nearest throw of the event's library
                (library.py), from that throw's own stance (turned for the heading), one per trial
   referee      venue.py judges each trial (stepped out, fell, sector, tip first, measure); series.py ranks; tiebreaks;
@@ -307,6 +307,8 @@ class Throws(MatchBase):
             self.W.place(start(stance))
             if cmd["type"] == "stance":
                 return {"stance": [cmd["x"], cmd["y"], cmd["facing"]]}
+        if not self.ev.walking and (cmd["type"] == "walk" or cmd.get("group") == "legs"):
+            return {"rejected": "this event has no walking policy: the legs stay under a plan"}
         if cmd["type"] == "walk":
             why = self.W.walk((cmd["vx"], cmd["vy"], cmd["wz"]))
         elif cmd["type"] == "handback":
@@ -525,16 +527,21 @@ def low_schema(ev) -> dict:
         x = dict(num, min=-36.0, max=-1.0, unit="m", doc="where the robot's pelvis stands ready on the runway "
                                                          "(the arc crosses its middle at x = 0)")
         y = dict(num, min=-1.5, max=1.5, unit="m", doc="across the runway (+ = left)")
-    return {"stance": {"x": x, "y": y,
-                       "facing": {**num, "min": -180.0, "max": 180.0, "unit": "deg",
-                                  "doc": "the way the robot faces: 0 = +x (the middle of the sector), + = left"}},
-            "plan": plan_fields(),
-            "walk": {k: {**num, "min": -top, "max": top, "unit": u, "doc": doc} for k, top, u, doc in zip(
-                ("vx", "vy", "wz"), WALK_MAX, ("m/s", "m/s", "rad/s"),
-                ("forward (the robot's own frame)", "to the left", "turning, + = left"))},
-            "handback": {"group": {"type": "enum", "values": list(GROUPS),
-                                   "doc": "the legs back to the walking policy, the waist or the arms to the body's "
-                                          "hold (where they are)"}}}
+    out = {"stance": {"x": x, "y": y,
+                      "facing": {**num, "min": -180.0, "max": 180.0, "unit": "deg",
+                                 "doc": "the way the robot faces: 0 = +x (the middle of the sector), + = left"}},
+           "plan": plan_fields()}
+    if not ev.walking:                # no walking policy: only the waist or the arms go back, to the body's hold
+        out["handback"] = {"group": {"type": "enum", "values": [g for g in GROUPS if g != "legs"],
+                                     "doc": "the waist or the arms back to the body's hold (where they are)"}}
+        return out
+    out["walk"] = {k: {**num, "min": -top, "max": top, "unit": u, "doc": doc} for k, top, u, doc in zip(
+        ("vx", "vy", "wz"), WALK_MAX, ("m/s", "m/s", "rad/s"),
+        ("forward (the robot's own frame)", "to the left", "turning, + = left"))}
+    out["handback"] = {"group": {"type": "enum", "values": list(GROUPS),
+                                 "doc": "the legs back to the walking policy, the waist or the arms to the body's "
+                                        "hold (where they are)"}}
+    return out
 
 
 WALK_MAX = tuple(float(x) for x in R.BODY.decl["limits"]["walk"]["command_max"])
@@ -804,7 +811,8 @@ class ThrowSport:
             contract["practice_requests"] = lo["cases"]["practice_path"]
         return {"cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
                            + [robot_camera_spec(match.W, c) for c in self.ev.robot_cameras],
-                "windsocks": scene.poles(self.ev.venue), "robot": robot_spec(self.ev.robot, self.ev.robot_cameras),
+                "windsocks": scene.poles(self.ev.venue), "robot": robot_spec(self.ev.robot, self.ev.robot_cameras,
+                                                                            self.ev.walking),
                 "venue": self.ev.venue.spec(), "skill_contract": contract,
                 "throws": [dict(e, stance=library.own_stance(self.ev.techniques[e["technique"]]))
                            for e in self.ev.throws]}
@@ -821,6 +829,14 @@ PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); eve
             "plan takes them over from the walking policy) refuses the plan; one plan per 20 ms; the last row holds "
             "when the rows run out. Groups under no plan: the legs on the walking policy, the waist and the arms "
             "holding where they are (with gravity compensation)")
+PLAN_LAW_STANDING = ("each row is held over its 10 ms control step (zero-order hold); every 1 ms a planned joint's motor "
+                     "torque is kp (q_row - q) + kd (qd_row - qd) + tau_row (qd_row and tau_row 0 unless given; no "
+                     "gravity compensation), within its torque-speed curve and peak torque; a row moving a joint faster "
+                     "than its speed limit (row to row, and the first row from the target in force) refuses the plan; "
+                     "one plan per 20 ms; the last row holds when the rows run out. Before your first plan every group "
+                     "is under the sport's plan of the stand (/spec robot.stand at the gains kp, kd); a group your plans "
+                     "do not drive stays on the last plan it had; a waist or arms handed back holds where it is (with "
+                     "gravity compensation). There is no walking policy: the legs are always under a plan")
 GAIN_BOUND = ("kp / kd: any values >= 0, as the real G1's LowCmd takes them; every torque still within the motor's "
               "torque-speed curve and peak torque. kp_max is only the simulator's numerical-stability bound (not a "
               "property of the real robot: the PD's damping is integrated implicitly, stable for any kd, so kd_max "
@@ -863,31 +879,35 @@ def robot_camera_spec(W, c: dict) -> dict:
                      f"link's frame it sits at mount.pos_m, looks along mount.forward with mount.up the image's up"}
 
 
-def robot_spec(robot, cams=()) -> dict:
+def robot_spec(robot, cams=(), walking: bool = True) -> dict:
     """The robot as its maker would document it, from the robot library (bodies/unitree_g1): its joints in the
     arbiter's order (range, speed limit, peak torque, the motor's torque-speed curve), the joint groups (columns),
     the servo (the plan's law, the gains a plan runs at by default, the simulator's gain bound, the plan limits), the
-    walking policy's
-    command range, the stand, where the implement is held, and its MJCF (the library's floating G1 without a hand, a
-    site `grip` where the implement is held; its mesh files beside it in the seat)."""
+    walking policy's command range (when the event walks: ThrowEvent.walking), the stand, where the implement is held,
+    and its MJCF (the library's floating G1 without a hand, a site `grip` where the implement is held; its mesh files
+    beside it in the seat)."""
     D = R.BODY.decl
     LL = D["lowlevel"]
     r4 = R.rounded
-    return {"robot": robot.name, "revision": R.BODY.revision, "mass_kg": D["body"]["mass_kg"],
-            "joints": [{"name": j.name, "range": inside(j.lo, j.hi), "max_speed": j.speed, "max_torque": j.torque,
-                        "motor": R.motor(j.name)} for j in robot.joints],
-            "groups": {g: [int(i) for i in R.GROUPS[g]] for g in GROUPS},
-            "servo": {"law": PLAN_LAW, "kp": r4(READY_GAINS[0]), "kd": r4(READY_GAINS[1]),
-                      "kp_max": r4(gain_bounds()[0]),
-                      "kd_max": None if np.isinf(gain_bounds()[1]).all() else r4(gain_bounds()[1]), "bound": GAIN_BOUND,
-                      "max_rows": MAX_ROWS,
-                      "plan_interval_steps": LL["min_plan_interval_steps"], "control_dt_s": 1.0 / RATE_HZ},
-            "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"].get("command_accel"),
-                     "walker": WALKER, "policy": f"{WALKERS[WALKER]}; a walk command hands planned legs back to it "
-                                                 "first (0.3 s blend, then it holds still until the robot is stable)"},
-            "stand": r4(robot.home), "hold": {"hand": robot.hand, "pos": list(robot.grip_pos),
-                                              "quat": list(robot.grip_quat)},
-            "fall_z_m": R.FALL_Z, "mjcf": player_model(robot, cams)}
+    out = {"robot": robot.name, "revision": R.BODY.revision, "mass_kg": D["body"]["mass_kg"],
+           "joints": [{"name": j.name, "range": inside(j.lo, j.hi), "max_speed": j.speed, "max_torque": j.torque,
+                       "motor": R.motor(j.name)} for j in robot.joints],
+           "groups": {g: [int(i) for i in R.GROUPS[g]] for g in GROUPS},
+           "servo": {"law": PLAN_LAW if walking else PLAN_LAW_STANDING, "kp": r4(READY_GAINS[0]),
+                     "kd": r4(READY_GAINS[1]),
+                     "kp_max": r4(gain_bounds()[0]),
+                     "kd_max": None if np.isinf(gain_bounds()[1]).all() else r4(gain_bounds()[1]), "bound": GAIN_BOUND,
+                     "max_rows": MAX_ROWS,
+                     "plan_interval_steps": LL["min_plan_interval_steps"], "control_dt_s": 1.0 / RATE_HZ},
+           "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"].get("command_accel"),
+                    "walker": WALKER, "policy": f"{WALKERS[WALKER]}; a walk command hands planned legs back to it "
+                                                "first (0.3 s blend, then it holds still until the robot is stable)"},
+           "stand": r4(robot.home), "hold": {"hand": robot.hand, "pos": list(robot.grip_pos),
+                                             "quat": list(robot.grip_quat)},
+           "fall_z_m": R.FALL_Z, "mjcf": player_model(robot, cams)}
+    if not walking:
+        out.pop("walk")
+    return out
 
 
 def make_sport(here: str, ev, match=Throws):
