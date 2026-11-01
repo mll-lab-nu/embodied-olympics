@@ -497,7 +497,7 @@ class View:
         self.m = view_model(self.sides, self.lod)
         self.r = mj.Renderer(self.m, height=360, width=480)
         self.rd = mj.MjData(self.m)
-        self.cams, self.cache = [], {}
+        self.cams, self.cache, self.font = [], {}, None
         for lookat, dist, az, el in g1duel.CAMS:
             c = mj.MjvCamera()
             c.lookat[:] = lookat if side == "A" else GW.mir(lookat)
@@ -506,15 +506,17 @@ class View:
         self.pool = _TilePool(side, self.sides, self.lod, int(procs) - 1) if int(procs) > 1 else None
 
     def _draw_tile(self, ci, qpos, text):
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageFont
         mj = self.mj
         self.rd.qpos[:] = qpos
         mj.mj_kinematics(self.m, self.rd)            # the poses (and the lights') are all a picture needs
         mj.mj_camlight(self.m, self.rd)
         self.r.update_scene(self.rd, camera=self.cams[ci])
         img = self.r.render()                        # a new array each call
+        if self.font is None:                        # Pillow's default font, loaded once (per call: 1.5 ms)
+            self.font = ImageFont.load_default()
         stamp = Image.fromarray(img[:STAMP_H, :STAMP_W])                # the stamp's corner only (a whole-tile
-        ImageDraw.Draw(stamp).text((6, 4), text, fill=(255, 255, 255))   # copy cost 1.3 ms)
+        ImageDraw.Draw(stamp).text((6, 4), text, fill=(255, 255, 255), font=self.font)   # copy cost 1.3 ms)
         img[:STAMP_H, :STAMP_W] = np.asarray(stamp)
         return img
 
