@@ -5,8 +5,10 @@ match's scripted pilot: the true course and every drone's position) and not the 
 (builtin_players.py: a mapping pilot with a racing line); it shares no code with either. It runs in its own container
 next to a seat's practice service (core/practice_player.py serves it) and flies one drone of a practice world (opponent "practice_player")
 through the player's interface only: that drone's observation (the telemetry fields + the FPV PNG, the same
-whitelist) and /spec, acts at the high action level (fly: a world-frame velocity and a yaw rate). No ground truth, no
-simulator import.
+whitelist) and /spec, acts at the high action level (fly: a world-frame velocity and a yaw rate). No simulator
+import. Revision 14 (declared, sport.toml [devworld.practice_player] truth_state): a player's telemetry has no position
+or velocity since then; this practice player's drone reads its true position, velocity and attitude and the per-gate
+calls (plugin.Drone.observe gives them to the practice player's seat only), the course still only from its camera.
 
   perception  the orange gate frames in the FPV image (bright, red over green over blue; connected components of at
               least 25 pixels), each frame's quadrilateral from its convex hull (the farthest pair of hull points and

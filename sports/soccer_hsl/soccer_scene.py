@@ -60,12 +60,17 @@ if BODY_NAME not in BODIES:
 #                 standing upright: the circle round its standing footprint; ESTIMATES from the feet's collision
 #                 boxes: T1 feet 0.22 m long, outer edges about 0.31 m apart; T2 0.22 m, 0.27 m)
 #   athlete_head  (yaw, pitch) the Athlete track's skill layer holds the head at (rad): the camera 25 degrees below the
-#                 horizon (8 + 17), as the head cameras of the earlier worlds
+#                 horizon (8 + 17), as the head cameras of the earlier worlds; since soccer-rc-11 the hold of `look`
+#   skill_head_obs (yaw, pitch) what the learned skills read of the head joints (soccer.HEAD_OBS "hold", speeds 0):
+#                 the head angles they were trained with, MEASURED (HEADLOOK 10-31): the skills were trained with the
+#                 head target at athlete_head on the platform PD, where the T1's soft head (kp 1.14) sagged to a pitch
+#                 of 0.64 (walking, sd 0.05) and the T2's stiffer one to 0.325; read at 0.30 the T1's walking skill
+#                 falls within seconds (18 falls in 12 s of ready), read at 0.55-0.72 it walks
 BODY_WORLD = {
     "booster_t1_23dof": dict(head_link="aahead_pitch_link", cam_pos=(0.063961, -0.0115, 0.108406), cam_pitch_deg=8.0,
-                             robot_r=0.20, athlete_head=(0.0, 0.30)),
+                             robot_r=0.20, athlete_head=(0.0, 0.30), skill_head_obs=(0.0, 0.64)),
     "booster_t2": dict(head_link="head_pitch_link", cam_pos=(0.09, 0.0, 0.07), cam_pitch_deg=8.0,
-                       robot_r=0.20, athlete_head=(0.0, 0.30)),
+                       robot_r=0.20, athlete_head=(0.0, 0.30), skill_head_obs=(0.0, 0.325)),
 }
 BW = BODY_WORLD[BODY_NAME]
 

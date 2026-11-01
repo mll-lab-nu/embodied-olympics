@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c58d7000b8bf7da577c694944910fb01614ef495880250d075ed11ab36c80dc8",
+   "digest": "sha256:b62a69d2f0fbea279910093a661d5c17de51fe621003f2a41cff40f9da567830",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:a5a5c277807c806ccc9c7d192d0fbf61f31c3515e81ee458b78e651d480db0f1",
+   "digest": "sha256:ba6fe5edcebde75bc6474f3c483a965cf89a686412269311701225f4d2ca05f3",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
-   "digest": "sha256:ac8d8328b1e00db3c17694323c8680c925c5ba3db705d43866ec2e62064074d6",
+   "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:6d87da19e147c6f812c1b20d70f8548581627f6a4aef40cdde136f5b26f74085",
+   "digest": "sha256:3b933c199e7b2bbf58038f4b40c2f12b4acfea2393b5a500bbb4ff1ca962297f",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:c69d7a9ee0829149cac0888c121fb507b6f6fb9d54101f2c603bc19b8fe0cd0b",
+   "digest": "sha256:1dff0a0d840979e0111a6b71517efb09f0f9d8e102915412e794bd1973484c7d",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",

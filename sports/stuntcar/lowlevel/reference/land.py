@@ -122,7 +122,7 @@ class Controller:
             psi_d = float(np.clip(0.08 * (self.line_y - y) - 0.5 * vy / vx, -0.08, 0.08))
             steer = float(np.clip(1.2 * (psi_d - psi_g) - 0.1 * float(om[2]), -0.1, 0.1))
         if not air and not boosting:
-            return u, wheels, steer
+            return u, np.clip(wheels * c.drv, -c.Tw, c.Tw), steer
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
         bank = 0.0
         if self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:
@@ -175,7 +175,7 @@ class Controller:
                     if arm * tz > 0:
                         u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
-        return u, wheels, steer
+        return u, np.clip(wheels * c.drv, -c.Tw, c.Tw), steer
 
     def _remember(self, u, owner):
         c = self.car

@@ -145,7 +145,7 @@ def analyse(run: Path) -> dict:
               if not x["practice"] and (x["points"] or 0) > 0 and (r.get("jumps") or [{}])[0].get("content")]
     recount = None
     if scored and sf.get("format") in ("trick", "trickopen"):
-        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 3 if sf.get("format") == "trickopen" else 2)
+        tot, pick = counted([dict(points=x["points"], content=c) for x, c in scored], 2)    # trick and trickopen (Chi 11-01): two counted
         for i, _p, nv in pick:
             scored[i][0].update(novelty=nv, counted=True)
         recount = tot
