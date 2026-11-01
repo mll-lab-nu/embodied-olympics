@@ -8,7 +8,7 @@ waist and the arms. It is pure numpy at run time and has the API of `bodies/unit
 the range-stop fine-tune, phase 5, iteration 8699): the official robots' legs (the feasibility test chose v1: 73 %
 against v2's 50 % on the main serve set). It runs backwards at 2.2 m/s (1.2 before), so the platform's receivers reach
 deep balls. v1 before the fixes, v2 and its fix are kept outside the repository (the training host's runner
-directory); v2-fixed goes to the practice NPC with the NPC's own loader.
+directory); v2-fixed goes to the practice player with the practice player's own loader.
 
 ## Result: faster backwards (phase 6, 2026-10-31)
 

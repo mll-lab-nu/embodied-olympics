@@ -19,13 +19,13 @@ version = "4.0.0"                            # 2.0.0 (2026-10-18): open robot co
                                              # (2026-10-21, the Engineer release): sim_navigate out (no goal at the low
                                              # level), only FALCON's policy files (AGILE's and Unitree's out), the
                                              # practice client without serve; 3.1.0 (2026-10-22): the practice
-                                             # client's opponents npc / self, first and per-seat acts; the toss from
+                                             # client's opponents practice partner / self, first and per-seat acts; the toss from
                                              # the left palm (the two-hand service); 3.2.0 (2026-10-22): robot_sim's
                                              # OpenArbiter as the match's (gains within the caps, feed-forward); 3.2.1
                                              # (2026-10-29): the text only (the gains and tau as OPEN_ARB, no toss act);
                                              # 3.3.0 (2026-10-31, main 950bf8e6b): bodies/realism.py (the vendor
                                              # armature), no walking-command rate limit, the practice client's
-                                             # opponent practice_player (was npc), opponent none: your two robots only;
+                                             # opponent practice_player (renamed), opponent none: your two robots only;
                                              # no gain caps (#417: any kp / kd >= 0, clipped at the stability bound;
                                              # the waist and arms' defaults Unitree's walking-deployment gains);
                                              # 4.0.0 (2026-10-31, v0.1 1.6): no walking policy (FALCON's files out:

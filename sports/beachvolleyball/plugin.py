@@ -310,10 +310,10 @@ class Volley(MatchBase):
         if (max(a, b) >= S["set_points"] and abs(a - b) >= 2) or max(a, b) > S["cap_points"]:
             self.over = True
             return
-        if winner != self.serving:                           # 12.2.2.2: the other player of the new serving team
-            self.serving = winner
-            mates, prev = [i for i in range(4) if self.team[i] == winner], self.last_server[winner]
-            self.server = mates[0] if prev is None else next(i for i in mates if i != prev)
+        if sum(self.score.values()) % S["serves_per_turn"] == 0:    # D14: the service in turns of serves_per_turn points
+            self.serving = next(s for s in self.order[:2] if s != self.serving)
+            mates, prev = [i for i in range(4) if self.team[i] == self.serving], self.last_server[self.serving]
+            self.server = mates[0] if prev is None else next(i for i in mates if i != prev)   # its robots in turn
         self.waiting = True
 
     def resume(self):
