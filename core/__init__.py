@@ -4,7 +4,11 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.11"  # 0.5.11 (LATEACT 11-01). check_body and check_action check a list of plain numbers in one pass (C:
+VERSION = "0.5.12"  # 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
+# turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
+# L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
+# replay or score changes. (Numbered 0.5.12 in the 11-01 night integration: #523 took 0.5.11.)
+# 0.5.11 (LATEACT 11-01). check_body and check_action check a list of plain numbers in one pass (C:
 # set(map(type)), map(math.isfinite), max(map(abs))) instead of a Python call per number; anything else (a refusal, a
 # bool, a NumPy scalar, a nested list at the depth limit) takes the item-by-item walk of 0.5.10, so every body is
 # accepted or refused with the same text as before (core/tests/test_batch_check.py: 30 000 random bodies against

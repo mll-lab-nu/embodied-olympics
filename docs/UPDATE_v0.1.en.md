@@ -34,7 +34,7 @@ The numbers live in one place each: the seats in `framework/task/defaults.toml` 
 
 **What to do in the code**
 - Remove every `sim_cpus`, `plan_cpus` and `[pool] cpus` from `sport.toml`. The generator refuses them.
-- `[platform_seat] cpus` may only equal the player seat's size (leave it out for the default).
+- `[platform_seat] cpus` is declared from a measurement (11-01): measure the scripted opponent's program time per step and its late replies, declare the fewest vCPUs that suffice (1 up to a player seat's size) and name the measurement in `measured`; not measured yet: leave it out (the track's seat size, 16). Example: HSL `cpus = 4`.
 - Declare three minimums in `[machine]`: `min_seat_vcpu` (the fewest seat vCPU; the default comes from `[seat.min_cpus]`: Athlete 4, Engineer 8; write it only if your sport differs, optionally as a table by `"<track>"` / `"<format>.<track>"` / `default`), `min_world_vcpu` (the fewest world vCPU at which the sport runs stably) and `min_render` (the render config there, `{workers, procs, threads}`). `min_world_vcpu` is one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. These are for outside users only; official runs always use seats of 16 and a world of 12. Example: `sports/soccer_hsl/sport.toml`.
 
 **How to check**

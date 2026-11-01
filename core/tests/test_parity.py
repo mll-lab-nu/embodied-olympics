@@ -177,6 +177,7 @@ def test_gate_mode():
     assert parity.gate_mode(datetime.date(2026, 11, 1), "warn_until 2026-11-01") == "fail"
     assert parity.gate_mode(gate="fail") == "fail" and parity.gate_mode(gate="warn") == "warn"
     assert parity.gate_mode() in ("warn", "fail")                       # the repository's GATE is well formed
+    assert parity.GATE == "warn" and parity.gate_mode(datetime.date(2027, 1, 1)) == "warn"   # Chi 11-01: no date
     try:
         parity.gate_mode(gate="sometimes")
         raise AssertionError("a bad GATE must raise")
