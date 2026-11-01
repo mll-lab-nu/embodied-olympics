@@ -1032,3 +1032,24 @@ def test_scripted_pair_is_a_platform_seat():
     plat = [x["cmd"] for x in rows if x["ev"] == "cmd" and x["seat"] == "scripted"]
     assert any(c.get("serve") for c in plat) and sum("job" in c for c in plat) >= 3, plat[:3]
     assert replay(SPORT, rows)["state_sha"] == r["digest"]
+
+
+def test_coin_toss_decides_the_first_service_in_every_format():
+    """FIVB 7.1 (revision 20): the seed's coin toss decides who serves first in the duel and the team as in the single
+    format (first_toss); the same seed with the first order swapped swaps who serves first, so over both orders each
+    side serves first once, and over seeds the toss goes both ways."""
+    first_toss = type(SPORT).build.__globals__["first_toss"]
+    team = dict(format="team", seats=("A1", "A2", "B1", "B2"), sides={"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
+    tosses = set()
+    for kw, seeds in ((dict(format="duel", seats=("A", "B")), range(1, 7)), (team, range(1, 3))):
+        for seed in seeds:
+            served = {}
+            for first in ("A", "B"):
+                cfg = MatchConfig(sport="beachvolleyball", seed=seed, first=first, action_level="low", **kw)
+                m = SPORT.build(cfg)
+                served[first] = m.serving
+                assert m.serving == (first if first_toss(cfg) == 0 else {"A": "B", "B": "A"}[first])
+                assert m.half[m.serving] == -1 and m.team[0] == m.serving and m.server == 0
+                tosses.add(first_toss(cfg))
+            assert served["A"] != served["B"], (kw["format"], seed, served)
+    assert tosses == {0, 1}

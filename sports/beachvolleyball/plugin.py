@@ -122,10 +122,12 @@ PIN = {"pin_first": True}                                   # MatchConfig params
 
 
 def first_toss(cfg) -> int:
-    """The single format's coin toss (FIVB 7.1; its winner taken to serve), drawn from the seed (core.rng stream
-    "coin_toss", as billiards' break and curling's hammer): 0 the seat's side serves first, 1 the scripted pair. A
-    practice world or a config with params {"pin_first": true} (the studies and checks that stage a service of the
-    seat) keeps the seat first."""
+    """The coin toss (FIVB 7.1; its winner taken to serve), drawn from the seed (core.rng stream "coin_toss", as
+    billiards' break and curling's hammer), in every format (the duel and the team since revision 20: FIRST_PLAYER's
+    side served first, and with the service deciding most points the first order decided the match): 0 the first
+    side serves first (FIRST_PLAYER's; the seat's in the single format), 1 the other (the scripted pair). Swapping the
+    first order with the same seed swaps who serves first. A practice world or a config with params
+    {"pin_first": true} (the studies and checks that stage a service of the seat) keeps the first side first."""
     p = cfg.params or {}
     if p.get("practice") or p.get("pin_first"):
         return 0
@@ -142,7 +144,7 @@ class Volley(MatchBase):
         self.single = len(sides) == 1
         first = cfg.first if cfg.first in sides else sides[0]
         self.order = [first] + [s for s in sides if s != first] + (["scripted"] if self.single else [])
-        if self.single and first_toss(cfg) == 1:                # FIVB 7.1: the coin toss (its winner serves)
+        if first_toss(cfg) == 1:                                # FIVB 7.1: the coin toss (its winner serves)
             self.order.reverse()
         self.team = {0: self.order[0], 1: self.order[0], 2: self.order[1], 3: self.order[1]}
         self.practice = dict((cfg.params or {}).get("practice") or {})     # a practice world (D1; core/practice.py)
