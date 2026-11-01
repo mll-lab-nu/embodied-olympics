@@ -292,9 +292,8 @@ variant = "outdoor"                   # the centre court by the sea; "arena" (an
                                       # tests (RO_SCENE_VARIANT=arena); the generated tasks use this one
 
 [timing]
-slowdown = 10                         # the user's decision of 10-23 (was 20): a look of four tiles every 50 ms of game time has 500 ms
-                                      # of wall time (frames p90 319 ms locally, 843 ms on a loaded cluster A node: the official
-                                      # evaluation needs uncontended cores); the generator's default
+slowdown = 1                          # real time (UPDATE_v0.1 1.2, Chi 10-31: x1 for every sport). Up to 2026-11-01: 10 (the
+                                      # user's decision of 10-23; a look of four tiles every 50 ms of game time had 500 ms)
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back
@@ -349,11 +348,20 @@ frame_budget_ms = 1000                # one or two 640 x 360 head tiles of four 
                                       # load 18 of 32, 0.76 s on a cluster A node at load 49 (2026-10-22)
 columns = 2                           # the head cameras
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
-latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at c + 6,
-                                      # a later one is a render miss): measured with the oracle in live duels at x20 on cluster A
-                                      # (8 cores, node load 25-32): delivered - frame step p50 2-3, p99 5, over 5 in 0.4-0.6 %,
-                                      # over 6 only each seat's first frame (the render worker's start), so L = p99 + 1 = 6
-                                      # (soccer's rule); singles (4 cores) p99 3-4
+camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): every head camera takes a frame at every 10 ms control
+                                      # step, drawn in the background; observe returns at once the frame taken
+                                      # latency_steps before (core/stream.py; TaskSpec sensors.delivery = every_step)
+latency_steps = 2                     # L (UPDATE_v0.1 1.2): the frame of step c is delivered at c + 2 (20 ms). Up to
+                                      # 2026-11-01: 6 steps on request at x10
+png_level = 0                         # zlib level of the images (lossless; level 1 cost ~18 ms of a frame on cluster A, 0 ~3 ms)
+render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS); single and duel the same
+render_procs = 2                      # each frame's two head tiles drawn side by side (RO_CAMERA_PROCS)
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS). Measured 2026-11-01 on an
+                                      # exclusive cluster A node (Xeon 8592+, one core per CPU), 10 render CPUs apart from
+                                      # the world's 2, a frame every step for 6000 steps: frames later than L = 2 0.00 %
+                                      # (single and duel), later than 1 step 0.03 % single, 2.8 % duel; a frame of 2 tiles
+                                      # p50 / p99 14.7 / 15.5 ms single, 15.2 / 20.9 ms duel (core's FrameStream and
+                                      # camera workers alone, frames of a recorded match; cluster A job 6309006)
 
 [observation.camera_lod]              # the camera-only simplification (core 0.5.4, core/observe.camera_scene): the players' images
                                       # only, never the physics or the spectators' video
@@ -583,4 +591,12 @@ physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
                                       # RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet
+min_world_vcpu = { single = 8, duel = 12, default = "VCPUMIN" }   # 2 for the world + the fewest render CPUs at
+                                      # which the every-step camera keeps L = 2 (frames later than 2 steps 0.00 %):
+                                      # single 6 (4: 99.8 % late), duel 10 (8: 21.6 %). Measured 2026-11-01 on an
+                                      # exclusive cluster A node (Xeon 8592+, SMT off: one CPU = one core, not a hardware
+                                      # thread; EPYC Turin not measured), 6000 steps of a recorded match's frames (cluster A
+                                      # jobs 6309006, 6330857). The world's own step there is 9.5-10.5 ms of the 10 ms
+                                      # (four G1s, joint sensors, self-contacts of the running gait): real-time matches
+                                      # on that CPU lag behind by p99 1.2-1.4 s whatever the vCPU count. team not measured
+min_render = { single = { workers = 2, procs = 2, threads = 2 }, duel = { workers = 2, procs = 2, threads = 2 } }
