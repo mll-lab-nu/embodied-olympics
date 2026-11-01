@@ -43,7 +43,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:2fb2b1decf65c652e0c59aa742e2b23a41dd8f0cdb7465b1ec9432dbf889c62a",
+   "digest": "sha256:8026f243df00d69cb69ce628b4c3ac37adea9af7ed7bd70110afceb9a61119b2",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }

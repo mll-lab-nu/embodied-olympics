@@ -413,6 +413,7 @@ class Reference:
         self.skill, self.step, self.cmd = None, None, None
         self.act_every = LOCAL_EVERY                 # in-process: the control steps between its acts (core/local.py)
         self.stats = []                              # the low level's races: plans, steps between plans, rejections
+        self.warm = False                            # over HTTP: _warm_up done
         import threading
         self.lock = threading.Lock()                 # over HTTP: the camera thread (steer) and the plan loop share
                                                      # torso_at and HurdleSight
@@ -425,6 +426,9 @@ class Reference:
             self.torso_at = {}
             self.skill, self.step = None, None
             self.sight = HurdleSight(self.spec) if self.hurdles and not self.high else None
+        if self.live and not self.high and not self.warm:
+            self.warm = True                         # over HTTP, before the gun: the first race's one-time costs (the
+            self._warm_up(st)                        # skill unpacked and loaded, PIL imported) not after it
         if st.get("race_phase") != "running" or (st.get("you") or {}).get("status") != "running":
             return None
         if self.hurdles and self.high:               # no hurdle skill at the high level: the placeholder
@@ -435,6 +439,16 @@ class Reference:
         if self.live:                                # over HTTP: its own observe / act loop for the race
             return self.race_live(view)
         return self.plan_local(view)
+
+    def _warm_up(self, state):
+        """At x1 the first race paid about 0.3 s after the gun (state 28-30 control steps old at its first plan,
+        reaction 0.44-0.63 s against 0.16 s in races 2 and 3; two lane DQs early in race 1 on cluster A, 11-01): the
+        packed skill's unpacking, its first load and run, PIL's import for the camera thread. Done once, here."""
+        try:
+            from PIL import Image  # noqa: F401
+            _Skill(self.skill_name).run({"vx": 0.0, "vy": 0.0, "wz": 0.0}, state, self.spec)
+        except Exception:                            # noqa: BLE001  (a warm-up only: the race pays it otherwise)
+            pass
 
     def remember(self, state):
         """Over HTTP: the torso IMU of each control step the race loop sees, by step (frame_torso)."""
