@@ -184,7 +184,8 @@ practice_package = "open"             # package 1, the fully open practice: the 
 
 [package]                             # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "lowlevel_api.py", "sim"]
-public_practice = []                  # the practice hooks are the plugin's
+public_practice = ["seat"]            # the practice hooks are the plugin's; seat/ssltwin: the GPU training twin
+                                      # (the Engineer toolkit, seat/ssltwin/README.md; shipped to the Engineer seat by [seat.low] files)
 private_official = ["opponents", "builtin_players.py", "grade.py"]   # opponents/: the official scripted
                                       # levels; builtin_players.py: the reference (the oracle) and the levels' shared
                                       # behaviour; grade.py: the verifier (diagnose.py never enters a simulator)

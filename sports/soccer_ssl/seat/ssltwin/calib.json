@@ -1,0 +1,21 @@
+{
+ "values": {
+  "e_ground": 0.5348,
+  "e_wall": 0.5457,
+  "e_hull": 0.5979,
+  "mu_bounce": 0.2,
+  "chip_spin": 0.3,
+  "spin_keep": 0.5
+ },
+ "fit": {
+  "mu_bounce": 0.2,
+  "chip_spin": 0.3,
+  "fit_err_bounce": 0.3503,
+  "spin_keep": 0.5,
+  "fit_err_spin": 0.6426
+ },
+ "official": {
+  "body_revision": "ssl-4"
+ },
+ "note": "measured by ssltwin.calib from the official world's parity records (ssltwin.parity official)"
+}
