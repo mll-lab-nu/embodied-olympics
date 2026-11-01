@@ -82,3 +82,50 @@ def test_pmap_in_processes_is_the_same():
         if a is not None:
             for x, y in zip(a, b):
                 assert np.array_equal(np.asarray(x), np.asarray(y))
+
+
+def test_arm_ik_derivatives_match_finite_differences():
+    """plan.block_arm and plan.push_arm give arm_lm their residual's derivatives (each joint turns what lies past it
+    about its axis) in place of finite differences: the derivatives agree within the differences' error, and the
+    postures they find are the same within 1e-5 rad (not bit for bit: a round's step differs by ~1e-6)."""
+    import math
+
+    import plan as P
+    from core.episode import load_plugin
+    sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
+    body = type(sport).spec.__globals__["planner_body"]()
+    lm, errs = P.arm_lm, []
+
+    def checked(res, q, free, lo, hi, iters, jac=None):
+        r = res(q)
+        J = np.empty((len(r), len(free)))
+        for c, k in enumerate(free):
+            dq = q.copy()
+            dq[k] += 1e-6
+            J[:, c] = (res(dq) - r) / 1e-6
+        errs.append(float(np.abs(jac(q) - J).max()))
+        return lm(res, q, free, lo, hi, iters, jac)
+
+    def by_differences(res, q, free, lo, hi, iters, jac=None):
+        return lm(res, q, free, lo, hi, iters)
+    g = np.random.default_rng(1)
+    seed = np.r_[P.READY, np.array(P.READY) * body.mirror("right")]
+    for _ in range(40):
+        arm = "right" if g.random() < 0.5 else "left"
+        el, az = math.radians(g.uniform(0, 85)), math.radians(g.uniform(20, 80)) * (-1 if arm == "right" else 1)
+        n = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+        got = []
+        for fn in (checked, by_differences):
+            P.arm_lm = fn
+            try:
+                q = P.block_posture(body, arm, n, seed)
+                c = body.fk(np.zeros(3), np.eye(3), arm, q)[0] if q is not None else None
+                qp = None if q is None else P.push_arm(body, arm, c - 0.05 * n, n, q - 0.6 * (np.arange(7) == 3))
+            finally:
+                P.arm_lm = lm
+            got.append((q, qp))
+        for a, b in zip(*got):
+            assert (a is None) == (b is None)
+            if a is not None:
+                assert np.abs(a - b).max() < 1e-5
+    assert max(errs) < 1e-5
