@@ -386,10 +386,16 @@ def task_id(d, t) -> str:
 
 def task_decl(d, t) -> dict:
     """The sport's declaration as one [[tasks]] entry sees it: the entry's own `timing` table over [timing] (e.g. one
-    track's longer preparation); the declaration itself when the entry has none."""
-    if not t.get("timing"):
+    track's longer preparation) and its own `observation` table over [observation] (e.g. one track's every-step camera
+    at x1: camera_model, latency_steps, render_workers ...); the declaration itself when the entry has neither."""
+    if not t.get("timing") and not t.get("observation"):
         return d
-    return {**d, "timing": {**(d.get("timing") or {}), **t["timing"]}}
+    out = dict(d)
+    if t.get("timing"):
+        out["timing"] = {**(d.get("timing") or {}), **t["timing"]}
+    if t.get("observation"):
+        out["observation"] = {**(d.get("observation") or {}), **t["observation"]}
+    return out
 
 
 def tasks_of(sport: str) -> list[tuple[str, dict]]:
@@ -641,7 +647,9 @@ def sim_env(d, t) -> dict:
            **({"RO_PLATFORM_CPUS": platform_cpuset(d, t)}                         # core 0.5.6: the platform
               if platform_seat_cpus(d, t) else {}),                                  # seat's own L3 domain
            **({"RO_PLAN_WORKERS": str(plan_layout(d, t)[0]), "RO_PLAN_CPUS": str(plan_layout(d, t)[1])}
-              if plan_layout(d, t)[0] else {})}                                      # core 0.5.6: plan workers'
+              if plan_layout(d, t)[0] else {}),                                      # core 0.5.6: plan workers'
+           **({"RO_WORLD_CPU": "first"}                                             # core 0.5.10: the world thread
+              if d.get("observation", {}).get("world_cpu") else {})}                 # on its own CPU
 
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
@@ -2204,6 +2212,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     spec = taskspec(d, t, tid)
     v1 = task_v1(d, t, tid)                        # the Task's TaskSpec v1 (taskspec.json at the task's root)
     runtime = v1["ts"] if RUNTIME_TASKSPEC == "eo-taskspec/1" else spec
+    if runtime is spec and t.get("observation"):   # core 0.5.5: a [[tasks]] entry's own cameras (e.g. one track's
+        spec["sensors"] = v1["ts"]["sensors"]      # every-step camera at x1) reach the world: ro-taskspec/1 sensors
     sha = write_taskspec(out, runtime)             # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1

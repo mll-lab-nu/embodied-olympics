@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.9"   # 0.5.9 (CFGALIGN seats-16, #503 / #505, after #513's 0.5.8; integration round 2 11-01). Seats
+VERSION = "0.5.10"  # 0.5.10 (the badminton G1 stack #485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+# main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
+# "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
+# its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its
+# own RO_<KIND>_<SEAT>_CPUS leaves that CPU free; final.json integrity.world_cpu. And an ro-taskspec/1 file may carry
+# the eo-taskspec/1 sensors group (a task whose cameras differ from its sport's: one track's every-step camera and
+# latency). The world, the records and the replays are unchanged.
+# 0.5.9 (CFGALIGN seats-16, #503 / #505, after #513's 0.5.8; integration round 2 11-01). Seats
 # (SEATCPU option B, Chi 10-31): every player seat and the platform seat 16 vCPU = one L3 domain of the machine
 # (core/machine.py L3_DOMAINS x VCPU_PER_L3_DOMAIN); core/platform_seat.py TRACK_CPUS 16 / 16; machine.fits; declared
 # minimum seat (min_seat_vcpu: Athlete 4, Engineer 8). The platform seat gets a whole L3 domain of its own (allocator

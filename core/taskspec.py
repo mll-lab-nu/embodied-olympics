@@ -616,7 +616,10 @@ def read_ro(data: dict) -> dict:
         match["sides"] = dict(data["sides"]) if data.get("sides") else None
     # the action level is not in a gen-1 file (RCB_ACTION_LEVEL gives it; its `track` is a separate declaration)
     return {"id": data.get("id"), "options": data.get("options") or {}, "timing": data.get("timing") or {},
-            "match": match, "action": {}, "review": {}, "slots": None, "sensors": None, "termination": None,
+            "match": match, "action": {}, "review": {}, "slots": None,
+            # core 0.5.5: a task whose own cameras differ from its sport's (a [[tasks]] entry's observation, e.g. one
+            # track's every-step camera) carries the eo-taskspec/1 sensors group (delivery, cameras[].latency_steps)
+            "sensors": data.get("sensors") if isinstance(data.get("sensors"), dict) else None, "termination": None,
             "continuity": "fresh", "team_channel": "on"}
 
 
