@@ -16,9 +16,10 @@ The four groups of contract ②:
                number), the robot handler's substitute, and batch (several robots' commands at one boundary); every
                command is carried out at the control-step boundary where the core applies it (World.execute) and the
                reply carries its immediate status (the Athlete track); the low level (the Engineer track,
-               lowlevel_api.py, its single source) is the robot's firmware interface: vel (body velocity in the robot's
-               frame) or wheels (four wheel speeds), kick, dribble, substitute, batch; no pose target, the base
-               follows the velocity at the real limits and stops when a command is not renewed in time
+               lowlevel_api.py, its single source) is the robots' radio: one RobotControl message of the SSL
+               simulation protocol per act (each robot's local velocity, kick speed and angle, dribbler speed, as
+               the league's simulators take it), and the robot handler's substitute; no pose target, the base follows
+               the velocity at the real limits and a robot drops its command when it is not renewed within 0.1 s
   referee      phase(): a goal, half time, full time before a shoot-out and every shoot-out kick end a unit (the world
                freezes for the reviews); tiebreaks(): goals -> shoot-out -> coin toss, the referee's own decision
   observation  Division A's main formats (perception vision, soccer_ssl-3): observe_vision(): SSL-Vision's detection
@@ -76,8 +77,8 @@ POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
 
 # ---------------------------------------------------------------------------------------------- the schemas
-SINGLE = ("move", "kick", "dribble", "substitute")   # the high level's command types (the low level's: LL.CHANNEL)
-CHANNEL = {"move": "base", **LL.CHANNEL}               # a robot's independent channels (one command each per batch)
+SINGLE = ("move", "kick", "dribble", "substitute")   # the high level's command types (the low level's: LL.SCHEMA)
+CHANNEL = {"move": "base"}                             # a robot's independent channels (one command each per batch)
 
 
 def _schemas():
@@ -87,7 +88,7 @@ def _schemas():
     SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
     BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
     SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
-    # the low level: the robot's firmware interface (velocity, wheels, kicker, dribbler; no pose target)
+    # the low level: the robots' radio (RobotControl of the SSL simulation protocol) and the robot handler
     LL.configure()
     LOW_SCHEMA = LL.SCHEMA
 
@@ -124,8 +125,13 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
     on_field(number) -> bool."""
     if not isinstance(body, dict):
         raise Refused("the action must be a JSON object")
+    if LL.TYPE in schema and LL.is_robot_control(body):   # the low level's radio command (lowlevel_api.parse)
+        try:
+            return LL.parse(body, robots, on_field)
+        except LL.BadCommand as exc:
+            raise Refused(str(exc)) from None
     single = [k for k in schema if k != "batch"]           # the level's command types
-    if body.get("type") == "batch":
+    if body.get("type") == "batch" and "batch" in schema:
         if set(body) - {"type", "commands"}:
             raise Refused(f"unknown field(s) {sorted(set(body) - {'type', 'commands'})} for batch")
         cmds = body.get("commands")
@@ -146,6 +152,9 @@ def check_act(schema: dict, body, robots: tuple, on_field) -> dict:
             out.append(one)
         return {"type": "batch", "commands": out}
     if body.get("type") not in single:
+        if LL.TYPE in schema:
+            raise Refused(f"unknown action type {body.get('type')!r}: an act is a RobotControl {{\"robot_commands\": "
+                          "[...]} (SSL simulation protocol) or {\"type\": \"substitute\", ...}")
         raise Refused(f"unknown action type {body.get('type')!r}; one of {single + ['batch']}")
     avoid = None
     if body.get("type") == "move" and "avoid" in schema.get("move", {}) and "avoid" in body:
@@ -456,6 +465,8 @@ class SSLMatch(MatchBase):
         self._mut += 1
         if cmd["type"] == "batch":
             return {"results": [self.execute(team, c) for c in cmd["commands"]]}
+        if cmd["type"] == LL.TYPE:
+            return self.execute_radio(team, cmd)
         args = {k: v for k, v in cmd.items() if k not in ("type", "entity")}
         r = self.w.execute(team, int(cmd["entity"]), cmd["type"], args)
         out = {"robot": int(cmd["entity"]), "skill": cmd["type"], "status": r.get("status")}
@@ -463,6 +474,23 @@ class SSLMatch(MatchBase):
             if k in r:
                 out[k] = r[k]
         return out
+
+    def execute_radio(self, team, cmd) -> dict:
+        """One RobotControl (lowlevel_api.parse) at the boundary: each robot's RobotCommand to its firmware
+        (World._radio); a robot that left the field since the check is skipped (errors, as the simulators skip a robot
+        they do not have). The reply mirrors RobotControlResponse: errors, feedback (dribbler_ball_contact), and the
+        results per robot."""
+        errors, results, feedback = list(cmd.get("errors") or []), [], []
+        for c in cmd["commands"]:
+            n = int(c["entity"])
+            if not self.on_field_fn(team)(n):
+                errors.append({"id": n, "code": "ROBOT_OFF_FIELD", "message": f"robot {n} is off the field: skipped"})
+                continue
+            r = self.w.execute(team, n, "radio", {k: v for k, v in c.items() if k != "entity"})
+            results.append({"robot": n, **{k: r[k] for k in ("status", "until", "kick", "kick_angle_used", "wait_s",
+                                                              "dribbler", "reason") if k in r}})
+            feedback.append({"id": n, "dribbler_ball_contact": bool(r.get("ball_in_beam", False))})
+        return {"results": results, "errors": errors, "feedback": feedback}
 
     def state_digest(self):
         w, d = self.w, self.w.data
@@ -497,7 +525,7 @@ class SSLMatch(MatchBase):
         team = self.team_of_seat(seat)
         if self.w.referee.stage == "POST_GAME" or self.stopped is not None:
             return {"rejected": "the world is stopped"}
-        if cmd["type"] != "batch" and cmd["type"] != "substitute" and not self.on_field_fn(team)(cmd["entity"]):
+        if cmd["type"] not in ("batch", "substitute", LL.TYPE) and not self.on_field_fn(team)(cmd["entity"]):
             return {"rejected": f"robot {cmd['entity']} is off the field"}
         return self.execute(team, cmd)
 
@@ -977,7 +1005,8 @@ class SSLSport:
 
     def action_layer(self, level):
         if level not in ("high", "low"):
-            raise ValueError("soccer_ssl has the action levels high (the skill API) and low (the servo interface)")
+            raise ValueError("soccer_ssl has the action levels high (the skill API) and low (the robots' radio: "
+                             "SSL simulation protocol RobotControl)")
         return SkillLayer(level)
 
     def scene(self, cfg):
@@ -1000,9 +1029,11 @@ class SSLSport:
             "action_level": "low" if low else "high",
             **contract,
             "act": (
-                "one command per robot: {'type': 'vel' | 'wheels' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', "
-                "...} or {'type': 'batch', 'commands': [...]} (several robots at one boundary, each at most one command "
-                "per channel: base (vel or wheels), kick, dribble, substitute); N = your robot's number "
+                "one RobotControl of the SSL simulation protocol (protobuf JSON) per act: {'robot_commands': [{'id': "
+                "N, 'move_command': {'local_velocity': {'forward': m/s, 'left': m/s, 'angular': rad/s}}, 'kick_speed': "
+                "m/s, 'kick_angle': deg, 'dribbler_speed': rpm}, ...]} (every robot's whole command at one boundary; "
+                "control_contract robot_control), or the robot handler's {'type': 'substitute', 'entity': 'N', 'to': "
+                "'off' | 'on'}; N = your robot's number "
                 if low else
                 "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
                 "or {'type': 'batch', 'commands': [...]} (several robots at one boundary); N = your robot's number "
@@ -1186,8 +1217,8 @@ def reference_match(format="match", level=None, seed=1, perception="truth", rend
     perception "camera": the player sees what a seat sees (the whitelisted observation and the camera images);
     "truth": the same player with World.truth_view of its team in its view's state (`truth`, which its perception
     then uses instead of the images; never part of an agent's observation) and no images drawn. action_level "low": the
-    Engineer track's oracle (the same player on the low level: builtin_players.LowLevel, its moves lowered to velocity
-    commands).
+    Engineer track's oracle (the same player on the low level: builtin_players.LowLevel, its decisions sent as one
+    RobotControl per call, its moves lowered to local velocities).
     -> {"won", "scores": [ours, theirs], "report": {"goals": [ours, all], "fouls": [ours, all], "cards": [ours, all],
     "refused": [refused acts, acts]}}."""
     from core.local import make_players

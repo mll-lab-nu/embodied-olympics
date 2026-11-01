@@ -147,10 +147,12 @@ def test_schema_is_generated_from_the_contract():
 
 def test_low_level_is_the_firmware_interface():
     """the low level (the Engineer track, lowlevel_api.py; tests/test_engineer.py) has no move at all: a pose target is
-    the skill; its base command is the robot's velocity."""
+    the skill; its command is the robots' radio, a RobotControl of the SSL simulation protocol."""
     m, low = build("duel", action_level="low")
     assert refused(m, low, "A", {"type": "move", "entity": "1", "x": -1, "y": 0, "theta": 0}) == 400
-    assert act(m, low, "A", {"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0})["status"] == "ok"
+    r = act(m, low, "A", {"robot_commands": [{"id": 1, "move_command": {"local_velocity": {
+        "forward": 1.0, "left": 0.0, "angular": 0.0}}}]})
+    assert r["results"][0]["status"] == "ok", r
 
 
 # ------------------------------------------------------------------------------------------------ observation
