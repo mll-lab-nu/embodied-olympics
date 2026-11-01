@@ -15,7 +15,7 @@ else the pass, whose partner blocks it back over when no stroke is in time; tact
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
-service their receivers walk to READY (L3 and the BOSS nearer the net: READY_NEAR); a peer plays a flight once its
+service their receivers walk to READY (L3 and the BOSS staggered: READY_STAGGER); a peer plays a flight once its
 reading is steady (STEADY). They serve with two hands, as players do (a recipe of serves.json: servefit.py): the server
 turns to aim it, then its left palm tosses the ball (aimed by the toss's previews on the world's copy) while its right
 arm winds up and strikes it near the
@@ -119,7 +119,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 0.25, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
               "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
-              "ready": READY_NEAR, **RX}}
+              "ready": READY_STAGGER, **RX}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)

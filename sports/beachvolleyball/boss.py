@@ -26,7 +26,7 @@ from court import HALF_L, HALF_W, SCALE
 BOSS = S.BOSS
 TECH = {"react": 5, "aim_m": 0.0, "read_m": 0.0, "wind_m_s": 0.0, "touches": 2, "serve_x": (3.6 * SCALE, 5.6 * SCALE),
         "serve_y": 2.3 * SCALE, "serve_aim_m": 0.0, "serve_high": 0.1, "legs": "runner", "serves": "serves_fast.json",
-        "swing": S.SWING, "rise": S.SWING_RISE, "ready": S.READY_NEAR,
+        "swing": S.SWING, "rise": S.SWING_RISE, "ready": S.READY_STAGGER,
         **S.RX}                                        # (its block search per play as the levels': scripted.receive;
                                                        # its services L3's: the flat, fast ones, scripted.recipes)
 FORESEE = 120                                          # control steps the world is played on to see their hit's ball
