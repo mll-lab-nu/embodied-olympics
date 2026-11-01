@@ -34,6 +34,7 @@ from bodies.control.arbiter import OWNERS
 import field as F
 import robots as R
 import rules
+import simplify
 from core import parity
 from core.rng import stream
 from core.spec import load
@@ -667,7 +668,8 @@ class Baseball(MatchBase):
                 **({"level": int(self.cfg.level or 1), "opponent": self.opponent_record()} if self.single else {}),
                 "self_collision": {str(i): self.W.team.self_collisions(i) for i in range(R.N)},
                 "power": self.power_record(),
-                **({"walker_usage": self.walker_usage()} if self.open else {})}
+                **({"walker_usage": self.walker_usage()} if self.open else {}),
+                **({"simplify": simplify.active()} if simplify.active() else {})}
 
     # ------------------------------------------------------------------ actions
     def schema(self, seat):

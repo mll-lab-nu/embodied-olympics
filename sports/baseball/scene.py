@@ -22,8 +22,9 @@ import ball as BL
 import field as F
 import robots as R
 import scenery
+import simplify
 
-H = 0.001                                         # s: the physics step
+H = simplify.PHYS_S                               # s: the physics step (0.001; RCB_BB_PHYS_MS: simplify.py)
 ROBOTS = (1 << R.N) - 1                           # bits 0..8: the robots
 FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 # the ball's bounces on the ground fitted to natural turfgrass (Brosnan, McNitt & Schlossberg 2007, J. Test. Eval. 35(6),

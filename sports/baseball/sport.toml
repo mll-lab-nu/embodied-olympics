@@ -458,7 +458,7 @@ practice_package = "open"             # package 1, the fully open practice: the 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "robot_model.py", "robots.py", "field.py", "ball.py",
                   "world.py", "g1team.py", "hands.py", "avoid.py", "waiting.py", "walkplan.py", "navigate.py",
-                  "scene.py", "scenery.py", "scene", "models", "referee.py", "rules.py", "match.py", "lowcmd.py"]
+                  "scene.py", "scenery.py", "scene", "models", "referee.py", "rules.py", "match.py", "lowcmd.py", "simplify.py"]
 public_practice = ["devworld.py", "seat", "lowlevel/cases/public.jsonl"]   # the practice world's hooks (situations, the pitching machine, truth), the seat's low-level toolkit, the public skill-test requests
 private_official = ["skills.py", "batting.py", "throwing.py", "fielding.py", "tactics.py", "scripted.py", "poses.py",
                     "calibrate.py", "b9.py", "builtin_players.py", "reference_check.py", "grade.py", "swings.json",

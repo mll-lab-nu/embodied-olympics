@@ -36,7 +36,7 @@ import throwing
 from core.sport import Refused
 from g1team import motion_end
 from match import FIELDING, LINEUP
-from world import DT, SUB
+from world import DT
 
 MOVE_EASE_S = 0.8                           # s: a move's upper body back to the ready pose
 SQUARE_HOLD = 20                            # control steps a square's legs are held before FALCON takes them
@@ -102,7 +102,7 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
             return {"type": "noop"}, {"not_done": why}
         plan, n, cell = got
         low, *after = throwing.commands(team, i, {**plan, "now": start if setup else None})
-        cmds = [*setup, {**low, "open": round(n * DT / SUB, 3)}, *after]
+        cmds = [*setup, {**low, "open": round(n * DT / throwing.SUB, 3)}, *after]
         info = {"release": {k: round(cell[k], 2) for k in ("speed", "elevation")}}
         cmds = [{**c, "entity": ent} for c in cmds]
         return (cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds}), info
