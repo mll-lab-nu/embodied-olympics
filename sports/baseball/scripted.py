@@ -572,6 +572,20 @@ class Team:
 
     # ------------------------------------------------------------------ fielding
     def field(self, only=None):
+        """Every REPLAN steps of a play: the fielders with the ball to play (play_ball), then the others out of the
+        runners' ways (clear_paths: after this step's chaser and coverer are chosen, so that none of them is sent two
+        moves a step, 11-01)."""
+        self.play_ball(only)
+        m = self.m
+        holder = m.W.hands.holder
+        held_by = ROLE_OF.get(holder[0]) if holder is not None else None
+        busy = {r for r in FIELD_ROLES if m.k < self.busy.get(r, 0)} | set(self.recv)
+        fallen = {r for r in FIELD_ROLES if m.W.fallen(R_OF[r])}
+        self.clear_paths({r: tuple(m.W.team.pos(R_OF[r])) for r in FIELD_ROLES},
+                         [r for r in FIELD_ROLES if r not in busy | fallen | set(self.down) | set(self.quick) |
+                          {self.chaser, self.cover, held_by, "catcher"}])
+
+    def play_ball(self, only=None):
         """Every REPLAN steps of a play (only: these fielders; a loose pitch: the catcher): the chaser to the ball (the
         ball on the ground at the middle of its scoop's reach: there, still and facing it, the scoop; in the air, the
         glove's pocket up to it; a fly ball one can reach: fly), the coverer on first base (beside it once the
@@ -590,8 +604,6 @@ class Team:
             for d in (self.moves, self.sent, self.busy, self.down, self.settling, self.scooped, self.handing):
                 d.pop(r, None)
         held_by = ROLE_OF.get(holder[0]) if holder is not None else None
-        self.clear_paths(pos, [r for r in FIELD_ROLES if r not in busy | fallen | set(self.down) | set(self.quick) |
-                               {self.chaser, self.cover, held_by, "catcher"}])
         if holder is None:
             if self.thrown:                                  # our throw on its way: the coverer's glove to it
                 self.receive()
@@ -999,8 +1011,8 @@ class Team:
         """Fielders with nothing to do (idle) out of the other side's runners' ways: one within CLEAR_M of the way from
         a runner off its base to its next base, ahead of it, steps out square to that way to CLEAR_M + CLEAR_OUT, on
         its own side (a fielder neither holding nor fielding the ball that impedes a runner obstructs it: OBR 6.01(h),
-        Definitions: Obstruction)."""
-        m = self.m
+        Definitions: Obstruction); one in two runners' ways, out of the nearer one's (one move a step)."""
+        m, out = self.m, {}
         for r in m.game.runners():
             if r["on_base"] or r["base"] >= rules.HOME or r["rid"] not in m.slots:
                 continue
@@ -1015,10 +1027,11 @@ class Team:
                 q = np.asarray(pos[role], float) - a
                 t = float(q @ u)
                 off = float(u[0] * q[1] - u[1] * q[0])        # left of the way
-                if 0.0 < t <= L + CLEAR_M and abs(off) < CLEAR_M:
+                if 0.0 < t <= L + CLEAR_M and abs(off) < CLEAR_M and float(np.hypot(*q)) < out.get(role, (np.inf,))[0]:
                     side = 1.0 if off >= 0.0 else -1.0
-                    to = a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]])
-                    self.move(role, (float(to[0]), float(to[1])), None)
+                    out[role] = (float(np.hypot(*q)), a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]]))
+        for role, (_, to) in out.items():
+            self.move(role, (float(to[0]), float(to[1])), None)
 
     def cover_move(self, pos, to, face):
         """The coverer to `to` facing `face`, unless its walk there crosses the way of a runner bound for second or
@@ -1380,7 +1393,11 @@ class Team:
     def move(self, role, xy, face, tol=None, hold_face=False):
         """A move, sent again only if its point or facing changed by tol (m, rad; MOVE_TOL: each move restarts the
         walk); hold_face: facing `face` all the way (a chaser comes in facing the ball, turning as it walks: no turn on
-        the spot, which the walk's last metre, kept on its heading, otherwise leaves for there)."""
+        the spot, which the walk's last metre, kept on its heading, otherwise leaves for there). One a robot a control
+        step: a later one that step is not sent (its arbiter takes one plan per 20 ms; refused, it was still kept as
+        sent, so the robot was never sent there: a coverer left off its base for a second or more, 11-01)."""
+        if self.moved.get(role) == self.m.k:
+            return
         last, tol = self.moves.get(role), tol or MOVE_TOL
         if last is not None and math.dist(last[0], xy) < tol[0] and (
                 face is None and last[1] is None or face is not None and last[1] is not None and
