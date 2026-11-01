@@ -357,17 +357,27 @@ def test_exploit_over_the_shoulder():
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
 
 
+EARLY_S = (0.2, 0.25, 0.3, 0.35, 0.4)   # how early the technique lets go in the after-release tests: the first at which,
+                                      # without the rule, the robot touches the javelin again (the stance decides where)
+
+
 def test_exploit_push_after_release():
     """Let go, the robot cannot touch the javelin again (ThrowEvent.free_after_release, the user's decision of
-    2026-10-30: a push after the release gave marks the release speed cannot). The technique let go 0.2 s early
+    2026-10-30: a push after the release gave marks the release speed cannot). The technique let go early (EARLY_S)
     (slow), then its swing on or the arm stopped: without the rule the swing pushes it (contacts after the release,
     another landing); with it the flight and the landing are the same, and nothing touches it."""
     assert SPORT.ev.free_after_release
-    trial = lambda free, swing: audit.after_release(SPORT.ev, STANCE, PLAN, 0.2, free, swing)   # noqa: E731
-    swung, stopped = trial(False, True), trial(False, False)
-    assert swung["release"] == stopped["release"] and swung["push"]                       # the hole
-    assert swung["landing"]["pos"] != stopped["landing"]["pos"]
-    swung, stopped = trial(True, True), trial(True, False)
+
+    def trial(early, free, swing):
+        return audit.after_release(SPORT.ev, STANCE, PLAN, early, free, swing)
+
+    def hole(early):                                    # without the rule the swing on pushes it: another landing
+        swung, stopped = trial(early, False, True), trial(early, False, False)
+        return (swung["release"] == stopped["release"] and swung["push"] and swung["landing"] and stopped["landing"]
+                and swung["landing"]["pos"] != stopped["landing"]["pos"])
+    early = next((e for e in EARLY_S if hole(e)), None)
+    assert early is not None, f"no early release in {EARLY_S} s whose swing on pushes the javelin"
+    swung, stopped = trial(early, True, True), trial(early, True, False)
     assert swung["release"] == stopped["release"] and not swung["push"] and not stopped["push"]
     assert swung["landing"] == stopped["landing"]
     assert np.array_equal(swung["path"][:-1], stopped["path"][:-1])     # the flight (the last step: the landing's)
@@ -375,12 +385,19 @@ def test_exploit_push_after_release():
 
 def test_exploit_head_hit_after_release():
     """The hole as task 26's run used it (69 ms after the release the robot's head, one of torso_link's collision
-    geoms, hit the javelin: 7.27 -> 14.12 m/s, 16.9 m): let go 0.2 s early, the javelin sent at the head at 6 m/s.
+    geoms, hit the javelin: 7.27 -> 14.12 m/s, 16.9 m): let go early (EARLY_S), the javelin sent at the head at 6 m/s.
     Without the rule the trunk pushes it (another landing); with it the javelin goes through the trunk (overlapping
     it, no force), and its flight and landing are the same whether the arm swings on or stops."""
-    hit = lambda free, swing: audit.after_release(SPORT.ev, STANCE, PLAN, 0.2, free, swing, at_head_m_s=6.0)  # noqa: E731
-    off, swung, stopped = hit(False, False), hit(True, True), hit(True, False)
-    assert off["push"].get("torso_link", 0) > 0 and off["landing"]["pos"] != stopped["landing"]["pos"]
+    def hit(early, free, swing):
+        return audit.after_release(SPORT.ev, STANCE, PLAN, early, free, swing, at_head_m_s=6.0)
+
+    def hole(early):                                    # without the rule the trunk pushes it: another landing
+        off, stopped = hit(early, False, False), hit(early, True, False)
+        return (off["push"].get("torso_link", 0) > 0 and off["landing"] and stopped["landing"]
+                and off["landing"]["pos"] != stopped["landing"]["pos"])
+    early = next((e for e in EARLY_S if hole(e)), None)
+    assert early is not None, f"no early release in {EARLY_S} s whose javelin the trunk pushes"
+    swung, stopped = hit(early, True, True), hit(early, True, False)
     assert not swung["push"] and not stopped["push"] and stopped["overlap"] > 0
     assert swung["landing"] == stopped["landing"]
     assert np.array_equal(swung["path"][:-1], stopped["path"][:-1])
