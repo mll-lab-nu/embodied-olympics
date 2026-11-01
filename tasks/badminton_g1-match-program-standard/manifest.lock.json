@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:9b1c0b18e9cb80bf5527a8d9429e49f46701a622736b16bebaae8ffb9336e06f",
+   "digest": "sha256:7411515e4157f4c8a533ff60ba452b4e3542ab3aa9181525a0dfc83fd1ef18dc",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
@@ -69,7 +69,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:e5bf80afb3e0a46c6d9655afdb2936790970263824fb3d2e16b1e8c3281ea88d",
+   "digest": "sha256:fc9a51b09d46117daccddd5251bea50f167fb9d49a997595fcc66567254d3b27",
    "ref": "private://badminton_g1/opponent"
   },
   "seed_pool": {

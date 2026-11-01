@@ -231,7 +231,10 @@ class Eye:
     NET_MARGIN = float(os.environ.get("ENGREF_NETMARGIN", "0.5"))   # sidelines, and this far over the net top
     BH_NET = float(os.environ.get("ENGREF_BH_NET", "0"))   # m: more net clearance asked of the backhands
     FH_BONUS = float(os.environ.get("ENGREF_FH_BONUS", "0.3"))   # the choice's preference for the forehand
-    W_X = float(os.environ.get("ENGREF_WX", "1.0"))   # the choice's weight on the return's distance from the middle
+    W_X = float(os.environ.get("ENGREF_WX", "1.0"))
+    BASE_RULE = os.environ.get("ENGREF_BASE_RULE", "score")   # score | fhfirst (sticky side, forehand first: tried
+                                                 # round 3, more serve aces; kept for the record)
+    base_choice = None   # the choice's weight on the return's distance from the middle
     SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
     LAND_CORR_V2 = {"x": -0.39, "y": {0.8: -0.5, 0.9: -0.5, 1.0: -0.43, 1.1: -0.27, 1.25: -0.37, 1.4: -0.51, 1.6: -0.62,
@@ -367,8 +370,22 @@ class Eye:
         pick = None
         if prev is not None:
             pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1] and good[m]), None)
+        allow = np.ones(len(cand), bool)
+        if me is not None and self.BASE_RULE == "fhfirst" and bh.any():
+            # the stroke side: kept once chosen while it still has a good option; else the forehand whenever one of
+            # its good options is reachable in time; the backhand only beyond that (round 3: switching sides in
+            # the first fits let plain serves through)
+            mv_all = np.array([max(0.0, 0.45 + max(abs(Z[j][0] - o["rel"][0] - me[0]) / self.SPEED[0],
+                                                   abs(Z[j][1] - o["rel"][1] - me[1]) / self.SPEED[1]) - (T[j] - t_now))
+                               for _, o, j in cand])
+            pb = self.base_choice[1] if (self.base_choice is not None and self.base_choice[0] == self.key) else None
+            same = np.array([o.get("base", "fh") == pb for _, o, _ in cand]) if pb else None
+            if pb is not None and (good & same).any():
+                allow = same
+            elif (good & ~bh & (mv_all <= 0.0)).any():
+                allow = ~bh
         if pick is None:
-            gi = np.nonzero(good)[0]
+            gi = np.nonzero(good & allow)[0]
             if len(gi):                          # deep and towards the middle of the far half's width
                 hs = np.hypot(vh[gi, 0], vh[gi, 1])          # slower heads forgive timing errors
                 slow = np.array([cand[m][1]["scale"] >= 1.4 for m in gi], float)   # the slow strokes' returns
@@ -393,6 +410,8 @@ class Eye:
                 pick = next((m for m, (_, o, _) in enumerate(cand) if o["scale"] == 1.0 and o["row"] == o["crow"]), 0)
         i, o, j = cand[pick]
         self.choice = (self.key, i)
+        if good[pick]:
+            self.base_choice = (self.key, o.get("base", "fh"))
         k_c = int(round(T[j] / DT))
         return {**base, "k_c": k_c, "contact": Z[j].round(4).tolist(), "rel": o["rel"], "scale": o["scale"],
                 "base": o.get("base", "fh"), "normal": o["normal"], "vel": o["vel"], "vin": vin[pick].round(4).tolist(),
@@ -559,6 +578,10 @@ class EngReference:
     K_POS, A_MAX = float(os.environ.get("ENGREF_KPOS", "3")), 2.0   # the position controller: gain (1/s),
                                                  # deceleration (m/s^2)
     DEAD = 0.03                                  # m: closer than this, stand still
+    TARGET_SWING = os.environ.get("ENGREF_TARGET_SWING", "0") == "1"   # the pelvis target follows a running stroke
+                                                 # of the other side (tried round 3 with fhfirst)
+    STABLE = int(os.environ.get("ENGREF_STABLE", "0"))   # a stroke starts only after this many plans in a row on
+                                                 # its side (0: at once)
     V_LAG_FWD = float(os.environ["ENGREF_VLAG_FWD"]) if os.environ.get("ENGREF_VLAG_FWD") else None   # s: depth
     V_LAG_D = float(os.environ.get("ENGREF_VLAG_D", "0"))   # m: the lag fades out from 0.5 to 1.5 times this
                                                  # distance from the target (0: everywhere)
@@ -616,6 +639,8 @@ class EngReference:
             self.eye.walk_corr()
         self.plan, self.swing, self.serving, self.target = None, None, None, None
         self.key = None
+        self.choices = []
+        self.base_run = (None, 0)
         self.stats = {"decide_s": [], "walk_steps": 0, "strokes": 0, "retimes": 0, "falls_seen": 0, "plans": 0,
                       "refused": 0, "late": 0, "serves": 0, "let_go": 0}
 
@@ -649,6 +674,14 @@ class EngReference:
     def take_plan(self, pl):
         if pl.get("key") is None:
             return
+        prev = self.plan if (self.plan or {}).get("key") == pl.get("key") else None
+        if prev is None or (prev.get("base"), prev.get("scale"), prev.get("row")) != \
+                (pl.get("base"), pl.get("scale"), pl.get("row")):      # the stroke choices of each shot (diagnostics)
+            self.choices.append([list(pl["key"]) if isinstance(pl["key"], (list, tuple)) else pl["key"],
+                                 pl.get("k_fit"), pl.get("base"), pl.get("scale"), pl.get("row"), pl.get("k_c"),
+                                 pl.get("ret_good")])
+        b = (pl.get("key"), pl.get("base")) if pl.get("k_c") is not None and pl.get("ret_good") else None
+        self.base_run = (b, self.base_run[1] + 1) if (b is not None and self.base_run[0] == b) else (b, 1 if b else 0)
         self.plan = pl
         self.stats["plans"] += 1
 
@@ -706,6 +739,12 @@ class EngReference:
             dy = WK.yaw_of(q) - math.pi / 2       # the head's offset turns with the pelvis
             c_, s_ = math.cos(dy), math.sin(dy)
             hr = pl.get("rel") or HIT_REL
+            sw = self.swing
+            if self.TARGET_SWING and sw is not None and sw.get("base", "fh") != pl.get("base", "fh"):   # the arm is on the other side's
+                so = next((o for o in self.eye.table.options if o.get("base", "fh") == sw.get("base", "fh") and
+                           o["scale"] == sw["scale"] and o["row"] == sw["row"]), None)      # stroke: its offset
+                if so is not None:
+                    hr = so["rel"]
             rel = np.array([c_ * hr[0] - s_ * hr[1], s_ * hr[0] + c_ * hr[1]])
             tgt = np.asarray(pl["contact"][:2], float) - rel + np.array([0.0, self.Y_OFF])
             t_rem = max(0.05, (pl["k_c"] - k) * DT)
@@ -872,6 +911,8 @@ class EngReference:
         if sw is None:
             if k_c - k > row + 1 + self.SEND:
                 return None
+            if self.STABLE and (self.base_run[0] != (pl.get("key"), bs) or self.base_run[1] < self.STABLE):
+                return None                         # the side not settled yet
             idx, why = stroke_plan(sc, k, k_c, row, base=bs)
             if idx is None:
                 return None

@@ -68,6 +68,7 @@ def main():
     ap.add_argument("--t-react", type=float, default=0.25)
     ap.add_argument("--truth", action="store_true", help="machine: plan from the launch's true flight (diagnostic)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--record", default=None, help="NPZ of every 2nd step's snapshot (diag/render_g1eng.py)")
     a = ap.parse_args()
     os.environ.setdefault("MUJOCO_GL", "egl")
     import numpy as np
@@ -194,9 +195,22 @@ def main():
                     "rarm": [round(float(x), 3) for x in rs["joints"][22:29]],
                     "rarm_target": [round(float(x), 3) for x in w.joint_view()["targets"][22:29]]})
         n_shots = len(m.g.shots)
+        if a.record and k % 2 == 0:
+            sv = m.g.snapshot_view()
+            R = rec.setdefault("rec", {"k": [], "qpos": [], "sh": [], "point": []})
+            R["k"].append(k); R["qpos"].append(np.concatenate(sv["qpos"]).astype(np.float32))
+            R["sh"].append(list(sv["sh"]) + [float(sv["live"])]); R["point"].append(int(m.g.leg.get("point", -1)))
         t0 = time.perf_counter()
         m.step()
         rec["world_s"].append(time.perf_counter() - t0)
+        for sh in m.g.shots[n_shots:]:                # every shot: its flight as the receiver sees it, where it stood
+            rs_ = 1 - sh["side"]
+            at = rec["robot_at"].get(m.names[rs_], {}).get(k)
+            rec.setdefault("shot_log", []).append({
+                "point": sh["point"], "k": int(sh["k"]), "side": sh["side"], "serve": bool(sh.get("serve")),
+                "p": np.round(np.asarray(RL.to_side(rs_, m.g.sh.p), float), 4).tolist(),
+                "v": np.round(np.asarray(RL.to_side(rs_, m.g.sh.v), float), 4).tolist(),
+                "receiver_at": None if at is None else [round(at[0], 3), round(at[1], 3)]})
         for sh in m.g.shots[n_shots:]:                # diagnostics: what the hit did against the plan's model
             s = m.names[sh["side"]]
             if s not in players or sh.get("serve"):
@@ -239,7 +253,9 @@ def main():
            "refused": rec["refused"], "refused_why": rec["refused_why"][:30], "applied": rec["applied"],
            "render_s": E._pct(rec["render_s"]), "world_s": E._pct(rec["world_s"]),
            "players": {s: players[s].summary() for s in seats},
-           "contacts": rec.get("contacts", []), "hit_diag": rec.get("hits", []),
+           "contacts": rec.get("contacts", []), "hit_diag": rec.get("hits", []), "shot_log": rec.get("shot_log", []),
+           "choices": {s: players[s].choices for s in seats},
+           "shots": list(g.shots),
            "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
     if a.mode == "machine":
         feeds = []
@@ -285,6 +301,10 @@ def main():
                           "hit_of_returnable": sum(f["hit"] for f in R),
                           "returned_all": sum(f["returned"] for f in feeds), "by_move": bins}
         out["feeds"] = feeds
+    if a.record and rec.get("rec"):
+        R = rec["rec"]
+        np.savez_compressed(a.record, k=np.array(R["k"]), qpos=np.stack(R["qpos"]), sh=np.array(R["sh"], np.float32),
+                            point=np.array(R["point"]))
     json.dump(out, open(a.out, "w"), indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o))
     print(json.dumps({k_: out.get(k_) for k_ in ("scores", "points", "hits", "rally_hits", "point_endings", "falls",
                                                     "refused", "machine")}), flush=True)
