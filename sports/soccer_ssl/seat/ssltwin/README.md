@@ -49,8 +49,11 @@ One `step()` is one 10 ms control step of the official world:
    the chip at the fixed 45 deg.
 2. **The base.** The setpoint generator of the firmware (`bodies/servo.py` PlanarBase, velocity mode as
    `RatePlanarBase.step_vel`), ported line by line: the speed on the norm, acceleration 4.7, braking 5.9 within one
-   grip, jerk 235; yaw rate 20, acceleration 50, jerk 2500. Its top speed is 2.93 m/s (the velocity guard). The robot
-   is its setpoint (the official 1 kHz PD tracks it within millimetres).
+   grip, jerk 235; yaw rate 20, acceleration 50, jerk 2500. Its top speed is 2.93 m/s (the velocity guard). The body
+   follows the setpoint through the firmware's PD at 1 ms (cubic Hermite between the 10 ms knots, acceleration
+   feed-forward, each axis capped at drive_force_n / drive_torque_nm); a body pushed more than resync_m (or 0.2 rad)
+   off its setpoint restarts the generator from its measured state (Rig._step_begin). Turning while driving fast
+   asks for more centripetal acceleration than the drive has: the body lags, as the official robot does.
 3. **Contacts.** Robots are 0.089 m discs; robot-robot contact is inelastic along the normal with equal masses;
    walls and the goals' walls block robots (a robot may enter the goal mouth).
 4. **The ball** (`ball_substeps` = 5 sub-steps of 2 ms). Sliding (3.43 m/s^2) until it rolls without slip (a solid
@@ -91,7 +94,7 @@ receiving, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md
 
 | the official world | the twin |
 |---|---|
-| MuJoCo rigid bodies, 1 ms, a 1 kHz PD on the setpoint | the setpoint itself (exact generator), 10 ms; the ball in 2 ms sub-steps |
+| MuJoCo rigid bodies, 1 ms, a 1 kHz PD on the setpoint | the same generator, the same PD (force caps, re-sync) at 1 ms on a point body; the ball in 2 ms sub-steps |
 | soft contacts (restitution 0.53-0.60, friction on spin) | restitution and spin friction measured in the official world (`calib.json`) |
 | robots turn when pushed off-centre | robots never turn from contacts (pushing differs most) |
 | plunger and chip shovel push the ball through contact | an impulse after the derived soft-range delay; a calibrated backspin for chips |
@@ -103,10 +106,10 @@ Recalibrate (`python -m ssltwin.calib REF.json --write`) after a change of the o
 
 ## Throughput and resources (measured; the report has the table)
 
-Env steps/s (one decision = 5 control steps, CUDA graph), A100 40 GB alone: 1v1 1.9x10^6 (batch 16 384) / 4.2x10^6
-(65 536), 11v11 1.5x10^6 / 1.8x10^6. Small batches are launch-bound (about 6 ms a step): use 16 k envs or more. On 16 CPU
-threads (no GPU): 1v1 0.9-1.3x10^5, 11v11 3.6-4.3x10^4 at batch 4 096. Memory: a 1v1 batch of 65 536 holds about 0.1 GB
-of GPU memory, 11v11 at 65 536 about 2 GB; the PPO example about 2 GB.
+Env steps/s (one decision = 5 control steps, CUDA graph), A100 40 GB alone: 1v1 1.8x10^6 (batch 16 384) / 4.0x10^6
+(65 536), 11v11 1.3x10^6 / 1.5x10^6. Small batches are launch-bound (about 6 ms a step): use 16 k envs or more. On 16 CPU
+threads (no GPU): 1v1 about 0.9x10^5, 11v11 about 4x10^4 at batch 4 096. Memory: a 1v1 batch of 65 536 holds about
+0.16 GB of GPU memory, 11v11 at 65 536 about 2.4 GB; the PPO example about 2 GB.
 
 The SSL Engineer seat has **no GPU by default** (Chi 11-01; 32 GiB and 8192 pids as every Engineer seat, #533): the
 twin then runs on the seat's CPU threads. The GPU-probe test cells give the seat half an RTX PRO 6000 (MIG 2g.48gb) per
