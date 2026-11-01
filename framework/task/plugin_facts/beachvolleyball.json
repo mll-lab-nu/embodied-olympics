@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:78d94c2df2d8567060be747a6e0ec51cde132eba7a8de78ebbd033787e9b48b2",
+ "source": "sha256:48e7522a79c2c245e72da4fa5d84552a24b2c74531c59bc3db73ca96c733ce5a",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {

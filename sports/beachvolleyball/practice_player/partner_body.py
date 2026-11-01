@@ -147,10 +147,11 @@ def swing_rows(q_w, q_e, T, delay, n, share=None, vmax=None):
     return Q, QD
 
 
-def toss_rows(arm: Arm, q_now, tp, tR, height: float, accel: float = 25.0, brake: float = 30.0, settle: int = 25):
-    """The server's toss: the palm under the ball straight up (its face kept) at `accel`, then braked at `brake`
-    (harder than gravity: the ball lifts off with the palm's speed and rises about `height`), then held. (Q, QD, the
-    step the braking starts at)."""
+def toss_rows(arm: Arm, q_now, tp, tR, height: float, accel: float = 25.0, brake: float = 30.0, settle: int = 25,
+              lean=(0.0, 0.0)):
+    """The server's toss: the palm under the ball up (its face kept; leaning lean = (dx, dy) per metre up) at
+    `accel`, then braked at `brake` (harder than gravity: the ball lifts off with the palm's speed and rises about
+    `height`), then held. (Q, QD, the step the braking starts at)."""
     c, m, *_ = arm.fk(q_now, tp, tR)
     up = m if m[2] > 0 else -m
     v = math.sqrt(2 * 9.81 * height)
@@ -165,7 +166,7 @@ def toss_rows(arm: Arm, q_now, tp, tR, height: float, accel: float = 25.0, brake
         VZ.append(vz)
     Q, q = [], np.asarray(q_now, float)
     for z in Z:
-        q, _, _ = arm.ik(c + np.array([0.0, 0.0, z]), up * np.sign(m @ up), q, tp, tR, iters=20)
+        q, _, _ = arm.ik(c + np.array([lean[0] * z, lean[1] * z, z]), up * np.sign(m @ up), q, tp, tR, iters=20)
         Q.append(q)
     Q = np.array(Q)
     return Q, np.gradient(Q, DT, axis=0), n1

@@ -9,7 +9,10 @@ flight estimate. numpy + Pillow only.
   flight     gravity and drag on the ball relative to the wind (/spec ball, air density); the state at the newest
              frame fitted to the rays of the frames since the flight began: a linear least squares without drag, then
              Gauss-Newton with drag; frames that no longer fit (the ball was hit) start a new flight; the wind from the
-             flights that fit well and long, averaged
+             flights that fit well and long, averaged, until the windsocks give it
+  wind       the windsocks (/spec windsocks: their mouths; sport.toml windsocks: 1.8 m, 5 stripes from the mouth,
+             orange and white, drooping by 90 deg x (1 - speed / full)): the heading and droop whose drawn stripes fit
+             the orange pixels in the head tiles best; the median of its reads
 """
 from __future__ import annotations
 
@@ -25,11 +28,19 @@ import partner_body as body
 G = np.array([0.0, 0.0, -9.81])
 DT = 0.01
 ANGLE_TOL = 0.012                               # rad: a ray farther than this from the fitted flight does not fit
+SOCK_POINTS, SOCK_AGREE = 12, 0.6               # a windsock read: axis points in view at least, its score
+MOUTH_PX = 10                                   # px: a sock is read only with its mouth this far inside a tile
 
 
 def yellow(img: np.ndarray) -> np.ndarray:
     r, g, b = (img[..., i].astype(np.int32) for i in range(3))
     return (r >= 55) & (100 * g >= 66 * r) & (100 * g <= 106 * r) & (100 * b <= 42 * r)
+
+
+def orange(img: np.ndarray) -> np.ndarray:
+    """The windsocks' orange stripes (not the robots' red shirts: less green, more blue)."""
+    r, g, b = (img[..., i].astype(np.int32) for i in range(3))
+    return (r >= 90) & (100 * g >= 33 * r) & (100 * g <= 58 * r) & (100 * b <= 12 * r)
 
 
 def blobs(mask: np.ndarray, cell: int = 4) -> list:
@@ -101,6 +112,7 @@ class Eyes:
                      0.5 * hc["height"] / math.tan(math.radians(hc["fovy_deg"]) / 2),
                      (hc["width"] / 2, hc["height"] / 2))
         self.lit, self.frames = None, 0          # the sideline tile's yellow counts (scenery)
+        self.heads: list = []                     # the last view's head cameras and their tiles
         self.r = spec["ball"]["diameter_m"] / 2
 
     def head_camera(self, rob):
@@ -108,14 +120,28 @@ class Eyes:
         pos, fwd, up, k, c = self.head
         return Camera(tp + tR @ pos, tR @ fwd, tR @ up, k, c)
 
+    def decode(self, view):
+        """This view's image (RGB) or None; self.heads: its head cameras and their tiles [(robot, Camera, tile)]."""
+        st, ob = view.get("state") or {}, view.get("observation") or {}
+        png = ob.get("image_png_b64")
+        self.heads = []
+        if not png:
+            return None
+        img = np.asarray(Image.open(io.BytesIO(base64.b64decode(png))).convert("RGB"))
+        for t in ob.get("tiles") or []:
+            rob = (st.get("robots") or {}).get(t["camera"][4:]) if t["camera"].startswith("head") else None
+            if rob is not None:
+                self.heads.append((t["camera"][4:], self.head_camera(rob),
+                                   img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]]))
+        return img
+
     def look(self, view, near=None):
         """The rays [(origin, direction, camera)] at the ball in this view's tiles; near: where the ball is expected
         (a blob whose ray passes within 1.5 m of it is preferred)."""
         st, ob = view.get("state") or {}, view.get("observation") or {}
-        png = ob.get("image_png_b64")
-        if not png:
+        img = self.decode(view)
+        if img is None:
             return []
-        img = np.asarray(Image.open(io.BytesIO(base64.b64decode(png))).convert("RGB"))
         out = []
         for t in ob.get("tiles") or []:
             name = t["camera"]
@@ -154,6 +180,97 @@ class Eyes:
         return out
 
 
+# ------------------------------------------------------------------------------------------------ the wind
+SOCK_LENGTH, STRIPES = 1.8, 5                   # m: a windsock (sport.toml windsocks: orange, white, orange, white,
+                                                # orange from its mouth), drooping by 90 deg x (1 - speed / full)
+
+
+class Socks:
+    """The wind read off the windsocks in its head cameras' tiles: of the socks' headings and droops (every 6 and 3
+    deg, then every 1.5 and 0.75 deg about the best), the one drawn best from the mouths (/spec windsocks) in each
+    camera that sees them: its stripes' axes on orange (the orange stripes) and off it (the white ones), and the
+    orange pixels near the mouth inside its drawn outline (each stripe's radius), its mouth in view (MOUTH_PX inside
+    the tile's edges); a read counts when SOCK_POINTS axis points or more are in view and the product of the two
+    shares is SOCK_AGREE or more."""
+
+    def __init__(self, spec: dict):
+        self.mouths = np.asarray(spec.get("windsocks") or [], float).reshape(-1, 3)
+        self.full = float(spec.get("windsock_full_speed_m_s") or 10.0)
+        n = 5 * STRIPES
+        self.at = (np.arange(n) + 0.5) / n * SOCK_LENGTH    # (axis samples along the sock)
+        stripe = np.arange(n) // 5
+        self.lit = stripe % 2 == 0                          # (the samples on orange stripes)
+        self.rad = 0.18 * (1 - 0.45 * (stripe + 0.5) / STRIPES)
+        self.reads: list = []
+
+    def _score(self, views, yaw, droop):
+        d = np.stack([np.cos(yaw) * np.cos(droop), np.sin(yaw) * np.cos(droop), -np.sin(droop)], 1)
+        off = d[:, None, :] * self.at[None, :, None]
+        agree, seen, inside, near = (np.zeros(len(yaw)) for _ in range(4))
+        for cam, m, ys, xs in views:
+            h, w = m.shape
+            for M in self.mouths:
+                mp = cam.pixel(M)                            # its mouth in view, or it is not read here (a sock cut
+                if mp is None or not (MOUTH_PX <= mp[0] < w - MOUTH_PX and MOUTH_PX <= mp[1] < h - MOUTH_PX):
+                    continue                                 # off at its mouth leaves its heading in depth open)
+                v = M + off - cam.o
+                z = v @ cam.f
+                zs = np.where(z > 0.5, z, 1.0)
+                px = cam.c[0] + cam.k * (v @ cam.r) / zs
+                py = cam.c[1] - cam.k * (v @ cam.u) / zs
+                ok = (z > 0.5) & (px >= 0) & (px < w) & (py >= 0) & (py < h)
+                if ok.sum() < SOCK_POINTS:
+                    continue
+                hit = np.zeros(ok.shape, bool)
+                hit[ok] = m[py[ok].astype(int), px[ok].astype(int)]
+                agree += (np.where(self.lit[None, :], hit, ~hit) & ok).sum(1)
+                seen += ok.sum(1)
+                sel = (np.abs(xs - mp[0]) < 250) & (np.abs(ys - mp[1]) < 250)   # the orange pixels near this mouth
+                if sel.sum() < 10:
+                    continue
+                qx, qy = xs[sel][::max(1, sel.sum() // 120)], ys[sel][::max(1, sel.sum() // 120)]
+                dist = np.hypot(px[:, :, None] - qx[None, None, :], py[:, :, None] - qy[None, None, :])
+                rpx = cam.k * self.rad[None, :, None] / zs[:, :, None] + 2.0
+                inside += (dist <= rpx).any(1).sum(1)
+                near += len(qx)
+        cover = np.where(near > 0, inside / np.maximum(near, 1), 1.0)
+        return np.where(seen > 0, agree / np.maximum(seen, 1), 0.0) * cover, seen
+
+    def read(self, views) -> None:
+        """views: [(Camera, orange mask)]; a read (the wind, horizontal) joins self.reads."""
+        vs = []
+        for cam, mask in views:
+            m = mask.copy()                                  # (dilated by 2 px)
+            for ax, sh in ((0, 1), (0, -1), (1, 1), (1, -1), (0, 2), (0, -2), (1, 2), (1, -2)):
+                m |= np.roll(mask, sh, axis=ax)
+            ys, xs = np.nonzero(mask)
+            vs.append((cam, m, ys.astype(float), xs.astype(float)))
+        yaw, droop = (g.ravel() for g in np.meshgrid(np.radians(np.arange(0.0, 360.0, 6.0)),
+                                                     np.radians(np.arange(0.0, 90.1, 3.0)), indexing="ij"))
+        tops = []
+        for step in (None, 1.5, 0.75):
+            if step is not None:                             # about the 3 best so far, finer
+                Y, D = (g.ravel() for g in np.meshgrid(np.radians(np.arange(-4, 5) * step),
+                                                       np.radians(np.arange(-4, 5) * step / 2), indexing="ij"))
+                yaw = np.concatenate([y0 + Y for y0, _ in tops])
+                droop = np.clip(np.concatenate([d0 + D for _, d0 in tops]), 0.0, math.pi / 2)
+            sc, seen = self._score(vs, yaw, droop)
+            if seen.max() < SOCK_POINTS:
+                return
+            sc = np.where(seen >= max(SOCK_POINTS, 0.7 * seen.max()), sc, -1.0)
+            order = np.argsort(-sc)[:3]
+            tops = [(yaw[i], droop[i]) for i in order]
+        i = int(order[0])
+        if sc[i] < SOCK_AGREE:
+            return
+        speed = self.full * (1.0 - droop[i] / (math.pi / 2))
+        self.reads.append(np.array([speed * math.cos(yaw[i]), speed * math.sin(yaw[i]), 0.0]))
+
+    def wind(self):
+        """The median of the reads, or None."""
+        return None if not self.reads else np.median(np.array(self.reads), axis=0)
+
+
 # ------------------------------------------------------------------------------------------------ the flight
 class Flight:
     def __init__(self, spec: dict):
@@ -161,6 +278,7 @@ class Flight:
         self.r = b["diameter_m"] / 2
         self.k = 0.5 * spec["air_density_kg_m3"] * b["cd"] * math.pi * b["diameter_m"] ** 2 / 4 / b["mass_kg"]
         self.wind = np.zeros(3)
+        self.read = False                         # the wind read off the windsocks (Socks), not the flights
 
     def acc(self, v, wind):
         u = v - wind
@@ -296,8 +414,9 @@ class Track:
         return None
 
     def end_flight(self):
-        """A flight fitted well over 0.7 s or longer adds its wind to the estimate (weighted by its span)."""
-        if self.measured is None:
+        """A flight fitted well over 0.7 s or longer adds its wind to the estimate (weighted by its span); not once the
+        windsocks have given it (Flight.read)."""
+        if self.measured is None or self.fl.read:
             return
         self.winds.append(self.measured)
         self.measured = None
