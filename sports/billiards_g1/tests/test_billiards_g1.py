@@ -246,6 +246,7 @@ def test_exploit_tie_rules():
         cfg = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1, first=first,
                           action_level="high")
         m = tie_at_the_cap(cfg)
+        m.clock_at_shot = {s: c + 10.0 for s, c in clocks.items()}    # (each player's previous shot 10 s before: D22)
         shoot(m, m.to_move(), safe_miss(m), clocks)
         assert m.g.done and m.g.result.startswith("shot limit: balls left in own group 7 - 7"), m.g.result
         assert m.g.tiebreak["clock_left_s"] == [clocks["A"], clocks["B"]]
@@ -459,6 +460,70 @@ def test_exploit_shot_clock():
     rec = g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "spin_x": 0.0, "spin_y": 0.0, "bridge": "hand",
                       "cue_xy": (BREAK["cue_x"], BREAK["cue_y"])})
     assert rec["foul"].startswith("shot clock") and g.pos == pos and g.turn == 1, rec
+
+
+class _Lifted:
+    """A stroke controller whose plans hold the left arm `off` rad higher at the shoulder (a bridge held up)."""
+
+    def __init__(self, c, off):
+        self.c, self.off, self.period = c, off, c.period
+
+    def step(self, sensors):
+        p = self.c.step(sensors)
+        if p is not None and p.get("rows") is not None:
+            r = np.array(p["rows"], float)
+            r[:, stage.JOINTS.index("left_shoulder_pitch_joint")] -= self.off
+            p = dict(p, rows=r)
+        return p
+
+
+def test_exploit_two_hands():
+    """D21: a stroke is two-handed. Real strokes: the platform's plan for the break (the hand bridge on the head rail)
+    meets the cue ball with the cue in the V and the bridge bearing on the rail; the same plan with the left shoulder
+    0.05 rad higher (the bridge almost lifted: under BRIDGE_LOAD_MIN_N) or 0.1 rad higher (lifted: the cue never lies
+    in the V) still meets it, and both are fouls that move no ball."""
+    g0 = E8.Game(1, 0)
+    pos = dict(g0.pos, cue=(BREAK["cue_x"], BREAK["cue_y"]))
+    st = run_plan(pos, break_plan(g0.pos))
+    assert st["contact"] and st["in_groove"] and st["bridge_load_n"] >= E8.BRIDGE_LOAD_MIN_N, st
+    assert E8.stroke_fault(st) is None
+    keys = ("qd", "tau", "kp", "kd", "grip_m", "ext_m")
+    for off, why in ((0.05, "the bridge did not bear on the table"), (0.1, "the cue did not lie in the bridge")):
+        plan = break_plan(g0.pos)
+        rows = np.array(plan["rows"], float)
+        rows[:, stage.JOINTS.index("left_shoulder_pitch_joint")] -= off
+        st = stage.run(pos, "hand", plan["stance"], rows, controller=_Lifted(plan["controller"], off),
+                       **{k: plan[k] for k in keys if plan.get(k) is not None})
+        assert st["contact"] and not st["touched"] and not st["fell"], (off, st)
+        assert E8.stroke_fault(st).startswith("no bridge: " + why), (off, E8.stroke_fault(st))
+        g = copy.deepcopy(g0)
+        g.execute = lambda p, table, dec: st
+        rec = g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 1.5, "spin_x": 0.0, "spin_y": 0.0,
+                          "bridge": "hand", "cue_xy": (BREAK["cue_x"], BREAK["cue_y"])})
+        assert rec["foul"].startswith("no bridge") and rec["potted"] == [] and rec["first_hit"] is None, rec
+        assert g.pos == pos and g.turn == 1 and g.ball_in_hand == "kitchen", (off, g.turn, g.ball_in_hand)
+
+
+def test_exploit_shot_time():
+    """D22: a shot sent more than SHOT_CLOCK_S of the shooter's own chess clock after its previous shot (or after the
+    match began) is a foul and is not played: nothing moves, the other player has ball in hand; within it the shot is
+    played. The clocks are core.turn's (clock_left_s at the shot), as a real match passes them."""
+    m = SPORT.build(DUEL)
+    shoot(m, m.to_move(), BREAK, {"A": 3600.0 - 20.0, "B": 3600.0})               # the break 20 s in: played
+    assert m.g.break_done and not m.g.decisions[-1].get("late_s")
+    seat = m.to_move()
+    other = "B" if seat == "A" else "A"
+    before = dict(m.g.pos)
+    clocks = {s: (3600.0 - 20.0 if s == "A" else 3600.0) for s in ("A", "B")}
+    clocks[seat] -= E8.SHOT_CLOCK_S + 15.0                                        # 75 s after its last shot
+    out = shoot(m, seat, playable(m, seat, AIMS, 0.8, call="safety"), clocks)
+    rec = out["rec"]
+    assert rec["foul"].startswith("shot time") and rec["potted"] == [] and m.g.pos == before, rec
+    assert m.to_move() == other and m.g.ball_in_hand == "anywhere", (m.to_move(), m.g.ball_in_hand)
+    clocks[other] -= 30.0                                                         # 30 s: played
+    rec = shoot(m, other, playable(m, other, AIMS, 0.8, call="safety"), clocks)["rec"]
+    assert not (rec.get("foul") or "").startswith("shot time"), rec
+    assert E8.SHOT_CLOCK_S == 60.0
 
 
 def test_fall_rule():

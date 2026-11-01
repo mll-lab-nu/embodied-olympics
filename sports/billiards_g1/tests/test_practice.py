@@ -38,7 +38,7 @@ def test_exploit_practice_world_public_only():
     sport = load_plugin(PLUGIN)
     import skill                                             # (the plugin's directory is on sys.path now)
     dw, pk = DECL["devworld"], DECL["package"]
-    assert dw["opponents"] == ["none", "self"] and "npc" not in dw
+    assert dw["opponents"] == ["none", "self"] and "practice_player" not in dw
     assert dw["opponents_by_format"] == {"eightball": ["none"], "duel": ["self"]}
     for f in ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
               "lowlevel/reference", "lowlevel/cases/hidden.jsonl"):
@@ -54,7 +54,7 @@ def test_exploit_practice_world_public_only():
         cfg = sport.practice_config(match, "A", opp, 4021, None)
         assert (cfg.format, cfg.seats, cfg.seed, cfg.level) == (fmt, seats, 1_004_021, None), cfg
         assert sport.practice_seats(cfg, "A") == seats
-    for seed, opp in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "npc"), (1, "opponent"),
+    for seed, opp in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "practice_player"), (1, "opponent"),
                       (-1, "none"), (1_000_000, "none"), (True, "none"), (3.0, "none")):
         try:
             sport.practice_config(match, "A", opp, seed, None)

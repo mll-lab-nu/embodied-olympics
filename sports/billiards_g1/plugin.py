@@ -83,7 +83,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
-REVISION = "billiards_g1-7"             # -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
+REVISION = "billiards_g1-8"             # -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
                                         # by the rules, a kick search when snookered), the toss in eightball too, the
@@ -255,6 +255,7 @@ def look_of(query) -> dict | None:
 class BilliardsMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
+        self.clock_at_shot = {}                              # D22: each seat's chess clock left at its last shot
         self.link = None                                     # the scripted opponent's parity link (eightball)
         self.single = len(cfg.side_list()) == 1
         self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
@@ -413,6 +414,9 @@ class BilliardsMatch(MatchBase):
         err = g.check(self.player[seat], dec)
         if err:
             raise Refused(err, 409 if err == "it is not your turn" else 400)
+        used = self.shot_time(seat, cmd)
+        if used is not None and used > E8.SHOT_CLOCK_S:     # D22: a shot later than the shot clock is a foul
+            dec["late_s"] = round(used, 1)
         if self.single and self.mt is None:                  # practice, no opponent: its turns pass
             rec, opp = g.shoot(0, dec), []
             if not g.done and g.turn == 1:
@@ -429,6 +433,17 @@ class BilliardsMatch(MatchBase):
         self.settle_tie(cmd.get("clock_left_s"))
         self.k += 1
         return {"rec": rec, "opp": opp}
+
+    def shot_time(self, seat, cmd) -> float | None:
+        """D22: the seconds of the seat's own chess clock this shot took: since its previous shot was played (its
+        review of that shot included: the clock runs only on its own turn), or since the match began. None without the
+        clocks; in a local match (core.local) the clocks stand still, so no shot is late."""
+        now = (cmd.get("clock_left_s") or {}).get(seat)
+        if now is None:
+            return None
+        prev = self.clock_at_shot.get(seat, float(os.environ.get("CLOCK_S", "3600")))
+        self.clock_at_shot[seat] = float(now)
+        return prev - float(now)
 
     def platform_played(self, recs: list) -> None:
         """core 0.4.7 (core/parity.py): each stroke of the scripted opponent is decided and played on its turn, on the
@@ -707,7 +722,7 @@ class ShootLayer(SchemaLayer):
 class StrokeLayer(ShootLayer):
     """The low level: the stroke itself (stroke_command: LOW_SCHEMA). The stance (checked: on the floor outside the
     table, the carry posture touching nothing), the bridge, the joint targets from the carry posture (the robot
-    library's arbiter checks: the joint ranges, the speed limits, the first row from the carry posture, the gain caps;
+    library's arbiter checks: the joint ranges, the speed limits, the first row from the carry posture, gains finite and non-negative;
     stage.check_plan), the grip and the extender, the plan updates, and the shot's placement and call as at the high
     level (the rules of the moment). The open robot control of the Engineer track: one command per turn is the whole
     stroke, decided before it (no callback during it). Whatever the rows do is played: where the cue tip meets the
@@ -982,7 +997,8 @@ def robot_spec() -> dict:
         "joints": list(stage.JOINTS),
         "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in BRIDGES},
         "control": {"rate_hz": 100, "max_rows": stage.MAX_ROWS, "arbiter": "bodies/control/arbiter.py (ranges, "
-                    "speed limits, continuity from the target in force, gain caps)", "stroke_time_limit_s": STROKE_S,
+                    "speed limits, continuity from the target in force; any non-negative kp, kd: one above the "
+                    "simulator's stability bound is clipped to it and reported, gain_clipped)", "stroke_time_limit_s": STROKE_S,
                     "stroke_rows_max": MAX_STROKE_ROWS, "stroke_json_max_bytes": MAX_STROKE_BYTES,
                     "compact_columns": {"codec": "/opt/robot/stroke_codec.py (encode / decode)",
                                         "grid": dict(Z.SCALES)}},

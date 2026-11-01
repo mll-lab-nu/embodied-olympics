@@ -42,6 +42,10 @@ It returns
     replans      how many times the controller returned a plan
     loop_closed_s  when the hand bridge's finger closed over the cue (None: never, or the rest)
     loose_s      when the right hand's grip loosened to the pivot (the cue seated in the bridge; None: never)
+    in_groove    (at contact) the cue lay in the bridge's V then: the grip loosened to the pivot and the cue's axis
+                 within GROOVE_TOL of the V's seat where it crosses the bridge's frame (D21: else a foul)
+    bridge_load_n  (at contact) the bridge's mean normal force on the table (the cloth or a rail) over the last
+                 BRIDGE_LOAD_S before contact (D21: below BRIDGE_LOAD_MIN_N, the bridge floated: a foul)
     frames       (record=True) qpos rows every 10 ms for a broadcast, with the balls' positions in ball_xyz
 
 The world (pooltool's 7-ft table, real size): floor at z = 0, cloth at CLOTH_Z, rails of RAIL_W to RAIL_TOP, the
@@ -248,6 +252,9 @@ LOOP_Z = R_TIP + LOOP_GAP + LOOP_R               # the bar's axis above the cue'
 LOOP_HALF = 2 * V_WALL * math.sqrt(0.5)          # m: half its length, out to the walls' top edges
 HAND_BASE_Z = -V_APEX - 0.012                    # the hand's base block (the finger's bar folded inside it)
 SEATED = 0.0005                                  # m: the cue lies in the V (its axis this near the V's seat)
+GROOVE_TOL = 0.002                               # m: at contact the cue still lies in the V (D21; the closed bar is
+                                                 # LOOP_GAP above the cue, the rest's V is open)
+BRIDGE_LOAD_S = 0.1                              # s: the bridge's load on the table, averaged before contact (D21)
 ROT_X90 = f"{math.sqrt(0.5):.9g} {math.sqrt(0.5):.9g} 0 0"     # a capsule's axis along y
 
 
@@ -569,14 +576,21 @@ def carry(bridge: str) -> np.ndarray:
     return np.array(_LEGS + (0.0, 0.0, 0.0) + left + right, float)
 
 
+# The ready gains' caps per group: the robot library's former [lowlevel] kp_max / kd_max (up to core 0.5.0), kept as
+# this sport's own constants so that a plan without gains holds the stroke's tuned stiffness (main #417 removed the
+# library's caps: any non-negative gain, clipped only at the simulator's stability bound, bodies/control/arbiter.py).
+READY_KP_CAP = {"legs": 1000.0, "waist": 500.0, "arms": 400.0}
+READY_KD_CAP = {"legs": 20.0, "waist": 15.0, "arms": 10.0}
+
+
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
     """kp, kd of a plan without its own (as sports/_kit/throwing): each motor's peak torque at 0.1 rad, damping 3 % of it,
-    within the arbiter's caps (body.toml [lowlevel])."""
+    within READY_KP_CAP / READY_KD_CAP."""
     L = BODY.decl["limits"]
     torque = np.r_[[L["leg"]["torque_nm"][i % 6] for i in range(12)], L["waist"]["torque_nm"], L["arm"]["torque_nm"],
                    L["arm"]["torque_nm"]]
-    kp_cap = np.concatenate([[LL["kp_max"][g]] * len(GROUPS[g]) for g in GROUP_ORDER])
-    kd_cap = np.concatenate([[LL["kd_max"][g]] * len(GROUPS[g]) for g in GROUP_ORDER])
+    kp_cap = np.concatenate([[READY_KP_CAP[g]] * len(GROUPS[g]) for g in GROUP_ORDER])
+    kd_cap = np.concatenate([[READY_KD_CAP[g]] * len(GROUPS[g]) for g in GROUP_ORDER])
     kp = np.minimum(torque / 0.1, kp_cap)
     return kp, np.minimum(0.03 * kp, kd_cap)
 
@@ -633,6 +647,17 @@ class World:
         self.f6 = np.zeros(6)
         self.loop = m.geom("bridge_loop").id if bridge in HANDS else None    # the closed bridge's finger
         self.bridge_id = m.body("bridge").id
+        # D21: the bridge's contacts with the table (the rest's head and feet; the hand bridges: the left hand, which
+        # carries the V block, or the block itself, on the cloth or a rail): their normal force, one row per physics
+        # step over the last BRIDGE_LOAD_S
+        on_table = np.zeros((m.ngeom, m.ngeom), bool)
+        mine = np.nonzero(m.geom_bodyid == self.bridge_id)[0]
+        if bridge in HANDS:
+            mine = np.concatenate([mine, np.nonzero(wrist)[0]])
+        for t in self.table:
+            on_table[mine, t] = on_table[t, mine] = True
+        self.on_table = on_table
+        self.load = np.zeros(int(round(BRIDGE_LOAD_S / DT)))
         self.carry = carry(bridge)
         self.sleeve = None if SLEEVE_GAP is None else np.array([m.geom(f"sleeve_{k}").id for k in range(SLEEVE_N)])
         self.grip, self._ready = None, {}
@@ -749,6 +774,29 @@ class World:
         p = o - (o[0] / w[0]) * w
         return abs(p[1]) < SEATED and abs(p[2]) < SEATED
 
+    def in_groove(self) -> bool:
+        """Whether the cue's axis lies within GROOVE_TOL of the V's seat where it crosses the bridge's frame (D21)."""
+        d = self.d
+        Rb = d.xmat[self.bridge_id].reshape(3, 3)
+        o = Rb.T @ (d.qpos[self.cq:self.cq + 3] - d.xpos[self.bridge_id])
+        x = np.zeros(9)
+        mujoco.mju_quat2Mat(x, d.qpos[self.cq + 3:self.cq + 7])
+        w = Rb.T @ x.reshape(3, 3)[:, 0]
+        p = o - (o[0] / w[0]) * w
+        return bool(abs(p[1]) < GROOVE_TOL and abs(p[2]) < GROOVE_TOL)
+
+    def _bridge_load(self) -> float:
+        """The bridge's normal force on the table now (N; D21)."""
+        m, d = self.m, self.d
+        if not d.ncon:
+            return 0.0
+        g = d.contact.geom
+        f = 0.0
+        for c in np.nonzero(self.on_table[g[:, 0], g[:, 1]])[0]:
+            mujoco.mj_contactForce(m, d, int(c), self.f6)
+            f += self.f6[0]
+        return f
+
     # ------------------------------------------------------------ a stroke
     def sensors(self, k: int) -> dict:
         """What the robot itself measures, as plain lists: its joint encoders (q, qd; the arbiter's order) and motor
@@ -765,6 +813,7 @@ class World:
         m, d, arb = self.m, self.d, self.arb
         self.place(stance, pos, grip_m)
         self.borne[:] = 0.0
+        self.load[:] = 0.0
         rows = np.atleast_2d(np.asarray(rows, float))
         n = len(rows)
         full = lambda v, dflt: None if v is None and dflt is None else \
@@ -827,12 +876,14 @@ class World:
                 q0 = d.qpos[self.cq + 3:self.cq + 7].copy()
                 mujoco.mj_step(m, d)
                 t = (k * SUBSTEPS + j) * DT
+                self.load[(k * SUBSTEPS + j) % len(self.load)] = self._bridge_load()
                 if cue_ball is not None:
                     c1 = d.qpos[self.cq:self.cq + 3]
                     if np.linalg.norm(c1 - cue_ball) <= rr:
                         self._measure(out, c0, c1, v0, d.qvel[self.cv:self.cv + 3], q0, d.qpos[self.cq + 3:self.cq + 7],
                                       cue_ball, t)
-                        out["grip_to_ball_m"] = self.grip + TIP_R + R    # the hand's lever (eightball.one_hand_turn)
+                        out["in_groove"] = bool(out["loose_s"] is not None and self.in_groove())   # D21
+                        out["bridge_load_n"] = round(float(self.load.mean()), 3)
                         if record:
                             frames.append(d.qpos.copy())
                         out["touched"] = sorted(out["touched"], key=lambda e: (e["t"], e["by"], e["ball"]))
@@ -966,13 +1017,13 @@ def check_plan(bridge: str, stance, rows, qd=None, kp=None, kd=None, tau=None, g
             return f"{name} must be finite, the rows' shape"
         if (np.abs(x) > lim * (1 + 1e-6)).any():
             return f"{name} above a joint's limit"
-    for name, x, cap in (("kp", kp, A.kp_max), ("kd", kd, A.kd_max)):
-        if x is None:
+    for name, x in (("kp", kp), ("kd", kd)):        # any non-negative gain (main #417, LowCmd); the arbiter clips one
+        if x is None:                               # above the simulator's stability bound and reports gain_clipped
             continue
         x = np.asarray(x, float)
         if x.shape not in ((NJ,), rows.shape):
             return f"{name} must have {NJ} values, or one row of them per row"
         x = np.broadcast_to(x, rows.shape)
-        if not np.all(np.isfinite(x)) or (x < 0).any() or (x > cap + 1e-9).any():
-            return f"{name} outside [0, {name}_max] (body.toml [lowlevel])"
+        if not np.all(np.isfinite(x)) or (x < 0).any():
+            return f"{name} must be finite and non-negative"
     return legal_stance(stance, bridge, grip_m, ext_m)

@@ -29,6 +29,7 @@ sys.path[:0] = [str(ROOT), str(SPORT)]
 
 import numpy as np  # noqa: E402
 
+import eightball as E8  # noqa: E402  (D21's threshold)
 import skill as SK  # noqa: E402
 import stage as ST  # noqa: E402
 
@@ -712,8 +713,10 @@ def shoot(d, log=print):
                  controller=dict(p["controller_log"]), replans=o.get("replans"))
         if o["contact"]:
             r.update(V0=o["V0"], dV_rel=(o["V0"] - V) / V, dphi_deg=wrap(o["phi"] - phi), da=o["a"] - a,
-                     db=o["b"] - b, theta=o["theta"])
+                     db=o["b"] - b, theta=o["theta"], in_groove=o.get("in_groove"),
+                     bridge_load_n=o.get("bridge_load_n"))
     r["lands"] = bool(r.get("contact") and not r.get("fell") and not r.get("touched")
+                      and r.get("in_groove") and r.get("bridge_load_n", 0.0) >= E8.BRIDGE_LOAD_MIN_N   # D21
                       and abs(r["dphi_deg"]) <= STRICT["dphi_deg"] and abs(r["dV_rel"]) <= STRICT["dV_rel"]
                       and abs(r["da"]) <= STRICT["ab"] and abs(r["db"]) <= STRICT["ab"])
     log(f"  {r['posture']:9s} D {r['D']:.2f} V {V:.2f}: lands {r['lands']} dV {fmt(r.get('dV_rel'), 3)} dphi "
