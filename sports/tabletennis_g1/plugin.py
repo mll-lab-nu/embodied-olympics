@@ -52,11 +52,18 @@ REVISION = "g1tt-10+core-0.5"                             # = sport.toml revisio
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
-IMAGE_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking down the table; row 2: camera at the side. "
-                "Columns: four camera frames 40 ms apart, oldest left, latest right; each tile is stamped with its "
-                "control step k and its time t since the current ball was played (observation.view_steps, "
-                "view_times). Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
+IMAGE_LAYOUT = ("1 row x 2 tiles: one camera frame (the frame of control step k - L, observation.view_steps), its "
+                "two cameras side by side: left the camera behind your robot looking down the table, right the camera "
+                "at the side. The tiles are stamped with the frame's control step k and its time t since the current "
+                "ball was played (view_times). The cameras take a frame every control step: observe every step to see "
+                "every frame. Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
                 "robot is on the right.")
+REQUEST_LAYOUT = ("2 rows x 4 columns. Row 1: camera behind your robot looking down the table; row 2: camera at the "
+                  "side. Columns: four camera frames 40 ms apart, oldest left, latest right; each tile is stamped with "
+                  "its control step k and its time t since the current ball was played (observation.view_steps, "
+                  "view_times). Yellow marks every 0.25 m along the table edges. The side camera looks along +x: your "
+                  "robot is on the right.")      # the request camera (core/local.py in-process play, the tools)
+STREAM = (DECL.get("observation") or {}).get("camera_model") == "stream"
 ACT_CALL = ("{'type':'joints','q':[29 targets] or [[29], ...] (rows, one per 10 ms step from the next) or 17 / rows of "
             "17 (waist and arms; the legs keep their last targets), optional 'kp', 'kd' (one number or one per column "
             "of q, any non-negative value; above limits.kp_max / kd_max, the simulator's stability bound, clipped to "
@@ -309,6 +316,13 @@ class G1TT(MatchBase):
 
     def camera_job(self, seat):
         g = self.g
+        if getattr(self, "camera_model", None) == "stream":     # core 0.5.5: the current step's frame only (its two
+            sn = {"qpos": g.d.qpos.copy(), "k": int(g.k), "played_k": int(g.rs["played_k"])}   # cameras in a row)
+            meta = dict(view_steps=[sn["k"]], view_points=[int(g.rs["point"]) + 1],
+                        view_sim_times=[round(sn["k"] * DT, 4)],
+                        view_times=[round((sn["k"] - sn["played_k"]) * DT, 3)], wall_mono=time.monotonic(),
+                        image_layout=IMAGE_LAYOUT)
+            return {"seat": _side(g, seat), "snaps": [sn], "layout": "row", "solo": self.machine is not None}, meta
         reviewing = len(g.points) > self.reviewed and not g.done
         hist = list(g.review_hist if reviewing and hasattr(g, "review_hist") else g.hist)
         if not hist:
@@ -319,7 +333,7 @@ class G1TT(MatchBase):
         meta = dict(view_steps=[s["k"] for s in sel], view_points=[s["point"] + 1 for s in sel],
                     view_sim_times=[round(s["k"] * DT, 4) for s in sel],
                     view_times=[round((s["k"] - s["played_k"]) * DT, 3) for s in sel],
-                    wall_mono=sel[-1].get("wall_mono", time.monotonic()), image_layout=IMAGE_LAYOUT)
+                    wall_mono=sel[-1].get("wall_mono", time.monotonic()), image_layout=REQUEST_LAYOUT)
         return {"seat": _side(g, seat), "snaps": snaps, "solo": self.machine is not None}, meta
 
     def render_state(self):
@@ -395,66 +409,239 @@ class JointLayer:
 
 
 # ================================================================================================ the cameras
-class View:
-    """A seat's cameras (behind and beside its robot, in its own frame): 2 cameras x 4 frames, 480 x 360 tiles, with a
-    tile cache (a tile is a pure function of its snapshot)."""
+def camera_lod() -> dict:
+    """sport.toml [observation.camera_lod] (core 0.5.4's camera-only simplification, honoured by this sport's own
+    View): meshes (a directory of this sport's: mesh files replacing the G1 meshes of the same file name), plane_grid
+    ({plane geom: render grid spacing in m}), msaa (offscreen multisampling; 0 = off)."""
+    from core.observe import camera_lod as lod_of
+    return lod_of(DECL)
 
-    def __init__(self, side, sides=None):
+
+_VIEW_MODELS: dict = {}
+STAMP_H, STAMP_W = 24, 240                    # a tile's time stamp corner ("k=123456 t=12.34s": 16 x 100 px)
+
+
+def mark_boxes() -> list:
+    """The yellow marks every 0.25 m along the table edges ((half sizes, centre) of each box, table frame)."""
+    out = [([0.03, 0.006, 0.002], [x, y, 0.002]) for y in np.arange(-1.25, 1.26, 0.25) for x in (-0.7625, 0.7625)]
+    return out + [([0.006, 0.03, 0.002], [x, y, 0.002]) for x in np.arange(-0.75, 0.76, 0.25) for y in (-1.37, 1.37)]
+
+
+def _marks_mesh(spec):
+    """The marks as ONE static mesh geom of the view model (a draw call costs llvmpipe ~0.1 ms: 36 boxes ~3 ms a
+    tile); visual only (no contact, no mass), the same boxes and colour as the scene's mjv boxes they replace."""
+    import mujoco as mj
+    corners = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)], float)
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    vert, face = [], []
+    for size, pos in mark_boxes():
+        v = corners * np.asarray(size) + np.asarray(pos)
+        for q in quads:                                   # 4 vertices per side: flat normals
+            b = len(vert)
+            vert.extend(v[list(q)])
+            face.extend([(b, b + 1, b + 2), (b, b + 2, b + 3)])
+    me = spec.add_mesh(name="view_marks")
+    me.uservert = np.asarray(vert, float).ravel()
+    me.userface = np.asarray(face, int).ravel()
+    me.inertia = mj.mjtMeshInertia.mjMESH_INERTIA_SHELL
+    spec.worldbody.add_geom(name="view_marks", type=mj.mjtGeom.mjGEOM_MESH, meshname="view_marks",
+                            rgba=[1, 0.9, 0.1, 1], contype=0, conaffinity=0, group=1, density=0)
+
+
+def view_model(sides, lod: dict):
+    """The model the players' cameras draw: the world's (GW.model: the same bodies, joints and qpos layout) with the
+    table's marks as one mesh and the camera-only simplification `lod` (drawing only: the kinematics are the
+    world's)."""
+    import mujoco as mj
+    lod = dict(lod or {})
+    key = (tuple(sides), repr(sorted(lod.items())))
+    if key not in _VIEW_MODELS:
+        GW.model(sides)                                      # the scene's XML (cached by g1world)
+        spec = mj.MjSpec.from_string(GW._MODEL_CACHE[(tuple(sides), True)])
+        if lod.get("meshes"):
+            d = HERE / str(lod["meshes"])
+            files = {f.name: f for f in d.iterdir() if f.suffix.lower() in (".stl", ".obj")}
+            n = 0
+            for me in spec.meshes:
+                f = files.get(Path(me.file).name)
+                if f is not None:
+                    me.file = str(f)
+                    n += 1
+            if not n:
+                raise ValueError(f"camera_lod: no file in {d} names a mesh of the view scene")
+        for name, spacing in (lod.get("plane_grid") or {}).items():
+            gm = spec.geom(str(name))
+            if gm is None or gm.type != mj.mjtGeom.mjGEOM_PLANE:
+                raise ValueError(f"plane_grid: no plane geom named {name!r} in the view scene")
+            gm.size = [gm.size[0], gm.size[1], float(spacing)]
+        if lod.get("msaa") is not None:
+            spec.visual.quality.offsamples = int(lod["msaa"])
+        _marks_mesh(spec)
+        _VIEW_MODELS[key] = spec.compile()
+    return _VIEW_MODELS[key]
+
+
+class View:
+    """A seat's cameras (behind and beside its robot, in its own frame), 480 x 360 tiles: layout "row" (the
+    every-step camera: one frame, its 2 cameras side by side) or the request grid (2 cameras x the frames). lod: the
+    camera-only simplification (default sport.toml [observation.camera_lod]); procs > 1: the tiles of a job drawn by
+    that many processes (this one and procs - 1 helpers, _TilePool: pixel-identical). The request grid keeps a tile
+    cache (a tile is a pure function of its snapshot)."""
+
+    def __init__(self, side, sides=None, lod=None, procs=1):
         import mujoco as mj
         import g1duel
         self.mj = mj
-        self.m = GW.model(sides or GW.SIDES)        # a ball machine's world (opponent none): robot A only (SOLO)
+        self.side, self.sides = side, tuple(sides or GW.SIDES)    # a ball machine's world: robot A only (SOLO)
+        self.lod = camera_lod() if lod is None else dict(lod)
+        self.m = view_model(self.sides, self.lod)
         self.r = mj.Renderer(self.m, height=360, width=480)
         self.rd = mj.MjData(self.m)
-        self.cams, self.cache = [], {}
+        self.cams, self.cache, self.font = [], {}, None
         for lookat, dist, az, el in g1duel.CAMS:
             c = mj.MjvCamera()
             c.lookat[:] = lookat if side == "A" else GW.mir(lookat)
             c.distance, c.azimuth, c.elevation = dist, (az if side == "A" else az + 180.0), el
             self.cams.append(c)
+        self.pool = _TilePool(side, self.sides, self.lod, int(procs) - 1) if int(procs) > 1 else None
 
-    def _marks(self, scn):
+    def _draw_tile(self, ci, qpos, text):
+        from PIL import Image, ImageDraw, ImageFont
         mj = self.mj
+        self.rd.qpos[:] = qpos
+        mj.mj_kinematics(self.m, self.rd)            # the poses (and the lights') are all a picture needs
+        mj.mj_camlight(self.m, self.rd)
+        self.r.update_scene(self.rd, camera=self.cams[ci])
+        img = self.r.render()                        # a new array each call
+        if self.font is None:                        # Pillow's default font, loaded once (per call: 1.5 ms)
+            self.font = ImageFont.load_default()
+        stamp = Image.fromarray(img[:STAMP_H, :STAMP_W])                # the stamp's corner only (a whole-tile
+        ImageDraw.Draw(stamp).text((6, 4), text, fill=(255, 255, 255), font=self.font)   # copy cost 1.3 ms)
+        img[:STAMP_H, :STAMP_W] = np.asarray(stamp)
+        return img
 
-        def add(size, pos, rgba):
-            if scn.ngeom >= scn.maxgeom:
-                return
-            mj.mjv_initGeom(scn.geoms[scn.ngeom], mj.mjtGeom.mjGEOM_BOX, np.asarray(size, float),
-                            np.asarray(pos, float), np.eye(3).ravel(), np.asarray(rgba, np.float32))
-            scn.ngeom += 1
-        for y in np.arange(-1.25, 1.26, 0.25):
-            for x in (-0.7625, 0.7625):
-                add([0.03, 0.006, 0.002], [x, y, 0.002], [1, 0.9, 0.1, 1])
-        for x in np.arange(-0.75, 0.76, 0.25):
-            for y in (-1.37, 1.37):
-                add([0.006, 0.03, 0.002], [x, y, 0.002], [1, 0.9, 0.1, 1])
-
-    def tile(self, ci, qpos, text):
-        from PIL import Image, ImageDraw
+    def tile(self, ci, qpos, text, cache=True):
+        if not cache:
+            return self._draw_tile(ci, qpos, text)
         key = (ci, text, np.asarray(qpos, float).tobytes())
         if key not in self.cache:
-            mj = self.mj
-            self.rd.qpos[:] = qpos
-            mj.mj_forward(self.m, self.rd)
-            self.r.update_scene(self.rd, camera=self.cams[ci])
-            self._marks(self.r.scene)
-            im = Image.fromarray(self.r.render())
-            ImageDraw.Draw(im).text((6, 4), text, fill=(255, 255, 255))
             if len(self.cache) > 96:
                 self.cache.clear()
-            self.cache[key] = np.asarray(im)
+            self.cache[key] = self._draw_tile(ci, qpos, text)
         return self.cache[key]
 
-    def draw(self, snaps):
+    @staticmethod
+    def stamp(sn):
+        return f"k={sn['k']} t={(sn['k'] - sn['played_k']) * DT:.2f}s"
+
+    def tiles(self, snaps, cache=True) -> dict:
+        """{(camera, frame): tile} of every camera x snapshot, split over the pool's processes."""
+        tasks = [(ci, j) for ci in range(len(self.cams)) for j in range(len(snaps))]
+        mine = tasks
+        if self.pool is not None:
+            mine = self.pool.send(snaps, tasks, cache)
+        out = {(ci, j): self.tile(ci, np.asarray(snaps[j]["qpos"], float), self.stamp(snaps[j]), cache)
+               for ci, j in mine}
+        if self.pool is not None:
+            out.update(self.pool.recv())
+        return out
+
+    def draw(self, snaps, layout=None):
         from core.observe import png
-        rows = []
-        for ci in range(len(self.cams)):
-            row = []
-            for sn in snaps:
-                q = np.asarray(sn["qpos"], float).copy()
-                row.append(self.tile(ci, q, f"k={sn['k']} t={(sn['k'] - sn['played_k']) * DT:.2f}s"))
-            rows.append(np.concatenate(row, axis=1))
-        return png(np.concatenate(rows, axis=0))
+        if layout == "row":                          # one frame, its cameras side by side (no cache: never redrawn)
+            t = self.tiles(snaps[-1:], cache=False)
+            return png(np.concatenate([t[(ci, 0)] for ci in range(len(self.cams))], axis=1))
+        t = self.tiles(snaps)
+        return png(np.concatenate([np.concatenate([t[(ci, j)] for j in range(len(snaps))], axis=1)
+                                   for ci in range(len(self.cams))], axis=0))
+
+    def close(self):
+        if self.pool is not None:
+            self.pool.close()
+            self.pool = None
+
+
+def _tile_proc(conn, side, sides, lod):
+    """A _TilePool helper: its own View (procs 1); draws its share of each job's tiles."""
+    os.dup2(2, 1)                                    # stray prints go to stderr
+    try:
+        v = View(side, sides=sides, lod=lod, procs=1)
+        conn.send(("ready", None))
+    except Exception as exc:  # noqa: BLE001
+        conn.send(("error", repr(exc)))
+        return
+    while True:
+        try:
+            job = conn.recv()
+        except EOFError:
+            return
+        if job is None:
+            return
+        snaps, idx, cache = job
+        try:
+            conn.send(("ok", {(ci, j): v.tile(ci, np.asarray(snaps[j]["qpos"], float), v.stamp(snaps[j]), cache)
+                              for ci, j in idx}))
+        except Exception as exc:  # noqa: BLE001
+            conn.send(("error", repr(exc)))
+
+
+class _TilePool:
+    """helpers processes, each with its own View: task i of a job (a camera x frame) is drawn by process i % (helpers
+    + 1) (this one is process 0); spawned (a fork of a process that already draws hangs llvmpipe), they inherit this
+    process's environment (LP_NUM_THREADS), CPU affinity and nice level (badminton_g1's pattern)."""
+
+    def __init__(self, side, sides, lod, helpers):
+        import multiprocessing as mp
+        ctx = mp.get_context("spawn")
+        # the child finds _tile_proc in the module "plugin" (the sport's directory is on its sys.path: core's
+        # load_plugin loads this file as ro_plugin, a name a spawned child cannot import)
+        if str(HERE) not in sys.path:
+            sys.path.insert(0, str(HERE))
+        target = _tile_proc if _tile_proc.__module__ == "plugin" else __import__("plugin")._tile_proc
+        self.helpers, self.busy = [], []
+        for _ in range(max(0, int(helpers))):
+            a, b = ctx.Pipe()
+            p = ctx.Process(target=target, args=(b, side, tuple(sides), dict(lod)), daemon=True)
+            p.start()
+            b.close()
+            self.helpers.append((p, a))
+        for p, a in self.helpers:
+            kind, why = a.recv()
+            if kind != "ready":
+                self.close()
+                raise RuntimeError(f"a tile process failed to start: {why}")
+
+    def send(self, snaps, tasks, cache) -> list:
+        m = len(self.helpers) + 1
+        self.busy = []
+        for h, (p, a) in enumerate(self.helpers, start=1):
+            idx = tasks[h::m]
+            if idx:
+                a.send((snaps, idx, cache))
+                self.busy.append(a)
+        return tasks[0::m]
+
+    def recv(self) -> dict:
+        out = {}
+        for a in self.busy:
+            kind, val = a.recv()
+            if kind != "ok":
+                raise RuntimeError(f"a tile process failed: {val}")
+            out.update(val)
+        self.busy = []
+        return out
+
+    def close(self):
+        for p, a in self.helpers:
+            try:
+                a.send(None)
+                a.close()
+            except OSError:
+                pass
+            p.join(timeout=2)
+            if p.is_alive():
+                p.terminate()
+        self.helpers = []
 
 
 _LOCAL: dict = {}
@@ -527,9 +714,10 @@ class TableTennisG1:
                                 threaded=((getattr(cfg, "platform_seat", None) or {}).get("mode") != "inline"))
 
     def worker_init(self, kind, seat, cfg):
-        v = View(_side(None, seat) if seat != OPPONENT else "B", sides=scene_sides(cfg))
-        v.tile(0, v.rd.qpos.copy(), "warm-up")
-        v.cache.clear()
+        from core import taskspec
+        v = View(_side(None, seat) if seat != OPPONENT else "B", sides=scene_sides(cfg),
+                 procs=int(taskspec.setting("RO_CAMERA_PROCS") or 1))     # sport.toml [observation] render_procs
+        v.tile(0, v.rd.qpos.copy(), "warm-up", cache=False)
         return v
 
     def worker_call(self, obj, kind, job):
@@ -538,7 +726,7 @@ class TableTennisG1:
             if (side, solo) not in _LOCAL:
                 _LOCAL[(side, solo)] = View(side, sides=SOLO if solo else None)
             obj = _LOCAL[(side, solo)]
-        return {"png": obj.draw(job["snaps"])}
+        return {"png": obj.draw(job["snaps"], job.get("layout"))}
 
     def scene(self, cfg):
         from renderers.base import Scene
@@ -577,7 +765,7 @@ class TableTennisG1:
                             "robot's legs are yours from that moment (held at the ready pose at the body's leg PD "
                             "until your first command: nothing else balances it) and the body holds the waist and arms "
                             "until you command them")),
-            cameras=cams, image_layout=IMAGE_LAYOUT,
+            cameras=cams, image_layout=IMAGE_LAYOUT if STREAM else REQUEST_LAYOUT,
             frame=("your frame: x to your right, y towards the opponent, z up; table top z = 0, |x| <= 0.7625, "
                    "|y| <= 1.37, net at y = 0 (top z = 0.1525); your half y < 0; floor at z = -0.76; every position "
                    "you are given or send is in this frame (the duel's seat B too)"),
