@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:1c40730e359a6fa866563f1a62c42044f35307f5bf9a6146a49221a288190f29",
+   "digest": "sha256:cea38ad3bb7188d308e335cbe8685e4e52662e557acea67361aa37cc9ec40386",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d574e388bb4816bac7a88236781d6ccb14c08f16ba43a7bf3030bae2c4dc95e5",
+   "digest": "sha256:ede087916f64380330c1261f6cde23ae70dea8177ad95fffa620b93e61aef98a",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
