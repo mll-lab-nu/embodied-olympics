@@ -24,13 +24,15 @@ import numpy as np
 import ball as BL
 import field as F
 import robots as R
+import simplify
 from fielding import ease
 from g1team import lead_in
 import hands
 from hands import SLIP_N
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATHS = {"hand": os.path.join(HERE, "throws.json"), "fielder": os.path.join(HERE, "throws_fielder.json")}
+PATHS = {side: simplify.table(os.path.join(HERE, name))       # RCB_BB_PHYS_MS: simplify.py
+         for side, name in (("hand", "throws.json"), ("fielder", "throws_fielder.json"))}
 SPEED_W, ELEV_W, AZ_W = 0.1, 1.0, 1.0            # m/s, deg, deg: the matching's units
 TOLERANCE = (0.3, 3.0, 3.0)                      # m/s, deg, deg: the nearest calibrated release at most this far
 SOON_W = {"hand": 0.0, "fielder": 10.0}          # per s: a release this much later weighs as far as a unit of the
@@ -248,7 +250,7 @@ def _flight(speed, el, az, p):
 
 
 # ------------------------------------------------------------------ the quick throw (after fielding, open control)
-QUICK_PATH = os.path.join(HERE, "throws_quick.json")
+QUICK_PATH = simplify.table(os.path.join(HERE, "throws_quick.json"))
 AIR_Z, HOP_Z, REACH_Y = (0.45, 1.4), (0.15, 1.2), 0.6   # m: a standing receiver's pocket heights for a throw in the air
                                                  # and on the hop (a low reach), its reach across (fielding.py)
 QUICK_LEAD_S = 0.3                               # s: the arms led from where they are to the motion's start (none

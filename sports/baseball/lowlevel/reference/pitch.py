@@ -24,6 +24,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -39,7 +40,8 @@ import numpy as np  # noqa: E402
 
 from bodies.control.kinematics import Kinematics  # noqa: E402  (the toolkit's kinematics library)
 
-T = json.load(gzip.open(HERE / "tables.json.gz", "rt"))
+T = json.load(gzip.open(HERE / ("tables_2ms.json.gz" if (os.environ.get("RCB_BB_PHYS_MS") or "1").strip() == "2"
+                                 else "tables.json.gz"), "rt"))   # the 2 ms tables (the platform's RCB_BB_PHYS_MS)
 BODY = tomllib.loads((ROOT / "bodies" / "unitree_g1" / "body.toml").read_text())
 DT, SUB = 0.01, T["sub"]
 LEGS_BACK = 20                                  # control steps after a pitch's release its legs go back to the walker

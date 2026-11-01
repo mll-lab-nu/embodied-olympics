@@ -80,6 +80,7 @@ import numpy as np
 import batting
 import field as F
 import robots as R
+import simplify
 import throwing
 from fielding import minjerk, quintic
 from g1team import lead_in
@@ -192,6 +193,17 @@ QUICK_TURN = 60                                 # control steps of the body's tu
                                                 # median: throwing.QuickThrow's tracking)
 
 
+def _tn(n: int) -> int:
+    """The world's physics steps as a table's (throwing.SUB per control step: 1 ms; RCB_BB_PHYS_MS, simplify.py: at
+    2 ms every other one)."""
+    return n if SUB == throwing.SUB else int(round(n * throwing.SUB / SUB))
+
+
+def _wn(n: int) -> int:
+    """A table's physics steps (throwing.SUB per control step) as the world's (b9.phys_steps)."""
+    return n if SUB == throwing.SUB else int(round(n * SUB / throwing.SUB))
+
+
 def quick_run(args) -> dict:
     """The quick throw (throwing.quick_command, its closed-loop aim as a match's: QuickThrow.step) by a fielder on
     `legs` ("runner": a peer level's, on the open-control arbiter placed held, level 3's caps; "falcon": an open
@@ -241,7 +253,7 @@ def quick_run(args) -> dict:
     def probe(n):
         if w.hands.holder != (i, "glove"):
             if lost[0] is None:
-                lost[0] = n - n0
+                lost[0] = _tn(n - n0)
             return
         win.append(float(np.linalg.norm(w.hands._held_force())))
         v = w.ball_vel()
@@ -249,7 +261,7 @@ def quick_run(args) -> dict:
         if sp > 2.0 and w.hands.settle is None:
             b, sw = w.ball_pos(), w.ball_spin()
             fx, fy = b[0] - p0[0], b[1] - p0[1]
-            samples.append([n - n0, sp, math.degrees(math.asin(np.clip(v[2] / sp, -1, 1))),
+            samples.append([_tn(n - n0), sp, math.degrees(math.asin(np.clip(v[2] / sp, -1, 1))),
                             (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180, c * fx + sn * fy,
                             -sn * fx + c * fy, float(b[2]), sum(win[-H.GLOVE_WINDOW:]) / len(win[-H.GLOVE_WINDOW:]),
                             c * sw[0] + sn * sw[1], -sn * sw[0] + c * sw[1], float(sw[2])])
@@ -844,6 +856,7 @@ class Thrower:
         plan = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k0, "legs": SIDES[self.side]["legs"],
                 "now": start if setup else None}
         if release is not None:
+            release = _wn(release)                          # (the world's physics steps)
             plan["back"] = k0 + -(-(lead * SUB + release) // SUB) + throwing.LEGS_BACK
         for cmd in [*setup, *throwing.commands(team, i, plan)]:
             why = team.command(i, cmd)
@@ -859,7 +872,7 @@ class Thrower:
 
         def probe(n):                                   # the ball's own state (xpos, cvel lag a physics step)
             if w.hands.holder is None and not lost:
-                lost.append(n - n0)
+                lost.append(_tn(n - n0))
             if n > n_from and w.hands.holder is not None:
                 v = w.ball_vel()
                 sp = float(np.linalg.norm(v))
@@ -868,7 +881,7 @@ class Thrower:
                     az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
                     b, sw = w.ball_pos(), w.ball_spin()
                     fx, fy = b[0] - p0[0], b[1] - p0[1]              # the ball from the pelvis, the robot's frame
-                    samples.append([n - n0, round(sp, 3), round(el, 2), round(az, 2), round(c * fx + s * fy, 4),
+                    samples.append([_tn(n - n0), round(sp, 3), round(el, 2), round(az, 2), round(c * fx + s * fy, 4),
                                     round(-s * fx + c * fy, 4), round(float(b[2]), 4), round(hold(i), 1),
                                     round(c * sw[0] + s * sw[1], 2), round(-s * sw[0] + c * sw[1], 2), round(sw[2], 2)])
                     turns.append(round(math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi), 2))
@@ -1162,6 +1175,7 @@ SAMPLE_EVERY, KEEP_SPEED, KEEP_EL = 2, 4.5, (-10.0, 40.0)   # a cell's releases 
                                                             # spill), m/s and deg a throw asks for, the thrower turned
                                                             # at most its turn (SIDES: one spun on its feet throws
                                                             # wild)
+EVERY = max(1, _wn(SAMPLE_EVERY))                           # the world's physics steps per kept release (2 ms: each)
 _T = None
 
 
@@ -1182,7 +1196,7 @@ def kept(r: dict, side: str) -> dict:
     KEEP_SPEED and KEEP_EL, the thrower turned at most its turn)."""
     safe, turned = throwing.SAFE_LOAD[side], SIDES[side]["turn"]
     r = dict(r)
-    r["samples"] = [s for s, turn in list(zip(r["samples"], r.pop("turns")))[::SAMPLE_EVERY] if s[7] <= safe and
+    r["samples"] = [s for s, turn in list(zip(r["samples"], r.pop("turns")))[::EVERY] if s[7] <= safe and
                     s[1] >= KEEP_SPEED and KEEP_EL[0] <= s[2] <= KEEP_EL[1] and abs(turn) <= turned]
     return r
 
@@ -1678,7 +1692,7 @@ def _ref_pitch_run(cell, release: int | None = None) -> dict:
     if release is None:
         cmd = B.mod._batch("pitcher", st, Q, k0)
     else:
-        m = lead * SUB + release
+        m = lead * SUB + _wn(release)
         cmd = B.mod._batch("pitcher", st, Q, k0, m * DT / SUB, k0 - (-m // SUB) + B.mod.LEGS_BACK)
     why = B.send(w, i, cmd)
     if why:
@@ -1691,7 +1705,7 @@ def _ref_pitch_run(cell, release: int | None = None) -> dict:
 
     def probe(n):
         if w.hands.holder is None and not lost:
-            lost.append(n - n0)
+            lost.append(_tn(n - n0))
         if n > n_from and w.hands.holder is not None:
             v = w.ball_vel()
             sp = float(np.linalg.norm(v))
@@ -1699,7 +1713,7 @@ def _ref_pitch_run(cell, release: int | None = None) -> dict:
                 el = math.degrees(math.asin(np.clip(v[2] / sp, -1, 1)))
                 az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
                 turn = math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi)
-                samples.append((n - n0, round(sp, 3), round(el, 2), round(az, 2), w.hands.finger_load(i), turn))
+                samples.append((_tn(n - n0), round(sp, 3), round(el, 2), round(az, 2), w.hands.finger_load(i), turn))
     fell = False
     for _ in range(k0 - w.team.k + len(Q) + REF_POST):
         w.step(probe)
@@ -1709,7 +1723,7 @@ def _ref_pitch_run(cell, release: int | None = None) -> dict:
     col = [team.rigs[i].self_collisions(), team.tool_col[i].summary()]
     force, depth = max(x["peak_force_10ms_n"] for x in col), max(x["max_depth_m"] for x in col)
     end = (lost[0] if lost else 10 ** 9) - throwing.HOLD_MARGIN
-    keep = [list(x[:4]) for x in samples[::SAMPLE_EVERY] if x[4] <= throwing.SAFE_LOAD["hand"] and x[0] <= end and
+    keep = [list(x[:4]) for x in samples[::EVERY] if x[4] <= throwing.SAFE_LOAD["hand"] and x[0] <= end and
             x[1] >= KEEP_SPEED and KEEP_EL[0] <= x[2] <= KEEP_EL[1] and abs(x[5]) <= SIDES["hand"]["turn"]]
     ok = not fell and zmin >= STAND_MIN and force <= FORCE_N and depth <= DEPTH_M and power_pen(pw) == 0.0
     return {"ok": ok, "fell": fell or zmin < STAND_MIN, "keep": keep, "zmin": round(zmin, 3),
@@ -1856,7 +1870,7 @@ def bail():
     why = next(filter(None, (team.command(R.BATTER, c) for c in batting.commands(team, R.BATTER, plan))), None)
     platform = {"why": why} if why else _bail_watch(w, R.BATTER)
     B = RefBase("batter")
-    path = os.path.join(REF, "tables.json.gz")
+    path = simplify.table(os.path.join(REF, "tables.json.gz"))   # RCB_BB_PHYS_MS: simplify.py
     with gzip.open(path, "rt") as f:
         T = json.load(f)
     T["bail"] = {"legs": legs, "lean": lean, "hold": BAIL_HOLD}
@@ -1887,7 +1901,7 @@ def reference_tables(workers: int, rebase: bool = False):
     that one keeps them, else the nearest one that does (the blend's grid keeps its size)."""
     import gzip
     import multiprocessing as mp
-    path = os.path.join(REF, "tables.json.gz")
+    path = simplify.table(os.path.join(REF, "tables.json.gz"))   # RCB_BB_PHYS_MS: simplify.py
     with gzip.open(path, "rt") as f:
         T = json.load(f)
     if rebase:

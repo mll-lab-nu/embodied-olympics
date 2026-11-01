@@ -25,6 +25,7 @@ import scenery
 import simplify
 
 H = simplify.PHYS_S                               # s: the physics step (0.001; RCB_BB_PHYS_MS: simplify.py)
+CONE = "" if simplify.CONE == "pyramidal" else f' cone="{simplify.CONE}"'   # MuJoCo's default cone (simplify.py)
 ROBOTS = (1 << R.N) - 1                           # bits 0..8: the robots
 FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 # the ball's bounces on the ground fitted to natural turfgrass (Brosnan, McNitt & Schlossberg 2007, J. Test. Eval. 35(6),
@@ -65,7 +66,7 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
     ground = 'material="grass"' if looks else f'rgba="{GRASS}"'      # the looks' grass: scenery.py
     root = ET.fromstring(f"""<mujoco model="baseball">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{H}" integrator="implicitfast"/>
+  <option timestep="{H}" integrator="implicitfast"{CONE}/>
   <visual><global offwidth="1280" offheight="720"/><headlight ambient="0.45 0.45 0.45" diffuse="0.35 0.35 0.35"/>
     <map znear="0.002" zfar="{FAR:.3f}"/><quality shadowsize="0" offsamples="0"/></visual>
   <statistic extent="30"/>
