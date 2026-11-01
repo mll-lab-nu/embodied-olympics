@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:11e2b73cea9de0f2df2c806481e5aad85fe24cbfc0f755fd8cc9db5dc6e0eba7",
+   "digest": "sha256:e8fe73daba777d016a3d871e98819e2abe0c25e1710b0b26facab6cdab752b67",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-12"
   },
   "practice_world": {
-   "digest": "sha256:7c09b10d62af0b72907fd2097e5d4dabc75076f00301d4152cd00b6f4103a14f",
+   "digest": "sha256:61eedcdcd5cc9f1d214bb05d904abf064fbee30318a1698bbd0e3107f4ce2582",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-12"
   },
@@ -39,21 +39,21 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:58d7b43af7ca15fe6a3a6aff89b82d45a2246a4966fd7d66aa1adb6e3d0547aa",
+   "digest": "sha256:c5b66d3c324b83e2bb9623648261cd196c5922ced9034099ec4b2a920907384a",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:cebb5e016b06e835f17a279a07214ce3ae5e984c7ebc019ba3be2ea0ea06897b",
+   "digest": "sha256:69056c6199a6fef4f679447cec337a3294e6ade4df9aeaf7fb223c9dc731384f",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-12"
   },
   "world_decl": {
-   "digest": "sha256:f3b62bbc63d7742dc957a2ca772096ec3f89aa0b9b491a58ee9b5ae9256e8b46",
+   "digest": "sha256:b7db5e0e8c5157a2a7feebc7f807410c258446a681af18aee37779bd42d11a42",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-12"
   },
   "world_plugin": {
-   "digest": "sha256:200221bb3da1479659182e9f6b9f1cbe7a429f96cb172422253d394231ba25ca",
+   "digest": "sha256:056ba6e6f4d81a06e085e12cf909a5da8d898b978c02ed32d7afe88ca2bc7b9e",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-12"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:66910067e1ae5cfe1d946283ff333acc55d8bf2ef755ecace71bc5f3caf04071",
+  "digest": "sha256:f7dd80138443213dbcec35325ffd78060c5f17a02db19d4bd0f5e7f98a21a05c",
   "path": "instruction.md"
  },
  "private": {},
