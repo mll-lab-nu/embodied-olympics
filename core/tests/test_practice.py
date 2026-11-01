@@ -464,6 +464,73 @@ def test_practice_player_variants():
             taskspec.reset()
 
 
+class _Looker:
+    """A turn practice player for the image fixture: it asks for `views` head-camera views, then moves v = 0.4
+    (`fail`: it raises instead)."""
+    views, fail, seen = 2, False, []
+
+    def __init__(self, spec, seat, seed):
+        self.seat = seat
+
+    def act(self, view):
+        if _Looker.fail:
+            raise RuntimeError("down")
+        if "observations" not in view:
+            return {"observe": [{"look": i} for i in range(_Looker.views)]}
+        _Looker.seen.append([bool(o.get("image_png_b64")) for o in view["observations"]])
+        return {"v": 0.4}
+
+
+def test_practice_player_turns():
+    """Turn sports: the practice player plays its seat's turns in your /new and /step (one act a turn, after asking for
+    several head-camera views at once); a fault leaves its turn open until your next /step; at most `looks` views a
+    turn; the call deadline comes from [devworld.practice_player] timeout_s."""
+    import importlib
+    import shutil
+    from core import practice_player as pp_mod
+    L = importlib.import_module("test_practice")._Looker      # the class the practice player loads
+    from core import taskspec
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "fixture_images"
+        shutil.copytree(ROOT / "core" / "tests" / "fixture_images", d)
+        with open(d / "sport.toml", "a") as f:
+            f.write('\n[devworld]\nopponents = ["none", "practice_player", "self"]\n[devworld.practice_player]\n'
+                    'official = false\nplayer = "test_practice:_Looker"\nlooks = 3\ntimeout_s = 2.5\n')
+        plugin = str(d / "plugin.py")
+        os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Looker"
+        taskspec.reset()
+        try:
+            L.views, L.fail, L.seen = 2, False, []
+            w = practice.PracticeWorld(plugin, img_cfg(), "A", "practice_player", 0)       # A moves first
+            assert w.mine == ("A",) and w.pp_seats == ("B",) and w.pp_info["acts"] == 0
+            r = w.step({"acts": [{"v": 0.5}]})
+            assert r["practice_player"] == {"name": "practice_player", "seats": ["B"], "acts": 1, "refused": 0,
+                                            "faults": 0}, r
+            assert L.seen == [[True, True]] and w.m.scores() == {"A": 0.5, "B": 0.4}, (L.seen, w.m.scores())
+            assert r["now"]["turn"] == "you" and "waiting_for" not in r, r["now"]
+            r = w.step({"acts": [{"v": 0.5}]})                                              # B's last turn ends it
+            assert r["done"] and r["result"]["winner"] == "A" and r["practice_player"]["acts"] == 2, r
+            w.close()
+            w = practice.PracticeWorld(plugin, img_cfg(), "A", "practice_player", 0, first="opponent")
+            assert w.pp_info["acts"] == 1 and w.on_turn == "A"                              # it moved in /new
+            L.fail = True
+            r = w.step({"acts": [{"v": 0.2}]})
+            assert r["waiting_for"] == "B" and r["practice_player"]["faults"] == 1, r
+            r = w.step({"acts": [{"v": 0.2}]})                                              # still down: not your turn
+            assert r["results"][0]["error"] == "it is not your turn" and r["practice_player"]["faults"] == 2, r
+            L.fail, L.views = False, 4                                          # 4 views > looks = 3
+            r = w.step({"acts": [{"v": 0.2}]})
+            assert r["practice_player"]["refused"] == 1 and w.m.scores()["B"] == 0.4, r
+            L.views = 3
+            r = w.step({"acts": [{"v": 0.2}]})                                              # retried, then yours
+            assert r["done"] and r["practice_player"]["acts"] == 2, r
+            w.close()
+            assert pp_mod.connect(url="http://pp:8200", timeout=2.5).timeout == 2.5
+        finally:
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+            taskspec.reset()
+
+
 def test_render_worker_starts_lazily():
     import core.episode as episode
     load = episode.load_plugin
