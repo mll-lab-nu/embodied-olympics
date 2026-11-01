@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:f1e007d9c1493213f78121b43c20f4db84e4fc4e4f2c7610a5362d2ce0bb4fd7",
+   "digest": "sha256:bbeebd0b6bf1e7b47aae3fc7dd3e780bd965bdfc9f55107737af42997f6f58b6",
    "ref": "baseball-judge@baseball-g1-11+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1a38f865edd3331c024767ceb75c9f03d3a7b2a56c9dd9f35c9a486db3b56297",
+   "digest": "sha256:e0f66e24feb131f5d37c31ce2e6d1c6fad3038668278370481f9446c37c214b9",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:c15f9438e51db439eca7212adfe2e345f7702c7990f9a2dc4640eea04f6d8bb1",
+   "digest": "sha256:c5debd38d3f4265005c019e54468207f2f3df1d17e56e7680dae8112f84ec372",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c603ba3fbc5fd16726daf5fb44a474ea37b8994f65327f063c45bad010bbe916",
+   "digest": "sha256:8e1af6eedf3d6beead243508348f370597efc1262905647510d8f1155e0cd21b",
    "in": "seat_runtime",
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:91b4e61469b18d3941062061ba25f3cc130543143c1747ecf0fe9b56197d7b67",
+   "digest": "sha256:42c7da901c3301cfbdb9c20382d914fac60f3eadb76af8635aae6725b5f77ec2",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:70e9d42627a9be472e33bb7aac07f1e13a24fb52ee0b93ca4035f32d931b4d55",
+   "digest": "sha256:12dab1215f2fa686f251ef3e5405d9e84b28a51b52836248d1711d3982e1ad91",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:1ba4710834543dd6f32a9ddc14c49c69e57d19a7ff1a3a338b44111f199a8506",
+   "digest": "sha256:172cc718b9f7a79dce135668a08be334343f37c0b349626ee82a769703b4ad82",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-11+core-0.5"
   }

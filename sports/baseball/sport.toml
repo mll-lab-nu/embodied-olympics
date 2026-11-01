@@ -331,8 +331,8 @@ cameras ="every player sees the head camera of each of its G1s on the field, as 
 
 [observation.camera_lod]              # camera-only simplification (core 0.5.4): the players' images only, never the physics
                                       # or the spectators' video
-meshes = "models/camera_lod"          # the G1's visual meshes at 20 % of their faces (models/NOTICE.md): the fielding side's
-                                      # seven tiles 276-375 ms -> 179 ms of one CPU (7950X, 2026-10-31)
+meshes = "models/camera_lod"          # the G1's visual meshes at about 23 % of their faces (models/NOTICE.md): the fielding
+                                      # side's seven tiles 372-406 ms -> 204-209 ms of one CPU (7950X, 2026-11-01)
 plane_grid = { ground = 2.0 }         # the ground plane's render grid (m; contact ignores it)
 
 [spec]                                # the rule constants: /spec shows them
