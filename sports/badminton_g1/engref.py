@@ -375,36 +375,8 @@ class Eye:
         cand = [(i, o, j) for i, (o, j) in enumerate(zip(opts, idx)) if j >= 0]
         if not cand:
             return {**base, "k_c": None}
-        q = np.array([Z[j] for _, _, j in cand])
-        vin = np.array([V[j] for _, _, j in cand])
-        n = np.array([o["normal"] for _, o, _ in cand])
-        vh = np.array([o["vel"] for _, o, _ in cand])
-        vout = np.array([CT.impact(vh[m], vin[m], n[m], CT.M_NOMINAL, r=0.03)[0] for m in range(len(cand))])
-        lands, z_net = fly(q, vout)
-        lands[:, :2] += np.array([self.land_corr(o) for _, o, _ in cand])
-                                                  # the hits' measured returns: the model's landings, corrected
         bh = np.array([o.get("base", "fh") != "fh" for _, o, _ in cand])
-        good = (np.abs(lands[:, 0]) <= c.X - self.X_MARGIN) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
-               (z_net >= c.NET_TOP + self.NET_MARGIN + self.BH_NET * bh)
-        prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
-        pick = None
-        if prev is not None:
-            pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1] and good[m]), None)
-        allow = np.ones(len(cand), bool)
-        if me is not None and self.BASE_RULE == "fhfirst" and bh.any():
-            # the stroke side: kept once chosen while it still has a good option; else the forehand whenever one of
-            # its good options is reachable in time; the backhand only beyond that (round 3: switching sides in
-            # the first fits let plain serves through)
-            mv_all = np.array([max(0.0, 0.45 + max(abs(Z[j][0] - o["rel"][0] - me[0]) / self.SPEED[0],
-                                                   abs(Z[j][1] - o["rel"][1] - me[1]) / self.SPEED[1]) - (T[j] - t_now))
-                               for _, o, j in cand])
-            pb = self.base_choice[1] if (self.base_choice is not None and self.base_choice[0] == self.key) else None
-            same = np.array([o.get("base", "fh") == pb for _, o, _ in cand]) if pb else None
-            if pb is not None and (good & same).any():
-                allow = same
-            elif (good & ~bh & (mv_all <= 0.0)).any():
-                allow = ~bh
-        side, settling = None, False
+        side, settling, side_dec = None, False, None
         if me is not None and self.BASE_RULE == "geom" and bh.any():
             # round 4: the side by geometry, decided once SIDE_WAIT after the shot's first plan (its first fits are
             # off by up to 0.4 m sideways; before that both sides compete by the score), then kept; `fixed` is the
@@ -441,12 +413,42 @@ class Eye:
                 self.side = (self.key, side)
                 self.side_log.append([self.key, int(k_now), round(dx, 3), round(late, 3), side, round(late_b, 3),
                                       round(t_c, 3)])
-        if side is not None:
-            allow = bh if side == "bh" else ~bh
-            if fixed is not None and fixed[0] == self.key:       # the running stroke itself (its base)
-                allow = np.array([o.get("base", "fh") == fixed[1] for _, o, _ in cand])
-            if pick is not None and not allow[pick]:
-                pick = None
+                side_dec = self.side_log[-1][1:]
+        if side is not None:                     # only the side's options from here on (round 5: the return
+            want = (lambda o: o.get("base", "fh") == fixed[1]) if (fixed is not None and fixed[0] == self.key) \
+                else (lambda o: (o.get("base", "fh") != "fh") == (side == "bh"))   # model for the backhands too
+            kept = [x for x in cand if want(x[1])]  # cost 60 % more time per plan, and at x1 the eye fell behind)
+            if kept:
+                cand = kept
+        q = np.array([Z[j] for _, _, j in cand])
+        vin = np.array([V[j] for _, _, j in cand])
+        n = np.array([o["normal"] for _, o, _ in cand])
+        vh = np.array([o["vel"] for _, o, _ in cand])
+        vout = np.array([CT.impact(vh[m], vin[m], n[m], CT.M_NOMINAL, r=0.03)[0] for m in range(len(cand))])
+        lands, z_net = fly(q, vout)
+        lands[:, :2] += np.array([self.land_corr(o) for _, o, _ in cand])
+                                                  # the hits' measured returns: the model's landings, corrected
+        bh = np.array([o.get("base", "fh") != "fh" for _, o, _ in cand])
+        good = (np.abs(lands[:, 0]) <= c.X - self.X_MARGIN) & (lands[:, 1] >= 0.6) & (lands[:, 1] <= c.Y - 0.35) & \
+               (z_net >= c.NET_TOP + self.NET_MARGIN + self.BH_NET * bh)
+        prev = self.choice if self.choice is not None and self.choice[0] == self.key else None
+        pick = None
+        if prev is not None:
+            pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1] and good[m]), None)
+        allow = np.ones(len(cand), bool)
+        if me is not None and self.BASE_RULE == "fhfirst" and bh.any():
+            # the stroke side: kept once chosen while it still has a good option; else the forehand whenever one of
+            # its good options is reachable in time; the backhand only beyond that (round 3: switching sides in
+            # the first fits let plain serves through)
+            mv_all = np.array([max(0.0, 0.45 + max(abs(Z[j][0] - o["rel"][0] - me[0]) / self.SPEED[0],
+                                                   abs(Z[j][1] - o["rel"][1] - me[1]) / self.SPEED[1]) - (T[j] - t_now))
+                               for _, o, j in cand])
+            pb = self.base_choice[1] if (self.base_choice is not None and self.base_choice[0] == self.key) else None
+            same = np.array([o.get("base", "fh") == pb for _, o, _ in cand]) if pb else None
+            if pb is not None and (good & same).any():
+                allow = same
+            elif (good & ~bh & (mv_all <= 0.0)).any():
+                allow = ~bh
         if pick is None:
             gi = np.nonzero(good & allow)[0]
             if len(gi):                          # deep and towards the middle of the far half's width
@@ -483,7 +485,8 @@ class Eye:
                 "base": o.get("base", "fh"), "normal": o["normal"], "vel": o["vel"], "vin": vin[pick].round(4).tolist(),
                 "lcorr": list(self.land_corr(o)),
                 "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
-                "ret_good": bool(good[pick]), "settling": bool(settling)}
+                "ret_good": bool(good[pick]), "settling": bool(settling), "side_dec": side_dec,
+                "me": None if me is None else [round(float(me[0]), 3), round(float(me[1]), 3)]}
 
 
 def toss_speed(drop):
@@ -712,6 +715,8 @@ class EngReference:
         self.plan, self.swing, self.serving, self.target = None, None, None, None
         self.key = None
         self.choices = []
+        self.plan_trace = []                     # [key, k_fit, k taken (last decision), k_c, contact, base, me, side]
+        self.k_last = None
         self.base_run = (None, 0)
         self.side_fixed = None
         self.first_plan = {}
@@ -750,6 +755,11 @@ class EngReference:
     def take_plan(self, pl):
         if pl.get("key") is None:
             return
+        key = list(pl["key"]) if isinstance(pl["key"], (list, tuple)) else pl["key"]
+        n_key = sum(1 for t in self.plan_trace[-6:] if t[0] == key)
+        if n_key < 4 or pl.get("side_dec"):           # the first plans of each shot (diagnostics, round 5)
+            self.plan_trace.append([key, pl.get("k_fit"), self.k_last, pl.get("k_c"), pl.get("contact"), pl.get("base"),
+                                    pl.get("me"), pl.get("side_dec")])
         prev = self.plan if (self.plan or {}).get("key") == pl.get("key") else None
         if prev is None or (prev.get("base"), prev.get("scale"), prev.get("row")) != \
                 (pl.get("base"), pl.get("scale"), pl.get("row")):      # the stroke choices of each shot (diagnostics)
@@ -774,6 +784,7 @@ class EngReference:
 
     def _decide(self, st):
         k = int(st.get("step", 0))
+        self.k_last = k
         robot = st.get("robot") or {}
         jl = robot.get("joint_layer") or {}
         if jl.get("down"):
@@ -1144,7 +1155,8 @@ class EngReference:
     def summary(self):
         return {"trace": self.eye.stats.get("trace"), "sizes": self.eye.stats.get("sizes"), "decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
                 "fit_s": _pct(self.eye.stats["fit_s"]),
-                **{k: v for k, v in self.stats.items() if k not in ("decide_s",)}}
+                **{k: v for k, v in self.stats.items() if k not in ("decide_s",)},
+                "plan_trace": self.plan_trace, "choices": self.choices}
 
     # -------------------------------------------------------------- x1 over HTTP
     def play(self, c):
@@ -1229,6 +1241,7 @@ class EngReference:
     def _dump(self):
         out = os.environ.get("ENGREF_STATS")
         if out:
+            out = out.replace("{seat}", os.environ.get("SEAT", "x"))
             import json
             with open(out, "w") as fh:
                 json.dump(self.summary(), fh, indent=1, default=str)

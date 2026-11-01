@@ -256,6 +256,7 @@ def main():
            "contacts": rec.get("contacts", []), "hit_diag": rec.get("hits", []), "shot_log": rec.get("shot_log", []),
            "choices": {s: players[s].choices for s in seats},
            "sides": {s: players[s].eye.side_log for s in seats},
+           "plan_trace": {s: players[s].plan_trace for s in seats},
            "shots": list(g.shots),
            "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
     if a.mode == "machine":
