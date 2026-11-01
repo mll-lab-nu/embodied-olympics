@@ -94,7 +94,7 @@ SERVE_LEAD = 100               # a service's (its search previews up to SERVE_PR
                                # cluster A node; the server stands still meanwhile): its aim and stroke planned in one play
                                # as soon as the robots settle, the world stepped on to its rows' step: SERVE_AT -
                                # SETTLE, its rows SERVE_AT after the whistle (when servefit rehearsed the recipes:
-                               # SETTLES)
+                               # SETTLES); a recipe served before is previewed once (Team.serve_memo)
 
 SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
                                                        # pushing along its normal at 2 m/s through the contact (the most
@@ -241,6 +241,9 @@ class Team:
             self.eyes = None
         self.stand = match.robot_spec["walking"]["stand_trunk_m"]
         self.misses, self.served_to = {}, None   # the receivers' services not returned (the serves won), whose
+        self.serve_memo = {}                    # (server, recipe) -> its last legal service's toss (the robot's frame)
+                                                # and stroke delay: tried first, one preview (serve_stroke); False: a
+                                                # search found none (the recipe tried last: serve)
         self.serve_err, self.aimed = {}, None    # half -> our services' landing (x, y) past their aim (half the
         self.new_rally()                         # error more after each)
 
@@ -1035,12 +1038,15 @@ class Team:
                 return
             self.plans("serve")
             todo = [x[0] for x in self.serve_recipes(i, s["target"], s["h"], s["apex"]) if x[0] not in s["tried"]]
+            todo.sort(key=lambda j: self.serve_memo.get((i, j)) is False)   # (those this robot found none by: last)
             budget, best = [SERVE_PREVIEWS], None
             for j in todo[:SERVE_TRIES]:
                 if budget[0] <= 1:
                     break
                 s["tried"].add(j)
-                got = self.serve_stroke(i, self.recipes()[j], s, budget)
+                got = self.serve_stroke(i, self.recipes()[j], s, budget, j)
+                if (got is None or got[0] > 0) and budget[0] > 0:
+                    self.serve_memo[(i, j)] = False                # (searched through: none legal)
                 if got is not None and (best is None or got[0] < best[0]):
                     best = got
                 if best is not None and best[0] == 0:
@@ -1098,7 +1104,7 @@ class Team:
         """Our service recipes (the level's table: recipes)."""
         return recipes(self.control, self.tech.get("serves", "serves.json"))
 
-    def serve_stroke(self, i, rec, s, budget):
+    def serve_stroke(self, i, rec, s, budget, key=None):
         """Our two-hand service by a recipe (serves.json), the robot as it stands: its rows (plan.serve_rows), the toss
         aimed by the world's copy at the recipe's ball at its contact step (its velocity corrected TOSS_TRIES times by
         the preview's released ball: plan.toss_step on where the pair's flight model has it then; at first by the
@@ -1108,7 +1114,9 @@ class Team:
         whose ball the model sends in as a legal service nearest the target previewed with the ball, the model made
         up by the preview's ball, while budget[0] previews are left (each one counted off). (rank, the stroke intent)
         of the best previewed: rank 0 a ball the model takes for a legal service (made at once), 1 one legal without
-        the pair's margins, else 2 + its landing's distance from the target; or None."""
+        the pair's margins, else 2 + its landing's distance from the target; or None. key: the recipe's index: its last
+        legal service by this robot (serve_memo: the toss in the robot's frame, the delay) previewed first, once, and
+        made if still legal (a search costs a dozen previews: seconds of the 5 s clock at x1)."""
         W, body = self.m.W, self.m.body
         st = W.robot_state(i)
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
@@ -1129,6 +1137,21 @@ class Team:
         def rank(land, top, cross):
             far = np.hypot(*(land[:, :2] - s["target"]).T)
             return np.where(judge(land, top, cross), 0.0, np.where(close(land, top, cross), 1.0, 2.0 + far))
+
+        def served(c, d):                                        # the rank of rows c (delay d) previewed with the ball
+            seen = W.preview(i, c, k_c + int(math.ceil(d * P.RATE)) + SERVE_AFTER, ball="held")
+            touch = [x for x in seen["ball"] if x[1]["kind"] == "touch"]
+            if not (touch and seen["self_force"] <= P.SELF_FORCE and all(x[1]["part"] == "palm" for x in touch)):
+                return None, None                                # (the speeds: the track's preview, its rows'; the
+            return float(rank(*self.flight.fly(touch[-1][2], touch[-1][3][None]))[0]), touch   # ball's impulse may
+                                                                 # then push a joint faster)
+        memo = self.serve_memo.get((i, key)) if key is not None else None
+        if memo and budget[0] > 1:                   # (served before: that toss and delay, previewed once)
+            c = rows(R @ np.asarray(memo[0]), memo[1])
+            if c is not None:
+                budget[0] -= 1
+                if served(c, memo[1])[0] == 0.0:
+                    return 0.0, [{"type": "stroke", "q": c["q"], "qd": c["qd"], **gains, "k0": W.k}]
         tries = []
         for _ in range(TOSS_TRIES):
             if budget[0] <= 2:                                   # (two left: the palm's track and one service)
@@ -1170,15 +1193,14 @@ class Team:
             if c is None:
                 continue
             budget[0] -= 1
-            seen = W.preview(i, c, k_c + int(math.ceil(DELAYS[j] * P.RATE)) + SERVE_AFTER, ball="held")
-            touch = [x for x in seen["ball"] if x[1]["kind"] == "touch"]
-            if not (touch and seen["self_force"] <= P.SELF_FORCE and all(x[1]["part"] == "palm" for x in touch)):
-                continue                                         # (the speeds: the track's preview, its rows'; the
-                                                                 # ball's impulse may then push a joint faster)
-            got = float(rank(*self.flight.fly(touch[-1][2], touch[-1][3][None]))[0])
+            got, touch = served(c, DELAYS[j])
+            if got is None:
+                continue
             if best is None or got < best[0]:
                 best = (got, [{"type": "stroke", "q": c["q"], "qd": c["qd"], **gains, "k0": W.k}])
             if got == 0.0:
+                if key is not None:
+                    self.serve_memo[(i, key)] = ((R.T @ v).tolist(), float(DELAYS[j]))
                 break
             bias = touch[-1][3] - vc[j]
         return best
