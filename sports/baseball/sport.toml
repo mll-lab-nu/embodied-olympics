@@ -533,4 +533,9 @@ gpus = 1                              # half an RTX PRO 6000 per seat (defaults.
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+min_world_vcpu = "VCPUMIN"            # not reached at any size measured (task 31, 2026-11-01; no EPYC Turin to hand): at x1
+                                      # on cluster A's Xeon 8592+ (tools/live.py, the reference program) the world ran at
+                                      # 0.57 x real time (single L3, 12 vCPU) and 0.52 x (duel, 48 vCPU): its step p50
+                                      # 17, p99 22 ms of a 10 ms control step; 91-99 % of the frames came later than L = 2 (a frame
+                                      # 100-110 ms to draw); on a 7950X the step alone is p50 7.9, p99 11.6 ms (duel)
+                                      # and one 424 x 240 head tile 13-20 ms to draw
