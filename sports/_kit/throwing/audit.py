@@ -69,7 +69,7 @@ class Recorder:
     def __call__(self):
         w, d = self.w, self.w.data
         self.qd.append(d.qvel[w.vadr].copy())
-        self.tau.append(d.ctrl[w.arb.aid].copy())
+        self.tau.append(w.arb.act.tau.copy())          # the motors' torque (not d.ctrl: implicit damping)
         if w.k % W.SUBSTEPS == 0:
             self.poses.append(d.qpos.copy())
 

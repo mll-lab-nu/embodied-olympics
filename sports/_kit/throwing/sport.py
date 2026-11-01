@@ -764,10 +764,11 @@ PLAN_LAW = ("each row is held over its 10 ms control step (zero-order hold); eve
             "when the rows run out. Groups under no plan: the legs on the walking policy, the waist and the arms "
             "holding where they are (with gravity compensation)")
 GAIN_BOUND = ("kp / kd: any values >= 0, as the real G1's LowCmd takes them; every torque still within the motor's "
-              "torque-speed curve and peak torque. kp_max / kd_max are only the simulator's numerical-stability bound "
-              "(not a property of the real robot: the 1 ms PD is explicit and stable while 1e-6 kp + 2e-3 kd < 4 I, I "
-              "the joint's effective inertia; kp_max = 4 I / h^2, kd_max = 2 I / h, each gain alone): a gain above it "
-              "is clipped to it (the arbiter's event gain_clipped)")
+              "torque-speed curve and peak torque. kp_max is only the simulator's numerical-stability bound (not a "
+              "property of the real robot: the PD's damping is integrated implicitly, stable for any kd, so kd_max "
+              "is null, no bound; its stiffness is explicit at the 1 ms step, stable while 1e-6 kp < 4 I, I the "
+              "joint's effective inertia; kp_max = 4 I / h^2): a kp above it is clipped to it (the arbiter's event "
+              "gain_clipped)")
 
 
 def inside(lo: float, hi: float) -> list[float]:
@@ -819,7 +820,8 @@ def robot_spec(robot, cams=()) -> dict:
                         "motor": R.motor(j.name)} for j in robot.joints],
             "groups": {g: [int(i) for i in R.GROUPS[g]] for g in GROUPS},
             "servo": {"law": PLAN_LAW, "kp": r4(READY_GAINS[0]), "kd": r4(READY_GAINS[1]),
-                      "kp_max": r4(gain_bounds()[0]), "kd_max": r4(gain_bounds()[1]), "bound": GAIN_BOUND,
+                      "kp_max": r4(gain_bounds()[0]),
+                      "kd_max": None if np.isinf(gain_bounds()[1]).all() else r4(gain_bounds()[1]), "bound": GAIN_BOUND,
                       "max_rows": MAX_ROWS,
                       "plan_interval_steps": LL["min_plan_interval_steps"], "control_dt_s": 1.0 / RATE_HZ},
             "walk": {"command_max": list(WALK_MAX), "command_accel": D["limits"]["walk"].get("command_accel"),

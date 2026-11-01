@@ -145,8 +145,8 @@ class FallWatch:
 
 # The ready stand's gains are the kit's own (a platform stance, unchanged since g1-5): bounded per group by these
 # numbers, the values the arbiter's estimated gain caps had then. They are not caps on the athlete's gains (those are
-# any non-negative values, #417 option 4', clipped only at the simulator's stability bound: the arbiter's kp_max /
-# kd_max, bodies/gainbound.py); the open-loop stand needs them (at Unitree's deployment gains, ankle pitch 40, the G1
+# any non-negative values, #417 option 4', kp clipped only at the simulator's stability bound: the arbiter's kp_max,
+# bodies/gainbound.py; kd has none, the damping is implicit); the open-loop stand needs them (at Unitree's deployment gains, ankle pitch 40, the G1
 # does not stand still).
 READY_KP_BOUND = {"legs": 1000.0, "waist": 500.0, "arms": 400.0}
 READY_KD_BOUND = {"legs": 20.0, "waist": 15.0, "arms": 10.0}
@@ -163,12 +163,13 @@ def default_gains() -> tuple[np.ndarray, np.ndarray]:
 
 def gain_bounds() -> tuple[np.ndarray, np.ndarray]:
     """The arbiter's kp_max / kd_max in the columns' order: the simulator's numerical-stability bound at the physics
-    step (bodies/gainbound.py, body.toml [lowlevel.stability])."""
+    step (bodies/gainbound.py, body.toml [lowlevel.stability]): kp 4 I / h^2; kd none (inf) with the damping
+    integrated implicitly ([controller] pd_damping), else 2 I / h."""
     S = LL["stability"]
     keys = [R.short(R.JOINTS[i]) for g in GROUPS for i in R.GROUPS[g]]
     I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
-    floor = [np.array([float((S.get(f) or {}).get(k, 0.0)) for k in keys]) for f in ("kp_floor", "kd_floor")]
-    return np.maximum(4.0 * I / (DT * DT), floor[0]), np.maximum(2.0 * I / DT, floor[1])
+    implicit = R.BODY.decl["controller"].get("pd_damping") == "implicit"
+    return 4.0 * I / (DT * DT), (np.full(len(I), np.inf) if implicit else 2.0 * I / DT)
 
 
 READY_GAINS = default_gains()

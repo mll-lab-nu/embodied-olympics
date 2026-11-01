@@ -6,21 +6,23 @@ the simulator's).
   python bodies/tests/test_gain_bounds.py --table  every documented real-robot gain against the bound
 
   derivation   each body's stored effective inertia equals a fresh derivation (python -m bodies.gainbound --check)
-  edge         the bound is where the simulator's PD really turns unstable: the T1's head yaw (JointPD, 5 ms, no joint
-               friction) given (kp, kd) = s (kp_max / 2, kd_max / 2) settles after a kick at s = 0.9 and chatters (its
-               velocity flips sign every step, up to the torque limit) from s = 1.05; the G1's wrist roll (the
-               arbiter, 1 ms) given kd = s kd_max settles at 0.9 and chatters at 1.3 (its joint friction, 0.3 N m,
-               holds off a kp-led chatter up to about 1.5 x: the bound is exact without friction, a little
-               conservative with it)
+  implicit     the PD's damping is integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators): the
+               force at the start of a step is exactly the explicit law's torque (the same clipping), only the
+               integration of -kd qd changes; a clipped motor gets the clipped torque with no implicit term
+  no chatter   the G1 standing on the arbiter, its shoulder yaw and three wrist joints (both arms) at kd 8, 10 and 20,
+               each kicked to 1 rad/s: the joint settles without step-to-step sign flips; with the explicit PD of
+               g1-6 (the same test, pd_damping "explicit") the joints above the explicit edge 2 I / h (7.88-9.96)
+               chatter (velocity flips sign every step); python bodies/tests/test_gain_bounds.py --chatter prints both
+  kp edge      the bound on kp is where the simulator's PD really turns unstable: with implicit damping the update is
+               stable while h^2 kp < 4 I + 2 h kd; the T1's head yaw (JointPD, 5 ms) at kd = I / h settles at
+               0.95 x that edge and chatters at 1.05 x (it starts to grow at 1.02 x); kp_max = 4 I / h^2 is the edge at kd = 0 (below it for any kd)
   real gains   the gains documented on the real robots (each vendor's walking deployment and stand / prepare state, the
                damping mode, the teleoperation lock, ASAP, HOMIE; the sources in body.toml [lowlevel.source]
                real_gains) and the platform's own gains (walking policies, the body's default and hold, the stand and
                kick, the throwing kit's ready stand, beach volleyball's and basketball's arm plans) against the bound:
-               within the stability edge, except the listed ones (EXCEEDS: all kd on the G1's distal arm joints at the 1 ms
-               step), and the bound as applied (the edge raised to kd_floor, which is exactly the highest documented
-               gain above the edge) binds none of them
-  clipping     the arbiter clips a plan's gains above the bound (event gain_clipped, gain_clipping()), refuses negative
-               ones; JointPD the same (gain_clips)
+               all within it
+  clipping     the arbiter clips a plan's kp above the bound (event gain_clipped, gain_clipping()), refuses negative
+               gains, takes any kd; JointPD the same (gain_clips)
 """
 from __future__ import annotations
 
@@ -108,19 +110,6 @@ REAL = {
             "knee_pitch": (500, 3), "ankle_pitch": (500, 3), "ankle_roll": (500, 3)},
     },
 }
-# the documented and platform gains above the stability EDGE (body, set, joint key, gain): the simulator's explicit 1 ms
-# PD cannot damp the G1's lightest arm joints this hard (the real driver's PD loop runs far faster). The bound itself
-# is raised to them (body.toml [lowlevel.stability] kd_floor), so it binds none; the simulated joints chatter there
-EXCEEDS = {
-    ("unitree_g1", "unitree_rl_lab velocity deploy.yaml (S15)", k, "kd") for k in
-    ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")} | {
-    ("unitree_g1", "damping mode, command_helper.py (S5)", "wrist_roll", "kd")} | {
-    ("unitree_g1", "beachvolleyball arm plans (world.py ARM_KP / ARM_KD)", k, "kd") for k in
-    ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")} | {
-    ("unitree_g1", "basketball3x3 swing plan (builtin_players.py swing_plan)", k, "kd") for k in
-    ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")}
-
-
 def platform(name):
     """The platform's own gains on the body (per joint key, (kp, kd)): what the default / skills / sports use."""
     B = load_body(name)
@@ -177,9 +166,9 @@ def _h(D):
     return float(C["step"]["physics_dt_s"]) if "step" in C else float(C["physics_dt_s"])
 
 
-def over(name, floored=False):
-    """[(set, joint key, gain, value, bound)] of every documented and platform gain above the stability edge (or,
-    floored, above the bound as the arbiter applies it: the edge raised to [lowlevel.stability] kp_floor / kd_floor)."""
+def over(name):
+    """[(set, joint key, gain, value, bound)] of every documented and platform gain above the stability bound."""
+    from bodies.servo import implicit_damping
     D = load_body(name).decl
     S = D["lowlevel"]["stability"]["inertia_kg_m2"]
     h = _h(D)
@@ -187,7 +176,7 @@ def over(name, floored=False):
     for sets in (REAL[name], platform(name)):
         for sname, G in sets.items():
             for k, (kp, kd) in G.items():
-                kpm, kdm = GB.bounds([S[k]], h, GB.floors(D, [k]) if floored else None)
+                kpm, kdm = GB.bounds([S[k]], h, implicit_damping(D))
                 if kp > kpm[0] * (1 + 1e-9):
                     out.append((sname, k, "kp", kp, float(kpm[0])))
                 if kd > kdm[0] * (1 + 1e-9):
@@ -200,51 +189,89 @@ def test_derivation():
 
 
 def test_real_and_platform_gains():
-    seen = set()
+    from bodies.servo import implicit_damping
     for name in GB.ROBOTS:
-        for sname, k, g, v, b in over(name):
-            assert (name, sname, k, g) in EXCEEDS, (name, sname, k, g, v, b)
-            seen.add((name, sname, k, g))
-        assert over(name, floored=True) == [], over(name, floored=True)    # the bound binds none of them
-        D = load_body(name).decl                                           # each floor = the highest documented
-        for f, gi in (("kp_floor", 0), ("kd_floor", 1)):                   # gain above the edge, nothing else
-            fl = D["lowlevel"]["stability"].get(f) or {}
-            above = {}
-            for sname, G in REAL[name].items():
-                for k, gains in G.items():
-                    if any(x[0] == name and x[1] == sname and x[2] == k and x[3] == f[:2] for x in EXCEEDS):
-                        above[k] = max(above.get(k, 0.0), gains[gi])
-            assert fl == above, (name, f, fl, above)
-    assert seen == EXCEEDS, EXCEEDS - seen
+        D = load_body(name).decl
+        assert implicit_damping(D), name                                   # every body: implicit damping
+        assert not {"kp_floor", "kd_floor"} & set(D["lowlevel"]["stability"]), name
+        assert over(name) == [], (name, over(name))
 
 
-def _chatter_g1(s, key="wrist_roll"):
-    """The G1 standing on the arbiter; one plan on the arms at the default gains except the left `key` joint at
-    (kp 0, kd s kd_max); a 1 rad/s kick on that joint; the last 0.3 s: (rms speed, share of sign flips)."""
-    import mujoco as mj
+CHATTER_KEYS = ("shoulder_yaw", "wrist_roll", "wrist_pitch", "wrist_yaw")
+CHATTER_KD = (8.0, 10.0, 20.0)
+
+
+def _explicit(name):
+    """A context: the body's PD with explicit damping (pd_damping "explicit", the g1-6 simulator) while it is built."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def ctx():
+        C = load_body(name).decl["controller"]
+        old = C.get("pd_damping")
+        C["pd_damping"] = "explicit"
+        try:
+            yield
+        finally:
+            C["pd_damping"] = old
+    return ctx()
+
+
+def chatter_g1(kd, explicit=False, kp=None):
+    """The G1 standing on the arbiter; one plan on the arms at the default gains except the shoulder yaw and the three
+    wrist joints of both arms at (kp: the default unless given, kd); each of them kicked to 1 rad/s. Per joint key
+    (the worse arm): (rms speed over the last 0.3 s, share of steps over the first 0.1 s after the kick whose speed
+    flips sign between two values above 0.02 rad/s, the largest step-to-step speed change in the last 0.3 s)."""
+    import contextlib
     from test_opencontrol import make, run
     from bodies.control.arbiter import Arbiter
-    m, d, r, arb = make("unitree_g1", cls=Arbiter)
+    with (_explicit("unitree_g1") if explicit else contextlib.nullcontext()):
+        m, d, r, arb = make("unitree_g1", cls=Arbiter)
     run(m, d, arb, 30)
     A = arb.GROUPS["arms"]
-    j = arb.JOINTS.index(f"left_{key}_joint")
-    kp, kd = arb.default_kp[A].copy(), arb.default_kd[A].copy()
-    c = list(A).index(j)
-    edge = 2.0 * float(arb.D["lowlevel"]["stability"]["inertia_kg_m2"][key]) / (arb.dt / arb.substeps)
-    kp[c], kd[c] = 0.0, s * edge
-    arb.kp_max[:] = arb.kd_max[:] = np.inf               # the raw simulator: no clipping at the bound
-    assert arb.plan(d, ["arms"], arb.target()[A][None], kp=kp, kd=kd) is None
-    v = arb.vadr[j]
-    d.qvel[v] += 1.0
+    KP, KD = arb.default_kp[A].copy(), arb.default_kd[A].copy()
+    js = {}
+    for key in CHATTER_KEYS:
+        for side in ("left", "right"):
+            j = arb.JOINTS.index(f"{side}_{key}_joint")
+            c = list(A).index(j)
+            KD[c] = kd
+            if kp is not None:
+                KP[c] = kp
+            js.setdefault(key, []).append(arb.vadr[j])
+    arb.kp_max[:] = arb.kd_max[:] = np.inf               # the raw simulator: no clipping at any bound
+    assert arb.plan(d, ["arms"], arb.target()[A][None], kp=KP, kd=KD) is None
     vs = []
-    run(m, d, arb, 60, probe=lambda dd: vs.append(dd.qvel[v]))
-    late = np.array(vs[-300:])
-    del mj
-    return float(np.sqrt(np.mean(late ** 2))), float(np.mean(np.sign(late[1:]) != np.sign(late[:-1])))
+    allv = np.array([v for k in CHATTER_KEYS for v in js[k]])
+    d.qvel[allv] += 1.0
+    run(m, d, arb, 60, probe=lambda dd: vs.append(dd.qvel[allv].copy()))
+    V = np.array(vs)
+    out = {}
+    for i, key in enumerate(CHATTER_KEYS):
+        cols = [2 * i, 2 * i + 1]
+        late, early = V[-300:, cols], V[:100, cols]
+        rms = float(np.sqrt(np.mean(late ** 2, axis=0)).max())
+        big = (np.abs(early[1:]) > 0.02) & (np.abs(early[:-1]) > 0.02)       # sign flips of a speed above 0.02 rad/s
+        flips = float(np.mean((np.sign(early[1:]) != np.sign(early[:-1])) & big, axis=0).max())
+        jump = float(np.abs(np.diff(late, axis=0)).max())
+        out[key] = (rms, flips, jump)
+    return out
+
+
+def test_no_chatter():
+    """kd 8, 10, 20 on the G1's shoulder yaw and wrists: no step-to-step chatter (implicit damping)."""
+    for kd in CHATTER_KD:
+        for key, (rms, flips, jump) in chatter_g1(kd).items():
+            assert rms < 0.05 and flips < 0.05 and jump < 0.05, (kd, key, rms, flips, jump)
+    # the same with explicit damping (g1-6): the joints whose explicit edge 2 I / h lies below kd chatter
+    ex = chatter_g1(20.0, explicit=True)
+    assert all(f > 0.9 for _, f, _ in ex.values()), ex
 
 
 def _chatter_t1(s, key="aahead_yaw_joint"):
-    """The T1 on a fixed base on its JointPD (5 ms) at the platform gains except `key` at s (kp_max / 2, kd_max / 2)."""
+    """The T1 on a fixed base on its JointPD (5 ms) at the platform gains except `key` at kd = I / h and kp = s x the
+    implicit edge (4 I + 2 h kd) / h^2 (I: the stored effective inertia); a 1 rad/s kick; the last 0.3 s: (rms speed,
+    share of sign flips)."""
     import mujoco as mj
     B = load_body("booster_t1_23dof")
     m = mj.MjModel.from_xml_string(B.robot_only_xml(fixed_base=True))
@@ -255,8 +282,12 @@ def _chatter_t1(s, key="aahead_yaw_joint"):
     pd.reset(d.qpos[pd.qadr])
     q0 = d.qpos[pd.qadr].copy()
     j = B.joint_names.index(key)
+    h = float(pd.act.dt)
+    I = float(B.decl["lowlevel"]["stability"]["inertia_kg_m2"][B.keys[j]])
     kp, kd = B.kp.copy(), B.kd.copy()
-    kp[j], kd[j] = s * pd.kp_max[j] / 2, s * pd.kd_max[j] / 2
+    kd[j] = I / h
+    kp[j] = s * (4.0 * I + 2.0 * h * kd[j]) / (h * h)
+    pd.kp_max[:] = np.inf
     d.qvel[pd.vadr[j]] += 1.0
     vs = []
     for _ in range(200):
@@ -267,12 +298,37 @@ def _chatter_t1(s, key="aahead_yaw_joint"):
     return float(np.sqrt(np.mean(late ** 2))), float(np.mean(np.sign(late[1:]) != np.sign(late[:-1])))
 
 
-def test_edge():
-    for f in (_chatter_g1, _chatter_t1):
-        rms, flips = f(0.9)
-        assert rms < 0.05, (f.__name__, rms, flips)
-        rms, flips = f(1.3)
-        assert rms > 0.5 and flips > 0.9, (f.__name__, rms, flips)
+def test_kp_edge():
+    rms, flips = _chatter_t1(0.95)
+    assert rms < 0.05, (rms, flips)
+    rms, flips = _chatter_t1(1.05)
+    assert rms > 0.5 and flips > 0.9, (rms, flips)
+
+
+def test_implicit_force():
+    """The force at the start of a step is the explicit law's torque through the same clipping (d.actuator_force);
+    the motors left unclipped carry -kd on the actuator (implicit), the clipped ones nothing (explicit), except a
+    clipped torque that brakes its joint to a stop within the step (implicit)."""
+    import mujoco as mj
+    from test_opencontrol import make, run
+    from bodies.control.arbiter import Arbiter
+    m, d, r, arb = make("unitree_g1", cls=Arbiter)
+    run(m, d, arb, 20)
+    rng = np.random.default_rng(0)
+    d.qvel[arb.vadr] += rng.uniform(-3, 3, arb.n)
+    qd = d.qvel[arb.vadr].copy()
+    kd = rng.uniform(0, 30, arb.n)
+    tau = rng.uniform(-2, 2, arb.n) * arb.act.tau_max - kd * qd
+    want = np.clip(arb.envelope(tau, qd), -arb.act.tau_max, arb.act.tau_max)
+    got = arb.act.write(d, tau, kd)
+    mj.mj_forward(m, d)
+    assert np.allclose(got, want) and np.allclose(d.actuator_force[arb.aid], want, atol=1e-9)
+    b = -m.actuator_biasprm[arb.aid, 2]
+    free = want == tau
+    stop = ~free & (want * qd < 0) & (np.abs(qd) * arb.act.inertia < arb.act.dt * np.abs(want))
+    assert free.any() and (~free).any() and np.allclose(b[free | stop], kd[free | stop]) and (b[~free & ~stop] == 0).all()
+    assert (m.actuator_ctrllimited[arb.aid] == 0).all()
+    assert m.actuator_biastype[arb.aid].tolist() == [int(mj.mjtBias.mjBIAS_AFFINE)] * arb.n
 
 
 def test_clipping():
@@ -283,8 +339,8 @@ def test_clipping():
     q = arb.target()[A][None]
     arb.step_i = 100
     assert "kp" in arb.plan(d, ["arms"], q, kp=-1.0)                 # negative: refused
-    assert arb.plan(d, ["arms"], q, kp=1e6, kd=1.0) is None         # above the bound: taken, clipped, reported
-    assert np.allclose(arb.plans["arms"]["kp"], arb.kp_max[A]) and np.allclose(arb.plans["arms"]["kd"], 1.0)
+    assert arb.plan(d, ["arms"], q, kp=1e6, kd=1e4) is None         # kp above the bound: taken, clipped, reported;
+    assert np.allclose(arb.plans["arms"]["kp"], arb.kp_max[A]) and np.allclose(arb.plans["arms"]["kd"], 1e4)  # kd any
     assert arb.gain_clipping()["kp"] == {arb.JOINTS[j]: 1 for j in A}
     assert any(e[2] == "gain_clipped" for e in arb.events)
     arb.step_i += 10
@@ -297,26 +353,39 @@ def test_clipping():
     pd = B.pd(m, gains="capped")
     pd.reset(d.qpos[pd.qadr])
     assert pd.check(kp=-1.0) is not None and pd.check(kp=1e9, kd=1e9) is None
-    pd.write(d, d.qpos[pd.qadr], kp=1e9, kd=0.0)
+    pd.write(d, d.qpos[pd.qadr], kp=1e9, kd=1e6)                    # kp clipped, any kd taken (implicit damping)
     assert (pd.gain_clips[0] == 1).all() and (pd.gain_clips[1] == 0).all()
 
 
 def table():
+    from bodies.servo import implicit_damping
     for name in GB.ROBOTS:
         D = load_body(name).decl
         S = D["lowlevel"]["stability"]["inertia_kg_m2"]
         h = _h(D)
-        print(f"{name} (PD step {h * 1000:g} ms)")
+        print(f"{name} (PD step {h * 1000:g} ms; kd: no bound, the damping is implicit)")
         for sets in (REAL[name], platform(name)):
             for sname, G in sets.items():
-                worst = max(((max(kp / GB.bounds([S[k]], h)[0][0], kd / GB.bounds([S[k]], h)[1][0]), k)
-                             for k, (kp, kd) in G.items()))
-                print(f"  {sname:55s} highest share of the bound {worst[0]:6.3f} ({worst[1]})")
+                worst = max((kp / GB.bounds([S[k]], h, implicit_damping(D))[0][0], k) for k, (kp, kd) in G.items())
+                print(f"  {sname:55s} highest share of the kp bound {worst[0]:6.3f} ({worst[1]})")
+
+
+def chatter_table():
+    print("G1 arbiter, both arms' joints kicked to 1 rad/s; per joint (worse arm): rms speed last 0.3 s (rad/s), "
+          "share of sign flips (|v| > 0.02) first 0.1 s, largest step-to-step speed change last 0.3 s (rad/s)")
+    for explicit in (True, False):
+        for kd in CHATTER_KD:
+            r = chatter_g1(kd, explicit=explicit)
+            print(f"  {'explicit (g1-6)' if explicit else 'implicit (g1-7)'} kd {kd:4g}: " + "; ".join(
+                f"{k} {a:.3g} / {b:.2f} / {c:.3g}" for k, (a, b, c) in r.items()))
 
 
 if __name__ == "__main__":
     if "--table" in sys.argv:
         table()
+        sys.exit(0)
+    if "--chatter" in sys.argv:
+        chatter_table()
         sys.exit(0)
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):

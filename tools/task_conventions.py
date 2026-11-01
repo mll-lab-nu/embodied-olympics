@@ -73,7 +73,8 @@ CORE = ["Task", "Difficulty", "Reference solution", "Verification"]
 def replace_words(s: str) -> str:
     """TEXT_REPLACEMENTS, each only where it does not continue a longer word (e.g. not inside "unlimited mode")."""
     for a, b in TEXT_REPLACEMENTS:
-        s = re.sub(r"(?<![A-Za-z])" + re.escape(a), lambda _m, b=b: b, s)
+        if a in s:                                   # (the regex only where it can match: most texts hold none)
+            s = re.sub(r"(?<![A-Za-z])" + re.escape(a), lambda _m, b=b: b, s)
     return s
 
 

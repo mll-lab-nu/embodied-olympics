@@ -97,9 +97,9 @@ def rounded(v, digits: int = 4) -> list[float]:
 
 
 def home() -> tuple:
-    W, R = BODY.decl["walk"], BODY.decl["rest"]
+    L, R = BODY.decl["legs"], BODY.decl["rest"]       # the body's stance (body.toml [legs]: no walker's data)
     pitch, yaw = R["waist"]
-    return tuple(float(x) for x in (*W["default_angles"], yaw, 0.0, pitch, *R["other_arm"], *R["arm"]))
+    return tuple(float(x) for x in (*L["stance"], yaw, 0.0, pitch, *R["other_arm"], *R["arm"]))
 
 
 def thrower(hold: str) -> Thrower:

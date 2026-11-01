@@ -10,7 +10,9 @@ for pair in "core/metering/api_errors.py:$root/tools/olympiad/api_errors.py"; do
   a="$root/${pair%%:*}"; b="${pair#*:}"
   cmp -s "$a" "$b" || { echo "FAIL [v0.2 shared] ${pair%%:*} differs from ${b#$root/}"; rc=1; }
 done
-python3 "$root/tools/generate.py" check || rc=1                  # v0.2 tasks are what tools/generate.py writes
+if [ "${RO_GENERATE_CHECKED:-0}" != 1 ]; then                    # (fw CI ran it already: tools/ci/runner/static.sh)
+  python3 "$root/tools/generate.py" check || rc=1                # v0.2 tasks are what tools/generate.py writes
+fi
 python3 "$root/players/players.py" check || rc=1                 # the players list
 python3 "$root/tools/capabilities.py" check || rc=1             # every sport's [capabilities]
 [ $rc -eq 0 ] && echo "v0.2 shared files: identical; generator and players list ok"; exit $rc
