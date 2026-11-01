@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:685c27ac1eb45523a16e085b113fe84886803491f48bfda5ae6a5a45817cf24d",
+   "digest": "sha256:86f80b39d80443573088a741303bb222f7261d49124c892335f5ec33005d9825",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:6b1ae6cde4c49aa2acedb6b15ca9822c052177c9ce949baa2c374db63d12f0d2",
+   "digest": "sha256:bf8acc469ac490df854d3543bd891f694a6471de4823b77945f63b46d448e919",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:1f430ab6d81b8d69cc85e2a79f913046354b527ec303a918ada5bcb9f98f481b",
+   "digest": "sha256:7015c3f3b1d3dccb64c54ccaf68bd6a58341fe40dffbc8a36ef3a7fef07ee967",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:69461da17407223d7ce0eeab87a3ef14ef87f5b395fde59f7335b4f39452e088",
+   "digest": "sha256:341da4747bde1b590734b850b2dc7aa3ad8f211a4680460a119990338894bcdc",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ca81c55c3518140e42cdc4259a993f8e9407a9b0a6f8676812f81e43ff31e5de",
+  "digest": "sha256:59a594ea8c4e0378c35fd814db87833b1cd9910ace613cff79bcb174bff6913a",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:951a13c8a49720ac8950af742f286ba95440f098b5291e3904339e372911cae4",
+   "digest": "sha256:c38a88cb1a230892f492b1b82224b73b8f4e797024ac633f948726d8fee9c9a6",
    "ref": "private://billiards_g1/opponent"
   }
  },
@@ -107,7 +107,9 @@
   "generator": "gen-2",
   "images": {
    "official_runtime": {
-    "repo_digests": [],
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1@sha256:bd7041762bfbd01b3e97d7721c2bbe8b1383869615fb822d0e6bb2326b940fbd"
+    ],
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
    }
   },

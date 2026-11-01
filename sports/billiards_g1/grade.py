@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 
 DATA = Path(os.environ.get("RCB_DATA", "/data"))
-OFFICIAL = {"eightball": {lv: [1, 2, 3, 4, 5, 6, 7, 8] for lv in (1, 2, 3)}, "duel": [1, 3, 4]}   # sport.toml [official]
+OFFICIAL = {"eightball": {lv: [1, 2, 3, 4, 7, 8, 9, 11] for lv in (1, 2, 3, 4)}, "duel": [1, 3, 4]}   # sport.toml [official]
 
 
 def _usage(seat):
