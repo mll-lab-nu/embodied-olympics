@@ -1,13 +1,14 @@
 """Robot-only physics (toolkit: /opt/ro/lib/robot_sim.py): one G1 as this sport mounts it (robot.py: its palms, its
 head camera's tilt, its self-collision) alone on flat ground, driven by the robot library code the match runs (bodies:
 the rig, OpenArbiter as the match's: your gains (clipped at the simulator's stability bound) and feed-forward torques,
-the servo's motor curves and torque limits) at the match's steps (10 ms control steps of ten 1 ms physics steps,
+the servo's motor curves and torque limits, the joint sensors: bodies/sensing.py, on a seed of your choice; the match's
+is the match seed) at the match's steps (10 ms control steps of ten 1 ms physics steps,
 MuJoCo's implicitfast). No court, net, ball or other robot: the ball, the opponents and the referee are in the practice
 service (practice.py), not in your container. No walking policy ([seat.low] policies = []): the legs are yours from the
 start, held where they stand at the platform gains until you command them, as in the match after every placement.
 
     from robot_sim import RobotSim
-    sim = RobotSim(x=0.0, y=0.0, yaw=0.0)            # standing (the legs at body.toml [legs] stance, yours)
+    sim = RobotSim(x=0.0, y=0.0, yaw=0.0, sensing_seed=0)   # standing (the legs at body.toml [legs] stance, yours)
     sim.command(q=Q, qd=None, tau=None, kp=None, kd=None)   # as the match's joints action: None or why it was refused
     sim.step(n)                                     # n control steps
     sim.observe()                                   # OpenArbiter.observe: q, qd, tau, target, owners, imu, base
@@ -78,7 +79,7 @@ def _register_stand():
 
 
 class RobotSim:
-    def __init__(self, x: float = 0.0, y: float = 0.0, yaw: float = 0.0):
+    def __init__(self, x: float = 0.0, y: float = 0.0, yaw: float = 0.0, sensing_seed: int = 0):
         _register_stand()
         root = ET.fromstring(SCENE)
         RB.mount(root, 0, (0.85, 0.25, 0.2, 1.0))
@@ -86,7 +87,8 @@ class RobotSim:
         RB.contact_bits(m, 1)
         self.data = mujoco.MjData(m)
         self.rig = RB.B.rig(m, RB.prefix(0), hand=None, walker="stand")
-        self.arb = OpenArbiter(self.rig, gains="capped", feedforward=True, sensing=None)   # (the match's: world.py OPEN_ARB)
+        self.arb = OpenArbiter(self.rig, gains="capped", feedforward=True,    # (the match's: world.py OPEN_ARB, the
+                               sensing=(int(sensing_seed), 0))               # joint sensors on its seed's stream 0)
         self.rig.place(self.data, self.rig.rest, pos=(x, y, RB.STAND_Z), yaw=yaw)
         self.data.qpos[self.arb.qadr[15:29]] = RB.ARM_REST
         self.arb.reset(self.data, legs="agent")
