@@ -150,7 +150,7 @@ name = "bodies_selfcollision"
 kind = "library"
 file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "cd55cae28ffd4c68cd7686771538c73ad3de5d1e54f60a6642cc0728fcfc4344"
+sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
 version = "g1-4"
 api = ["self-collision: the robot's MuJoCo contact pairs from body.toml [self_collision] (the bat's and the glove's with the body too: robot_model.py), plan / add_pairs, the Monitor that records them (the match records each robot's contacts); the arms cannot pass through the body"]
 

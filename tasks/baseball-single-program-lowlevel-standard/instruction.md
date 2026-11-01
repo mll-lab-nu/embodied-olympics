@@ -84,7 +84,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's MuJoCo 3.3.7 (sports/baseball/tests/test_gpu_kit.py; the CPU chain steps the open-control arbiter's commands bit for bit, the joint sensing on; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.8-0.9 s open loop, 0.3 s closed loop) the joints within 1.3e-3 rad and the pelvis within 0.7 mm open loop and within 7e-3 rad and 1.1 mm closed loop; with the pelvis held in the air the joints within 2e-6 rad up to the first self-contact (the batter 0.36 s, the fielder 2.47 s). Over the whole 4 s, where the robot falls on both sides alike (the pelvis drops 0.65-0.73 m on both), the joints differ by up to 0.27 rad and the pelvis by up to 9 cm: after impacts single trajectories drift apart; statistics agree. The twins' joint sensing noise has the match's standard deviations within 0.5 %.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.

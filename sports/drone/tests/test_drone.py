@@ -608,6 +608,34 @@ def test_spectator_state_fits_the_spectator_scene_in_every_format():
             assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt
 
 
+def test_players_scene_is_camera_lite_only():
+    """Revision 12 (DRONEX1, 10-31): the players' FPV scene (Sport.scene: every pilot's camera, the peer pilot's too)
+    is race.camera_lite of the dressed course: no shadow, no multisampling, coarse plane render grids, coarse
+    tessellation; the same geoms with the same sizes (but the planes' render grid), colours and materials. The
+    spectators' scene keeps the full look."""
+    import plugin as P
+    lite = race.CAMERA_LITE
+    for fmt, seats, level in (("racing", ("A",), 3), ("duel", ("A", "B"), None), ("race", ("A", "B", "C", "D"), None),
+                              ("match", ("A",), 2)):
+        cfg = MatchConfig(sport="drone", format=fmt, seats=seats, seed=3, first="A", action_level="high", level=level)
+        xml = SPORT.scene(cfg).xml
+        seed, lvl, sides = P._course_seed(cfg), P.level_of(cfg), P.sides_of(cfg)
+        gates = race.course(seed, lvl)
+        args = (gates, race.panels_for(gates, seed, lvl), race.shutters_for(gates, seed, lvl, 1))
+        full = (race.scene_xml(*args, drone=False, dressed=True) if sides is None
+                else race.players_scene_xml(*args, tuple(sides)))
+        assert 'castshadow="true"' not in xml and 'castshadow="true"' in full, fmt
+        m, f = mujoco.MjModel.from_xml_string(xml), mujoco.MjModel.from_xml_string(full)
+        assert m.vis.quality.offsamples == lite["offsamples"] and m.vis.quality.numquads == lite["numquads"], fmt
+        assert (m.vis.quality.numslices, m.vis.quality.numstacks) == (lite["numslices"], lite["numstacks"]), fmt
+        assert m.ngeom == f.ngeom and m.nbody == f.nbody and m.nmocap == f.nmocap, fmt
+        planes = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
+        assert planes.sum() == 5 and np.allclose(m.geom_size[planes, 2], lite["plane_grid_m"]), fmt   # floor + 4 nets
+        assert np.array_equal(m.geom_size[~planes], f.geom_size[~planes]) and np.array_equal(m.geom_rgba, f.geom_rgba)
+        assert np.array_equal(m.geom_matid, f.geom_matid) and np.array_equal(m.mat_rgba, f.mat_rgba), fmt
+        assert 'castshadow="true"' in SPORT.spectator_scene(cfg).xml, fmt        # the spectators' look unchanged
+
+
 def test_practice_hooks():
     """D1 development world (pilot 2026-10-18): practice_config maps any task to a solo racing world on the public
     generator with seed 1 000 000 + S (never a six-digit hidden seed); /set places the drone and replies {"ok": True}

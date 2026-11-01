@@ -565,9 +565,9 @@ def course_scene_xml(seed: int, level: int, sides=None) -> str:
     pilots see each other, D5)."""
     gates = R.course(seed, level)
     panels, shutters = R.panels_for(gates, seed, level), R.shutters_for(gates, seed, level, 1)
-    if sides is None:
-        return R.scene_xml(gates, panels, shutters, drone=False, dressed=True)
-    return R.players_scene_xml(gates, panels, shutters, tuple(sides))
+    if sides is None:                         # revision 12: as the FPV cameras draw it (race.camera_lite)
+        return R.camera_lite(R.scene_xml(gates, panels, shutters, drone=False, dressed=True))
+    return R.camera_lite(R.players_scene_xml(gates, panels, shutters, tuple(sides)))
 
 
 def _course_seed(cfg) -> int:

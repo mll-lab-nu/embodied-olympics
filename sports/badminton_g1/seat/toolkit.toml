@@ -1,0 +1,125 @@
+# Toolkit manifest: badminton_g1 x the Unitree G1 with the badminton racket, LOW level (the Engineer track; schema:
+# framework/skilleval/toolkit.py). The seat has this file as /opt/robot/toolkit.toml. Changing it changes the task:
+# bump [toolkit] version, refresh the sha256 (python3 -m skilleval.toolkit check sports/badminton_g1/seat/toolkit.toml
+# --fix). tests/test_gpu_kit.py checks it.
+
+[toolkit]
+id = "badminton_g1-g1-racket-low"
+version = "2.0.2"   # 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+sport = "badminton_g1"
+level = "low"
+configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
+definition = "Embodied Olympics Engineer track, nothing given (Chi 10-30): the joint layer of all 29 joints (plan rows); no learned skill (walking, get-up, strokes) in the simulator or in this toolkit: the player builds and trains its own controllers, on one GPU per seat with the GPU training kit; every tool here is optional"
+optional = true
+
+[[tools]]
+name = "joint_interface"
+kind = "interface"
+api = ["{'type':'plan','groups':[legs|waist|arms],'q':rows,'qd':rows?,'tau':rows?,'kp':K?,'kd':D?} (game spec lowlevel)", "toss, none"]
+
+[[tools]]
+name = "court_library"
+kind = "library"
+file = "/opt/ro/lib/court.py"
+source = "court.py"
+sha256 = "e0e9403e15e60cf1da8ef254245ab1ed3db13fbf3e6061ac27d312d2a22d0185"
+version = "1.0.0"
+api = ["the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules (numpy; the simulator's own file)"]
+
+[[tools]]
+name = "contact_library"
+kind = "library"
+file = "/opt/ro/lib/contact.py"
+source = "contact.py"
+sha256 = "5b502c423a14b3de34345bb99f14c1ae2de7901f925b7f3e51f160f2acc668c2"
+version = "1.0.0"
+api = ["the racket-shuttle impact; solve(): the racket state that sends a shuttle arriving at v_in away at v_out (numpy; the simulator's own file)"]
+
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/robot/g1_badminton_robot_only.xml"
+source = "seat/g1_badminton_robot_only.xml"
+sha256 = "5efabd2472918c8b74cd5da065d7d8ae59331d1bbb4c2329ea24b2c20be33910"
+api = ["MJCF of your robot exactly as the match models it (world.scene_xml(): the G1 with the racket on the floor, the sport's self-collision pairs, 1 ms implicit-fast; names prefixed r0_), written by seat/make_twin.py"]
+license = "BSD-3-Clause (Unitree G1 model, MuJoCo Menagerie; bodies/unitree_g1/LICENSE)"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/robot/g1_badminton_chain.json"
+source = "seat/g1_badminton_chain.json"
+sha256 = "350e42d721fb506ee2979dbcf9a50cad15f96540d800ebdff61d3f435b0d5c3d"
+api = ["the match's execution chain of the joint layer as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): plan rows of all 29 joints through world.JointArbiter (10 ms rows saturated at the ranges and speed limits, the default gains and the drivers' caps, feed-forward), Unitree's torque-speed curves, no action delay; nothing held; written by seat/make_twin.py"]
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.1.0"
+api = ["GpuTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs).reset(...) / .step(rows, n, qd, tau, kp, kd) / .state()", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+version = "0.1.0"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the robot-only simulator: the same chain on MuJoCo C (the match's MuJoCo 3.3.7 with the system python3, float64) for one robot: reset / step / state"]
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+version = "0.1.0"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+version = "0.1.0"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "ChainActuatorCfg"]
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+version = "0.1.0"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report"]
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
+
+[limits]
+source = "bodies/unitree_g1/body.toml (Unitree's URDF ranges, speeds and efforts, the motor torque-speed curves, the drivers' gain caps, with their sources)"
+enforced_by = "bodies/control/arbiter.py (plan checks) and bodies/servo.py Actuators (the only writer of the motors)"
+
+[forbidden]
+skills = ["act: the Athlete track's strokes (the platform plans and executes them) - the joint layer does not take act",
+          "walk, walk_to, move: the Athlete track's walking policy (FALCON) and walking service - not given at this layer, not even as weights",
+          "stand, release: a hold service of the platform (gravity-compensated holds) - every joint holds your last row",
+          "get up: no get-up skill and no lifting within a rally (D10: your program gets the robot up, or it waits for the next rally's placement)"]
+modules = ["opponent.py", "builtin_players.py"]
+develop = "the robot's whole-body control (open robot control, nothing given): standing and balance, walking and footwork, getting up after a fall, the strokes and the serve from joint rows of all 29 joints, perception of the shuttle from the head cameras, the rally's tactics"
+
+[boundary]
+none = "open robot control without a skill API test: the match result is the only score"

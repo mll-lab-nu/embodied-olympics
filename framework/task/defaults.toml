@@ -67,13 +67,18 @@ game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`:
                                    # 0 = not stated
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
-[seat.cpus]                        # Chi 10-31: the seat's CPU budget, one per track and the same for every sport. The
-athlete = 4                        # unit is the vCPU: one hardware thread (a logical CPU; a physical core with SMT has
-engineer = 8                       # two). All of a seat's containers (player, practice service, skill) share these
+[seat.cpus]                        # Chi 10-31 (SEATCPU option B): the seat's CPU budget, the same for every sport: one
+athlete = 16                       # whole L3 cache domain of the official machine (8 cores / 16 threads; core/machine.py
+engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
+                                   # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size. The sizes wait
-                                   # for the SEATCPU measurement (Engineer 8 or 16, Athlete 4 or 8); the world
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size; the world
                                    # container and the machine: core/machine.py
+
+[seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU, Chi 10-31): informational,
+athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may
+engineer = 8                       # declare its own: sport.toml [machine] min_seat_vcpu (a number or a table by
+                                   # "<track>", "<format>.<track>", default)
 
 [seat.gpu]                         # Chi 10-31: the official seat GPU (a task whose seats get one: [pool] gpus = 1) is
 class = "rtxpro6000/mig-2g.48gb+gfx"   # half an NVIDIA RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance. `class`
@@ -82,6 +87,14 @@ mig_profile = "2g.48gb+gfx"        # framework/backends/base.py gpu_class_matche
 memory_gb = 48                     # the instance's GPU memory
 equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
                                    # one whole RTX 4090 with 24 GB per seat)
+
+[machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
+system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no
+world = "1-6,25-30"                # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
+domains = ["8-15,32-39", "16-23,40-47"]   # core 0's), then one whole domain per player seat and per platform seat in
+                                   # order (seat A, B, ..., the platform seat); a task that needs more domains gets
+                                   # no default (compose stops: run tools/pool_alloc.py). The allocator places the
+                                   # same layout on any host from its sysfs L3 domains
 
 [safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
 realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force
