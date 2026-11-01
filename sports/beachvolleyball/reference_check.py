@@ -57,7 +57,8 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
     cls = bp.OpenReference if action_level == "low" else bp.Reference
     player = (fast.truth(cls) if perception == "truth" else cls)(local.seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
     player.world = lambda: built[-1].W
-    r = local.play(sport, cfg, {"A": player}, plugin=PLUGIN, render=perception == "camera")
+    r = local.play(sport, cfg, {"A": player}, plugin=PLUGIN, render=perception == "camera",
+                   every=1 if action_level == "low" else 5)   # (the low level's oracle drives every joint every step)
     m = built[-1]
     return {"won": r["winner"] == "A", "scores": [m.score["A"], m.score["scripted"]],
             "report": {"legal returns": [count["returns"], count["hits"]], **services(m)}, "rallies": rallies(m),
