@@ -1158,13 +1158,15 @@ def test_fall_is_weight_on_the_body_not_a_graze():
     assert events, "a robot pushed over has fallen"
 
 
-def test_fallen_robot_is_damped_until_stood_up():
+def test_fallen_robot_is_damped_until_stood_up(monkeypatch):
     """D15 (sport.toml [falls]): from the control step after its fall to its standing up GETUP_S later, every motor of
     a fallen robot is asked for -kd qd (Unitree's damping command: no target, no walker, no gravity torque), so it uses
     no positive power; stood up, its arbiter is afresh and it stands. With damp_only empty (damping "opponents" and the
     robot not the official opponent's) its arbiter goes on driving it while it is down. D15's text says whose robots."""
+    import g1team
     import match as M
     import world
+    monkeypatch.setattr(g1team, "_BATCH_OK", [False])   # each arbiter's own apply: the batch (bit for bit the same) never calls act.write
     d15 = next(x["text"] for x in M.DECL["deviations"] if x["id"] == "D15")
     assert ("on either side" in d15) == (world.FALL_DAMPING == "all"), (world.FALL_DAMPING, d15)
     for damp in (True, False):
@@ -1177,10 +1179,10 @@ def test_fallen_robot_is_damped_until_stood_up():
         i, arb = R.PITCHER, w.team.arbs[R.PITCHER]
         dev, write = [], arb.act.write
 
-        def asked(d, tau, dev=dev, write=write, w=w, arb=arb):
+        def asked(d, tau, kd=None, *, dev=dev, write=write, w=w, arb=arb):
             if w.fallen(R.PITCHER):
                 dev.append(float(np.abs(np.asarray(tau) + world.DAMP_KD * d.qvel[arb.vadr]).max()))
-            return write(d, tau)
+            return write(d, tau, kd)
         arb.act.write = asked
         down, ups = [], []
         for k in range(1000):
