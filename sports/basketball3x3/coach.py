@@ -15,7 +15,9 @@ their other robots do; none of them plays by contact:
   L3  reference  the reference team (builtin_players.Reference on each robot: its walk-in shot, pick-up, take after
                  the other team scores and defence with the press) with surer shots: its throws start from its legs'
                  state predicted to the step they take effect (its own reaction delay compensated), low-10's audited
-                 aim corrections and its own turn programs for the table's throws (Level3)
+                 aim corrections and its own turn programs for the table's throws (Level3); low-13: its three robots
+                 under the camera reference coach's act scheduler, one act a decision (TeamQueue), so it defends as
+                 that coach does
 
 Nobody takes the ball after a basket: a made basket ends the check ball (D2, the owner 2026-10-31: 16 check balls in
 turn), so L3's take under the ring and L1 / L2 standing there change nothing. Every level plays on the placement's clock (OnTime: it decides for the step its commands
@@ -225,6 +227,25 @@ class Level3(OnTime):
             self.legs_seen = []
         return super().act(view)
 
+    def guard(self, st, b):
+        """The press on a held ball (builtin_players.Reference.guard: PRESS_GAP from the ball on its line to the ring,
+        facing it, at PRESS_V), with the camera reference coach's arms (low-13, the coordinator 2026-11-01, agent
+        BL3). The coach's presser flips between guard (ARMS_READY) and a chase or a lost ball (ARMS_CATCH, hands
+        forward) as the shooter's wind-up takes the ball low; its plan back to ARMS_READY, made while the plan to
+        ARMS_CATCH still runs, goes out a call or two later (its act scheduler, TeamQueue) and the low level refuses it
+        (plan continuity: it no longer starts where the arm is); its player counts the arms as back and never resends,
+        so they stay forward on the shooter-ring line (BU's level games: every refusal, 150-173 a level, the coach's;
+        at the levels' releases its presser 1.27 m ahead with its palms at 0.98 m, median, 10 of 16 above 0.9 m; 15-19
+        % of their shots blocked). L3's plans, 3 steps after their state, arrive in time and are not refused (its arms
+        came down before the coach's releases, palms 0.57-0.64 m), so the refusal is taken as given here: a plan back
+        to ARMS_READY while its arms' plan to ARMS_CATCH still runs (the state's plans) is not sent and the arms count
+        as ARMS_READY, as the coach's player counts them. (Keeping the hands forward through every press instead
+        stopped 13 of the coach's first 24 shots, 5 caught: far beyond the coach's defence.)"""
+        pl = (st.get("plans") or {}).get("arms")
+        if self.arms == "catch" and pl and int(pl.get("done", 0)) < int(pl.get("rows", 0)):
+            self.arms = "ready"  # (the coach's plan back would be refused: the arms stay forward)
+        return super().guard(st, b)
+
     def _skill_state(self, st, t):
         """The state its throw is planned on: the legs' joints extrapolated to the effect step by their velocity
         between its last two decisions (none without two decisions of this unit LEGS_GAP_S apart at most)."""
@@ -250,6 +271,24 @@ def robot_player(level, spec, seat, seed):
 
 
 # ------------------------------------------------------------------------------------------------ the brain
+class TeamQueue(BP.CoachReference):
+    """L3's three players under the camera reference coach's act scheduler (low-13, the coordinator 2026-11-01: L3
+    defends as the camera reference coach does, reusing its code): builtin_players.CoachReference.act, one act a
+    decision: the holder's command first (its walk-in and throw keep their timing), else the command that has waited
+    longest; a robot whose command has not gone out is not asked again; a new unit drops the commands not sent. On
+    defence its robots' commands so go out up to two decisions after the state they answer, as the coach's do (a call
+    every 5 steps, one act a call), and an arm plan that no longer starts where the arm is by then is refused by the
+    low level while its player counts its arms as moved, so a presser can stand in its "catch" arms (hands forward)
+    on the shooter-ring line, as the coach's defender does (agent BL3: the coach's robots' only refusals in BU's level
+    games, 150-173 a level, all plan continuity; at the levels' releases its defender stood 1.27 m ahead with its
+    palms at 0.98 m, median, where L3's stood 1.50 m ahead with them at 0.57). Each robot still sees only its own
+    state and image (tiles: the brain draws one image a robot)."""
+
+    @staticmethod
+    def tiles(obs):
+        return obs  # {robot: its own observation}: the brain's per-robot views, not a coach seat's tiled image
+
+
 class _Brain:
     """The team's three players and their camera, where it plans (its process or a thread)."""
 
@@ -262,15 +301,18 @@ class _Brain:
         self.players = {
             n: robot_player(init["level"], init["specs"][n], f"{init['team']}{n}", init["seed"]) for n in init["specs"]
         }
+        self.queue = None  # L3: its players under the coach's act scheduler (TeamQueue)
+        if LEVELS[int(init["level"])] == "reference":
+            n0 = min(init["specs"])
+            self.queue = TeamQueue(init["specs"][n0], init["team"], init["seed"], players=self.players)
 
     def decide(self, job):
         """job: {"robots": {n: observation}, "render": the frame's qpos state or None (no frame delivered yet), "cams":
         {n: [camera]}, "frame": the seat's frame stamps} -> [(n, act body)]."""
         import base64
 
-        out = []
+        views = {}
         for n, obs in job["robots"].items():
-            p = self.players[n]
             view = {"state": obs, "observation": {}}
             if self.cam is not None and job.get("render") is not None:
                 img = self.cam.draw(job["render"], job["cams"][n], 1)
@@ -278,7 +320,21 @@ class _Brain:
                 view["observation"] = {"image_png_b64": base64.b64encode(img["png"]).decode(), "tiles": img["tiles"],
                                        **fr, "frames": [dict(c, camera=job["cams"][n][0].get("name"))
                                                         for c in fr.get("frames") or []]}
-            body = p.act(view)
+            views[n] = view
+        if self.queue is not None:  # L3: one act a decision, as the coach's seat (TeamQueue)
+            if not views:
+                return []
+            first = views[min(views)]["state"]
+            now = {k: v for k, v in first.items() if k not in ("robot", "your_robot", "seat")}
+            now["robots"] = {str(n): v["state"].get("robot") for n, v in views.items()}
+            body = self.queue.act({"state": now, "observation": {n: v["observation"] for n, v in views.items()}})
+            if not isinstance(body, dict):
+                return []
+            n = next((m for m in views if str(m) == str(body.get("entity"))), None)
+            return [] if n is None else [(n, {k: v for k, v in body.items() if k != "entity"})]
+        out = []
+        for n, view in views.items():
+            body = self.players[n].act(view)
             if isinstance(body, dict):
                 out.append((n, body))
         return out

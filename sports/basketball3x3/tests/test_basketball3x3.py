@@ -2689,6 +2689,105 @@ def test_level3_predicts_its_legs_from_its_own_angles():
     assert np.allclose(legs(p, s1), q1)
 
 
+def test_level3_acts_as_the_camera_coach():
+    """low-13 (the coordinator 2026-11-01, agent BL3): L3's three players act under the camera reference coach's act
+    scheduler (coach.TeamQueue: builtin_players.CoachReference.act), so it defends as that coach does: one act a
+    decision, the holder's first, else the one waiting longest; a robot whose command has not gone out is not asked
+    again; a new unit drops the commands not sent. In a match (level 3, the scripted team's check ball first) every
+    decision gives at most one command, L3's players are the TeamQueue's, and its holder's walk-in starts PLACE_S
+    after the placement (as test_levels_walk_in_from_the_check_ball); L2 has no queue (one act a robot). Its press
+    sends no plan back to ARMS_READY while its plan to ARMS_CATCH runs (the coach's would be refused)."""
+    import dataclasses
+
+    import builtin_players as bp
+    import coach
+    from core import local
+
+    class P:  # a player that walks at 0.01 x its number on every call
+        def __init__(self, n):
+            self.n, self.calls, self.ack_lead_s = n, 0, 0.0
+
+        def act(self, view):
+            self.calls += 1
+            return {"type": "walk", "v": [0.0, 0.0, 0.01 * self.n]}
+
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    ps = {n: P(n) for n in (1, 2, 3)}
+    q = coach.TeamQueue(spec, "B", 1, players=ps)
+
+    def view(holder, unit=0):
+        robots = {str(n): {"has_ball": n == holder, "fallen": False} for n in ps}
+        return {"state": {"t": 0.0, "stoppages": unit, "robots": robots}, "observation": {n: {} for n in ps}}
+
+    assert q.act(view(2))["entity"] == "2"  # the holder first; 1 and 3 wait
+    assert [ps[n].calls for n in ps] == [1, 1, 1]
+    assert q.act(view(None))["entity"] == "1"  # the oldest (robot order on a tie); 1 and 3 not asked again
+    assert [ps[n].calls for n in ps] == [1, 2, 1]
+    assert q.act(view(None))["entity"] == "3"
+    assert q.act(view(None, unit=1))["entity"] == "1"  # a new unit: the commands not sent dropped, all asked again
+    assert [ps[n].calls for n in ps] == [3, 3, 2]
+
+    saved = coach.PROCESS
+    coach.PROCESS = False
+    place_k = int(round(bp.PLACE_S / W.CONTROL_DT))
+    try:
+        for level in (2, 3):
+            m = SPORT.build(dataclasses.replace(MATCH, level=level, first="B"))
+            init = m.platform_init
+            m.platform_init = lambda init=init: {**init(), "scene": None}
+            per, first_walk = {}, None
+            while m.k < 330 and m.phase().state == "playing":
+                for side, cmd in m.platform_commands(m.k, wait=True):
+                    per[cmd["decided_step"]] = per.get(cmd["decided_step"], 0) + 1
+                    if first_walk is None and cmd.get("entity") == "1" and cmd.get("type") == "walk" and any(cmd["v"]):
+                        first_walk = m.k
+                    m.apply(side, cmd)
+                m.step()
+            brain = m.scripted.brain.impl
+            assert first_walk == place_k, (level, first_walk)
+            if level == 3:
+                assert isinstance(brain.queue, coach.TeamQueue)
+                assert all(brain.queue.players[n] is p for n, p in brain.players.items())
+                assert all(isinstance(p, coach.Level3) for p in brain.queue.players.values())
+                assert max(per.values()) == 1, per
+            else:
+                assert brain.queue is None
+            if hasattr(m, "close"):
+                m.close()
+    finally:
+        coach.PROCESS = saved
+
+    # L3's press with the coach's arms (coach.Level3.guard): a plan back to ARMS_READY while its plan to ARMS_CATCH
+    # still runs is not sent (the coach's is refused) and the arms count as ready; after that plan, the press's own
+    import types
+
+    import mujoco
+    from core.sport import parse_action
+
+    w = W.World(seed=3, mode="solo")
+    w.place("A1", 6.0, 0.0, math.pi)
+    mujoco.mj_forward(w.m, w.d)
+    mm, layer = types.SimpleNamespace(w=w, robot=lambda seat: seat), SPORT.action_layer("low")
+    ball = (4.6, 0.1, 0.9)  # a held ball 1.4 m ahead (the ring at the origin)
+    p = coach.Level3(spec, "A1", 1)
+    p.arms, p.hands = "ready", "close"
+    up = p.set_arms(w.self_state("A1"), bp.ARMS_CATCH, "catch")
+    assert up is not None and w.command("A1", parse_action(layer, "A1", up, mm, {})) == {}
+    for _ in range(4):
+        w.advance()
+    st = w.self_state("A1")
+    assert 0 < st["plans"]["arms"]["done"] < st["plans"]["arms"]["rows"], st["plans"]  # the plan up still runs
+    c = p.guard(st, ball)
+    assert p.arms == "ready" and (c is None or c.get("type") != "plan"), c  # nothing back down: a walk to the spot
+    for _ in range(40):
+        w.advance()
+    st = w.self_state("A1")
+    q = coach.Level3(spec, "A1", 1)
+    q.arms, q.hands = "catch", "close"
+    c = q.guard(st, ball)
+    assert q.arms == "ready" and c is not None and c.get("type") == "plan", c  # the plan up done: back to ARMS_READY
+
+
 def test_exploit_floor_ball_is_live():
     """E28 (D22 dropped in low-10): a ball on the floor is live and a closed hand within reach takes it off the floor
     (D18's hand rule): a robot squats to a ball lying beside its right foot on its own 29 joint targets (study C's
