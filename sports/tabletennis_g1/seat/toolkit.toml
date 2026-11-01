@@ -1,4 +1,4 @@
-# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-6) with the library's
+# Toolkit manifest: tabletennis_g1 x the robot library's Unitree G1 (bodies/unitree_g1 g1-7) with the library's
 # paddle on the right wrist mount (re-weighed to a real racket), the Engineer track (open robot control; schema:
 # framework/skilleval/toolkit.py). Everything the seat gets is listed here, the same for every player: the robot's model
 # and a robot-only simulator of it (lib/g1_robot_sim.py: the match's robot and arbiter without the venue), the robot
@@ -229,7 +229,7 @@ name = "execution_chain"
 kind = "data"
 file = "/opt/ro/g1_tt_chain.json"
 source = "seat/g1_tt_chain.json"
-sha256 = "290fbb27bbc8f2802d975a38ec38519d433bd8645180ca6fe254636bc861f984"
+sha256 = "240ddda5b19fb6cdbbe2f050528ccf94970d7334203cfdfcde75eff35f3b15f5"
 api = ["the match's execution chain of the joint interface as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): joint rows of all 29 joints through bodies/control/opencontrol.py OpenArbiter (10 ms rows held over the 1 ms physics steps, saturated at the ranges and speed limits, your kp / kd clipped at the stability bound, no feed-forward), Unitree's torque-speed curves and URDF torques, the joint sensors' noise in the PD (body.toml [sensing]), no action latency; written by seat/make_twin.py"]
 license = "the repository's"
 

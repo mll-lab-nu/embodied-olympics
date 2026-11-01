@@ -8,9 +8,9 @@ from 4:4, lets, the expedite rule's 13 returns and 30 s limit, the 16-point guar
 contact events inside every physics step), with the G1 in place of the Franka on its rail:
 
   each point (rule G3)   both robots are put back standing still in the ready pose at home (a humanoid may have fallen;
-                         the walker holds them standing until their players command them); the serve opens READY_STEPS
+                         the body holds them in the ready pose until their players command them); the serve opens READY_STEPS
                          after the point
-  commands               a robot's joint command (joints / walk, g1world.Robot.command: the open-control arbiter) and the
+  commands               a robot's joint command (joints, g1world.Robot.command: the open-control arbiter; no walk) and the
                          server's toss; a command to a robot that is stopped by a reflex or has fallen is refused
   the hidden ball        before its toss the ball waits out of every camera's view (HIDE, in the server's frame)
   the toss's reach       measured from the server's pelvis (rule G4)

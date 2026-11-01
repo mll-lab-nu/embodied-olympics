@@ -8,7 +8,7 @@
                          same physics, checked)
   seat/g1_tt_chain.json  the match's execution chain of the Engineer track's joint layer (bodies/gpu/chain.py
                          from_arbiter on bodies/control/opencontrol.py OpenArbiter, gains "capped"): joint rows for all
-                         29 joints (the legs too: a command with all 29 targets takes them from the walker) held over
+                         29 joints (the legs too: there is no walking service, g1tt-10) held over
                          the 10 ms control step, saturated at the joint ranges and speed limits, your kp / kd clipped at
                          the simulator's stability bound, Unitree's torque-speed curves and URDF torques, the joint
                          sensors' noise in the PD (body.toml [sensing], #417), no action latency (the G1's is 0)
@@ -49,9 +49,11 @@ def model_xml() -> str:
 
 def stand_z(m) -> float:
     """The pelvis height at which the ready pose's lowest foot sphere touches the floor (as RobotSim / g1world.Robot)."""
+    import g1_hold
     import g1_robot_sim as RS
     from bodies import load_body
-    rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker="falcon_legs")
+    g1_hold.install(RS.READY_Q[:12])
+    rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker=g1_hold.NAME)
     from bodies.control.opencontrol import OpenArbiter
     arb = OpenArbiter(rig, gains="capped")
     j = rig.fqadr
@@ -64,13 +66,15 @@ def stand_z(m) -> float:
 
 
 def rig_of(m, sensing=True):
-    """The match's rig and open-control arbiter on model m (sim/g1world.py Robot: FALCON as the legs' walker, gains
+    """The match's rig and open-control arbiter on model m (sim/g1world.py Robot: no walking policy (lib/g1_hold.py), gains
     "capped", the joint sensors), standing in the ready pose, every group the player's (legs="agent")."""
     import g1_robot_sim as RS
     from bodies import load_body
     from bodies.control.opencontrol import OpenArbiter
+    import g1_hold
+    g1_hold.install(RS.READY_Q[:12])
     d = mujoco.MjData(m)
-    rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker="falcon_legs")
+    rig = load_body("unitree_g1").rig(m, "", arm="right", hand="paddle", walker=g1_hold.NAME)
     arb = OpenArbiter(rig, gains="capped", sensing=(0, 0) if sensing else None)
     j = rig.fqadr
     d.qpos[j:j + 3] = [0.0, 0.0, stand_z(m)]

@@ -7,14 +7,15 @@ table, net and floor of sports/tabletennis revision wallclock-15, realistic rest
     W.robots["A"].command(W.d, q=..., kp=..., kd=..., walk=...)   # the robot's joint interface (OpenArbiter)
     W.step()                                 # one 10 ms control step: 10 physics steps of 1 ms
 
-The robot (rule G1 in sport.toml): bodies/unitree_g1 (g1-6: MuJoCo Menagerie's model, Unitree's armature per motor, URDF limits and
+The robot (rule G1 in sport.toml): bodies/unitree_g1 (g1-7: MuJoCo Menagerie's model, Unitree's armature per motor, URDF limits and
 motor torque-speed curves, the joint sensors of body.toml [sensing], self-collision pairs of body.toml [self_collision]) with the library's paddle on the right wrist
 mount, re-weighed to a real racket (blade with rubbers 0.145 kg, handle and wrist connector 0.075 kg). Its 29 joints
 are driven through the library's open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains "capped": PD
 at 1 kHz on the joint sensors' reading (seeded by the match seed, both robots alike), targets held over the 10 ms
 step, saturated at the joint ranges and speed limits, the agent's gains any non-negative value clipped at the
-simulator's stability bound ([lowlevel.stability]), no feed-forward, every torque through the motor curves), FALCON's walking policy
-an optional service for the legs (walker "falcon_legs").
+simulator's stability bound ([lowlevel.stability]), no feed-forward, every torque through the motor curves); no
+walking policy (g1tt-10, framework v0.1: the rig's walker slot is seat/lib/g1_hold.py's "hold", the legs are the
+program's from every point's start; up to g1tt-9 FALCON's walking policy was an optional service, "falcon_legs").
 
 The real-limit rules of the table-tennis family, applied to the G1 (rule G2):
   joint-velocity reflex  a joint faster than REFLEX x its URDF speed -> the robot stops: its joints hold the pose of the
@@ -263,7 +264,7 @@ class Robot:
             self.hold, self.hold_until, self.reflex = None, None, None      # the reflex is over: hold this pose
             self.arb.command(d, q=d.qpos[self.qadr].copy(), kp=np.minimum(self.arb.kp, self.arb.kp_max),
                              kd=np.minimum(self.arb.kd, self.arb.kd_max))
-        self.arb.begin_step(d)            # the walker runs in the shadow even while the robot is held (its memory)
+        self.arb.begin_step(d)            # (the walker slot is "hold": no policy, nothing in the shadow)
 
     def apply(self, d, j):
         if self.hold is None:

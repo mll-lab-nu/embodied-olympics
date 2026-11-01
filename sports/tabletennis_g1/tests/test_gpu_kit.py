@@ -1,7 +1,7 @@
 """tabletennis_g1's adoption of the GPU training kit (docs/gpu_training_kit.md): the seat's twin model and chain are the
 match's (seat/make_twin.py), the kit's CPU chain steps the open-control arbiter's joint rows bit for bit (the joint
 sensors' noise off on both sides: the chain carries its statistics, its random stream is its own), the toolkit
-manifests' sha256 hold (the sport's and the nowalker arm's), and the GPU twin agrees with the CPU chain on the match's
+manifest's sha256 holds, and the GPU twin agrees with the CPU chain on the match's
 MuJoCo within the kit's tolerances (bodies/gpu/parity.py). Run: python3 tests/test_gpu_kit.py (the parity part needs
 the kit's Python with a GPU, /opt/train/bin/python, and RO_MATCH_PYTHON = a Python with MuJoCo 3.3.7; it skips
 otherwise)."""

@@ -87,7 +87,7 @@ def test_exploit_targets_are_saturated():
     g = m.g
     R = g.W.robots["A"]
     assert m.apply("A", {"type": "joints", "q": R.arb.q_b.tolist(), "kp": 50.0, "kd": 2.0}).get("command")
-    m.step()                                          # every group is the player's now (the legs taken from the walker)
+    m.step()                                          # every group is the player's (the legs are from the start)
     q0 = R.arb.q_b.copy()
     far = q0 + 3.0
     assert m.apply("A", {"type": "joints", "q": far.tolist(), "kp": 50.0, "kd": 2.0}).get("command") == "joints"
@@ -288,6 +288,69 @@ def test_practice_player_plays():
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
+
+
+# ------------------------------------------------------------------------------------------------ v0.1 (g1tt-10)
+def test_walk_is_refused():
+    """No walking service (framework v0.1, [seat.low] policies = []): walk, as an act or as a joints act's field, is
+    refused, and no robot holds a walking policy (the rig's walker slot is lib/g1_hold.py's "hold")."""
+    import plugin
+    S, m = _build()
+    L = _layer()
+    for body in ({"type": "walk", "v": [0.0, 0.0, 0.0]}, {"type": "joints", "q": [0.0] * 29, "walk": [0.0, 0.0, 0.0]}):
+        try:
+            L.parse("A", body, m, {})
+        except Refused:
+            continue
+        raise AssertionError(f"accepted: {body}")
+    assert plugin.DECL["seat"]["low"]["policies"] == []
+    for R in m.g.W.robots.values():
+        assert type(R.rig.policy).__name__ == "Hold", type(R.rig.policy)
+        assert R.arb.owner["legs"] == "plan", R.arb.owner          # the legs the program's (held at the ready pose)
+
+
+def _stand():
+    import builtin_players as bp
+    import g1world
+    return {"A": bp.Stand({"ready_pose": g1world.READY_Q.tolist()}, "A")}
+
+
+def test_opponent_is_a_platform_seat_and_replays():
+    """framework v0.1 (core 0.5.6, sport.toml [platform_seat]): format match's opponent plays as a platform seat, its
+    program (sim/opponent.py Program) in a process of its own, its commands recorded as the side's command rows (the
+    toss and joint rows) and replayed without the program; without a wall clock each reply is received at its
+    observation's step, so the inline program plays the same match (same digest)."""
+    import os
+    import tempfile
+    from core import local
+    from core.episode import read_rows, replay
+    import plugin
+    S = plugin.SPORT
+    cfg = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=2, level=1, action_level="low")
+    kw = dict(render=False, plugin=str(SPORT / "plugin.py"), max_steps=1800)
+    data = Path(tempfile.mkdtemp(prefix="tt-pseat-"))
+    r = local.play(S, cfg, _stand(), data=data, **kw)        # A never tosses: two failed services, then B serves
+    rows = read_rows(data / "episode.jsonl")
+    assert rows[0]["cfg"]["platform_seat"]["mode"] == "process", rows[0]["cfg"]
+    plat = [x for x in rows if x["ev"] == "cmd" and x["seat"] == plugin.OPPONENT]
+    kinds = {x["cmd"].get("type") for x in plat}
+    assert "toss" in kinds and "joints" in kinds, kinds
+    rep = r["platform_seat"][plugin.OPPONENT]
+    assert rep["replies"] == rep["observations"] > 0 and rep["dropped_replies"] == 0, rep
+    assert rep["receipt_steps"]["max"] == 0, rep
+    rp = replay(S, rows)
+    assert rp["state_sha"] == r["digest"] and rp["k"] == r["k"], (rp["state_sha"], r["digest"])
+    os.environ["RO_PLATFORM_SEAT"] = "inline"
+    try:
+        inl = local.play(S, cfg, _stand(), data=None, **kw)
+    finally:
+        os.environ.pop("RO_PLATFORM_SEAT")
+    assert inl["platform_seat"][plugin.OPPONENT]["mode"] == "inline" and inl["digest"] == r["digest"]
+
+
+def test_duel_has_no_platform_seat():
+    S, m = _build("duel")
+    assert m.platform_seats() == [] and m.g.opp_level is None
 
 
 # ------------------------------------------------------------------------------------------------ determinism

@@ -9,7 +9,7 @@
 [sport]
 name = "tabletennis_g1"
 title = "Table tennis (G1)"
-summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
+summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world running in real time; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; no walking service: the legs are the program's too) and sees the ball only through two cameras (a frame every 10 ms control step, 20 ms old); one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
 protocol = "realtime"
 revision = "g1tt-10+core-0.5"        # g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10),
                                       # the every-step camera at L = 2 (was 4 frames on request at L = 6), the opponent a
@@ -53,7 +53,7 @@ revision = "g1tt-10+core-0.5"        # g1tt-10 (2026-11-01, framework v0.1, docs
                                       # of sports/tabletennis wallclock-15 (ball, table, net, ball-table and ball-blade
                                       # pairs), two G1s on the robot library's open-control arbiter, the referee of
                                       # duel-wallclock-12, D13 0.3 m, D14 (the service zone), the peer opponent L1-L3
-physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-6: MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the joint sensors' noise of body.toml [sensing], action latency 0) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains 'capped': any non-negative kp / kd, clipped at the simulator's stability bound) with FALCON as an optional walker"
+physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: the DeepMind ball and table (system-identified; ITTF restitution), two Unitree G1s of the robot library (bodies/unitree_g1 g1-7 (implicit PD damping): MuJoCo Menagerie's model, Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the joint sensors' noise of body.toml [sensing], action latency 0) with the library's paddle re-weighed to a real racket; each robot through bodies/control/opencontrol.py (OpenArbiter, gains 'capped': any non-negative kp / kd, clipped at the simulator's stability bound); no walking policy (the legs are the program's from every point's start)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true
@@ -146,7 +146,7 @@ affects_result = true
 [[deviations]]
 id = "G1"
 rule = "- (embodiment, not from the rulebook)"
-text = "the player is a Unitree G1 humanoid (29 joints: Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves; physical self-collision) holding a real racket (0.22 kg with its wrist connector) in its right hand, standing behind its end line. Engineer track: the program commands every joint (position targets at 100 Hz, its own PD gains (clipped at the simulator's stability bound), no feed-forward, on the joint sensors' reading; saturated at the ranges and speed limits); FALCON's released walking policy is an optional service for the legs. A human player is not limited this way"
+text = "the player is a Unitree G1 humanoid (29 joints: Unitree's URDF joint ranges, speeds and torques, the motors' torque-speed curves; physical self-collision) holding a real racket (0.22 kg with its wrist connector) in its right hand, standing behind its end line. Engineer track: the program commands every joint (position targets at 100 Hz, its own PD gains (clipped at the simulator's stability bound), no feed-forward, on the joint sensors' reading; saturated at the ranges and speed limits), the legs too: there is no walking service. A human player is not limited this way"
 affects_result = true
 [[deviations]]
 id = "G2"
@@ -156,7 +156,7 @@ affects_result = true
 [[deviations]]
 id = "G3"
 rule = "- (a humanoid can fall)"
-text = "every point starts with both robots standing still in the ready pose at home (the pelvis 0.15 m behind the end line, 0.30 m left of the centre line), whatever happened in the point before; the walker holds them standing and the body holds the waist and arms until each program commands its robot"
+text = "every point starts with both robots standing still in the ready pose at home (the pelvis 0.15 m behind the end line, 0.30 m left of the centre line), whatever happened in the point before; the body holds the legs, waist and arms at the ready pose (its own joint PD) until each program commands its robot"
 affects_result = true
 [[deviations]]
 id = "G4"
@@ -186,7 +186,7 @@ official = "open"
 oracle_class = "builtin_players:OpenReference"   # our reference program: camera-only decisions, our learned striker
                                       # (lowlevel/reference: solution/skill) driving all 29 joints at 50 Hz
 reference = "lowlevel/reference"      # the reference library the oracle uses (the striker, the planning); private
-open_note = "Timing: a command takes effect at the next 10 ms control step after it reaches the match server and the world does not wait while your program computes (its time is yours); a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the table and ball; the practice service gives you the match's world (the ball machine, with the other side off the field; the practice player, a non-official program of the platform's on the other G1; in format duel both robots yours)."
+open_note = "Timing: a command takes effect at the next 10 ms control step after it reaches the match server and the world does not wait while your program computes (its time is yours); a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller: there is no walking service) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the body holding it at the ready pose. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the table and ball; the practice service gives you the match's world (the ball machine, with the other side off the field; the practice player, a non-official program of the platform's on the other G1; in format duel both robots yours)."
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/ro/toolkit.toml"
 tools = ["joint_interface", "robot_model", "robot_sim", "hold_walker", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_realism", "bodies_sensing", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_license", "twin_model", "execution_chain", "gpu_training_env", "gpu_twin", "gpu_twin_chain",
@@ -199,7 +199,7 @@ layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act ta
 start_timeout_s = 1800
 ready_timeout_s = 300
 prepare_timeout_s = 1800
-failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
+failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with the body holding the robot at the ready pose. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
 video_timeout_s = 1200
 
 [pool]                                # the seat: its track's vCPU budget (framework/task/defaults.toml [seat.cpus]); g1tt-9: cpus = 6
@@ -226,7 +226,7 @@ strength = "screen/practice_player_hooks.py"      # how its strength is measured
 [devworld.numeric]
 seed = 3
 calls = [{ op = "set", body = { balls = 2, preset = "easy" } },
-         { op = "step", body = { n = 50, acts = [{ type = "walk", v = [0.0, 0.0, 0.0] }] } },
+         { op = "step", body = { n = 50, acts = [{ type = "joints", q = [-0.35, 0.0, 0.0, 0.75, -0.4, 0.0, -0.35, 0.0, 0.0, 0.75, -0.4, 0.0, 0.0, 0.0, 0.0, 0.2, 0.25, 0.0, 1.0, 0.0, 0.0, 0.0, -0.601, -0.18, 0.152, 0.596, -0.225, 1.254, -1.3] }] } },
          { op = "step", body = { n = 50 }, repeat = 8 }]
 
 [options]
@@ -288,14 +288,14 @@ min_render = "VCPUMIN"                # (core/machine.py: world 12 vCPU)
 # 16-point guard included; tools/check stage 5 "the prompt states the tiebreaks")
 rules = "after exactly one bounce on your half, hit the ball once so that it lands on your opponent's half, directly or after touching the net (the upper table edges count, the vertical sides do not); the same holds for your opponent's returns. You lose the point for a volley, a double hit, two bounces, a miss, a ball that lands on your own half or out, the ball touching any part of your robot but the blade while it is over or travelling towards your half, or your robot or racket touching the net assembly (touching the table is allowed); and the receiver's 13th good return in a rally wins it the point, as does a point not decided 30 s after its serve opened (expedite rule)"
 serve = "the players serve (ITTF 2.6; state.you_serve, state.serve): you serve the first 2 points, your opponent the next 2, and so on; from 4:4 the service changes after every point. state.serve: phase waiting -> open (0.8 s after the previous point) -> tossed -> done; deadline_in_s. Toss within 5 s of the serve opening, else a failed service (the third loses the match). Toss: {type: toss, pos: [x, y, z], height}: the ball rests at pos for 0.1 s, then rises height metres (0.16 <= height <= 1.0); pos behind your end line and above the table (y <= -1.39, 0.02 <= z <= 0.9), within 0.9 m of your pelvis horizontally. Strike it with your racket as it falls, behind your end line and above the table; it must bounce on your court and then directly on your opponent's court, at least 0.3 m from the net (D13) and at most 0.6 m from the centre line (D14, the service zone). A service that touches the net and is otherwise good is a let, at most 2 in a row. Faults are reported as serve_fault:<reason>: undue_delay, dropped, in_front, position, toss_touched, not_projected, rising, double_hit, not_own_court, out, undecided, repeated_let, short (closer than 0.3 m), wide (farther than 0.6 m from the centre line)"
-opponent = "format match: your opponent is a G1 like yours in the world (sim/opponent.py), driven by the platform through the same joint interface with the same limits: a learned whole-body striker at 50 Hz; every command of its own (the striker's joint targets, the toss, the stroke, its rally decisions) takes effect at the next control step after it is decided, as yours do after they arrive. It chooses each stroke by its own striker's measured capability (the contact, aim and outgoing speed it executes best), preferring its level's aim. Levels 1-2 see the ball as you do: its position at 50 Hz at your cameras' latency (6 control steps) with an error of 2.0 / 0.6 cm per axis, and the contacts it hears; they decide 0.34 / 0.26 s after your contact (level 1 re-plans up to 3 times, level 2 up to 7 times correcting the arc after its bounce) and aim deep and central (level 1: 0.95 m from the net, 0.05 m off the centre line) or shorter and wider (level 2: 0.75 m, 0.40 m, away from where you struck). Level 3 knows more than a camera shows (declared asymmetry TP1): the ball's true position and velocity as your cameras would show them (6 steps old, 0.6 cm and 5 cm/s error) and its true spin; it decides 0.14 s after your contact and aims 0.80 m, 0.45 m away. Level 4 (BOSS, TP2) reads the ball's true state with no latency and no error and decides 0.10 s after your contact. Levels 2-4 vary their choice among nearly equal strokes and their serve order by the match seed. It serves a G1 repertoire (level 1: one central serve; 2: two; 3-4: three). Its level sets only what it perceives and decides, never its robot or controller"
+opponent = "format match: your opponent is a G1 like yours in the world (sim/opponent.py), driven by the platform through the same joint interface with the same limits: a learned whole-body striker at 50 Hz; every command of its own (the striker's joint targets, the toss, the stroke, its rally decisions) takes effect at the next control step after it is decided, as yours do after they arrive. It chooses each stroke by its own striker's measured capability (the contact, aim and outgoing speed it executes best), preferring its level's aim. Levels 1-2 see the ball as you do: its position at 100 Hz at your cameras' latency (2 control steps) with an error of 2.0 / 0.6 cm per axis, and the contacts it hears; they decide 0.34 / 0.26 s after your contact (level 1 re-plans up to 3 times, level 2 up to 7 times correcting the arc after its bounce) and aim deep and central (level 1: 0.95 m from the net, 0.05 m off the centre line) or shorter and wider (level 2: 0.75 m, 0.40 m, away from where you struck). Level 3 knows more than a camera shows (declared asymmetry TP1): the ball's true position and velocity as your cameras would show them (2 steps old, 0.6 cm and 5 cm/s error) and its true spin; it decides 0.14 s after your contact and aims 0.80 m, 0.45 m away. Level 4 (BOSS, TP2) reads the ball's true state with no latency and no error and decides 0.10 s after your contact. Levels 2-4 vary their choice among nearly equal strokes and their serve order by the match seed. It serves a G1 repertoire (level 1: one central serve; 2: two; 3-4: three). Its level sets only what it perceives and decides, never its robot or controller"
 duel = "format duel: both players serve by the same rules; the first server serves the first 2 points; every point starts with both robots standing still in the ready pose at home; both players get this document and see the game in their own frame"
 world = "metres; your frame: x to your right, y towards the opponent, z up; table top z = 0, |x| <= 0.7625, |y| <= 1.37; net at y = 0, top z = 0.1525; your half y < 0; floor z = -0.76. Your robot is a Unitree G1 (about 1.3 m tall) holding a racket in its right hand; home: the pelvis at (-0.30, -1.52) (0.15 m behind your end line), facing +y. The joints, their order, ranges, speed and torque limits, the motor curves, the PD law, the gains' stability bound and the joint sensors' noise are in game spec interface"
 ball = "radius 0.02 m, orange; gravity 9.81 m/s^2; air drag about 0.13 |v| v; spin bends the flight by a few cm; a bounce keeps about 90 % of the vertical and 87 % of the horizontal speed (a ball dropped from 30 cm bounces back to about 23 cm, ITTF 2.1.3); a ball takes about 0.6-0.9 s from the opponent to you"
 blade = "15 x 15 cm, 1.5 cm thick (the racket 0.22 kg with its wrist connector); the ball meets it with normal restitution 0.80 and friction 0.8: with n the unit face normal the ball leaves with about v_out = v_paddle - 0.80((v_in - v_paddle).n)n + the tangential part of (v_in - v_paddle) reduced by the rubber's grip"
 observation = "observe: one PNG of 2 rows (camera behind your robot, camera at the side) x 4 columns (frames 40 ms apart, newest right) of 480 x 360 tiles, with each frame's control step (observation.view_steps); no ball coordinates; yellow marks every 0.25 m along the table edges; cameras' poses and intrinsics in game spec (pinhole, 45 degree vertical field of view, focal length 434.6 px). Your robot's state (state latency 0): q, qd, tau, q_target, kp, kd (29 joints), imu {quat, gyro, gravity} (the pelvis IMU), pelvis {pos, vel, yaw} (the venue's motion capture), paddle_pos, paddle_normal, robot {fallen, reflex, ...}, walker, owners"
-action_low = "joint-level actions only (no skill, no stroke planner): joints {q: 29 targets or 17 (waist and arms), one row or up to 300 rows (one per 10 ms control step from the step the act takes effect; the last row held), optional kp / kd (one number or one per column; any non-negative value, clipped at the simulator's numerical-stability bound), qd (velocity targets), walk [vx, vy, wz]}; walk {v: [vx, vy, wz]} (the legs to FALCON, the optional walking service); toss {pos, height} (your service). Targets are saturated at the joint ranges and at the speed limits from the previous step's target; the PD runs at 1 kHz through the motors' torque-speed curves; no gravity compensation on the joints you command. A command with all 29 targets takes the legs from the walker"
-real_time = "the world runs on its own clock at 1/S of real speed (S = timing.slowdown in game spec); it never waits for you; a command takes effect at the next control step after it reaches the match server (action.layer_delay_steps = 0 at the joint layer: e = r + L), and the time your program takes to compute and send it is yours; one act per robot in flight; after each point the world freezes until every player has sent game ready WHY PLAN"
+action_low = "joint-level actions only (no skill, no stroke planner): joints {q: 29 targets or 17 (waist and arms), one row or up to 300 rows (one per 10 ms control step from the step the act takes effect; the last row held), optional kp / kd (one number or one per column; any non-negative value, clipped at the simulator's numerical-stability bound), qd (velocity targets)}; toss {pos, height} (your service). Targets are saturated at the joint ranges and at the speed limits from the previous step's target; the PD runs at 1 kHz through the motors' torque-speed curves; no gravity compensation on the joints you command. No walking service: walk is refused, the legs are yours from every point's start"
+real_time = "the world runs on its own clock in real time (timing.slowdown = 1 in game spec); it never waits for you; a command takes effect at the next control step after it reaches the match server (action.layer_delay_steps = 0 at the joint layer: e = r + L), and the time your program takes to compute and send it is yours; one act per robot in flight; after each point the world freezes until every player has sent game ready WHY PLAN"
 scatter_and_seed = "the opponent's perception errors are drawn from the seed; there is no execution scatter on your commands (your control is your own)"
 
 [score]
@@ -380,27 +380,27 @@ max_unit_sim_s = 30.81                # 0.81 s + 30 s (g1tt-8 declared 30.82: 16
 max_sim_s = 492.96                    # 16 x 30.81 s (= max_units x max_unit_sim_s)
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 1800 s start limit + the 0.2 s
-# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 10 = 11529.8 s; g1tt-8: 11530.2 s); the Runner's safety cap is
-# ceil(1.05 x that) = 12107 s. g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
+# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 1 = 7093.2 s; g1tt-10 at x1 (up to g1tt-9 at x10:
+# 11529.8 s, agent_timeout_s 13300); the Runner's safety cap is ceil(1.05 x that) = 7448 s; 1.15 x 7093.2 = 8157.2 -> 8160. g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
 # review used (and lets up to the old 40-point guard) could run past it and void (the wall-cap check, 2026-10-28)
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-standard"
-agent_timeout_s = 13300
+agent_timeout_s = 8160
 format = "match"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-duel-wallclock-program-engineer-standard"
-agent_timeout_s = 13300
+agent_timeout_s = 8160
 format = "duel"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
-agent_timeout_s = 13300
+agent_timeout_s = 8160
 format = "match"
 action_level = "low"
 play = "program"

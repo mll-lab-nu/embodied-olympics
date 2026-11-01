@@ -10,16 +10,16 @@ preference for the level's aim). After each stroke it walks back to its ready st
 line, at home depth) until the next ball. To receive a service it stands deeper (RECEIVE: 0.43 m behind the end line,
 0.15 m further to its backhand side than home), as a player waits for a long service (g1tt-7).
 
-What it perceives (levels 1-2): the ball's position at 50 Hz, the seat camera's latency old (CAM_LAT = 6 control
-steps), with a Gaussian error of NOISE[level] metres per axis (a camera-only player's triangulation is about 1-2 cm),
+What it perceives (levels 1-2): the ball's position at 100 Hz (every control step, as the seat's stream camera),
+the seat camera's latency old (CAM_LAT = 2 control steps), with a Gaussian error of NOISE[level] metres per axis (a camera-only player's triangulation is about 1-2 cm),
 and the bounces it hears; never the ball's velocity, spin or the player's commands. Its level sets only what it
 perceives and how it decides, never its robot or controller:
 
   level   perception                          first plan   plans   aim (depth, off the centre)    choice
-  1       camera, 2.0 cm error                0.34 s       2       0.95 m, 0.05 m; 6 central aims  best
+  1       camera, 2.0 cm error                0.34 s       4       0.95 m, 0.05 m; 6 central aims  best
   2       camera, 0.6 cm error                0.26 s       8       0.75 m, 0.40 m away; 15 aims    mixed (3 %, one draw a ball)
   3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
-          (6 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
+          (2 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
   4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           spin, no error (declared asymmetry TP2)
   (levels 2-4 re-plan every 0.05-0.06 s while the contact is more than 0.12 s away and correct the arc after its
@@ -33,11 +33,14 @@ Timing and information (core 0.4.7 / 0.5.0, core/parity.py: a platform side play
 information): every command of the opponent takes effect at the seat's L after its decision step (L = 0 at the joint
 layer; core 0.5.0 removed the reaction delay D, which was 1 here up to g1tt-8), and it reads the ball through the seat's camera channel with the seat's declared camera latency
 (sport.toml [observation] latency_steps; a PlatformLink keeps the snapshots), its own robot through the state channel
-(latency 0). The world thread only perceives, steps the striker (a 0.2 ms network) and applies the commands due; the
-rally decisions (the flight fit and the stroke solve, up to ~130 ms) are planned off the world thread, in a process
-of their own, from a snapshot taken at the decision step, and handed to the Host through Match.platform_commands with
-their decision step (core 0.4.1 / 0.5.0: held until decided + L, recorded, never re-planned in a replay). A Game
-used directly (the screens) plans them in line with the same timing.
+(latency 0). g1tt-10 (framework v0.1, core 0.5.6 core/platform_seat.py): the opponent is a platform seat. The world
+thread only takes its observation (Match.platform_observe: Game.opp_view, ~0.2 ms) after each step; Program.decide
+runs off the world thread on the platform seat's own CPUs (sport.toml [platform_seat]), perceives, steps the striker
+(a 0.2 ms network) and returns its commands, which the Host applies through Match.apply at r + L like a player's
+act. Its rally decisions (the flight fit and the stroke solve, p99 54 ms on a loaded host) are planned in a process
+of their own from the step's observation and installed PLAN_STEPS (6) control steps after it, whether or not the
+plan was ready sooner (a late plan waits and is counted), so the match replays bit for bit whatever the planner's
+speed. A Game used directly (the screens) runs the same Program in line.
 """
 from __future__ import annotations
 
@@ -78,7 +81,7 @@ _PLANNERS: dict = {}                # per process (the world's, the planner's): 
 _AIMS1 = [(x, y) for y in (0.80, 1.05) for x in (-0.25, 0.0, 0.25)]
 _AIMS2 = [(x, y) for y in (0.80, 1.05) for x in (-0.50, -0.25, 0.0, 0.25, 0.50)]
 LEVELS = {
-    # levels 1-2: at parity (the seat's camera channel, latency 6, with the level's error); mix: a seeded mixed choice
+    # levels 1-2: at parity (the seat's camera channel, latency 2, with the level's error); mix: a seeded mixed choice
     # among the options within `mix` of the best; serve_mix: each serve drawn from the seed (calibration 2026-10-27,
     # docs/screening/tabletennis_g1.md)
     # level 1 (g1tt-4, the simple-baseline gate): re-plans up to 4 times, every 0.06 s, over the full aim and speed
@@ -89,7 +92,7 @@ LEVELS = {
     2: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=("mid", "wide_fh"), vp_max=1.4,
             planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
     # level 3: a declared asymmetry (sport.toml [[asymmetry]] TP1): the ball's true state as the cameras would show it
-    # (truth_lag = the camera latency, 6 steps; position error 0.6 cm, velocity error 5 cm/s per axis) with its true
+    # (truth_lag = the camera latency, 2 steps; position error 0.6 cm, velocity error 5 cm/s per axis) with its true
     # spin, which no camera shows, rolled out in the venue's ball model
     3: dict(noise=0.006, v_noise=0.05, truth=True, truth_lag="camera", react=0.14, refine=True, aim_y=0.80, aim_x=0.45,
             serves=TP.SERVE_ORDER, vp_max=1.4, planner="cap", max_plans=10, replan_s=0.05, post=True, aims=None,
