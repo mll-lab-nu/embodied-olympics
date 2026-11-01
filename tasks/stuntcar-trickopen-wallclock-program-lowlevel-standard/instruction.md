@@ -45,16 +45,18 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`game spec` lists them with their fields and units). How you prepare and what you build is up to you.
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands: `thrust` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
 - Send commands with `game act`.
 
 ### Observations
-- What you see: your robot's own state; the referee's information (the fields: `game spec`).
+- What you see: one camera (`chase`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 
 ### Control timing and latency
-- Commands: an accepted command takes effect at a fixed delay after it arrives (`game spec`); one command in flight per robot.
+- Control step: 10 ms of game time (0.01 s of real time).
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -66,7 +68,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Provided toolkit: the thrust interface; robot models. The full list is in `/opt/ro/toolkit.toml`.
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

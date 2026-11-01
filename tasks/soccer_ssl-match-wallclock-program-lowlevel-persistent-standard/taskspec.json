@@ -52,6 +52,7 @@
    "vcpu": 4
   },
   "platform_seat": {
+   "basis": "the engineer track's seat size (not measured)",
    "vcpu": 16
   },
   "practice_players": {

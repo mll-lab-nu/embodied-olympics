@@ -52,7 +52,8 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 16
+   "basis": "measured: HSLPREP 11-01 (review-notes/handoff/hslprep_1101.md): the coach program 0.24 ms per 20 ms step (1.2 % of one core) at 1, 2, 4 and 16 vCPU; replies received 1 step late for about 0.25 % of them (at most 4-8 in a match) at every size, so not CPU-bound; 200/200 replays identical",
+   "vcpu": 4
   },
   "practice_players": {
    "count": 0,
@@ -67,7 +68,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 78,
+  "total_vcpu": 66,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {

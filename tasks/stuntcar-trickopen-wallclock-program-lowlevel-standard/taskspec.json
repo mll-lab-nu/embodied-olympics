@@ -141,12 +141,12 @@
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -159,7 +159,16 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 240,
+    "history": 1,
+    "id": "chase",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 320
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -215,12 +224,12 @@
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.01,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
   "slowdown": 1.0,
   "start_barrier": {
