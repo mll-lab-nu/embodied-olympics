@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9f01b3cf435c344d01bc9e92dee5ee68ada3186e03f864637dc95c341cbc4693",
+   "digest": "sha256:1b4b4a646f5971203662c4182faeb83aab03ffc028bcff758c7adec103fe406e",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:9605f41d4bd863a3066e2cc15525ce5727f5c91b0e52906badfb1f3f1e7db15d",
+   "digest": "sha256:8f4b4ad423484ee45d44d9a7cf0f7369c5bb0355759edb82d4d705ee9df6b260",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
@@ -34,7 +34,7 @@
    "ref": "renderers@0.5.7"
   },
   "robot_assets": {
-   "digest": "sha256:e0c64e801fe0cca537f577c53a21a0c3d86745299f1ce3b9229bdfceda218305",
+   "digest": "sha256:4791f9bfb4bfc2728a9c4a2c2362a5b8c0ab1fc207ceca66e31986994706ec72",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a711136d4a6aa8fbf37fab3ec4186871e8c97188827eab8b6d82adcf861153c8",
+   "digest": "sha256:7ed3b720975082e68afed73067f380dbf8f68dbfe0119508dcac27614fd48322",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:cd22ef654ac44b76b4a1b4c39a569f5883ed6984dd605186c8c6e21e18aa8cef",
+   "digest": "sha256:b5aeacf5dec62c7aa5b955a297f2f33c9ccdad3bf2b52ddcbf6462dec4d93e04",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:76d04afdf0dff8bbb2be25a8c289180d1a7354fcddebe783c8bae5d502294e98",
+   "digest": "sha256:871a5baf8461ce2e7d83426b37ee36c34e65a4b692f6b23f0082d3fd17dd1986",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d1709cf287d86dbd001574965d2d41ce7590f5ad020eb52284da8d5b1e558ca2",
+   "digest": "sha256:83f74d7c74e6af1a1cfb6dafdc78a4025703f98eb8e3e70ba7dfa4ded699c048",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-11+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:93d0b03c1034af367eb8d7770c9b9f389acf32b3647d9c06adffea651d742f87",
+  "digest": "sha256:0f6aed7a29e89a769b3390c8e29bed23072630e2cea9981f42566b86e7a37ce7",
   "path": "instruction.md"
  },
  "private": {},

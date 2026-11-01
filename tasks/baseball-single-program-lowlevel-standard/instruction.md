@@ -70,7 +70,18 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; a GPU training kit; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/ro/g1_batter_twin.xml", "/opt/ro/g1_batter_chain.json", num_envs=4096)` (the Unitree G1, an offence robot (the batter, the runners; no bat)) and `GpuTwin("/opt/ro/g1_fielder_twin.xml", "/opt/ro/g1_fielder_chain.json", num_envs=4096)` (the Unitree G1, a defence robot (the pitcher, the fielders, the catcher; the glove and the throwing hand)) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you train in practice, which runs the match's own simulator.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- The twins' rows command all 29 joints (legs, waist, arms; Unitree's order) as your joints and plan commands do: one row per 10 ms control step held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp up to the simulator's stability bound and any kd (a command without them: the platform's gains, the legs Unitree's deployment PD, the waist and arms the body's [lowlevel.default]), feed-forward torques, Unitree's torque-speed curves and URDF torques, the PD's damping implicit, the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency (a command acts at the next control step); the rest pose is the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground).
+- At every pitch the match places your robots and holds their legs until your first command replaces the hold: the stance gains 1000 / 20 with the stance's static leg torques fed forward (the batter, the pitcher and the catcher in their own stances; the observation's robots[R] joints, gains and tau_ff show it). The twin's reset does not hold: send those gains and torques with your first rows to start as the match does.
+- Each twin is one robot alone on the match's ground: no bat in the batter's hands (the match's bat, 0.454 kg, is a free body held by two equality constraints, so a swing carries it), no ball (a caught ball is held in the glove or the hand by a weld), no field, fence, umpire or other robot; check what you train in the practice world, which runs the match's simulator.
+- Parity with the match's MuJoCo 3.3.7 (sports/baseball/tests/test_gpu_kit.py; the CPU chain steps the open-control arbiter's commands bit for bit, the joint sensing on): PARITY.
 
 ### Compute and workspace
 - Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
@@ -107,5 +118,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
