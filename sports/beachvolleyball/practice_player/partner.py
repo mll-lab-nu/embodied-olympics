@@ -19,9 +19,11 @@ placed and never step. No ground truth, no simulator import.
             swing starts, in the robot's frame (x forward, y left from the pelvis, z up from the ground)
   stand     after every placement (each rally's start, a stand-up after a fall) the robot's first command holds the
             legs in STANCE at LEG_KP / LEG_KD; every later command carries the same legs
-  wind      the windsocks read in its head tiles (partner_eyes.Socks) until SOCK_READS reads: the median is its
-            wind from then on; while unread, a free robot turns its trunk to a sock during the service's wait
-            (the opponents' service: its first 1.5 s)
+  wind      the windsocks read in its head tiles (partner_eyes.Socks) up to SOCK_READS reads: the median of the
+            reads so far is its wind (the socks' mouths at 2 m, about its head camera's height: a sock seen nearly
+            level shows little of its heading along the line of sight, and the reads lean that way by 10-35 deg);
+            until then a free robot turns its trunk to a sock during the service's wait (the opponents' service: its
+            first 1.5 s)
   watch     the robot that will not play the ball (the other one, or the farther from where the ball comes down)
             turns and leans its trunk back to keep the ball in its head camera's view (both cameras feed the eyes)
   return    one touch over the net, as a beginner plays, from where the robot stands: of the measured palm moments,
@@ -83,7 +85,8 @@ STALE_S = 1.5                                    # s: an estimate of 4 frames or
                                                  # ball leaves the level head cameras' view), a shorter one 0.35 s
 LOOK_YAW, LOOK_LEAN = 2.0, 0.35                  # rad: the watcher's waist turns this far at most, leans back this far
 GAZE_RATE = 3.0                                  # rad/s: the watcher's waist moves at most this fast
-SOCK_READS = 4                                   # windsock reads (views) whose median is its wind
+SOCK_READS = 12                                  # windsock reads (views) it gathers: the median of those so far is
+                                                 # its wind (4: off by 1.1-1.4 m/s in 3 of 5 seeds, 11-01)
 SOCK_LOOK = 3.5                                  # s on the service clock: until then the opponents' server waits, and
                                                  # its free robots may look at a sock (then at the ball)
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
@@ -236,8 +239,9 @@ class Partner:
             if not self.eyes.heads:
                 self.eyes.decode(view)
             still = [e for e, r in robots.items() if np.max(np.abs(np.asarray(r["joint_speeds"][LEGS:LEGS + 3]))) < 0.1]
+            n = len(self.socks.reads)
             self.socks.read([(cam, eyes.orange(tile)) for e, cam, tile in self.eyes.heads if e in still])
-            if len(self.socks.reads) >= SOCK_READS:
+            if len(self.socks.reads) > n:
                 self.flight.wind, self.flight.read = self.socks.wind(), True
         self.eyes.heads = []
         c = None
