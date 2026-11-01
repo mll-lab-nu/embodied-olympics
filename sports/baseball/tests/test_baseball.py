@@ -1395,3 +1395,26 @@ def test_open_reference_splits_a_plan_too_large_for_one_act():
         out.append(np.array(qs))
     assert np.abs(out[1] - out[0])[:, up].max() > 0.05               # the plan moved the waist and arms
     assert np.array_equal(out[1], out[2])
+
+
+def test_batch_constants_go_with_a_copied_world():
+    """g1team's batch constants are cached by the identities of the robots' objects; a copied world that stepped
+    and was dropped takes its entries with it (before, the cache kept its robots alive: about 80 MB a copy)."""
+    import gc
+    import weakref
+
+    import g1team
+    base = World(2, looks=False)
+    base.step()
+    gc.collect()
+    n0 = len(g1team._CONSTS)
+    w = base.copy()
+    for _ in range(3):
+        w.step()
+    assert len(g1team._CONSTS) > n0
+    gone = weakref.ref(w.team.arbs[R.PITCHER])
+    del w
+    gc.collect()
+    assert gone() is None and len(g1team._CONSTS) == n0
+    base.step()                                       # the base's own entries still serve it
+    assert len(g1team._CONSTS) == n0
