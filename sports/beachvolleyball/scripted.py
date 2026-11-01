@@ -210,7 +210,8 @@ class Team:
         self.m, self.robots, self.tech = match, robots, tech or LEVELS[level]
         self.lead = lead                                # 0: every play at once on the world itself
         self.lag = lag                                  # a platform seat's (Seat): the steps from the state it sees to
-                                                        # the first its commands can take effect at (2 L); None: in the
+                                                        # the first its commands can take effect at (L + the act path's
+                                                        # lead: Volley.seat_lag); None: in the
                                                         # world (the tools' pair)
         self.planning = lag is not None                 # the Host asks for the pair's commands (due): it plans. A
         self.job, self.ready, self.done = None, [], -1  # replay never does (the rows carry the commands): the play
@@ -1301,9 +1302,9 @@ class Seat:
     every command row of both sides and every resume, at its step), L steps late (L: the seat's camera latency,
     [observation] latency_steps): at the observation of step k its copy has played boundary k - L (the rows of it
     applied, the pair's play made on it) and no more. Its commands come back as a seat's acts do: received at r, in
-    effect at r + L (core/acts.py platform_receive), so a play made at boundary b takes effect at b + 2 L at the
-    earliest (Team.lag); a play that plans is planned that far ahead plus its planning budget (PLAN_LEAD, RX_LEAD,
-    SERVE_LEAD), its rows with their steps (k0: early ones wait, late ones skip the steps past; a late service
+    effect at r + the act path's lead (core/acts.py platform_receive; the joint layer's 0, sport.toml [timing]), so a
+    play made at boundary b takes effect at b + L + lead at the earliest (Team.lag); a play that plans is planned
+    that far ahead plus its planning budget (PLAN_LEAD, RX_LEAD, SERVE_LEAD), its rows with their steps (k0: early ones wait, late ones skip the steps past; a late service
     starts its rows then: Volley.platform_apply).
 
     What the pair reads is what it read in the world: a level (1-3) its own robots and the ball through its eyes
@@ -1317,7 +1318,7 @@ class Seat:
         self.m = m = sport.build(cfg)                    # (seat mode: no pair inside it; its feed off)
         m.feed = None
         self.L = int(m.seat_lat)
-        self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=2 * self.L)
+        self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=m.seat_lag)
         self.live = getattr(cfg, "slowdown", None) is not None
         self.b, self.rows = 0, {}                        # the next boundary to play (the copy at its state); rows by step
 
