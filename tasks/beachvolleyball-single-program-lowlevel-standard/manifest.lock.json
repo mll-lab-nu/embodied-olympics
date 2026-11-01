@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2ecb7530791738cd48c520589e251e8195702c2780be479b4ca885f221002b06",
+   "digest": "sha256:59c2487a7d68e3e963fa781dd08425cc1462acb91327f775b0cbbb73854e4057",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:37f0009ec6f5221517d17f504af7285a3166a6932859797f31d3307585442627",
+   "digest": "sha256:38b009c2882cfc7547f40edfd689a30a719852cff89e9778f4342fac286f1701",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d5b459d1300078292239f4b5c27f49ee909e8ec4db71a87f167421e759540d45",
+   "digest": "sha256:0c730fad4ceca07c617114abf18fd02981f80108715dcfef754d7a9d22f09505",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:2408ef69d834adddcf3545d03a294337893aa8ee3534d5b8a7de02125e316adc",
+   "digest": "sha256:e8e9ce7df6e759a31509c60eb017b6d628adb11ea63bbca5808aae04f101e87d",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:1da12d5fc7a37d50e6fa9194f13c5de9f9c0c6b4c2a4c8a591221588e856c0b3",
+   "digest": "sha256:f1414d3a6029086a639e4963bd5e027a2b9879d9262e12f348fe97a25b5ebcde",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ae14cc47078b1b6ca109ab734264ff2e5bdebeee8707175f1064a67d37a7ef0b",
+   "source": "sha256:2462285813c4cd15d57249c4212fcb7c586e51857cd371e9fa4ff62eb9289ff3",
    "stale": null
   },
   "resolver": "framework.task.lock",
