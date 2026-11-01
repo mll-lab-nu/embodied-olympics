@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:509bb99d0c556d2a613e08dae028166fc6e57456813e809681ee4e2a54fff379",
+   "digest": "sha256:4e26a4cfcc552c2b6907a405135b35a7bed7899e97c0ef26c89eb25e7e700f77",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:d5d2f184773dfc5741bbbb24139568736e8eb9a0196a54fab07f843371a6a3e4",
+   "digest": "sha256:85e4f6f41716dcc3996b9f7aa6ec31f4c01deb3951f8e6f4a8e52e9b051a45a4",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
@@ -44,21 +44,21 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ae8da65c85cf4d838ccba47d5eebb5d54bd66e1c481a471b6f87b8baeb20470f",
+   "digest": "sha256:b0cdf0cee2b7b4c9f2ce94eec8ebb52fb81e551343480b38d09c5e85b2564f3c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:cd22ef654ac44b76b4a1b4c39a569f5883ed6984dd605186c8c6e21e18aa8cef",
+   "digest": "sha256:b5aeacf5dec62c7aa5b955a297f2f33c9ccdad3bf2b52ddcbf6462dec4d93e04",
    "in": "seat_runtime",
    "ref": "baseball-toolkit@baseball-g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:edd0dd3021494e5c6d902c722597a1dd1c8be12eff0f7bc6a3cc1e3c64b20915",
+   "digest": "sha256:2245f96207628adbf37efae37a9749398fef27ab23a589dc117bc43e336722e2",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:ee85b26b7f791ba11bd1ce8584d69fc69099e654829a96a83e459e807c3fe25a",
+   "digest": "sha256:1041b12889fa5f9e77802b2950cdf0bb1ba9f997d443ac83194fa1436f78e556",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-11+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ac6578a7a1def810925820061897451e2ac31dcdc6d2cafebfb037fce31734a8",
+  "digest": "sha256:0b7b9d64f5671359d1c4b2f88f7c182de57b0215efbec0ec885abbf154e90cd5",
   "path": "instruction.md"
  },
  "private": {},
