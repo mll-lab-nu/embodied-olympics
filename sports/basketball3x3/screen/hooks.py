@@ -300,7 +300,7 @@ def augment_view(view, m, seat, player):
 
 
 def wants_images(player, m, seat):
-    return type(player) in (BP.Reference, BP.CoachReference)
+    return type(player) in (BP.Reference, BP.RobotReference, BP.CoachReference)  # (a robot seat's: RobotReference)
 
 
 def summary(result, players):

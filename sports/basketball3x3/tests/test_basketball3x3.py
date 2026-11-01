@@ -1574,12 +1574,16 @@ class _LiveSeat:
     over a solo world with A1 holding the ball: `observe` returns the frame of step k once it is delivered at k + 2, with
     the state then; `status` the state at once; an act takes effect `lat` steps after the state it answered and its
     reply comes after that boundary; `wait` 0.02 s is one step; a POST body above 64 KiB is refused (core/http.py).
-    The coach's other robots are absent from the observation."""
+    The coach's other robots are absent from the observation; robot_seat: a team-format seat's observation of A1
+    (its own robot, no entity)."""
 
     seat = "A"
 
-    def __init__(self, w, layer, lat=0, end_s=None):
+    def __init__(self, w, layer, lat=0, end_s=None, robot_seat=False):
         self.w, self.layer, self.lat, self.pend, self.t_stop = w, layer, lat, [], None
+        self.robot_seat = bool(robot_seat)
+        if robot_seat:
+            self.seat = "A1"
         self.end_s = end_s if end_s is not None else W.CHECK["live_s"] + W.SHOT_CLOCK_S
         self.applied, self.sizes = [], []
 
@@ -1614,9 +1618,11 @@ class _LiveSeat:
             return {"done": True, "phase": "over", "world": "frozen"}
         ref = w.referee("A")
         ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - w.t()), 2)
-        return {"phase": "running", "world": "running", "done": False, "step": int(w.k), "t": round(w.t(), 3),
-                "robots": {"1": w.self_state("A1")}, "referee": ref, "events": [], "stoppages": 0, "team": "A",
-                "your_robots": [1, 2, 3]}
+        out = {"phase": "running", "world": "running", "done": False, "step": int(w.k), "t": round(w.t(), 3),
+               "referee": ref, "events": [], "stoppages": 0, "team": "A"}
+        if self.robot_seat:
+            return {**out, "robot": w.self_state("A1"), "your_robot": 1}
+        return {**out, "robots": {"1": w.self_state("A1")}, "your_robots": [1, 2, 3]}
 
     def call(self, ep, body=None, tries=20):
         import json
@@ -1632,6 +1638,8 @@ class _LiveSeat:
             return {"now": self.state(), "observation": {}}
         assert ep == "act", ep
         self.sizes.append(len(json.dumps({**body, "request_id": "0" * 32})))
+        if self.robot_seat:
+            assert "entity" not in body, body  # a robot seat's act names no robot
         if self.sizes[-1] > 65536:
             return {"error": "request too large (at most 64 KiB)", "http_status": 400}
         k = int(self.w.k)
@@ -1641,23 +1649,28 @@ class _LiveSeat:
         return {"call": "act", "received_step": k, "effect_step": k + self.lat, "now": self.state()}
 
 
-def _live_walk_in(r, ang, yerr, lat=0, generic=False):
+def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
     """The coach reference's walk-in shot through _LiveSeat: its own live loop (CoachReference.play) or the client's
     generic loop (core/client.py play_realtime); lat > 0: the latency its earlier acts measured (in a game its mates
-    act from the first steps). Returns (basket, the seat, the coach)."""
+    act from the first steps); robot_seat: the team format's reference on seat A1 (RobotReference: the same loop).
+    Returns (basket, the seat, the player)."""
     import builtin_players as bp
     import mujoco
     from core import client, local
 
-    spec = local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN)
+    spec = local.seat_spec(SPORT, TEAM if robot_seat else MATCH, "A1" if robot_seat else "A", plugin=PLUGIN)
     x, y = r * math.cos(ang), r * math.sin(ang)
     w = W.World(mode="solo")
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
     w.hand_ball("A1")
     mujoco.mj_forward(w.m, w.d)
-    coach = bp.Reference(spec, "A", 1)
-    coach.lat = lat
-    seat = _LiveSeat(w, SPORT.action_layer("low"), lat)
+    coach = bp.Reference(spec, "A1" if robot_seat else "A", 1)
+    if robot_seat:  # its loop (RobotReference.play keeps it) with the measured latency preset
+        coach.loop = bp._RobotSeat(coach)
+        coach.loop.lat = lat
+    else:
+        coach.lat = lat
+    seat = _LiveSeat(w, SPORT.action_layer("low"), lat, robot_seat=robot_seat)
     if generic:
         client.play_realtime(seat, coach)
     else:
@@ -1734,6 +1747,39 @@ def test_reference_live_loop_on_time_and_within_the_request_limit():
         finals.append((w.d.qpos.copy(), w.d.qvel.copy(), None if rel is None else (rel["k"], tuple(rel["at"])), sent))
     assert finals[1][3] >= 3 and finals[0][2] is not None and finals[0][2] == finals[1][2], finals[1][2:]
     assert np.array_equal(finals[0][0], finals[1][0]) and np.array_equal(finals[0][1], finals[1][1])
+
+
+def test_robot_seat_reference_live_loop():
+    """The team format's reference (one robot per seat; low-11, agent BF): Reference() on a robot seat's /spec is a
+    RobotReference, the same player (act() unchanged in process) with the coach seats' live loop for the live path:
+    with the client's generic loop its throw is refused by the 64 KiB request limit (no shot); with its own loop
+    (RobotReference.play) its walk-in commands take effect exactly on their ticks, also with a latency of 1 step, every
+    act fits the limit (the throw as a SeatStream, no entity: a robot seat commands its own robot) and the shot goes
+    in."""
+    import builtin_players as bp
+    from core import local
+
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    p = bp.Reference(spec, "A1", 1)
+    assert type(p) is bp.RobotReference and isinstance(p, bp.Reference) and callable(p.play)
+    assert type(bp.Reference(local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN), "A", 1)) is bp.CoachReference
+    meta = bp.walkin_data(W.C.RIM_Z)["meta"]
+    lo, hi = W.CHECK["holder_r"]
+    made, seat, _ = _live_walk_in(round(0.5 * (lo + hi), 4), 0.2, -0.1, generic=True, robot_seat=True)
+    assert not made and max(seat.sizes) > 65536
+    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (1, (0.7, 0.4, -0.25))):
+        made, seat, ref = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, lat=lat, robot_seat=True)
+        run = ref.walkin_last
+        assert run is not None and run["phase"] == 0, (lat, run)
+        walks = [k for k, b in seat.applied if b.get("type") == "walk"]
+        k0 = walks[0]
+        assert k0 == int(round(bp.PLACE_S / W.CONTROL_DT)), (lat, walks[:3])
+        ticks = {k0 + 5 * int(c[0]) for c in meta["programs"][run["p"]]["cmds"]}
+        assert set(walks[: len(ticks)]) == ticks, (lat, walks[: len(ticks)], sorted(ticks))
+        parts = [b for _, b in seat.applied if b.get("type") == "joints"]
+        assert len(parts) >= 2 and sum("grip" in b for b in parts) == 1 and "grip" in parts[0], len(parts)
+        assert max(seat.sizes) <= bp.SEAT_BODY_MAX and ref.loop.log["refused"] == 0, (max(seat.sizes), ref.loop.log)
+        assert set(ref.loop.log["lat"]) == {str(lat)} and made, (lat, ref.loop.log, run)
 
 
 def test_reference_picks_a_floor_ball_up():
