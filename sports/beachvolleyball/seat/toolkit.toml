@@ -97,7 +97,7 @@ name = "sim_robot"
 kind = "library"
 file = "/opt/ro/sim/robot.py"
 source = "robot.py"
-sha256 = "10a76cf46c3674043728d763422424a25985bd87ebdc53ee82799bd3d824fbdd"
+sha256 = "0378219b89a32ea8af7efff7f64957a2d1c544d00316bf1c0419e05a7a0aee87"
 version = "1.0.0"
 api = ["the sport's G1: mount (the palms, the contact bits, the head camera's tilt), robot_only_xml, spec (/spec robot)"]
 [[tools]]
