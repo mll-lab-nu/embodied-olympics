@@ -469,6 +469,13 @@ checked = true                        # with the [[asymmetry]] declarations); th
 
 [seat.low]
 policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+files = { "/opt/robot/lib/ssltwin" = "seat/ssltwin" }   # SSLTWIN (11-01): the batched GPU training twin of this world (seat/ssltwin/README.md)
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
+                                      # bodies/gpu as in the humanoid seats, plus this sport's own twin (no MuJoCo Warp twin: the SSL
+                                      # twin is torch, seat/ssltwin)
+notes = ["`/opt/robot/lib/ssltwin` (its `README.md`): a batched twin of this world in torch for your GPU (or CPU threads): thousands of independent games (1 to 11 robots a team) with the match's field, the robot's limits and setpoint generator, kicker, dribbler grip, ball physics and SSL-Vision model, a minimal referee (goals, outs, restart positions). It takes the same RobotControl fields and units as your act and gives the observation a seat gets (`obs_mode=\"vision\"`) or the true state for training only (`\"truth\"`). `/opt/train/bin/python -m ssltwin.ppo_example` is a 50-line PPO example; `python3 -m ssltwin.policy` plays a trained policy in the match's own simulator (the practice world's code).",
+         "Parity with the match's simulator (`ssltwin.parity`, the same commands in both): the robot's base within 2 mm, kicks and passes within a few centimetres, rolling and bounces within 0.1-0.4 m over seconds; the twin simplifies robot pushing (robots never turn from contacts), the ball's occlusion in SSL-Vision and the referee (no stops, placements, fouls or cards). Check what you train in practice, which runs the match's own simulator."]
 
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,

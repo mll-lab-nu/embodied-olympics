@@ -371,8 +371,9 @@
  },
  "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Fixed opponent · Engineer",
  "tools": {
+  "list_ref": "toolkit",
   "policies": [],
-  "tier": "baseline"
+  "tier": "toolkit"
  },
  "track": "engineer",
  "validity": {

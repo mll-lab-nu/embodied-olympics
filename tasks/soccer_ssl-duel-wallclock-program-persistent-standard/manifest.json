@@ -51,6 +51,7 @@
    "renderers/",
    "sports/soccer_ssl/lowlevel_api.py",
    "sports/soccer_ssl/plugin.py",
+   "sports/soccer_ssl/seat/ssltwin",
    "sports/soccer_ssl/seat/ssltwin/README.md",
    "sports/soccer_ssl/seat/ssltwin/__init__.py",
    "sports/soccer_ssl/seat/ssltwin/calib.json",

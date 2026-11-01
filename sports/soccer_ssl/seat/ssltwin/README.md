@@ -72,8 +72,8 @@ One `step()` is one 10 ms control step of the official world:
 
 - **Team sizes** 1..11 each (1v1, 3v3, 6v6, 11v11).
 - **Drills**: `"score"` (random starts, an episode ends at a goal, the ball out, or `episode_s`; reward +1 goal,
-  -1 conceded, -0.5 out, potential-based shaping on the robot-ball and ball-goal distances that sums to a constant per
-  episode), `"match"` (kick-off formation of the official world, restarts, goals for minus against).
+  -1 conceded, -0.5 out, shaping on the robot's progress to the ball and the ball's progress to the goal; a ball
+  out takes back the ball's progress of the episode), `"match"` (kick-off formation of the official world, restarts, goals for minus against).
 - **Opponents** (the yellow team): `none`, `idle`, `keeper`, `chaser`, `keeper+chaser`, `self` (your own commands:
   `step(act, yellow=...)`, `obs_yellow()` is the mirrored view).
 - **Observations**: `"vision"` (what a seat can know) or `"truth"` (**training only**: no seat gets the truth in a
