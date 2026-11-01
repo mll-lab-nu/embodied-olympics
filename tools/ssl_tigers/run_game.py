@@ -143,6 +143,8 @@ def main():
     ap.add_argument("--wall", type=float, default=3 * 3600.0)
     ap.add_argument("--java-mem", default="3g")
     ap.add_argument("--sync", type=float, default=SB.SYNC_DEFAULT_S, help="Sumatra's command-to-vision delay (s)")
+    ap.add_argument("--bot-params", default=SB.BOT_PARAMS_DEFAULT, choices=SB.BOT_PARAMS_CHOICES,
+                    help="the robot model Sumatra plans with (opponents/sumatra.py config_dir)")
     ap.add_argument("--env", action="append", default=[], help="K=V for the world process (experiments)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -180,7 +182,7 @@ def main():
     P = Procs(out)
     t0 = time.time()
     summary = {"format": a.format, "seats": seats, "level": a.level if a.format == "match" else None, "seed": a.seed,
-               "first": a.first, "sync": a.sync, "env": extra, "host": socket.gethostname(), "task": tid,
+               "first": a.first, "sync": a.sync, "bot_params": a.bot_params, "env": extra, "host": socket.gethostname(), "task": tid,
                "cpus": len(os.sched_getaffinity(0))}
     try:
         P.start("world", [sys.executable, "-m", "core.serve"], cwd=srv, env=world_env)
@@ -199,7 +201,8 @@ def main():
                 ports = {"vision": free_port(), "referee": free_port(), "team": free_port(), "control": free_port()}
                 summary[f"ports_{s}"] = ports
                 P.p[f"sumatra_{s}"] = SB.start(out, colour[s], ports, a.sync, java_mem=a.java_mem,
-                                               log_path=os.path.join(out, f"sumatra_{s}.log"), env=base_env)
+                                               log_path=os.path.join(out, f"sumatra_{s}.log"), env=base_env,
+                                               bot_params=a.bot_params)
                 P.start(f"seat_{s}", [sys.executable, "-c", "import ro_client; ro_client.main(['sumatra_seat:factory'])"],
                         cwd=HERE, env=dict(senv, SUMATRA_VISION_PORT=str(ports["vision"]),
                                            SUMATRA_REFEREE_PORT=str(ports["referee"]),

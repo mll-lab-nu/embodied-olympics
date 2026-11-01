@@ -224,9 +224,20 @@ def geometry_proto(geo: dict, field_extra: dict) -> bytes:
 
 
 # ------------------------------------------------------------------------------------------------ Sumatra itself
-def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT_S) -> str:
-    """a private copy of Sumatra's config under root: the in-world moduli, the ports, the team it drives, our robot
-    and ball."""
+BOT_PARAMS_CHOICES = ("tigers", "ours", "shipped")
+BOT_PARAMS_DEFAULT = os.environ.get("RO_SUMATRA_BOT_PARAMS", "tigers")
+
+
+def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT_S,
+               bot_params: str = BOT_PARAMS_DEFAULT) -> str:
+    """a private copy of Sumatra's config under root: the in-world moduli, the ports, the team it drives, the robot
+    parameters and our ball. bot_params (the robot model Sumatra plans with; config/botParamsDatabase.json, entry
+    "Simulation" that its simulator mode selects):
+        tigers   TIGERs' own entry for the v2020 robot our body copies ("TIGERs v2020": 3.0 m/s, 2.5 m/s^2, braking
+                 5.0 m/s^2: what TIGERs run on that robot in real matches, below what the robot can do)
+        ours     our robot's limits (body.toml: 3.0, 4.7, 5.9: planning at the physical limit, no reserve)
+        shipped  the "Simulation" entry as TIGERs ship it (3.0, 3.0, 6.0)"""
+    assert bot_params in BOT_PARAMS_CHOICES, bot_params
     d = os.path.join(root, f"sumatra_{colour}")
     shutil.copytree(os.path.join(SUMATRA_HOME, "config"), os.path.join(d, "config"))
     with open(os.path.join(d, "config", "moduli", "eao_inworld.xml"), "w") as f:
@@ -248,8 +259,11 @@ def config_dir(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT
     with open(bp_path) as f:
         bp = json.load(f)
     sim = bp["entries"].get("Simulation") or {}
-    for k, v in BOT_PARAMS.items():
-        sim.setdefault(k, {}).update(v)
+    if bot_params == "ours":
+        for k, v in BOT_PARAMS.items():
+            sim.setdefault(k, {}).update(v)
+    elif bot_params == "tigers":
+        sim = json.loads(json.dumps(bp["entries"]["TIGERs v2020"]))
     bp["entries"]["Simulation"] = sim
     with open(bp_path, "w") as f:
         json.dump(bp, f, indent=2)
@@ -273,10 +287,10 @@ def _die_with_parent():
 
 
 def start(root: str, colour: str, ports: dict, sync_s: float = SYNC_DEFAULT_S, java_mem: str = "3g",
-          log_path: str | None = None, env: dict | None = None) -> subprocess.Popen:
+          log_path: str | None = None, env: dict | None = None, bot_params: str = BOT_PARAMS_DEFAULT) -> subprocess.Popen:
     """Sumatra headless for team `colour`, listening for vision and referee on ports[vision] / ports[referee] and
     sending its RobotControl to ports[team] (its own process group; it dies with the process that started it)."""
-    d = config_dir(root, colour, ports, sync_s)
+    d = config_dir(root, colour, ports, sync_s, bot_params)
     e = dict(env if env is not None else os.environ)
     java = "/opt/java/openjdk"
     if os.path.isdir(java):
