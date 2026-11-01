@@ -40,6 +40,7 @@ READY_FROM_NET = 3.5          # the rally policy's home: the centre line, 3.5 m 
 TARGET_X = 2.5                # the rally landing target beyond the net (m)
 DROP = (0.30, 0.50, 1.3)      # the trained drop: ahead, right of the pelvis; height above the court
 DROP_JITTER = 0.02
+TOSS_REPEAT_STEPS = 6         # a toss not seen taken (the serve still "open") is sent again only after this many steps
 
 
 def rotz(a):
@@ -70,6 +71,7 @@ class Player:
         self.use_serve = False
         self.tossed = False
         self.struck = False
+        self.toss_k = None
         self.yaw0 = math.pi / 2                    # own frame: facing the net (+y)
         self.R0 = rotz(self.yaw0)
         self.fwd = self.R0[:, 0].copy()
@@ -84,6 +86,7 @@ class Player:
         self.server = bool(st.get("you_serve"))
         self.use_serve = self.server and self.serve_net is not None
         self.tossed = self.struck = False
+        self.toss_k = None
         if self.server:
             self._serve_target(st)
         else:
@@ -93,7 +96,7 @@ class Player:
         half = (st.get("serve") or {}).get("half", "right")
         self.pol.set_target_w((-self.W / 2 if half == "right" else self.W / 2, self.S / 2))
 
-    def _phases(self, st, cmds):
+    def _phases(self, st, cmds, k=0):
         sv = st.get("serve") or {}
         ph = sv.get("phase")
         if not self.server:
@@ -103,8 +106,10 @@ class Player:
             self.p0 = self.p0_place.copy()
             self._serve_target(st)
             self.tossed = self.struck = False
-        if ph == "open" and not self.struck:
-            pel = np.array(st["pelvis"]["pos"], float)
+            self.toss_k = None
+        if ph == "open" and not self.struck and (self.toss_k is None or k - self.toss_k > TOSS_REPEAT_STEPS):
+            self.toss_k = k                      # one toss per try: a player that schedules its commands later
+            pel = np.array(st["pelvis"]["pos"], float)   # still sees "open" for its delay (tennis_g1-6)
             jx, jy = self.rng.uniform(-DROP_JITTER, DROP_JITTER, 2)
             pos = [float(pel[0] + DROP[1] + jx), float(min(pel[1] + DROP[0] + jy, -self.L - self.r - 0.02)),
                    float(DROP[2])]
@@ -112,6 +117,7 @@ class Player:
             self.stats["tosses"] += 1
         if ph == "tossed":
             self.tossed = True
+            self.toss_k = None
         if ph == "done" and self.tossed and not self.struck and st.get("ball_in_play"):
             self.struck = True                   # the serve struck: the rally network, its home at the ready spot
             self.use_serve = False
@@ -149,7 +155,7 @@ class Player:
             self.point = st.get("point")
             self._anchor(st)
         cmds: list = []
-        self._phases(st, cmds)
+        self._phases(st, cmds, int(k))
         if rob.get("fallen") or rob.get("reflex"):
             return []                            # the referee refuses commands now
         est = None if truth_parked else self._ball(k, st, frames, truth, detections)

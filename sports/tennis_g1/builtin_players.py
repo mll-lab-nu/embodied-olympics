@@ -270,8 +270,18 @@ class TrainedReference:
     players' code (trained/g1player.py: the F3 rally network + the S1C2 drop serve, = sim/platform_side.py LEVELS[3];
     C3 up to tennis_g1-4) on this seat's interface: the observation's
     state and its camera images (both cameras, every frame triangulated, the flight fitted and flown forward to the
-    decision step), joint-level commands. The same program as the platform's level 3, on the seat's HTTP side."""
+    decision step), joint-level commands. The same program as the platform's level 3, on the seat's HTTP side.
+
+    Its timing (tennis_g1-6, the coordinator / owner 2026-10-31, option 1): the trained networks were fine-tuned for
+    commands that act 2 control steps after the state they answer (tennis_g1-4/5's D = 2), and at D = 0 their drop
+    serve lands 0.4 m deeper from the left half (B9 65/80). So this program, by its own choice, schedules every command
+    DELAY_STEPS control steps after the state it decided on: a seat may hold its acts and send them later, the seat's
+    own timing stays the platform's (an act takes effect at the first control step after it arrives). In real time
+    (play) each command is sent one step before it is due, so it takes effect at its decision step + DELAY_STEPS (later
+    only when the transport is late); without a wall clock (act, core/local.py) it is returned at the first call at or
+    after its due step. The platform's levels keep the same timing (sim/platform_side.py LEVELS delay_steps)."""
     every_s = 0.02
+    DELAY_STEPS = 2                       # the reference program's own scheduling: decision step + 2 (20 ms)
 
     def __init__(self, spec: dict, seat: str, seed: int = 0, rally: str = "rally_f3", serve: str = "serve_s1c2"):
         lib = _trained_dir()
@@ -282,9 +292,11 @@ class TrainedReference:
         lead = int(act.get("layer_delay_steps", 0) or 0)           # reaction delay D; an act takes effect at r + L)
         self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()),
                                 ball_lead_steps=lead)
+        self.spec = spec
         self.cams = self.player.tracker.cams
         self.queue: list = []
         self.sent = {"joints": 0, "toss": 0}
+        self.held: list = []              # [(due step, point, body)]: decided, not yet sent (DELAY_STEPS)
 
     def _frames(self, ob):
         frames = []
@@ -295,17 +307,40 @@ class TrainedReference:
                 frames.append((int(kf), [img[i * c.h:(i + 1) * c.h, j * c.w:(j + 1) * c.w] for i, c in enumerate(self.cams)]))
         return frames
 
-    def act(self, view, detections=None):
+    def decide(self, view, detections=None):
+        """The trained player's command for the state of `view` (None: nothing to send), not yet scheduled."""
         st = view.get("state") or {}
         if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
             return None
         frames = self._frames(view.get("observation") or {})
         cmds = self.player.decide(int(st["step"]), st, frames=frames, detections=detections)
         toss = [c for c in cmds if c["type"] == "toss"]
-        c = toss[0] if toss else next((x for x in cmds if x["type"] == "joints"), None)
-        if c is not None:
-            self.sent[c["type"]] = self.sent.get(c["type"], 0) + 1
-        return c
+        return toss[0] if toss else next((x for x in cmds if x["type"] == "joints"), None)
+
+    def hold(self, st, body):
+        """Schedule a decided command DELAY_STEPS after its state's step; the point's own commands only."""
+        point = st.get("point")
+        self.held = [h for h in self.held if h[1] == point]
+        if body is not None:
+            self.held.append((int(st["step"]) + self.DELAY_STEPS, point, body))
+
+    def due(self, k, ahead=0):
+        """The first held command due by step k + ahead (removed), or None."""
+        for i, h in enumerate(self.held):
+            if h[0] <= int(k) + ahead:
+                body = self.held.pop(i)[2]
+                self.sent[body["type"]] = self.sent.get(body["type"], 0) + 1
+                return body
+        return None
+
+    def act(self, view, detections=None):
+        """Without a wall clock (core/local.py): decide on this state, hold it DELAY_STEPS, return the command due now
+        (the act takes effect at this step: its decision step + DELAY_STEPS when called every 2 steps)."""
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None or "q" not in st:
+            return None
+        self.hold(st, self.decide(view, detections))
+        return self.due(int(st["step"]))
 
     def review(self, reply):
         return "reference player: the trained controller on the cameras", "reference player: same program"
@@ -314,8 +349,10 @@ class TrainedReference:
         """Its own real-time loop (core/client.py: a player with play(seat)), as a seat program that pipelines: a
         thread observes (each observe returns when its newest frame is delivered, camera_latency_steps after it was
         taken) and detects the ball in the frames it has not seen; the main loop decides every 2 control steps on
-        `status` (the state now, no image) and the detections so far, and sends its act without waiting for the
-        reply (the act takes effect L = 0 steps after its receipt, as any act: its own computing time is its latency)."""
+        `status` (the state now, no image) and the detections so far, holds the command DELAY_STEPS after that state's
+        step and sends it one step before it is due, without waiting for the reply (an act takes effect at the first
+        control step after it arrives, L = 0: so at its decision step + DELAY_STEPS when the transport takes less than
+        a step; the loop reads `status` every control step)."""
         import threading
         import time
         obs = type(c)(c.base, c.seat, c.timeout)
@@ -347,21 +384,29 @@ class TrainedReference:
 
         th = threading.Thread(target=observer, daemon=True)
         th.start()
+        step_s = float(((getattr(self, "spec", None) or {}).get("interface") or {}).get("control_dt_s") or 0.01)
+        next_k = None
         try:
             while True:
                 now = c.call("status")                   # GET: the state now, no image
                 if now.get("done"):
                     return now
                 if now.get("world") == "frozen" and now.get("phase") == "review" and not now.get("ready", {}).get(c.seat):
+                    self.held = []
+                    next_k = None
                     why, plan = self.review(now)
                     c.call("ready", {"why": why, "plan": plan})
-                elif now.get("world") == "running":
-                    with lock:
-                        dets, box["dets"] = box["dets"], []
-                    body = self.act({"state": now, "observation": {}}, detections=dets)
+                elif now.get("world") == "running" and now.get("step") is not None:
+                    k = int(now["step"])
+                    if next_k is None or k >= next_k or k < next_k - 2:     # a decision every 2 control steps
+                        with lock:
+                            dets, box["dets"] = box["dets"], []
+                        self.hold(now, self.decide({"state": now, "observation": {}}, detections=dets))
+                        next_k = k + 2
+                    body = self.due(k, ahead=1)          # sent one step early: in effect at the next boundary
                     if body is not None:
                         c.act(body, wait=False)
-                c.call("wait", {"dt": self.every_s})
+                c.call("wait", {"dt": step_s})
         finally:
             stop.set()
 

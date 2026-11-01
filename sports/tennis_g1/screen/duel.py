@@ -2,9 +2,10 @@
 (sports/tennis_g1/trained/g1player.py) at a SEAT's timing: every 2 control steps each robot decides on the
 observation a seat would get at that step (Match.observe: state latency 0) and the camera frames a seat's observe
 delivers then (the newest taken camera_latency_steps = 6 before; frames drawn with the sport's own View, MuJoCo
-EGL here), or (truth) the true ball; its commands take effect --latency control steps later (default 0: core 0.5.0's
-rule without a wall clock, e = r + L with L = 0 and the decision received at its own step, as core/local.py and the
-platform side do; N > 0 simulates a program latency of N steps, as tools/screen/play.py --program-latency).
+EGL here), or (truth) the true ball; its commands take effect --latency control steps later (default: the trained
+players' own timing since tennis_g1-6, sim/platform_side.py LEVELS delay_steps = 2 and builtin_players.TrainedReference
+.DELAY_STEPS: their commands 2 steps after the state they answer, as fine-tuned; 0 = the platform's rule without a wall
+clock, e = r + L with L = 0).
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_c3 --B cam:rally_c1 \
         --points 20 --seed 21 --out OUT.json        (then: python3 sports/tennis_g1/screen/levels.py record OUT.json ...)
@@ -198,5 +199,7 @@ if __name__ == "__main__":
     ap.add_argument("--points", type=int, default=20)
     ap.add_argument("--seed", type=int, default=21)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--latency", type=int, default=0, help="steps from a decision to its effect (0: core 0.5's no-clock rule)")
+    import platform_side as PS
+    ap.add_argument("--latency", type=int, default=PS.LEVELS[3]["delay_steps"],
+                    help="steps from a decision to its effect (default: the trained players' own timing, 2; 0: the platform's no-clock rule)")
     run(ap.parse_args())

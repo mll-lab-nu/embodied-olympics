@@ -503,8 +503,9 @@ def test_same_inputs_same_digest_and_replay():
 def test_platform_levels_at_seat_parity():
     """The official opponents (sim/platform_side.py LEVELS = sport.toml levels): L1-L3 the trained rally networks F1,
     F2b, F3 on the cameras, the BOSS (4) F3 on the true ball, all with the S1C2 drop serve; every command carries its
-    decision step and takes effect at the seat's r + L (core 0.5.0: no D; without a wall clock the decision is received
-    at its own step, so it takes effect there: L = 0); L1-L3 decide on camera frames exactly camera_latency_steps
+    decision step and takes effect at decision + L + the level's own delay_steps (tennis_g1-6, option 1: 2 steps by
+    design, the timing the networks were fine-tuned for; the seat's rule is r + L, L = 0: core 0.5.0, no D; without a
+    wall clock the core receives it at the step the level hands it over); L1-L3 decide on camera frames exactly camera_latency_steps
     old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS)."""
     import tomllib
     import platform_side as PS
@@ -518,12 +519,13 @@ def test_platform_levels_at_seat_parity():
     assert "reaction_delay_steps" not in decl["timing"]           # core 0.5.0 refuses it (spec.check_removed)
     lat, L = decl["observation"]["latency_steps"], spec_mod.layer_delay(decl, "low")
     assert L == 0
+    assert all(PS.LEVELS[i]["delay_steps"] == 2 for i in (1, 2, 3, 4))
     for level in (1, 4):
         S, m = _build(level=level, seed=3)
         seen = []
         for _ in range(160):
             for side, c in m.platform_commands(m.k, wait=True):
-                assert c["decided_step"] + L == m.k, (c["decided_step"], m.k)
+                assert c["decided_step"] + L + PS.LEVELS[level]["delay_steps"] == m.k, (c["decided_step"], m.k)
                 seen.append(c["info_steps"])
                 m.apply(side, {k: v for k, v in c.items() if k not in ("decided_step", "info_steps")})
             m.step()
@@ -548,6 +550,54 @@ def test_reference_program_is_level_3():
     for f in (bp.TrainedReference.__init__, gp.Player.__init__):
         ps = inspect.signature(f).parameters
         assert (ps["rally"].default, ps["serve"].default) == (PS.LEVELS[3]["rally"], PS.LEVELS[3]["serve"]), f
+
+
+def test_trained_players_keep_their_timing():
+    """Option 1 (tennis_g1-6, 2026-10-31): every trained player schedules its commands 2 control steps after the state
+    it decided on, the timing its networks were fine-tuned for: the platform's levels (LEVELS delay_steps, tested in
+    test_platform_levels_at_seat_parity) and our reference program on the seat (TrainedReference.DELAY_STEPS, its own
+    program's choice: without a wall clock the command decided at k is the one it returns at k + 2; the seat itself
+    keeps the platform's timing, L = 0). The practice player is scripted (no trained network): no such delay."""
+    import inspect
+    import platform_side as PS
+    import builtin_players as bp
+    from core import local
+    assert bp.TrainedReference.DELAY_STEPS == PS.LEVELS[3]["delay_steps"] == 2
+    S, m = _build(seed=4)
+    pl = local.make_players(S, m.cfg, {"A": "reference"}, plugin=str(SPORT / "plugin.py"))["A"]
+    views = local.Views(S, m.cfg, m, {}, False, str(SPORT / "plugin.py"))
+    decided, returned, alive = {}, [], []                             # alive: no id() reused
+    for _ in range(80):
+        k = m.k
+        v = views.view("A", {"phase": "running", "world": "running", "step": k, "t_sim": k * m.dt, "done": False})
+        before = {id(h[2]) for h in pl.held}
+        body = pl.act(v)
+        for h in pl.held:
+            if id(h[2]) not in before:
+                decided[id(h[2])] = (k, h[0])
+                alive.append(h[2])
+        if body is not None:
+            returned.append((k, id(body)))
+            assert "rejected" not in m.apply("A", body), body
+        m.step()
+        m.step()
+    assert len(returned) >= 10
+    for k, i in returned:
+        kd, due = decided[i]
+        assert due == kd + 2 and k == due, (kd, due, k)
+    import ast
+    for f in (SPORT / "practice_player").glob("*.py"):                  # the practice player runs no trained network
+        mods = {(a.name if isinstance(n, ast.Import) else n.module or "").split(".")[0]
+                for n in ast.walk(ast.parse(f.read_text())) if isinstance(n, (ast.Import, ast.ImportFrom))
+                for a in (n.names if isinstance(n, ast.Import) else [n])}
+        assert not mods & {"g1policy", "g1player", "camball", "torch", "onnxruntime"}, (f.name, mods)
+        assert ".npz" not in f.read_text(), f.name
+    import tomllib
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    assert "2 control steps" in decl["spec"]["opponent"] and "by design" in decl["spec"]["opponent"]
+    boss = next(a for a in decl["asymmetry"] if a["id"] == "TG1BOSS")
+    assert "2 control steps" in boss["text"]
+    assert "DELAY_STEPS" in inspect.getsource(bp.TrainedReference.play)
 
 
 def test_seat_toolkit_runs_from_its_own_files():

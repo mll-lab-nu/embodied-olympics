@@ -17,7 +17,10 @@ What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's t
   truth    (BOSS only) the ball's true position and velocity at the decision step
 Its commands follow a seat's act's rule (core 0.5.0: e = r + L, no reaction delay; the joint layer plans nothing,
 L = 0): each carries decided_step and info_steps and takes effect at the boundary where the core receives it (its own
-computing time is its program latency, measured by the core like a seat's).
+computing time is its program latency, measured by the core like a seat's). By design each level hands a command to
+the core only LEVELS[level]["delay_steps"] (2) steps after its decision (the timing its networks were fine-tuned
+for): in effect at decision + L + 2 (later in real time only if its computation took longer); its ball is the
+decision step's (ball_lead_steps = L), as in the fine-tune (the present state observed, the command acting later).
 platform_commands(k, wait): wait=True (no wall clock: core/local.py) waits for each decision, so the match is a
 function of its inputs; wait=False (real time) returns those ready (a late one names its late_steps) and a decision
 step whose previous decision is still being computed is skipped (counted). A replay never plans: it applies the
@@ -40,10 +43,14 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 SPORT = HERE.parent
 EVERY = 2                    # a decision every 2 control steps (50 Hz of game time: the policies' rate)
-LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1"),
-          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2"),
-          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3"),
-          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS")}
+# delay_steps (tennis_g1-6, option 1 of 2026-10-31): each level's commands take effect this many control steps after
+# the state they answer, by design: the timing its networks were fine-tuned for (tennis_g1-4/5's D = 2; at 0 the
+# drop serve lands 0.4 m deeper from the left half). A handicap against the seat (whose acts take effect at the first
+# step after they arrive); core/parity.py reports it as the side's program latency (never an advantage).
+LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2),
+          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2),
+          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2),
+          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2)}
 
 
 def _paths():
@@ -185,6 +192,7 @@ class PlatformSide:
         self.m, self.g, self.side, self.level, self.seed = match, match.g, side, int(level), int(seed)
         self.cfg = LEVELS[self.level]
         self.lead, self.cam_latency = int(lead), int(cam_latency)
+        self.delay = int(self.cfg["delay_steps"])          # the level's own timing (LEVELS: 2 steps, by design)
         self.process = (os.environ.get("TENNIS_G1_PLATFORM_INPROCESS") != "1") if process is None else process
         self.jobs: list = []
         self.n_jobs = 0
@@ -253,7 +261,8 @@ class PlatformSide:
                     p, v, _w = g.W.ball()
                     job["truth"] = (GW.own(self.side, p), GW.own(self.side, v))
             self.n_jobs += 1
-            rec = {"id": self.n_jobs, "k": k, "k_eff": k + self.lead, "info": info, "job": job, "fut": None}
+            rec = {"id": self.n_jobs, "k": k, "k_eff": k + self.lead + self.delay, "info": info, "job": job,
+                   "fut": None}                          # handed over delay_steps after the decision (by design)
             self.jobs.append(rec)
             self._submit(rec)
         if self.cfg["ball"] == "camera":                 # every camera snapshot, drawn and detected as it is taken
@@ -313,7 +322,8 @@ class PlatformSide:
             except Exception as exc:  # noqa: BLE001
                 brain = {"error": repr(exc)[:200]}
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
-                        f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}",
+                        f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
+                        f"commands {self.delay} steps after the state they answer (by design)",
                 "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
                 "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
 
