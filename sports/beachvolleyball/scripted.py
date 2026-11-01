@@ -1016,7 +1016,7 @@ class Team:
         m = self.m
         i = m.server
         if self.serving is None:                                  # (the robots settle on their feet after a placement)
-            self.serving = {"step": "settle", "until": m.k + SETTLE, "at": m.k + SERVE_AT, "tried": set()}
+            self.serving = {"step": "settle", "until": m.k + SETTLE, "at": m.k + SERVE_AT, "tried": set(), "t0": m.k}
         s = self.serving
         if s["step"] == "settle":
             if m.k < s["until"]:
@@ -1025,7 +1025,7 @@ class Team:
             if plan is None:                                      # (none: looked for again 0.1 s later)
                 s["until"] = m.k + 10
                 return
-            self.serving = s = dict(plan, step="ready", at=s["at"], tried=s["tried"])
+            self.serving = s = dict(plan, step="ready", at=s["at"], tried=s["tried"], t0=s["t0"])
             return
         if s["step"] == "ready":                                  # its rows from SERVE_AT (planned SERVE_LEAD before)
             if not self.gate("serve", m.k >= s["at"] - SERVE_LEAD - (self.lag or 0)):
@@ -1042,12 +1042,13 @@ class Team:
                     best = got
                 if best is not None and best[0] == 0:
                     break
-            late = m.k >= s["at"] + SERVE_RETRY                    # (no time for other recipes: the best served)
+            late = m.k >= s["t0"] + SERVE_AT + SERVE_RETRY     # (no time for other recipes: the best served;
+                                                                # from the whistle: a retry's "at" is its own)
             if best is not None and (best[0] == 0 or late) and self.together(i, best[1]):
                 s["step"], self.aimed = "served", (s["h"], s["aim"])
                 return
             self.serving = {"step": "settle", "until": m.k, "at": m.k + SERVE_LEAD + (self.lag or 0),
-                            "tried": s["tried"]}
+                            "tried": s["tried"], "t0": s["t0"]}
 
     def serve_plan(self, i, tried=()):
         """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and its
