@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:47c5b479ca340ef2416747f51520282d2b844e01a1e811ff8ac5dca07e1f7950",
+   "digest": "sha256:d80919e3b51cb209ab641df22a52d26223ec4a202674b1271bb117fd3ca703d8",
    "in": "official_runtime",
    "ref": "eo-host@0.5.10"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3b02c3fc0ca03f683baf1f0a68ea8e35f7b6f615fdfb16022c2d9bb89d4b5904",
+   "digest": "sha256:5901e38cffe9bc625e420b5820d69812b434ea7b8821b8ee1cc76cef8ab9f867",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-10+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:a06414a41c7da00ce7f805495b87cfa9ee3b0396fd84e586c9fff8485012b6a2",
+   "digest": "sha256:7940de4413852536b0a019d749d9d8adac55fcd712ce464ce47721b88048136b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-10+core-0.2"
   }

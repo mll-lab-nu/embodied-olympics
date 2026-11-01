@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a316c82684b58f3b4e996b4462869964a579b089dd34052d69fd7c9769fd713f",
+   "digest": "sha256:0565a52d0a8d1206445285f0f865629fa1735e63bd979c826500f1a56ca5e64b",
    "in": "official_runtime",
    "ref": "eo-host@0.5.10"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7b6b95fd00c2655b442f973c0070ca90e34f89578ac7d46a60ed4e65d3d78b42",
+   "digest": "sha256:514c0e47e555bd8c5c9292d06c779dfa72ef516562fd1883f52d49ef4a6bee9d",
    "ref": "build:environment"
   },
   "world_decl": {

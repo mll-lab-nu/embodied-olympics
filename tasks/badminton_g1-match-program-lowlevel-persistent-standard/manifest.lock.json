@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:faf5d3d886ad8ab1b25fd6f597f8d752e2d6a38f1918407ff52862096c205fe7",
+   "digest": "sha256:a580ff39b918ff8a03a3529c0d1a255d7e70ea30510df9d2ae5129e3aa98fb70",
    "in": "official_runtime",
    "ref": "eo-host@0.5.10"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ef01ca5e1a8fe664e49af6347bb15549eb1bc2110f2171c75c6335926300e753",
+   "digest": "sha256:4af17c0d24d1bb14b0c02e32d6c9d79a882214fadbdd8d3f3ef55b2eae25d09e",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3a+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-3a+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:256516ccc1b90672feea5a1739643535bea24885d9e0ddd5e45118e40eb77fcb",
+   "digest": "sha256:f22d8f7dce831430896e7448ed57f7018a3b1479d75110f19e6da499549ff3d7",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-3a+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5b5ea056afe0e87a810206aa96c4a024160ac2ec183e4966c6e2663b0039abda",
+   "digest": "sha256:2e9b96e38cebc500375b884b9a157abbe233352d69ac51870e034f4f474e0b01",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-3a+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:bd6f12409fa3b2876ab2a7bb48bae1188cc6a73c0809cf2dcce186b3982a0635",
+   "digest": "sha256:3e7c54125a80cc6e2b33a999bcff21fe941b8ad035eb27acf9feb58b4ecc811b",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-3a+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:85e46d218eac1cd1ccfaeacc3bc9924fb24aa97341afcc4a7c27c9a540ba24f6",
+   "digest": "sha256:a1dc24e8c26c9525dff717b7fd1c5501d07e33bf285b47134ad8a167b15e2b48",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-3a+core-0.4"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e1fb4a249025e31915646c3e1e960bb1016e77283d04cb3262c06f0c75821b0f",
+  "digest": "sha256:9ec12c369b1de201dffb343b674fb20ef3ffadff10da07a0e01e0c088fc05c40",
   "path": "instruction.md"
  },
  "private": {
