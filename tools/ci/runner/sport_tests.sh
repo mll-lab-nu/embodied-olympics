@@ -24,7 +24,10 @@ declare -A FILES=(
 # half of all untaken penalty kicks, with explicit PD damping (main 404505390) as with implicit (#489): its walking
 # skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
 # moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
+# test_b9_receives_legal_services (beachvolleyball): not a failure, too long for a file's 1200 s: its 100 services take
+# over an hour; tools/check stage 6 runs it ([modes] b9_test), the CI its first 6 (test_b9_first_services_received).
 declare -A SKIP=(
+  [beachvolleyball:tests/test_beachvolleyball.py]="test_b9_receives_legal_services"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
 )
 only=""

@@ -848,10 +848,18 @@ def test_b9_receives_legal_services():
     state) on the real robots receive some of 100 legal services (any depth, side, arc and wind). The 90 % of the rule
     is not asserted: the court the user chose (0.7 x, D7; the user's decision of 10-23: the official rules even where
     the robots stay below 90 %) gives 56 / 100 on task 27's bench (the back half 82 %, the front half 23 %); the
-    release card reports the rate. Three of the 100 here (0, 2 and 3, received at 773925946, about 25 s): all 100
-    take over an hour, past the CI's 1200 s a file (tools/ci/runner/sport_tests.sh); b9.py's main runs them all."""
-    rate = b9.run(100, only={0, 2, 3})
-    print(f"B9 upper-bound receives {round(rate * 100)} of legal services 0, 2 and 3")
+    release card reports the rate. All 100 take over an hour: tools/check stage 6 runs this test ([modes] b9_test);
+    the CI skips it (tools/ci/runner/sport_tests.sh SKIP) and runs test_b9_first_services_received."""
+    rate = b9.run(100)
+    print(f"B9 upper-bound receive rate {rate:.2f} of 100 legal services")
+    assert rate > 0, rate
+
+
+def test_b9_first_services_received():
+    """The CI's share of test_b9_receives_legal_services (its 100 services take over an hour, past the CI's 1200 s a
+    file): the first 6 of the same seeded 100, a fixed rule (about 4 min); some are received."""
+    rate = b9.run(100, only=set(range(6)))
+    print(f"B9 upper-bound receives {round(rate * 100)} of the first 6 legal services")
     assert rate > 0, rate
 
 
