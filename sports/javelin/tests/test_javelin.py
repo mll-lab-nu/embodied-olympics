@@ -160,6 +160,19 @@ def test_exploit_images_only_on_own_turn():
     assert not m.cameras(seat) and not m.cameras(seat, {"images": True})
 
 
+def test_camera_warm_up_once_before_the_first_step():
+    """The camera workers' warm-up (core/stream.py FrameStream warm_job, taken by core/realtime.py init_streams before
+    the world's first step): a seat off turn gets its head camera once at step 0 (the job its K workers draw as they
+    start, never delivered), then nothing until its own trial; never after the first step."""
+    m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
+    assert m.k == 0 and not m.on_turn("A")                              # the field throws first (seated: none yet)
+    assert [c["name"] for c in m.cameras("A")] == ["head"]              # the warm-up job
+    assert not m.cameras("A")                                           # once
+    m2 = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
+    m2.step()
+    assert not m2.on_turn("A") and not m2.cameras("A")                  # the world moved: no warm-up any more
+
+
 def test_exploit_independent_scatter_streams():
     """Rule 11: every athlete of the final, scripted or not, has its own gripper timing error, the stream of its bib:
     no reading your coming error off another athlete's throw. The round's wind is every athlete's."""

@@ -113,6 +113,7 @@ class Throws(MatchBase):
             self.F.react = self.lead
         self.far = None                               # the field's process's measured BOSS timing (platform_report)
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
+        self.warmed: set = set()                      # the seats whose camera warm-up job was taken (warm_up)
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
         self.ahead = None                             # their process (fieldproc.Ahead: attach()), else this one
@@ -389,9 +390,20 @@ class Throws(MatchBase):
         sensors every step needs no images); at every step when the task's camera model is "stream" (core/stream.py:
         the head camera's frame of every control step, UPDATE_v0.1 1.2)."""
         wanted = self.stream or not self.W.moving or (query or {}).get("images")
-        if not (self.on_turn(seat) and wanted):
+        if not (self.on_turn(seat) and wanted) and not self.warm_up(seat):
             return []
         return venue_cameras(self.ev) + [robot_camera(self.W, c) for c in self.ev.robot_cameras]
+
+    def warm_up(self, seat) -> bool:
+        """The camera workers' warm-up job (core/realtime.py init_streams -> core/stream.py FrameStream warm_job): the
+        seat's first camera job, asked once before the world's first step, is drawn by each of its K workers as it
+        starts and never delivered. Off turn its cameras are otherwise empty, so no worker drew before the seat's first
+        frame, and that frame built every worker's contexts at once (0.46 s each, 3 workers: frames up to 45 steps
+        late at the first trial, the x1 finals' only late observation, 11-01). Once a seat, at step 0 only."""
+        if not self.stream or self.k != 0 or seat in self.warmed:
+            return False
+        self.warmed.add(seat)
+        return True
 
     def render_state(self):
         nx = self.series.next()
