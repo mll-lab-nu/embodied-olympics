@@ -549,16 +549,20 @@ def serve_rows(lib, body: Body, state, arms_now, params, n_w: int, n_h: int, k_t
     return Q, QD, None
 
 
-def arm_lm(res, q, free, lo, hi, iters: int):
+def arm_lm(res, q, free, lo, hi, iters: int, jac=None):
     """Levenberg-Marquardt on an arm's joints `free` (within lo, hi) from angles q for the residual res(angles): at
-    most `iters` rounds (more than 60: on through 10^4 times more damping). (the angles, their residual)"""
+    most `iters` rounds (more than 60: on through 10^4 times more damping). jac(angles): res's derivatives along
+    `free` (else by finite differences: one forward kinematics in place of six a round). (the angles, their residual)"""
     r, lam = res(q), 1e-2
     for _ in range(iters):
-        J = np.empty((len(r), len(free)))
-        for c, k in enumerate(free):
-            dq = q.copy()
-            dq[k] += 1e-6
-            J[:, c] = (res(dq) - r) / 1e-6
+        if jac is not None:
+            J = jac(q)
+        else:
+            J = np.empty((len(r), len(free)))
+            for c, k in enumerate(free):
+                dq = q.copy()
+                dq[k] += 1e-6
+                J[:, c] = (res(dq) - r) / 1e-6
         step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
         q1 = q.copy()
         q1[free] = np.clip(q[free] + step, lo[free], hi[free])
@@ -591,7 +595,16 @@ def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
         f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
-    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters)
+
+    def jac(x):                                          # (res's derivatives: each joint turns what lies past it
+        c, nn, o, a = body.fk(np.zeros(3), np.eye(3), side, x)   # about its axis; the forearm only by the shoulder's)
+        f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
+        ax = a[free]
+        rows = [np.cross(ax, f).T * (np.array(free) < 3), np.cross(ax, nn if nn @ n >= 0 else -nn).T]
+        if p is not None:
+            rows.append(BLOCK_REACH * np.cross(ax, c - o[free]).T)
+        return np.vstack(rows + [0.02 * np.eye(len(free))])
+    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters, jac)
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
@@ -730,21 +743,26 @@ class Flight:
         V = np.array(V, float)
         P = np.broadcast_to(np.asarray(p, float), V.shape).copy()
         land, cross = np.full((len(V), 3), np.nan), np.full((len(V), 2), np.nan)
-        top, alive, t = P[:, 2].copy(), np.ones(len(V), bool), 0.0
-        while t < t_max and alive.any():
-            ix = np.flatnonzero(alive)
-            u = V[ix] - self.wind
+        top, t = P[:, 2].copy(), 0.0
+        ix, crossed = np.arange(len(V)), np.zeros(len(V), bool)     # (the flights still up, packed: each row's
+        while t < t_max and len(ix):                                 # arithmetic as the whole set's, bit for bit)
+            u = V - self.wind
             a = G - self.k * np.linalg.norm(u, axis=1, keepdims=True) * u
-            P1 = P[ix] + V[ix] * dt + 0.5 * a * dt * dt
-            c = (np.sign(P[ix, 0]) != np.sign(P1[:, 0])) & np.isnan(cross[ix, 0])
-            s = P[ix[c], 0] / (P[ix[c], 0] - P1[c, 0])
-            cross[ix[c]] = (P[ix[c]] + s[:, None] * (P1[c] - P[ix[c]]))[:, 1:][:, ::-1]
+            P1 = P + V * dt + 0.5 * a * dt * dt
+            c = (np.sign(P[:, 0]) != np.sign(P1[:, 0])) & ~crossed
+            if c.any():
+                s = P[c, 0] / (P[c, 0] - P1[c, 0])
+                cross[ix[c]] = (P[c] + s[:, None] * (P1[c] - P[c]))[:, 1:][:, ::-1]
+                crossed |= c
             top[ix] = np.maximum(top[ix], P1[:, 2])
             down = P1[:, 2] < self.r
-            s = (P[ix[down], 2] - self.r) / (P[ix[down], 2] - P1[down, 2])
-            land[ix[down]] = np.c_[(P[ix[down]] + s[:, None] * (P1[down] - P[ix[down]]))[:, :2], t + s * dt]
-            alive[ix[down]] = False
-            P[ix], V[ix] = P1, V[ix] + a * dt
+            V = V + a * dt
+            if down.any():
+                s = (P[down, 2] - self.r) / (P[down, 2] - P1[down, 2])
+                land[ix[down]] = np.c_[(P[down] + s[:, None] * (P1[down] - P[down]))[:, :2], t + s * dt]
+                up = ~down
+                ix, crossed, P1, V = ix[up], crossed[up], P1[up], V[up]
+            P = P1
             t += dt
         return land, top, cross
 
@@ -1999,7 +2017,7 @@ class LocalSkill:
 
 
 # ------------------------------------------------------------------------------------------------ our own body control
-LEGS, WAIST, ARMS = slice(0, 12), slice(12, 15), slice(15, 29)   # /spec robot joints order
+WAIST_J = slice(12, 15)               # /spec robot joints order: the waist (ARMS above is the arm count)
 BRACE = True                        # a server stands braced (its legs held at the stance, stiff) until after its stroke;
                                     # False: on the runner, standing
 BRACE_KP, BRACE_KD = 8.0, 3.0       # the braced legs' gains: the runner's x these (at the runner's own gains a still
@@ -2228,7 +2246,7 @@ class OpenReference(Reference):
         lg = self.legs.get(e)
         if lg is None:
             lg = self.legs[e] = Legs(self.run)
-            lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST], float)
+            lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST_J], float)
         ar = self.arms.get(e)
         if ar is None:
             ar = self.arms[e] = Arms(rob["arm_targets"], OPEN_KP, OPEN_KD)
@@ -2247,7 +2265,7 @@ class OpenReference(Reference):
             QD.append(np.r_[np.zeros(15), np.zeros(14) if qda is None else qda])
             TAU.append(np.r_[np.zeros(15), np.zeros(14) if taua is None else taua])
             if j == first:
-                kp, kd = np.r_[kp_l, self.kp0[WAIST], kp_a], np.r_[kd_l, self.kd0[WAIST], kd_a]
+                kp, kd = np.r_[kp_l, self.kp0[WAIST_J], kp_a], np.r_[kd_l, self.kd0[WAIST_J], kd_a]
         cmd = {"type": "joints", "entity": e, "q": np.round(Q, 4).tolist(), "qd": np.round(QD, 3).tolist(),
                "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
         if self.ff:
