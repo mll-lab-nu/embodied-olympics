@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "basketball3x3-team-engineer/7b2cab2a691c",
+  "class": "basketball3x3-team-engineer/8b57492bb087",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:512315581e340ef884470bc7357dde542ea741edd4a6bf8e7770081a066f30ef",
-  "lock": "sha256:a4cf1bf9708914504f76735095d29a879709f490b6fa26aaae0a489bf84b8557",
-  "taskspec": "sha256:30d0fba74bb4e7edd9342afea3cc481dfb1c0e837f5793bcbbba6b954b35ce60"
+  "instruction": "sha256:052a88f03c598e1108eb8a93223c6b99ebeb0ef5fc84aa63bccb2b2c50fb31aa",
+  "lock": "sha256:828a03d38d595438b69a3998818c442719f97a9127645a810dc46fbb66c79936",
+  "taskspec": "sha256:1c139a23e80408abf8bf4eec8828c94952d81baceb91793f6254d7d13b5b3496"
  },
- "release": "sha256:7b2cab2a691c76d6d8f4e117f0f2ee8c381f4b95987b4c9ab0e848ac6f47de5a",
+ "release": "sha256:8b57492bb087d4980fb85cfb80122b0aefb8e938347975f523462b47ece7a523",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
