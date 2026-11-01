@@ -478,6 +478,8 @@ def check_body(value, depth: int = 1) -> None:
     if isinstance(value, (list, dict)):
         if len(value) > BODY_MAX_ITEMS:
             raise Refused(f"lists and objects are limited to {BODY_MAX_ITEMS} items")
+        if type(value) is list and depth < BODY_MAX_DEPTH and _plain_floats(value):   # core 0.5.11: a row of floats
+            return                                                                 # at once (a refusal: below)
         for k in value if isinstance(value, dict) else ():
             if not isinstance(k, str) or len(k) > BODY_MAX_STR:
                 raise Refused("object keys must be strings")
@@ -489,6 +491,25 @@ def check_body(value, depth: int = 1) -> None:
 
 def _is_num(v) -> bool:
     return not isinstance(v, bool) and isinstance(v, (int, float))
+
+
+_FLOAT, _NUMS = frozenset((float,)), frozenset((int, float))
+
+
+def _plain_floats(xs) -> bool:
+    """core 0.5.11 (LATEACT 11-01): True when every item of the non-empty list xs is a plain float, finite and within
+    +-BODY_MAX_ABS, i.e. what check_body's item-by-item walk accepts without a refusal; False otherwise (the walk then
+    runs as before and names the refusal). One pass in C instead of a Python call per number (a 50-row joint-target
+    batch of three robots: 3 450 numbers)."""
+    return bool(xs) and set(map(type, xs)) <= _FLOAT and all(map(math.isfinite, xs)) and \
+        max(map(abs, xs)) <= BODY_MAX_ABS
+
+
+def _all_num(xs) -> bool:
+    """all(_is_num(x) for x in xs), one pass in C when the items are plain ints and floats (core 0.5.11)."""
+    if set(map(type, xs)) <= _NUMS:
+        return True
+    return all(_is_num(x) for x in xs)
 
 
 def _lens(spec_len) -> set | None:
@@ -516,12 +537,12 @@ def _check_field(kind: str, name: str, f, v) -> None:
             raise Refused(f"{where} must be one of {f.get('values')}")
     elif t == "vector":
         lens = _lens(f.get("len"))
-        if not isinstance(v, list) or (lens and len(v) not in lens) or not all(_is_num(x) for x in v):
+        if not isinstance(v, list) or (lens and len(v) not in lens) or not _all_num(v):
             raise Refused(f"{where} must be a list of {f.get('len', 'some')} numbers")
     elif t == "rows":
         lens, top = _lens(f.get("len")), f.get("max_rows")
         if not isinstance(v, list) or (isinstance(top, int) and len(v) > top) or not all(
-                isinstance(r, list) and (not lens or len(r) in lens) and all(_is_num(x) for x in r) for r in v):
+                isinstance(r, list) and (not lens or len(r) in lens) and _all_num(r) for r in v):
             raise Refused(f"{where} must be a list of rows of {f.get('len', 'some')} numbers"
                           + (f", at most {top} rows" if isinstance(top, int) else ""))
     elif t == "list":

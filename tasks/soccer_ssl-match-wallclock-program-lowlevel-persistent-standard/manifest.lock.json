@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4913d03b1afb39a402963b03ae6cf113842c7e8e50662460fd49ec6bd43d40d9",
+   "digest": "sha256:7ea8d0f9675d2440f403ac0efd0c37220f3a8c7653ef62200e437b25a09a5284",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.11"
   },
   "judge": {
-   "digest": "sha256:6c79b79f30b34c7779e970db6c2a51532eb078e8e6e175a494a8cc5dda5d3c8a",
+   "digest": "sha256:035150047735f558d27d8db77bac24d9209579ed24b5a6002c229e4589bb8d19",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4c5c2c71392e383f00e87f075ab394bbe65aac0548c2c0d694357901b28153b3",
+   "digest": "sha256:c2d5b168c0d95797128028308e69bbaffa82ef30692735bc7bf3f3f5811fa21d",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:82304ade82bea9d2e5c8414ebeaa04b0c8d86b6f1608dcce937eee439b733c3d",
+   "digest": "sha256:7b88baeadcf01c27e8d858d897921357d06537f4a6958d61b7b4351e8db2b149",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.11"
   },
   "robot_assets": {
    "digest": "sha256:5cfb58107baaf4e92238c10fa9597e0bc45ccccef8bfc74f754ac2a7687dc69b",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ba309b6489a7239e68303d56b3359efb3cfbb5037f80ce0c8f79a53965cfd80b",
+   "digest": "sha256:c0caf706aa48c2b9a0dca0f381cab46e8e4bf4f1f6b43efee0a307f61ea0d62c",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.11",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

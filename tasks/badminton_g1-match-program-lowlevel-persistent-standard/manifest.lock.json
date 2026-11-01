@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a580ff39b918ff8a03a3529c0d1a255d7e70ea30510df9d2ae5129e3aa98fb70",
+   "digest": "sha256:09561cc77201c4ee678851e77d56d994275ae626e18b11567f09ad0bccd6bb4a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.11"
   },
   "judge": {
-   "digest": "sha256:2a2ccae0945cf5c764c23d82f55a392a60ecc115a84f366c8b360aef2727f891",
+   "digest": "sha256:88ea3335c4be13e5886f96d1796f0bcad644efd3dae87dc4848bea9cb5969d87",
    "ref": "badminton_g1-judge@badminton-g1-3a+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5c47d6fa343ab61ae5fa89d4fe6572c462842e4bea0aefd7f55a993010ba8010",
+   "digest": "sha256:d58e174f0617e67efecde3002cfcf651380b579405f119b7170f1e67f9529d23",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-3a+core-0.4"
   },
@@ -24,14 +24,14 @@
    "ref": "badminton_g1-practice-player@badminton-g1-3a+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:3d4f2a9cb8baa4de52c8784c75038ceb6ba809850dd6371ea6e2b79e78c24046",
+   "digest": "sha256:a6a2ded2bf1dc135e770c6688344f2b52c90214f1a201e602be4829648e22881",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-3a+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.11"
   },
   "robot_assets": {
    "digest": "sha256:b92cbf06553b44fdd73f7b6ac7b58661ffb383fceb924a9ac26960d0d8e4321a",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ab919e13118a526e0dd1714cd24afed16fc270c56899eeedbac991d7511802f3",
+   "digest": "sha256:95c5de03cc938c3ef7e1de2acd98855d49a9915fe4e94a6a24feeb1a1823e57f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.11",
   "gaps": [
    {
     "path": "slots.first.meaning",
