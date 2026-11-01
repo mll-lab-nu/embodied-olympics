@@ -756,8 +756,10 @@ class ThrowSport:
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 
     def scene(self, cfg, crew: bool = False):
+        """The players' images' scene (the venue's lighter build: scene.dressing camera), or with `crew` the
+        spectators' (spectator_scene)."""
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew)
+        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew, camera=not crew)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
 
     def spectator_scene(self, cfg):
