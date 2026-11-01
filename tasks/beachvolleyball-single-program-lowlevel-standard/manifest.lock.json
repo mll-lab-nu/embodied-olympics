@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c31c649e2a80ccc66d6143bab4b44e5ef2e363d5a5fbef7572a0d0f21ce085af",
+   "digest": "sha256:85c1137b03db44a5b62f85ad726ece80a151245f2f87964b3d9a7acdc7638b04",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-20"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-20"
   },
   "practice_world": {
-   "digest": "sha256:cf7103b9c8f64a6c084897e7feff0f795af767c76ba99938e8506d904dd3bf55",
+   "digest": "sha256:bc2b27c2174788c1b3dffa6da958b85b6ef0f94f390c54d974cf3dd2b29e33a6",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-20"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d3349c4601644f147369eb0ae0242fb1022de93e12937aa23e4520d2a86b0f87",
+   "digest": "sha256:55fe034a13aa3996e27d8d48fc77cbf2e037535a2f393ac203930510f52a27f9",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-20"
   },
   "world_plugin": {
-   "digest": "sha256:0a4e4d600066be849714184fd4ffffad10e79ab7a501f5556fdb381ee7ccee56",
+   "digest": "sha256:ad03b90fe3a63a4a43cdc9942cb162e011710542b3414755a76572bcbdac064e",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-20"
   }

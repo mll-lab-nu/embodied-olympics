@@ -94,4 +94,7 @@ def point_velocity(model, data, g: int, p) -> np.ndarray:
     """The world velocity of point p (world coordinates) moving with geom g: its linear velocity plus w x r."""
     v = np.zeros(6)
     mujoco.mj_objectVelocity(model, data, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
-    return v[3:] + np.cross(v[:3], np.asarray(p, float) - data.geom_xpos[g])
+    w0, w1, w2 = v[0], v[1], v[2]
+    r0, r1, r2 = np.asarray(p, float) - data.geom_xpos[g]
+    return v[3:] + np.array([w1 * r2 - w2 * r1, w2 * r0 - w0 * r2, w0 * r1 - w1 * r0])   # w x r as np.cross takes it
+                                                                                       # (its 10 us of overhead: 1 us)

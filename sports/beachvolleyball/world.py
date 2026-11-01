@@ -136,7 +136,7 @@ class PowerMeter:
 
     def add(self, d):
         """After a physics step."""
-        self.acc += np.maximum(d.actuator_force[self.aid] * d.qvel[self.vadr], 0.0).sum(axis=1)
+        self.acc += np.add.reduce(np.maximum(d.actuator_force[self.aid] * d.qvel[self.vadr], 0.0), axis=1)
 
     def close(self, t: float):
         """After a control step of SUB physics steps that ended at game time t."""
@@ -302,6 +302,12 @@ class World:
         for g, i in self.owner.items():
             if not m.body(m.geom_bodyid[g]).name.endswith("ankle_roll_link"):
                 self.not_feet[g] = i
+        self._load_who = np.full(m.ngeom ** 2, -1, np.int8)   # contact key (contacts) -> the robot whose part other than
+        for s_ in np.flatnonzero(self.solid):                  # a foot touches the sand or the net, else -1 (ground_load)
+            for g, i in enumerate(self.not_feet):
+                if i >= 0:
+                    self._load_who[min(s_, g) * m.ngeom + max(s_, g)] = i
+        self._con = None                                  # this physics step's contacts (step; contacts)
         self.load = np.zeros((n, max(1, round(FALL_LOAD_S / H))))   # each robot's load per physics step (N), the
         self.load_k, self.load_peak = 0, np.zeros(n)                     # last FALL_LOAD_S; the mean's peak this step
         self._f6 = np.zeros(6)
@@ -416,16 +422,15 @@ class World:
         contacts with the sand and the net) into the FALL_LOAD_S window; load_peak keeps the window mean's peak over
         the control step."""
         d, load = self.data, np.zeros(self.n)
-        g = d.contact.geom[:d.ncon]
+        g, keys = self.contacts()
         if len(g):
-            who = np.where(self.solid[g[:, 0]], self.not_feet[g[:, 1]],
-                           np.where(self.solid[g[:, 1]], self.not_feet[g[:, 0]], -1))
+            who = self._load_who[keys]
             for c in np.flatnonzero(who >= 0):
                 mujoco.mj_contactForce(self.model, d, int(c), self._f6)
                 load[who[c]] += self._f6[0]
         self.load[:, self.load_k % self.load.shape[1]] = load
         self.load_k += 1
-        np.maximum(self.load_peak, self.load.mean(axis=1), out=self.load_peak)
+        np.maximum(self.load_peak, np.add.reduce(self.load, axis=1) / self.load.shape[1], out=self.load_peak)   # (the mean)
 
     def upright(self, i) -> bool:
         """Standing or walking again (RoboCup's 'standing or walking posture'): the pelvis high, the trunk upright."""
@@ -669,23 +674,34 @@ class World:
             mujoco.mj_step(self.model, d)
             if pm is not None:
                 pm.add(d)
+            self._con = None
+            self._con = self.contacts()
             self.ground_load()
             self.self_contacts()
             events += self.net_touches()
             events += self.ball_step()
+        self._con = None
         if pm is not None:
             pm.close(float(d.time))
         self.k += 1
         d.mocap_pos[self.ball_mocap] = self.ball.p
         return events
 
+    def contacts(self):
+        """The physics step's contacts: their geom pairs (ncon x 2) and keys (min * ngeom + max), taken once a physics
+        step for ground_load, self_contacts and net_touches (step keeps them in _con meanwhile)."""
+        if self._con is not None:
+            return self._con
+        g = self.data.contact.geom[:self.data.ncon]
+        return g, np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1])
+
     def self_contacts(self):
         """The robots' self-collision records after a physics step (bodies/selfcollision.py Monitor.update; the
         arbiter's apply does not feed it). A robot with none of its pairs in contact and no event open only has its
         clock tick, as update does then (the contact keys computed once for the four)."""
-        d, n = self.data, self.data.ncon
-        g = d.contact.geom[:n]
-        keys = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1])
+        d = self.data
+        g, keys = self.contacts()
+        n = len(g)
         mons = [arb.rig.selfcol for arb in self.arbs]
         table = getattr(self, "_selfcol_table", None)
         if table is None or getattr(self, "_selfcol_mons", None) != [id(m) for m in mons]:
@@ -702,7 +718,7 @@ class World:
 
     def net_touches(self) -> list[dict]:
         out, d = [], self.data
-        g = d.contact.geom[:d.ncon]
+        g = self.contacts()[0]
         for k in np.nonzero((g == self.netg).any(axis=1))[0]:      # (the net's contacts only)
             c = d.contact[int(k)]
             i = self.owner.get(c.geom2 if c.geom1 == self.netg else c.geom1)
