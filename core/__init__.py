@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.7"   # 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
+VERSION = "0.5.8"   # 0.5.8 (TKHANG 11-01; after main's 0.5.7 -- #503's seats-16 commits, still 0.5.7, take the next
+# number when they land): core/testkit.py time limits and seed spread. (1) Each generic test runs within a limit
+# (sport.toml [check] test_timeout_s / $RO_TEST_TIMEOUT_S, else what is left of the run's budget $RO_TESTKIT_BUDGET_S =
+# tools/check's stage limit): a test past it fails with its traceback (faulthandler), the next one runs; a test stuck
+# in C ends the process (faulthandler.dump_traceback_later); res.json is written after every test. (2) no_draw and
+# mirror_symmetry play test_seeds() seeds per combination (realtime 1, turn 4, [check] test_seeds), going round seeds
+# 1-4: beachvolleyball's stage 2 was 80 + 16 full camera matches (~35 h, past its 10 h stage limit) and its
+# container, with tools/check gone, ran on for 22 h (soccer_hsl's for 36 h). No match, replay or score changes.
+# 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
 # #482's 0.5.5): core/machine.py, the one place for the official match machine: one match per MACHINE_VCPU (48, a
 # g4-standard-48) = the player seats + the world container (WORLD_VCPU 12 for every sport, split physics + referee 2 /
 # rendering 8 / plan workers 2: PLAN_VCPU_PER_SEAT 1 per Athlete seat, a task without plan workers gives them to
