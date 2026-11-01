@@ -1,5 +1,5 @@
 """TIGERs Sumatra as a player SEAT of soccer_ssl (experiments: any seat of a match or a duel), over the seat protocol
-(eo-seat/1 HTTP, the Engineer track's commands). The bridge, the wire formats and Sumatra's configuration are the
+(eo-seat/1 HTTP; the Engineer track's act is the SSL simulation protocol's RobotControl, sent as Sumatra made it). The bridge, the wire formats and Sumatra's configuration are the
 sport's (sports/soccer_ssl/opponents/sumatra.py, the one source; the platform seat of level 4 uses the same); this
 file is only the HTTP loop.
 
@@ -105,10 +105,10 @@ class SumatraSeat:
             seq = self.bridge.cmd_seq
             now = None
             if seq != last_seq and self.running:
-                cmds = self.bridge.commands(lambda rid: self.on.get(int(rid), False))
+                rc = self.bridge.robot_control(lambda rid: self.on.get(int(rid), False))
                 last_seq = seq
-                if cmds:
-                    out = h.call("act", {"type": "batch", "commands": cmds})
+                if rc["robot_commands"]:
+                    out = h.call("act", rc)          # the RobotControl as it is: the Engineer track's act
                     if out.get("http_status"):
                         self.n["act_refused"] += 1
                         if self.n["act_refused"] <= 20:

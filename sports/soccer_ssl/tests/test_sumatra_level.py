@@ -52,45 +52,29 @@ def test_level4_is_private_and_never_a_practice_opponent():
     assert g["SUMATRA_LEVEL"] == 4 and g["SUMATRA_LEVEL"] not in g["LEVELS"]
 
 
-class _Msg:
-    def __init__(self, **kw):
-        self.__dict__.update(kw)
-
-    def HasField(self, k):  # noqa: N802 (the protobuf API)
-        return self.__dict__.get(k) is not None
-
-
-class _Move(_Msg):
-    def WhichOneof(self, _):  # noqa: N802
-        return "local_velocity" if self.__dict__.get("local_velocity") is not None else None
-
-
-def _bridge_with(cmds):
-    from opponents import sumatra as SB
-    b = SB.Bridge.__new__(SB.Bridge)            # no sockets: only the mapping
+def test_bridge_sends_robot_control_as_it_is():
+    """the bridge forwards Sumatra's RobotControl unchanged (the Engineer track's act is the SSL simulation protocol):
+    it parses as one RobotControl of the low level, robots off the field left out (needs protobuf; skipped without)."""
+    try:
+        from google.protobuf import json_format  # noqa: F401
+        from opponents import sumatra as SB
+        _, RC, _, _, _ = SB._pb()
+    except ImportError:
+        print("skip: no SSL protobuf modules in this image")
+        return
     import threading
-    b.lock, b.cmd, b.sent_kick, b.sent_drib = threading.Lock(), dict(cmds), {}, {}
-    b.n = dict(unknown_move=0, kicks=0)
-    return b
-
-
-def test_bridge_maps_robot_commands():
-    mv = _Move(local_velocity=_Msg(forward=4.0, left=-0.5, angular=1.0))
-    b = _bridge_with({3: _Msg(id=3, move_command=mv, kick_speed=5.0, kick_angle=0.0, dribbler_speed=9000.0),
-                      4: _Msg(id=4, move_command=None, kick_speed=4.0, kick_angle=45.0, dribbler_speed=None)})
-    out = b.commands(lambda rid: True)
-    vel = [c for c in out if c["type"] == "vel"]
-    assert vel == [{"type": "vel", "entity": "3", "vx": 3.0, "vy": -0.5, "omega": 1.0, "hold_s": 0.1}], vel
-    kicks = {c["entity"]: c for c in out if c["type"] == "kick"}
-    assert kicks["3"]["mode"] == "flat" and kicks["3"]["speed"] == 5.0
-    assert kicks["4"]["mode"] == "chip" and kicks["4"]["speed"] == 4.0
-    drib = [c for c in out if c["type"] == "dribble"]
-    assert drib == [{"type": "dribble", "entity": "3", "rpm": 9000.0}], drib     # rpm, the protocol's unit
-    assert b.commands(lambda rid: True) and not [c for c in b.commands(lambda rid: True) if c["type"] == "dribble"]
-    b.cmd[3] = _Msg(id=3, move_command=mv, kick_speed=0.0, kick_angle=0.0, dribbler_speed=9000.0)
-    again = b.commands(lambda rid: rid == 3)
-    assert {"type": "kick", "entity": "3", "speed": 0.0} in again                  # disarmed after an armed kick
-    assert not [c for c in again if c["entity"] == "4"]                             # robot 4 off the field
+    b = SB.Bridge.__new__(SB.Bridge)
+    b.lock, b.n = threading.Lock(), dict(kicks=0)
+    c3 = RC.RobotCommand(id=3, kick_speed=5.0, kick_angle=0.0, dribbler_speed=9000.0)
+    c3.move_command.local_velocity.forward, c3.move_command.local_velocity.left = 1.5, -0.5
+    c4 = RC.RobotCommand(id=4, kick_speed=0.0)
+    b.cmd = {3: c3, 4: c4}
+    rc = b.robot_control(lambda rid: rid == 3)
+    assert [x["id"] for x in rc["robot_commands"]] == [3], rc
+    assert rc["robot_commands"][0]["move_command"]["local_velocity"]["forward"] == 1.5
+    assert rc["robot_commands"][0]["dribbler_speed"] == 9000.0                  # rpm, the protocol's unit
+    import lowlevel_api as LL
+    assert LL.is_robot_control(rc)
 
 
 if __name__ == "__main__":
