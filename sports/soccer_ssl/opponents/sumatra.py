@@ -24,12 +24,14 @@ Wire (ssl-simulation-protocol, ssl_simulation_robot_control.proto; Sumatra Simul
     from Sumatra: RobotControl { RobotCommand { id, move_command.local_velocity (forward, left, angular),
                   kick_speed (m/s), kick_angle (deg), dribbler_speed (rpm) } }
     to our robots: the RobotControl itself, the Engineer track's act (lowlevel_api.py: the SSL simulation protocol;
-                  local velocity, kick speed / angle, dribbler rpm), in the protobuf JSON mapping: no translation
+                  local velocity, kick speed / angle, dribbler rpm), in the protobuf JSON mapping; the one change:
+                  dribbler_speed, which Sumatra fills with m/s of bar surface speed (dribbler_rpm)
 Time: Sumatra's filters and AI run on the packets' timestamps (t_capture + T_OFFSET_S), never on the wall clock.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import signal
@@ -141,6 +143,22 @@ def available() -> bool:
     except ImportError:
         return False
     return True
+
+
+RPM_MAX = 17000.0             # bodies/ssl_robot: the dribbler motor's rated speed (the bar on the motor, 1:1)
+BAR_DIAMETER_M = 0.014        # bodies/ssl_robot: TIGERs' flat 14 mm dribbling bar (TDP 2024 §1)
+
+
+def dribbler_rpm(v_sumatra: float) -> float:
+    """Sumatra's dribbler_speed in our bar's rpm. The protocol's field is rpm, but Sumatra fills it with TIGERs'
+    firmware unit, the bar's SURFACE speed in m/s (KickerDribblerCommands.setDribblerSpeed: "Dribbling bar surface
+    speed in m/s", at most 7.875; SimulationControlModule.sendBotCommands: setDribblerSpeed(action.getDribbleRpm()),
+    whose value is BotSkill.getDribbleSpeed(), e.g. dribblerSpecs defaultSpeed 3.0). The league's ER-Force simulator
+    (RC2021: a perfect dribbler, simrobot.cpp dribble) only asks for a value above 0, so the mismatch never shows
+    there; on our physical bar 3 "rpm" is a stopped bar. Converted as the robot's firmware would: rpm = v / (pi d) x 60
+    (3 m/s -> 4093 rpm), clipped to the bar's 17000 rpm. The one field the bridge changes."""
+    v = max(0.0, float(v_sumatra))
+    return min(RPM_MAX, v / (math.pi * BAR_DIAMETER_M) * 60.0)
 
 
 def free_port() -> int:
@@ -393,7 +411,10 @@ class Bridge:
         out = []
         for rid, c in sorted(cmds.items()):
             if on_field(rid):
-                out.append(json_format.MessageToDict(c, preserving_proto_field_name=True))
+                d = json_format.MessageToDict(c, preserving_proto_field_name=True)
+                if "dribbler_speed" in d:          # Sumatra's one unit quirk: m/s of bar surface speed in the rpm field
+                    d["dribbler_speed"] = round(dribbler_rpm(d["dribbler_speed"]), 1)
+                out.append(d)
                 if c.HasField("kick_speed") and c.kick_speed > 0:
                     self.n["kicks"] += 1
         return {"robot_commands": out}
