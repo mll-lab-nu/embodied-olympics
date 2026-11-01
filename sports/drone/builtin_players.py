@@ -414,6 +414,7 @@ class Nav:
         self.hist = {}
         self._keep()
         self.rejects = 0
+        self.rejected = 0                         # fixes rejected by the chi^2 gate (diagnostics)
         self.fixes = 0
         self.last_fix_k = None
         self.lock = threading.RLock()            # the low level's control and camera threads share it
@@ -443,6 +444,8 @@ class Nav:
             rot = (imu.get("rotor_speed_rad_s") or [None] * len(steps))[i] or robot.get("rotor_speed_rad_s")
             if rot is not None:
                 self._drag(acc, float(np.sum(rot)))
+            if i == len(steps) - 1 and robot.get("flow_m_s") is not None:
+                self._flow(np.asarray(robot["flow_m_s"], float), robot.get("range_m"))
             self.gyro = np.asarray(imu["gyro_rad_s"][i], float)
             self.k = k
             self._keep()
@@ -492,6 +495,32 @@ class Nav:
         dx = K @ nu
         self.P = (np.eye(self.NX) - K @ H) @ self.P
         self._apply(dx, self.k + 1, carry=False)
+
+    def _flow(self, flow, rng_m):
+        """The fallback flow + range module (screening only, race.FLOW): the body-frame horizontal velocity over the
+        floor and the distance to the floor along the body's -z."""
+        Rb = self.Rb
+        vb = Rb.T @ self.v
+        H = np.zeros((2, self.NX))
+        H[:, 3:6] = Rb.T[:2]
+        H[:, 6:9] = (Rb.T @ _skew(self.v))[:2]
+        nu = flow - vb[:2]
+        sv = 0.05 + 0.05 * float(np.linalg.norm(vb[:2]))
+        S = H @ self.P @ H.T + np.eye(2) * sv * sv
+        K = np.linalg.solve(S, H @ self.P).T
+        dx = K @ nu
+        self.P = (np.eye(self.NX) - K @ H) @ self.P
+        self._apply(dx, self.k + 1, carry=False)
+        if rng_m is not None:
+            cz = float(self.Rb[2, 2])
+            Hz = np.zeros((1, self.NX))
+            Hz[0, 2] = 1.0
+            nz = np.array([float(rng_m) * cz - self.p[2]])
+            sz = 0.01 + 0.01 * float(rng_m) + 0.02
+            S = Hz @ self.P @ Hz.T + sz * sz
+            K = np.linalg.solve(S, Hz @ self.P).T
+            self.P = (np.eye(self.NX) - K @ Hz) @ self.P
+            self._apply(K @ nz, self.k + 1, carry=False)
 
     def state_at(self, k):
         """(position, velocity, body-to-world rotation) at control step k (the nearest kept)."""
@@ -543,6 +572,7 @@ class Nav:
             m2 = float(nu @ np.linalg.solve(S, nu))
             if m2 > self.GATE * len(nu) / 4:
                 self.rejects += 1
+                self.rejected += 1
                 if self.rejects < self.REJECTS:
                     continue
                 S = S + 3.0 * Rfull                                # a run of rejects: the estimate has drifted
@@ -599,25 +629,32 @@ class PassCounter:
 
     PASS_M = 1.2
 
+    MIN_S, MIN_M = 0.4, 3.0                       # a pass at least this long and far after the last one
+
     def __init__(self, n):
         self.n, self.passed, self.prev, self.laps = int(n), 0, None, 0
         self.own_t = None                         # when the own count passed gate 1 ahead of the timing system
+        self.last = None                          # (t, position) of the last pass
 
     def update(self, pos, cmap, lap_times, t):
         pos = np.asarray(pos, float)
         laps = len(lap_times or [])
         if laps > self.laps:
             self.laps = laps
-            self.passed = max(self.passed, (laps - 1) * self.n + 1)
+            self.passed = (laps - 1) * self.n + 1   # the timing system's pass of gate 1 sets the count
             self.own_t = None
+            self.last = (t, pos.copy())
         tr = cmap.by_number(self.passed % self.n + 1)
         if tr is not None and self.prev is not None:
             a, b = self.prev - tr.center, pos - tr.center
             da, db = float(a @ tr.normal), float(b @ tr.normal)
             if da < 0.0 <= db:
                 p = a + (b - a) * (-da / max(db - da, 1e-9))
-                if float(np.linalg.norm(p - (p @ tr.normal) * tr.normal)) < self.PASS_M:
+                apart = self.last is None or (t - self.last[0] >= self.MIN_S
+                                              and float(np.linalg.norm(pos - self.last[1])) >= self.MIN_M)
+                if float(np.linalg.norm(p - (p @ tr.normal) * tr.normal)) < self.PASS_M and apart:
                     self.passed += 1
+                    self.last = (t, pos.copy())
                     if self.passed % self.n == 1:
                         self.own_t = t            # gate 1 by the estimate: the timing system should confirm it
         if self.own_t is not None and t - self.own_t > 0.6 and (self.passed - 1) // self.n + 1 > laps:
@@ -797,10 +834,13 @@ class Perception:
     def quads(self, mask):
         out = []
         for size in (1, 2):
-            for c in components(opening(mask, size)):
+            cs = components(opening(mask, size))
+            for c in cs:
                 q = quad_of(c, 0.028, min_area=40)
                 if q is not None:
                     out.append((poly_area(q), q, self.outer))
+            if size == 1 and self.MERGE:
+                out += self._merged(cs)
         for c in components(~mask):
             if c[:, 0].min() > 0 and c[:, 0].max() < H - 1 and c[:, 1].min() > 0 and c[:, 2].max() < W - 1:
                 q = quad_of(c, 0.028, min_area=40)
@@ -809,8 +849,40 @@ class Perception:
         out.sort(key=lambda t: -t[0])
         return out[:16]
 
+    MERGE = False                                 # revision 14: frames cut in two by a shutter (tried: worse)
+
+    def _merged(self, cs):
+        """The outer quadrilaterals of frames cut in two (a shutter in front of them, revision 14: the estimate needs
+        those views): two pieces side by side with a common height span, their union's hull."""
+        cs = [c for c in cs if count(c) >= 15]
+        if not 2 <= len(cs) <= 10:
+            return []
+        box = [(int(c[:, 0].min()), int(c[:, 0].max()), int(c[:, 1].min()), int(c[:, 2].max())) for c in cs]
+        out = []
+        for i in range(len(cs)):
+            for j in range(i + 1, len(cs)):
+                (a0, a1, ax0, ax1), (b0, b1, bx0, bx1) = box[i], box[j]
+                hi, hj = a1 - a0 + 1, b1 - b0 + 1
+                if min(a1, b1) - max(a0, b0) < 0.8 * max(hi, hj) or min(hi, hj) < 8:
+                    continue                      # not the same frame's two halves (the same height span)
+                gap = max(ax0, bx0) - min(ax1, bx1)
+                if gap <= 1 or gap > 1.2 * max(hi, hj):
+                    continue
+                q = quad_of(np.vstack([cs[i], cs[j]]), 0.028, min_area=40)
+                if q is not None:
+                    out.append((poly_area(q), q, self.outer))
+        return out
+
+    PIXEL_EDGE = True                             # revision 14: the quadrilateral's corners from pixel centres sit
+                                                  # half a pixel inside the edge (a ~4 % range bias at 5 m: 0.1-0.2 m,
+                                                  # measured against gate 1's exact pose); move them out to the edge
+
     def fit(self, q, model, cam_pos, C):
         """(center, yaw, rms) of the gate whose `model` corners project onto the quadrilateral q."""
+        if self.PIXEL_EDGE:
+            cq = q.mean(axis=0)
+            dq = q - cq
+            q = cq + dq * (1.0 + 0.5 * math.sqrt(2.0) / np.maximum(np.linalg.norm(dq, axis=1, keepdims=True), 1.0))
         side = 0.5 * (np.linalg.norm(q[0] - q[3]) + np.linalg.norm(q[1] - q[2]))
         depth = self.cam.f * (2 * model[0, 2]) / max(side, 1.0)
         u, v = q.mean(axis=0)
@@ -2085,6 +2157,8 @@ class Reference:
     with the drones it sees (Traffic: from the image, also in the truth variant)."""
 
     VMAX = 25.0                                   # the fly limit: the line's curvature decides
+    EST_VMAX, EST_V_GATE = 9.0, 7.0               # m/s with its own state estimate (revision 14)
+    EST_SHUTTER_M = 0.25                          # m more clearance from a moving shutter (its lateral error)
     CARRY = True                                  # a new unit's pilot starts from the last unit's map (same circuit)
 
     def __init__(self, spec, seat, seed=0, truth=None):
@@ -2151,6 +2225,13 @@ class Reference:
             if self.nav is not None and self.nav_heat == self.heat:
                 self.pilot.nav = self.nav
                 self.pilot.estimated = True
+                # its own estimate (revision 14) is good to a few decimetres near a gate, not to the truth's
+                # millimetres: it flies slower through the gates and on the line
+                self.pilot.vmax = min(self.pilot.vmax, self.EST_VMAX * f)
+                self.pilot.plan.vmax = self.pilot.vmax
+                self.pilot.plan.V_GATE = min(self.pilot.plan.V_GATE, self.EST_V_GATE * f)
+                if self.pilot.plan.shutter_margin:
+                    self.pilot.plan.shutter_margin += self.EST_SHUTTER_M   # its lateral error at the gate
             if old is not None and truth is None and self.CARRY:
                 self.pilot.carry(old.map)
             self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed

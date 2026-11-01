@@ -13,7 +13,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 3. Match Setup & Procedure
 ### This match
 - This is a single match outside any competition.
-- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L2: it knows the true course (the gates, the panels and each heat's shutter timing) instead of mapping it from its camera; it still sees the other drone only through its camera (D11); L3: the RL racing policy reads the true world state instead of a camera: its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity (D11).
+- The platform runs your opponent under your timing and information: its commands take effect at the next control step after the world state they answer, as yours do, and it sees the world only through what your seat gets, camera images two control steps late as yours. Declared exceptions, which concern information only (`game spec` names those of your level): L2: it knows the true course (the gates, the panels and each heat's shutter timing) instead of mapping it from its camera; it still sees the other drone only through its camera (D11); L3: the RL racing policy reads the true world state instead of a camera and an IMU: its own drone's true position, velocity and attitude and the per-gate calls in flight (a player has the IMU, the attitude estimate and the timing system's laps), the true course with each heat's shutter timing, and the other drone's true position and velocity (D11).
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
@@ -52,7 +52,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives only the timing system's laps at gate 1 (the per-gate results after the flight); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 - Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 

@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from dataclasses import dataclass
 
@@ -115,6 +116,14 @@ AHRS = dict(
     start="armed on the start line: level, the heading of the start (world +x) = 0",
     rate_hz=100,
 )
+# A fallback for Chi to decide (DRONEREAL, not on in any task): an optical-flow + range module of the kind real FPV
+# flight controllers carry (MATEK 3901-L0X: PMW3901 flow, VL53L1X time-of-flight range to 4 m). Off unless
+# RCB_DRONE_FLOW=1 (screening only); with it the telemetry adds flow_m_s (the body-frame horizontal velocity over the
+# floor, noise 0.05 m/s + 5 %) and range_m (the distance to the floor along the body's -z, 1 % + 1 cm), both null above
+# 4 m or tilted more than 45 degrees.
+FLOW = dict(kind="optical flow + time-of-flight range (MATEK 3901-L0X class)", max_range_m=4.0, max_tilt_deg=45.0,
+            flow_sigma_m_s=0.05, flow_sigma_frac=0.05, range_sigma_m=0.01, range_sigma_frac=0.01)
+FLOW_ON = os.environ.get("RCB_DRONE_FLOW") == "1"
 M = VEHICLE["mass_kg"]
 J = np.array(VEHICLE["inertia_kg_m2"])
 ROTOR_R = np.array([[x, y, 0.0] for x, y in VEHICLE["motor_xy_m"]])
@@ -699,6 +708,21 @@ class Craft:
                       IMU["accel_range_m_s2"])
         self.ahrs = mahony(self.ahrs, gyro, acc, DT)
         self.gyro_last, self.accel_last = gyro, acc
+        if FLOW_ON:
+            d = self.w.data
+            Rm = d.xmat[self.body].reshape(3, 3)
+            vb = Rm.T @ d.qvel[self.va:self.va + 3]
+            cos_t = float(Rm[2, 2])
+            h = float(d.qpos[self.qa + 2])
+            rng_m = h / cos_t if cos_t > 1e-3 else 1e9
+            ok = cos_t > math.cos(math.radians(FLOW["max_tilt_deg"])) and rng_m < FLOW["max_range_m"]
+            if ok:
+                sv = FLOW["flow_sigma_m_s"] + FLOW["flow_sigma_frac"] * float(np.linalg.norm(vb[:2]))
+                self.flow_last = (vb[:2] + sv * rng.standard_normal(2)).tolist()
+                self.range_last = float(rng_m * (1 + FLOW["range_sigma_frac"] * rng.standard_normal())
+                                        + FLOW["range_sigma_m"] * rng.standard_normal())
+            else:
+                self.flow_last, self.range_last = None, None
         self.imu_hist.append([self.w.tick, gyro.tolist(), acc.tolist(), self.ahrs.tolist(), self.omega.tolist()])
         del self.imu_hist[:-IMU["history_steps"]]
 
@@ -880,7 +904,9 @@ class Craft:
         battery (voltage, current, used mAh) and the rotor speeds (bidirectional DShot RPM telemetry). No position and
         no velocity: the program localizes itself (camera, IMU)."""
         h = self.imu_hist
-        return dict(attitude_wxyz=self.ahrs.tolist(), gyro_rad_s=self.gyro_last.tolist(),
+        extra = dict(flow_m_s=getattr(self, "flow_last", None), range_m=getattr(self, "range_last", None)) \
+            if FLOW_ON else {}
+        return dict(**extra, attitude_wxyz=self.ahrs.tolist(), gyro_rad_s=self.gyro_last.tolist(),
                     accel_m_s2=self.accel_last.tolist(),
                     imu=dict(steps=[x[0] for x in h], gyro_rad_s=[x[1] for x in h], accel_m_s2=[x[2] for x in h],
                              attitude_wxyz=[x[3] for x in h], rotor_speed_rad_s=[x[4] for x in h]),
