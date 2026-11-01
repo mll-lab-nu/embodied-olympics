@@ -80,8 +80,6 @@ category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control library
 name = "unitree_g1"
-sensing = true                        # the worlds read the joint sensors (#416, #417: body.toml [sensing]; main's default
-                                      # for capped gains): the simulator gets bodies/sensing.py (tools/sportlib.py)
 controllers = ["arbiter", "opencontrol", "kinematics"]   # arbiter.py: joint groups, plans, handovers (the walker walks the
                                       # legs); opencontrol.py: OpenArbiter, the low level's open robot control; kinematics.py:
                                       # the IK library (the open reference's hits when it runs next to the simulator)
