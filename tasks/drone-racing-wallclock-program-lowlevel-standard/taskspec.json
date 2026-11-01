@@ -173,6 +173,7 @@
     "width": 320
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -221,10 +222,10 @@
   "max_unit_sim_s": 180,
   "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-11+core-0.2",
+   "ref": "drone/racing@drone-race-13+core-0.2",
    "text": "You play alone; success is a valid, complete match with a score of at least 1."
   },
-  "wall_bound_s": 8100.2
+  "wall_bound_s": 3240.2
  },
  "timing": {
   "clock_s": null,
@@ -233,14 +234,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8506.0
+  "wall_cap_s": 3403.0
  },
  "title": "Drone racing · Solo · Engineer",
  "tools": {
