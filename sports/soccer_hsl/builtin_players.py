@@ -855,6 +855,46 @@ def image_of(obs):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB"))
 
 
+# ------------------------------------------------------------------------------------------------ the tile workers
+# LATEACT 11-01: the x1 camera thread's tiles (frame decoding and detection) run in worker processes. In threads
+# they shared the seat process's GIL with the control thread, which then waited for it in the middle of its planning
+# (planning wall time far above its CPU time): the batch missed the boundary of the step it was planned for. The
+# workers are forked once, before the camera thread starts, and inherit the player (perceive_tile reads only the
+# camera geometry and colours fixed at construction). REF_TILES=threads: the threads (screening only).
+_TILE_PLAYER = None
+
+
+def _tile_work(job):
+    """In a worker: decode the frame, cut this robot's tile, detect (the parent process does neither)."""
+    png, (y, h, x, w), st, prior = job
+    img = image_of({"image_png_b64": png})
+    return _TILE_PLAYER.perceive_tile(st, np.ascontiguousarray(img[y:y + h, x:x + w]), prior)
+
+
+def tile_processes(player, n):
+    """A pool of n forked worker processes running player.perceive_tile (None where fork is unavailable)."""
+    global _TILE_PLAYER
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    try:
+        ctx = mp.get_context("fork")
+    except ValueError:
+        return None
+    _TILE_PLAYER = player
+    pool = ProcessPoolExecutor(n, mp_context=ctx)
+    try:
+        list(pool.map(_noop, range(n)))                 # fork every worker now (fork context: all at the first job)
+    except Exception:  # noqa: BLE001
+        pool.shutdown(wait=False, cancel_futures=True)
+        return None
+    pool.procs = True
+    return pool
+
+
+def _noop(x):
+    return x
+
+
 # ------------------------------------------------------------------------------------------------ the players
 class Reference:
     def __init__(self, spec, seat, seed=0):
@@ -1025,7 +1065,9 @@ class Reference:
         tiles = {t["camera"]: t for t in obs.get("tiles") or []}
         if not obs.get("image_png_b64") or not tiles:
             return False
-        img = image_of(obs)
+        pool = getattr(self, "tile_pool", None)
+        procs = pool is not None and getattr(pool, "procs", False)
+        img = None if procs else image_of(obs)          # worker processes decode the frame themselves
         # soccer-rc-10 (x1, the every-step camera): the frame's own time and the robots' state at that step (the
         # control loop keeps the recent states; the camera saw the world latency_steps before the reply's `now`)
         fr = obs.get("frames") or []
@@ -1040,10 +1082,14 @@ class Reference:
             st, t = frame_now["robots"].get(r) or now["robots"][r], tiles.get(f"robot{r}")
             if t is None or st["fallen"] or st["penalized"]:
                 continue
-            jobs.append((r, st, np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])))
-        pool = getattr(self, "tile_pool", None)
-        work = (lambda j: self.perceive_tile(j[1], j[2], prior))
-        res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
+            jobs.append((r, st, (t["y"], t["height"], t["x"], t["width"]) if procs else
+                         np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])))
+        if procs and jobs:
+            png = obs["image_png_b64"]
+            res = list(pool.map(_tile_work, [(png, j[2], j[1], prior) for j in jobs]))
+        else:
+            work = (lambda j: self.perceive_tile(j[1], j[2], prior))
+            res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
         import contextlib
         with (lock if lock is not None else contextlib.nullcontext()):
             return self._perceive_apply(now, frame_now, k_f, t_frame, jobs, res)
@@ -1387,12 +1433,22 @@ class Reference:
         self.lock = getattr(self, "lock", None) or threading.Lock()
         self.hist = OrderedDict()
         n = max(1, min(len(self.robots), len(os.sched_getaffinity(0)) - 1))
-        self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles") if n > 1 else None
+        self.tile_pool = (tile_processes(self, n) if os.environ.get("REF_TILES", "procs") == "procs" else None) \
+            if n > 1 else None
+        if self.tile_pool is None and n > 1:            # REF_TILES=threads (screening), or no fork: threads
+            self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles")
         try:
             period = float(((c.call("spec") or {}).get("timing") or {}).get("period_s") or 0.02)
         except Exception:  # noqa: BLE001
             period = 0.02
         self.period, stop, seen = period, threading.Event(), [None]
+        if getattr(self.tile_pool, "procs", False):     # the worker processes end with the loop
+            pool, _set = self.tile_pool, stop.set
+
+            def _stop():
+                _set()
+                pool.shutdown(wait=False, cancel_futures=True)
+            stop.set = _stop
         eye = type(c)(c.base, c.seat)
         self.perceive_s = []                            # the wall time of each frame's perception (diagnostics)
 

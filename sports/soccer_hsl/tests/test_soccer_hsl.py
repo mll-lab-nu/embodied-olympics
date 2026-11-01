@@ -2244,6 +2244,42 @@ def test_engineer_plan_and_robust_fusion():
     assert 1.0 <= got[0] < 1.05 and abs(got[1]) < 1e-9      # the odd one out dropped, the near robot weighted most
 
 
+def test_reference_tiles_in_worker_processes():
+    """LATEACT 11-01: the x1 camera thread hands each robot's tile to a forked worker process (builtin_players.
+    tile_processes): the worker decodes the frame, cuts its tile and returns what perceive_tile returns in the
+    player's own process (the GIL of the seat process stays with the control thread)."""
+    import base64
+    import io
+    from PIL import Image
+    import builtin_players as bp
+    m = P.SPORT.build(cfg("match"))
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A", m), "A")
+    st = world().self_state("A2")
+    K = ref.K
+    W, H = int(round(2 * K[0][2])), int(round(2 * K[1][2]))
+    img = np.zeros((H, 3 * W, 3), np.uint8)
+    img[:] = (40, 120, 40)                                    # turf
+    yy, xx = np.mgrid[0:H, 0:3 * W]
+    for cx, cy, r in ((W + W // 2, int(0.8 * H), 14), (W // 3, int(0.7 * H), 9)):
+        disc = (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+        img[disc] = (235, 235, 235)                           # a white ball with dark patches
+        img[disc & ((xx + yy) % 7 == 0)] = (20, 20, 20)
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, format="PNG")
+    png = base64.b64encode(buf.getvalue()).decode()
+    pool = bp.tile_processes(ref, 2)
+    assert pool is not None and pool.procs
+    try:
+        for i in range(3):
+            rect = (0, H, i * W, W)
+            here = ref.perceive_tile(st, np.ascontiguousarray(img[:, i * W:(i + 1) * W]), None)
+            there = list(pool.map(bp._tile_work, [(png, rect, st, None)]))[0]
+            assert len(here[0]) == len(there[0]) and all(np.allclose(a, b) for a, b in zip(here[0], there[0]))
+            assert (here[1] is None) == (there[1] is None) and (here[1] is None or np.allclose(here[1], there[1]))
+    finally:
+        pool.shutdown()
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):
