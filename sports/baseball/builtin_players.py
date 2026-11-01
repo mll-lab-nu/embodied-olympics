@@ -743,8 +743,10 @@ class RunLegs:
         here = os.path.dirname(os.path.abspath(__file__))
         if here not in sys.path:
             sys.path.insert(0, here)
-        from runner.runner import Runner  # noqa: PLC0415
-        self.Runner = Runner
+        import importlib  # noqa: PLC0415
+        # runner/runner.py is the reference's own trained policy (numpy only; no simulator or framework: the user's
+        # 10-31 decision lets a reference bring its own walking), loaded as the toolkit's libraries are
+        self.Runner = importlib.import_module("runner.runner").Runner
         pd = (spec.get("open_control") or {}).get("pd") or {}
         up_kp, up_kd = list(pd.get("kp") or [])[12:], list(pd.get("kd") or [])[12:]
         self.kp = [HOLD_KP] * 12 + up_kp if len(up_kp) == 17 else None
