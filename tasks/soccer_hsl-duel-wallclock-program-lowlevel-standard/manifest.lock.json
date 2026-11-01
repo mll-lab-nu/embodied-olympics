@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:83c442bded40a0a8795e00c9e09f0d5dcf12dbe9d433e9bb5c092fe938c47e7b",
+   "digest": "sha256:fca38d81e0a053022605ceba3b01790e33a5b55c0442f7370918d751abc4136d",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-11+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:fc2fd90c0fa55cb75ceb4e2c6b12ccdd7a777dab47e7620036b74b0d87e51e0b",
+   "digest": "sha256:1b09b184d9848053ca02577aeb0b3857f9e690320e8ec9688a88a92bb4f1f2a5",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-11+core-0.2"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:71041214f41059dcc9f90dc713b84cebbde32c00e8a7823db4e177bd325acf97",
+   "digest": "sha256:9ac955b235f50544fb68a935d04fb734a902d0daf410917d8465074af7cac61b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:aefdf7dad731d28cf7b7a2baa5f708b17fcfda315de879c1fbf0a598a0db764f",
+   "digest": "sha256:e70bad690bd1235aa273e513c0017d0f0addca22dcdda3cf4eab669a22589fdd",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-11+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:32554121c7f88b8358ac444d0678d122ba8eff30e77cb3a86799b6155cabfaf7",
+   "digest": "sha256:d334a585649332d08ef0403ed494f4c592d85d0d8447300ef5686597978b650c",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -116,7 +116,7 @@
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:7c2d11c47b39cb8a9f85243621108d8c5c94baef4ce5eafe64ed62102a69c6b0",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-11+core-0.2"
