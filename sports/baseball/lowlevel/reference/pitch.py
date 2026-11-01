@@ -107,12 +107,20 @@ def _torques(role, state, Q, QD) -> np.ndarray:
     return out
 
 
-def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None, legs=None) -> dict:
+def _walker(spec) -> bool:
+    """Does the seat's robot have a walking policy to give its legs back to (/spec actions release group: legs)?"""
+    rel = ((spec or {}).get("actions") or {}).get("release") or {}
+    return "legs" in ((rel.get("group") or {}).get("values") or ())
+
+
+def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | None = None, legs=None,
+           walker: bool = True) -> dict:
     """The rows (17 waist and arm targets from where they are now) as a plan from step k0 (with `open`), the torques
     as target offsets at the platform's gains: of the waist and arms (the legs on the walker), or of every group with
     the legs held as they are held now (their targets, gains and feed-forward torques in force; `legs`, the 12 leg
     angles' offsets per row of rows, added to the held targets, the last kept after them) and their release to the
-    walker at step `back` (default: after the rows)."""
+    walker at step `back` (default: after the rows); with no walker (walker False: the seat has no walking policy,
+    [seat.low] policies = []) the legs stay on the plan, held at its last row."""
     now = np.asarray(state["targets"], float)[UPPER]
     Q = _rounded(np.asarray(rows, float)[:MAX_ROWS], now)
     QD = np.clip(np.round(np.diff(np.vstack([now, Q]), axis=0) / DT, 3), -SPEED, SPEED)
@@ -135,6 +143,8 @@ def _batch(role, state, rows, k0: int, open_s: float | None = None, back: int | 
             "kp": [*state["gains"]["kp"][:12], *KP.tolist()], "kd": [*state["gains"]["kd"][:12], *KD.tolist()]}
     if open_s is not None:
         plan["open"] = round(open_s, 3)
+    if not walker:
+        return plan
     return {"type": "batch", "cmds": [plan, {"type": "release", "group": "legs",
                                              "k0": int(k0) + n if back is None else int(back)}]}
 
@@ -173,7 +183,7 @@ def pitch(speed, elevation, azimuth, *, state, spec):
     c, n = _choose(speed, elevation, rel)
     Q, lead = lead_in(np.asarray(state["targets"], float)[UPPER], _motion(c), T["pitch"]["lead_s"])
     m, k0 = lead * SUB + n, state["k"] + T["still"]              # the release: m physics steps after the rows' start
-    return _batch("pitcher", state, Q, k0, m * DT / SUB, k0 - (-m // SUB) + LEGS_BACK)
+    return _batch("pitcher", state, Q, k0, m * DT / SUB, k0 - (-m // SUB) + LEGS_BACK, walker=_walker(spec))
 
 
 # ------------------------------------------------------------------ swing
@@ -231,7 +241,8 @@ def swing(t, height, y, *, state, spec):
     Q, lead = lead_in(now, rows)
     k0 = max(int(round((t - t_contact) / DT)) - lead, int(state["k"]) + 1)
     off = None if legs is None else np.vstack([np.zeros((SLACK + lead, 12)), legs])
-    return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK, legs=off)
+    return _batch("batter", state, np.vstack([np.repeat(now[None], SLACK, axis=0), Q]), k0 - SLACK, legs=off,
+                  walker=_walker(spec))
 
 
 def bail(*, state, spec):
@@ -242,4 +253,4 @@ def bail(*, state, spec):
     lean = np.asarray(b["lean"], float)
     rows = np.repeat(now[None], len(lean) + int(round(b["hold"] / DT)), axis=0)
     rows[:, 2] += np.r_[lean, np.full(len(rows) - len(lean), lean[-1])]
-    return _batch("batter", state, rows, int(state["k"]) + 1, legs=np.asarray(b["legs"], float))
+    return _batch("batter", state, rows, int(state["k"]) + 1, legs=np.asarray(b["legs"], float), walker=_walker(spec))

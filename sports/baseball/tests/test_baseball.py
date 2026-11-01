@@ -1348,3 +1348,48 @@ def test_head_camera_is_the_real_g1s():
     Rx = np.array([[1, 0, 0], [0, math.cos(r), -math.sin(r)], [0, math.sin(r), math.cos(r)]])
     Ry = np.array([[math.cos(p), 0, math.sin(p)], [0, 1, 0], [-math.sin(p), 0, math.cos(p)]])
     assert np.allclose(P.reshape(3, 3) @ Rz @ Rx @ Ry, T, atol=1e-3)            # what /spec documents
+
+
+def test_open_reference_splits_a_plan_too_large_for_one_act():
+    """builtin_players.acts_of: a plan over the service's 64 KiB request limit (a pitch's 241 rows of all 29 joints)
+    goes as consecutive plans of its rows, k0, k0 + n, ..., each act within REQUEST_BYTES, the open with the first;
+    sent in order, they move the robot bit for bit as the whole plan does (waiting.py: each takes over at its step)."""
+    import json
+
+    import builtin_players as BP
+    base = World(2, looks=False)
+    base.place(R.PITCHER, 0.0, 0.0, 0.0)
+    base.settle()
+    team, i = base.team, R.PITCHER
+    arb = team.arbs[i]
+    up = np.arange(12, 29)                                 # the waist and arms (241 rows of them: over 64 KiB)
+    q0, n = np.array(arb.target())[up], 241                # from where the arbiter sends them now
+    toward = np.where(q0 < 0.5 * (arb.lo + arb.hi)[up], 1.0, -1.0)    # away from the joints' range ends
+    Q = q0[None] + 0.075 * (1.0 - np.cos(np.linspace(0.0, np.pi, n)))[:, None] * toward
+    QD = np.zeros_like(Q)
+    TAU = np.full_like(Q, 1.0)
+    plan = {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "k0": team.k + 3,
+            "q": np.round(Q, 4).tolist(), "qd": QD.tolist(), "tau": TAU.tolist(), "kp": 300.0, "kd": 5.0,
+            "open": 1.25}
+    acts = BP.acts_of([plan, {"type": "release", "entity": "pitcher", "group": "arms", "k0": team.k + 3 + n}])
+    assert len(json.dumps(plan)) > 65536 and len(acts) > 1
+    assert all(len(json.dumps(a)) <= BP.REQUEST_BYTES for a in acts)
+    parts = [c for a in acts for c in (a.get("cmds") or [a]) if c["type"] == "plan"]
+    assert [p["k0"] for p in parts] == [plan["k0"] + sum(len(p["q"]) for p in parts[:j]) for j in range(len(parts))]
+    assert sum((p["q"] for p in parts), []) == plan["q"] and ["open" in p for p in parts] == [True] + [False] * (
+        len(parts) - 1)
+    out = []
+    for cmds in ([], [dict(plan, open=None)], [c for a in acts for c in (a.get("cmds") or [a])]):
+        w = base.copy()
+        for c in cmds:
+            if c["type"] == "plan":
+                c = {k: v for k, v in c.items() if k not in ("open", "entity")}
+                assert w.team.command(i, c) is None
+        qs = []
+        for _ in range(n + 10):
+            w.step()
+            qs.append(np.array(w.data.qpos[arb.qadr]))
+        assert w.team.refused[i] is None, w.team.refused[i]
+        out.append(np.array(qs))
+    assert np.abs(out[1] - out[0])[:, up].max() > 0.05               # the plan moved the waist and arms
+    assert np.array_equal(out[1], out[2])
