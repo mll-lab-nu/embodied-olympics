@@ -424,12 +424,14 @@ id = "soccer_ssl-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 14400
+pool = { memory = "16g", gpus = 1, pids = { player = 1024 } }   # PROPOSED (SSLTWIN 11-01, NOT DECIDED by Chi): the GPU twin needs a GPU (half an RTX PRO 6000, MIG), >= 16 GB and >= 1024 pids (SSLSPEED: 4 GB / 128 bind first); drop this line to keep 4 GB / 128 / no GPU
 [[tasks]]
 track = "engineer"
 id = "soccer_ssl-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 14400
+pool = { memory = "16g", gpus = 1, pids = { player = 1024 } }   # PROPOSED (SSLTWIN 11-01, NOT DECIDED by Chi): the GPU twin needs a GPU (half an RTX PRO 6000, MIG), >= 16 GB and >= 1024 pids (SSLSPEED: 4 GB / 128 bind first); drop this line to keep 4 GB / 128 / no GPU
 [[tasks]]
 track = "engineer"
 id = "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard"
@@ -437,6 +439,7 @@ format = "match"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 14400
+pool = { memory = "16g", gpus = 1, pids = { player = 1024 } }   # PROPOSED (SSLTWIN 11-01, NOT DECIDED by Chi): the GPU twin needs a GPU (half an RTX PRO 6000, MIG), >= 16 GB and >= 1024 pids (SSLSPEED: 4 GB / 128 bind first); drop this line to keep 4 GB / 128 / no GPU
 [[tasks]]
 track = "engineer"
 id = "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
@@ -444,6 +447,7 @@ format = "duel"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 14400
+pool = { memory = "16g", gpus = 1, pids = { player = 1024 } }   # PROPOSED (SSLTWIN 11-01, NOT DECIDED by Chi): the GPU twin needs a GPU (half an RTX PRO 6000, MIG), >= 16 GB and >= 1024 pids (SSLSPEED: 4 GB / 128 bind first); drop this line to keep 4 GB / 128 / no GPU
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5
 camera = { name = "broadcast", pos = [0.0, -7.0, 6.5], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
