@@ -38,3 +38,11 @@ def test_a_throw_let_go_as_a_match():
     n = int(c["samples"][0][0])
     r = T._run(T.bases[0], rows, table["swing_row"], table["lead_s"], release=n)
     assert r["samples"] and max(s[0] for s in r["samples"]) <= n and abs(r["lost"] - n) <= 1, (n, r["lost"])
+
+
+def test_reference_batter_seeded():
+    """RefBase(role, seed) (the reference's swings handed over under REF_SEEDS): the player's robot made anew with its
+    joint sensing seeded, on OwnLegs (no walking policy) as a low-level player's."""
+    B = calibrate.RefBase("batter", 3)
+    arb = B.sim.w.team.arbs[B.sim.you]
+    assert type(arb).__name__ == "OwnLegs" and arb.sense is not None and B.sim.w.team.sense_seed == 3
