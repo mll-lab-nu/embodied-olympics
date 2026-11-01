@@ -1508,7 +1508,7 @@ class Event:
 
 TRICKOPEN_SIGNATURES = 2                  # Chi 11-01 (FIS Big Air: the best two scored jumps of different tricks; was 3)
 SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 15.0}
-# trickopen (11-01, stuntcar-10, the FIS Big Air rule): the reference in real time x1, L1-L3 x seeds 1-20: 60/60 >= 15   # trick, distanceflight
+# trickopen (11-01, stuntcar-10, the FIS Big Air rule, 690 bar): the reference in real time x1, L1-L3 x seeds 1-20: 57/60 >= 15   # trick, distanceflight
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
