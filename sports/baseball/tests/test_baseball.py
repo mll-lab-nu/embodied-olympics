@@ -734,9 +734,10 @@ def test_no_ball_in_observation():
 # ---------------------------------------------------------------------------------------------- B9, the platform's acts
 def test_b9_feasible():
     """B9 (robot and mode rule 2): an upper-bound pitcher on the rubber throws strikes at the zone's corners, edges and
-    middle at every pitching speed (unscattered), and an upper-bound batter hits pitches over the zone fair."""
-    pitches, _ = b9.pitch_share()
-    swings, _ = b9.swing_share(16)
+    middle at every pitching speed, and an upper-bound batter hits pitches over the zone fair: a peer
+    level's robots, their joint sensing on (two of b9.SENSES here; b9.py pitches|swings: all four)."""
+    pitches, _ = b9.pitch_share(b9.SENSES[:2])
+    swings, _ = b9.swing_share(16, senses=b9.SENSES[:2], first=True)   # (the first fair swing found: the share alike)
     assert pitches >= b9.PITCH_MIN and swings >= b9.SWING_MIN, (pitches, swings)
 
 
@@ -780,7 +781,7 @@ def test_release_timing_scatter():
     for _ in range(int(round(hands.CLEAR_S / DT))):
         w.step()
     assert all(w.model.geom_conaffinity[gs] & scene.BALL)
-    rates = b9.strike_rates()
+    rates = b9.strike_rates(senses=b9.SENSES[:2])           # (b9.py scatter: all four seeds)
     overall = sum(rates.values()) / len(rates)
     assert b9.STRIKES[0] <= overall <= b9.STRIKES[1] and all(0.5 <= r <= 0.75 for r in rates.values()), rates
 
@@ -881,7 +882,7 @@ def test_pitcher_stays_up_after_its_pitch():
     """The pitcher's held legs go back to the walking policy just after the release (throwing.LEGS_BACK), which takes
     the throw's recoil: the pitches that tipped it over with its legs held to the motion's end leave it standing."""
     base = b9.setup()
-    tipped = ((8.0, (-F.ZONE_HALF, F.ZONE_LO)), (9.25, (F.ZONE_HALF, F.ZONE_HI)), (10.5, (-F.ZONE_HALF, F.ZONE_LO)))
+    tipped = ((8.0, (-F.ZONE_HALF, F.ZONE_LO)), (9.25, (F.ZONE_HALF, F.ZONE_HI)), (9.5, (-F.ZONE_HALF, F.ZONE_LO)))
     for speed, spot in tipped:
         w = base.copy()
         b9.pitch(w, speed, spot, steps=150)

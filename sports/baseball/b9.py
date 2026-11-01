@@ -1,5 +1,7 @@
 """B9, the real machine's feasibility (robot and mode rule 2): upper-bound players (they know the ball's true state and
-the platform's calibrations, without the match's execution scatter) on the platform's skills under the real limits.
+the platform's calibrations, without the match's execution scatter) on the platform's skills under the real limits,
+their pitcher and batter a peer level's robots as in a match (calibrate.peer_world: the open-control arbiter, its joint
+sensing on), each share pooled over the sensing's seeds SENSES (the coordinator's decision, 2026-11-01).
 
 - pitches: a pitcher on the rubber throws at the zone's corners, edges' middles and middle at the pitching speeds: the
   share of strikes (`pitch_share`, at least PITCH_MIN);
@@ -15,8 +17,9 @@ The fielding (reported, `fielding`), each on the platform's acts by a fielder at
   on the throw's way (`throw_share`): the coverer holding it.
 And the scripted catcher (catching.py) against the platform's pitches with the match's scatter at the zone's 9 points:
 per speed the share of strikes held 1 s after the catch without a fall, and touching the bat (`catcher_share`).
-    python3 b9.py pitches|swings|scatter|fielding|catcher [N]
-    python3 b9.py pitches|scatter exact|SEED      # the pitcher a peer level's (calibrate.peer_world)
+    python3 b9.py swings|fielding|catcher [N]
+    python3 b9.py pitches|scatter [exact|platform|SEED] # one sensing's seed, or none ("exact"), or the platform's
+                                                        # robots (calibrate.platform_world); default: SENSES pooled
     python3 b9.py catcher N PART PARTS OUT.json   # an array's part of the catcher's trials
 """
 from __future__ import annotations
@@ -35,10 +38,16 @@ import throwing
 from world import FENCE, GROUND, NET
 from world import DT, World
 
-PITCH_MIN, SWING_MIN = 0.9, 0.9
+PITCH_MIN, SWING_MIN = 0.5, 0.9                # the pitches': the joint sensing scatters a release's crossing by up
+                                               # to 0.2-0.4 m across the plate at the zone's corners and edges
+                                               # (pitch_share 0.59-0.70 per seed, 0.66 over SENSES, 2026-11-01; 0.9
+                                               # with the sensing off before)
+SENSES = (1, 2, 3, 4)                          # the joint sensing's seeds the shares pool over (setup)
 STRIKES = (0.55, 0.75)                         # the match's share of strikes at the zone's middle (MLB: about 0.63)
 BAT_STAND = F.BATTER_SPOT
-SPEEDS = (8.0, 9.25, 10.5)                     # m/s: the pitching speeds from the 6.5 m rubber
+SPEEDS = (8.0, 8.75, 9.5)                      # m/s: the pitching speeds from the 6.5 m rubber (the hand table's
+                                               # strike releases reach 9.5 m/s since main #489: its base motion
+                                               # faster turns the wrist past its speed limit; 10.5 before)
 FAIR_DEG = 40.0                                # deg: the upper-bound batter's fair spray (fair: 45)
 LAUNCH_DEG = 15.0                              # deg: and its launch, a line drive
 GROUNDER_AT = (F.ZONE_X + 0.3, 0.0, 0.5)       # a ground ball's start: off the bat just in front of the plate
@@ -47,12 +56,13 @@ GROUNDER_SETTLE = 50                           # control steps the batter and th
                                                # before the ground ball
 
 
-def setup(n: int = 2, sense=None) -> World:
-    """A world of n robots as the scripted team has them (calibrate.platform_world: the runner on the legs; sense not
-    None: the pitcher a peer level's, calibrate.peer_world, its joint sensing seeded so or "exact"), the pitcher on the
-    rubber with a new ball and the batter in the box, placed for a pitch."""
+def setup(n: int = 2, sense=SENSES[0]) -> World:
+    """A world of n robots as the scripted team has them (the runner on the legs), the pitcher and the batter a peer
+    level's (calibrate.peer_world: their joint sensing seeded `sense`, or "exact"; None: the platform's robots,
+    calibrate.platform_world), the pitcher on the rubber with a new ball and the batter in the box, placed for a
+    pitch."""
     import calibrate
-    w = calibrate.platform_world(n) if sense is None else calibrate.peer_world(n, sense)
+    w = calibrate.platform_world(n) if sense is None else calibrate.peer_world(n, sense, (R.PITCHER, R.BATTER))
     w.place(R.PITCHER, *F.MOUND)
     if n > 2:
         for i in range(2, n):
@@ -96,16 +106,19 @@ def pitch(w: World, speed: float, target, error: float = 0.0, steps: int = 400) 
     return {"released": released, "cross": None}
 
 
-def swing_at(w: World) -> dict:
+def swing_at(w: World, first: bool = False) -> dict:
     """The upper-bound batter (it knows the ball's true state and searches the feasible swings): the swings on a grid
     of heights and contact times around the ball's crossing of the swing's contact plane, each tried in a copy of the
-    world; the one whose ball leaves fairest, then best launched, then fastest, swung for real."""
+    world (nearest the crossing first); the one whose ball leaves fairest, then best launched, then fastest, swung for
+    real (first: the first fair one: whether a fair swing exists, at a few tries' cost)."""
     tr = BL.track(w.ball_pos(), w.ball_vel())
     best = None
     for h, y, t in _grid(tr):
         hit = _try(w.copy(), h, y, t)
         if hit and (best is None or hit["key"] > best[0]["key"]):
             best = (hit, (h, y, t))
+            if first and hit["key"][0]:
+                break
     if best is None:
         return {"why": "no swing reaches the pitch"}
     hit, (h, y, t) = best
@@ -116,10 +129,12 @@ def swing_at(w: World) -> dict:
 
 def _grid(track, dh=(-0.04, -0.02, 0.0, 0.02, 0.04), dy=(-0.05, 0.0, 0.05), dt=np.arange(-0.04, 0.035, 0.01)):
     """(height, y, contact time from now): the ball's height, place and time where it crosses the swing's contact
-    plane, offset in height, place and time."""
+    plane, offset in height, place and time (the nearest first, in steps of the offsets)."""
     t, y, z = _crossing(track, batting.contact(float(track[0, 3]))["x"])
     t, y, z = _crossing(track, batting.contact(z, y)["x"])          # the plane of the swing that meets it there
-    return [(z + a, y + c, t + b) for a in dh for c in dy for b in dt]
+    offsets = sorted(((a, c, b) for a in dh for c in dy for b in dt),
+                     key=lambda o: abs(o[0]) / 0.02 + abs(o[1]) / 0.05 + abs(o[2]) / 0.01)
+    return [(z + a, y + c, t + b) for a, c, b in offsets]
 
 
 def _crossing(track, x: float) -> tuple[float, float, float]:
@@ -239,13 +254,13 @@ def _vel(speed, el, az):
     return speed * np.array([math.cos(e) * math.cos(az), math.cos(e) * math.sin(az), math.sin(e)])
 
 
-def machine_at_bat(w: World, speed: float, target, steps: int = 1200) -> dict:
+def machine_at_bat(w: World, speed: float, target, steps: int = 1200, first: bool = False) -> dict:
     """A machine pitch (the ball put in flight from RELEASE at the zone's point `target`) and the upper-bound batter's
     swing at it, judged by the umpire until its decision: the batter's skill alone."""
     w.hands.reset()
     w.put_ball(RELEASE, machine(speed, target))
     judge, out = Judge(), {}
-    swung = swing_at(w)
+    swung = swing_at(w, first)
     for _ in range(steps):
         ev = w.step()
         judge.step(w, ev)
@@ -258,25 +273,28 @@ def machine_at_bat(w: World, speed: float, target, steps: int = 1200) -> dict:
             "target": list(target)}
 
 
-def swing_share(n: int = 40, seed: int = 0) -> tuple[float, list]:
+def swing_share(n: int = 40, seed: int = 0, senses=SENSES, first: bool = False) -> tuple[float, list]:
     """The share of fair balls among n machine pitches over the zone (speeds SPEEDS in turn, spots uniform in the
-    zone) the upper-bound batter swings at."""
+    zone, the sensing's seeds of senses in turn: setup) the upper-bound batter swings at (first: swing_at's)."""
     rng = np.random.default_rng(seed)
-    base = setup()
+    bases = [setup(sense=x) for x in senses]
     out = []
     for k in range(n):
         target = (float(rng.uniform(-F.ZONE_HALF, F.ZONE_HALF)), float(rng.uniform(F.ZONE_LO, F.ZONE_HI)))
-        out.append(machine_at_bat(base.copy(), SPEEDS[k % len(SPEEDS)], target))
+        out.append(machine_at_bat(bases[k % len(bases)].copy(), SPEEDS[k % len(SPEEDS)], target, first=first))
     return sum(r["fair"] for r in out) / n, out
 
 
-def pitch_share(sense=None) -> tuple[float, list]:
+def pitch_share(senses=SENSES) -> tuple[float, list]:
     """The share of strikes among pitches at the zone's 9 points (corners, edges' middles, middle) at every speed of
-    SPEEDS, unscattered (sense: setup's)."""
-    base = setup(sense=sense)
+    SPEEDS, unscattered, in the world of each of senses (setup)."""
     mid = 0.5 * (F.ZONE_LO + F.ZONE_HI)
     spots = [(y, z) for z in (F.ZONE_LO, mid, F.ZONE_HI) for y in (-F.ZONE_HALF, 0.0, F.ZONE_HALF)]
-    out = [{**pitch(base.copy(), s, spot), "band": s, "target": spot} for s in SPEEDS for spot in spots]
+    out = []
+    for x in senses:
+        base = setup(sense=x)
+        out += [{**pitch(base.copy(), s, spot), "band": s, "target": spot, "sense": x}
+                for s in SPEEDS for spot in spots]
     return sum(bool(r.get("strike")) for r in out) / len(out), out
 
 
@@ -294,18 +312,20 @@ def strike_curve(base: World, speed: float, target) -> np.ndarray:
     return np.array(out)
 
 
-def strike_rates(draws: int = 20000, seed: int = 0, sense=None) -> dict:
+def strike_rates(draws: int = 20000, seed: int = 0, senses=SENSES) -> dict:
     """The match's expected share of strikes at the zone's middle per speed of SPEEDS: each pitch's crossing at its
-    release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T) (sense: setup's)."""
-    base = setup(sense=sense)
+    release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T), averaged over the
+    worlds of senses (setup)."""
     mid = (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI))
     t = np.clip(np.random.default_rng(seed).normal(size=draws) * 1000.0 * hands.SIGMA_T, OFFSETS_MS[0], OFFSETS_MS[-1])
-    out = {}
-    for s in SPEEDS:
-        C = strike_curve(base, s, mid)
-        y, z = np.interp(t, OFFSETS_MS, C[:, 0]), np.interp(t, OFFSETS_MS, C[:, 1])
-        out[s] = float(np.mean((np.abs(y) <= F.ZONE_HALF + BL.RADIUS) & (z >= F.ZONE_LO - BL.RADIUS) &
-                               (z <= F.ZONE_HI + BL.RADIUS)))
+    out = {s: 0.0 for s in SPEEDS}
+    for x in senses:
+        base = setup(sense=x)
+        for s in SPEEDS:
+            C = strike_curve(base, s, mid)
+            y, z = np.interp(t, OFFSETS_MS, C[:, 0]), np.interp(t, OFFSETS_MS, C[:, 1])
+            out[s] += float(np.mean((np.abs(y) <= F.ZONE_HALF + BL.RADIUS) & (z >= F.ZONE_LO - BL.RADIUS) &
+                                    (z <= F.ZONE_HI + BL.RADIUS))) / len(senses)
     return out
 
 
@@ -619,14 +639,16 @@ if __name__ == "__main__":
         rates, res = catcher_share(n)
         print("catcher (strikes)", rates)
         sys.exit()
-    sense = None if len(sys.argv) <= 2 or what not in ("pitches", "scatter") else \
-        sys.argv[2] if sys.argv[2] == "exact" else int(sys.argv[2])   # pitches|scatter [exact|SEED]: a peer pitcher
+    one = {"exact": "exact", "platform": None}
+    senses = SENSES if len(sys.argv) <= 2 or what not in ("pitches", "scatter") else \
+        (one[sys.argv[2]] if sys.argv[2] in one else int(sys.argv[2]),)
     if what == "scatter":
-        rates = strike_rates(sense=sense)
+        rates = strike_rates(senses=senses)
         print("strike rates", {s: round(r, 3) for s, r in rates.items()}, "overall", round(float(np.mean(list(
             rates.values()))), 3))
         sys.exit()
-    share, res = pitch_share(sense) if what == "pitches" else swing_share(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
+    share, res = pitch_share(senses) if what == "pitches" else \
+        swing_share(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
     print(what, "share", share, by_band(res) if what == "pitches" else "")
     for r in res:
         print({k: v for k, v in r.items() if k != "cell"})
