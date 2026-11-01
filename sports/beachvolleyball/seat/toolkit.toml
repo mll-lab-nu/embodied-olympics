@@ -79,9 +79,9 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "176d2fcc3a3b3e4c3141f965a6edbb6b38753e78426b60bc3acffd32cb730aa4"
+sha256 = "2b45c1112e6ad938d28f433c76606e7f00b79824774b21898fdc36596f122e29"
 version = "1.0.0"
-api = ["RobotSim(x, y, yaw): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig with a stand-in for the walker (body.toml [legs] stance and gains, no learned policy: none is given), OpenArbiter at the platform's gains and servo, the match's steps); the legs yours from the start, held where they stand until you command them", "command(q, qd, tau, kp, kd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
+api = ["RobotSim(x, y, yaw, sensing_seed=0): one G1 as this sport mounts it, alone on flat ground (robot-only physics: the robot library's rig with a stand-in for the walker (body.toml [legs] stance and gains, no learned policy: none is given), OpenArbiter at the platform's gains and servo, the match's steps); the legs yours from the start, held where they stand until you command them", "command(q, qd, tau, kp, kd): as the joints action", "step(n)", "observe(): OpenArbiter.observe", "model, data, arb"]
 
 [[tools]]
 name = "sim_waiting"
