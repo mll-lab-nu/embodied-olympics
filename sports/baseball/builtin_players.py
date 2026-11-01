@@ -80,8 +80,10 @@ RESEND = 0.3                            # m: a move or scoop target that moved t
 
 # ------------------------------------------------------------------------------------------- perception
 WHITE = 200                             # a white pixel: every channel above this
-BRIGHT = 232                            # a ball's spot: its pixels' darkest channel on average
-BLOB_PX = (2, 160)                      # a ball's spot in the fixed cameras, in pixels
+BRIGHT = 210                            # a ball's spot: its pixels' darkest channel on average
+BLOB_PX = (1, 160)                      # a ball's spot in the fixed cameras, in pixels (BRIGHT and BLOB_PX for the
+                                        # broadcast at half size, sport.toml broadcast_scale: 232 and 2 px lost the
+                                        # ground balls there, one pixel over WHITE)
 NEAR_PX = 40                            # px: a white spot this near the ball's last spot is the ball (rolling slowly)
 PAIR_M = 0.15                           # m: two rays that pass this close see the same ball
 PAIR_FLIGHT = 0.05                      # m: the same for a pitch in flight (its rays pass within about 2 cm; within

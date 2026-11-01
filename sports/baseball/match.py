@@ -55,6 +55,12 @@ HALF_S = float(DECL["termination"]["max_unit_sim_s"])   # s: a half-inning's tim
 CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lookat": [0.2, 0.3, 0.6],
                "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher: the broadcast's
                                                                 # second camera (the user's decision of 2026-10-30)
+BROADCAST_SCALE = float(((DECL.get("observation") or {}).get("camera_lod") or {}).get("broadcast_scale", 1))
+PLAYER_FIXED = [BROADCAST, CENTREFIELD] if BROADCAST_SCALE == 1 else [   # the broadcast's two cameras in the players'
+    dict(c, width=round(c["width"] * BROADCAST_SCALE), height=round(c["height"] * BROADCAST_SCALE))   # images and /spec
+    for c in (BROADCAST, CENTREFIELD)]          # (sport.toml [observation.camera_lod] broadcast_scale, baseball's own:
+                                                # the same pose and field of view, fewer pixels; the spectators' video and
+                                                # the peer levels' sight (scripted.Sight) keep BROADCAST and CENTREFIELD)
 HEAD = {"fovy_deg": R.D435I_FOVY, "width": 424, "height": 240}  # the real G1's head camera: the D435i's colour camera
                                                                 # (69.4 x 42.5 deg, Intel's D435 brief), 16:9 at 240
                                                                 # lines (nine G1s' tiles within the frame budget)
@@ -633,7 +639,7 @@ class Baseball(MatchBase):
         2026-10-29 and 2026-10-30)."""
         side, t = self.side_of_seat(seat), self.W.team
         return [head_camera(t.data.xpos[t.torso[i]], t.data.xmat[t.torso[i]].reshape(3, 3), e)
-                for e, i in self.on_field(side).items()] + [BROADCAST, CENTREFIELD]
+                for e, i in self.on_field(side).items()] + PLAYER_FIXED
 
     def render_state(self):
         return {"qpos": [float(x) for x in self.W.data.qpos]}
