@@ -22,7 +22,7 @@ from core.sport import LowLayer, check_command
 import robots as R
 from match import LINEUP, Baseball
 from renderers.base import Scene
-from scene import scene_xml
+from scene import scene_assets, scene_xml
 from skill_api import CONTRACTS
 from world import DT
 
@@ -98,7 +98,8 @@ class BaseballSport:
         return {}
 
     def scene(self, cfg):
-        return Scene(xml=scene_xml(), assets={})
+        xml = scene_xml()
+        return Scene(xml=xml, assets=scene_assets(xml))   # the meshes by name: [observation.camera_lod] replaces them
 
     def spec(self, cfg, seat, match):
         import field as F                               # bases: their centres (m, to the mm as [spec] field states them)
