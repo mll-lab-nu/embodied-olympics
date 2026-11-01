@@ -39,6 +39,46 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 1,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 31,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
  "practice": {
   "access": "throughout",
   "package": "open",
@@ -97,9 +137,15 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
-  "gpu_class": "rtx4090",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
   "gpus": 1,
   "memory": "16GiB",
   "network": {
@@ -226,6 +272,7 @@
  "title": "Robot badminton (Unitree G1) · Fixed opponent · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

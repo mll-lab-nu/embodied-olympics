@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:401186e417717e67da901eb49a0b294bc3659997a8b1e9a638a0fe9857b1752c",
+   "digest": "sha256:a45916b214e847e77dee31bca9a54e8f7371ce72099d25931437111e0a4a3870",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.8"
+   "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:742e457d0f99b43ea65b78c5dde462d7884d35078112b8030afb36728706c2eb",
+   "digest": "sha256:a1f5cfb858f2f2ffcc2b2ea23ba33d2f4fd7d93e18db252bad7ad5b9805ebef0",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.8"
+   "ref": "renderers@0.5.10"
   },
   "robot_assets": {
-   "digest": "sha256:e475ab9a938aa4f77a28f99cad1dc6b99348a8c3319527f9c12caefa413b87a3",
+   "digest": "sha256:8e97dfb36a0a4c54af48a02f53c6f8f2a9186de5e09118fba23606dab3fabc62",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8e8794234acfcd60e8a2e3347f85b0d63f28b63e6839b1cc890d6d5f28bea42f",
+   "digest": "sha256:abe07d8695d2256632abe1102c745f31bf1a9a1894e3eada7845dd7a4aa7ab4e",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:4c4e4837ab2c04d0ac0e7f14699de4f2f33c39330dc5746a4be4031a707948c6",
+   "digest": "sha256:510121d2c6dcf07405e52a49e7a2eb314027c6d82f212ad47e6f6398aa0c817e",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7c7d931fef1930bf416f1f7ef11e65aa319cec17c18441272c1858de36cc1b42",
+  "digest": "sha256:a111e0d4bd2352e9eaff242bedde5eeff9485b4d5d1307acc30d783613f057ae",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.8",
+  "core": "0.5.10",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -143,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:ca03f19f3f85dc3c5762682e7663c70ac6401d5dbec109075e1568dfb9e4b9af",
+  "digest": "sha256:db87845842dd1d005837d1159bc0238b61d46e86ef0ce1dd72528d2b73d6dcd3",
   "path": "taskspec.json"
  }
 }

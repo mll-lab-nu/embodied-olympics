@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0f6240dbdd38d848bd9967f70a8df875eb70e7a20856a197d1591c0b950b8b7d",
+   "digest": "sha256:d16cac8018e9bd37068ae25f5e9734c629e0c6af2a20919dae0ed94389ef3283",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.8"
+   "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:ed7da45bc346e71af10b25bf039f273749a5c1ede8277ef8a4ea67ccca701bbc",
+   "digest": "sha256:d82a57c729bde46f97764789bef5a64b7609b13ff4cf6a4dae51c11951f09368",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.8"
+   "ref": "renderers@0.5.10"
   },
   "robot_assets": {
-   "digest": "sha256:65eed1184eced651afcfd2afbf17b7ddfed7c3b7e535f6c2dc6abe2d3df4e499",
+   "digest": "sha256:19b1ea1bb9aa47945164b68100aa0c500bafb507db6aa227e852cd7a3ff9526f",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:604d06a601993a647e5c86078788850492dc55b21e54dba07d8dc40b91cf5601",
+   "digest": "sha256:ccfe130e1341de1e513d21304e797c70a6e4421f834db6f706b7e20fed1b4e93",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:43cae48ba4ce88e92ef2e652d1d952d3141a20909d57989c95d962730cd97c03",
+  "digest": "sha256:69370978149bdfc59a0c7e1219060f8ed7f46c1614ea0ff228cc9cc05f229d9b",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.8",
+  "core": "0.5.10",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-athlete",
  "taskspec": {
-  "digest": "sha256:80719f98904e6959ffeaff4882dbd04a8e4b4c942908dd05ba84c8d9c52f4def",
+  "digest": "sha256:9d7289eca8e2df6ed2f65481accce73eb5b77e5beddbb0ee282015dc9e06e6cc",
   "path": "taskspec.json"
  }
 }

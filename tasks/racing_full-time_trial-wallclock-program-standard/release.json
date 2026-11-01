@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "racing-full-time-trial-engineer/68d81322ed63",
+  "class": "racing-full-time-trial-engineer/d79c1637959c",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:3586e690167e6d2a380de3399e2e6f469e0778cf2a2e2cffdbb491a899a8733e",
-  "lock": "sha256:d29d0fd762ed2a4b477422ced855818879210d36eac9901457a08f0be37622a9",
-  "taskspec": "sha256:7b209096753b9c086a166cdc1f5f9ee6d761035349e8ddc4e5eed53148f24089"
+  "instruction": "sha256:088e3b1eac196c1337de6777aa70971d6229bb974b7f3d2e955c97faa04407e5",
+  "lock": "sha256:14e356597657b2f3355ae9ba988b1b6f42f58ce8416745b467837d92f2ae8467",
+  "taskspec": "sha256:3ea487da76f7652cedbe7fb85daa72fe77f04c3036522ea267ae502cf603961a"
  },
- "release": "sha256:68d81322ed631bee5f18bff424fc479df9b5a2d8d4e78745dc54b4c2a8d5a162",
+ "release": "sha256:d79c1637959cefd43c84eeef19d558ff4c74899561b7647f76990cc673f323b1",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
