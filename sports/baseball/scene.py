@@ -41,8 +41,11 @@ BOUNCE = {"ground": ("-20000 -114.19", "1.3 1.3 0.005 0.007 0.007"), "fence": ("
           "net": ("-5000 -136", "0.8 0.8 0.01 0 0")}
 if simplify.CONE == "elliptic":                   # the elliptic cone (simplify.py: 2 ms) keeps less of a steep hop's
     BOUNCE["ground"] = ("-20000 -108.2", "2.86 2.86 0.005 0.0064 0.0064")   # speed: refitted to the 1 ms world's
-    # bounces in the game's range (_scratch/turffit.py: the hop fit's 45 landings and vh 6-15, vz -2 to -8 m/s; speed
-    # kept, restitution, spin) and its roll (1.23 m/s^2): calibrate.hop's k_vh 0.554, e_vz 0.377 (1 ms 0.560, 0.383)
+    # bounces in the game's range (the hop fit's 45 landings and vh 6-15, vz -2 to -8 m/s: speed kept, restitution,
+    # spin after) and its roll (1.23 m/s^2), the 1 ms world being fitted to the data above (Brosnan et al. 2007;
+    # Gabrielsen): calibrate.hop's k_vh 0.554, e_vz 0.377 (1 ms 0.560, 0.383). The slide friction 2.86 is not a
+    # measured ball-on-grass coefficient: it is the parameter of MuJoCo's soft contact under the elliptic cone (its
+    # friction shared with the rolling resistance in one cone, the ball sinking 1-9 cm) that gives those bounces
 GRASS = "0.24 0.5 0.24 1"                         # the ground's colour without the looks
 FAR = (F.FENCE + 35.0) / 30.0                     # the far clip plane (x the extent, 30 m): 35 m past the fence (the
                                                   # hill, the scoreboard, the towers beyond it: 60 m at a 25 m fence)
