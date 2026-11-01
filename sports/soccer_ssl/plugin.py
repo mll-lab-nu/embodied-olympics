@@ -308,6 +308,14 @@ class SSLMatch(MatchBase):
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a
         # level full time ends the match as a draw, no shoot-out (S5's shoot-out stays for every other fixture)
         self.w.referee.draws = bool(getattr(cfg, "draws", None))
+        # the referee options under study (SSLREAL 11-01, sim/referee.py parse_rules: crash=autoref, pushing=autoref|off,
+        # ball_holding=off; the defaults judge as soccer_ssl-10 declares): an experiment switch, recorded as an event
+        rules = os.environ.get("RCB_SSL_REFEREE_RULES", "")
+        if rules:
+            from sim.referee import parse_rules  # noqa: PLC0415
+
+            self.w.referee.rules = parse_rules(rules)
+            self.w.referee.event("REFEREE_RULES", **self.w.referee.rules)
         self.dt = W.CONTROL_DT
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
         self.opp = (
