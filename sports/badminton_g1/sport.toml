@@ -168,8 +168,6 @@ latency_steps = 5                      # the camera latency the Host keeps (core
                                        # 95 ms at 30 fps; the head camera here gives a frame every 20 ms. The world draws
                                        # in time at x20 with osmesa (8 tiles ~240 ms wall = 12 ms of game time) and with
                                        # EGL (60-80 ms) at x2 and up (renderbench, 10-29)
-sim_cpus = 6                           # the sim container: two G1 worlds, the opponent's planner, the seats' plan and
-                                       # render workers, the core
 
 [observation.camera_lod]               # the camera-only simplification (core 0.5.4; drawn by the sport's own Views, BMX1
                                        # 10-30): the players' head-camera images only (both camera paths), never the physics,
@@ -285,8 +283,7 @@ from = "share"
 forfeit = 0.0
 range = [0, 1]
 
-[pool]
-cpus = 6
+[pool]                                 # (a seat's vCPUs: its track's budget, framework/task/defaults.toml [seat.cpus])
 memory = "16g"
 
 [seat]                                 # every task's player image: the physics the rules state, as code (the toolkit)
@@ -366,10 +363,10 @@ format = "match"                      # (framework/task/defaults.toml [seat] gpu
 action_level = "low"                  # preparation (the Athlete tasks: [timing] 30 min)
 agent_timeout_s = 23400               # 6.5 h: 2 h of preparation + the match (at x1 a few minutes of play) + up to 40 reviews of 300 s
 timing = { start_timeout_s = 7200 }
-pool = { cpus = 8, memory = "16g", gpus = 1 }   # Chi 2026-10-30: an Engineer seat has 8 CPUs (was 6)
+pool = { memory = "16g", gpus = 1 }             # (the seat's vCPUs: the Engineer track's budget)
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
 [[tasks]]
@@ -378,10 +375,10 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 23400               # as the match: 2 h of preparation, one GPU per seat (two per duel)
 timing = { start_timeout_s = 7200 }
-pool = { cpus = 8, memory = "16g", gpus = 1 }
+pool = { memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 24 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 [[tasks]]
 track = "athlete"
@@ -397,9 +394,16 @@ action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 23400
 timing = { start_timeout_s = 7200 }
-pool = { cpus = 8, memory = "16g", gpus = 1 }
+pool = { memory = "16g", gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
-observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true, sim_cpus = 16 }
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum.
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = { default = "VCPUMIN" }   # not measured yet (integration round 2, 11-01: the G1 stack predates CFGALIGN)
