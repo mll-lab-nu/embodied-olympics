@@ -1599,18 +1599,28 @@ REF_STILL = {"pitcher": 150, "batter": 350}     # control steps a placed robot s
                                                 # the match's (its pitch at the pitch clock's 13.5 s; the batter's
                                                 # swing about when a pitch comes)
 REF_POST = 300                                  # control steps watched after the rows (a fall counts)
-_RB = None
+REF_SEEDS = (1, 2, 3, 4)                        # the joint sensing's seeds a swing's handoff runs under (_ref_handoff;
+                                                # a match's is its seed: match.py)
+HANDOFF_ROLL, HANDOFF_Z = 60.0, 0.45            # deg, m: the trunk's roll at most, its height at least, through it
+_RB, _RBS = None, {}
 
 
 class RefBase:
     """A role's robot in the match's world under open robot control, placed as for a pitch, standing REF_STILL steps:
-    the world each measurement copies; and the reference's module."""
+    the world each measurement copies; and the reference's module. seed: its joint sensing's seed (None: Practice's)."""
 
-    def __init__(self, role: str):
+    def __init__(self, role: str, seed: int | None = None):
         import importlib.util
         sys.path.insert(0, os.path.dirname(REF))
-        from practice_world import Practice
+        from practice_world import ROLE, Practice
         self.sim = Practice(role, open=True)
+        if seed is not None:                    # the arbiters made anew with the seed (set_control), placed again
+            w = self.sim.w
+            w.team.sense_seed = int(seed)
+            for i in ROLE.values():
+                w.set_open(i, False)
+                w.set_open(i, True)
+            self.sim.place()
         self.sim.step(REF_STILL[role])
         spec = importlib.util.spec_from_file_location("ref_pitch", os.path.join(REF, "pitch.py"))
         self.mod = importlib.util.module_from_spec(spec)
@@ -1630,8 +1640,9 @@ class RefBase:
 
 
 def _ref_init(role):
-    global _RB
+    global _RB, _RBS
     _RB = RefBase(role)
+    _RBS = {s: RefBase(role, s) for s in REF_SEEDS} if role == "batter" else {}
 
 
 def _ref_pitch_cell(cell) -> dict:
@@ -1747,10 +1758,40 @@ def _ref_run(B: RefBase, rows, height: float, y: float, legs=None) -> dict:
             "power_w": [round(x, 1) for x in pw]}
 
 
+def _ref_handoff(B: RefBase, rows, legs, t_contact: float) -> dict:
+    """Swing rows (legs' offsets: legs) through the reference's lowering in B's world handed over as in a match: the
+    legs released after the rows (no walking policy: the stance's hold), at its contact (t_contact s after its first
+    row) the bat dropped and a walk_plan to first asked (refused with no walking policy), then REF_POST control steps:
+    a fall, the trunk's largest roll (deg) and lowest height, the walk_plan's answer."""
+    w, i, st = B.world()
+    Q, lead = B.mod.lead_in(np.asarray(st["targets"], float)[12:29], rows)
+    kc = st["k"] + 2 + lead + int(round(t_contact / DT))
+    off = None if legs is None else np.vstack([np.zeros((lead, 12)), legs])
+    why = B.send(w, i, B.mod._batch("batter", st, Q, st["k"] + 2, legs=off))
+    if why:
+        return {"why": why}
+    d, torso = w.data, w.team.torso[i]
+    roll, z, fell, walk = 0.0, 9.0, False, None
+    for _ in range(len(Q) + REF_POST + 2):
+        if w.team.k == kc:
+            w.drop_bat()
+            walk = w.command(i, {"type": "walk_plan", "goal": [*F.base_xy(1), 3.0]}, w.team.k) or "taken"
+        w.step()
+        T = d.xmat[torso].reshape(3, 3)
+        roll, z = max(roll, abs(math.degrees(math.atan2(T[2, 1], T[2, 2])))), min(z, float(d.xpos[torso][2]))
+        fell |= w.fallen(i)
+    return {"fell": fell, "roll_deg": round(roll, 1), "trunk_z": round(z, 3), "walk_plan": walk}
+
+
+def _handoff_ok(h: dict) -> bool:
+    return "why" not in h and not h["fell"] and h["roll_deg"] <= HANDOFF_ROLL and h["trunk_z"] >= HANDOFF_Z
+
+
 def _ref_swing(args) -> dict:
     """One of the grid's swings through the reference's lowering (_ref_run, its legs' offsets too), slowed (rows and
-    legs alike) in steps of 5 % until the batter stays up, keeps the bat in both hands and keeps the power cap: its
-    rows, legs and contact, measured about its own target (height, y)."""
+    legs alike) in steps of 5 % until the batter stays up, keeps the bat in both hands and keeps the power cap, and
+    stays up handed over as in a match under every seed of REF_SEEDS (_ref_handoff): its rows, legs and contact,
+    measured about its own target (height, y)."""
     s, (height, y) = args
     base = np.asarray(s["rows"], float)
     base_legs = np.asarray(s["legs"], float) if s.get("legs") else None
@@ -1762,12 +1803,18 @@ def _ref_swing(args) -> dict:
             return {"ok": False, "why": r["why"]}
         best = r["contact"]
         ok = not r["fell"] and r["grip_m"] <= GRIP_M and best is not None and power_pen(r["power_w"]) == 0.0
+        hand = [_ref_handoff(B, rows, legs, best["t"]) for B in _RBS.values()] if best else []
+        ok = ok and all(_handoff_ok(h) for h in hand)
         if ok or k == 30:
             return {"ok": ok, "slowed": round(1.0 + 0.01 * k, 2), "rows": np.round(rows, 4).tolist(),
                     "legs": None if legs is None else np.round(legs, 4).tolist(),
                     "contact": {key: best[key] for key in ("t", "y", "z")} if best else None,
                     "speed": best["speed"] if best else None, "zmin": r["zmin"], "grip_m": r["grip_m"],
-                    "power_w": r["power_w"]}
+                    "power_w": r["power_w"], "handoff": {
+                        "fell": sum(h.get("fell", True) for h in hand),
+                        "roll_deg": max((h.get("roll_deg", 180.0) for h in hand), default=None),
+                        "trunk_z": min((h.get("trunk_z", 0.0) for h in hand), default=None),
+                        "walk_plan": sorted({str(h.get("walk_plan", h.get("why"))) for h in hand})}}
 
 
 def _bail_watch(w: World, i: int) -> dict:
@@ -1834,9 +1881,10 @@ REF_GRID = (np.round(np.arange(0.45, 0.951, 0.05), 3), np.round(np.arange(-0.4, 
 
 def reference_tables(workers: int, rebase: bool = False):
     """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
-    grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the nine
-    swings slowed as needed (a swing keeping no limit within 30 % keeps its slowest run, its contact as measured).
-    rebase: the pitch's base motion the hand table's (throws.json, after its throw-base), its grid all of REF_GRID."""
+    grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the grid's
+    swings slowed as needed. rebase: the pitch's base motion the hand table's (throws.json, after its throw-base), its grid all of REF_GRID.
+    A swing that keeps no limit within 30 % (handed over too: _ref_swing) is the reference's own swing at its place if
+    that one keeps them, else the nearest one that does (the blend's grid keeps its size)."""
     import gzip
     import multiprocessing as mp
     path = os.path.join(REF, "tables.json.gz")
@@ -1857,14 +1905,29 @@ def reference_tables(workers: int, rebase: bool = False):
     print(f"pitch: {len(kept)} of {len(cells)} cells kept ({sum(len(c['releases']) for c in kept)} releases), "
           f"{time.time() - t0:.0f} s", flush=True)
     jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in batting.GRID for s in row]   # swings.json's
+    n = len(batting.GRID[0])
+    old = [s for row in T["swing"] for s in row]            # the reference's swings so far (same grid)
     with mp.get_context("fork").Pool(min(workers, len(jobs)), initializer=_ref_init, initargs=("batter",)) as pool:
         swings = pool.map(_ref_swing, jobs)
-    for (s, target), r in zip(jobs, swings):
-        print("swing", target, {k: r.get(k) for k in ("ok", "slowed", "contact", "speed", "zmin", "grip_m", "power_w",
-                                                      "why")})
+        for (s, target), r in zip(jobs, swings):
+            print("swing", target, {k: r.get(k) for k in ("ok", "slowed", "contact", "speed", "zmin", "grip_m",
+                                                          "power_w", "handoff", "why")})
+        bad = [k for k, r in enumerate(swings) if not r["ok"]]
+        again = pool.map(_ref_swing, [(old[k], (old[k]["contact"]["z"], old[k]["contact"]["y"])) for k in bad])
+    for k, r in zip(bad, again):                            # a swing keeping no limit: the reference's own there
+        print("kept the reference's swing at", divmod(k, n) if r["ok"] else "none at", divmod(k, n),
+              {key: r.get(key) for key in ("slowed", "contact", "speed", "handoff")})
+        if r["ok"]:
+            swings[k] = r
+    good = [k for k, r in enumerate(swings) if r["ok"]]
+    if not good:
+        raise RuntimeError("no swing keeps every limit handed over: tables not written")
+    for k in [k for k, r in enumerate(swings) if not r["ok"]]:    # else the nearest one that keeps them
+        g = min(good, key=lambda j: (abs(j // n - k // n) + abs(j % n - k % n), j))
+        print("the swing at", divmod(k, n), "replaced by the one at", divmod(g, n))
+        swings[k] = swings[g]
     if any(r.get("contact") is None for r in swings):
         raise RuntimeError("a swing has no contact: tables not written")
-    n = len(batting.GRID[0])
     T["swing"] = [[{"rows": r["rows"], "contact": r["contact"], **({"legs": r["legs"]} if r["legs"] else {})}
                    for r in swings[k:k + n]]
                   for k in range(0, len(swings), n)]
