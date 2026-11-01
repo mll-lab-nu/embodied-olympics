@@ -48,8 +48,11 @@ def one(args):
     spec = P.SPORT.spec(cfg, "A", m)
     spec["action_level"] = alevel
     player = hooks.make_player(variant, spec, "A", seed, 3, opts)
-    D = 3                                              # the simulated program latency (the former reaction delay)
-    every = int(opts.get("every", D))                  # tools/screen/play.py: a seat with nothing in flight observes every D
+    D = int(opts.get("D", 3))                          # the simulated program latency (the former reaction delay)
+    live = "live" in opts                              # --opt live=1 [--opt D=P]: the live loop of FlatReference.play: a
+    # new act as soon as the last took effect (every P steps), computed from the state P steps before its effect with
+    # lead = P (+ --opt ins=1: + the INS estimate's step) and play()'s hold
+    every = 1 if live else int(opts.get("every", D))                  # tools/screen/play.py: a seat with nothing in flight observes every D
     # steps; --opt every=9: the core client's loop over HTTP in a Harbor match (wait 0.05 s + the act's round trip)
     pending = []
     while not m.ev.over:
@@ -70,7 +73,11 @@ def one(args):
         if k % every == 0 and not pending:                  # one act in flight; observe again once it took effect
             st = m.observe("A")
             st["world"] = "running"
-            a = player.act({"state": st, "observation": {}})
+            if live:
+                a = player.act({"state": st, "observation": {}}, lead=(D + int(opts.get("ins", 0))) * 0.01,
+                               hold=min(player.HOLD_MAX_S, max(player.HOLD_S, player.HOLD_LOOPS * D * 0.01)))
+            else:
+                a = player.act({"state": st, "observation": {}})
             if a is not None:
                 pending = [(k + D, layer.parse("A", a, m, {}))]
         m.step()

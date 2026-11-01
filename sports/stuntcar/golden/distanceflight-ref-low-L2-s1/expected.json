@@ -1,11 +1,11 @@
 {
  "expect": {
-  "state_sha": "3351775bc330e4cb8210d21cea29fc3b1b2add8917d382120866970cf74689cf",
+  "state_sha": "4a0cbd2805e26f0364b51cd41b22d32ed60b2a6d66dfdcf0956bd5b04241bc21",
   "scores": {
-   "A": 79.732
+   "A": 78.575
   },
   "winner": null,
-  "k": 6779
+  "k": 6492
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'stuntcar', 'format': 'distanceflight', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None, 'level': 2}"
 }

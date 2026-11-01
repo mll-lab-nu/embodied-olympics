@@ -49,7 +49,7 @@ def test_exploit_bad_and_frozen_actions_are_refused():
     m, low, high = SPORT.build(BIG), SPORT.action_layer("low"), SPORT.action_layer("high")
     d0 = m.state_digest()
     good = {"type": "thrust", "nozzles": [0.0] * 10, "wheels": [0.0] * 4, "duration": 0.5}
-    for body in ({**good, "nozzles": [1.2] + [0.0] * 9}, {**good, "nozzles": [0.0] * 9}, {**good, "wheels": [3000.0, 0, 0, 0]},
+    for body in ({**good, "nozzles": [1.2] + [0.0] * 9}, {**good, "nozzles": [0.0] * 9}, {**good, "wheels": [6000.0, 0, 0, 0]},
                  {**good, "duration": 2.0}, {**good, "duration": 0.0}, {**good, "nozzles": [float("nan")] + [0.0] * 9},
                  {k: v for k, v in good.items() if k != "wheels"}, {**good, "spin": 1}, {"type": "fly"}):
         try:
@@ -244,7 +244,7 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     assert rows[3]["label"].startswith("roll right 2.0") and rows[4]["segments"][0]["axis"] == "roll left"
     assert rows[5]["label"].count("roll") == 2 and "1 reversal(s)" in rows[5]["label"]
     assert rows[6]["label"].startswith("pitch front 1.0")
-    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 3)
+    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 2)   # two count (11-01)
     assert abs(out["total_recomputed"] - tot) < 1e-9
     assert sorted((r_["run"], r_["novelty"]) for r_ in out["runs"] if r_["counted"]) == sorted((i + 2, nv) for i, _p, nv in pick)
     assert abs(ta.distance(roll, roll_m) - S.trajectory_distance(roll, roll_m)) < 1e-9
@@ -346,12 +346,13 @@ def test_exploit_safe_state_after_silence():
 
 def test_b9_reference_flies_flat_cases():
     """Robot and mode rule 2 (B9) under open control (gen-2): our reference program (builtin_players.FlatReference,
-    /spec and its INS only) flies sample events of both flat formats through the low level's parser with the match's
+    /spec and its INS only) flies sample events of the trick formats through the low level's parser with the match's
     timing (an act takes effect 3 steps after the state it answers, one in flight, a decision every 5 steps): no
     command is refused, and every event passes its format's success line."""
     import builtin_players as bp
     low = SPORT.action_layer("low")
-    for fmt, level, seed in (("trick", 1, 2), ("distanceflight", 3, 1)):
+    for fmt, level, seed in (("trick", 2, 2), ("trickopen", 2, 2)):   # 11-01: the released trick show; the distance
+        # flight (a preview) keeps its plan of the former car (not retuned for the Tesla-data car: screening/stuntx1_1101)
         cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
         m = SPORT.build(cfg)
         spec = SPORT.spec(cfg, "A", m)
@@ -378,18 +379,99 @@ def test_b9_reference_flies_flat_cases():
         assert m.ev.success() == 1, (fmt, level, seed, m.ev.total())
 
 
+def test_trickopen_is_the_big_air_rule():
+    """trickopen (Chi 11-01, FIS Big Air): 2 practice + 3 scored runs; the best two scored jumps of different tricks
+    count, judged by novelty: the pair with the highest points(A) + points(B) x novelty(B vs A); a mirror counts 10 %."""
+    assert S.FORMATS["trickopen"] == dict(practice=2, scored=3) and S.TRICKOPEN_SIGNATURES == 2
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])
+    roll_m = _content([((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    flip = _content([((0, 6.0, 0), 2 * math.pi / 6.0)])
+    ev = S.Event(1, 1, "trickopen")
+    assert ev.n_runs == 5
+    jump = lambda p_, c: dict(points=p_, content=c)
+    ev.results = [dict(run=1, practice=True, points=50.0, jumps=[jump(50.0, flip)])] + [
+        dict(run=k + 3, practice=False, points=p_, jumps=[jump(p_, c)]) for k, (p_, c) in
+        enumerate(((24.0, roll), (23.0, roll_m), (15.0, flip)))]
+    assert abs(ev.total() - (24.0 + 15.0)) < 1e-6                    # the roll and the flip; the mirror only 10 %
+    assert sorted(r for r, _p, _n in ev.diverse()[1]) == [3, 5]
+    ev.results = ev.results[:3]                                        # a roll and its mirror: 24 + 0.1 x 23
+    assert abs(ev.total() - (24.0 + 2.3)) < 1e-6
+
+
+class _LiveSeat:
+    """An in-process stand-in for the match service over HTTP (test_reference_play_acts_every_step): `status` is the
+    seat's state, `act` takes effect at the boundary of the step the service is at (L = 0) and replies with the state
+    after it, `wait` steps the world, `ready` resumes a review."""
+
+    seat = "A"
+
+    def __init__(self, m, low):
+        self.m, self.low, self.acts, self.steps = m, low, 0, 0
+
+    def now(self):
+        st = self.m.observe("A")
+        over = self.m.ev.over
+        st.update(world="frozen" if (self.m.review or over) else "running", step=self.m.k, done=over,
+                  phase="over" if over else ("review" if self.m.review else "running"), ready={"A": False})
+        return st
+
+    def step(self, n=1):
+        for _ in range(n):
+            if self.m.ev.over or self.m.review:
+                return
+            self.m.step()
+            self.steps += 1
+
+    def call(self, ep, body=None):
+        if ep == "status":
+            return self.now()
+        if ep == "ready":
+            self.m.resume()
+            return {"now": self.now()}
+        if ep == "wait":
+            self.step(max(1, int(round(float((body or {}).get("dt", 0.01)) / 0.01))))
+            return {"now": self.now()}
+        raise AssertionError(ep)
+
+    def act(self, cmd):
+        k = self.m.k
+        self.m.apply("A", self.low.lower("A", self.low.parse("A", cmd, self.m, {}), None, self.m)[0])   # Refused: bad
+        self.acts += 1
+        self.step(1)
+        return {"effect_step": k + 1, "now": self.now()}
+
+
+def test_reference_play_acts_every_step():
+    """The open task's oracle flies by the network path alone (FlatReference.play, the live loop at x1): no image, a
+    thrust command at every control step of a run while the car is in play, its state rolled forward over the measured
+    steps from the state to the effect; the event passes the format's success line."""
+    import builtin_players as bp
+    low = SPORT.action_layer("low")
+    cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=2, first="A", action_level="low", level=1)
+    m = SPORT.build(cfg)
+    spec = SPORT.spec(cfg, "A", m)
+    spec["action_level"] = "low"
+    pl = bp.Oracle(spec, "A", 2)
+    seat = _LiveSeat(m, low)
+    end = pl.play(seat)
+    assert end["done"] and m.ev.over and len(m.ev.results) == 5
+    assert pl.loop["acts"] == seat.acts and set(pl.loop["lead"]) == {1}          # every act from the state before it
+    assert seat.acts >= 0.95 * seat.steps, (seat.acts, seat.steps)                 # an act at (almost) every step
+    assert m.ev.success() == 1, m.ev.total()
+
+
 def test_exploit_start_bounce_is_no_jump():
-    """E9: a wheelie / bounce at the start (full rear bells and full wheel torque from standing: the car leaves the
-    floor for ~0.5 s but its CG rises < 0.1 m) is no jump: it neither ends the run's jump nor scores; a real hop after
-    it still counts (trick, trickopen, distanceflight)."""
+    """E9: a bounce at the start (all four corner jets full for 80 ms from standing: the car leaves the floor for
+    ~0.4 s but its CG rises ~0.3 m; 11-01: the rear-drive car no longer pops a wheelie under the rear bells) is no jump:
+    it neither ends the run's jump nor scores; a real hop after it still counts (trick, trickopen, distanceflight)."""
     for fmt in ("trick", "trickopen", "distanceflight"):
         ev = S.Event(1, 2, fmt)
         run = ev.run
         u = np.zeros(S.NN)
-        u[S.GROUPS["main"]] = 1.0
+        u[S.GROUPS["lift"]] = 1.0
         free = longest = 0
-        for _ in range(250):
-            run.set_command(u, np.full(4, 2500.0), 0.02)
+        for k in range(250):
+            run.set_command(u if k < 8 else np.zeros(S.NN), np.zeros(4), 0.01)
             run.step()
             free = free + 1 if not any(run.contacts()[0]) else 0
             longest = max(longest, free)
