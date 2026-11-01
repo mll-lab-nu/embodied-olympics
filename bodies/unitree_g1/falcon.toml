@@ -1,0 +1,25 @@
+# A walker's parameters (bodies/unitree_g1/body.py: loaded into the body declaration's [walk] only where this file
+# is present; Chi 10-30: the body files carry no policy code or data, a seat given no walker holds none of it)
+# FALCON (S8; MIT, policy/LICENSE.falcon): an optional walking policy, a sport opts in with rig(..., walker="falcon")
+# (falcon.py), or walker="falcon_legs": FALCON on the legs only (its arm actor not applied and fed back as 0, no wrist
+# residual; falcon.py). Trained in IsaacGym on the 29-DOF G1 with arm motions and forces on the hands. The weights of the
+# released sim2real/models/falcon/g1_29dof.onnx (onnx_sha256), unchanged, with a parity fixture (tools/export_falcon.py).
+[walk.falcon]
+weights = "policy/falcon_g1_29dof.npz"
+onnx_sha256 = "8ac8f51875b878a79d9b5782e702b66572697e204ed262e2002b55631f3105d0"
+rate_hz = 50
+history = 5                            # frames of 115 numbers in the observation (falcon.py)
+default_angles = [-0.1, 0.0, 0.0, 0.3, -0.2, 0.0, -0.1, 0.0, 0.0, 0.3, -0.2, 0.0, 0.0, 0.0, 0.0,
+                  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # 29 joints (S8 yaml)
+kp = [100, 100, 100, 200, 20, 20, 100, 100, 100, 200, 20, 20]    # the legs' PD (S8 yaml JOINT_KP, KD); the waist
+kd = [2.5, 2.5, 2.5, 5.0, 0.2, 0.1, 2.5, 2.5, 2.5, 5.0, 0.2, 0.1] # and the arms stay on the [controller] servo
+action_scale = 0.25
+action_clip = 100.0
+obs_scales = { ang_vel = 0.25, dof_vel = 0.05, base_height = 2.0 }
+base_height_m = 0.75                   # DESIRED_BASE_HEIGHT (S8 yaml)
+command_max = [1.0, 1.0, 1.0]          # the training range (S8 env config); [limits.walk] clips the command first
+speed_min_m_s = 0.2                    # training: a speed |(vx, vy)| below 0.2 is 0 (S8 env code)
+turn_min_rad_s = 0.2                   # ours: with no speed, a smaller yaw rate is 0 too (the robot stands)
+heading_gain = 0.5                     # training: yaw rate = 0.5 (heading target - heading), clipped (S8 env code)
+heading_error_max_rad = 1.0            # ours: the heading target stays this close to the heading
+wrist_residual_max_rad = 0.05          # ours: the arm actor's residual, added to the wrists' targets only, clipped

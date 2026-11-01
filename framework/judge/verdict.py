@@ -1134,7 +1134,20 @@ def _diagnostics(ev, f: Facts, validity, reports, api_rule, events, legacy_offic
             "hidden_seed_index": (legacy_official or {}).get("hidden_seed_index")}.items() if v is not None}
     if sport_fields is not None:
         out["sport_fields"] = {k: sport_fields[k] for k in sorted(sport_fields)}
+    pol = task_policies(ev)
+    if pol is not None:                     # an Engineer Task's preset platform policies ([] = none given; Chi 10-31)
+        out["policies"] = pol
     return out
+
+
+def task_policies(ev) -> list | None:
+    """The Engineer seat's preset platform policies the Task gave (TaskSpec v1 tools.policies, else the runtime
+    TaskSpec's policies); None for a Task that records none (an Athlete Task, a Task generated before 10-31)."""
+    ts = (getattr(ev, "task", None) or {}).get("taskspec") or {}
+    v = (ts.get("tools") or {}).get("policies") if isinstance(ts.get("tools"), dict) else None
+    if v is None:
+        v = ts.get("policies")
+    return [str(x) for x in v] if isinstance(v, list) else None
 
 
 def _sides(f: Facts, valid: bool, void_sides: set) -> tuple[dict, list, str | None]:

@@ -22,9 +22,10 @@ declaration and `tools/ci/check-robot-limits.py` (L6) runs it for every robot.
                   and a feed-forward torque, as the real command takes them (#417 option 4'); without gains the PD
                   runs at the vendor's real deployment gains ([walk], [lowlevel.default], [controller]); every torque,
                   feed-forward included, goes through the vendor curves and torque limits, so no gain gives more torque
-                  than the motor has; the only gain bound is the simulator's numerical-stability bound (body.toml
-                  [lowlevel.stability], bodies/gainbound.py: the explicit PD at the physics step h is stable while
-                  h^2 kp + 2 h kd < 4 I), not a realism value, gains above it clipped and reported; joint sensing at
+                  than the motor has; the PD's damping is integrated implicitly as Isaac Lab and mjlab do ([controller]
+                  pd_damping, bodies/servo.py), stable for any kd; the only gain bound is the simulator's numerical-
+                  stability bound on kp (body.toml [lowlevel.stability], bodies/gainbound.py: the explicit stiffness at
+                  the physics step h, kp < 4 I / h^2), not a realism value, a kp above it clipped and reported; joint sensing at
                   the real robot's level (body.toml [sensing], bodies/sensing.py: encoder quantisation, velocity-
                   estimate noise), seen by the PD and the seat alike, seeded, the same for both sides (issue #416)
   C  objects and  (1) general calibration, every sport: the ball, the equipment, the field surface and the contacts
@@ -147,9 +148,9 @@ def _lowlevel_problems(decl: dict) -> list[str]:
     """[lowlevel] (B): interface says what the real low-level command takes ("position", or "gains+torque" with a
     source). No gain caps (#417 option 4': the real command takes any gain); a "gains+torque" body declares the
     simulator's numerical-stability bound, [lowlevel.stability] inertia_kg_m2 for every [motors.assign] key (source
-    "DERIVED: bodies/gainbound.py ..."; kp_floor / kd_floor, a documented real gain above the edge, with the source
-    floor), and [lowlevel.default] (the gains without a command's own), when it has
-    one, with its source (S<k>)."""
+    "DERIVED: bodies/gainbound.py ..."; no kp_floor / kd_floor: the PD's damping is implicit, [controller]
+    pd_damping), and [lowlevel.default] (the gains without a command's own), when it has one, with its source
+    (S<k>)."""
     LL = decl.get("lowlevel")
     if not isinstance(LL, dict):
         return []
@@ -180,8 +181,9 @@ def _lowlevel_problems(decl: dict) -> list[str]:
                        "real-robot value)")
     elif S is not None:
         out.append("[lowlevel.stability] on a body whose real low-level command takes no gains")
-    if isinstance(S, dict) and (S.get("kp_floor") or S.get("kd_floor")):
-        out += _sourced(decl, src.get("floor"), "[lowlevel.source] floor")     # a documented real gain
+    if isinstance(S, dict) and ("kp_floor" in S or "kd_floor" in S):
+        out.append("[lowlevel.stability] kp_floor / kd_floor: gone (the PD's damping is implicit, [controller] "
+                   "pd_damping; the bound binds no documented gain)")
     if "default" in LL:
         out += _sourced(decl, src.get("default"), "[lowlevel.source] default")
     return out

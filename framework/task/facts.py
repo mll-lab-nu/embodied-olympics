@@ -153,13 +153,19 @@ def probe_task(sport: str, tid: str, t: dict, sim: Path, image: str) -> dict:
     d = gen.sportlib.decl(sport)
     env = {k: compose_default(v) for k, v in gen.sim_env(d, t).items() if k in CONFIG_ENV}
     env["RO_PLUGIN"] = "/srv/sport/plugin.py"
-    args = ["docker", "run", "--rm", "--name", f"eo-facts-{sport}-{os.getpid()}", "--network", "none",
+    tag = os.environ.get("RO_CI_TAG")              # fw-ci.yml: its cleanup step removes eo-facts-<tag>-* by name
+    name = "-".join(["eo-facts", *([tag] if tag else []), sport, str(os.getpid())])
+    args = ["docker", "run", "--rm", "--name", name, "--network", "none",
             *docker_limits.args(sport, memory="6g"), "--cpus", "2", "-v", f"{sim}:/srv:ro", "-w", "/srv",
             "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
     for k, v in sorted(env.items()):
         args += ["-e", f"{k}={v}"]
     args += [image, "python3", "-c", PROBE]
-    r = subprocess.run(args, capture_output=True, text=True, timeout=900)
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=900)
+    except subprocess.TimeoutExpired:              # the killed client leaves the container running: remove it
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=120)
+        return {"error": "probe timeout (900 s)"}
     for line in r.stdout.splitlines():
         if line.startswith("EO_FACTS "):
             return json.loads(line[len("EO_FACTS "):])

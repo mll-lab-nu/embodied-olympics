@@ -257,7 +257,8 @@ and the player is free to train its own gaits; the observation is the cameras, t
   No walk / stand / get-up / kick skill runs in the simulator for the Engineer's robots, and the seat holds no learned
   skill or weights.
 - **Engineer tasks** (`[[tasks]]` `match`, `duel`): one GPU per seat (`pool.gpus = 1`, the platform's class
-  `framework/task/defaults.toml [seat] gpu_class`: one RTX 4090; a duel uses two), 2 h of preparation (the entry's
+  `framework/task/defaults.toml [seat.gpu]`: half an RTX PRO 6000 Blackwell, one MIG 2g.48gb+gfx instance with
+  48 GB, about 1.1 × an RTX 4090; a duel uses two), 2 h of preparation (the entry's
   `timing.start_timeout_s = 7200`; the Athlete tasks keep `[timing]`'s 30 min), an agent budget of 6.5 h. The
   `team` preview keeps no GPU and 30 min.
 - **Reference program** (`builtin_players.JointReference`, the oracle of the low tasks, `[modes.low] oracle_class`):

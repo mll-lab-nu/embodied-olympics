@@ -3,14 +3,27 @@
 the match runs it, float64), for N seconds, in three trials:
 
   open      open loop, free root: both sides get the same rows (rest + small sines, 0.05 rad per joint); compared:
-            the root's path and the joints over the first 2 s (before an unbalanced robot falls)
+            the root's path and the joints over the first 2 s (before an unbalanced robot falls), strictly until the
+            first landing (a robot-floor contact back after LANDING_GAP_S without it: a foot set down again)
   held      closed loop, root held in the air (LIFT_M above the stand height, the referee's hold all the time): each
             side runs the same outer controller on its own state (rows = q_ref(t) + K (q_ref(t) - q)) along a fixed
             reference trajectory; compared: the joints and the tracking error; this isolates the chain (PD,
             latency, motors) from contact chaos (feet on the floor make GPU runs differ from each other by up to
             0.02 rad: MuJoCo Warp is not bit-reproducible)
   closed    the same controller, free root (the robot may fall: single trajectories diverge after impacts, so this
-            trial compares the first second strictly and reports the rest)
+            trial compares the first second strictly, until the first self-contact or landing, and reports the rest)
+
+The strict trials run with the chain's joint sensing off on both sides: the twin draws its noise from torch's
+generator and the CPU from numpy's, so the two sides would compare two noise samples, not two simulators (two seeds
+of the same CPU chain differ by 0.02-0.05 rad within 2 s on a G1 standing on its legs). A chain with sensing gets a
+fourth check on the twin alone, `sensing`: the twin's measured-minus-true joint angles and speeds (NOISE_WORLDS
+worlds, NOISE_S of physics steps, at rest and at 2 rad/s) have the chain's standard deviations within NOISE_REL.
+
+Contacts: one MuJoCo Warp step agrees with one MuJoCo C step to float32 rounding (about 1e-6 rad/s on the G1, with
+the damping implicit or explicit) in free motion and in resting contact, but an impact (a foot set down, a hand
+hitting the body) is resolved differently by the two contact solvers (1e-2 rad/s in one step), and the rows of
+the open-loop trial set an unbalanced robot rocking on its feet within about a second. So each strict window ends
+at the first impact the CPU side sees.
 
     from bodies.gpu import parity as P
     rep = P.run(model, chain, cpu="chain", seconds=4.0)        # needs the kit's Python (GPU twin) and a CPU Python
@@ -52,6 +65,10 @@ REF_AMP = 0.15                      # the closed-loop reference: this fraction o
 OPEN_AMP = 0.05                     # rad: the open-loop trial's sines
 LIFT_M = 0.5                        # the held trial's root above the stand height (no floor contact)
 K_OUTER = 0.5                       # the closed-loop trials' outer gain (row = q_ref + K (q_ref - q))
+LANDING_GAP_S = 0.1                 # a robot-floor contact pair absent this long and back: a landing (an impact)
+NOISE_WORLDS = 256                  # the sensing check: worlds, seconds, relative tolerance of the noise's std
+NOISE_S = 0.5
+NOISE_REL = 0.1
 
 
 def match_python() -> str:
@@ -104,7 +121,7 @@ def run_cpu(model_path: str, chain_json: str, cpu: str, seconds: float, prefix: 
         s = make()
         hold = seconds + 1.0 if trial == "held" else 0.0
         st = s.reset(q=chain.rest_q, hold_root_s=hold, lift=LIFT_M if trial == "held" else 0.0)
-        J, P, C = [], [], []
+        J, P, C, F = [], [], [], []
         for k in range(steps):
             if trial == "open":
                 row = open_rows(chain, k)
@@ -114,7 +131,9 @@ def run_cpu(model_path: str, chain_json: str, cpu: str, seconds: float, prefix: 
             J.append(np.asarray(st["joint_pos"], float))
             P.append(np.asarray(st.get("root_pos", np.zeros(3)), float))
             C.append(self_contact(getattr(s, "m", None), getattr(s, "d", None)))
-        out[trial] = {"joint_pos": np.array(J).tolist(), "root_pos": np.array(P).tolist(), "self_contact": C}
+            F.append(floor_pairs(getattr(s, "m", None), getattr(s, "d", None)))
+        out[trial] = {"joint_pos": np.array(J).tolist(), "root_pos": np.array(P).tolist(), "self_contact": C,
+                      "landing": landings(F, max(1, int(round(LANDING_GAP_S / chain.control_dt))))}
     return out
 
 
@@ -129,6 +148,40 @@ def self_contact(m, d) -> bool:
         if m.geom_bodyid[c.geom1] != 0 and m.geom_bodyid[c.geom2] != 0:
             return True
     return False
+
+
+def floor_pairs(m, d) -> set | None:
+    """The (robot geom, world geom) pairs in contact (the world: geoms of body 0, the floor), None without a model."""
+    if m is None or d is None:
+        return None
+    out = set()
+    for i in range(d.ncon):
+        c = d.contact[i]
+        b1, b2 = m.geom_bodyid[c.geom1], m.geom_bodyid[c.geom2]
+        if (b1 == 0) != (b2 == 0):
+            out.add((int(c.geom1), int(c.geom2)))
+    return out
+
+
+def landings(pairs: list, gap: int) -> list:
+    """Per control step: a robot-floor pair in contact that was in contact in none of the `gap` steps before (a foot
+    set down again: an impact); never in the first `gap` steps (the robot settling on the floor)."""
+    out = []
+    for k, p in enumerate(pairs):
+        if p is None or k < gap:
+            out.append(False)
+            continue
+        seen = set().union(*[q for q in pairs[k - gap:k] if q is not None])
+        out.append(bool(p - seen))
+    return out
+
+
+def strict_chain(chain):
+    """The chain of the strict trials: joint sensing off (module docstring)."""
+    from .chain import Chain
+    c = Chain.from_json(chain.to_json())
+    c.sensing = None
+    return c
 
 
 def _cpu_subprocess(model_path, chain_json, cpu, seconds, prefix) -> dict:
@@ -174,6 +227,41 @@ def run_gpu(model_path, chain, seconds: float, device: str = "cuda:0", prefix: s
     return out
 
 
+def run_sensing(model_path, chain, device: str = "cuda:0", prefix: str | None = None) -> dict | None:
+    """The twin's joint sensing against the chain's model (module docstring): NOISE_WORLDS worlds x NOISE_S of
+    physics steps of the twin's sensing (GpuTwin._measure) at the rest pose, at rest and at 2 rad/s; per joint the std
+    of measured - true angle (the model: q_std + q_std_v |qd|, the encoder's quantum adding quantum^2 / 12 in
+    variance) and speed (qd_std), as ratios measured / model. None without sensing."""
+    if chain.sensing is None:
+        return None
+    from . import _imports  # noqa: F401
+    import torch
+    from .twin import GpuTwin
+    tw = GpuTwin(model_path, chain, num_envs=NOISE_WORLDS, device=device, prefix=prefix, seed=1, graph=False)
+    s = chain.sensing
+    n = int(round(NOISE_S / chain.physics_dt))
+    rq, rv, bq, bv = [], [], 0.0, 0.0
+    for speed in (0.0, 2.0):
+        rest = chain.rest_q if chain.rest_q is not None else np.zeros(chain.n)
+        q = torch.as_tensor(np.asarray(rest, float), dtype=torch.float32, device=tw.dev).expand(tw.n_envs, -1).contiguous()
+        qd = torch.full_like(q, speed)
+        dq, dv = [], []
+        for _ in range(n):
+            qm, qdm = tw._measure(q, qd)
+            dq.append((qm - q).double().cpu().numpy())
+            dv.append((qdm - qd).double().cpu().numpy())
+        dq, dv = np.concatenate(dq), np.concatenate(dv)
+        mq = np.sqrt((np.asarray(s["q_std"]) + np.asarray(s["q_std_v"]) * speed) ** 2 + np.asarray(s["quantum"]) ** 2 / 12)
+        mv = np.asarray(s["qd_std"], float)
+        rq.append(np.where(mq > 0, dq.std(0) / np.where(mq > 0, mq, 1.0), 1.0))
+        rv.append(np.where(mv > 0, dv.std(0) / np.where(mv > 0, mv, 1.0), 1.0))
+        bq = max(bq, float(np.abs(dq.mean(0)).max()))
+        bv = max(bv, float(np.abs(dv.mean(0)).max()))
+    rq, rv = np.concatenate(rq), np.concatenate(rv)
+    return {"samples_per_joint": int(2 * n * tw.n_envs), "q_std_ratio": [float(rq.min()), float(rq.max())],
+            "qd_std_ratio": [float(rv.min()), float(rv.max())], "q_bias_max_rad": bq, "qd_bias_max_rad_s": bv}
+
+
 # ------------------------------------------------------------------------------------------------ comparing
 def compare(cpu: dict, gpu: dict, chain, seconds: float) -> dict:
     per_s = int(round(1.0 / chain.control_dt))
@@ -191,9 +279,12 @@ def compare(cpu: dict, gpu: dict, chain, seconds: float) -> dict:
         by = lambda x: [float(x[i:i + per_s].max()) for i in range(0, len(x), per_s)]  # noqa: E731
         sc = list(cpu[trial].get("self_contact") or [])
         first = next((k for k, v in enumerate(sc) if v), None)
-        cut = len(dj) if first is None or trial == "open" else max(first, 1)
+        land = next((k for k, v in enumerate(cpu[trial].get("landing") or []) if v), None)
+        ends = [k for k in ((None if trial == "open" else first), land) if k is not None]
+        cut = len(dj) if not ends else max(min(ends), 1)
         rep["trials"][trial] = {
             "first_self_contact_s": None if first is None else round((first + 1) * chain.control_dt, 3),
+            "first_landing_s": None if land is None else round((land + 1) * chain.control_dt, 3),
             "strict_until_s": round(cut * chain.control_dt, 3),
             "joint_rad_max_strict": float(dj[:cut].max()), "root_pos_m_max_strict": float(dp[:cut].max()),
             "joint_rad_max_by_second": by(dj), "root_pos_m_max_by_second": by(dp),
@@ -207,6 +298,12 @@ def check(rep: dict, tol: dict | None = None) -> list[str]:
     """The trials' deviations against the tolerances: [] = parity holds, else one line per failure."""
     tol = tol or TOLERANCES
     bad = []
+    sn = rep.get("sensing")
+    if sn:
+        for f in ("q_std_ratio", "qd_std_ratio"):
+            lo, hi = sn[f]
+            if lo < 1.0 - NOISE_REL or hi > 1.0 + NOISE_REL:
+                bad.append(f"sensing: {f} {lo:.3f}-{hi:.3f} (tolerance 1 +- {NOISE_REL})")
     for trial, T in tol.items():
         r = rep["trials"].get(trial)
         if r is None:
@@ -234,11 +331,13 @@ def run(model_path, chain, cpu: str = "chain", seconds: float = 4.0, device: str
     from .chain import Chain
     if not isinstance(chain, Chain):
         chain = Chain.from_json(chain)
-    c = _cpu_subprocess(model_path, chain.to_json(), cpu, seconds, prefix)
-    g = run_gpu(model_path, chain, seconds, device, prefix)
-    rep = compare(c, g, chain, seconds)
+    sc = strict_chain(chain)
+    c = _cpu_subprocess(model_path, sc.to_json(), cpu, seconds, prefix)
+    g = run_gpu(model_path, sc, seconds, device, prefix)
+    rep = compare(c, g, sc, seconds)
     rep.update(body=chain.body, revision=chain.revision, cpu=cpu, model=str(model_path), gpu_info=g.get("info"),
-               failures=check(rep))
+               sensing=run_sensing(model_path, chain, device, prefix))
+    rep["failures"] = check(rep)
     return rep
 
 

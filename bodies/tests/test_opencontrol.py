@@ -205,11 +205,12 @@ def test_limits():
     env_lo = []
 
     def probe(dd):                                            # every physics step: |torque| within the motor envelope
-        qd = dd.qvel[arb.vadr]
-        along, against = arb.act.limit(qd)
+        qd = dd.qvel[arb.vadr]                                # (the stage's torque: with implicit damping d.ctrl
+        along, against = arb.act.limit(qd)                    # also carries kd qd, the actuator's bias)
         lim = np.maximum(along, against)
-        worst[0] = max(worst[0], float(np.max(np.abs(dd.ctrl[arb.aid]) - np.minimum(lim, arb.tau_max))))
-        env_lo.append(np.all(np.abs(dd.ctrl[arb.aid]) <= arb.tau_max + 1e-9))
+        tau = arb.act.tau
+        worst[0] = max(worst[0], float(np.max(np.abs(tau) - np.minimum(lim, arb.tau_max))))
+        env_lo.append(np.all(np.abs(tau) <= arb.tau_max + 1e-9))
 
     q0 = arb.target().copy()
     far = q0.copy()
@@ -256,7 +257,7 @@ def test_agent_stepping_does_not_explode():
             arb.cmd_req = np.array([0.4, 0.0, 0.0])          # the shadow walker keeps walking (a test shortcut)
             run(m, d, arb, 1)
             assert np.isfinite(d.qpos).all() and np.abs(d.qvel).max() < 200.0
-            assert np.all(np.abs(d.ctrl[arb.aid]) <= arb.tau_max + 1e-9)
+            assert np.all(np.abs(arb.act.tau) <= arb.tau_max + 1e-9)       # the stage's torque (not d.ctrl)
 
 
 def test_switching_walker_agent_walker():
@@ -390,7 +391,7 @@ def report():
     for robot in ROBOTS:
         for walker in ([None, "falcon_legs"] if robot == "unitree_g1" else [None]):
             zmin, zmax, tmax, drift, arb, d = stand(robot, 20.0, walker=walker)
-            frac = np.abs(d.ctrl[arb.aid]) / arb.tau_max
+            frac = np.abs(arb.act.tau) / arb.tau_max
             print(f"  {robot} ({walker or 'unitree'} walker in the shadow): pelvis {zmin:.3f}..{zmax:.3f} m, "
                   f"tilt <= {tmax:.3f} rad after 1 s, drift {drift * 100:.1f} cm, saturations "
                   f"{ {k: sum(v.values()) for k, v in arb.saturation().items()} }, motor-curve clips "
