@@ -2355,6 +2355,56 @@ def test_engineer_worlds_need_no_skill_code():
         S._SKL = real_mod
 
 
+def _traj_rows_before(q):
+    """plugin.JointLayer.parse's row check as it was up to 11-01 (verbatim): the reference of the equivalence test."""
+    rows = []
+    for i, r in enumerate(q):
+        row = []
+        for j, x in enumerate(r):
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
+            row.append(round(float(x), 5))
+        rows.append(row)
+    return rows
+
+
+def test_traj_batch_check_equals_number_by_number():
+    """LATEACT 11-01: plugin.traj_rows checks a traj's rows as one array; on 20 000 random batches (valid values,
+    ints, values at and past +-3.3, NaN, inf, bools, None, strings, NumPy scalars, huge ints; 1-50 rows) it returns
+    the same rows (bit for bit, same types) or raises the same refusal as the number-by-number check it replaces, and
+    JointLayer.parse gives the same command."""
+    import random
+    rng = random.Random(11)
+
+    def value():
+        u = rng.random()
+        if u < 0.80:
+            return rng.uniform(-3.3, 3.3) * rng.choice((1.0, 1.0, 0.999999, 1e-7))
+        return rng.choice([3.3, -3.3, 3.3000001, -3.30001, 3, -2, 0, 4, float("nan"), float("inf"), -float("inf"),
+                           True, False, None, "1.0", np.float64(0.25), np.float32(1.5), np.int64(2), 10 ** 30,
+                           -(10 ** 400), 1e300, 0.123456789, 2.000005, 1.234565])
+
+    def outcome(f, q):
+        try:
+            return "ok", f(q)
+        except Exception as exc:  # noqa: BLE001
+            return type(exc).__name__, str(exc)
+
+    for n in range(20000):
+        rows = rng.choice((1, 2, 4, 16, 50))
+        bad = rng.random() < 0.5
+        q = [[(value() if bad and rng.random() < 0.02 else rng.uniform(-3.3, 3.3)) for _ in range(S.NJ)]
+             for _ in range(rows)]
+        a, b = outcome(_traj_rows_before, q), outcome(P.traj_rows, q)
+        assert a[0] == b[0] and repr(a[1]) == repr(b[1]), (n, a, b)
+        if a[0] == "ok":
+            assert all(type(x) is float for r in b[1] for x in r)
+    m = P.SPORT.build(dataclasses.replace(cfg("duel"), action_level="low"))
+    layer = P.SPORT.action_layer("low")
+    q = [[round(rng.uniform(-3.3, 3.3), 7) for _ in range(S.NJ)] for _ in range(50)]
+    got = layer.parse("A", {"type": "traj", "k0": 3, "q": q, "entity": "1"}, m, {})
+    assert got == {"type": "traj", "k0": 3, "q": _traj_rows_before(q), "entity": "1"}
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

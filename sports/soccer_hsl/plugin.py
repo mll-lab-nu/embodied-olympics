@@ -578,6 +578,40 @@ class RobotLayer(SchemaLayer):
         return {"robot": int(cmd["entity"]), **info}
 
 
+TRAJ_ABS = 3.3                      # |row value| a traj may carry (rad)
+_PLAIN = frozenset((int, float))
+
+
+def _traj_rows_each(q):
+    """traj rows checked number by number (the only path up to 11-01; now the path of a refusal and of values that
+    are not plain JSON numbers, e.g. NumPy scalars from an in-process player)."""
+    rows = []
+    for i, r in enumerate(q):
+        row = []
+        for j, x in enumerate(r):
+            if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > TRAJ_ABS:
+                raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-{TRAJ_ABS}, {TRAJ_ABS}]")
+            row.append(round(float(x), 5))
+        rows.append(row)
+    return rows
+
+
+def traj_rows(q):
+    """The rows of a traj (a list of lists of NJ values) checked as one array (LATEACT 11-01: number by number a
+    50-row batch of three robots took ~5 ms of the world process's GIL): the same refusals, in the same order (the
+    first bad value row by row: a batch with any bad value goes the number-by-number way) and the same values
+    (round(float(x), 5) of each) as _traj_rows_each."""
+    if not all(set(map(type, r)) <= _PLAIN for r in q):   # bool, str, None, NumPy scalars ...: number by number
+        return _traj_rows_each(q)
+    try:
+        a = np.array(q, dtype=np.float64)
+    except OverflowError:                                 # an int too large for a float: number by number
+        return _traj_rows_each(q)
+    if not (np.isfinite(a).all() and float(np.abs(a).max()) <= TRAJ_ABS):
+        return _traj_rows_each(q)                         # a refusal: the number-by-number path names the value
+    return [[round(x, 5) for x in r] for r in a.tolist()]
+
+
 class JointLayer(RobotLayer):
     """The low level: joints / traj / hold for one robot (same entity rule and 409 for a penalized robot; a fallen
     robot's rows are taken: the program gets it up). `traj` (rows of NJ) is checked here: core.sport.check_command has no rows type (pilot fix 2026-10-13: the first
@@ -599,14 +633,7 @@ class JointLayer(RobotLayer):
         if not isinstance(q, list) or not 1 <= len(q) <= S.TRAJ_MAX or any(
                 not isinstance(r, list) or len(r) != NJ for r in q):
             raise Refused(f"traj.q must be a list of 1-{S.TRAJ_MAX} rows of {NJ} numbers")
-        rows = []
-        for i, r in enumerate(q):
-            row = []
-            for j, x in enumerate(r):
-                if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
-                    raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
-                row.append(round(float(x), 5))
-            rows.append(row)
+        rows = traj_rows(q)
         k0 = body.get("k0", match.k)
         if isinstance(k0, bool) or not isinstance(k0, (int, float)) or k0 != int(k0) or k0 < 0:
             raise Refused("traj.k0 must be a non-negative integer")

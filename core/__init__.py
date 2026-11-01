@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.10"  # 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+VERSION = "0.5.11"  # 0.5.11 (LATEACT 11-01). check_body and check_action check a list of plain numbers in one pass (C:
+# set(map(type)), map(math.isfinite), max(map(abs))) instead of a Python call per number; anything else (a refusal, a
+# bool, a NumPy scalar, a nested list at the depth limit) takes the item-by-item walk of 0.5.10, so every body is
+# accepted or refused with the same text as before (core/tests/test_batch_check.py: 30 000 random bodies against
+# 0.5.10's code). A 50-row joint-target batch of three robots (3 450 numbers) spent ~1 ms of the world process's GIL
+# here. The world, the records and the replays are unchanged.
+# 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
 # main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
 # "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
 # its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its
