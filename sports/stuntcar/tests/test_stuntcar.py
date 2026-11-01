@@ -171,10 +171,10 @@ def test_exploit_trick_measured_and_diverse():
     assert big["dd"] < one["dd"] - 0.6
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
     assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
-    # a reversal (>= 90 deg each way) and an axis change
-    rv = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    # a reversal and an axis change link two full turns (STUNTGAME 11-01)
+    rv = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
-    ax = _content([((4.0, 0, 0), 0.6), ((0, 4.0, 0), 0.6)])
+    ax = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)])
     assert ax["axis_changes"] == 1 and ax["reversals"] == 0
     # the total: points x novelty; mirrored and 2-vs-3 rolls the same way are near-duplicates
     roll3 = _content([((10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
@@ -192,25 +192,59 @@ def test_exploit_trick_measured_and_diverse():
 
 def test_exploit_wobble_and_unstable_holds_score_nothing():
     """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
-    the attitude stays within 3 deg for at least 0.5 s while tilted at least 20 deg."""
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (STUNTGAME 11-01: was 20)."""
     dt, ws = 0.01, []
     for k in range(300):                                        # +-10 deg roll wobble at 2 Hz for 3 s
         ws.append(np.array([math.radians(10.0) * 2 * math.pi * 2 * math.cos(2 * math.pi * 2 * k * dt), 0.0, 0.0]))
     wob = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
     assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
-    steady = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg held 1 s
-    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 30.0) < 0.5
+    steady = S.flight_content([_tilted(70.0)] * 100, [np.zeros(3)] * 100, dt)           # 70 deg held 1 s
+    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 70.0) < 0.5
     assert S.content_value(steady)["holds"] > 0.3
-    shaky = [_tilted(30.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
+    slight = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg: no held attitude
+    assert not slight["holds"]
+    shaky = [_tilted(70.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
     assert not S.flight_content(shaky, [np.zeros(3)] * 100, dt)["holds"]
     level = S.flight_content([_tilted(5.0)] * 100, [np.zeros(3)] * 100, dt)             # near level: no hold
     assert not level["holds"]
-    short = S.flight_content([_tilted(30.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
+    short = S.flight_content([_tilted(70.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
     assert not short["holds"]
     held = dict(profile=[], hold_g=steady["hold_g"])
     plain = dict(profile=[], hold_g=None)
     assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
 
+
+
+def test_exploit_rocking_and_slight_tilts_score_nothing():
+    """E11 (STUNTGAME 11-01, screening/stuntgame_1101_zh.md): rocking the car back and forth (+-50 deg, 100 deg per
+    swing) earns no rotation and no reversal (it paid more than a full roll before); a half turn whose axis wobbles still
+    counts; tilting round in a circle (coning) earns nothing; a half turn and back is rotation (as much as one full
+    roll) with no reversal; two full turns in opposite directions are a reversal; coasting tilted 25 deg is no held
+    attitude."""
+    dt = 0.01
+
+    def swing(deg, sec, sign):            # one triangular-rate swing about body x
+        n = int(round(sec / dt))
+        peak = 2 * math.radians(deg) / sec
+        return [np.array([sign * peak * (2 * s if s < 0.5 else 2 * (1 - s)), 0.0, 0.0]) for s in ((i + 0.5) / n for i in range(n))]
+    ws = swing(50, 0.3, 1)
+    for i in range(5):
+        ws += [np.zeros(3)] * 4 + swing(100, 0.42, -1 if i % 2 == 0 else 1)
+    ws += [np.zeros(3)] * 4 + swing(50, 0.3, 1)
+    rock = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    assert rock["turns"] == 0 and rock["reversals"] == 0 and not rock["segments"]
+    c, sn = math.cos(math.radians(40.0)), math.sin(math.radians(40.0))   # the axis swings 80 deg: two segments
+    wob = _content([((0, sn * 4.0, -c * 4.0), math.radians(110) / 4.0), ((0, -sn * 4.0, -c * 4.0), math.radians(105) / 4.0)])
+    assert len(wob["segments"]) == 2 and wob["axis_changes"] == 0 and abs(wob["turns"] - 215 / 360) < 0.02
+    cone = _content([((4.0, 0, 0), math.radians(100) / 4.0), ((0, 4.0, 0), math.radians(100) / 4.0),
+                     ((-4.0, 0, 0), math.radians(100) / 4.0), ((0, -4.0, 0), math.radians(100) / 4.0)])
+    assert cone["turns"] == 0 and cone["axis_changes"] == 0 and not cone["segments"]
+    half = _content([((6.0, 0, 0), math.pi / 6.0 * 1.05), ((-6.0, 0, 0), math.pi / 6.0 * 1.05)])
+    assert len(half["segments"]) == 2 and half["reversals"] == 0 and abs(half["turns"] - 1.05) < 0.02
+    full = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert full["reversals"] == 1
+    coast = S.flight_content([_tilted(25.0, (0.0, 1.0, 0.0))] * 200, [np.zeros(3)] * 200, dt)
+    assert not coast["holds"]
 
 def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     """screen/trick_analysis.py labels each jump from its measured content (segments with axis and direction,
@@ -224,10 +258,10 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     spec = importlib.util.spec_from_file_location("trick_analysis_t", p)
     ta = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ta)
-    hold = S.flight_content([_tilted(60.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
+    hold = S.flight_content([_tilted(70.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
     roll = _content([((-10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
     roll_m = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
-    rev = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    rev = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     flip = _content([((0, -6.0, 0), 2 * math.pi / 6.0)])
     contents = [hold, roll, roll_m, rev, flip]
     pts = [35.5, 30.0, 29.0, 20.0, 25.0]
@@ -240,7 +274,7 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
                                                                                     success=0, results=res)), default=float))
     out = ta.analyse(run)
     rows = {x["run"]: x for x in out["runs"]}
-    assert "hold 60deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 60.0
+    assert "hold 70deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 70.0
     assert rows[3]["label"].startswith("roll right 2.0") and rows[4]["segments"][0]["axis"] == "roll left"
     assert rows[5]["label"].count("roll") == 2 and "1 reversal(s)" in rows[5]["label"]
     assert rows[6]["label"].startswith("pitch front 1.0")

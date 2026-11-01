@@ -673,9 +673,10 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              # trajectory in the air, independent of axis labels and of any trick list (flight_content, trick_difficulty)
              rot_tol_deg=30.0,                                         # the display label (trick_name) only
              seg_min_deg=90.0, seg_rate_min=0.5, seg_break_deg=60.0, seg_gap_s=0.3,
+             chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
              per_turn=0.8, max_turns=6.0, per_reversal=0.4, max_reversals=4, per_axis_change=0.3, max_axis_changes=4,
              axis_change_deg=(45.0, 135.0), per_combo_turn=0.5,
-             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=20.0, per_hold_s=0.3, hold_max=1.2,
+             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,   # tilt 20 -> 60
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
              novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
@@ -685,14 +686,20 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
 #     and the rate's direction stays within 60 deg of the segment's mean axis (a pause over 0.3 s or a turn of the
 #     axis ends it); a segment COUNTS when it turns at least 90 deg (smaller ones: wobble and corrections, no credit)
+#     and its chain turns the car at least 150 deg, a half turn within 30 deg: a chain = consecutive such segments with
+#     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
+#     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
+#     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
 #   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
 #     turns = the counted segments' rotation (the integral of |w|) / 360 deg, at most 6 (linear: every turn the same)
 #     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
-#     axis change = consecutive counted segments 45-135 deg apart, at most 4
+#     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
+#       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
 #     combo turns = sum over counted segments of turns x mix(axis), mix = (1 - max|a_i|) / (1 - 1/sqrt 3): 0 about a
 #       body axis, 1 about the body diagonal (rotation about two or three axes at once)
 #     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
-#       20 deg from level earns 0.3 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 1.2 in all
+#       60 deg from level earns 0.3 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 1.2 in all
+#       (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is no held attitude)
 #     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
 #   diversity (Event.total): the counted jumps (trickopen and trick: 2, the FIS Big Air rule of 11-01: the best two
 #     scored jumps of different tricks, "different" judged by novelty) each score points x novelty, novelty =
@@ -782,13 +789,27 @@ def flight_content(qs, ws, dt):
         cur["vec"] = cur["vec"] + w * dt
         cur["ang"] += r * dt
     close()
+    cand = [g for g in segs if math.degrees(g["ang"]) >= sc["seg_min_deg"]]
+    chains = []                     # STUNTGAME 11-01: consecutive segments with no reversal between them
+    for g in cand:
+        if chains:
+            p = chains[-1][-1]["vec"]
+            c = float(np.dot(p, g["vec"])) / max(float(np.linalg.norm(p) * np.linalg.norm(g["vec"])), 1e-12)
+            if math.degrees(math.acos(max(-1.0, min(1.0, c)))) <= sc["axis_change_deg"][1]:
+                chains[-1].append(g)
+                continue
+        chains.append([g])
     counted = []
-    for g in segs:
-        if math.degrees(g["ang"]) >= sc["seg_min_deg"]:
+    for ch in chains:
+        if math.degrees(float(np.linalg.norm(sum(g["vec"] for g in ch)))) < sc["chain_min_deg"]:
+            continue                # the chain does not turn the car a half turn: rocking, tilting out and back, coning
+        for g in ch:
             a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
             counted.append(dict(deg=round(math.degrees(g["ang"]), 1), axis=[round(float(v), 4) for v in a]))
     rev = axc = 0
     for g0, g1 in zip(counted, counted[1:]):
+        if min(g0["deg"], g1["deg"]) < sc["link_min_deg"]:
+            continue                # a reversal / an axis change links two full turns (STUNTGAME 11-01)
         ang = math.degrees(math.acos(max(-1.0, min(1.0, float(np.dot(g0["axis"], g1["axis"]))))))
         if ang > sc["axis_change_deg"][1]:
             rev += 1
