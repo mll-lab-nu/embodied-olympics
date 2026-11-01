@@ -51,9 +51,9 @@
  "left_knee_link.stl": {
   "faces": [
    2564,
-   1344
+   512
   ],
-  "sha256": "d1b11692dc7ee55c63fc410512cab1a8054187852b68127a225feb94a5cfbc21"
+  "sha256": "1292ec76d270ae7fcda70591f64caf9f3ad413280aacda529bfbb8d5b253465b"
  },
  "left_rubber_hand.stl": {
   "faces": [
@@ -121,9 +121,9 @@
  "pelvis_contour_link.stl": {
   "faces": [
    8906,
-   8744
+   1292
   ],
-  "sha256": "791e013965d72f5420a313b4473aec0a82d36629f558451de4bfff885f16aa48"
+  "sha256": "827644bd37f503165cb2adf266dfaad3400623689c1ba577be3d26c80f247200"
  },
  "right_ankle_pitch_link.stl": {
   "faces": [
@@ -170,9 +170,9 @@
  "right_knee_link.stl": {
   "faces": [
    2552,
-   1394
+   508
   ],
-  "sha256": "2c3108ecece1b4f7c559d7544b8d7c7cc43c59665b7ab5a1d233cf55cf07134a"
+  "sha256": "8b6138bbf332e724ac85e938032910434c7b11a17ab07ea9bf52af6ddc49dd1b"
  },
  "right_rubber_hand.stl": {
   "faces": [
@@ -226,9 +226,9 @@
  "torso_link_rev_1_0.stl": {
   "faces": [
    7710,
-   3193
+   1541
   ],
-  "sha256": "7c4eb12ab6da71013ae7b9b636afe263a33717ddd1d0fe2b74b4212f5328f522"
+  "sha256": "b86bdfa507f98e4e5cbbf65d70e5fd9001d8983bd5f4185e6376fa09ed75f076"
  },
  "waist_roll_link_rev_1_0.stl": {
   "faces": [
