@@ -1,9 +1,9 @@
-"""Javelin's practice partner: the black-box practice NPC (decided 10-21; sport.toml [devworld.npc]).
+"""Javelin's practice player: the black-box practice player (decided 10-21; sport.toml [devworld.practice_player]).
 
 A player program of its own, written for practice only: none of the official field's levels (the scripted robots of
 the single format) and not the reference player (builtin_players.py); it shares no code or data with either. It runs
-in its own container next to a seat's practice service (core/npc.py serves it) and throws for the second seat of a
-practice final (opponent "npc": a final of two, sports/_kit/throwing/sport.py practice_config) through the player's
+in its own container next to a seat's practice service (core/practice_player.py serves it) and throws for the second seat of a
+practice final (opponent "practice_player": a final of two, sports/_kit/throwing/sport.py practice_config) through the player's
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the
 low action level (stance, plan). No ground truth, no simulator import.
 
@@ -21,7 +21,7 @@ low action level (stance, plan). No ground truth, no simulator import.
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
            (observation body.last_release), so that the next one leaves towards the middle of the sector
   motion   the technique (technique.json: key poses, their times, the release time and the stance; found offline by a
-           search of its own, sports/javelin/screen/npc.py) as 100 Hz joint targets along a smooth curve through the
+           search of its own, sports/javelin/screen/practice_player.py) as 100 Hz joint targets along a smooth curve through the
            stand (/spec robot.stand) and the key poses, within the joints' ranges and speed limits (/spec robot.joints),
            with their speeds; sent after the stance as plans of PART rows, each at the control step where the one
            before ends (k0)
@@ -193,7 +193,7 @@ def plans(rows, speeds, release_s, k0) -> list[dict]:
 
 
 class Partner:
-    """The practice partner: on each of its trials (one per round) a look down the runway from its far technique's
+    """The practice player: on each of its trials (one per round) a look down the runway from its far technique's
     mark, the wind read there, then the stance and the plans of the technique the wind calls for; nothing on another
     athlete's trial."""
 

@@ -1,5 +1,5 @@
 """javelin's practice worlds (sport.toml [devworld]; sports/_kit/throwing/sport.py practice_config) and its practice
-partner (npc/partner.py, [devworld.npc]). The partner's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
+partner (practice_player/partner.py, [devworld.practice_player]). The partner's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
 the tests that need it run in the repository only."""
 import ast
 import contextlib
@@ -28,10 +28,10 @@ HERE = Path(__file__).resolve().parents[1]
 PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 DECL = load(PLUGIN)
-NPC = HERE / "npc"
+PP_DIR = HERE / "practice_player"
 SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1,
                      platform={"B": {"kind": "scripted", "ref": "opponent", "levels": ["L1", "L2", "L3"]}})
-with_npc = (pytest.mark.skipif(not NPC.is_dir(), reason="the partner's directory is not in the sim (NOT_IN_SIM)")
+with_pp = (pytest.mark.skipif(not PP_DIR.is_dir(), reason="the partner's directory is not in the sim (NOT_IN_SIM)")
             if pytest else (lambda f: f))
 
 
@@ -46,7 +46,7 @@ def _raises(exc):
 
 
 class _Idle:
-    """A stand-in practice NPC (core/npc.py Local): never acts; counts its calls by whose trial it is."""
+    """A stand-in practice player (core/practice_player.py Local): never acts; counts its calls by whose trial it is."""
     calls: list = []
 
     def __init__(self, spec, seat, seed):
@@ -57,28 +57,28 @@ class _Idle:
         return None
 
 
-def _npc_env(player):
-    os.environ["PRACTICE_NPC_LOCAL"] = player
+def _pp_env(player):
+    os.environ["PRACTICE_PLAYER_LOCAL"] = player
     taskspec.reset()
 
 
-def _npc_off():
-    os.environ.pop("PRACTICE_NPC_LOCAL", None)
+def _pp_off():
+    os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
     taskspec.reset()
 
 
 def test_exploit_official_field_never_in_practice():
     """No scripted robot in any practice world: opponent none is the player's final alone (no field, no platform
-    side), npc a final of two seats; an official level is refused; the sport offers no official level."""
+    side), practice_player a final of two seats; an official level is refused; the sport offers no official level."""
     alone = SPORT.practice_config(SINGLE, "A", "none", 3, None)
     m = SPORT.build(alone)
     assert alone.seats == ("A",) and alone.platform is None and alone.level is None
     assert m.who == {1: "A"} and m.field is None and m.F is None and not m.scripted and not m.single
     assert m.tiebreaks() == [] and len(m.observe("A")["standings"]) == 1
-    two = SPORT.practice_config(SINGLE, "A", "npc", 3, None)
+    two = SPORT.practice_config(SINGLE, "A", "practice_player", 3, None)
     m2 = SPORT.build(two)
     assert two.seats == ("A", "B") and m2.who == {1: "A", 2: "B"} and m2.field is None and not m2.scripted
-    m3 = SPORT.build(SPORT.practice_config(SINGLE, "A", "npc", 3, None, first="opponent"))
+    m3 = SPORT.build(SPORT.practice_config(SINGLE, "A", "practice_player", 3, None, first="opponent"))
     assert m3.who == {1: "B", 2: "A"} and m3.on_turn("B") and not m3.on_turn("A")
     for opp in ("L1", "L2", "L3", "self"):
         with _raises(Refused):
@@ -106,64 +106,64 @@ def test_exploit_official_field_never_in_practice():
         w.close()
 
 
-def test_npc_world_partner_seat_acts_only_through_its_seat():
-    """The practice NPC drives seat B of the final of two; the player's acts on B's trial are refused; a final of two
+def test_practice_player_world_partner_seat_acts_only_through_its_seat():
+    """The practice player drives seat B of the final of two; the player's acts on B's trial are refused; a final of two
     is decided by the tiebreaks."""
     _Idle.calls = []
-    _npc_env("test_javelin_practice:_Idle")
+    _pp_env("test_javelin_practice:_Idle")
     try:
-        w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "npc", 3, first="opponent")
+        w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "practice_player", 3, first="opponent")
         try:
-            assert w.mine == ("A",) and w.npc_seats == ("B",)
+            assert w.mine == ("A",) and w.pp_seats == ("B",)
             r = w.step({"acts": [{"type": "stance", "x": -2.0, "y": 0.0, "facing": 0.0}], "n": 20})
-            assert r["results"][0].get("error") == "it is not your trial" and r["npc"]["faults"] == 0
+            assert r["results"][0].get("error") == "it is not your trial" and r["practice_player"]["faults"] == 0
             assert _Idle.calls and all(_Idle.calls)                 # it was asked on its own trial
             assert [x[0] for x in SPORT.build(w.cfg).tiebreaks()] == list(throwing_sport.TIEBREAKS)
         finally:
             w.close()
     finally:
-        _npc_off()
+        _pp_off()
 
 
 # --------------------------------------------------------------------------------------------- the partner itself
 def _partner():
-    sys.path.insert(0, str(NPC))
+    sys.path.insert(0, str(PP_DIR))
     import partner
     return partner
 
 
-@with_npc
+@with_pp
 def test_partner_is_a_black_box():
     """The partner imports the standard library, numpy and Pillow only (no simulator, no official module), no file of
-    it is a file of the sport (framework/task/practice.py npc_problems checks the release the same way), and its
+    it is a file of the sport (framework/task/practice.py practice_player_problems checks the release the same way), and its
     technique is its own."""
     import hashlib
     allowed = {"__future__", "base64", "io", "json", "math", "os", "numpy", "PIL"}
-    for f in NPC.rglob("*.py"):
+    for f in PP_DIR.rglob("*.py"):
         tree = ast.parse(f.read_text())
         mods = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
         mods |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert mods <= allowed, (f.name, mods - allowed)
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()       # noqa: E731
     sport = {digest(p) for p in HERE.rglob("*")
-             if p.is_file() and NPC not in p.parents and "__pycache__" not in p.parts}
-    assert not [p.name for p in NPC.rglob("*") if p.is_file() and digest(p) in sport]
-    assert DECL["devworld"]["npc"]["official"] is False
-    mine = json.loads((NPC / "technique.json").read_text())
+             if p.is_file() and PP_DIR not in p.parents and "__pycache__" not in p.parts}
+    assert not [p.name for p in PP_DIR.rglob("*") if p.is_file() and digest(p) in sport]
+    assert DECL["devworld"]["practice_player"]["official"] is False
+    mine = json.loads((PP_DIR / "technique.json").read_text())
     official = technique.load(str(HERE / "techniques.json"))
     for k in ("far", "safe"):
         assert all(list(t.keys) != mine[k]["keys"] for t in official.values()), k
 
 
-@with_npc
+@with_pp
 def test_partner_acts_only_on_its_trial():
     partner = _partner()
-    spec = seat_spec(SPORT, SPORT.practice_config(SINGLE, "A", "npc", 3, None), "B", plugin=PLUGIN)
+    spec = seat_spec(SPORT, SPORT.practice_config(SINGLE, "A", "practice_player", 3, None), "B", plugin=PLUGIN)
     p = partner.Partner(spec, "B", 3)
     st = {"round": 1, "step": 0, "trial": {"yours": False}, "body": {"last_release": None}}
     assert p.act({"state": st, "observation": {}}) is None
     first = p.act({"state": {**st, "trial": {"yours": True}}, "observation": {}})
-    far = json.loads((NPC / "technique.json").read_text())["far"]
+    far = json.loads((PP_DIR / "technique.json").read_text())["far"]
     assert first == {"type": "stance", "x": far["x"], "y": far["y"], "facing": partner.LOOK_FACING} and not p.log
     early = {**st, "step": partner.LOOK - 1, "trial": {"yours": True}}
     assert p.act({"state": early, "observation": {}}) is None and not p.log  # its image not there yet: it waits
@@ -175,7 +175,7 @@ def test_partner_acts_only_on_its_trial():
     assert sum(x["release_s"] >= 0 for x in parts) == 1
 
 
-@with_npc
+@with_pp
 def test_partner_sees_from_the_head_camera_where_the_world_draws_it():
     """Its head camera standing ready (TORSO_READY and the /spec mount) is the one the world draws, at any stance."""
     import mujoco
@@ -196,12 +196,12 @@ def test_partner_sees_from_the_head_camera_where_the_world_draws_it():
         assert np.allclose(lens.u, live["up"], atol=1e-3), st
 
 
-@with_npc
+@with_pp
 def test_partner_expands_its_technique_as_the_kit_does():
     """Its own expansion of the key poses is the kit's (kit.throwing.technique), so it throws what its search scored."""
     partner = _partner()
     spec = seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
-    mine = json.loads((NPC / "technique.json").read_text())
+    mine = json.loads((PP_DIR / "technique.json").read_text())
     for k in ("far", "safe"):
         t = mine[k]
         rows, qd, rel = partner.expand(t, spec["robot"])
@@ -210,33 +210,33 @@ def test_partner_expands_its_technique_as_the_kit_does():
         assert rows == ref["rows"] and qd == ref["qd"] and rel == ref["release_s"], k
 
 
-@with_npc
+@with_pp
 def test_partner_reads_the_wind_and_throws_in_a_practice_final():
     """In a final of two (the partner first) it reads the round's wind off the windsocks, throws its trial and nothing
     on the player's; the trial is judged as in the match."""
-    _npc_env("partner:Partner")
-    sys.path.insert(0, str(NPC))
+    _pp_env("partner:Partner")
+    sys.path.insert(0, str(PP_DIR))
     try:
         for seed in (3, 8):
-            w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "npc", seed, first="opponent")
+            w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "practice_player", seed, first="opponent")
             try:
                 n = 0
                 while not (r := w.step({"acts": [], "n": 50}))["stoppages"]:
                     n += 50
                     assert n < 3000, "the partner's trial did not end"
-                acts = r["npc"]["acts"]
-                assert acts >= 3 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+                acts = r["practice_player"]["acts"]
+                assert acts >= 3 and r["practice_player"]["refused"] == 0 and r["practice_player"]["faults"] == 0, r["practice_player"]
                 assert w.m.trials[0]["bib"] == 1 and w.m.on_turn("A")
-                p = w.npc.players[(w.npc_world, "B")]
+                p = w.pp.players[(w.pp_world, "B")]
                 (s, d), true = p.log[0]["wind"], w.m.winds[0]
                 est = (s * math.cos(math.radians(d)), s * math.sin(math.radians(d)))
                 assert math.hypot(est[0] - true[0], est[1] - true[1]) < 2.0, (est, true)
                 r = w.step({"acts": [], "n": 50})
-                assert r["npc"]["acts"] == acts                    # nothing on the player's trial
+                assert r["practice_player"]["acts"] == acts                    # nothing on the player's trial
             finally:
                 w.close()
     finally:
-        _npc_off()
+        _pp_off()
 
 
 def test_practice_final_alone_ends_with_its_marks():

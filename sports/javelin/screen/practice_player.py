@@ -1,4 +1,4 @@
-"""The practice partner's technique and strength (sport.toml [devworld.npc]; the partner itself: npc/partner.py).
+"""The practice player's technique and strength (sport.toml [devworld.practice_player]; the partner itself: practice_player/partner.py).
 Platform side only: screen/ is never in the sim, a seat or the partner's container (tools/sportlib.py NOT_IN_SIM).
 
   make      the partner's two techniques, each from a search of its own with the kit's optimizer
@@ -12,21 +12,21 @@ Platform side only: screen/ is never in the sim, a seat or the partner's contain
             FAR_M, safe = the farthest of the other techniques (of both ways) no farther than far in still air that
             stays valid in a tail wind of PICK_TAIL m/s, also with a little slower tempo and the gripper's timing error
             of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds, and the partner's switch (tail_m_s: the
-            tail wind the far one stands in those variants, less READ_SHORT); writes npc/technique.json (with each
+            tail wind the far one stands in those variants, less READ_SHORT); writes practice_player/technique.json (with each
             one's still-air mark and its valid share in a match's winds)
   strength  the partner as the player of the official single format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
             partner against one athlete)
 
-    python3 sports/javelin/screen/npc.py make [--workers 32] [--out DIR]       (regenerates npc/technique.json)
-    python3 sports/javelin/screen/npc.py pick --out DIR                                    (again from DIR's ways)
-    python3 sports/javelin/screen/npc.py strength [--level 1] [--seeds 10] [--workers 4]
+    python3 sports/javelin/screen/practice_player.py make [--workers 32] [--out DIR]       (regenerates practice_player/technique.json)
+    python3 sports/javelin/screen/practice_player.py pick --out DIR                                    (again from DIR's ways)
+    python3 sports/javelin/screen/practice_player.py strength [--level 1] [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
 them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 30
 core-hours (an hour on 32 cluster A cores); `pick` and `strength` a few core-minutes each.
 After a change of the event's physics or rules, run `make` again (other seeds: --only far|safe --seed S), then
-`strength`, and record it in sport.toml [devworld.npc] strength.
+`strength`, and record it in sport.toml [devworld.practice_player] strength.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
 PLUGIN = os.path.join(SPORT, "plugin.py")
-OUT = os.path.join(SPORT, "npc", "technique.json")
+OUT = os.path.join(SPORT, "practice_player", "technique.json")
 LAM = 48                          # candidates per generation (the kit's: 60)
 FAR_M = 12.3                      # the far technique: the first on its way to reach this in still air (about the
                                   # L1 robots' best marks in a final, 12.35 m on average with the 10-22 technique set)
@@ -106,7 +106,7 @@ def search_class():
 
 def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | None = None, **over) -> str:
     """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start (or from the
-    technique `start` (a key of npc/technique.json, or FILE:KEY): a warm start, optimize.x_of), its way written to
+    technique `start` (a key of practice_player/technique.json, or FILE:KEY): a warm start, optimize.x_of), its way written to
     out/way_<name>.json every 10 generations; it stops early once a valid technique scores `until` (its still-air
     mark is at least that)."""
     from kit.throwing import technique
@@ -146,7 +146,7 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | N
 
 # ----------------------------------------------------------------------------------------------------------- pick
 def pick(out: str) -> dict:
-    """npc/technique.json from out/way_far.json and out/way_safe.json."""
+    """practice_player/technique.json from out/way_far.json and out/way_safe.json."""
     from core.episode import load_plugin
     from kit.throwing import library, technique
     from kit.throwing.sport import judge
@@ -180,8 +180,8 @@ def pick(out: str) -> dict:
     stands_to = 0.0                                    # the tail wind the far technique stands, by TAIL_STEP
     while stands_to < PICK_TAIL and stands(ways[far[0]][far[1]], stands_to + TAIL_STEP):
         stands_to += TAIL_STEP
-    data = {"about": "the practice partner's techniques (npc/partner.py): found by its own searches with the kit's "
-                     "optimizer (sports/javelin/screen/npc.py make); key poses (the /spec robot.joints order), their "
+    data = {"about": "the practice player's techniques (practice_player/partner.py): found by its own searches with the kit's "
+                     "optimizer (sports/javelin/screen/practice_player.py make); key poses (the /spec robot.joints order), their "
                      "times (s), the release time (s), the stance (x, y, facing); tail_m_s: the tail wind, as it "
                      "reads it, from which it throws the safe one (what the far one stands, less READ_SHORT)",
             "tail_m_s": round(max(0.0, stands_to - READ_SHORT), 2)}
@@ -202,7 +202,7 @@ def pick(out: str) -> dict:
 def one_final(args) -> dict:
     """One official single final (seed, level) with the partner on seat A, its images drawn."""
     seed, level = args
-    sys.path.insert(0, os.path.join(SPORT, "npc"))
+    sys.path.insert(0, os.path.join(SPORT, "practice_player"))
     import partner
     from core.episode import load_plugin
     from core.local import play, seat_spec
@@ -251,12 +251,12 @@ def main():
     ap.add_argument("--gens", type=int, help="make --only: generations (default: SEARCHES)")
     ap.add_argument("--lam", type=int, default=LAM, help="make: candidates per generation")
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--out", default=os.path.join(os.getcwd(), "_out", "npc_search"))
+    ap.add_argument("--out", default=os.path.join(os.getcwd(), "_out", "pp_search"))
     ap.add_argument("--only", choices=tuple(SEARCHES), help="make: this search only (pick once both ways exist)")
     ap.add_argument("--seed", type=int, help="make --only: another seed for that search (try several)")
     ap.add_argument("--sigma", type=float, help="make --only: another initial step size")
     ap.add_argument("--start", help="make --only: start from this technique (a warm start) instead of the kit's: a "
-                                    "key of npc/technique.json (far, safe) or FILE:KEY")
+                                    "key of practice_player/technique.json (far, safe) or FILE:KEY")
     ap.add_argument("--level", type=int, default=1)
     ap.add_argument("--seeds", type=int, default=10)
     a = ap.parse_args()
