@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:135b129c39d3f197773f9797de2d6c797c7634c6772337c0a4eb3955a8a0f4b4",
+   "digest": "sha256:3dcaffc437adf3607eb3dd3f4161eb1419b92c162ed7877e9a0311d3e4050646",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:b83bbe47cac9d61686326d8b0d870b1a5212b86763458ef94c6a021edebc7426",
+   "source": "sha256:bee84314c89403d7cbd1fcb1c2bcdd202e435c31ea0da0abbc0cf355e00821d8",
    "stale": null
   },
   "resolver": "framework.task.lock",
