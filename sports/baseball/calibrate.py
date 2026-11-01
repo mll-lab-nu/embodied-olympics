@@ -8,9 +8,14 @@
     python3 calibrate.py throws hand|fielder [WORKERS]             # its grid (the pitcher's, a fielder's)
     python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
     python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
-    python3 calibrate.py swings-check [WORKERS]                    # swings.json's swings run again in today's world
+    python3 calibrate.py throws-update hand MODE CHECK.json ...    # its cells replaced by throws-check's runs (MODE:
+                                                                   # its seeds, e.g. 1+2+3+4: their mean)
+    python3 calibrate.py swings-check [WORKERS] [MODES]            # swings.json's swings run again in today's world
+                                                                   # (MODES: platform,exact,SEED...: the batter's)
     python3 calibrate.py swings-valid [WORKERS]                    # the blends' validity map (swings.json "valid")
-    python3 calibrate.py throws-check hand PART PARTS WORKERS OUT  # a part of throws.json's cells run again (an array)
+    python3 calibrate.py throws-check hand PART PARTS WORKERS OUT [MODES] [CELLS.json]  # a part of throws.json's
+                                                                   # cells run again (an array; MODES: platform,
+                                                                   # exact,SEED...; CELLS: their indices)
     python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
                                                                    # reference's tables' "bail")
@@ -142,6 +147,20 @@ def platform_world(n: int) -> World:
     w = World(n)
     for i in range(n):
         w.set_control(i, False, scripted.runner_legs(3))
+    return w
+
+
+def peer_world(n: int, seed, robot: int = R.PITCHER) -> World:
+    """platform_world with `robot` as a peer level's in a match (scripted.PeerTeam, match.hand_over): on the
+    OpenArbiter (capped gains, feed-forward) with the platform's runner on the legs, placed held as the platform's
+    (plain_hold); its joint sensing (bodies/sensing.py, #416) seeded `seed` (its stream: the robot), or "exact" (the
+    sensing off: the simulator's state)."""
+    import scripted
+    w = platform_world(n)
+    w.team.sense_seed = 0 if seed == "exact" else int(seed)
+    w.set_control(robot, True, scripted.runner_legs(3), plain_hold=True)
+    if seed == "exact":
+        w.team.arbs[robot].sense = None
     return w
 
 
@@ -470,13 +489,15 @@ class Swing:
     segments' durations; and optionally the legs' 12 (LEG_BOX: legs). With t: the contact also at t s from the start
     (within a control step)."""
 
-    def __init__(self, height: float, y: float = 0.0, t: float | None = None):
+    def __init__(self, height: float, y: float = 0.0, t: float | None = None, sense=None):
+        """sense: None, the platform's batter (platform_world); else a peer level's (peer_world: its sensing's seed
+        or "exact")."""
         import poses
         self.height, self.y, self.t = height, y, t
         self.P = Planner()
         self.load = np.array(R.READY[R.BATTER], float)
         self.contact = np.array(poses.contact(height, y)[0], float)
-        w = self.base = platform_world(1)
+        w = self.base = platform_world(1) if sense is None else peer_world(1, sense, R.BATTER)
         w.place(R.BATTER, *STAND)
         w.settle()
         w.stand_ready()
@@ -703,12 +724,14 @@ class Thrower:
 
     PARK = (-8.0, 8.0, 0.0)
 
-    def __init__(self, side: str):
-        self.side = side
-        self.bases = [self._stance(turn, at) for turn in SIDES[side]["walk"] or (None,) for at in SIDES[side]["at"]]
+    def __init__(self, side: str, seeds=None):
+        """seeds: None, the platform's world (platform_world); else the peer's (peer_world), a stance per seed each."""
+        self.side, self.seeds = side, seeds
+        self.bases = [self._stance(turn, at, seed) for turn in SIDES[side]["walk"] or (None,)
+                      for at in SIDES[side]["at"] for seed in (seeds if seeds is not None else (None,))]
 
-    def _stance(self, turn, at) -> World:
-        w = platform_world(2)
+    def _stance(self, turn, at, seed=None) -> World:
+        w = platform_world(2) if seed is None else peer_world(2, seed)
         w.place(R.BATTER, *self.PARK)
         if SIDES[self.side].get("fielder"):           # a fielder standing ready, the ball in its glove
             w.place(R.PITCHER, *at, 0.0, upper=R.READY[R.PITCHER], stand=False)
@@ -740,11 +763,15 @@ class Thrower:
     def run(self, rows, from_row: int, lead_s: float) -> dict:
         """The rows run in every stance: the releases at the same physics steps averaged where they agree, the
         limits the worst."""
-        runs = [self._run(b, rows, from_row, lead_s) for b in self.bases]
+        return self.merge([self._run(b, rows, from_row, lead_s) for b in self.bases])
+
+    def merge(self, runs: list) -> dict:
+        """The stances' runs (_run) as one: the releases at the same physics steps averaged where they agree, the
+        limits the worst."""
         if any("why" in r for r in runs):
             return next(r for r in runs if "why" in r)
         by_n = [{s[0]: (s, t) for s, t in zip(r["samples"], r["turns"])} for r in runs]
-        samples, turns = [], []
+        samples, turns, spreads = [], [], []
         for n in sorted(set.intersection(*(set(b) for b in by_n))):
             S = np.array([b[n][0] for b in by_n])
             spread = np.abs(S[:, 1:4] - S[:, 1:4].mean(axis=0)).max(axis=0)
@@ -752,10 +779,13 @@ class Thrower:
                 samples.append([n, *np.round(S[:, 1:7].mean(axis=0), 4).tolist(), float(S[:, 7].max()),
                                 *np.round(S[:, 8:11].mean(axis=0), 2).tolist()])
                 turns.append(round(float(np.mean([b[n][1] for b in by_n])), 2))
+                spreads.append(spread)
         out = {k: max(r[k] for r in runs) for k in ("force_n", "depth_m", "overspeed")}
         out["power_w"] = np.max([r["power_w"] for r in runs], axis=0).tolist()
         lost = [r["lost"] for r in runs if r["lost"] is not None]
         out.update(zmin=min(r["zmin"] for r in runs), lost=min(lost) if lost else None, samples=samples, turns=turns)
+        if self.seeds is not None and spreads:          # the releases' largest spread over the stances and seeds
+            out["spread"] = np.round(np.max(spreads, axis=0), 3).tolist()   # (m/s, deg, deg)
         out["ok"] = all(r["ok"] for r in runs) and len(samples) > 0
         return out
 
@@ -1092,10 +1122,17 @@ def _throw_cell(args):
     scale, tilt, yaw, table = args
     r = _T.run(throwing.motion(table["base"], table["swing_row"], scale, tilt, yaw), table["swing_row"],
                table["lead_s"])
-    safe, turned = throwing.SAFE_LOAD[table["side"]], SIDES[table["side"]]["turn"]
+    return {"scale": round(scale, 4), "tilt": round(tilt, 4), "yaw": round(yaw, 4), **kept(r, table["side"])}
+
+
+def kept(r: dict, side: str) -> dict:
+    """A throw's run (Thrower.run) with the releases a table keeps (every SAMPLE_EVERY-th physics step's, safe, at
+    KEEP_SPEED and KEEP_EL, the thrower turned at most its turn)."""
+    safe, turned = throwing.SAFE_LOAD[side], SIDES[side]["turn"]
+    r = dict(r)
     r["samples"] = [s for s, turn in list(zip(r["samples"], r.pop("turns")))[::SAMPLE_EVERY] if s[7] <= safe and
                     s[1] >= KEEP_SPEED and KEEP_EL[0] <= s[2] <= KEEP_EL[1] and abs(turn) <= turned]
-    return {"scale": round(scale, 4), "tilt": round(tilt, 4), "yaw": round(yaw, 4), **r}
+    return r
 
 
 _B = None
@@ -1211,26 +1248,31 @@ def merge_throw_cells(side: str, parts: list):
 NEAR_ZONE = (0.6, -0.2, 1.3)                    # m: |y| and z from, to where a kept release crosses the zone's plane
 
 
-def _swing_check(s) -> dict:
-    """One stored swing run again in today's world (Swing.run of its rows): its contact and limits then and now."""
-    S = Swing(s["height"], s["y"])
+def _swing_check(args) -> dict:
+    """One stored swing run again in today's world (Swing.run of its rows; sense: Swing's): its contact and limits
+    then and now."""
+    s, sense = args
+    S = Swing(s["height"], s["y"], sense=sense)
     r = S.run(np.asarray(s["rows"], float), legs=np.asarray(s["legs"], float) if s.get("legs") else None)
     c0, c1 = s["contact"], r["contact"] or {}
-    return {"target": [s["height"], s["y"]], "ok": r["ok"], "f": round(r["f"], 3),
+    return {"target": [s["height"], s["y"]], "sense": sense, "ok": r["ok"], "keeps": keeps(r),
+            "f": round(r["f"], 3),
             "speed": [c0["speed"], c1.get("speed")], "t": [c0["t"], c1.get("t")],
             "dz": round(c1.get("z", 9.0) - c0["z"], 4), "dy": round(c1.get("y", 9.0) - c0["y"], 4),
             **{k: r[k] for k in ("zmin", "turn_deg", "settle_deg", "force_n", "grip_m", "overspeed", "power_w", "fell",
                                  "box_m")}}
 
 
-def swings_check(workers: int):
-    """swings.json's swings run again (a developer's check after the world changed): per swing whether it still
+def swings_check(workers: int, senses=(None,)):
+    """swings.json's swings run again (a developer's check after the world changed), the batter the platform's
+    (sense None) or a peer level's (Swing: its sensing's seed or "exact"), each of senses: per swing whether it still
     keeps every limit and how its contact moved."""
     import multiprocessing as mp
     with open(batting.PATH) as f:
         swings = json.load(f)["swings"]
-    with mp.get_context("fork").Pool(min(workers, len(swings))) as pool:
-        for r in pool.map(_swing_check, swings):
+    jobs = [(s, sense) for sense in senses for s in swings]
+    with mp.get_context("fork").Pool(min(workers, len(jobs))) as pool:
+        for r in pool.imap(_swing_check, jobs):
             print(json.dumps(r), flush=True)
 
 
@@ -1289,29 +1331,96 @@ def swings_valid(workers: int):
         print(f"z {z:.3f}", " ".join("." if r["ok"] else ("F" if r["fell"] else "x") for r in row))
 
 
-def throws_check(side: str, part: int, parts: int, workers: int, out: str):
-    """Part `part` of `parts` of side's table's cells run again in today's world (_throw_cell): per cell whether it is
-    still kept and, over the releases at the same physics steps, the largest change of speed, elevation and azimuth,
-    written to `out` (JSON; a job of an array)."""
+def _check_seeds(mode: str):
+    """A throws-check mode's Thrower seeds: "platform" (None: the platform's world), "exact" (the peer's arbiter, its
+    sensing off) or ints joined by + (the peer's, its sensing seeded so: a stance per seed)."""
+    return None if mode == "platform" else ("exact",) if mode == "exact" else tuple(int(x) for x in mode.split("+"))
+
+
+def _check_init(side, modes):
+    global _T
+    _T = {m: Thrower(side, _check_seeds(m)) for m in modes}
+
+
+def _zone_cross(samples, side: str) -> dict:
+    """Release samples' (rows: throwing.COLUMNS) crossings of the zone's plane from the rubber (throwing._crossings:
+    the safe ones) by their physics step: n -> (y, z)."""
+    if not len(samples) or not throwing.safe({"samples": samples}, side).any():
+        return {}
+    X = throwing._crossings(F.MOUND[:2], F.MOUND[2], {"cells": [{"samples": samples}], "side": side})
+    return {int(samples[si][0]): X["cross"][k].round(4).tolist() for k, (_, si) in enumerate(X["ref"])}
+
+
+def _check_cell(args) -> dict:
+    """A table's cell run again in each mode's world (_check_init), each stance alone: per mode and stance whether it
+    keeps the limits, its seconds and its releases' crossings of the zone's plane at the table's physics steps."""
+    c, table = args
+    rows = throwing.motion(table["base"], table["swing_row"], c["scale"], c["tilt"], c["yaw"])
+    side = table["side"]
+    old = _zone_cross(c["samples"], side)
+    res = {"cell": [c["scale"], c["tilt"], c["yaw"]], "old": [[n, *old[n]] for n in sorted(old)], "modes": {},
+           "new": {}}
+    for m, T in _T.items():
+        runs, got = [], []
+        for b in T.bases:
+            t0 = time.time()
+            r = T._run(b, rows, table["swing_row"], table["lead_s"])
+            got.append(r)
+            new = _zone_cross([x for x in r.get("samples", []) if int(x[0]) in old], side)
+            runs.append({"ok": bool(r.get("ok")), "s": round(time.time() - t0, 2), "why": r.get("why"),
+                         **{k: r.get(k) for k in ("power_w", "force_n", "depth_m", "zmin", "overspeed")},
+                         "cross": [[n, *new[n]] for n in sorted(new)]})
+        res["modes"][m] = runs
+        if T.seeds is not None and len(T.seeds) > 1:    # the seeds' mean: the cell as this world's table keeps it
+            res["new"][m] = {"scale": c["scale"], "tilt": c["tilt"], "yaw": c["yaw"], **kept(T.merge(got), side)}
+    return res
+
+
+def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes=("platform",), only=None):
+    """Part `part` of `parts` of side's table's cells run again in today's world, in each of `modes` (_check_seeds:
+    the platform's world, the peer's with its sensing off or seeded): per cell, mode and stance whether it is still
+    kept and its releases' crossings of the zone's plane from the rubber at the table's physics steps, with the
+    table's own, written to `out` (JSON; a job of an array). only: the cells' indices to check (default all)."""
     import multiprocessing as mp
     with open(throwing.PATHS[side]) as f:
         table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
-    cells = table["cells"][part::parts]
-    jobs = [(c["scale"], c["tilt"], c["yaw"], table) for c in cells]
-    with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
-        now = pool.map(_throw_cell, jobs)
-    res = []
-    for c, r in zip(cells, now):
-        old = {int(x[0]): x for x in c["samples"]}
-        new = {int(x[0]): x for x in r.get("samples", [])}
-        common = sorted(set(old) & set(new))
-        d = np.abs(np.array([np.subtract(new[n][1:4], old[n][1:4]) for n in common])) if common else None
-        res.append({"cell": [c["scale"], c["tilt"], c["yaw"]], "ok": bool(r.get("ok")), "power_w": r.get("power_w"),
-                    "old": len(old), "common": len(common),
-                    "max_d": None if d is None else np.round(d.max(axis=0), 4).tolist()})
+    cells = [table["cells"][k] for k in (only if only is not None else range(len(table["cells"])))][part::parts]
+    with mp.get_context("fork").Pool(workers, initializer=_check_init, initargs=(side, tuple(modes))) as pool:
+        res = pool.map(_check_cell, [(c, table) for c in cells], chunksize=1)
     with open(out, "w") as f:
-        json.dump(res, f)
-    print(len(res), "cells checked into", out, "still kept", sum(r["ok"] for r in res))
+        json.dump(res, f, separators=(",", ":"))
+    print(len(res), "cells checked into", out)
+
+
+def update_throw_cells(side: str, mode: str, parts: list):
+    """Side's table's cells replaced by their runs again in mode's world (throws-check's parts: "new", the stances'
+    and seeds' mean, _check_cell), each kept if it keeps the limits with releases (else to "rejected"); the cells no
+    part measured left as they were (counted)."""
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    new = {}
+    for p in parts:
+        with open(p) as f:
+            for c in json.load(f):
+                if mode in c["new"]:
+                    new[tuple(c["cell"])] = c["new"][mode]
+    cells, dropped, left = [], [], 0
+    for c in table["cells"]:
+        n = new.get((c["scale"], c["tilt"], c["yaw"]))
+        if n is None:
+            left += 1
+            cells.append(c)
+        elif n.get("ok") and n["samples"]:
+            cells.append(n)
+        else:
+            dropped.append({k: n.get(k) for k in ("scale", "tilt", "yaw", "force_n", "depth_m", "zmin", "overspeed",
+                                                  "power_w", "why")})
+    table["cells"] = cells
+    table.setdefault("rejected", []).extend(dropped)
+    table["sensing"] = f"the peer's world (peer_world), its sensing seeds {mode}: each cell their stances' mean"
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    print(len(new), "cells measured:", len(cells) - left, "kept,", len(dropped), "dropped;", left, "left as they were")
 
 
 def calibrate_throws(side: str, workers: int):
@@ -1596,13 +1705,17 @@ if __name__ == "__main__":
         bail()
         sys.exit()
     if kind == "swings-check":
-        swings_check(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        swings_check(int(sys.argv[2]) if len(sys.argv) > 2 else 4,       # [WORKERS] [platform,exact,SEED...]
+                     [None if x == "platform" else x if x == "exact" else int(x) for x in sys.argv[3].split(",")]
+                     if len(sys.argv) > 3 else (None,))
         sys.exit()
     if kind == "swings-valid":
         swings_valid(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
     if kind == "throws-check":                 # throws-check hand PART PARTS WORKERS OUT.json (an array's job)
-        throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6],
+                     sys.argv[7].split(",") if len(sys.argv) > 7 else ("platform",),
+                     json.load(open(sys.argv[8])) if len(sys.argv) > 8 else None)
         sys.exit()
     if kind == "settled":
         settled()
@@ -1636,6 +1749,9 @@ if __name__ == "__main__":
         sys.exit()
     if kind == "throws-part":                  # throws-part hand PART PARTS WORKERS OUT.json (an array's job)
         throw_cells_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        sys.exit()
+    if kind == "throws-update":                # throws-update hand MODE CHECK.json ...
+        update_throw_cells(sys.argv[2], sys.argv[3], sys.argv[4:])
         sys.exit()
     if kind == "throws-merge":                 # throws-merge hand OUT.json ...
         merge_throw_cells(sys.argv[2], sys.argv[3:])

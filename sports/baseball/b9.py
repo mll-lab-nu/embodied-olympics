@@ -16,6 +16,7 @@ The fielding (reported, `fielding`), each on the platform's acts by a fielder at
 And the scripted catcher (catching.py) against the platform's pitches with the match's scatter at the zone's 9 points:
 per speed the share of strikes held 1 s after the catch without a fall, and touching the bat (`catcher_share`).
     python3 b9.py pitches|swings|scatter|fielding|catcher [N]
+    python3 b9.py pitches|scatter exact|SEED      # the pitcher a peer level's (calibrate.peer_world)
     python3 b9.py catcher N PART PARTS OUT.json   # an array's part of the catcher's trials
 """
 from __future__ import annotations
@@ -46,11 +47,12 @@ GROUNDER_SETTLE = 50                           # control steps the batter and th
                                                # before the ground ball
 
 
-def setup(n: int = 2) -> World:
-    """A world of n robots as the scripted team has them (calibrate.platform_world: the runner on the legs), the
-    pitcher on the rubber with a new ball and the batter in the box, placed for a pitch."""
+def setup(n: int = 2, sense=None) -> World:
+    """A world of n robots as the scripted team has them (calibrate.platform_world: the runner on the legs; sense not
+    None: the pitcher a peer level's, calibrate.peer_world, its joint sensing seeded so or "exact"), the pitcher on the
+    rubber with a new ball and the batter in the box, placed for a pitch."""
     import calibrate
-    w = calibrate.platform_world(n)
+    w = calibrate.platform_world(n) if sense is None else calibrate.peer_world(n, sense)
     w.place(R.PITCHER, *F.MOUND)
     if n > 2:
         for i in range(2, n):
@@ -268,10 +270,10 @@ def swing_share(n: int = 40, seed: int = 0) -> tuple[float, list]:
     return sum(r["fair"] for r in out) / n, out
 
 
-def pitch_share() -> tuple[float, list]:
+def pitch_share(sense=None) -> tuple[float, list]:
     """The share of strikes among pitches at the zone's 9 points (corners, edges' middles, middle) at every speed of
-    SPEEDS, unscattered."""
-    base = setup()
+    SPEEDS, unscattered (sense: setup's)."""
+    base = setup(sense=sense)
     mid = 0.5 * (F.ZONE_LO + F.ZONE_HI)
     spots = [(y, z) for z in (F.ZONE_LO, mid, F.ZONE_HI) for y in (-F.ZONE_HALF, 0.0, F.ZONE_HALF)]
     out = [{**pitch(base.copy(), s, spot), "band": s, "target": spot} for s in SPEEDS for spot in spots]
@@ -292,10 +294,10 @@ def strike_curve(base: World, speed: float, target) -> np.ndarray:
     return np.array(out)
 
 
-def strike_rates(draws: int = 20000, seed: int = 0) -> dict:
+def strike_rates(draws: int = 20000, seed: int = 0, sense=None) -> dict:
     """The match's expected share of strikes at the zone's middle per speed of SPEEDS: each pitch's crossing at its
-    release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T)."""
-    base = setup()
+    release's timing error (strike_curve), interpolated at `draws` draws of N(0, hands.SIGMA_T) (sense: setup's)."""
+    base = setup(sense=sense)
     mid = (0.0, 0.5 * (F.ZONE_LO + F.ZONE_HI))
     t = np.clip(np.random.default_rng(seed).normal(size=draws) * 1000.0 * hands.SIGMA_T, OFFSETS_MS[0], OFFSETS_MS[-1])
     out = {}
@@ -617,12 +619,14 @@ if __name__ == "__main__":
         rates, res = catcher_share(n)
         print("catcher (strikes)", rates)
         sys.exit()
+    sense = None if len(sys.argv) <= 2 or what not in ("pitches", "scatter") else \
+        sys.argv[2] if sys.argv[2] == "exact" else int(sys.argv[2])   # pitches|scatter [exact|SEED]: a peer pitcher
     if what == "scatter":
-        rates = strike_rates()
+        rates = strike_rates(sense=sense)
         print("strike rates", {s: round(r, 3) for s, r in rates.items()}, "overall", round(float(np.mean(list(
             rates.values()))), 3))
         sys.exit()
-    share, res = pitch_share() if what == "pitches" else swing_share(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
+    share, res = pitch_share(sense) if what == "pitches" else swing_share(int(sys.argv[2]) if len(sys.argv) > 2 else 24)
     print(what, "share", share, by_band(res) if what == "pitches" else "")
     for r in res:
         print({k: v for k, v in r.items() if k != "cell"})
