@@ -90,8 +90,11 @@ SERVE_LEGS = "falcon_legs"     # the server's legs in the rallies it serves (pre
                                # 0 of 4 services legal, 7 of 8 on FALCON)
 PLAN_LEAD = 20                 # control steps from a play's snapshot to its effect (planned off the world thread: 2 s
                                # of wall time at x10 for its plans, measured: Team.timing)
-SERVE_LEAD = 80                # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
-                               # cluster A node, 80 control steps at x10; the server stands still meanwhile)
+SERVE_LEAD = 100               # a service's (its search previews up to SERVE_PREVIEWS tosses: about 3 s of CPU, 8 s on a
+                               # cluster A node; the server stands still meanwhile): its aim and stroke planned in one play
+                               # as soon as the robots settle, the world stepped on to its rows' step: SERVE_AT -
+                               # SETTLE, its rows SERVE_AT after the whistle (when servefit rehearsed the recipes:
+                               # SETTLES)
 
 SWING, SWING_RISE = 2.0, 1.2                           # L3's and the BOSS's active pass (tech "swing", "rise"): the palm
                                                        # pushing along its normal at 2 m/s through the contact (the most
@@ -1021,12 +1024,12 @@ class Team:
         if s["step"] == "settle":
             if m.k < s["until"]:
                 return
+            self.plans("serve")                                   # (the aim and the stroke: one play)
             plan = self.serve_plan(i, s["tried"])
             if plan is None:                                      # (none: looked for again 0.1 s later)
                 s["until"] = m.k + 10
                 return
             self.serving = s = dict(plan, step="ready", at=s["at"], tried=s["tried"], t0=s["t0"])
-            return
         if s["step"] == "ready":                                  # its rows from SERVE_AT (planned SERVE_LEAD before)
             if not self.gate("serve", m.k >= s["at"] - SERVE_LEAD - (self.lag or 0)):
                 return
