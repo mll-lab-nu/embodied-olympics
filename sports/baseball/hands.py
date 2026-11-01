@@ -238,7 +238,7 @@ class Hands:
                 events.append({"ev": "spill", **self.let_go(step, "spill")})
             return events
         c, v = self.d.xpos[self.ball], self.ball_vel()
-        best = None
+        best, gloves = None, self._gloves_touching()
         for i in self.fielders:
             dist = float(np.linalg.norm(self.d.site_xpos[self.pocket[i]] - c))
             if dist > CAPTURE_R:
@@ -247,7 +247,7 @@ class Hands:
                 self.entered[i] = self._relative_speed(i, v) <= CATCH_MPS
             if self.excluded.get(i, -1) > step or fallen(i) or self.entered.get(i) is False:
                 continue
-            if (dist <= CAPTURE_R and self._into(i, v) or self._trapped(i, v)) and (best is None or dist < best[0]):
+            if (dist <= CAPTURE_R and self._into(i, v) or self._trapped(i, v, gloves)) and (best is None or dist < best[0]):
                 best = (dist, i)
         if best is not None:
             i = best[1]
@@ -284,11 +284,19 @@ class Hands:
         n = self.d.site_xmat[self.pocket[i]].reshape(3, 3)[:, 2]
         return speed <= CATCH_MPS and (speed < STILL_MPS or float(rel @ n) < 0.0)
 
-    def _trapped(self, i: int, v: np.ndarray) -> bool:
-        """Is the ball touching robot i's glove at most STILL_MPS relative to its pocket (a ball at rest trapped)?"""
-        g = self.d.contact.geom[:self.d.ncon]
-        touch = [a if b == self.ball_geom else b for a, b in g if self.ball_geom in (a, b)]
-        return any(self.glove.get(int(x)) == i for x in touch) and self._relative_speed(i, v) < STILL_MPS
+    def _gloves_touching(self) -> set:
+        """The robots whose glove the ball touches this physics step."""
+        d = self.d
+        if d.ncon == 0:
+            return set()
+        g = d.contact.geom[:d.ncon]
+        other = np.where(g[:, 1] == self.ball_geom, g[:, 0], np.where(g[:, 0] == self.ball_geom, g[:, 1], -1))
+        return {self.glove[x] for x in other[other >= 0].tolist() if x in self.glove}
+
+    def _trapped(self, i: int, v: np.ndarray, gloves: set) -> bool:
+        """Is the ball touching robot i's glove (gloves: _gloves_touching) at most STILL_MPS relative to its pocket (a
+        ball at rest trapped)?"""
+        return i in gloves and self._relative_speed(i, v) < STILL_MPS
 
     def _palm_near(self, i: int) -> bool:
         """Is robot i's throwing palm's hold point within TRANSFER_R of the ball?"""

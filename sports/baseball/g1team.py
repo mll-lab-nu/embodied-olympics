@@ -214,9 +214,15 @@ def apply_all(arbs, d, j):
     """arb.apply(d, j) of every arbiter, bit for bit; the ones of the batch's kind (the plain apply, the implicit
     stage with the envelope, no rate limit, thermal model or power cap) in batches of one size, substeps and sensing,
     the others alone. Each robot's motors and sensor stream are its own: the order across robots does not matter."""
+    apply_plan(plan_apply(arbs), d, j)
+
+
+def plan_apply(arbs) -> tuple:
+    """apply_all's work for a control step: the arbiters applied alone, and each batch's stacked inputs (_batch: what
+    the arbiters hold for the step; built again whenever a command may have changed them: Players.drive)."""
     if not _BATCH_OK:
         _BATCH_OK.append(_source_hash() == BATCHED)
-    groups: dict = {}
+    alone, groups = [], {}
     for a in arbs:
         act = a.act
         act.env = a._env if a.use_envelope else None
@@ -224,19 +230,24 @@ def apply_all(arbs, d, j):
                 and act.inertia is not None and act.step_max is None and act.thermal is None and act.power is None):
             groups.setdefault((a.n, a.substeps, a.sense is None), []).append(a)
         else:
-            a.apply(d, j)
-    for batch in groups.values():
-        if len(batch) == 1:
-            batch[0].apply(d, j)
-        else:
-            _apply_batch(batch, d, j)
+            alone.append(a)
+    alone += [b[0] for b in groups.values() if len(b) == 1]
+    return alone, [_batch(b) for b in groups.values() if len(b) > 1]
 
 
-def _apply_batch(arbs, d, j):
-    """Arbiter.apply + Actuators.write (+ JointSensing.measure) on the rows of arbs: the same expressions, row-wise."""
+def apply_plan(plan, d, j):
+    """One physics step's apply of plan_apply's work (j: the substep)."""
+    alone, batches = plan
+    for a in alone:
+        a.apply(d, j)
+    for B in batches:
+        _apply_batch(B, d, j)
+
+
+def _batch(arbs) -> dict:
+    """A batch's constants (_consts) and its arbiters' targets, gains and feed-forward torques for the step, stacked."""
     acts = [a.act for a in arbs]
     for a in acts:
-        a.stats["steps"] += 1
         if a._nt[0] is not a.tau_max:
             a._nt = (a.tau_max, -a.tau_max)
 
@@ -253,7 +264,20 @@ def _apply_batch(arbs, d, j):
         return out
     objs = [x for a in arbs for x in (a, a.qadr, a.vadr, a.act, a.act.env, a.act.tau_max, a.act._nt[1], a.act.inertia,
                                       a.act.aid, a.act._bias[1], a.sense)]
-    C = _consts(objs, build)
+    qa = np.stack([a.q_a for a in arbs])
+    return {"arbs": arbs, "acts": acts, "C": _consts(objs, build), "qa": qa,
+            "dq": np.stack([a.q_b for a in arbs]) - qa, "kd": np.stack([a.kd for a in arbs]),
+            "kp": np.stack([a.kp for a in arbs]), "qd_des": np.stack([a.qd_des for a in arbs]),
+            "ff": np.stack([a.ff for a in arbs]), "wrist_ff": np.stack([a.wrist_ff for a in arbs]),
+            "bias_mask": np.stack([a.bias_mask for a in arbs])}
+
+
+def _apply_batch(B, d, j):
+    """Arbiter.apply + Actuators.write (+ JointSensing.measure) on the rows of a batch (_batch): the same expressions,
+    row-wise."""
+    arbs, acts, C = B["arbs"], B["acts"], B["C"]
+    for a in acts:
+        a.stats["steps"] += 1
     q, qd = d.qpos[C["qadr"]], d.qvel[C["vadr"]]
     if arbs[0].sense is not None:                     # JointSensing.measure, each sensor drawing from its own stream
         n = arbs[0].sense.n
@@ -266,12 +290,10 @@ def _apply_batch(arbs, d, j):
             a.sense.last = (q[r], qd[r])
             a.sense.samples += 1
     s = j / arbs[0].substeps                          # Arbiter.apply
-    qa = np.stack([a.q_a for a in arbs])
-    q_des = qa + (np.stack([a.q_b for a in arbs]) - qa) * s
-    kd = np.stack([a.kd for a in arbs])
-    tau = (np.stack([a.kp for a in arbs]) * (q_des - q) + kd * (np.stack([a.qd_des for a in arbs]) - qd)
-           + np.stack([a.ff for a in arbs]) + np.stack([a.wrist_ff for a in arbs]))
-    tau = tau + np.where(np.stack([a.bias_mask for a in arbs]), d.qfrc_bias[C["vadr"]], 0.0)
+    q_des = B["qa"] + B["dq"] * s
+    kd = B["kd"]
+    tau = B["kp"] * (q_des - q) + kd * (B["qd_des"] - qd) + B["ff"] + B["wrist_ff"]
+    tau = tau + np.where(B["bias_mask"], d.qfrc_bias[C["vadr"]], 0.0)
     t_in = t = tau                                    # Actuators.write: the envelope (limit), the torque limit,
     v = d.qvel[C["vadr"]]                             # the implicit damping
     a_ = np.abs(v)
@@ -413,6 +435,7 @@ class Players:
         self.route: list = [None] * n                    # per player walking to a goal: [the goal, a detour point,
                                                          # the step of the next check]
         self.k = 0                                        # the control step (the world advances it)
+        self._drive = None                                # drive's gathered inputs for this control step
 
     # ------------------------------------------------------------------ open robot control
     def set_control(self, i, on: bool, legs=None, plain_hold: bool = False):
@@ -668,6 +691,7 @@ class Players:
         the robot going on as it is until then; it replaces the parts it has of the commands waiting for its step or
         a later one): None, or why it was refused (nothing changes then; a later one's refusal when it takes over is
         kept for the observation)."""
+        self._drive = None
         return None if self.waiting[i].send(cmd, self.k) else self.take(i, cmd)
 
     def take(self, i, cmd) -> str | None:
@@ -955,6 +979,7 @@ class Players:
         20 ms, is tried again the next step, its rows of steps past skipped; another refusal is kept for the
         observation), the walk_plans' walking and arm parts, then each arbiter's step."""
         d = self.data
+        self._drive = None
         self._handoffs()
         for i in range(self.n):
             if i in self.parked:
@@ -980,11 +1005,21 @@ class Players:
     def drive(self, sub: int):
         """Physics step `sub` (1..substeps) of this control step: every robot's self-collision record of the last
         physics step (its rig's and its implement's Monitor; the arbiter drives the motors without the rig's apply, which
-        would feed it) and every arbiter's motor torques."""
+        would feed it) and every arbiter's motor torques. The live robots, their monitors and their arbiters' stacked
+        inputs are gathered once a control step (begin_step, command and end_step drop them: nothing else changes an
+        arbiter during the step's physics)."""
         d = self.data
-        live = [i for i in range(self.n) if i not in self.parked]
-        update_monitors([m for i in live for m in (self.arbs[i].rig.selfcol, self.tool_col[i])], d)  # bit for bit:
-        apply_all([self.arbs[i] for i in live], d, sub)                  # each one's update / apply, batched
+        if self._drive is None:
+            live = [i for i in range(self.n) if i not in self.parked]
+            self._drive = ([m for i in live for m in (self.arbs[i].rig.selfcol, self.tool_col[i])],
+                           plan_apply([self.arbs[i] for i in live]))
+        mons, plan = self._drive
+        update_monitors(mons, d)                         # bit for bit: each one's update / apply, batched
+        apply_plan(plan, d, sub)
+
+    def changed(self):
+        """An arbiter may have changed (a command): drive gathers its inputs again."""
+        self._drive = None
 
     def self_collisions(self, i) -> dict:
         """Robot i's self-collision record (bodies/selfcollision.py Monitor, recorded only): its body's pairs, its
@@ -992,4 +1027,5 @@ class Players:
         return {"body": self.rigs[i].self_collisions(), "tool": self.tool_col[i].summary()}
 
     def end_step(self):
+        self._drive = None
         self.k += 1

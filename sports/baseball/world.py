@@ -44,6 +44,8 @@ GETUP_S = 3.0                                    # s: a fallen robot is stood up
 SUPPORT_STEPS = int(round(R.SUPPORT_S / 0.01))   # control steps: down()'s window of the ground force on the body
 POWER_STEPS = int(round(R.POWER_WINDOW_S / 0.01))  # control steps: the power meter's sustained window
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
+BAT_REACH = abs(R.BAT["grip_left"]) + R.BAT["length"] + max(r for _, r in BAT_R) + BL.RADIUS + 0.05   # m: a ball
+# centre farther than this from the bat's origin is off every point of it by more than any radius (_off_the_bat)
 BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
 PARK = (-40.0, -20.0, 5.0, 3.0)                  # m: parked slot k at (x, y0 + k dy), depth under the ground
 
@@ -132,6 +134,9 @@ class World:
         self.ground = m.geom("ground").id
         self.bits = (m.geom_contype.copy(), m.geom_conaffinity.copy())   # every geom's contact bits (park: off)
         self.robot_geoms = [np.array([g for g in range(m.ngeom) if self.geom_kind[g] == i]) for i in range(n)]
+        self.pair_geoms = (m.pair_geom1.copy(), m.pair_geom2.copy())   # the explicit pairs as compiled; a parked
+        self.robot_pairs = [np.flatnonzero((self.geom_kind[m.pair_geom1] == i) | (self.geom_kind[m.pair_geom2] == i))
+                            for i in range(n)]                  # robot's (its own and the bat's with it): _contacts
         self.robot_body_ids = [np.array(sorted(self.team.arbs[i].robot_bodies)) for i in range(n)]
         self.step_n = 0                          # physics steps
         self.placed = {}                         # robot -> (x, y, yaw) it was last placed at (place)
@@ -208,11 +213,25 @@ class World:
         return i in self.team.parked
 
     def _contacts(self, i: int, on: bool):
-        """Robot i's geoms' contact bits as compiled (on) or none, and its bodies' (the broad phase's) with them."""
+        """Robot i's geoms' contact bits as compiled (on) or none, and its bodies' (the broad phase's) with them; its
+        explicit pairs as compiled (on) or (off: parked, frozen) each made the pair of two of its geoms whose bounding
+        spheres are apart, which the collision's bounding-sphere test drops at once (a parked robot's pairs make no
+        contact; the contacts of the others and their order are the same)."""
         m, g = self.model, self.robot_geoms[i]
         if len(g):
             m.geom_contype[g] = self.bits[0][g] if on else 0
             m.geom_conaffinity[g] = self.bits[1][g] if on else 0
+        p = self.robot_pairs[i]
+        if len(p) and on:
+            m.pair_geom1[p], m.pair_geom2[p] = self.pair_geoms[0][p], self.pair_geoms[1][p]
+        elif len(p):
+            d = self.data
+            mujoco.mj_kinematics(m, d)
+            z = d.geom_xpos[g, 2]
+            lo, hi = int(g[np.argmin(z)]), int(g[np.argmax(z)])
+            gap = np.linalg.norm(d.geom_xpos[lo] - d.geom_xpos[hi]) - m.geom_rbound[lo] - m.geom_rbound[hi]
+            assert gap > m.pair_margin[p].max() + 0.1, (i, gap)
+            m.pair_geom1[p], m.pair_geom2[p] = lo, hi
         for b in self.robot_body_ids[i]:
             gs = slice(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b])
             m.body_contype[b] = np.bitwise_or.reduce(m.geom_contype[gs], initial=0)
@@ -371,6 +390,9 @@ class World:
             return None
         d = self.data
         c = d.qpos[self.bq:self.bq + 3]
+        far = c - d.qpos[self.batq:self.batq + 3]
+        if far @ far > BAT_REACH * BAT_REACH:
+            return None
         knob, a = self.bat_axis()
         s = float(np.clip((c - knob) @ a, 0.0, R.BAT["length"]))
         p = knob + s * a
@@ -389,12 +411,10 @@ class World:
         v = d.qvel[self.bv:self.bv + 3]
         return {"ev": "bat", "s": round(s, 4), "cor": round(e, 3), "exit": [round(float(x), 3) for x in v]}
 
-    def _ball_contacts(self) -> list[dict]:
-        """What the ball touches this physics step: the ground, the fence, the net, a robot."""
-        d = self.data
-        if d.ncon == 0:
+    def _ball_contacts(self, g) -> list[dict]:
+        """What the ball touches this physics step (g: its contacts' geoms): the ground, the fence, the net, a robot."""
+        if not len(g):
             return []
-        g = d.contact.geom[:d.ncon]
         hit = np.flatnonzero((g[:, 0] == self.ball_geom) | (g[:, 1] == self.ball_geom))
         out = []
         for j in hit:
@@ -402,12 +422,11 @@ class World:
             out.append(int(self.geom_kind[other]))
         return [{"ev": "touch", "what": k} for k in sorted(set(out)) if k != -1]
 
-    def _bumps(self) -> set[tuple[int, int]]:
-        """The pairs of robots touching each other this physics step."""
-        d = self.data
-        if d.ncon == 0:
+    def _bumps(self, g) -> set[tuple[int, int]]:
+        """The pairs of robots touching each other this physics step (g: its contacts' geoms)."""
+        if not len(g):
             return set()
-        k = self.geom_kind[d.contact.geom[:d.ncon]]
+        k = self.geom_kind[g]
         robot = (k >= 0) & (k < self.n)
         k = k[robot.all(axis=1) & (k[:, 0] != k[:, 1])]
         return {(int(min(a, b)), int(max(a, b))) for a, b in k}
@@ -472,12 +491,12 @@ class World:
             return True
         return bool(self.support[i].mean() > R.SUPPORT_N)
 
-    def _ground_support(self, acc: np.ndarray):
-        """This physics step's ground forces on each robot's parts other than its feet and its glove, added to acc."""
+    def _ground_support(self, acc: np.ndarray, g):
+        """This physics step's ground forces on each robot's parts other than its feet and its glove, added to acc (g:
+        its contacts' geoms)."""
         d = self.data
-        if d.ncon == 0:
+        if not len(g):
             return
-        g = d.contact.geom[:d.ncon]
         other = np.where(g[:, 0] == self.ground, g[:, 1], np.where(g[:, 1] == self.ground, g[:, 0], -1))
         who = np.where(other >= 0, self.kind_nf[np.maximum(other, 0)], -1)
         for j in np.flatnonzero(who >= 0):
@@ -505,20 +524,22 @@ class World:
             hit = self._off_the_bat()
             if hit:
                 ev.append(hit)
-            ev += self._ball_contacts()
+            g = d.contact.geom[:d.ncon]
+            ev += self._ball_contacts(g)
             ev += self.hands.after_step(n, self.fallen)
             for e in ev:
                 e["n"] = n
                 if e["ev"] == "catch":
                     self.reacher.hold(team, e["robot"], team.k)   # the pocket has the ball: the reach is done
             self.events += ev
-            for pair in self._bumps():
+            for pair in self._bumps(g):
                 bumps.setdefault(pair, n)
-            self._ground_support(acc)
+            self._ground_support(acc, g)
             pw += np.maximum(d.actuator_force[self.p_aid] * d.qvel[self.p_vadr], 0.0).sum(axis=1)   # the applied
             # torque: under the implicit PD (#489) ctrl = tau + kd qd and the actuator's bias takes kd qd off again
             if probe is not None:
                 probe(n)
+                team.changed()
         self.events += [{"ev": "bump", "robots": list(pair), "n": n} for pair, n in sorted(bumps.items())]
         self.support = np.roll(self.support, 1, axis=1)
         self.support[:, 0] = acc / SUB
