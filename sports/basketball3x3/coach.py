@@ -188,28 +188,56 @@ class ShootNow(OnTime):
         return coarse_throw(BP.walkin_data(self.spec["hoop"]["ring_height_m"]), p, phase)
 
 
+LEGS_GAP_S = 0.25  # L3's leg velocity: from its own two last decisions' leg angles at most this far apart (s)
+
+
 class Level3(OnTime):
     """L3: the reference team's play (builtin_players.Reference: its walk-in shot, throw, turn programs, pick-up,
     take, defence with the press) with surer shots: its throw's joint rows start from its legs' state predicted to the
-    step the command takes effect (low-11, agent LV: the joints' q + LEAD_STEPS x dq of the state it answers; the
-    reaction delay otherwise starts the open-loop throw from a stance 60 ms old: the walk-in shot in the solo world 43
-    and 45 of 60 against 58 and 57 with the prediction, 59 without the delay); low-10's audited aim corrections for the
-    table's throws (safe; no such throw: the reference's) and its own turn programs (extended:
-    builtin_players.LEVEL_PROGRAMS on); every level's clock (OnTime)."""
+    step the command takes effect (low-11, agent LV: the reaction delay otherwise starts the open-loop throw from a
+    stance 60 ms old: the walk-in shot in the solo world 43 and 45 of 60 against 58 and 57 with the prediction, 59
+    without the delay); low-10's audited aim corrections for the table's throws (safe; no such throw: the reference's)
+    and its own turn programs (extended: builtin_players.LEVEL_PROGRAMS on); every level's clock (OnTime).
+
+    The prediction (low-13, agent BL3 2026-11-01): the legs' measured angles + LEAD_STEPS x their velocity estimated
+    from the difference of the angles it measured at its own last two decisions (0.1 s apart), not the state's dq.
+    Since low-12 the joint sensors report dq with 0.05 rad/s of noise per joint (body.toml [sensing]), twice the legs'
+    true speed at a walk-in's throw (they stand 1.5 s after the walk): q + 0.06 s x dq started the throw 0.0099 rad
+    (norm, 12 joints) from the true legs, twice the stale state's 0.0048, and the walk-in shot fell below L2's (solo
+    world, 420 paired check balls: 330 against L2's 351; the release candidate's games: 65 % against 72 %); the
+    angles' noise is 2e-4 rad, so the difference's velocity is good to about 0.003 rad/s (start error 0.0027 rad; solo
+    361 of 420; of the first 120: the true dq 99, no delay 99, L2 97). The aim (walkin_plan's stance model, its feet)
+    stays on the measured state (predicting it with the state's dq too: 86 of 120)."""
 
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed)
         self.safe, self.extended = True, True
+        self.legs_seen = []  # [(unit, state t, the legs' measured q)] of its last two decisions
+
+    def act(self, view):
+        now = view.get("state") or {}
+        st = now.get("robot") or {}
+        q = (st.get("joints") or {}).get("q")
+        if q is not None and "t" in now and not st.get("fallen"):
+            seen = [x for x in self.legs_seen if x[0] == now.get("stoppages")]  # (a new unit: placed anew)
+            self.legs_seen = (seen + [(now.get("stoppages"), float(now["t"]), [float(v) for v in q[:12]])])[-2:]
+        else:
+            self.legs_seen = []
+        return super().act(view)
 
     def _skill_state(self, st, t):
-        """The state its throw is planned on: the legs' joints extrapolated by their velocities to the effect step."""
+        """The state its throw is planned on: the legs' joints extrapolated to the effect step by their velocity
+        between its last two decisions (none without two decisions of this unit LEGS_GAP_S apart at most)."""
         s = super()._skill_state(st, t)
         j = s.get("joints") or {}
-        if "q" not in j or "dq" not in j:
+        if "q" not in j or len(self.legs_seen) < 2:
+            return s
+        (_, t1, q1), (_, t2, q2) = self.legs_seen
+        if not 0.0 < t2 - t1 <= LEGS_GAP_S:
             return s
         q = [float(v) for v in j["q"]]
         for i in range(min(12, len(q))):  # the legs (the arbiter's order: legs, waist, arms)
-            q[i] += self.lead_s * float(j["dq"][i])
+            q[i] += self.lead_s * (q2[i] - q1[i]) / (t2 - t1)
         return {**s, "joints": {**j, "q": q}}
 
 

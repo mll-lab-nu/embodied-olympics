@@ -2642,6 +2642,53 @@ def test_levels_walk_in_from_the_check_ball():
         coach.PROCESS = saved
 
 
+def test_level3_predicts_its_legs_from_its_own_angles():
+    """low-13 (agent BL3): L3's throw starts from its legs' state predicted to its effect step with the velocity
+    between the leg angles it measured at its own last two decisions, not the state's dq (the joint sensors' noise
+    since low-12): after decisions 0.1 s apart the skill's legs are q2 + lead_s x (q2 - q1) / 0.1 whatever dq says;
+    no prediction after a single decision, in a new unit or across a gap beyond LEGS_GAP_S."""
+    import copy
+
+    import coach
+    import mujoco
+    from core import local
+
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    w = W.World(seed=3, mode="solo")
+    w.place("A1", 8.5, 0.0, math.pi)
+    w.hand_ball("A1")
+    mujoco.mj_forward(w.m, w.d)
+    st0 = w.self_state("A1")
+    q1 = np.array(st0["joints"]["q"][:12], float)
+    q2 = q1 + np.linspace(-0.01, 0.01, 12)
+
+    def state(q, dq):
+        s = copy.deepcopy(st0)
+        s["joints"]["q"] = [float(v) for v in q] + list(s["joints"]["q"][12:])
+        s["joints"]["dq"] = [float(dq)] * 12 + list(s["joints"]["dq"][12:])
+        return s
+
+    def view(t, s, unit=0):
+        ref = w.referee("A")
+        ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - t), 2)
+        return {"state": {"t": t, "robot": s, "referee": ref, "events": [], "stoppages": unit, "team": "A",
+                          "your_robot": 1}, "observation": {}}
+
+    def legs(p, s):
+        return np.array(p._skill_state(s, 0.2)["joints"]["q"][:12])
+
+    p = coach.Level3(spec, "A1", 1)
+    s1, s2 = state(q1, 5.0), state(q2, -5.0)  # a dq far from the angles' own velocity: it must not be used
+    p.act(view(0.0, s1))
+    assert np.allclose(legs(p, s1), q1)  # one decision: no velocity yet
+    p.act(view(0.1, s2))
+    assert np.allclose(legs(p, s2), q2 + p.lead_s * (q2 - q1) / 0.1, atol=1e-9)
+    p.act(view(0.2, s2, unit=1))  # a new unit (placed anew): its first decision, no prediction
+    assert np.allclose(legs(p, s2), q2)
+    p.act(view(0.2 + coach.LEGS_GAP_S + 0.05, s1, unit=1))  # its last decision too long ago
+    assert np.allclose(legs(p, s1), q1)
+
+
 def test_exploit_floor_ball_is_live():
     """E28 (D22 dropped in low-10): a ball on the floor is live and a closed hand within reach takes it off the floor
     (D18's hand rule): a robot squats to a ball lying beside its right foot on its own 29 joint targets (study C's

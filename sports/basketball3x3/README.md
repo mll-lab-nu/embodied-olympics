@@ -733,8 +733,9 @@ a preview); before, it played the generic loop and its throw was refused.
   * L2 `shooter`: the reference's walk-in shot as it is; the others stand.
   * L3 `reference`: the reference team (the walk-in shot, pick-up, take, defence with the press) with surer throws:
     their joint rows start from its legs' state predicted to the step they take effect (`coach.Level3`: the joints'
-    q + 3 steps x dq of the state it answers; its own state, nothing a seat lacks), plus low-10's audited aim
-    corrections and turn programs for the table's throws.
+    q + 3 steps x their velocity between its own last two decisions' measured angles, 0.1 s apart; low-11 used the
+    state's dq, which the joint sensors make noisy since low-12, "The sport on main" above; its own state, nothing a
+    seat lacks), plus low-10's audited aim corrections and turn programs for the table's throws.
 
   The scripted team's 3-step reaction delay (a parity handicap) costs the open-loop walk-in throw: it is planned on a
   stance 60 ms old (the solo world, 60 seeded check balls each: without the delay 59/60, with it 43 and 45/60, with
