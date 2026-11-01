@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c4ef8b5b0be3fc87bfc066503d73ac09d33c81ce7223282d97b0b3b6e192d57f",
+   "digest": "sha256:1b25f14dfc3150cd9331badd3fbcaabbcea9973ea064f579b8058acaa08f6916",
    "in": "official_runtime",
    "ref": "eo-host@0.5.10"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:984440f01672dfcb84aeea2d1be445a8ecd2df12a00889811ae31f0564b4e231",
+   "digest": "sha256:ba956667dd47c9a234a0ea58f16fe50c5343593b773b4b5ed32aca83cdfdb96a",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-11+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7c2433cede553b5dd961d2f4945a6143f910151243d9a5b4039856905888a062",
+   "digest": "sha256:27a4263678230b260a3fec3ece70fa7e1850e3e4dbb162d27454adedc87fda49",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-11+core-0.2"
   },
@@ -39,12 +39,12 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:7badb3123180a98c8734e32a7616af0d49d6c96f4b89bb2ced0d2091bd76e415",
+   "digest": "sha256:80888f71a894803ea012aec5ce6a94b0de0e9fbb0013a362ff4c87ea0447e14f",
    "in": "seat_runtime",
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fccf10a10e548ae9648af16a16ceb3e742671f2d8fed59ee0fe13fa8c6266958",
+   "digest": "sha256:7cf4396913e7ecae103f6100b93e3624247d20b10eb2172c2964f3183615c826",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-11+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:e61df8eaccbd1434a8d8b0841de63cfb25ddae2b69109b21b65d0d606935d323",
+   "digest": "sha256:ead1141fc8502cef24982c129234b4152ae51c78c0205887c39225f98d874fc0",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:a8816fcae45b8d3c82534d8bbf6a5ca99be8dd2857a7c31b1813a1b290859088",
+   "digest": "sha256:dee5264ffd5fd9290c83ceca9e732645b3bf728c4d75564236e48244a67f31b0",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:0271472663a477ab76aa0bba82c1976719ce611bce7e2cd6f248c5618c54df3e",
+   "source": "sha256:c519b4245d1167a63691215fd67c045095e50d58c46fb48450951f7ae3b00cea",
    "stale": null
   },
   "resolver": "framework.task.lock",
