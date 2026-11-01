@@ -150,7 +150,7 @@ class Volley(MatchBase):
         players = [i for i in range(self.n) if self.team[i] != "scripted"]  # commands through the players' interface)
         self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, n=self.n,
                        open_robots=range(self.n) if self.open else (), players=players,
-                       walkerless=players if self.open and not PLAYER_WALKER else ())
+                       walkerless=players if self.open and not PLAYER_WALKER else (), sensing_seed=cfg.seed)
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(self.n, FALL_UP_S)               # D11
         self.score = {s: 0 for s in self.order[:2]}
