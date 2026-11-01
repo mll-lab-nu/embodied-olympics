@@ -262,7 +262,8 @@ def copy_body(spec: dict, dst: Path) -> Path:
     src = REPO / "bodies"
     name = spec["name"]
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
-    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py"):
+    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py",
+              "sensing.py"):                         # sensing: the arbiters' joint sensing (imported when on)
         shutil.copy2(src / f, dst / f)
     for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
         if (src / f).is_file():

@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:29aeeb9a99577e1cbdbc1b5d3b617c73a5cc0dd9c5445466903a4310f382ec17",
+   "digest": "sha256:11e2b73cea9de0f2df2c806481e5aad85fe24cbfc0f755fd8cc9db5dc6e0eba7",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-12"
   },
   "practice_world": {
-   "digest": "sha256:6f1a2e8e45c696a88611af84e75a892615aa4270dbcfce6d5fb55ff483a7ba37",
+   "digest": "sha256:7c09b10d62af0b72907fd2097e5d4dabc75076f00301d4152cd00b6f4103a14f",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-12"
   },
@@ -29,7 +29,7 @@
    "ref": "renderers@0.5.7"
   },
   "robot_assets": {
-   "digest": "sha256:4db67be44eb044d5ac95de9983de03c033e4a83f3fe2342f3d5e9bb071eef71f",
+   "digest": "sha256:ca076b21da3472e70382e2afaf448cea3a202e83969573e3fe444fd12de32d4b",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -39,7 +39,7 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6a6f589936bcf82807d1f727f6c51e4f058095b2c841da7ff6dd88ba7aa0e616",
+   "digest": "sha256:58d7b43af7ca15fe6a3a6aff89b82d45a2246a4966fd7d66aa1adb6e3d0547aa",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "curling_g1-world-decl@curling_g1-12"
   },
   "world_plugin": {
-   "digest": "sha256:4a3dd3de41f6d099535483ebd103d10c8774e349189fe5792d34ff491bd994cf",
+   "digest": "sha256:200221bb3da1479659182e9f6b9f1cbe7a429f96cb172422253d394231ba25ca",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-12"
   }
