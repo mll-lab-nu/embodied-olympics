@@ -143,7 +143,7 @@ The format (the owner's decisions of 2026-10-31 13:40 and 14:30 UTC, agent BF; t
   (the event `foul_point`, the stoppage's `penalty`, final_fields `team_fouls`, `penalty_points`), and the fouled team
   keeps the ball (its check ball replayed, or the next one its own anyway). A double foul counts for both teams and
   gives no point (FIBA OBR Art. 35: no free throws for a double foul).
-* **The ball's holder's fall on an opponent's approach** (D6; `world.PUSH_MOVING_V` 0.10 m/s; tests E37, E40, E41):
+* **The ball's holder's fall on an opponent's approach** (D6; `world.PUSH_MOVING_V` 0.10 m/s; tests E37, E40, E41, E42):
   a robot that falls within 0.5 s of a contact with an opponent that came towards it is that opponent's foul whatever
   its own speed when it held the ball at that contact; every other fall keeps low-10's relative rule (the opponent
   faster towards it by more than 0.15 m/s). Since agent BR's review (2026-11-01) both are judged on the approaches
@@ -232,7 +232,7 @@ The check ball and the reference (low-11, earlier the same day):
 BR's review of the format (`bb3rel_scratch/bb3rel/BR/REVIEW.md`) found the pushing call (D6) judged at the fall: a
 team could draw fouls from opponents that stood still, and in the new format each drawn foul replays its own check
 ball (or ends the opponent's) and from the opponent's 7th team foul scores a point. Fixed (agent BX,
-`bb3rel_scratch/bb3rel/BX/`; tests E37, E40, E41):
+`bb3rel_scratch/bb3rel/BX/`; tests E37, E40, E41; agent BJ's fallen robot: E42):
 
 * **The approaches are measured before the impact** (`World.track`, `World._approach_before`; `PUSH_PRE_S` 0.1 s):
   each robot's mean pelvis velocity along the line to the other over the 0.1 s before the pair's contact. A pair's
@@ -241,6 +241,28 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
   impact of the chain, measured anew, so a sustained push keeps its first impact's approach and a charge after a first
   touch counts. A robot's motion within 0.5 s of its placement by the referee is no approach (`PUSH_SETTLE_S`: FALCON
   settling the placed robot reaches 0.17 m/s over 0.1 s; the check ball is not live then).
+* **A fallen robot comes towards nobody** (agent BJ, 2026-11-01, `bb3rel_scratch/bb3rel/BJ/`; `PUSH_FALLEN`, test
+  E42): a robot lying after its fall (limp, its commands refused, until the referee stands it up 3 s later) has the
+  approach 0 at every impact, the chain's first or one measured anew: whatever moves its body (a robot walking over it,
+  its own limp roll) is not its doing. In the release candidate a8c0fec77's baselines (5 x 10 games against L1, 82
+  calls) one call was on a robot that did not move: L1's B1 had slipped a pass and fallen 1.3 s before (its pelvis
+  0.10 m high); reflex's A1, walking, kicked its knee (A1 at 0.56 m/s, the chain's impact) and tripped; 21 world steps
+  later A1's ankle touched B1's hip again, an impact measured anew, and the limp body, rolling since the kick, had
+  moved towards A1 at 0.27 m/s over the 0.1 s before: A1's fall two steps later (falling away at 0.8 m/s) was B1's
+  foul by the relative rule. The screening audit had taken B1 for a standing robot (no walker step, no speed before
+  the chain's first impact). A standing robot's own reaction to being struck needs no such rule (`BJ/out/m3`: B2
+  standing on FALCON, A2 walking at 0.5-1.0 m/s into it head-on or 0.15-0.3 m to the side, then stopping, backing off
+  or walking on, seeds 1-8, 216 runs): at every step where a contact would be an impact measured anew B2 came towards
+  A2 at most 0.077 m/s (FALCON's recovery sway 1.1-1.2 s after the impact; at most 0.014 in the first 0.5 s), never
+  above the holder floor (0.10) or the relative margin (0.15); faster motions (up to 0.145) came only 1-5 steps out
+  of a sustained contact, where the impact's approaches are kept.
+  In BU's 50 baseline games 214 impacts involved a lying robot, its recorded approach above 0.15 m/s at 37 of them
+  (up to 1.26): a call needed only the other robot's fall within 0.5 s. Re-run on the fix (BJ, BU's harness, the
+  same seeds 3-7 and first teams against L1): reflex's 10 games play identically in 9 (only the lying robots'
+  approaches in the record are now 0) and in the tenth up to the removed call; 81 calls (82 before), all reflex's
+  (holder 76, relative 5), W/D/L 0/6/4 and every score as before; an audit of every impact of every called chain
+  (not only the first) finds no call without an impact before which the fouler was on its feet and its walker
+  stepping. drive's 10 games are identical (0 calls, 0/3/7).
 * **The relative rule** (every fall but the holder's while it held the ball): the opponent's approach minus
   max(0, the faller's own), more than 0.15 m/s. Before, the faller's velocity at the fall entered with its sign, so a
   robot that walked into a standing opponent and fell away from it was "pushed" by it: on low-12 A2 walking at 1 m/s
