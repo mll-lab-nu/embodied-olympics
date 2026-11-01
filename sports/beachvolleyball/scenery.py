@@ -82,12 +82,16 @@ FONTS = ("/usr/share/fonts/truetype/noto/NotoSans-CondensedBlackItalic.ttf",
 NAME = "BEACH VOLLEYBALL"                        # the only text in the venue
 
 
+@functools.lru_cache(maxsize=1)
+def _toml_variant() -> str:
+    """sport.toml [scene] variant, else outdoor; read once (render_state asks at every step, for the shadows)."""
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return (tomllib.load(f).get("scene") or {}).get("variant", "outdoor")
+
+
 def variant() -> str:
     """The scene variant: RO_SCENE_VARIANT, else sport.toml [scene] variant, else outdoor."""
-    v = os.environ.get("RO_SCENE_VARIANT")
-    if not v:
-        with open(os.path.join(HERE, "sport.toml"), "rb") as f:
-            v = (tomllib.load(f).get("scene") or {}).get("variant", "outdoor")
+    v = os.environ.get("RO_SCENE_VARIANT") or _toml_variant()
     if v not in VARIANTS:
         raise ValueError(f"scene variant {v!r}: one of {VARIANTS}")
     return v
