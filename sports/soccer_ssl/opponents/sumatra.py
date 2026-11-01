@@ -123,8 +123,15 @@ MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
 """
 
 
+SSL_PROTO_PATH = os.environ.get("SSL_PROTO_PATH", "/opt/sslproto")   # the image's generated modules (its ENV
+                                                                     # PYTHONPATH; apptainer --cleanenv drops it)
+
+
 def _pb():
     """the generated SSL protobuf modules (in the eao-ssl-tigers image only)."""
+    import sys
+    if os.path.isdir(SSL_PROTO_PATH) and SSL_PROTO_PATH not in sys.path:
+        sys.path.append(SSL_PROTO_PATH)
     import ssl_gc_referee_message_pb2 as REF  # noqa: N811
     import ssl_simulation_robot_control_pb2 as RC  # noqa: N811
     import ssl_simulation_robot_feedback_pb2 as RF  # noqa: N811
