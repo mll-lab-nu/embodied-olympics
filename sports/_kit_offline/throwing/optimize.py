@@ -113,7 +113,8 @@ ROBUST = ((1.02, 0.002), (1.0, -0.002))                   # (tempo, release timi
 # onto the fall rule's and the arm's edges, torso 60.0 deg, pelvis 0.449 m, arm 45-47 deg, and 1 ms of timing moves
 # the arm 1 deg: 0.4-0.7 of a match's rounds valid)
 ROBUST_MATCH = ((1.02, 0.004, 0.0), (1.0, -0.004, 0.0), (1.0, 0.0, -4.0))   # (tempo, timing error, wind along x)
-MARGIN = {"tilt_deg": -2.0, "pelvis_z_m": 0.01, "load_n": -10.0, "min_arm_deg": 1.0, "max_deg": -1.0}
+MARGIN = {"tilt_deg": -5.0, "pelvis_z_m": 0.01, "load_n": -10.0, "min_arm_deg": 1.0, "max_deg": -1.0}   # the torso
+# within 55 deg of vertical (the coordinator, 2026-11-01: the 10-31 reference fell at 60.00-60.14 deg)
 PASSED = 5.0                                              # score credit for each variant a failing technique passed
 NOSE_DOWN = 10.0                                          # credit for a javelin landing nose down beyond the line
 TAIL_FIRST = 10.0                                         # what a javelin landing tail first costs (m), else valid
@@ -220,14 +221,21 @@ class Guard:
         self.warn = float(R.BODY.decl["self_collision"]["warn_force_n"])
         world.on_step = self
         self.meter = world.power = PowerMeter(world.vadr)
+        self.torso = world.model.body("torso_link").id
         self.reset()
 
     def reset(self) -> None:
-        self.speed = 0.0
+        self.speed, self.cos, self.low = 0.0, 1.0, math.inf
 
     def __call__(self) -> None:
         w = self.w
         self.speed = max(self.speed, float((np.abs(w.data.qvel[w.vadr]) / self.limit).max()))
+        self.cos = min(self.cos, float(w.data.xmat[self.torso][8]))
+        self.low = min(self.low, float(w.data.xpos[w.pelvis][2]))
+
+    def posture(self) -> dict:
+        """The trial's largest tilt of the torso from vertical (deg) and lowest pelvis (m): how close to the fall rule."""
+        return {"tilt_deg": math.degrees(math.acos(max(-1.0, min(1.0, self.cos)))), "pelvis_min_m": self.low}
 
     def hits(self) -> tuple[int, float]:
         """The trial's self-collision warnings and its largest 10 ms mean force (N), robot and implement."""
@@ -548,12 +556,14 @@ def bold(plugin: str, here: str, way_path: str) -> dict:
 PICK_ROUNDS = 100                                         # pick: a match's rounds drawn per technique
 LEVEL_VALID = 0.9                                         # pick: a level's technique valid in this share of them
 PICK_NEAR = 0.02                                          # pick: a level's technique within this of its fraction of R
+PICK_TILT_DEG = 56.0                                      # pick: the torso's largest tilt in every round at most this
 
 
 def _rounds(job) -> list:
     """A technique's trials in rounds k0..k1-1 of a match's conditions (library.match_validity's draws: seed 100 + k,
-    round 1's wind, bib 1's gripper timing error; k = -1: still air), each (mark or None, peak kW, sustained kW): a mark
-    only if the referee gives one and the Guard has no reason (_init: the event's own referee, not strict)."""
+    round 1's wind, bib 1's gripper timing error; k = -1: still air), each (mark or None, peak kW, sustained kW, the
+    torso's largest tilt deg, the pelvis's lowest m, the arm's angle over the shoulder at release deg): a mark only if
+    the referee gives one and the Guard has no reason (_init: the event's own referee, not strict)."""
     tech, k0, k1 = job
     from core.rng import stream
     from core.sport import MatchConfig
@@ -568,8 +578,9 @@ def _rounds(job) -> list:
                                    3 * ev.jitter_s))
             wind = windmod.draw(c, "round1", ev.wind_max)
         r = S.trial(tech, jitter, wind)
-        p = S.guard.power()
-        out.append((judge(ev, r)[0] if r["guard"][0] is None else None, p["peak_10ms_kw"], p["sustained_1s_kw"]))
+        p, pose = S.guard.power(), S.guard.posture()
+        out.append((judge(ev, r)[0] if r["guard"][0] is None else None, p["peak_10ms_kw"], p["sustained_1s_kw"],
+                    pose["tilt_deg"], pose["pelvis_min_m"], (r["style"] or {}).get("arm_deg")))
     return out
 
 
@@ -579,7 +590,9 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
     the farthest beyond it and short of the next level, beyond R for the last, valid in BOLD_VALID of the rounds):
     "standing" the R technique, "level<k>" the one nearest levels[k] x R (within PICK_NEAR), "level<k>_bold"; then the
     builtin TECHNIQUE, [spec] reference_m and throws.json. Every candidate's rounds are tried in a pool of `workers`.
-    Returns {name: (way entry, still-air mark, valid share, peak kW, sustained kW)}."""
+    A technique whose torso tilts beyond PICK_TILT_DEG in any round counts as never valid. Returns {name: (way entry,
+    still-air mark, valid share, peak kW, sustained kW, largest tilt deg, lowest pelvis m, lowest arm deg, still-air arm
+    deg)}."""
     techs = {}
     for w in ways:
         stem = os.path.splitext(os.path.basename(w))[0]
@@ -588,7 +601,7 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
     res: dict = {}
     with mp.Pool(workers, initializer=_init, initargs=(plugin,)) as pool:
         still = dict(zip(names, (r[0] for r in pool.map(_rounds, [(techs[n], -1, 0) for n in names]))))
-        mark = {n: m for n, (m, _, _) in still.items() if m}
+        mark = {n: r[0] for n, r in still.items() if r[0]}
         print(f"pick: {len(mark)} of {len(names)} techniques valid in still air; the farthest "
               f"{max(mark.values(), default=0):.2f} m", flush=True)
 
@@ -599,9 +612,11 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
             per = (rounds + 9) // 10
             for i, n in enumerate(todo):
                 rs = [x for o in out[i * per:(i + 1) * per] for x in o] + [still[n]]
-                res[n] = (sum(m is not None for m, _, _ in rs[:-1]) / rounds, max(p for _, p, _ in rs),
-                          max(q for _, _, q in rs))
-            return {n: res[n][0] for n in cands}
+                arms = [x[5] for x in rs if x[5] is not None]
+                res[n] = (sum(x[0] is not None for x in rs[:-1]) / rounds, max(x[1] for x in rs),
+                          max(x[2] for x in rs), max(x[3] for x in rs), min(x[4] for x in rs), min(arms, default=None),
+                          still[n][5])
+            return {n: res[n][0] if res[n][3] <= PICK_TILT_DEG else 0.0 for n in cands}
 
         def best(cands, need, key):
             cands = sorted(cands, key=key)
@@ -636,10 +651,11 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
     assert n == 1, "sport.toml [spec] has no reference_m"
     with open(toml, "w") as f:
         f.write(text)
-    out = {k: (n, round(mark[n], 2), res[n][0], round(res[n][1], 2), round(res[n][2], 2)) for k, n in found.items()}
+    out = {k: (n, round(mark[n], 2), *res[n]) for k, n in found.items()}
     for k, v in out.items():
         print(f"pick: {k:12s} {v[0]:28s} {v[1]:6.2f} m ({v[1] / R:.3f} R), valid {v[2]:.2f} of {rounds} rounds, "
-              f"power {v[3]:.2f} kW peak, {v[4]:.2f} kW 1 s", flush=True)
+              f"power {v[3]:.2f} kW peak, {v[4]:.2f} kW 1 s, torso tilt at most {v[5]:.1f} deg, pelvis at least "
+              f"{v[6]:.3f} m, arm at release {v[8]:.1f} deg in still air, at least {v[7]:.1f}", flush=True)
     write_library(plugin, here)
     return out
 
