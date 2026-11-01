@@ -411,9 +411,10 @@ id = "E24"
 text = "a silent program cannot stall the match: if it stops acting, nothing is thrown for it and its chess clock runs on its turn; when the clock runs out it loses the match at once ([timing] failure_rule) and the rest of the stones are not thrown"
 test = "test_exploit_silent_seat_loses_on_its_clock"
 
-[pool]                                # one pool per seat for the seat and its practice service (as sports/curling); its vCPUs
-memory = "16g"                        # are the track's (framework/task/defaults.toml [seat.cpus]); the humanoid Engineer
-gpus = 1                              # seat's GPU mode (UPDATE_v0.1 1.1: half an RTX PRO 6000 a seat)
+[pool]                                # one pool per seat for the seat and its practice service (as sports/curling); its vCPUs,
+gpus = 1                              # memory and pids are the track's (framework/task/defaults.toml; v0.1 round 3: 32 GiB,
+                                      # 8192 pids); the humanoid Engineer seat's GPU mode (UPDATE_v0.1 1.1: half an RTX PRO
+                                      # 6000 a seat)
 
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
