@@ -84,7 +84,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's MuJoCo 3.3.7 (sports/beachvolleyball/tests/test_gpu_kit.py; the CPU chain steps the match's OpenArbiter bit for bit, the joint sensors off and on; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 1.37 s open loop, 0.31 s closed loop) the joints within 2e-4 rad and the pelvis within 0.01 mm open loop, within 1.1e-3 rad and 0.01 mm closed loop; with the pelvis held in the air the joints within 5e-7 rad up to the first self-contact (0.05 s: the right palm box touches the right thigh at rest) and within 0.01 rad over the whole 4 s. Over the whole 4 s free, where the robot falls on both sides alike (the pelvis drops 0.71 m on both), the joints differ by up to 0.05 rad and the pelvis by up to 5 mm: after impacts single trajectories drift apart; statistics agree. The twin's joint sensing noise has the match's standard deviations within 0.5 %.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.

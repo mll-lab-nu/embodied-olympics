@@ -106,7 +106,7 @@ def _expected(ts, f) -> dict:
     """Stated value -> the exact text the instruction must use for it."""
     tm, res = ts["timing"], ts["seat_resources"]
     out = {"prepare": f"You have {ins.minutes(tm['prepare_s'])} before the match starts",
-           "cpus": ins.cpu_text(res["cpus"]), "memory": f"{f['memory']} of memory"}
+           "cpus": ins.cpu_text(res["cpus"], ins.seat_l3(ts)), "memory": f"{f['memory']} of memory"}
     if f["realtime"]:
         if tm.get("slowdown"):
             out["speed"] = f"1/{tm['slowdown']:g} of real speed"

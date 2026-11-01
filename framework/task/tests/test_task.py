@@ -185,7 +185,7 @@ class Instruction(unittest.TestCase):
         heads = [x for x in text.splitlines() if x.startswith("## ")]
         self.assertEqual(heads, list(instruction.CHAPTERS))
         for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "8 vCPUs (hardware threads), 16 GB",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "16 vCPUs (hardware threads) in one L3 cache domain, 16 GB",
                   "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
                   "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
                   instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
@@ -229,6 +229,7 @@ class Instruction(unittest.TestCase):
         self.assertEqual(instruction.gpu_text(g), "Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx "
                          "instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.")
         self.assertEqual(instruction.cpu_text(4), "4 vCPUs (hardware threads)")
+        self.assertEqual(instruction.cpu_text(16, True), "16 vCPUs (hardware threads) in one L3 cache domain")
 
     def test_lint_catches(self):
         """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
