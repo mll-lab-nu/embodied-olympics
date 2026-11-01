@@ -747,7 +747,8 @@ def test_exploit_team_channel_teammates_only():
 def test_exploit_real_limits_hold():
     """E15: the robots are held to the real robot's limits (the body entry, bodies/realism.py rule A + B): every
     motor's torque within the vendor's limit and its torque-speed curve (no motor drives its joint beyond the curve's
-    end), the platform's fixed PD from the armature at 5 ms behind the 20 ms action latency (a new target acts 4
+    end; the torque MuJoCo applied, d.qfrc_actuator: with the implicit PD damping d.ctrl carries a velocity bias),
+    the platform's fixed PD from the armature at 5 ms behind the 20 ms action latency (a new target acts 4
     physics steps later), the walking skill's command moving at most CMD_ACC per s toward the request (a full reverse
     takes a second), the joint level's rows within the ranges (no rate limit: the curves bound the speeds)."""
     lim = S.BODY.limits()
@@ -771,15 +772,22 @@ def test_exploit_real_limits_hold():
     seen, worst = [], [0.0, 0.0]
     X1, X2 = (np.asarray(lim["curve"][k], float) for k in ("X1", "X2"))
     step0 = mujoco.mj_step
+    assert np.array_equal(pd.act.aid, r.act) and np.array_equal(pd.act.vadr, r.jv)
+    rec = [0.0, 0.0]                                        # |MuJoCo's force - the stage's torque|, |applied| / limit
 
-    def step(m, d):                                         # every physics step: the torque the motors were given
-        tau, qd = d.ctrl[r.act], d.qvel[r.jv]               # against the joint speed it was computed for
+    def step(m, d):                                         # every physics step: the torque the motors applied
+        qd = d.qvel[r.jv].copy()                            # against the joint speed it was computed for
+        step0(m, d)
+        # MuJoCo's own actuator force at the start of the step: with implicit damping (bodies/servo.py Actuators)
+        # d.ctrl = tau + kd qd carries a velocity bias, and the force is ctrl + biasprm[2] qd = the stage's torque
+        tau = d.qfrc_actuator[r.jv].copy()
+        rec[0] = max(rec[0], float(np.max(np.abs(tau - pd.act.tau))))
+        rec[1] = max(rec[1], float(np.max(np.abs(pd.act.applied(d)) / tau_max)))
         worst[0] = max(worst[0], float(np.max(np.abs(tau) / tau_max)))
         drive = np.sign(tau) == np.sign(qd)                 # a motor driving its joint: at most its curve
         cap = tau_max * np.clip((X2 - np.abs(qd)) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
         over = drive & (np.abs(qd) > X1) & (np.abs(tau) > cap + 1e-9)
         worst[1] = max(worst[1], float(np.max(np.where(over, np.abs(tau) - cap, 0.0))))
-        step0(m, d)
     mujoco.mj_step = step
     try:
         for i in range(160):
@@ -801,6 +809,8 @@ def test_exploit_real_limits_hold():
         assert np.all(steps <= S.skl_mod().CMD_ACC * S.CONTROL_DT + 1e-9), steps
         hi, lo = S.WALK_HI[0], S.WALK_LO[0]
         assert abs(seen[59][0] - min(hi, 2.0 * 60 * S.CONTROL_DT)) < 1e-9 and seen[60][0] < seen[59][0]
+    assert rec[0] <= 1e-9, rec                              # the force MuJoCo applied = the output stage's torque
+    assert rec[1] <= 1.0 + 1e-9, rec                        # and over the step (the implicit damping's end force)
     assert worst_tau <= 1.0 + 1e-9 and worst_drive <= 1.0 + 1e-6, (worst_tau, worst_drive)
     # the latency: a target given now acts after 4 physics steps (the PD's queue)
     w2 = world(joint=("A",))
@@ -2280,16 +2290,6 @@ def test_reference_tiles_in_worker_processes():
         pool.shutdown()
 
 
-if __name__ == "__main__":
-    import time
-    for name, f in list(globals().items()):
-        if name.startswith("test_") and (len(sys.argv) < 2 or name in sys.argv[1:]):
-            t = time.time()
-            f()
-            print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)
-
-
-
 def test_engineer_worlds_need_no_skill_code():
     """Chi 10-30: an Engineer seat holds nothing of the platform's skills its toolkit does not declare, so the worlds
     its practice sandbox builds (opponent none: team B off the field; self: both teams at the joint level) run with
@@ -2316,3 +2316,12 @@ def test_engineer_worlds_need_no_skill_code():
         else:
             sys.modules["skills"] = real
         S._SKL = real_mod
+
+
+if __name__ == "__main__":
+    import time
+    for name, f in list(globals().items()):
+        if name.startswith("test_") and (len(sys.argv) < 2 or name in sys.argv[1:]):
+            t = time.time()
+            f()
+            print(f"ok   {name} ({time.time() - t:.1f} s)", flush=True)

@@ -67,7 +67,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Compute and workspace
-- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

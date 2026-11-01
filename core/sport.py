@@ -46,6 +46,14 @@ as command rows (the replay applies them and never plans); wait=True where there
 command due at k: deterministic), False in real time (return what is ready; a late command carries "late_steps", which
 the Host counts as a plan miss).
 
+Platform seats (core 0.5.6, Chi 10-31; core/platform_seat.py): a platform opponent plays as a player seat. A sport
+that declares sport.toml [platform_seat] gets MatchConfig.platform_seat; its Match names the sides (platform_seats())
+and gives each side's observation of every step (platform_observe(side, k), under the lock); its Sport builds the
+side's program in a process of its own (platform_program(side, cfg).decide(job)), pinned to the seat budget of the
+task's track; the program's commands are received like a seat's acts (r = the step the world is at when the reply
+arrives, in effect at r + L), applied through apply(side, low) and recorded (the replay applies them, never runs the
+program); without a wall clock the world waits for each reply (received at the observation's step).
+
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
 same kinematics). It is not part of the simulator directory and never reaches the players' images, unless the sport
@@ -91,6 +99,11 @@ class MatchConfig:
     # and a match level after it is a draw. None (the default): every match is decided. Set by the Host from the
     # fixture (outcome.with_draws), recorded in the episode header, so a replay builds the same world
     draws: str | None = None
+    # core 0.5.6 (core/platform_seat.py, Chi 10-31): the platform side plays as a player seat ({cpus, mode}): its
+    # program in its own process, its observation through Match.platform_observe, its commands through the act path.
+    # Set by the Host from sport.toml [platform_seat] before it builds the match, recorded in the episode header, so a
+    # replay builds the same match (it decides nothing inline; the recorded commands are applied). None: as before
+    platform_seat: dict | None = None
 
     def side_of(self, seat: str) -> str:
         return (self.sides or {}).get(seat, seat)
@@ -108,7 +121,8 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
-        for k in ("robots", "platform", "track", "timing", "draws"):   # core 0.4.0 / 0.4.7 / 0.5.2: only when set
+        for k in ("robots", "platform", "track", "timing", "draws", "platform_seat"):   # core 0.4.0 / 0.4.7 / 0.5.2
+            # / 0.5.6: only when set
             if d.get(k) is None:
                 d.pop(k)
         if d.get("robots") is not None:
@@ -227,6 +241,17 @@ class MatchBase:
         at k is ready), False in real time (only what is ready; a late command names its "late_steps"). Default:
         none (a platform side that plans inside step(), or none at all)."""
         return []
+
+    def platform_seats(self) -> list:
+        """Core 0.5.6 (core/platform_seat.py): the sides of this match that a platform seat plays (its program in a
+        process of its own; MatchConfig.platform_seat is set). Default: none."""
+        return []
+
+    def platform_observe(self, side: str, k: int):
+        """Core 0.5.6: under the world's lock, right after step k (and when a unit starts running): what the platform
+        seat of `side` observes at step k (plain, picklable data: its channel with the seat's latency), or None
+        (nothing this step)."""
+        return None
 
     def platform_report(self) -> dict:
         """Core 0.4.7 (core/parity.py): the measured timing of the platform sides that play inside the world, as
@@ -593,6 +618,9 @@ class Sport(Protocol):
     #                                                           (sports/<s>/presentation) and the players' images
     #                                                           unless that declares `players`
     def worker_init(self, kind: str, seat: str, cfg: MatchConfig) -> Any: ...
+    # core 0.5.6 (core/platform_seat.py): a platform seat's program, built in its own process: .decide(job) ->
+    # {"commands": [low-level command, ...], "info_steps": {channel: step}?}, job = {"k", "unit", "obs"}
+    def platform_program(self, side: str, cfg: MatchConfig) -> Any: ...
     def worker_call(self, obj: Any, kind: str, job: Any) -> dict: ...
     def players(self) -> dict: ...                            # {name: factory(spec, seat, seed) -> built-in player}
 

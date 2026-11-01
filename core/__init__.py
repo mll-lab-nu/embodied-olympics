@@ -4,7 +4,58 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.4"   # 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+VERSION = "0.5.10"  # 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+# main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
+# "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
+# its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its
+# own RO_<KIND>_<SEAT>_CPUS leaves that CPU free; final.json integrity.world_cpu. And an ro-taskspec/1 file may carry
+# the eo-taskspec/1 sensors group (a task whose cameras differ from its sport's: one track's every-step camera and
+# latency). The world, the records and the replays are unchanged.
+# 0.5.9 (CFGALIGN seats-16, #503 / #505, after #513's 0.5.8; integration round 2 11-01). Seats
+# (SEATCPU option B, Chi 10-31): every player seat and the platform seat 16 vCPU = one L3 domain of the machine
+# (core/machine.py L3_DOMAINS x VCPU_PER_L3_DOMAIN); core/platform_seat.py TRACK_CPUS 16 / 16; machine.fits; declared
+# minimum seat (min_seat_vcpu: Athlete 4, Engineer 8). The platform seat gets a whole L3 domain of its own (allocator
+# RCB_PLATFORM_CPUS, RO_PLATFORM_CPUS names it); each GPU seat its own MIG instance (tools/pool_alloc.py). No replay
+# differs.
+# 0.5.8 (TKHANG 11-01; after main's 0.5.7): core/testkit.py time limits and seed spread. (1) Each generic test
+# runs within a limit
+# (sport.toml [check] test_timeout_s / $RO_TEST_TIMEOUT_S, else what is left of the run's budget $RO_TESTKIT_BUDGET_S =
+# tools/check's stage limit): a test past it fails with its traceback (faulthandler), the next one runs; a test stuck
+# in C ends the process (faulthandler.dump_traceback_later); res.json is written after every test. (2) no_draw and
+# mirror_symmetry play test_seeds() seeds per combination (realtime 1, turn 4, [check] test_seeds), going round seeds
+# 1-4: one realtime sport's stage 2 was 80 + 16 full camera matches (~35 h, past its 10 h stage limit) and its
+# container, with tools/check gone, ran on for 22 h (another's for 36 h). The two limits are declared in
+# core/taskspec.py ENV (RO_TESTKIT_BUDGET_S, RO_TEST_TIMEOUT_S). No match, replay or score changes.
+# 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
+# #482's 0.5.5): core/machine.py, the one place for the official match machine: one match per MACHINE_VCPU (48, a
+# g4-standard-48) = the player seats + the world container (WORLD_VCPU 12 for every sport, split physics + referee 2 /
+# rendering 8 / plan workers 2: PLAN_VCPU_PER_SEAT 1 per Athlete seat, a task without plan workers gives them to
+# rendering) + the platform seat (a player seat's size) + SYSTEM_VCPU 2. The generator sizes the world's container
+# from it (sport.toml sim_cpus / plan_cpus are refused) and records the parts in the TaskSpec's `machine`; the world's
+# own behaviour is unchanged (no replay differs).
+# 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #482 / #483's 0.5.5, whose
+# core/workers.py CPU helpers and RO_WORLD_CPU / RO_HOST_CPUS / RO_CPUS_ALL / RO_PLATFORM_CPUS declarations it carries
+# verbatim). (1) Platform seats (core/platform_seat.py): a platform opponent (the official scripted levels L1-L3, any
+# platform-side opponent) plays as a player seat: its program in a process of its own on CPUs of its own
+# (RO_PLATFORM_CPUS "last:N", N the seat budget of the task's track: Athlete 4, Engineer 8; the generator adds them to
+# the world's container and the world's other threads and processes leave them, core/workers.leave_platform_cpus), its
+# observation through Match.platform_observe(side, k) after every step (the seat's latency: the plugin's channel), its
+# commands received like a seat's acts (r = the step the world is at when the reply arrives, under the lock; in
+# effect at r + L: acts.ActionQueue.platform_receive), applied through Match.apply(side, low), recorded and replayed
+# (the replay never runs the program); without a wall clock (core/local.py, goldens) each reply is waited for and
+# received at its observation's step. Declared by sport.toml [platform_seat]; MatchConfig.platform_seat (in the episode
+# header); final.json integrity.platform_seat (observations, replies, program time, receipt steps, backlog, CPUs).
+# (2) Plan workers (Chi 10-31): the Athlete track's platform skill planning (Sport.worker_call(obj, "plan", job)) runs
+# in dedicated per-seat plan workers: RO_PLAN_WORKERS per seat (Service.plan_call: the first free one), pinned to the
+# seat's own RO_PLAN_CPUS CPUs (core/workers.plan_cpus: the same N for every seat, below a platform seat's, exclusive:
+# no render worker, world thread or other seat there); a plan back after r + L is a late act (plan_miss), its lowered
+# command recorded as before (replays unchanged); sport.toml plan_workers (0: no planner; the Engineer track none),
+# N = core/machine.py PLAN_VCPU_PER_SEAT inside the world's cap (tools/generate.py sim_cpus); final.json
+# integrity.plan_workers
+# 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
+# Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),
+# the extra camera workers are the sport's own render kind, and a stream observation carries the job's metadata.
+# 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
 # every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
 # of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
 # (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the

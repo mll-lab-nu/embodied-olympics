@@ -39,6 +39,10 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
+  "status": "not_set"
+ },
  "practice": {
   "access": "throughout",
   "package": "api",
@@ -101,9 +105,10 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 3,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
+  "gpu_slice": null,
   "gpus": 0,
   "memory": "8GiB",
   "network": {
@@ -271,6 +276,7 @@
  "title": "Robot soccer 3 v 3 (RoboCup HSL) · Team (3 v 3) · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

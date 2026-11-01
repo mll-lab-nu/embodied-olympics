@@ -69,10 +69,14 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### Development tools
 - Provided toolkit: the joint interface; robot models; actuator and motor models; kinematics libraries; learned controllers (policies and their weights); other libraries and data. The full list is in `/opt/robot/toolkit.toml`.
+- Platform policy: FALCON (LeCAR-Lab's released G1 walking and balance policy, MIT licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.falcon`, class `Falcon`); every 20 ms it maps a velocity command (vx, vy, wz), the waist angles and the arm targets to the targets of the legs.
+- Platform policy: AGILE (NVIDIA's released G1 velocity-height walking policy, Apache-2.0 licence): its NumPy code and weights are in your toolkit (`bodies.unitree_g1.agile`, class `Agile`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints.
+- Platform policy: Unitree's walking policy (unitree_rl_gym, BSD-3-Clause licence): its NumPy code and weights are in your toolkit (module `unitree_walk` in your robot's entry under `bodies`, class `WalkPolicy`); every 20 ms it maps a velocity command (vx, vy, wz) to the targets of the 12 leg joints.
+- Platform policy: The robot library's model-based kick for the G1 (the platform's own code, no learning): its code is in your toolkit (`bodies.unitree_g1.kick`, class `Kick`); it plans a whole-leg kick from inverse kinematics of both feet and a centre-of-mass loop over the support foot.
 - Your robot's model: `/opt/robot/robot_only.xml`.
 
 ### Compute and workspace
-- Your seat has 2 CPU cores, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -116,7 +120,7 @@ your program decides when and where, your skill turns each decision into the rob
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
 - Deliverable: `/app/output/skill/throw.py` (plus any files it needs in `/app/output/skill/`) with
   `throw(speed, angle, heading, *, state, spec) -> one joint-level command (stance | plan | walk | handback) or None`; optional: `step(*, state, spec) -> a command or None (called every 20 ms after throw until the trial ends: the next part of a plan, corrections, a run-up)`. It may use numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec of the Engineer track; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 5 s, step 1 s.
-- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, robot_model, thrower_model, g1_model, g1_body, g1_declaration, g1_falcon, g1_agile, g1_kick, g1_package, g1_license, g1_meshes, g1_meshes_25k, g1_policy_license_falcon, g1_policy_license_agile, g1_policy_agile_g1_velocity_height_npz, g1_policy_license_unitree_rl_gym, g1_policy_falcon_g1_29dof_npz, g1_policy_g1_deploy_mujoco_yaml, g1_policy_motion_npz, robot_library_init, servo, selfcollision, limits, sources, realism, assembly, hands, control_init, arbiter, ik_library); not given: throw.
+- Toolkit: `/opt/robot/toolkit.toml` lists everything you are given (joint_interface, robot_model, thrower_model, g1_model, g1_body, g1_unitree_walk, g1_walker_params_unitree, g1_walker_params_falcon, g1_walker_params_agile, g1_declaration, g1_falcon, g1_agile, g1_kick, g1_package, g1_license, g1_meshes, g1_meshes_25k, g1_policy_license_falcon, g1_policy_license_agile, g1_policy_agile_g1_velocity_height_npz, g1_policy_license_unitree_rl_gym, g1_policy_falcon_g1_29dof_npz, g1_policy_g1_deploy_mujoco_yaml, g1_policy_motion_npz, robot_library_init, servo, selfcollision, limits, sources, realism, assembly, hands, control_init, arbiter, ik_library); not given: throw.
 - Practice requests: `/opt/robot/throw_cases_public.jsonl` (public; the evaluation uses hidden requests of the same kind).
 
 ### The skill in the loop

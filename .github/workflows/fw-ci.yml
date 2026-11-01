@@ -5,9 +5,19 @@
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
 # Scope (Chi 10-30): the job `scope` (tools/ci/scope.py) classifies the change (a PR: merge base..head; a push:
 # before..after; a manual run: everything). golden first runs the world-builds smoke of the sports it names (soccer
-# too; tools/ci/world_smoke.py), then replays their goldens ("all": every sport, soccer's goldens excepted as before;
-# none: the job passes in seconds); a text-only change (prose, docs, prose keys of a sport's TOML) runs only
-# the quick text checks of `unit` (tools/generate.py check, tools/ci/run_all.sh), no unit.sh and no core tests.
+# too; tools/ci/world_smoke.py) and their own test files where tools/ci/runner/sport_tests.sh lists them, then
+# replays their goldens ("all": every sport, soccer's goldens excepted as before; none: the job passes in seconds);
+# a text-only change (prose, docs, prose keys of a sport's TOML) runs only the static job (the generate check of
+# the sports it touches; docs alone: the repository-wide checks).
+# Split (Chi 10-31): the old `unit` job is three jobs that run in parallel on whichever runners are free:
+# unit-tests (tools/ci/runner/unit.sh: the tests tools/ci/testmap.py maps to the change), static (runner/static.sh:
+# the generate check and the per-task checks of the changed sports' tasks, the repository-wide checks always) and core
+# (runner/core_tests.sh in the sim image: whole for a change of core/, bodies/, renderers/, the image or the CI, else
+# the core tests that name the changed files). `unit` is now the summary: it passes when each of the three passed or
+# was skipped (the check name the merge flow reads is unchanged). A push to main whose tree is the tree of a PR head
+# fw-ci already passed (the merge-commit flow, the head 0 behind main; tools/ci/already_tested.py) runs nothing again.
+# Golden shards (Chi 10-31): the golden job is three parallel jobs golden-shard (0, 1, 2; tools/ci/runner/golden.sh
+# --shard i/3, balanced by replay seconds; the world smoke and sport tests in shard 2); `golden` is their summary.
 name: fw-ci
 on:
   pull_request:
@@ -17,6 +27,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read          # tools/ci/already_tested.py: the PR head's fw-ci run
 concurrency:
   group: fw-ci-${{ github.ref }}
   cancel-in-progress: true
@@ -31,6 +42,12 @@ jobs:
       golden_any: ${{ steps.scope.outputs.golden_any }}
       smoke: ${{ steps.scope.outputs.smoke }}
       smoke_any: ${{ steps.scope.outputs.smoke_any }}
+      static: ${{ steps.scope.outputs.static }}
+      unit_tests: ${{ steps.scope.outputs.unit_tests }}
+      unit_any: ${{ steps.scope.outputs.unit_any }}
+      core_tests: ${{ steps.scope.outputs.core_tests }}
+      core_any: ${{ steps.scope.outputs.core_any }}
+      tested: ${{ steps.scope.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,57 +60,115 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           py="$(bash tools/ci/runner/venv.sh)"
+          tested=()
           case "$EVENT" in
             pull_request) base="$(git merge-base "$PR_BASE" "$PR_HEAD" 2>/dev/null || true)"; head="$PR_HEAD" ;;
-            push) base="$PUSH_BEFORE"; head="$PUSH_AFTER" ;;
+            push) base="$PUSH_BEFORE"; head="$PUSH_AFTER"
+                  # a merge whose tree its PR head's passed run already tested: nothing to run again
+                  t="$("$py" tools/ci/already_tested.py "$base" "$head" || true)"; echo "already tested? $t"
+                  if [ "$(printf '%s' "$t" | "$py" -c 'import json,sys; print(json.load(sys.stdin).get("tested") is True)' 2>/dev/null)" = True ]; then
+                    tested=(--tested "$(printf '%s' "$t" | "$py" -c 'import json,sys; print(json.load(sys.stdin)["why"])')")
+                  fi ;;
             *) base=""; head="$PUSH_AFTER" ;;                      # a manual run: everything
           esac
-          "$py" tools/ci/scope.py "$base" "$head" --github-output "$GITHUB_OUTPUT" | tee scope.json
+          "$py" tools/ci/scope.py "$base" "$head" "${tested[@]}" --github-output "$GITHUB_OUTPUT" | tee scope.json
           cat "$GITHUB_OUTPUT"
-  unit:
+  unit-tests:
     needs: scope
     # a pull request from a fork never reaches the self-hosted runner; a failed scope job means a full run (never a
-    # skipped job, which a required check would count as passed)
-    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    # skipped job that should have run)
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.scope.result != 'success' || needs.scope.outputs.unit_any == 'true')"
     runs-on: [self-hosted, eo-ci]
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
-      TEXT_ONLY: ${{ needs.scope.result == 'success' && needs.scope.outputs.text_only == 'true' }}
+      UNIT_SELECT: ${{ needs.scope.result == 'success' && needs.scope.outputs.unit_tests || '"all"' }}
     steps:
       - uses: actions/checkout@v4
       - name: "Wait for a quiet host (1-minute load < 40)"
-        if: env.TEXT_ONLY != 'true'
         run: bash tools/ci/runner/wait_load.sh 40 1800
-      - name: "Unit tests without a simulator (framework, tools, scripts, players; 4 CPUs, 8 GiB, 4096 tasks)"
-        if: env.TEXT_ONLY != 'true'
-        run: bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/unit.sh
-      - name: "generate check (tasks/ is what tools/generate.py writes) and the repository's static checks"
+      - name: "Unit tests without a simulator, those the change can reach (tools/ci/testmap.py; 4 CPUs, 8 GiB, 4096 tasks)"
         run: |
-          py="$(bash tools/ci/runner/venv.sh)"
-          export PATH="$(dirname "$py"):$PATH"
-          bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash -c 'python3 tools/generate.py check && bash tools/ci/run_all.sh'
-      - name: "Core unit tests in the sim image (docker per test file: 4 CPUs, 6 GiB, 1024 pids, no network)"
-        if: env.TEXT_ONLY != 'true'
-        run: bash tools/ci/runner/core_tests.sh
-      - name: "Text-only change: unit.sh and the core tests skipped"
-        if: env.TEXT_ONLY == 'true'
-        run: echo "text-only change (job scope) - only generate check and the static checks ran"
-  golden:
+          printf '%s' "$UNIT_SELECT" > "$RUNNER_TEMP/unit_select.json"
+          bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/unit.sh --select "$RUNNER_TEMP/unit_select.json"
+  static:
+    needs: scope
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.scope.result != 'success' || needs.scope.outputs.tested != 'true')"
+    runs-on: [self-hosted, eo-ci]
+    timeout-minutes: 45
+    env:
+      STATIC: ${{ needs.scope.result == 'success' && needs.scope.outputs.static || 'all' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: "generate check (tasks/ is what tools/generate.py writes) and the repository's static checks, for the changed sports' tasks (tools/ci/runner/static.sh)"
+        run: bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/static.sh "$STATIC"
+  core:
+    needs: scope
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (needs.scope.result != 'success' || needs.scope.outputs.core_any == 'true')"
+    runs-on: [self-hosted, eo-ci]
+    timeout-minutes: 60
+    env:
+      CORE_SELECT: ${{ needs.scope.result == 'success' && needs.scope.outputs.core_tests || '"all"' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Wait for a quiet host (1-minute load < 40)"
+        run: bash tools/ci/runner/wait_load.sh 40 1800
+      - name: "Core unit tests in the sim image, those the change can reach (docker per test file: 4 CPUs, 6 GiB, 1024 pids, no network)"
+        run: |
+          printf '%s' "$CORE_SELECT" > "$RUNNER_TEMP/core_select.json"
+          bash tools/ci/runner/core_tests.sh --select "$RUNNER_TEMP/core_select.json"
+  unit:
+    # the summary the merge flow reads: unit-tests, static and core each passed or were skipped by the scope (runs
+    # after a failed job too; a cancelled run, e.g. superseded by a newer push, reports no result)
+    needs: [scope, unit-tests, static, core]
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    runs-on: [self-hosted, eo-ci]
+    timeout-minutes: 5
+    steps:
+      - name: "unit-tests, static and core: each success or skipped (job scope)"
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          TESTED: ${{ needs.scope.outputs.tested }}
+          UNIT_TESTS: ${{ needs.unit-tests.result }}
+          STATIC: ${{ needs.static.result }}
+          CORE: ${{ needs.core.result }}
+        run: |
+          echo "scope=$SCOPE (already tested: ${TESTED:-false}) unit-tests=$UNIT_TESTS static=$STATIC core=$CORE"
+          rc=0
+          for r in "$UNIT_TESTS" "$STATIC" "$CORE"; do
+            case "$r" in success|skipped) ;; *) rc=1 ;; esac
+          done
+          # a failed scope runs everything: then nothing may be skipped
+          if [ "$SCOPE" != success ]; then
+            for r in "$UNIT_TESTS" "$STATIC" "$CORE"; do [ "$r" = success ] || rc=1; done
+          fi
+          [ $rc = 0 ] && echo "unit: passed" || echo "::error::unit: a job failed or was cancelled"
+          exit $rc
+  golden-shard:
+    # the golden replays in GOLDEN_SHARDS parallel shards (Chi 10-31: one runner took ~34 min while the other two were
+    # idle): shard i replays the sports tools/ci/runner/golden.sh --shard i/N picks (balanced by replay seconds); the
+    # world smoke and the sport tests run in the last shard. `golden` below is the summary the merge flow reads.
     needs: scope
     if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
     runs-on: [self-hosted, eo-ci]
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     env:
+      GOLDEN_SHARDS: 3
+      LAST_SHARD: ${{ matrix.shard == 2 }}
       # a failed scope job: all
       GOLDEN_ANY: ${{ needs.scope.result != 'success' || needs.scope.outputs.golden_any == 'true' }}
       GOLDEN: ${{ needs.scope.result == 'success' && needs.scope.outputs.golden_any == 'true' && needs.scope.outputs.golden || 'all' }}
       SMOKE_ANY: ${{ needs.scope.result != 'success' || needs.scope.outputs.smoke_any == 'true' }}
       SMOKE: ${{ needs.scope.result == 'success' && needs.scope.outputs.smoke_any == 'true' && needs.scope.outputs.smoke || 'all' }}
       # golden.py, the facts probe and the world smoke name their containers golden- / eo-facts- / eo-smoke-$RO_CI_TAG-...:
-      # the last step removes exactly this job's
-      RO_CI_TAG: ci${{ github.run_id }}-${{ github.run_attempt }}
+      # the last step removes exactly this job's (one tag per shard)
+      RO_CI_TAG: ci${{ github.run_id }}-${{ github.run_attempt }}-s${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
         if: env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true'
@@ -103,18 +178,37 @@ jobs:
       - name: "Wait for a quiet host (1-minute load < 40)"
         if: env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true'
         run: bash tools/ci/runner/wait_load.sh 40 1800
-      - name: "World-builds smoke of the affected sports, soccer included (each task's world in the sim image, the seat toolkit's one-step smoke)"
-        if: env.SMOKE_ANY == 'true'
+      - name: "World-builds smoke of the affected sports, soccer included (each task's world in the sim image, the seat toolkit's one-step smoke; last shard)"
+        if: env.SMOKE_ANY == 'true' && env.LAST_SHARD == 'true'
         run: |
           if [ "$SMOKE" = all ]; then only=(); else only=(--only "$SMOKE"); fi
           echo "smoke scope: $SMOKE"
           bash tools/ci/runner/limit.sh 400% 8G 2048 -- bash tools/ci/runner/world_smoke.sh "${only[@]}"
-      - name: "Golden replays of the affected sports, soccer excepted (soccer runs nightly; each case in docker with the sport's limits)"
+      - name: "Sport tests of the affected sports (sports/<sport>/tests in the sport's image; the sports tools/ci/runner/sport_tests.sh lists; last shard)"
+        if: env.SMOKE_ANY == 'true' && env.LAST_SHARD == 'true'
+        run: |
+          if [ "$SMOKE" = all ]; then only=(); else only=(--only "$SMOKE"); fi
+          bash tools/ci/runner/sport_tests.sh "${only[@]}"
+      - name: "Golden replays of the affected sports in this shard, soccer excepted (soccer runs nightly; each case in docker with the sport's limits)"
         if: env.GOLDEN_ANY == 'true'
         run: |
           if [ "$GOLDEN" = all ]; then only=(); else only=(--only "$GOLDEN"); fi
-          echo "golden scope: $GOLDEN"
-          bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer "${only[@]}"
-      - name: "Remove this job's containers (golden- / eo-facts- / eo-smoke-$RO_CI_TAG-*), also after a failure or a cancel"
+          echo "golden scope: $GOLDEN (shard ${{ matrix.shard }} of $GOLDEN_SHARDS)"
+          bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer "${only[@]}" \
+              --shard "${{ matrix.shard }}/$GOLDEN_SHARDS"
+      - name: "Remove this job's containers (golden- / eo-facts- / eo-smoke- / eo-stest-$RO_CI_TAG-*), also after a failure or a cancel"
         if: always() && (env.GOLDEN_ANY == 'true' || env.SMOKE_ANY == 'true')
         run: bash tools/ci/runner/golden_cleanup.sh "$RO_CI_TAG"
+  golden:
+    # the summary the merge flow and tools/ci/already_tested.py read: every golden shard passed
+    needs: [scope, golden-shard]
+    if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+    runs-on: [self-hosted, eo-ci]
+    timeout-minutes: 5
+    steps:
+      - name: "golden shards: all success"
+        env:
+          SHARDS: ${{ needs.golden-shard.result }}
+        run: |
+          echo "golden-shard=$SHARDS"
+          [ "$SHARDS" = success ] || { echo "::error::golden: a shard failed or was cancelled"; exit 1; }

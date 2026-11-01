@@ -185,7 +185,7 @@ class Instruction(unittest.TestCase):
         heads = [x for x in text.splitlines() if x.startswith("## ")]
         self.assertEqual(heads, list(instruction.CHAPTERS))
         for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores, 16 GB",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "16 vCPUs (hardware threads) in one L3 cache domain, 16 GB",
                   "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
                   "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
                   instruction.ADHOC_RULES, instruction.ADHOC_SETUP):
@@ -221,6 +221,15 @@ class Instruction(unittest.TestCase):
         self.assertIsNone(instruction.opponent_kind(ts))
         _, _, _, ts, _ = built("soccer-team-wallclock-program-standard", "soccer")  # a team format: one seat per player
         self.assertEqual(instruction.opponent_kind(ts), "a team of two AI agents, one per robot")
+
+    def test_seat_gpu_and_cpu_text(self):
+        """Chi 10-31: chapter 5 states the vCPU unit and the official seat GPU (half an RTX PRO 6000, its equivalence)."""
+        g = spec.gpu_slice()
+        self.assertEqual((g["model"], g["mig_profile"], g["memory"]), ("NVIDIA RTX PRO 6000 Blackwell", "2g.48gb+gfx", "48GB"))
+        self.assertEqual(instruction.gpu_text(g), "Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx "
+                         "instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.")
+        self.assertEqual(instruction.cpu_text(4), "4 vCPUs (hardware threads)")
+        self.assertEqual(instruction.cpu_text(16, True), "16 vCPUs (hardware threads) in one L3 cache domain")
 
     def test_lint_catches(self):
         """The lint fails a stale number, a wrong command or path, a model name, gait wording, a GPU
@@ -710,6 +719,56 @@ class WeightsIsolation(unittest.TestCase):
             out = g.write_task(TT, TT_HIGH, t, Path(tmp))
             self.assertFalse((out / "environment" / "practice_world").exists())
             self.assertEqual([v for v in practice.violations(out) if v["kind"] == "weights"], [])
+
+
+class PolicyIsolation(unittest.TestCase):
+    """[seat.low] policies (Chi 10-31): in an Engineer Task's seat image a listed preset policy's files are allowed and
+    an unlisted one's are refused (kind "policies"), whatever the toolkit declares; a Task without tools.policies keeps
+    the earlier checks only."""
+    SPORT = "discus"
+
+    def test_listed_allowed_unlisted_refused(self):
+        from framework.task import practice
+        d = sportlib.decl(self.SPORT)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.SPORT) if x.get("track") == "engineer")
+        kinds = ("weights", "skills", "policies")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(self.SPORT, tid, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual(ts["tools"]["policies"], d["seat"]["low"]["policies"])
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
+            # the same seat with g1_kick taken off the list: its kick.py is refused although the toolkit declares it
+            ts["tools"]["policies"] = [x for x in ts["tools"]["policies"] if x != "g1_kick"]
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
+            self.assertTrue(hits and all("g1_kick" in v["what"] for v in hits), hits)
+            self.assertTrue(any(v["where"].endswith("bodies/unitree_g1/kick.py") for v in hits), hits)
+            with self.assertRaises(release.ReleaseError):
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            # an empty list: every walker's and the kick's files are refused (their licences are not counted)
+            ts["tools"]["policies"] = []
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            hits = [v for v in practice.violations(out) if v["kind"] == "policies"]
+            named = {p for v in hits for p in ("falcon", "agile", "unitree_walk", "g1_kick") if p in v["what"]}
+            self.assertEqual(named, {"falcon", "agile", "unitree_walk", "g1_kick"})
+            self.assertFalse([v for v in hits if "LICENSE" in v["where"]], hits)
+            # no tools.policies (a Task generated before 10-31): the earlier checks only (the toolkit declares them)
+            del ts["tools"]["policies"]
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            self.assertEqual([v for v in practice.violations(out) if v["kind"] in kinds], [])
+
+
+class VerdictPolicies(unittest.TestCase):
+    def test_recorded_from_the_taskspec(self):
+        from framework.judge import verdict
+
+        class Ev:
+            task = {"taskspec": {"schema": "eo-taskspec/1", "tools": {"tier": "toolkit", "policies": []}}}
+        self.assertEqual(verdict.task_policies(Ev), [])
+        Ev.task = {"taskspec": {"schema": "ro-taskspec/1", "policies": ["falcon"]}}
+        self.assertEqual(verdict.task_policies(Ev), ["falcon"])
+        Ev.task = {"taskspec": {"schema": "eo-taskspec/1", "tools": {"tier": "baseline"}}}
+        self.assertIsNone(verdict.task_policies(Ev))
 
 
 def canon_sha(p: Path) -> str:

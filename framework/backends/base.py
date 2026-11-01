@@ -216,10 +216,27 @@ def declared_service_guarantees(kind: str) -> list[dict]:
 
 
 def gpu_class_matches(want: str, name: str) -> bool:
-    """A GPU model name (nvidia-smi: "NVIDIA GeForce RTX 4090") is of the TaskSpec's gpu_class ("rtx4090")."""
+    """A GPU device name is of the TaskSpec's gpu_class: "<model>" ("rtx4090" for "NVIDIA GeForce RTX 4090") or
+    "<model>/mig-<profile>" (Chi 10-31, the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
+    MIG instance; gpu_models() names a MIG instance "<GPU name> MIG <profile>"). With a profile only an instance of
+    that profile matches: a whole card, or another slice, is not of the class."""
     import re  # noqa: PLC0415
     norm = lambda x: re.sub(r"[^a-z0-9]", "", str(x).lower())  # noqa: E731
-    return bool(norm(want)) and norm(want) in norm(name)
+    model, _, profile = str(want).partition("/")
+    n = norm(name)
+    if not norm(model) or norm(model) not in n:
+        return False
+    if not profile:
+        return True
+    mig = re.search(r"\bMIG\s+(\S+)", str(name))
+    if not mig:
+        return False
+    want_p, have_p = str(profile).removeprefix("mig-"), mig.group(1)
+    if "+" in have_p or "+" not in want_p:
+        return norm(want_p) == norm(have_p)
+    # `nvidia-smi -L` names an instance by its base profile ("MIG 2g.48gb" for the RTX PRO 6000 halves, 10-31), not
+    # its "+gfx" variant: the base must agree; the graphics part is not visible in the listing
+    return norm(want_p.split("+", 1)[0]) == norm(have_p)
 
 
 class Backend(abc.ABC):
@@ -345,8 +362,10 @@ class Backend(abc.ABC):
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
+                plat = int((((getattr(task, "taskspec", None) or {}).get("machine") or {}).get("platform_seat")
+                            or {}).get("vcpu") or 0)      # the platform seat: a whole L3 domain of its own
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
-                                    request["world"]["cpus"], gpu_seats)
+                                    request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
                 cpusets.update({s: env.get(f"RCB_POOL_CPUS_{s}") for s in entries})
                 reservation = {"host": _host(), "cpusets": cpusets,
@@ -366,9 +385,11 @@ class Backend(abc.ABC):
                 "checks": rows, "result": result, "reservation": reservation}
 
     def gpu_models(self) -> list[str]:
-        """The model names of this host's GPUs (nvidia-smi; [] without GPUs)."""
-        from framework.run import admission  # noqa: PLC0415
-        return [str(g.get("name")) for g in admission.gpu_table() if g.get("name")]
+        """The device names of this host's allocatable GPU units (tools/pool_alloc.py gpus; [] without GPUs): a GPU
+        in MIG mode gives one name per MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets: Chi 10-31,
+        gpu_class_matches)."""
+        from framework.run import alloc  # noqa: PLC0415
+        return [str(g["name"]) for g in alloc.PA.gpus() if g.get("name")]
 
     @abc.abstractmethod
     def provision(self, plan: Plan): ...

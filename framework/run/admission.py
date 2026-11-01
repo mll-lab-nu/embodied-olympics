@@ -69,6 +69,13 @@ def gpu_table() -> list[dict]:
     return [{"index": r[0], "uuid": r[1], "name": r[2]} for r in rows if len(r) >= 3]
 
 
+def mig_table(text: str | None = None) -> list[dict]:
+    """[{"gpu": index, "profile", "device", "uuid"}] of the host's MIG instances (`nvidia-smi -L`; tools/pool_alloc.py
+    mig_instances, the allocator's own reading)."""
+    from framework.run import alloc  # noqa: PLC0415
+    return alloc.PA.mig_instances(text)
+
+
 def gpu_processes() -> dict[str, list[int]]:
     """{gpu index: [pid, ...]} of the compute processes on each GPU."""
     table = {g["uuid"]: g["index"] for g in gpu_table()}

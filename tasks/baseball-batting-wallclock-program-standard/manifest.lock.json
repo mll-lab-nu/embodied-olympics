@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:79b876818831fbc56c4eb26eb9643662ad99bd4e8cc2f54cb5f8f3b929605e96",
+   "digest": "sha256:c444e4a371cc15c6f0740b072d712689dad41b611327e791dc21f289332471f0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.4"
+   "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:7c7ab0cfaa2a7aa03ec3414eea6e0521e1c8bbb772c000a2925f9c837fdaed7d",
+   "digest": "sha256:97a5ab319fd699dd10fd36614307fcf5ee2be04f9f59c882fa63928b3db385ee",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -19,9 +19,9 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:f42b9ad2c427915c85aa77f2130dff25f1f110ca1262c3c92eda894f0378b8ec",
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.4"
+   "ref": "renderers@0.5.10"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,16 +34,16 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aa3af57ec9545a932173749ac75921474830464c29ef8c80b9e9a14f6b35897e",
+   "digest": "sha256:fc00a9f1e015b0695b985872f799de8c3efc0be7d0d9927f7b56253cc4b4167c",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:11add6934b9adb2e5af5874b88bb0adfc41b707404853c66f16fced37c0f9a25",
+   "digest": "sha256:890f85a1366ea63f512655af4264f2fa7f4c15231d2be05e2fc9f04522e2c3a1",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-wallclock-3+duel-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ff01d6c9b00679cdeb32515b78142c78055fd8da8168a42dd3f173a58c8e757f",
+   "digest": "sha256:04c523967a4354c095a020810d1791e8fc18022c6af0bbe641e4352e5b1440a8",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-wallclock-3+duel-2+core-0.2"
   }
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a32236dce418c875bcdc61d7b7597d7d4884ca69983ce80e30a34a4064ca6061",
+  "digest": "sha256:f145dc016cbf4fa38bf0e5bb31ab6eac92c003e215b7abe659aa38ea662f1cb9",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.4",
+  "core": "0.5.10",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -119,7 +119,7 @@
   "legacy_task_id": "baseball-batting-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:739ace1e5cc5b6d3a9aa9f963b263c95b8e65a6785f511b86b811b2d391bdc54",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "baseball-wallclock-3+duel-2+core-0.2"
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:a10ef9992f85d3dbd9737fa79ebd0bd0ec61bfee75c38799f12a485afe489f16",
+  "digest": "sha256:34bdda1baf5bd65972d8f29b4fb1d34fd47013814e2c80b0d64acbe50efb722c",
   "path": "taskspec.json"
  }
 }

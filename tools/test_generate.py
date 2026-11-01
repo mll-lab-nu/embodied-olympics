@@ -203,6 +203,23 @@ class TaskEntryDecl(unittest.TestCase):
         self.assertEqual(d["timing"]["prepare_timeout_s"], 1800)            # the sport's own stays
         self.assertEqual(g.taskspec(dd, e, TT_LOW)["timing"]["prepare_s"], 7200)
 
+    def test_entry_observation_over_the_sport(self):
+        """BMX1 10-30: one track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
+        d, t = tt(TT_LOW)
+        e = dict(t, observation={"camera_model": "stream", "latency_steps": 4, "world_cpu": True})
+        dd = g.task_decl(d, e)
+        self.assertEqual(dd["observation"]["latency_steps"], 4)
+        self.assertEqual(dd["observation"]["camera_model"], "stream")
+        self.assertEqual(dd["observation"]["fields"], d["observation"]["fields"])     # the rest is the sport's
+        self.assertNotEqual(d["observation"].get("camera_model"), "stream")    # the sport's own stays
+        from framework.task import spec as task_spec
+        facts = {"seats": {"A": {"cameras": [{"name": "c1", "width": 480, "height": 360}]}},
+                 "view": {"view_steps": [0, 6, 12, 18]}}
+        req = task_spec.cameras_of(facts, "A", 0.01, True, [], 5)
+        self.assertEqual((req[0]["history"], req[0]["rate_hz"]), (4, round(1 / 0.06, 6)))
+        st = task_spec.cameras_of(facts, "A", 0.01, True, [], 4, stream=True)
+        self.assertEqual((st[0]["history"], st[0]["rate_hz"], st[0]["latency_steps"]), (1, 100.0, 4))
+
     def test_written_task_and_oracle_files(self):
         from unittest import mock
         d, t = tt(TT_LOW)
@@ -410,6 +427,90 @@ class KitBase(unittest.TestCase):
             out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
             self.assertNotIn("/opt/train /opt/train", out)
             self.assertIn("/opt/train/kitcheck.py", out)
+
+
+class Policies(unittest.TestCase):
+    """[seat.low] policies (Chi 10-31): the Engineer seat's preset platform policies, one list checked against the
+    robot library's catalog (bodies/policies.toml): listed files allowed, unlisted ones refused, the commands of an
+    unlisted policy refused, one chapter-5 line per listed policy and none for an empty list, the list recorded."""
+    G1 = "discus"
+    HSL = "soccer_hsl"
+
+    def g1(self):
+        d = copy.deepcopy(sportlib.decl(self.G1))
+        t = next(dict(x) for _, x in g.tasks_of(self.G1) if x.get("track") == "engineer")
+        return d, t, g.task_id(d, t)
+
+    def test_sport_bodies(self):
+        self.assertEqual(g.sport_bodies(sportlib.decl(self.HSL)), ["booster_t1_23dof", "booster_t2"])
+        self.assertEqual(g.sport_bodies(sportlib.decl(self.G1)), ["unitree_g1"])
+        self.assertEqual(g.sport_bodies(sportlib.decl("soccer")), ["booster_t1"])
+
+    def test_listed_allowed_unlisted_refused(self):
+        d, t, _ = self.g1()
+        ids = list(d["seat"]["low"]["policies"])
+        self.assertEqual(g.policy_problems(d, t, ["walk", "plan"]), [])
+        d["seat"]["low"]["policies"] = [x for x in ids if x != "g1_kick"]          # kick.py stays in the seat
+        bad = g.policy_problems(d, t, ["walk"])
+        self.assertTrue(any("kick.py" in x and "g1_kick" in x and "does not list" in x for x in bad), bad)
+        d["seat"]["low"]["policies"] = []
+        bad = g.policy_problems(d, t, ["walk"])
+        for pid in ("falcon", "agile", "unitree_walk", "g1_kick"):
+            self.assertTrue(any(f"platform policy {pid}" in x for x in bad), (pid, bad))
+        self.assertTrue(any("offers `walk`" in x for x in bad), bad)              # the command of an unlisted policy
+        with self.assertRaises(ValueError):
+            g.policy_context(d, t, ["walk"])
+
+    def test_listed_files_must_be_in_the_seat(self):
+        d, t, _ = self.g1()
+        files = d["seat"]["low"]["files"]
+        d["seat"]["low"]["files"] = {k: v for k, v in files.items() if not v.endswith("agile.py")}
+        bad = g.policy_problems(d, t, ["walk"])
+        self.assertTrue(any("lists 'agile'" in x and "agile.py" in x for x in bad), bad)
+
+    def test_unknown_or_unfitting_id(self):
+        d, t, _ = self.g1()
+        d["seat"]["low"]["policies"] = ["hsl_loco"]
+        self.assertTrue(any("not this sport's bodies" in x for x in g.policy_problems(d, t)))
+        d["seat"]["low"]["policies"] = ["nope"]
+        self.assertTrue(any("unknown policy" in x for x in g.policy_problems(d, t)))
+
+    def test_empty_list_no_policy_lines(self):
+        d = sportlib.decl(self.HSL)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.HSL) if x.get("track") == "engineer")
+        self.assertEqual(g.seat_policies(d, t), [])
+        ctx = g.task_context(d, t, tid)
+        self.assertEqual((ctx["policies"], ctx["policy_prompts"], ctx["policy_records"]), ([], [], []))
+        text = instruction_of(d, t, tid)
+        self.assertNotIn("Platform policy", text)
+        self.assertNotIn("policy", text.split("## 5.")[1].split("## 6.")[0].replace("policies and their", ""))
+        from framework.task import spec
+        ts, _ = spec.build(ctx)
+        self.assertEqual(ts["tools"]["policies"], [])
+        self.assertEqual(g.taskspec(d, t, tid)["policies"], [])
+
+    def test_listed_lines_and_lint(self):
+        from framework.task import prompt_lint, spec
+        d, t, tid = self.g1()
+        ctx = g.task_context(d, t, tid)
+        ts, _ = spec.build(ctx)
+        text = instruction_of(d, t, tid)
+        lines = [x for x in text.splitlines() if x.startswith("- Platform policy: ")]
+        self.assertEqual(len(lines), len(d["seat"]["low"]["policies"]))
+        self.assertTrue(lines[0].startswith("- Platform policy: FALCON"))
+        self.assertEqual(ts["tools"]["policies"], d["seat"]["low"]["policies"])
+        self.assertEqual([r["id"] for r in ctx["policy_records"]], d["seat"]["low"]["policies"])
+        probs = [x for x in prompt_lint.lint(text, ts, d, t, ctx) if "platform polic" in x]
+        self.assertEqual(probs, [])
+        cut = text.replace(lines[1] + "\n", "")
+        self.assertTrue([x for x in prompt_lint.lint(cut, ts, d, t, ctx) if "platform policy lines" in x])
+
+    def test_athlete_task_has_none(self):
+        d = sportlib.decl(self.G1)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.G1) if x.get("track") == "athlete")
+        self.assertIsNone(g.seat_policies(d, t))
+        self.assertNotIn("policies", g.taskspec(d, t, tid))
+        self.assertIsNone(g.task_context(d, t, tid)["policies"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+# The realtime fixture with a platform seat (core/tests/test_platform_seat.py, core 0.5.6): the synthetic world of
+# core/tests/test_core.py with a scripted side "P" that plays as a player seat (its program in its own process).
+[sport]
+name = "fixture_seat"
+protocol = "realtime"
+revision = "fixture-seat-1"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+
+[formats.match]
+seats = ["A"]
+opponent = true
+
+[formats.duel]
+seats = ["A", "B"]
+
+[platform_seat]                       # core 0.5.6: the scripted side plays as a player seat (formats: opponent = true)
+
+[observation]
+fields = ["unit", "pos", "view"]
+latency_steps = 2                     # the seats' (and the platform seat's) state 2 steps late
