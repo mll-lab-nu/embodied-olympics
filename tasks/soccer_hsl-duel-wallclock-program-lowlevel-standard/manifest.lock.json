@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:ba956667dd47c9a234a0ea58f16fe50c5343593b773b4b5ed32aca83cdfdb96a",
+   "digest": "sha256:1e296d79efef36d33cf462acfb4b1430f9d3491d748ef27df8e136d00414a2b1",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-11+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:27a4263678230b260a3fec3ece70fa7e1850e3e4dbb162d27454adedc87fda49",
+   "digest": "sha256:6c46d0f839fc6cc5d891e9166ed5b0da49cabd8b32283d2bbc0386167fa3c349",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-11+core-0.2"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7cf4396913e7ecae103f6100b93e3624247d20b10eb2172c2964f3183615c826",
+   "digest": "sha256:649284c449c070e6e75089649a513b9efa59f25b6e80d5820d764942e572d741",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:8d74b46bf471306c518f06cc98b0c0754f71d904a1c69a26f73bfaceb5867911",
+   "digest": "sha256:2dd73a72d3977c874d6d9a39b6c2ed0fd993afc8d7fbfeb7e029fbbd2de9b1ba",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-11+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dee5264ffd5fd9290c83ceca9e732645b3bf728c4d75564236e48244a67f31b0",
+   "digest": "sha256:530047f40307f5c82fb86dc6b3ff070ba1679b3c8f675650316bdcb806abe8bb",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c519b4245d1167a63691215fd67c045095e50d58c46fb48450951f7ae3b00cea",
+   "source": "sha256:6ce39202c1c642e6f2576396f98d5e7c51ed49bc009441f2321920a1d1395505",
    "stale": null
   },
   "resolver": "framework.task.lock",

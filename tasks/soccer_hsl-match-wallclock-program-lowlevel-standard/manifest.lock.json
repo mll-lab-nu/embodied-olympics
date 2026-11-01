@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:f3f2abfee6841880d8489b98cbfe53ff81b022a84e3a14bb86eae24750d0e4c2",
+   "digest": "sha256:54294d2141f842d28980e3d8a0d722c046e63f6391a922094d8311d92beb0006",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-11+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-11+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7a8dade6d816604d3efd1a970e044a694f0f2e0c4f4f8c34040e2e029cd49e55",
+   "digest": "sha256:278d3532dfdfa97adb101624b1e56b138c993a433f192471c4f9c264dd57f929",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-11+core-0.2"
   },
@@ -44,11 +44,11 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7c756a73f6fac6998f8b11f8dacb48083911488a50d26176460ee656c1f1c407",
+   "digest": "sha256:7a654a68a0f1d20e1a5ecef0b5ec1f190b502b2be179d1b6826da41452a2a797",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:8a834e5f1f6f8192bffd9ad3d8ed479629d7da2cea09d9641e54961847dd88b4",
+   "digest": "sha256:da790e6dd6d1ffef1324739a7f6f3af9149edf4df168f03f3de4f3c5f0eb3e9c",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-11+core-0.2"
   },
@@ -58,7 +58,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:dee5264ffd5fd9290c83ceca9e732645b3bf728c4d75564236e48244a67f31b0",
+   "digest": "sha256:530047f40307f5c82fb86dc6b3ff070ba1679b3c8f675650316bdcb806abe8bb",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -123,7 +123,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c519b4245d1167a63691215fd67c045095e50d58c46fb48450951f7ae3b00cea",
+   "source": "sha256:6ce39202c1c642e6f2576396f98d5e7c51ed49bc009441f2321920a1d1395505",
    "stale": null
   },
   "resolver": "framework.task.lock",

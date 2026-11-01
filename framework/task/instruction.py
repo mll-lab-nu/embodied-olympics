@@ -316,7 +316,7 @@ def camera_line(ts, f, ctx) -> str | None:
     robot cameras are (sport.toml [observation] robot_camera, or the format's [formats.<f>] robot_camera), the match
     has cameras, and actuated joints of the seat's robot model move that camera (bodyfacts.camera_joints). The
     Athlete: only when the sport names the skill that aims the robot camera (sport.toml [observation] camera_skill, or
-    the format's) and that skill is available in the match (HEADLOOK 10-31: soccer_hsl `look`); else its skills hold
+    the format's) and that skill is available in the match (HEADLOOK 10-31: e.g. a `look` skill); else its skills hold
     the camera and nothing is said."""
     if not (ts.get("sensors") or {}).get("cameras"):
         return None
