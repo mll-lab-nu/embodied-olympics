@@ -52,14 +52,14 @@ def opponents(m) -> list:
 @parametrize("level", [1, 2, 3])
 def test_peer_level_plays_a_short_match(level):
     """A peer level pitches to your idle batter (you bat first) and its catcher catches: its robots on the players'
-    open-control arbiter with the runner on the legs at its caps, every command through the players' interface (none
+    open-control arbiter with the runner on the legs (every level's caps), every command through the players' interface (none
     refused but a fallen robot's), no umpire error."""
     m = single(level)
     assert isinstance(m.scripted, scripted.PeerTeam) and m.fielding() == "opponent"
     for i in opponents(m):
         a = m.W.team.arbs[i]
         assert m.W.is_open(i) and type(a).__name__ == "OpenArbiter" and type(a.rig.policy).__name__ == "Runner"
-        c = scripted.runner_caps(level)                  # RUNNER within the policy's envelope
+        c = scripted.runner_caps()                       # every level's runner (RUNNER_LEGS within its envelope)
         assert np.allclose(a.cmd_max, (c[0], c[2], c[3]))
     play(m, 4000, until=lambda m: len(m.pitches) >= 2)
     assert len(m.pitches) >= 2 and not m.errors
@@ -178,7 +178,7 @@ def test_boss_plays_and_its_privileges_are_wired():
     b = m.scripted
     assert isinstance(b, scripted.Boss) and b.OPEN and scripted.RUNNER[4] == (2.5, 1.0, 2.3)
     i = opponents(m)[0]
-    c = scripted.runner_caps(4)
+    c = scripted.runner_caps()
     assert m.W.is_open(i) and np.allclose(m.W.team.arbs[i].cmd_max, (c[0], c[2], c[3]))
     errs = []
     orig = m.W.command
@@ -228,8 +228,7 @@ def test_levels_and_boss_declared():
     for lv in (1, 2, 3, 4):
         p, L = P[f"L{lv}"], scripted.LEVELS[lv]
         assert tuple(p["pitch_speeds_m_s"]) == L["speeds"] and p["aim_spread_m"] == L["spread"]
-        c = scripted.runner_caps(lv)
-        assert tuple(p["swings_at"]) == L["swing"] and tuple(p["runner_caps"]) == (c[0], c[2], c[3])
+        assert tuple(p["swings_at"]) == L["swing"] and p["run_speed_m_s"] == scripted.RUNNER[lv][0]
         assert p["swing_time_err_s"] == L["dt"] and p["swing_height_err_m"] == L["dh"]
 
 

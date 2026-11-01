@@ -15,7 +15,9 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.0.0"                            # 5.0.0 (baseball-g1-11): no walking policy (FALCON out of the
+version = "5.0.1"                            # 5.0.1: bodies/realism.py (body.py imports it since main's
+                                             # implicit PD: the seat's image did not build without it);
+                                             # 5.0.0 (baseball-g1-11): no walking policy (FALCON out of the
                                              # seat; no walk, walk_plan or legs' release: the legs are yours,
                                              # placed held at the stance gains with their static torques); any
                                              # non-negative gain (main #417); robot_sim: no walker (Stance), hold;
@@ -160,6 +162,15 @@ source = "../../bodies/sources.py"
 sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
+
+[[tools]]
+name = "bodies_realism"
+kind = "library"
+file = "/opt/robot/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+version = "g1-4"
+api = ["the vendor model's realism checks and fixes that the body's loader (bodies/unitree_g1/body.py) applies (standard library only)"]
 
 [[tools]]
 name = "bodies_assembly"

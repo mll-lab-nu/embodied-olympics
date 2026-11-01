@@ -15,8 +15,9 @@ they did worst half the time.
 Catching: once the release's scatter has turned the pitch, the catcher's glove to the pitch's true flight
 (catching.py: the point in the air its IK table reaches in the crouch, clear of the platform's swing at the pitch,
 nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); judged, it stands up out of its crouch.
-Legs: the platform's runner (runner_legs: by level, RUNNER); it stops with one foot ahead, so before a scoop a
-staggered fielder squares its stance (skills square: FALCON stands it, then the runner again).
+Legs: the platform's runner (runner_legs: one for every level, RUNNER_LEGS's caps), each move at its level's speed
+(RUNNER); it stops with one foot ahead, so before a scoop a staggered fielder squares its stance (skills square:
+FALCON stands it, then the runner again).
 Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
 strike (errors in time and height by level), then runs through first base; a pitch out of the zone that would meet its
 body it bails from (skills bail: BODY_Y, BODY_Z).
@@ -35,6 +36,9 @@ from __future__ import annotations
 
 import functools
 import math
+import os
+import pickle
+import types
 
 import numpy as np
 
@@ -52,9 +56,11 @@ import rules
 import skills
 import tactics
 import throwing
+from core import parity
 from core.rng import stream
 from core.sport import Refused
-from match import BROADCAST, CENTREFIELD, LINEUP, POS_ROBOT, WAIST_YAW
+from g1team import ARBITER_STATE, KINEMATICS, POLICY_STATE
+from match import BROADCAST, CENTREFIELD, DECL, LINEUP, POS_ROBOT, WAIST_YAW, Baseball
 from renderers.base import CameraDef
 from world import DT
 
@@ -98,9 +104,13 @@ RUNNER_POLICY = "runner.runner"                 # the official opponent's runnin
                                                 # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
                                                 # pelvis height command; the coordinator's switch of 2026-10-23)
 RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
-# the legs by level (the user's decision 2026-10-22): the platform's runner at these caps, forward and sideways (m/s),
-# turning (rad/s), each within the policy's validated envelope (runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0,
-# turn 1.57 rad/s: L3's and L4's turn 1.57); level 4 the BOSS's (Boss)
+# the running speeds by level (the user's decision 2026-10-22): forward and sideways (m/s), turning (rad/s); level 4
+# the BOSS's (Boss). Levels differ only in their decisions (UPDATE v0.1 section 2; the coordinator's 10-31): every
+# level's legs are the same platform runner (runner_legs: RUNNER_LEGS's caps, within the policy's validated envelope
+# runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0, turn 1.57 rad/s) and a level's program moves its robots at its
+# forward speed (move: the walk_plan goal's speed, the navigator's top); the sideways and turning entries are no
+# longer a level's (a goal carries one speed: the runner's caps bound them)
+RUNNER_LEGS = 4                                 # the level whose caps the platform runner has for every level
 RUNNER_ACCEL = (5.0, 5.0, 10.0)                 # the runner's command rate limit (vx, vy, wz per s: v2's runner.ACCEL)
 RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it (navigate.py: speeding up, slowing
                                                 # down, sideways; beach volleyball's navcal.py fit of v2)
@@ -113,9 +123,10 @@ R_OF = POS_ROBOT
 ROLE_OF = R.POSITIONS
 
 
-def runner_caps(level: int) -> tuple:
+def runner_caps(level: int = RUNNER_LEGS) -> tuple:
     """The runner's command caps at `level` (forward, backward, sideways m/s, turn rad/s): RUNNER's within the policy's
-    validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap)."""
+    validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap); default: the platform runner's
+    for every level (RUNNER_LEGS)."""
     import importlib
     f, side, turn = RUNNER[level]
     cap = (f, min(f, 1.5), side, turn)
@@ -123,11 +134,11 @@ def runner_caps(level: int) -> tuple:
     return cap if env is None else tuple(min(a, b) for a, b in zip(cap, env))
 
 
-def runner_legs(level: int) -> tuple:
-    """The scripted team's legs at `level` for g1team.Players.set_control: (key, install, walking): install(arb) puts
-    the platform's runner on the arbiter's legs with the level's caps (runner_caps), walking its limits for the
-    navigator."""
-    cap = runner_caps(level)
+def runner_legs(level: int | None = None) -> tuple:
+    """The scripted team's legs for g1team.Players.set_control: (key, install, walking): install(arb) puts the
+    platform's runner on the arbiter's legs with its caps (runner_caps: every level's, RUNNER_LEGS; a tool may ask
+    for a level's own), walking its limits for the navigator."""
+    cap = runner_caps(RUNNER_LEGS if level is None else level)
     f, _, side, turn = cap
     walking = {"vx_max_m_s": f, "vy_max_m_s": side, "wz_max_rad_s": turn, "accel_m_s2": 4.0, "vy_gain": 0.93,
                "min_speed_m_s": 0.3, "min_turn_rad_s": min(0.9, turn), "heading_gain_1_s": 3.0, "lag": RUNNER_LAG}
@@ -136,7 +147,7 @@ def runner_legs(level: int) -> tuple:
         import importlib
         mod = importlib.import_module(RUNNER_POLICY)
         mod.install(arb, mod.Runner(), cap=cap, accel=RUNNER_ACCEL)
-    return f"{RUNNER_POLICY}-L{level}", install, walking
+    return f"{RUNNER_POLICY}-{'platform' if level is None else f'L{level}'}", install, walking
 
 
 def warm(open_control: bool = False):
@@ -217,7 +228,7 @@ class Team:
         self.link = match.link_for(side)        # core 0.4.7 (core/parity.py): its commands at the seat's timing (submit)
         for ch, how in self.SEES.items():
             self.link.model(ch, how)
-        self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
+        self.legs = runner_legs()               # its robots' legs (match.hand_over): every level's runner
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
         self.chase_geo = dict(self.geo, walk=runner_caps(level)[0], turn_s=self.geo["turn_s"] + RACE_LAG_S)
@@ -341,13 +352,21 @@ class Team:
         return self.due().get(id(cmd), {})
 
     def due(self) -> dict:
-        """Its commands in effect now (link.due), each run in order: id(cmd) -> run's answer."""
-        return {id(c): run(c) or {} for c, run in self.link.due(self.m.k)}
+        """Its commands in effect now (link.due), each run in order: id(cmd) -> run's answer. In its program (a
+        platform seat: Mirror) each is run on its copy of the match (what it reads next this step sees it, as in the
+        world) and goes to the world in its reply (Mirror.sent: in effect at r + L there)."""
+        out, sent = {}, getattr(self.m, "sent", None)
+        for c, run in self.link.due(self.m.k):
+            out[id(c)] = run(c) or {}
+            if sent is not None:
+                sent.append(c)
+        return out
 
     def info_steps(self) -> dict:
-        """The steps of the information its decision now answers (core/parity.py): the true state now (Team, Boss;
-        sport.toml [[asymmetry]] BP2, BP3)."""
-        return {"truth": self.m.k}
+        """The steps of the information its decision now answers (core/parity.py): the true state (Team, Boss;
+        sport.toml [[asymmetry]] BP2, BP3): now, or (a platform seat) the ball's and your robots' at the camera
+        latency."""
+        return {"truth": self.m.k - getattr(self.m, "ball_age", 0)}
 
     def reaches(self):
         """Its own reaches each control step (OPEN): a robot of its that has just caught the ball in its glove brings its
@@ -363,12 +382,20 @@ class Team:
     # ------------------------------------------------------------------ what it knows (the platform's team: the
     # world's true state; PeerTeam overrides each with what their sight and the referee tell them)
     def ball(self) -> tuple:
-        """The ball now: (position, velocity, spin)."""
+        """The ball now: (position, velocity, spin); a platform seat's (Mirror: the ball as it was ball_age steps
+        ago) its flight carried on to now while no robot holds it (ahead)."""
         W = self.m.W
-        return W.ball_pos(), W.ball_vel(), W.ball_spin()
+        p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()
+        age = getattr(self.m, "ball_age", 0)
+        if age and W.hands.holder is None and getattr(self.m, "ball_held", None) is None:
+            p, v = ahead(p, v, w, age * DT)
+        return p, v, w
 
     def pitch_seen(self):
-        """The pitch's flight now, (position, velocity, spin), once known well enough to swing at or catch; or None."""
+        """The pitch's flight now, (position, velocity, spin), once known well enough to swing at or catch; or None
+        (a platform seat: while the ball it sees, ball_age steps old, is still in the pitcher's hand)."""
+        if getattr(self.m, "ball_held", None) is not None:
+            return None
         return self.ball()
 
     def ball_landed(self) -> bool:
@@ -387,6 +414,9 @@ class Team:
 
     def heard(self, side, cmd, k: int):
         """The other side's command that took effect at step k (the BOSS reads them: Boss.heard); nothing here."""
+
+    def hear(self, i: int, k: int, c: dict):
+        """The other side's command c to its robot i that took effect at step k (Boss.hear); nothing here."""
 
     def record(self) -> dict:
         """final.json opponent: what it is (its level, its kind)."""
@@ -1613,7 +1643,8 @@ CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted
 
 # ============================================================================================ levels 1-3: the peers
 LOOK = 5                        # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
-LAT = 3                         # control steps a look is old (a seat's frame drawn in ~156 ms of wall time at x5)
+LAT = 3                         # control steps a look of a Sight alone is old (PeerTeam's: your images' age, the seat's
+                                # camera latency: camera_latency; up to g1-10 3, your frames then 9 steps old)
 SIGMA_PX = 0.6                  # px: an image point's error at L3 (fitted: screen/fit_sight.py)
 MISS = 0.12                     # a camera's look missed by chance (fitted: the reference saw 77 % of a pitch's looks)
 Z_BIAS = 0.013                  # m: a look's centre this high (fitted: the reference's spot is the ball's lit top)
@@ -1675,13 +1706,14 @@ class Sight:
     def __init__(self, level: int, rng):
         self.cams = [(camera(c), c["width"], c["height"]) for c in (BROADCAST, CENTREFIELD)]
         self.scale, self.rng = SIGHT[level], rng
-        self.ring: list = []                    # the ball's true centre over the last LAT + 1 control steps
+        self.lat = LAT                          # control steps its ring holds the ball back (PeerTeam: the looks' age)
+        self.ring: list = []                    # the ball's true centre over the last lat + 1 control steps
         self.rays: list = []                    # the last look's rays: (camera centre, unit direction to the spot,
         self.paired = None                      # its angular error, rad), the spot's error as the look's; its pair's
                                                 # point (two rays that met), or None
 
     def record(self, p):
-        self.ring = (self.ring + [np.asarray(p, float)])[-(LAT + 1):]
+        self.ring = (self.ring + [np.asarray(p, float)])[-(self.lat + 1):]
 
     def look(self, flight: bool, ground: bool = True, heads=None):
         """Its look now (a point, or None): in a pitch's flight (flight) only two rays that meet; else one camera's
@@ -1989,7 +2021,8 @@ class PeerTeam(Team):
     delays and joint interface as a player's program): Team's tactics and the platform's calibrated motions, computed
     in its own program, with only what a player has.
       sight     Sight (information-equivalent to the camera reference's; no image drawn: the frame budget): a look every
-                LOOK control steps at the ball as it was LAT steps before, its centre projected into the broadcast and
+                LOOK control steps at the ball as your images show it (camera_latency: 2 steps before), its centre
+                projected into the broadcast and
                 centre-field cameras (their /spec poses and intrinsics), each image point moved by SIGHT[level] x
                 SIGMA_PX px of Gaussian noise, lost outside the image, under MIN_PX across or by chance (MISS), then
                 triangulated as the camera reference's eye does (builtin_players.Eye: two rays within PAIR_FLIGHT in a
@@ -2005,18 +2038,18 @@ class PeerTeam(Team):
       commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
                 at once (D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward
                 torques); its glove's reach its own (fielding.Reacher's IK in its program, each solution a plan through
-                that interface). Exceptions (the user's decisions of 2026-10-22): its legs on the platform's runner at
-                its level's caps (RUNNER), FALCON squaring the runner's stop before a scoop (a release naming the
+                that interface). Exceptions (the user's decisions of 2026-10-22): its legs on the platform's runner
+                (every level's, runner_legs), FALCON squaring the runner's stop before a scoop (a release naming the
                 walker), and its batter, pitcher and catcher placed held as the platform's are (match.hand_over
                 plain_hold: the stance its motions were calibrated in).
-    The levels differ in sight (SIGHT), the looks of a pitch before its swing or catch (NEED) and Team's tactics and
-    execution (LEVELS, RUNNER).
+    The levels differ only in their decisions: sight (SIGHT), the looks of a pitch before its swing or catch (NEED) and
+    Team's tactics and execution (LEVELS; the speed of its moves, RUNNER).
     """
     OPEN = True
     THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
     SEES = {"state": "Match.observe's game (the referee) and its own robots' state, now",
             "camera": "Sight: a geometric model of the broadcast, centre-field and its own fielders' head cameras, "
-                      "the ball LAT steps before each look (sport.toml [[asymmetry]] BP1)"}
+                      "the ball your images' latency before each look (sport.toml [[asymmetry]] BP1)"}
     RAYS = True                                 # its ray tracks fit its looks' rays (False: a throw's planned
                                                 # flight alone). Its two cameras both see a throw to first seldom
                                                 # (0-4 paired looks of it) and one camera's look put it on the
@@ -2028,6 +2061,8 @@ class PeerTeam(Team):
     def __init__(self, match, side: str, level: int):
         super().__init__(match, side, level)
         self.sight = Sight(level, stream(match.cfg, f"sight/{side}"))
+        self.age = camera_latency(match.cfg)    # control steps a look is old: your images' (the seat's camera latency)
+        self.sight.lat = self.age - getattr(match, "ball_age", 0)   # (a platform seat: its observation's ball is old)
         self.need = NEED[level]
         self.layer = SideLayer()
         self.track, self.track_key = Track("play"), None
@@ -2062,8 +2097,8 @@ class PeerTeam(Team):
         """A look: its Track's point (no ground point while a throw of its own or a batted ball's ray track is in the
         air: one camera's look put the ball on the ground there), its rays to the ray track; a batted ball's ray track
         begun at its first paired look in the play, dropped if not trusted within BAT_TRUST_S."""
-        t = (m.k - LAT) * DT
-        self.look_k = m.k - LAT
+        t = (m.k - self.age) * DT
+        self.look_k = m.k - self.age
         air = self.thrown or self.rt_kind == "bat" and self.rt is not None and self.rt.hops == 0 and \
             t <= self.rt.t_land
         heads = lambda: [head_camera(m.W.team.state(i), e) for e, i in m.on_field(self.side).items()]   # noqa: E731
@@ -2181,8 +2216,9 @@ FALSE_READS = 2                 # committed swings read that never came (the bat
 
 
 class Boss(Team):
-    """Level 4, the BOSS: the official opponent's strongest level, a privileged world plugin, not a peer (sport.toml
-    D14; the release rules: the BOSS may use the true state and more compute, every asymmetry declared). Team with
+    """Level 4, the BOSS: the official opponent's strongest level, privileged, not a peer, played as a platform seat
+    (Program; sport.toml D14; the release rules: the BOSS may use the true state and more compute, every asymmetry
+    declared). Team with
     every advantage it has over a player:
       truth      the ball's true state (position, velocity, spin) and every robot's, its own and yours (Team's);
       commands   your commands as they take effect (match.do -> heard): your batter's joint rows sent before its pitch
@@ -2192,7 +2228,7 @@ class Boss(Team):
       execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 3's
                  speeds, each exactly on its spot, and level 3's memory of the batters (LEVELS[4] learn); its batter
                  without timing or height error, swinging at every strike it reads and at no ball (LEVELS[4]);
-      legs       the platform's runner at RUNNER[4] (2.5 m/s forward, 1.0 sideways, 2.3 rad/s);
+      legs       its moves at RUNNER[4]'s 2.5 m/s on the platform's runner (every level's; its caps RUNNER_LEGS's);
       skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'
                  interface, on the same open-control arbiter as yours (OPEN; placed held as the platform's are).
     Its physics are the levels': the same G1 model, limits and servo, the power audit; no GPU-trained part yet.
@@ -2214,14 +2250,12 @@ class Boss(Team):
 
     def heard(self, side, cmd, k: int):
         """Your command that took effect at step k (each of a batch's): kept per robot."""
-        for c in (cmd["cmds"] if cmd.get("type") == "batch" else [cmd]):
-            ent = c.get("entity")
-            if ent is None:
-                continue
-            i = self.m.robot_of(side, ent) if ent in self.m.roles_of(side) else None
-            if i is not None:
-                self.cmds[i] = (k, c)
-                self.reads["commands"] += 1
+        for i, c in heard_robots(self.m, side, cmd):
+            self.hear(i, k, c)
+
+    def hear(self, i: int, k: int, c: dict):
+        self.cmds[i] = (k, c)
+        self.reads["commands"] += 1
 
     def committed_swing(self) -> bool:
         """Has your batter's latest command rows that run on past now + AHEAD and turn its waist SWING_YAW (a swing
@@ -2266,3 +2300,288 @@ class Boss(Team):
 def make(match, side: str, level: int):
     """The single format's official opponent at `level`: 1-3 the peers (PeerTeam), 4 the BOSS (Boss)."""
     return Boss(match, side, level) if level >= 4 else PeerTeam(match, side, level)
+
+
+# ============================================================================================ the platform seat
+# Core 0.5.6 (core/platform_seat.py; UPDATE v0.1 1.4, Chi 10-31): the official opponent plays as a player seat. Its
+# program (Program: the same team, PeerTeam or Boss, deciding as in the world) runs in a process of its own on the
+# seat's CPUs and reads only its observation (Feed, built by the world after each step: plain, picklable data), which
+# it loads into its own copy of the match (Mirror: the same model and rules, never stepped); its commands go back in
+# its reply, are received like a seat's acts (at r, the step the world is at then) and take effect at r + L
+# (match.platform_apply). Its observation of step k, at the seat's latencies (core/parity.py SeatTiming):
+#   state    (the seat's state latency, 0: what Match.observe gives you) the referee's information (the game, the
+#            umpire's calls, the stage), its own robots on the field (their joints, poses and controllers' memory: what
+#            its commands left there) and which robots are parked, fallen, hold the ball or the bat;
+#   camera   (the seat's camera latency, 2: your images' age) the ball (the peers' sight looks at it, Sight; the BOSS
+#            reads it, carried on to now: ahead) and your robots on the field;
+#   heard    (the BOSS only, D14; at the camera latency) your commands as they took effect.
+PSEAT_LAT_ENV = "RO_BASEBALL_PSEAT_LAT"     # a test's camera latency of the observation (steps; the equivalence check
+                                            # with the team inside the world: 0)
+
+
+def camera_latency(cfg) -> int:
+    """Your images' age in control steps (the seat's camera latency: MatchConfig.timing, else sport.toml)."""
+    return int(parity.seat_timing(cfg, DECL).latency("camera") or 0)
+
+
+def seat_latencies(cfg) -> dict:
+    """The platform seat's observation latencies (steps): the seat's state and camera latencies (PSEAT_LAT_ENV: a
+    test's camera latency)."""
+    t = parity.seat_timing(cfg, DECL)
+    cam = os.environ.get(PSEAT_LAT_ENV)
+    return {"state": int(t.latency("state") or 0), "camera": int(cam) if cam not in (None, "") else
+            int(t.latency("camera") or 0)}
+
+
+def ahead(p, v, w, t: float, h: float = 0.001) -> tuple:
+    """The ball's flight from (p, v, spin w) carried on t seconds (gravity, drag, lift: ball.py's), or rolling on as
+    it is on the ground: (position, velocity)."""
+    p, v = np.array(p, float), np.array(v, float)
+    if p[2] <= BL.RADIUS + 0.01 and abs(v[2]) < 0.5:
+        return p + v * t * np.array([1.0, 1.0, 0.0]), v
+    n = max(1, int(round(t / h)))
+    h = t / n
+    for _ in range(n):
+        a = np.array(BL._accel(*v, *w))
+        p, v = p + h * v + 0.5 * h * h * a, v + h * a
+        if p[2] < BL.RADIUS:
+            p[2] = BL.RADIUS
+            break
+    return p, v
+
+
+def heard_robots(m, side, cmd) -> list:
+    """Side's command as it took effect: (its robot, the command) for each of a batch's that names one on the field."""
+    out = []
+    for c in (cmd["cmds"] if cmd.get("type") == "batch" else [cmd]):
+        ent = c.get("entity")
+        if ent is None:
+            continue
+        i = m.robot_of(side, ent) if ent in m.roles_of(side) else None
+        if i is not None:
+            out.append((i, c))
+    return out
+
+
+def robot_index(team, i) -> tuple:
+    """Robot i's indices into the world's data: its qpos and qvel (free joint and joints) and its own bodies', geoms',
+    sites' and dofs' entries of each KINEMATICS field (g1team.Players.save's)."""
+    r, a = team.rigs[i], team.arbs[i]
+    own = team.own(i)
+    kin = [(f, np.asarray(own[kind], int)) for kind, fs in KINEMATICS.items() for f in fs]
+    return np.r_[r.fqadr:r.fqadr + 7, a.qadr], np.r_[r.fvadr:r.fvadr + 6, a.vadr], kin
+
+
+class Feed:
+    """The world's side of the platform seat (module section): the official opponent's observation of each step
+    (observe: Match.platform_observe) and, for the BOSS, your commands as they take effect (heard)."""
+
+    def __init__(self, match, side: str, level: int):
+        self.m, self.side, self.level = match, side, int(level)
+        self.lat = seat_latencies(match.cfg)
+        self.ring: list = []                    # [(k, unit, state, camera)] of this unit, oldest first
+        self.heard_q: list = []                 # (k, robot, command) of your commands, not yet observed (the BOSS)
+        self.k_last = None                      # the last step observed (one observation per step)
+        self.log_sent = 0                       # the game's decisions already sent (the log only grows)
+        self.idx: dict = {}                     # robot -> robot_index (fixed)
+
+    def index(self, i):
+        if i not in self.idx:
+            self.idx[i] = robot_index(self.m.W.team, i)
+        return self.idx[i]
+
+    def heard(self, side, cmd, k: int):
+        """Your command that took effect at step k (match.do): kept for the BOSS's observation (heard_robots)."""
+        if self.level >= 4:
+            self.heard_q += [(int(k), i, c) for i, c in heard_robots(self.m, side, cmd)]
+            if len(self.heard_q) > 4096:        # never observed (a replay): the oldest go
+                del self.heard_q[:-4096]
+
+    def robot(self, i) -> bytes:
+        """Its robot i as the world carries it on (g1team.Players.save's: its joints, its bodies' last poses, its
+        arbiter's and walking policy's memory, its walk_plan, waiting and refused commands, its control and walker),
+        pickled at once (a copy: taken under the world's lock)."""
+        W = self.m.W
+        T, d = W.team, W.data
+        a = T.arbs[i]
+        qi, vi, kin = self.index(i)
+        pol = type(a.rig.policy).__name__
+        return pickle.dumps({
+            "q": d.qpos[qi], "v": d.qvel[vi], "kin": [getattr(d, f)[ix] for f, ix in kin],
+            "arb": [getattr(a, f) for f in ARBITER_STATE], "tau": a.act.tau, "pol": pol,
+            "pol_state": [getattr(a.rig.policy, f) for f in POLICY_STATE.get(pol, ())],
+            "plan": T.plans[i], "pending": T.pending[i], "waiting": T.waiting[i], "refused": T.refused[i],
+            "handoff": T.handoff[i], "control": T.control[i], "held_plain": i in T.held_plain,
+            "walker_on": T.walker_on[i], "open": i in T.open}, protocol=pickle.HIGHEST_PROTOCOL)
+
+    def state(self, k: int) -> dict:
+        m, W = self.m, self.m.W
+        own = sorted(m.on_field(self.side).values())
+        u = m.ump
+        return {"k": int(k), "stage": m.stage, "unit": m.n_unit, "review": m.review,
+                "slots": sorted(m.slots.items()), "game": m.game.state(log=False), "log_len": len(m.game.log),
+                "ump": {f: getattr(u, f) for f in ("k0", "released", "batted", "touched", "judged")},
+                "swung": [p.get("swung") for p in m.pitches], "holder": W.hands.holder,
+                "batter_slot": W.batter_slot, "parked": sorted(W.team.parked), "team_k": W.team.k,
+                "fell": {i: W.fell[i] for i in own if i in W.fell}, "robots": {i: self.robot(i) for i in own},
+                "note": m.pnote}
+
+    def camera(self, k: int) -> dict:
+        m, W = self.m, self.m.W
+        d = W.data
+        other = m.sides[0] if self.side == m.sides[1] else m.sides[1]
+        return {"k": int(k), "ball": (d.qpos[W.bq:W.bq + 7].copy(), d.qvel[W.bv:W.bv + 6].copy()),
+                "holder": W.hands.holder,      # who held the ball then (the ball's state and its holder: one time)
+                "robots": {i: (d.qpos[self.index(i)[0]], d.qvel[self.index(i)[1]])
+                           for i in sorted(m.on_field(other).values())}}
+
+    def observe(self, k: int):
+        """Its observation of step k (module section), or None (this step observed already)."""
+        m = self.m
+        if self.k_last is not None and k <= self.k_last:
+            return None
+        self.k_last = k
+        unit = m.n_unit
+        self.ring = [e for e in self.ring if e[1] == unit] + [(int(k), unit, self.state(k), self.camera(k))]
+
+        def pick(lat):                          # the newest at or before k - lat (none yet: the unit's first)
+            got = [e for e in self.ring if e[0] <= k - lat]
+            return got[-1] if got else self.ring[0]
+        es, ec = pick(self.lat["state"]), pick(self.lat["camera"])
+        keep = min(es[0], ec[0])
+        self.ring = [e for e in self.ring if e[0] >= keep]
+        st = es[2]
+        log = m.game.log[self.log_sent:st["log_len"]]
+        self.log_sent = st["log_len"]
+        heard = [h for h in self.heard_q if h[0] <= k - self.lat["camera"]]
+        if heard:
+            self.heard_q = self.heard_q[len(heard):]
+        return {"state": st, "camera": ec[3], "log": log, "heard": heard}
+
+
+class Mirror(Baseball):
+    """The platform seat's copy of the match in its program (module section): the same world model, rules and
+    sides, never stepped; each observation loaded into it (load), so the team's decisions read it as they read the
+    world (its referee, its robots and their controllers, the ball and your robots as old as your images); the
+    commands its team sends are run on it at once (what it reads next this step sees them) and go to the world
+    (sent)."""
+    MIRROR = True
+
+    def __init__(self, cfg, side: str):
+        super().__init__(cfg)
+        self.side = side
+        self.lat = seat_latencies(cfg)
+        self.ball_age = self.lat["camera"]      # steps old: the ball and your robots in its observation
+        self.ball_held = None                   # its holder then (a hand: not yet seen in flight)
+        self.sent = None                        # the commands its team sent this step (Team.due)
+        self.log: list = []                     # the game's decisions so far (sent as they come)
+        self.idx: dict = {}
+        self.legs = runner_legs()
+
+    def link_for(self, side) -> parity.PlatformLink:
+        """Its commands run at once on its copy (the world receives them like a seat's acts: r + L there)."""
+        return parity.PlatformLink(parity.SeatTiming(), side)
+
+    def index(self, i):
+        if i not in self.idx:
+            self.idx[i] = robot_index(self.W.team, i)
+        return self.idx[i]
+
+    def load(self, k: int, obs: dict):
+        """The observation of step k: the match as it says."""
+        st, cam = obs["state"], obs["camera"]
+        W = self.W
+        T, d = W.team, W.data
+        self.k, self.ball_age = int(k), int(k) - int(cam["k"])
+        self.ball_held = cam["holder"]          # the ball's holder when the ball was as it sees it (Team.ball)
+        self.stage, self.n_unit, self.review = st["stage"], st["unit"], st["review"]
+        self.slots = {int(rid): int(sl) for rid, sl in st["slots"]}
+        self.log.extend(obs["log"])
+        self.game = rules.Game.restore(st["game"])
+        self.game.log = self.log
+        self.ump = types.SimpleNamespace(**st["ump"])
+        self.pitches = [{"swung": x} for x in st["swung"]]
+        W.hands.holder = st["holder"]
+        W.batter_slot = st["batter_slot"]
+        T.parked = {i: None for i in st["parked"]}
+        W.fell = dict(st["fell"])
+        T.k = st["team_k"]
+        for i, blob in st["robots"].items():
+            self.robot(i, pickle.loads(blob))
+        (q, v), bq, bv = cam["ball"], W.bq, W.bv
+        d.qpos[bq:bq + 7], d.qvel[bv:bv + 6] = q, v
+        for i, (q, v) in cam["robots"].items():
+            qi, vi, _ = self.index(i)
+            d.qpos[qi], d.qvel[vi] = q, v
+
+    def robot(self, i, b: dict):
+        """Its robot i as the world carries it on (Feed.robot): its control and walker first (the arbiter and the
+        walking policy of their kinds), then their memory, its joints and its bodies' last poses."""
+        T, d = self.W.team, self.W.data
+        legs = None if b["control"][1] is None else self.legs
+        T.set_control(i, b["open"], legs, plain_hold=b["held_plain"])
+        if b["walker_on"] is not None and T.walker_on[i] != b["walker_on"]:
+            w, arb = T.walkers[i][b["walker_on"]], T.arbs[i]
+            rig, L = arb.rig, arb.GROUPS["legs"]
+            rig.policy, rig.lkp, rig.lkd, rig.residual = w["policy"], w["lkp"], w["lkd"], False
+            arb.walk_kp, arb.walk_kd, arb.residual = w["walk_kp"], w["walk_kd"], False
+            arb.rest[L], arb.cmd_max, arb.cmd_step = w["rest"], w["cmd_max"], w["cmd_step"]
+            T.walkings[i], T.walker_on[i] = w["walking"], b["walker_on"]
+        a = T.arbs[i]
+        assert type(a.rig.policy).__name__ == b["pol"], (i, type(a.rig.policy).__name__, b["pol"])
+        qi, vi, kin = self.index(i)
+        d.qpos[qi], d.qvel[vi] = b["q"], b["v"]
+        for (f, ix), x in zip(kin, b["kin"]):
+            getattr(d, f)[ix] = x
+        for f, x in zip(ARBITER_STATE, b["arb"]):
+            setattr(a, f, x)
+        a.act.tau = b["tau"]
+        for f, x in zip(POLICY_STATE.get(b["pol"], ()), b["pol_state"]):
+            setattr(a.rig.policy, f, x)
+        T.plans[i], T.pending[i], T.waiting[i] = b["plan"], b["pending"], b["waiting"]
+        T.refused[i], T.handoff[i] = b["refused"], b["handoff"]
+
+
+def plain(x):
+    """A command as plain JSON data (numpy's numbers and arrays as Python's: the same values)."""
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return plain(x.tolist())
+    if isinstance(x, np.bool_):
+        return bool(x)
+    if isinstance(x, np.integer):
+        return int(x)
+    if isinstance(x, np.floating):
+        return float(x)
+    return x
+
+
+class Program:
+    """The official opponent's program as a platform seat (core/platform_seat.py: plugin.platform_program), in its
+    own process: its team (make: PeerTeam or Boss) on its copy of the match (Mirror), fed every observation in order
+    (decide): it decides as it did inside the world; its reply is the commands it sent (plain data) and, when its
+    record changed, a note of it (final.json opponent)."""
+
+    def __init__(self, side: str, cfg):
+        self.side, self.level = side, int(cfg.level or 1)
+        self.m = Mirror(cfg, side)
+        self.team = make(self.m, side, self.level)
+        self.noted = None                       # the record it last sent
+
+    def decide(self, job) -> dict:
+        obs, m = job["obs"], self.m
+        m.load(job["k"], obs)
+        for k, i, c in obs["heard"]:
+            self.team.hear(i, k, c)
+        m.sent = []
+        self.team.act()
+        cmds = [plain(c) for c in m.sent]
+        m.sent = None
+        rec = plain(self.team.record())
+        if rec != obs["state"]["note"] and rec != self.noted:
+            cmds.append({"type": "note", "record": rec})
+            self.noted = rec
+        return {"commands": cmds, "info_steps": self.team.info_steps()}
