@@ -550,8 +550,8 @@ def test_fall_rule():
 
 
 def test_the_bridge_aims_the_cue():
-    """The right hand holds the cue firmly while the robot carries it and loosely once the cue lies in the bridge
-    (stage.PIVOT, D19): a stroke loosens the grip when the cue is seated; then the bridge holds the cue's line, and
+    """The right hand holds the cue in the closed sleeve while the robot carries it (stage.SLEEVE_GAP) and loosely once
+    the cue lies in the bridge (stage.PIVOT, D19): a stroke opens the sleeve when the cue is seated; then the bridge holds the cue's line, and
     with the bridge gone (its contacts with the cue off) the cue falls: with the hand bridge the grip is in front of the
     balance point, so the butt drops and the front swings up."""
     pos, phi = {"cue": (0.5, 0.15)}, 90.0                   # off the rail with the hand bridge
@@ -573,8 +573,8 @@ def test_the_bridge_aims_the_cue():
         lifts.append(elevation() - e0)
     m.pair_gap[groove] = 0.0
     assert abs(lifts[0]) < 5.0 and lifts[1] > 20.0, lifts
-    W.place(p["stance"], pos, p["grip_m"])                   # the next stroke starts holding the cue firmly
-    assert d.eq_active[W.eqs[0]] and not d.eq_active[W.pivot]
+    W.place(p["stance"], pos, p["grip_m"])                   # the next stroke starts with the cue in the closed sleeve
+    assert d.eq_active[W.pivot] and not d.eq_active[W.eqs[0]] and np.allclose(m.geom_pos[W.sleeve], W.sleeve_at)
 
 def test_exploit_unplayable_stroke_refused():
     """A stroke the robot cannot play is refused (HTTP 400) with the reason and changes nothing: a direction no stance
