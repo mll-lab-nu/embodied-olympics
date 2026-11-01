@@ -1,0 +1,139 @@
+"""Write the GPU training kit's twin files of beach volleyball (docs/gpu_training_kit.md section 6; sport.toml
+[seat.low.train_kit]):
+
+  seat/g1_twin.xml     the match's robot alone: robot 0 of world.scene_xml (the library's G1 as robot.mount mounts it:
+                       no hand attachment, its palms, the head camera made the D435i, the library's self-collision
+                       pairs and the palms', every name prefixed r0_) with its contact bits (robot.contact_bits: the
+                       sand touches it, its own geoms touch only through the pairs), on the match's sand (the collision
+                       plane "floor") with the match's <option>; as one self-contained file (bodies/gpu/model.py:
+                       collision meshes inline, visual meshes dropped; the same physics, checked). Nothing else of the
+                       world: no net, no ball (it is no MuJoCo body: it meets the palms and bodies by the impulse law,
+                       impact.py), no other robot, no venue.
+  seat/g1_chain.json   the match's execution chain of the Engineer seat's joints command (bodies/gpu/chain.py
+                       from_arbiter on world.py's OpenArbiter, OPEN_ARB): rows of all 29 joints (legs, waist, arms) held
+                       over the 1 ms physics steps of a 10 ms control step, saturated at the joint ranges and speed
+                       limits, the agent's kp / kd clipped at the simulator's stability bound (a command without them:
+                       the platform's, OpenArbiter.open_kp / open_kd), feed-forward torques, the joint sensors
+                       (bodies/sensing.py), Unitree's torque-speed curves and URDF torques, the PD's damping implicit;
+                       no action latency ([timing] layer_delay_steps joint = 0: a command acts at the next control
+                       step); the rest pose and the stand height are a placement's (World.place: the legs at body.toml
+                       [legs] stance, the arms at rest, the pelvis at STAND_Z).
+
+Run with the match's MuJoCo (3.3.7) from anywhere: python3 sports/beachvolleyball/seat/make_twin.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SPORT = os.path.dirname(HERE)
+ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
+for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import mujoco  # noqa: E402
+import numpy as np  # noqa: E402
+
+MODEL = os.path.join(HERE, "g1_twin.xml")
+CHAIN = os.path.join(HERE, "g1_chain.json")
+ROBOT = 0                                          # the twin is the match's robot 0 (prefix r0_, contact bit 0)
+
+
+def spec() -> dict:
+    import plugin
+    return plugin.S
+
+
+def contact_bits(root: ET.Element) -> None:
+    """robot.contact_bits written into the XML (the match sets them on the compiled model): every geom's contype /
+    conaffinity as the match's robot 0 has them, checked by compiling again."""
+    import robot as RB
+    xml = ET.tostring(root, encoding="unicode")
+    m = mujoco.MjModel.from_xml_string(xml)
+    RB.contact_bits(m, ROBOT + 1)
+    wb = root.find("worldbody")
+    geoms = [g for b in [wb, *wb.iter("body")] for g in b.findall("geom")]   # MuJoCo's order: bodies depth first
+    if len(geoms) != m.ngeom:
+        raise RuntimeError(f"{len(geoms)} geom elements for {m.ngeom} geoms")
+    for g, el in enumerate(geoms):
+        el.set("contype", str(int(m.geom_contype[g])))
+        el.set("conaffinity", str(int(m.geom_conaffinity[g])))
+    m2 = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+    for f in ("geom_contype", "geom_conaffinity", "body_contype", "body_conaffinity"):
+        if not np.array_equal(getattr(m2, f), getattr(m, f)):
+            raise RuntimeError(f"the twin's {f} is not the match's")
+
+
+def match_xml(S=None) -> str:
+    """The match's MJCF (world.scene_xml without the looks, one robot) without the net and the ball: robot 0 alone on
+    the match's sand, with the match's <option>, its contact bits in the XML."""
+    import world as W
+    root = ET.fromstring(W.scene_xml(S or spec(), [], looks=False, n=ROBOT + 1))
+    root.set("model", "g1_beachvolleyball_twin")
+    wb = root.find("worldbody")
+    for el in list(wb):
+        if el.get("name") in ("net", "ball"):
+            wb.remove(el)
+    contact_bits(root)
+    return ET.tostring(root, encoding="unicode")
+
+
+def model_xml(S=None) -> str:
+    from bodies.gpu import model as TM
+    xml = match_xml(S)
+    out = TM.self_contained(xml)
+    bad = TM.same_physics(xml, out)
+    if bad:
+        raise RuntimeError(f"the self-contained model differs from the match's: {bad}")
+    return ("<!-- Unitree G1, the beach volleyball match's robot alone (sports/beachvolleyball/world.py scene_xml: "
+            "robot 0, without the net, the ball and the venue; generated by sports/beachvolleyball/seat/make_twin.py, "
+            "collision meshes inline; Unitree G1 model: BSD-3-Clause, MuJoCo Menagerie) -->\n" + out + "\n")
+
+
+def rig_of(m, sensing="match"):
+    """The match's rig and arbiter for an Engineer seat's robot on model m (world.World: walkerless, the Stand walker,
+    OpenArbiter(**OPEN_ARB)), placed as World.place places it (the legs the agent's from the placement). sensing:
+    "match" (OPEN_ARB's), or an OpenArbiter sensing value (None: off)."""
+    import robot as RB
+    import world as W
+    from bodies.control.opencontrol import OpenArbiter
+    from seat.lib.robot_sim import _register_stand
+    _register_stand()
+    rig = RB.B.rig(m, RB.prefix(ROBOT), hand=None, walker=W.STAND)
+    opts = dict(W.OPEN_ARB) if sensing == "match" else {**W.OPEN_ARB, "sensing": sensing}
+    arb = OpenArbiter(rig, **opts)
+    d = mujoco.MjData(m)
+    rig.place(d, rig.rest, pos=(0.0, 0.0, RB.STAND_Z), yaw=0.0)
+    d.qpos[arb.qadr[W.ARM]] = arb.rest[W.ARM]                 # World.arm_rest
+    arb.reset(d, legs="agent")
+    mujoco.mj_kinematics(m, d)
+    return d, rig, arb
+
+
+def chain_of(xml: str | None = None):
+    """from_arbiter on the match's OpenArbiter, every group the agent's, no latency, the placement's pose and height."""
+    import robot as RB
+    from bodies.gpu import chain as CH
+    m = mujoco.MjModel.from_xml_string(xml or model_xml())
+    d, _, arb = rig_of(m)
+    c = CH.from_arbiter(arb, groups=("legs", "waist", "arms"), delay_control_steps=0, base_z=float(RB.STAND_Z))
+    c.rest_q = d.qpos[arb.qadr].copy()
+    return c
+
+
+def main():
+    xml = model_xml()
+    with open(MODEL, "w") as fh:
+        fh.write(xml)
+    c = chain_of(xml)
+    c.to_json(CHAIN)
+    m = mujoco.MjModel.from_xml_path(MODEL)
+    print(f"wrote {MODEL} (nbody {m.nbody}, ngeom {m.ngeom}, nu {m.nu}, timestep {m.opt.timestep}) and {CHAIN} "
+          f"({c.summary()})")
+
+
+if __name__ == "__main__":
+    main()
