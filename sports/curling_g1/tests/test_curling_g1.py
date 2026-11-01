@@ -379,7 +379,8 @@ def test_release_state_starts_the_path():
     rec = throw(m, "A", DRAW)["rec"]
     rel = rec["release"]
     assert rel["fault"] is None and rel["spin"] == "ccw" and rec["spin"] == "ccw" and abs(rel["y"] - C.RELEASE_Y) < 0.06
-    assert abs(rel["speed"] - DRAW["speed"]) < 0.02 and abs(rel["direction_deg"] - DRAW["angle"]) < 0.15   # 3 sigma
+    assert abs(rel["speed"] - DRAW["speed"]) < 3 * C.PLAYER_NOISE["speed"] + 0.002       # 3 sigma (+ the skill's error)
+    assert abs(rel["direction_deg"] - DRAW["angle"]) < 3 * C.PLAYER_NOISE["angle_deg"] + 0.03
     assert abs(rel["x"] - C.RELEASE_Y * math.tan(math.radians(DRAW["angle"]))) < 0.03
     alone = C.Sheet(m.g.kd)
     alone.throw_from(rec["sid"], 0, rel)                            # the same release state on an empty sheet
@@ -853,8 +854,9 @@ def test_boss_reads_the_players_commands():
 
 
 def test_scripted_levels_and_the_boss():
-    """The scripted team's levels are curling_opponent.LEVELS 1-4 (the plugin refuses any other). Levels 2 and 3 open an
-    end without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
+    """The scripted team's levels are curling_opponent.LEVELS 1-4 (the plugin refuses any other). Levels 1-3 differ
+    only in their decisions (UPDATE_v0.1 section 2): no level has an execution error of its own, every scripted throw
+    draws at the player's sizes. Levels 2 and 3 open an end without the hammer with a centre guard. Level 4, the BOSS (boss.py, deviation D11), on the ideal release: its
     scatter is drawn from its own stream (stream 2, at the player's sizes) and cancelled (the delivery gets none, the
     record keeps the draw), the player's scatter and level 3's are not; its play is deterministic and each of its
     plans takes well under 10 s."""
@@ -862,6 +864,8 @@ def test_scripted_levels_and_the_boss():
     import numpy as np
     import curling_opponent as O
     assert sorted(O.LEVELS) == [1, 2, 3, 4]
+    for lv in (1, 2, 3):
+        assert not {"speed", "angle_deg", "cancels_noise", "boss", "reads_commands"} & set(O.LEVELS[lv]), lv
     for bad in (-1, 5):
         try:
             SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",
@@ -899,5 +903,34 @@ def test_scripted_levels_and_the_boss():
             assert r["noise"] == drawn and "noise_cancelled" not in r, r
     assert n_boss == 10
     assert play(4)[0].state_sha() == m.state_sha()             # deterministic
-    m3, _ = play(3)
-    assert all("noise_cancelled" not in r and r["noise"] != [0.0, 0.0] for r in m3.log)
+    for lv in (1, 2, 3):                                       # every level's scatter: the player's sizes
+        ml, _ = play(lv)
+        for r in ml.log:
+            z = np.random.default_rng([11, r["end"], r["team"] + 1, r["sid"] - 5 * r["team"]]).standard_normal(2)
+            assert "noise_cancelled" not in r and r["noise"] == [float(z[0] * C.PLAYER_NOISE["speed"]),
+                                                                  float(z[1] * C.PLAYER_NOISE["angle_deg"])], (lv, r)
+
+
+def test_a_stone_without_spin_curls_a_random_way():
+    """D10 (curling_g1-12, the user 10-31): a stone released without spin (no plan: the handle never turns) curls a
+    random way at the spun stone's SPIN_W, drawn per throw from the thrower's own stream (Match.curl_sign): the record's
+    release has w = +-SPIN_W and spin None; the same seed gives the same way; over seeds both ways come."""
+    import math
+    import numpy as np
+    P = DV.push_rows(2.4)
+    body = {"type": "deliver", "accel": P, "angle": 0.0, "release_s": round(DV.shared().planned_release_s(P, 0.0), 6)}
+    ways = {}
+    for seed in range(1, 9):
+        m = SPORT.build(MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=seed, first="A",
+                                    action_level="low"))
+        seat = m.to_move()
+        stream = m.g.noise_stream({"A": 0, "B": 1}[seat])
+        rec = throw(m, seat, body)["rec"]
+        assert rec["spin"] is None and rec["release"]["fault"] is None, rec
+        w = rec["release"]["w"]
+        ways[seed] = w
+        sign = 1.0 if np.random.default_rng([seed, 0, stream, 0, 0xC0]).random() < 0.5 else -1.0
+        assert w == sign * C.SPIN_W, (seed, w)
+    assert {math.copysign(1.0, w) for w in ways.values()} == {1.0, -1.0}, ways
+    m = SPORT.build(LOW)
+    assert throw(m, m.to_move(), body)["rec"]["release"]["w"] == ways[1]            # the same seed, the same way

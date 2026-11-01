@@ -59,7 +59,9 @@
    "bodies/control/opencontrol.py",
    "bodies/hands",
    "bodies/limits.py",
+   "bodies/realism.py",
    "bodies/selfcollision.py",
+   "bodies/sensing.py",
    "bodies/servo.py",
    "bodies/sources.py",
    "bodies/unitree_g1/LICENSE",
@@ -68,8 +70,6 @@
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/model.xml",
-   "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
-   "bodies/unitree_g1/policy/motion.npz",
    "core/",
    "renderers/",
    "sports/curling_g1/curling.py",
@@ -141,6 +141,7 @@
     "name": "kit"
    }
   ],
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

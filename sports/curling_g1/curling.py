@@ -72,11 +72,15 @@ MAX_EXTRA_ENDS = 3        # a tie after the regulation ends: extra ends until a 
                           # chess clocks decide (the service calls resolve_tiebreak())
 FGZ_STONES = 5            # WCF R6(b) five-rock rule: before the 6th stone of an end
 
-KD_RANGE = (0.97, 1.03)   # the ice's deceleration scale kd, uniform in this range per match (hidden; curling-3)
+KD_RANGE = (0.80, 1.10)   # the ice's deceleration scale kd, uniform in this range per match (hidden; curling-3;
+                          # curling_g1-12, the user 10-31: 0.97-1.03 -> 0.80-1.10, real sheets' deceleration 0.057-0.076
+                          # m/s^2 (Paulley 2026) span about this much of FCV1's; kd 0.8 runs a draw ~7 m further)
 
 # execution noise (seeded per throw): on the robot's push-off [m/s] and delivery angle [deg] (curling_g1; the ideal
-# stub, ideal_deliver: on the release speed and direction)
-PLAYER_NOISE = {"speed": 0.004, "angle_deg": 0.03}
+# stub, ideal_deliver: on the release speed and direction). curling_g1-12 (the user 10-31): DigitalCurling3's default
+# player (src/player/src/normal_dist/player_normal_dist_factory.hpp, bc62fe3d: 0.0076 m/s, 0.0018 rad = 0.1031 deg,
+# 1 sigma; was 0.004 m/s, 0.03 deg, our own)
+PLAYER_NOISE = {"speed": 0.0076, "angle_deg": 0.1031}
 
 
 def accel(v: float) -> float:
@@ -588,9 +592,8 @@ class Match:
         # default_rng([seed, end, stream, n]); until curling-1 the n-th stone of each team drew the same numbers, so a
         # team that threw later could read its coming error off the other team's stone and aim against it
         rng = np.random.default_rng([self.L["seed"], self.end, self.noise_stream(team), N_STONES - self.stones_left(team)])
-        z = rng.standard_normal(2)
-        nz = PLAYER_NOISE if team == 0 else self.L
-        return float(z[0] * nz["speed"]), float(z[1] * nz["angle_deg"])
+        z = rng.standard_normal(2)       # both teams at the player's sizes (curling_g1-12: the levels differ only in
+        return float(z[0] * PLAYER_NOISE["speed"]), float(z[1] * PLAYER_NOISE["angle_deg"])   # their decisions)
 
     def sensor_key(self, team: int):
         """The key of the throw's sensor-noise stream (the robot's sensors in the reply, plugin.deliver): the same
@@ -600,8 +603,19 @@ class Match:
             return None
         return [self.L["seed"], self.end, self.noise_stream(team), N_STONES - self.stones_left(team)]
 
+    def curl_sign(self, team: int) -> float:
+        """The curl of a stone released without spin (curling_g1-12, the user 10-31; deviation D10): +1 (as ccw) or
+        -1 (as cw), drawn from the throw's own stream (the same (seed, end, stream, n) as _noise's under another tag):
+        a real stone without rotation curls unpredictably (Paulley; coaching texts), FCV1 has no law for it; planning
+        copies: +1."""
+        if getattr(self, "noiseless", False):
+            return 1.0
+        k = [self.L["seed"], self.end, self.noise_stream(team), N_STONES - self.stones_left(team), 0xC0]
+        return 1.0 if np.random.default_rng(k).random() < 0.5 else -1.0
+
     def _throw(self, team: int, cmd: dict, meta: dict) -> dict:
-        """One stone of `team` by `cmd` (a deliver or a throw command, see deliver above) with the team's noise."""
+        """One stone of `team` by `cmd` (a deliver or a throw command, see deliver above) with the team's noise; a
+        stone released without spin (w = 0) curls a random way (curl_sign) at the spun stone's SPIN_W."""
         noise = self._noise(team)
         drawn = None
         if team == 1 and self.L.get("cancels_noise"):  # the BOSS reads its draw and cancels it (boss.py, D11)
@@ -610,6 +624,8 @@ class Match:
         sid = self.stone_id(team)
         rel = self.deliver(team, cmd, noise, self.sensor_key(team))
         self.delivery_record[team] = rel.get("robot")
+        if not rel.get("fault") and rel.get("w") == 0.0:
+            rel = {**rel, "w": self.curl_sign(team) * SPIN_W}
         if rel.get("fault"):                        # the stone never reached play: removed, nothing else moves
             ev = {"collisions": 0, "removed": [(sid, rel["fault"])], "t": 0.0, "frames": [] if fe is None else
                   [(0.0, [(s["id"], s["team"], s["x"], s["y"], s["a"]) for s in self.sheet.stones])]}

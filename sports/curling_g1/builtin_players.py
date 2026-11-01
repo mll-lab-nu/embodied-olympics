@@ -223,10 +223,11 @@ class Path:
 
 
 _PATHS = {}
-KD_RANGE = (0.97, 1.03)              # the documented range of the ice's deceleration scale ([spec] ice)
-ICE_FIT_SD = 0.005                   # one fit's error (the execution scatter of a draw: about 15 cm in 30 m)
-ICE_PRIOR = 0.1                      # the documented kd = 1 counts as this many fits (about (ICE_FIT_SD / the range's
-                                     # spread 0.017) ** 2)
+KD_RANGE = (0.80, 1.10)              # the documented range of the ice's deceleration scale ([spec] ice)
+KD_MID = round(0.5 * (KD_RANGE[0] + KD_RANGE[1]), 5)
+ICE_FIT_SD = 0.0095                  # one fit's error (the execution scatter of a draw, 0.0076 m/s: about 30 cm in 30 m)
+ICE_PRIOR = (ICE_FIT_SD / ((KD_RANGE[1] - KD_RANGE[0]) / 12 ** 0.5)) ** 2   # the range's middle counts as this many
+                                     # fits: (a fit's error / the uniform range's spread 0.087) ** 2, about 0.012
 
 
 def path(spin, kd=1.0):
@@ -249,12 +250,15 @@ class IceFit:
     """The ice's deceleration scale kd, learnt from the player's own uncontacted throws: each one gives the kd under
     which its release stops at the distance (from the hack) where it was seen at rest; kd = the mean of those fits
     and of the documented kd = 1 as a prior worth `prior_weight` fits (ICE_PRIOR: a fit's error, about ICE_FIT_SD from
-    the execution scatter, against the documented range's spread), kept within KD_RANGE; sd: its uncertainty."""
+    the execution scatter, against the documented range's spread), kept within KD_RANGE and the bounds of the throws
+    that left play (bound: past the back line, kd below the one that stops it there; short of the far hog line,
+    above); sd: its uncertainty. Before the first fit: the middle of what the range and the bounds leave."""
 
     def __init__(self, prior_weight=None):
         self.fits = []
         self.n0 = ICE_PRIOR if prior_weight is None else prior_weight
-        self.kd = 1.0
+        self.lo, self.hi = KD_RANGE
+        self.kd = KD_MID
 
     @property
     def sd(self):
@@ -263,14 +267,14 @@ class IceFit:
     @staticmethod
     def fit(v0, angle_deg, spin, rest):
         """kd under which (v0, angle, spin) comes to rest at the distance of `rest` from the hack (None: no kd in
-        0.85-1.15 does)."""
+        0.70-1.20, the documented range and some scatter, does)."""
         target = math.hypot(rest[0], rest[1])
         base = path(spin, 1.0)
 
         def dist(kd):
             return math.hypot(*base.on_ice(kd).rest(v0, angle_deg))
 
-        lo, hi = 0.85, 1.15
+        lo, hi = 0.70, 1.20
         if not dist(hi) <= target <= dist(lo):
             return None
         for _ in range(30):
@@ -286,9 +290,27 @@ class IceFit:
         if k is None:
             return None
         self.fits.append(k)
-        kd = (self.n0 * 1.0 + sum(self.fits)) / (self.n0 + len(self.fits))
-        self.kd = round(min(max(kd, KD_RANGE[0]), KD_RANGE[1]), 5)
+        self._update()
         return k
+
+    def bound(self, v0, angle_deg, spin, line):
+        """My clean throw left play at `line` ("back line": it ran past (0, BACK_Y + R), so kd is below the fit there;
+        "hog line": it stopped short of (0, HOG_Y + R), so kd is above it)."""
+        y = {"back line": BACK_Y + R, "hog line": HOG_Y + R}.get(line)
+        k = None if y is None else self.fit(v0, angle_deg, spin, (0.0, y))
+        if k is None:
+            return None
+        if line == "back line":
+            self.hi = min(self.hi, k)
+        else:
+            self.lo = max(self.lo, k)
+        self._update()
+        return k
+
+    def _update(self):
+        lo, hi = min(self.lo, self.hi), max(self.lo, self.hi)
+        kd = ((self.n0 * KD_MID + sum(self.fits)) / (self.n0 + len(self.fits)) if self.fits else 0.5 * (lo + hi))
+        self.kd = round(min(max(kd, lo), hi), 5)
 
 
 # ------------------------------------------------------------------------------- the reference's model of the sheet
@@ -663,10 +685,9 @@ def centre_guard(x, y):
 
 
 # ------------------------------------------------------------------------------------------------- the search
-NOISE_ME = (0.004, 0.03)             # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
-NOISE_OPP = (0.008, 0.04)            # the other team's as I model it when I do not know it (ctx "opp_noise")
-OPP_NOISE = {1: (0.020, 0.08), 2: (0.010, 0.05), 3: (0.004, 0.03), 4: (0.0, 0.0)}    # the scripted levels'
-                                     # (README; the BOSS cancels its draw, D11); a duel: mine
+NOISE_ME = (0.0076, 0.1031)          # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
+NOISE_OPP = NOISE_ME                 # the other team's as I model it: every scripted level throws at my sizes
+OPP_NOISE = {4: (0.0, 0.0)}          # but the BOSS, which cancels its draw (D11); a duel: mine
 ICE_V = 0.87                         # a draw's release speed error [m/s] per unit error of kd (same rest distance)
 ICE_FITS, ICE_INFO = 2, 0.03         # until the ice has ICE_FITS fits, a throw that touches nothing is worth ICE_INFO
                                      # more (the chance to win it buys: the reply image teaches the ice)
@@ -975,10 +996,15 @@ class Reference:
         if p is not None and "your_throw" in reply and img.get("image_png_b64") and any(
                 t.get("camera") == "house" for t in img.get("tiles") or []):
             self.pending = None                      # the reply image of my throw at rest (before the next stone)
-            if clean(reply["your_throw"]):
+            me = reply["your_throw"]
+            if clean(me):
                 rest = new_stone(p["before"], self.see(img), self.mine)
                 if rest is not None:
                     self.ice.observe(*p["cmd"], rest)
+            elif not me.get("collisions_heard") and not me.get("free_guard_zone_violation"):
+                for why in me.get("removed_why") or []:      # my stone alone left play: a bound on the ice
+                    if "(the thrown one): " in why:
+                        self.ice.bound(*p["cmd"], why.split("(the thrown one): ")[1])
         return ("reference player: " + (self.last or "throw recorded"),
                 f"reference player: same policy, ice kd = {self.ice.kd:.4f} from {len(self.ice.fits)} throw(s)")
 

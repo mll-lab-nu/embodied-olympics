@@ -53,10 +53,10 @@ def test_exploit_practice_world_public_only():
     import re
     from core import spec as spec_mod
     from core.observe import filter_fields
-    # the declaration: none and self, no NPC (a turn sport), no scripted level for any task (the framework's release
+    # the declaration: none and self, no practice player (a turn sport), no scripted level for any task (the framework's release
     # check, framework/task/practice.py, and the package's import boundary, tools/gen_package.py, run on the tasks)
     dw = DECL["devworld"]
-    assert dw["opponents"] == ["none", "self"] and "npc" not in dw
+    assert dw["opponents"] == ["none", "self"] and "practice_player" not in dw
     assert dw["opponents_by_format"] == {"match": ["none"], "duel": ["self"]}   # each world has its task's shape
     assert not [x for x in dw["opponents"] if re.match(r"^L\d+$", x) or x in ("opponent", "boss", "reference")]
     assert dw["levels"] == ["low"] and {t["action_level"] for t in DECL["tasks"]} == {"low"}   # Engineer only
@@ -71,7 +71,7 @@ def test_exploit_practice_world_public_only():
         assert SPORT.practice_seats(cfg, "A") == seats
         m = SPORT.build(cfg)
         assert m.g.opponent is None and m.g.kd != SPORT.build(L2).g.kd
-    for bad in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "npc"), (1, "opponent"), (1, "reference"),
+    for bad in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "practice_player"), (1, "opponent"), (1, "reference"),
                 (-1, "none"), (1_000_000, "none"), (True, "none"), (3.0, "none")):
         try:
             SPORT.practice_config(L2, "A", bad[1], bad[0], None)

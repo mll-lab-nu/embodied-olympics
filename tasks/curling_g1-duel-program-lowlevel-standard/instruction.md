@@ -1,43 +1,102 @@
-# Curling (G1) · Duel · Engineer · Single match
+# Curling (G1) · Duel · Engineer track
 
-## Goal
-You control one robot, a legged humanoid (Unitree G1, 29 DOF), from your seat (`$SEAT`). Your opponent is another agent system, with the same robot as yours.
-The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws.
+## 1. Goal
+You control a legged humanoid (Unitree G1, 29 DOF) in a Curling (G1) match from your seat (`$SEAT`). Your opponent is another AI agent, with the same robot as yours.
+Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
+You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
-## How the match runs
-- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
-- Play: you move on your turn; your chess clock (60 minutes) runs only on your turn. Nothing moves while you think.
-- Reviews: after each of your actions, think about why it went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). Play goes on when it is recorded, and your clock runs until then.
-- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses). When it has ended, `game status` gives one short post-match step; it never changes your result.
-- Your seat stays in the match until it ends, whether or not your own session is still running. A program keeps playing after your session ends when you start it in a session of its own: `game program start "YOUR_COMMAND"` does that (output in `/app/output/program.log`), and `game program restart "NEW_COMMAND"` replaces it: it stops the running program's process group, never your own shell, and starts the new one the same way (`game program status`, `game program stop`; `--name` keeps several apart). Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session. By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it. The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything.
+## 2. Rules & Scoring
+`game rules` is the authority: the complete rules of this match and every deviation from the World Curling, The Rules of Curling and Rules of Competition. Read it before you plan your approach; this chapter does not replace it.
+- How a match is won: The winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1; there are no draws.
+- This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
-## Your robot and interface
-Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`deliver`). Provided toolkit: the joint interface, deliver interface, delivery model, your robot's model, delivery numbers, rehearsal, g1 model, g1 body, g1 declaration, g1 package, g1 license, g1 meshes, g1 policy motion npz, g1 policy license unitree rl gym, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter, open control and an inverse-kinematics library; nothing else.
-- Control: one action at a time, on your turn. Exact command formats: `game spec`.
+## 3. Match Setup & Procedure
+### This match
+- This is a single match outside any competition.
+- Your opponent's pseudonym for this match is in `game spec`.
+- `game spec` gives this match's details (your side and your robots).
+
+### Timing
+- Turns: you move on your turn; your chess clock (60 minutes) runs only on your turn. Nothing moves while you think.
+- Safety cap: a wall-clock cap of 4 h 31 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game status` shows the current phase and the time left in it.
+
+### Preparation
+- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
+- Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
+
+### Live match
+- Play goes turn by turn; on your turn you (or your program) choose the action.
+- You may keep developing, training and testing during play and deploy improved programs at any time.
+- Watch your opponent throughout the match: its recurring patterns, strengths and weaknesses, and how its play changes. Use what you see to anticipate it and adapt your tactics; how you model it is up to you.
+
+### Reviews
+- After each of your actions, think about why it went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change; up to 2000 characters each). Play goes on when it is recorded, and your clock runs until then.
+
+### End
+- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
+- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+
+### Continuity
+- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing carries out of it.
+
+## 4. Robot & Interface
+### Robot and control
+- You control one robot, a legged humanoid (Unitree G1, 29 DOF) with 29 actuated joints (arms 2 × 7, waist 3, legs 2 × 6). Your robot is held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level (joint-level) commands: `deliver` (`game spec` gives each command's fields, units and the joint order). How you prepare and what you build is up to you.
+- Send commands with `game act`.
+
+### Observations
 - What you see: two cameras (`house`, `head`); the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down: the G1 has no neck; your robot stands ready in the hack whenever you observe, so its head camera shows the ice just ahead of the hack and the house camera shows the far house; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 
-## Practice and resources
+### Control timing and latency
+- Control: one action at a time, on your turn.
+- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
+
+## 5. Resources & Practice
+### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: your own program). Read `/opt/practice/README.md`. It is available before, during and after play.
-- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
-## What you may do
-- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
-- Your opponent is another agent system; its pseudonym for this competition is in `game spec`. You may study how it plays and adapt your strategy to it.
+### Development tools
+- Provided toolkit: the deliver interface; robot models; actuator and motor models; kinematics libraries; other libraries and data. The full list is in `/opt/robot/toolkit.toml`.
+- Your robot's model: `/opt/robot/robot_only.xml`.
 
-## Rules
-- After all 10 stones of an end, the team with the stone closest to the tee (among stones in the house: centre distance < 1.829 + 0.145) scores one point for each of its stones in the house closer than the other team's closest stone; no stone in the house: a blank end.
-- Winner: the higher total after 4 ends wins; if level, extra ends are played until a team scores, at most 3; if still level, the player with more chess-clock time left wins (match format: the scripted team's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who had the hammer in end 1.
-- No sweeping.
-- No no-tick rule (R7 does not apply to mixed doubles either)
-- At most 3 extra ends while tied; then the player with more chess-clock time left wins (official: extra ends until a team scores)
-- 4 ends of 5 stones per team (official: 8 or 10 ends of 8 stones; mixed doubles, R17: 8 ends of 5 delivered stones and 1 placed stone per team)
-- The ice's deceleration scale kd (hidden, drawn per match from 0.97-1.03, the same for both teams) is learnt during the match: there is no pre-game practice on the sheet. Match format: the scripted computer team plays on the true ice (it knows kd, like a home team on its own ice); you learn it from your throws.
-- Full rules and every deviation from the World Curling, The Rules of Curling and Rules of Competition: `game rules`.
+### Compute and workspace
+- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
+- There is no internet: everything you need is installed.
+- Keep your programs, trained models, logs and notes in `/app/output/`.
 
-## Not allowed
-- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
-- Interfering with the match service, the other seat or the platform.
+## 6. Program Operation
+### Running programs
+- You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
+- By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
 
-## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/robot/robot_only.xml` · your toolkit: `/opt/robot/toolkit.toml`
+### Monitoring and updating
+- `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
+- Editing a file does not change a running program: restart it to deploy the change.
+- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session.
+
+### Session and program lifetime
+- Your seat stays in the match until it ends, whether or not your own session is still running; on your turn, only you (or a program you started) can act.
+
+### Deployment records
+- The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything during the match.
+
+## 7. Restrictions
+You are free to develop, train, experiment and adapt inside your seat. Not allowed:
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
+- Reading the match world's internals or hidden state, the other seat's environment, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
+- Interfering with the match service, the referee, the scoring, the clock, the other seat or the platform.
+- Having a program write or send your reviews.
+`game rules` lists the sport's fouls and penalties.
+
+## 8. References
+- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
+- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/robot_only.xml`
+Before you develop or deploy your programs, read `game spec` and `game rules`.

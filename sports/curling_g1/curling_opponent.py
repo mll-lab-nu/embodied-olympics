@@ -4,43 +4,44 @@ Private (sport.toml [package] private_official): the official world builds it (c
 practice sandbox and the practice service never hold it.
 
     ScriptedTeam(level)     the red team of a match (curling.Match(level, kd) builds it): params = LEVELS[level] (its
-                            default instance's seed and its execution error), plan(...) = opponent_plan
+                            default instance's seed and its planner's settings), plan(...) = opponent_plan
 
-Levels 1-4 (curling_g1-6): level 1 a one-step greedy plan (the warm-up level); levels 2 and 3 the two-ply planner
-(plan_l3) with the hammer, guards and the match situation, differing only in the execution error (level 3's is the
-player's own, curling_g1-7); level 4, the BOSS
-(boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd; deviation D8) with the world's own
-physics (curling.Sheet, plan_to_throw)."""
+Levels 1-4 (curling_g1-12, UPDATE_v0.1 section 2: levels 1-3 differ only in their decisions; every level throws with
+the player's execution error, curling.PLAYER_NOISE, through the same skill and robot): level 1 a one-step greedy plan
+on a few draws and plain takeouts (the warm-up level); level 2 the situation planner (plan_l3: the hammer, guards, the
+match's win chance, hit-and-roll lines) one ply deep; level 3 the same two plies deep (the player's greedy reply to
+its best 3); level 4, the BOSS (boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd;
+deviation D8) with the world's own physics (curling.Sheet, plan_to_throw)."""
 from __future__ import annotations
 
 from curling import (BACK_Y, FGZ_STONES, HOG_Y, HOUSE_R, MAX_EXTRA_ENDS, N_ENDS, N_STONES, TEE_Y, R, Sheet, dist_tee,
                      in_house, plan_to_throw, score_end)
 
 LEVELS = {   # seed: the level's default; a match replaces it with its own seed (plugin.py, cfg.seed)
-    1: {"seed": 7101, "speed": 0.020, "angle_deg": 0.08, "guards": False},
+    # curling_g1-12 (2026-11-01): no level has its own execution error any more (levels 1 / 2 / 3 were 0.020 m/s,
+    # 0.08 deg / 0.010, 0.05 / the player's); level 2 is level 3's planner one ply deep (was level 3's planner with a
+    # larger error)
+    1: {"seed": 7101, "guards": False},
     # curling-4 (2026-10-12): level 2 is level 3's planner with a larger execution error (until curling-3 it was
     # level 1's one-step greedy plan with more candidates, which a takeout-only program beat 16 times in 20).
     # 2026-10-21 (opponents rework): w_guard 0.3 -> 0.8 at levels 2 and 3, so without the hammer they play centre
     # guards (at 0.3 a draw into the house always ranked above a guard, so no guard reached the lookahead, and the
     # takeout-only program won 46 % / 42 % of levels 2 / 3: ideal release, true stones, seeds 1-400)
-    2: {"seed": 7202, "speed": 0.010, "angle_deg": 0.05, "guards": True, "lookahead": True,
-        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    # curling_g1-7 (2026-10-22): level 3's execution error 0.006 m/s, 0.035 deg -> the player's (curling.PLAYER_NOISE,
-    # 0.004 m/s, 0.03 deg): with the G1's deliveries 0.006 left levels 2 and 3 apart by 6.5 pp of the reference's wins
-    # (78.0 % / 71.5 %, seeds 1-400), and the reference check's seeds 1-120 put level 3 above level 2 (93 vs 85)
-    3: {"seed": 7303, "speed": 0.004, "angle_deg": 0.03, "guards": True, "lookahead": True,      # curling-3
+    2: {"seed": 7202, "guards": True, "lookahead": True,
+        "plies": 1, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    3: {"seed": 7303, "guards": True, "lookahead": True,      # curling-3
         "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
     # cancelled (it reads the draw before it throws: Match._throw); curling_g1-9 (10-23): it reads the player's issued
     # commands (Match.player_spins) and, after 5 of the player's stones, answers only in the spins the player uses
     # (cluster A, ideal release, seeds 1-120: the reference 24 wins as before, 117 of 120 the same score; a ccw-only
     # takeout program 5 -> 1 win; a speed range as well cost 4-6 of the reference's wins, so it reads the spin only)
-    4: {"seed": 7404, "speed": 0.004, "angle_deg": 0.03, "guards": True, "boss": True, "cancels_noise": True,
+    4: {"seed": 7404, "guards": True, "boss": True, "cancels_noise": True,
         "reads_commands": True, "min_reads": 5, "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
 }
 
 class ScriptedTeam:
-    """The red team of a match at `level`: its parameters (params: seed, execution error, planner settings) and its
+    """The red team of a match at `level`: its parameters (params: seed, planner settings) and its
     shot for the coming throw (plan). Plain data, so a match's clone() copies it."""
 
     def __init__(self, level: int):
@@ -91,8 +92,8 @@ def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STON
     the player's stones near the house) on a copy of the sheet with its nominal release, and picks the one that
     leaves it the best end score if the end ended now (ties: the first candidate). It does not know its own execution
     noise, and it does not look ahead. It aims and simulates on the true ice (sheet.kd; deviation D8). Levels 2 and 3
-    (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3; they differ only in the
-    execution noise (curling-4; until curling-3 level 2 was level 1's greedy choice among more candidates, the
+    (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3, one ply (level 2) or two
+    (level 3) deep (curling_g1-12; until curling-3 level 2 was level 1's greedy choice among more candidates, the
     `guards` branch of opponent_candidates, kept for a level without lookahead). Level 4, the BOSS
     (LEVELS[level]["boss"]): boss.plan, whose plan carries its throw ("throw": speed, angle, spin)."""
     if LEVELS[level].get("boss") and ctx is not None:

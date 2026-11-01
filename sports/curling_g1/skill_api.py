@@ -12,11 +12,11 @@ is measured, the tolerances and what counts as success (framework/skilleval/cont
 
 The tolerances, from what the game already adds and what the platform reaches (noiseless, skill.py: 0.0001 m/s,
 0.031 deg at the slowest cw throws, where the turn under the robot's 10 ms control steps shakes the stone, 0.8 mm):
-the declared execution scatter of the player's delivery is 0.004 m/s and 0.03 deg (1 sigma, sport.toml [spec]
-execution_noise_1sigma), so an implementation within these adds at most one sigma of what every throw gets anyway
-(about 14 cm of length for a draw and 1.6 cm sideways at the tee); the release point's sideways tolerance is what
-0.03 deg of direction moves the stone sideways over the 29.9 m from the release line to the tee
-(29.9 tan 0.03 deg = 1.57 cm). The spin must be the requested one (the curl's direction), and the delivery must not end
+the declared execution scatter of the player's delivery is 0.0076 m/s and 0.1031 deg (1 sigma, sport.toml [spec]
+execution_noise_1sigma: DigitalCurling3's default player, curling_g1-12; was 0.004 m/s and 0.03 deg), so an
+implementation within these adds at most one sigma of what every throw gets anyway (about 30 cm of length for a draw
+and 5.4 cm sideways at the tee); the release point's sideways tolerance is what 0.1031 deg of direction moves the
+stone sideways over the 29.9 m from the release line to the tee (29.9 tan 0.1031 deg = 5.38 cm). The spin must be the requested one (the curl's direction), and the delivery must not end
 in a fault (the stone is removed from play)."""
 
 from skilleval.contract import SkillContract, Tolerance
@@ -48,12 +48,12 @@ THROW = SkillContract(
     "the near hog line or stopped still held, or the robot touched the moving stone after the release); fell (after the release: recorded only) is "
     "reported, not judged; where the stone comes to rest is not judged here (the competition test and the match "
     "judge it)",
-    tolerances=(Tolerance("speed_err_m_s", 0.004, text="the release speed within 0.004 m/s (the execution scatter's "
-                          "1 sigma)"),
-                Tolerance("direction_err_deg", 0.03, text="the release direction within 0.03 deg (the execution "
+    tolerances=(Tolerance("speed_err_m_s", 0.0076, text="the release speed within 0.0076 m/s (the execution "
                           "scatter's 1 sigma)"),
-                Tolerance("release_x_err_m", 0.015, text="the release point within 15 mm of P(angle) sideways (what "
-                          "0.03 deg of direction makes at the tee)")),
+                Tolerance("direction_err_deg", 0.1031, text="the release direction within 0.1031 deg (the execution "
+                          "scatter's 1 sigma)"),
+                Tolerance("release_x_err_m", 0.054, text="the release point within 54 mm of P(angle) sideways (what "
+                          "0.1031 deg of direction makes at the tee)")),
     must_be_zero=("refused", "faults", "wrong_spin"),
     metrics=("fell",),
     feasible="every API-test request comes from real matches (our reference player's and the scripted team's throws, "

@@ -9,7 +9,7 @@ release of the same throw, within a tolerance. The requests, drawn from the seed
   takeout  an opposition stone at a point uniform in the house (touching it counts), hit at a contact offset uniform in
            +-R from its centre at a speed uniform in 0.5-3.0 m/s where it lies (the faster ones beyond 3.2 m/s at the
            release are drawn again);
-both spins, the ice's kd 0.97, 1.0, 1.03 in turn. The throw is Master.aim's (the planners' and the scripted team's
+both spins, the ice's kd at the range's ends and 1.0 in turn. The throw is Master.aim's (the planners' and the scripted team's
 aim); a request is legal when the throw lies in the high level's ranges (0.5-3.2 m/s, |angle| <= 5 deg) and its ideal
 release (curling.release_state, then the ice) does what the shot asks (draw: at rest in the house; guard: at rest in
 the zone; takeout: the target out of the house); otherwise the request is drawn again from the same stream.
@@ -47,7 +47,7 @@ N_TEST = 60                      # requests in the test (20 per kind)
 RATE_MIN = 0.9                   # robot and mode rule 2
 TOL_REST = 0.10                  # m: the rest point against the ideal release's
 KINDS = ("draw", "guard", "takeout")
-KDS = (0.97, 1.0, 1.03)
+KDS = (C.KD_RANGE[0], 1.0, C.KD_RANGE[1])
 TARGET, SHOT = 0, 1              # stone ids: the takeout's target (the opposition's), the delivered stone
 
 
