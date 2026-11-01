@@ -88,9 +88,12 @@ class TwinWorld:
         self.team = torch.tensor([TEAM_BLUE] * self.nb + [TEAM_YELLOW] * self.ny, device=self.device)
         z = lambda *s: torch.zeros(*s, device=self.device, dtype=dtype)  # noqa: E731
         B, R = self.B, self.R
-        # robots (the setpoint generator's state: body-frame velocity / acceleration as PlanarBase keeps them)
-        self.rp, self.ryaw = z(B, R, 2), z(B, R)
+        # robots: the body (rp, ryaw, avel world, aw) and its setpoint generator (gp, gyaw; rv, ra body-frame velocity /
+        # acceleration and rw, rwd yaw rate / acceleration, as PlanarBase keeps them); the PD follows the setpoint
+        self.rp, self.ryaw, self.avel, self.aw = z(B, R, 2), z(B, R), z(B, R, 2), z(B, R)
+        self.gp, self.gyaw = z(B, R, 2), z(B, R)
         self.rv, self.ra, self.rw, self.rwd = z(B, R, 2), z(B, R, 2), z(B, R), z(B, R)
+        self.resyncs = torch.zeros(B, dtype=torch.long, device=self.device)
         self.on = torch.ones(B, R, dtype=torch.bool, device=self.device)
         # the current command of each robot (RobotCommand semantics)
         self.cmd_v, self.cmd_w = z(B, R, 2), z(B, R)
@@ -119,6 +122,10 @@ class TwinWorld:
         self.touch = torch.zeros(B, R, dtype=torch.bool, device=self.device)    # robot touched the ball this step
         self._boxes()
         self._rest = torch.tensor([p.x_ball_rest, 0.0], device=self.device, dtype=dtype)
+        self._kp = torch.tensor(p.kp_base, device=self.device, dtype=dtype)
+        self._kd = torch.tensor(p.kd_base, device=self.device, dtype=dtype)
+        self._M = torch.tensor([p.mass, p.mass, p.yaw_inertia], device=self.device, dtype=dtype)
+        self._umax = torch.tensor([p.drive_force, p.drive_force, p.drive_torque], device=self.device, dtype=dtype)
         self._noise = z(B, 2)
         self._compiled = None
         self._clone = False
@@ -147,14 +154,20 @@ class TwinWorld:
         pose = pose.to(self.device, self.dtype)
         self.rp[e] = pose[..., :2]
         self.ryaw[e] = pose[..., 2]
+        self.gp[e] = pose[..., :2]
+        self.gyaw[e] = pose[..., 2]
         c, s = torch.cos(pose[..., 2]), torch.sin(pose[..., 2])
         if vel_world is None:
             self.rv[e] = 0.0
             self.rw[e] = 0.0
+            self.avel[e] = 0.0
+            self.aw[e] = 0.0
         else:
             vel_world = vel_world.to(self.device, self.dtype)
             self.rv[e] = _rot_t(c, s, vel_world[..., :2])
             self.rw[e] = vel_world[..., 2]
+            self.avel[e] = vel_world[..., :2]
+            self.aw[e] = vel_world[..., 2]
         self.ra[e] = 0.0
         self.rwd[e] = 0.0
         self.cmd_age[e] = 1e9
@@ -194,8 +207,12 @@ class TwinWorld:
         self.charge[env_ids] = 1.0
 
     def robot_vel_world(self):
-        c, s = torch.cos(self.ryaw), torch.sin(self.ryaw)
-        return _rot(c, s, self.rv)
+        """the bodies' velocity (world frame)"""
+        return self.avel
+
+    def vel_body(self):
+        """the bodies' velocity in their own frame (forward, left): what a robot's own sensors give (vel_body)"""
+        return _rot_t(torch.cos(self.ryaw), torch.sin(self.ryaw), self.avel)
 
     # ------------------------------------------------------------------------------------------- commands
     def command(self, send, forward, left, angular, kick_speed, kick_angle, dribbler_speed):
@@ -272,10 +289,10 @@ class TwinWorld:
         v_new = v + a * dt + 0.5 * j * dt * dt
         dp_b = v * dt + 0.5 * a * dt * dt + j * (dt ** 3 / 6.0)
         self.ra = a + j * dt
-        yaw_mid = self.ryaw + 0.5 * self.rw * dt
-        self.rp = self.rp + _rot(torch.cos(yaw_mid), torch.sin(yaw_mid), dp_b)
+        yaw_mid = self.gyaw + 0.5 * self.rw * dt
+        self.gp = self.gp + _rot(torch.cos(yaw_mid), torch.sin(yaw_mid), dp_b)
         self.rv = v_new
-        self.ryaw = self.ryaw + self.rw * dt + 0.5 * self.rwd * dt * dt + jw * (dt ** 3 / 6.0)
+        self.gyaw = self.gyaw + self.rw * dt + 0.5 * self.rwd * dt * dt + jw * (dt ** 3 / 6.0)
         self.rw = self.rw + self.rwd * dt + 0.5 * jw * dt * dt
         self.rwd = self.rwd + jw * dt
 
@@ -283,8 +300,7 @@ class TwinWorld:
     def _robot_contacts(self):
         p = self.p
         r2 = 2.0 * p.robot_r
-        c, s = torch.cos(self.ryaw), torch.sin(self.ryaw)
-        vw = _rot(c, s, self.rv)
+        vw = self.avel
         on = self.on
         if self.R > 1:
             d = self.rp.unsqueeze(2) - self.rp.unsqueeze(1)                     # (B, R, R, 2) i - j
@@ -329,7 +345,7 @@ class TwinWorld:
             vx = torch.where(into, vx - vn * nx, vx)
             vy = torch.where(into, vy - vn * ny, vy)
         self.rp = torch.stack([x, y], -1)
-        self.rv = _rot_t(c, s, torch.stack([vx, vy], -1))
+        self.avel = torch.stack([vx, vy], -1)
 
     # ------------------------------------------------------------------------------------------- ball
     def _ball_robot_frame(self, rp, c, s):
@@ -354,7 +370,7 @@ class TwinWorld:
         beam = (by.abs() < p.cavity_hw) & ((bx - p.beam_x).abs() < rr) & self.on
         # ---- the dribbler's capped grip (assist.py)
         if p.grip_on:
-            vb_body = self.rv
+            vb_body = _rot_t(c, s, vw)
             gr = self.grip & dribbling & self.on
             rel_sp = _norm(vrel_b)
             free = ~self.grip.any(1, keepdim=True)
@@ -561,7 +577,7 @@ class TwinWorld:
         self.bv = torch.stack([vx, vy, self.bv[:, 2]], -1)
 
     # ------------------------------------------------------------------------------------------- step
-    STATE = ("rp", "ryaw", "rv", "ra", "rw", "rwd", "on", "cmd_v", "cmd_w", "cmd_kick", "cmd_rpm", "cmd_chip", "armed",
+    STATE = ("rp", "ryaw", "avel", "aw", "gp", "gyaw", "resyncs", "rv", "ra", "rw", "rwd", "on", "cmd_v", "cmd_w", "cmd_kick", "cmd_rpm", "cmd_chip", "armed",
              "cmd_age", "charge", "grip", "kick_t", "kick_spd", "kick_isch", "bp", "bv", "bu", "t", "k", "score", "last_touch", "zmax_since_touch", "goal_latch",
              "pair_contact", "crashes", "overspeed", "kicks", "touch")
 
@@ -674,21 +690,49 @@ class TwinWorld:
         w_cmd = torch.where(lapsed, torch.zeros_like(self.cmd_w), self.cmd_w)
         self.armed = self.armed & ~lapsed
         dribbling = (self.cmd_rpm > 0) & ~lapsed
-        rp0, yaw0 = self.rp, self.ryaw
+        # the firmware's re-sync (Rig._step_begin): a body pushed off its setpoint by more than resync_m (or 0.2 rad)
+        # restarts the generator from the measured state
+        cb, sb = torch.cos(self.ryaw), torch.sin(self.ryaw)
+        dyaw = torch.atan2(torch.sin(self.ryaw - self.gyaw), torch.cos(self.ryaw - self.gyaw))
+        rs = (_norm(self.rp - self.gp) > p.resync_m) | (dyaw.abs() > 0.2)
+        rs2 = rs.unsqueeze(-1)
+        self.gp = torch.where(rs2, self.rp, self.gp)
+        self.gyaw = torch.where(rs, self.ryaw, self.gyaw)
+        self.rv = torch.where(rs2, _rot_t(cb, sb, self.avel), self.rv)
+        self.ra = torch.where(rs2, torch.zeros_like(self.ra), self.ra)
+        self.rw = torch.where(rs, self.aw, self.rw)
+        self.rwd = torch.where(rs, torch.zeros_like(self.rwd), self.rwd)
+        self.resyncs += rs.long().sum(1)
+        # knots of the setpoint (world frame): before and after the generator's step
+        q0 = torch.cat([self.gp, self.gyaw.unsqueeze(-1)], -1)
+        v0 = torch.cat([_rot(torch.cos(self.gyaw), torch.sin(self.gyaw), self.rv), self.rw.unsqueeze(-1)], -1)
         for _ in range(self.n_sp):
             self._generator(v_cmd, w_cmd)
-        self._robot_contacts()
-        rp1, yaw1 = self.rp, self.ryaw
-        vw = self.robot_vel_world()
-        w = self.rw
+        q1 = torch.cat([self.gp, self.gyaw.unsqueeze(-1)], -1)
+        v1 = torch.cat([_rot(torch.cos(self.gyaw), torch.sin(self.gyaw), self.rv), self.rw.unsqueeze(-1)], -1)
         self.touch = torch.zeros_like(self.touch)
         n = p.ball_substeps
-        h = self.dt / n
+        hs = self.dt / n
+        H = self.dt
         for i in range(1, n + 1):
-            f = i / n
-            rp = rp0 + (rp1 - rp0) * f
-            yaw = yaw0 + (yaw1 - yaw0) * f
-            self._ball_substep(h, rp, torch.cos(yaw), torch.sin(yaw), vw, w, dribbling)
+            # the body follows the setpoint (cubic Hermite between the knots, Rig._table) through the PD with the
+            # acceleration feed-forward, each axis's force capped (bodies/servo.py Actuators); semi-implicit Euler
+            sg = i / n
+            s2, s3 = sg * sg, sg * sg * sg
+            qs = (2 * s3 - 3 * s2 + 1) * q0 + (s3 - 2 * s2 + sg) * H * v0 + (-2 * s3 + 3 * s2) * q1 + (s3 - s2) * H * v1
+            qds = ((6 * s2 - 6 * sg) * q0 + (3 * s2 - 4 * sg + 1) * H * v0 + (-6 * s2 + 6 * sg) * q1
+                   + (3 * s2 - 2 * sg) * H * v1) / H
+            qdds = ((12 * sg - 6) * q0 + (6 * sg - 4) * H * v0 + (-12 * sg + 6) * q1 + (6 * sg - 2) * H * v1) / (H * H)
+            q = torch.cat([self.rp, self.ryaw.unsqueeze(-1)], -1)
+            qd = torch.cat([self.avel, self.aw.unsqueeze(-1)], -1)
+            u = self._kp * (qs - q) + self._kd * (qds - qd) + self._M * qdds
+            u = torch.maximum(torch.minimum(u, self._umax), -self._umax)
+            qd = qd + u / self._M * hs
+            q = q + qd * hs
+            self.rp, self.ryaw = q[..., :2], q[..., 2]
+            self.avel, self.aw = qd[..., :2], qd[..., 2]
+            self._ball_substep(hs, self.rp, torch.cos(self.ryaw), torch.sin(self.ryaw), self.avel, self.aw, dribbling)
+        self._robot_contacts()
         # the referee
         x, y, z = self.bp[:, 0], self.bp[:, 1], self.bp[:, 2]
         in_goal = (x.abs() > p.out_x) & (y.abs() < p.goal_w / 2) & (z < p.goal_h) & (x.abs() < p.goal_x0 + p.goal_d)

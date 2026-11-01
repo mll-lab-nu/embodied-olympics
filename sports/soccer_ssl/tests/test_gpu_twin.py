@@ -122,7 +122,7 @@ def test_generator_is_the_firmware():
         vv, oo = v * min(1.0, 3.0 / np.linalg.norm(v)), float(np.clip(om, -20, 20))
         q = pb.step_vel(vv, oo)[0]
         w._generator(torch.tensor(vv).view(1, 1, 2), torch.tensor([[oo]]))
-        err = max(err, abs(q[0] - float(w.rp[0, 0, 0])), abs(q[1] - float(w.rp[0, 0, 1])), abs(q[2] - float(w.ryaw[0, 0])))
+        err = max(err, abs(q[0] - float(w.gp[0, 0, 0])), abs(q[1] - float(w.gp[0, 0, 1])), abs(q[2] - float(w.gyaw[0, 0])))
     assert err < 1e-5, err            # float rounding of the sqrt laws' branches (measured 6e-14 to 5e-7 m)
 
 
@@ -150,10 +150,10 @@ def test_timeout_and_clipping():
     for _ in range(100):
         _cmd(w, f=5.0)
         w.step()
-    assert 2.9 < float(w.rv[0, 0, 0]) <= 3.0      # the generator's guarded top speed (2.93)
+    assert 2.9 < float(w.vel_body()[0, 0, 0]) <= 3.01      # the generator's guarded top speed (2.93)
     for _ in range(150):           # silence: the 0.1 s timeout, then braking at 5.9 m/s^2 to rest
         w.step()
-    assert abs(float(w.rv[0, 0].norm())) < 1e-6 and float(w.cmd_age[0, 0]) > 0.1
+    assert float(w.avel[0, 0].norm()) < 1e-3 and float(w.cmd_age[0, 0]) > 0.1
 
 
 def test_kick_and_goal():

@@ -134,6 +134,13 @@ class TwinParams:
     kp: float
     kv: float
     cmd_timeout: float
+    mass: float
+    yaw_inertia: float
+    kp_base: tuple
+    kd_base: tuple
+    drive_force: float
+    drive_torque: float
+    resync_m: float
     # kicker
     flat_max: float
     chip_max: float
@@ -227,6 +234,12 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         jerk=float(Lb["jerk_m_s3"]), yaw_rate=float(Lb["yaw_rate_rad_s"]), yaw_accel=float(Lb["yaw_accel_rad_s2"]),
         yaw_jerk=float(Lb["yaw_jerk_rad_s3"]), kp=float(body.RatePlanarBase.KP), kv=float(body.RatePlanarBase.KV),
         cmd_timeout=float(Dr["command_timeout_s"]),
+        mass=float(decl["body"]["mass_kg"]),
+        yaw_inertia=0.5 * float(decl["body"]["mass_kg"]) * float(G["radius"]) ** 2,   # DERIVED: a uniform disc (the
+        # official model's mass matrix gives 0.0104 kg m^2, body.toml [controller] kp_base's comment)
+        kp_base=tuple(float(x) for x in Ctl["kp_base"]), kd_base=tuple(float(x) for x in Ctl["kd_base"]),
+        drive_force=float(Lb["drive_force_n"]), drive_torque=float(Lb["drive_torque_nm"]),
+        resync_m=float(Ctl["resync_m"]),
         flat_max=float(Lk["flat_speed_max_m_s"]), chip_max=float(Lk["chip_speed_max_m_s"]),
         chip_angle=math.radians(float(Lk["chip_angle_deg"])), kick_sigma_rel=float(Lk["speed_sigma_rel"]),
         kick_sigma_dir=math.radians(float(Lk["direction_sigma_deg"])),

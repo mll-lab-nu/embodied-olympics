@@ -82,7 +82,7 @@ def twin_records(p, names=None, noise=False, device="cpu"):
             bxr, byr = c * d[:, 0] + s * d[:, 1], -s * d[:, 0] + c * d[:, 1]
             rr = math.sqrt(max(0.0, p.ball_r ** 2 - (float(w.bp[0, 2]) - p.beam_h) ** 2))
             beam = ((byr.abs() < p.cavity_hw) & ((bxr - p.beam_x).abs() < rr)).tolist()
-            rec.append(dict(rob=rob.tolist(), rv=torch.cat([vw[0], w.rw[0].unsqueeze(-1)], -1).tolist(),
+            rec.append(dict(rob=rob.tolist(), rv=torch.cat([vw[0], w.aw[0].unsqueeze(-1)], -1).tolist(),
                             ball=w.bp[0].tolist(), bv=w.bv[0].tolist(), beam=beam, grip=w.grip[0].tolist()))
         res[sc["name"]] = dict(what=sc["what"], rec=rec, wall_s=round(time.time() - t0, 3))
     return res
