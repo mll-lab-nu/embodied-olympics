@@ -106,6 +106,21 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
     return ET.tostring(root, encoding="unicode")
 
 
+def scene_assets(xml: str | None = None) -> dict:
+    """{file name: bytes} of every mesh file the scene's MJCF names (the G1's meshes), for the renderers' Scene: MuJoCo
+    takes an asset of a mesh's file name before the file on disk, so the same bytes draw the same, and a sport's
+    camera-only meshes of the same names (sport.toml [observation.camera_lod], core/observe.camera_scene) replace
+    them in the players' images only (the physics reads the files: World builds from the text alone)."""
+    import os
+    import re
+    out = {}
+    for f in sorted(set(re.findall(r'<mesh [^>]*file="([^"]+)"', xml or scene_xml()))):
+        with open(f, "rb") as fh:
+            b = fh.read()
+        assert out.setdefault(os.path.basename(f), b) == b, f"two mesh files named {os.path.basename(f)}"
+    return out
+
+
 def contact_bits(m: mujoco.MjModel, n: int = R.N) -> None:
     """Every geom's contact bits by what it is (module docstring), on the compiled model."""
     owner = {}                                              # body -> robot

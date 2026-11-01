@@ -33,9 +33,10 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
               "limits, not refused")
 
 
-def schema(entities, open_control: bool = False) -> dict:
+def schema(entities, open_control: bool = False, walker: bool = True) -> dict:
     """The low level's command types for a seat commanding `entities` (its robots' roles now); with open_control also
-    joints (open robot control: OpenArbiter.command)."""
+    joints (open robot control: OpenArbiter.command); walker False (a player's open robots: no walking policy, sport.toml
+    [seat.low] policies = []): no walk, no walk_plan, no joints walk, no legs' release."""
     ents = list(entities) or ["b1"]
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots (its role)"}
     rows = {"type": "rows", "max_rows": MAX_ROWS}
@@ -64,7 +65,9 @@ def schema(entities, open_control: bool = False) -> dict:
                                                          "next control step starts (its throwing hand opens, or its "
                                                          "glove turns it out; 1 ms resolution; its timing "
                                                          "scattered, D9)"}}}
-    return (joints if open_control else {}) | {
+    if not walker:
+        joints["joints"].pop("walk")
+    out = (joints if open_control else {}) | {
             "walk": {"entity": ent, "v": {**v, "doc": v["doc"] + ", held until replaced; the legs go (back) to "
                                                                  "the walking policy"}},
             "plan": {"entity": ent, "groups": {"type": "list", "doc": "some of legs, waist, arms, in that order"},
@@ -92,6 +95,11 @@ def schema(entities, open_control: bool = False) -> dict:
                                           "(fair, at least the pitching distance from home)"}},
             "batch": {"cmds": {"type": "list", "doc": f"up to {MAX_BATCH} of these commands, applied in order at one "
                                                       "step"}}}
+    if not walker:
+        out.pop("walk")
+        out.pop("walk_plan")
+        out["release"]["group"] = {"type": "enum", "values": list(GROUPS[1:]), "doc": "waist / arms held where they are"}
+    return out
 
 
 def numbers(v, what, rows=False):
@@ -174,20 +182,25 @@ class PlanLayer(LowLayer):
         super().__init__(None)
 
     def schema(self, match, seat):
-        return schema(match.entities(seat), getattr(match, "open", False))
+        opened = getattr(match, "open", False)
+        return schema(match.entities(seat), opened, walker=not opened)
 
     def parse(self, seat, body, match, ctx):
         if not isinstance(body, dict):
             raise Refused("the action must be a JSON object")
         kinds = self.schema(match, seat)
         kind = body.get("type")
-        ent = {"entity": kinds["walk"]["entity"]}
+        ent = {"entity": kinds["plan"]["entity"]}
+        if kind in ("walk", "walk_plan") and kind not in kinds:
+            raise Refused(f"{kind}: there is no walking policy (your program drives the legs: joints)")
         if kind == "joints" and "joints" in kinds:       # open control: to the arbiter as it is (its checks)
             fields = ("q", "walk", "qd", "tau", "kp", "kd", "open")
             out = check_command({"joints": ent}, {k: v for k, v in body.items() if k not in fields})
             for k in fields[:-1]:
                 if k in body:
                     out[k] = numbers(body[k], k)
+            if "walk" in out and "walk" not in kinds["joints"]:
+                raise Refused("joints walk: there is no walking policy (send 29 targets: the legs are yours)")
             if "q" not in out and "walk" not in out:
                 raise Refused("joints needs q, walk or both")
             if "open" in body:

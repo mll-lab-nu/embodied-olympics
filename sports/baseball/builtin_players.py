@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import math
 
 import numpy as np
@@ -669,45 +670,274 @@ def entity_of(body, role):
     return {**body, "entity": role}
 
 
+REQUEST_BYTES = 60000                   # one act's JSON at most (the service refuses a request over 64 KiB, core/http.py;
+                                        # the rest for its request id)
+
+
+def _size(x) -> int:
+    return len(json.dumps(x))           # as core/client.py sends it
+
+
+def split_plan(cmd, budget: int = REQUEST_BYTES) -> list:
+    """A plan too large for one act (a pitch's 241 rows of all 29 joints: 139 kB) as consecutive plans of its rows, the
+    row 0 of each at its own control step (k0, k0 + n, ...): each waits for its step and takes over there (waiting.py:
+    a command sent later for a later step leaves the earlier ones), so the robot runs the same rows; each keeps the
+    groups and gains, the open (the ball's release, timed from the first plan's row 0, D9) stays with the first. A plan
+    within budget, or one without k0, as it is."""
+    if cmd.get("type") != "plan" or cmd.get("k0") is None or _size(cmd) <= budget:
+        return [cmd]
+    rows = len(cmd["q"])
+    head = {k: v for k, v in cmd.items() if k not in ("q", "qd", "tau")}
+    per = (_size(cmd) - _size(head)) // rows + 1            # bytes a row takes (q, qd and tau)
+    n = max(2, (budget - _size(head)) // per)               # >= 2 rows: [lowlevel] min_plan_interval_steps
+    return [{**{k: v for k, v in head.items() if k != "open" or a == 0}, "k0": cmd["k0"] + a,
+             **{k: cmd[k][a:a + n] for k in ("q", "qd", "tau") if k in cmd}} for a in range(0, rows, n)]
+
+
+def acts_of(cmds, budget: int = REQUEST_BYTES) -> list:
+    """Commands as the acts that carry them, in their order: plans too large split (split_plan), then as many to a
+    batch as fit in budget (at most 9, lowcmd.MAX_BATCH)."""
+    out, cur = [], []
+    for c in (c for cmd in cmds for c in split_plan(cmd, budget)):
+        if cur and (len(cur) == 9 or _size({"type": "batch", "cmds": cur + [c]}) > budget):
+            out.append(cur)
+            cur = []
+        cur.append(c)
+    if cur:
+        out.append(cur)
+    return [b[0] if len(b) == 1 else {"type": "batch", "cmds": b} for b in out]
+
+
 OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before its table's contact time: its rows joining
                                         # from the arms' targets, and its command's way to the world
+HOLD_KP, HOLD_KD = 1000.0, 20.0         # its legs held still once a run ends (the platform's own stance gains)
+
+
+def steer(st, gx, gy, speed, there=False):
+    """The velocity command (vx forward, vy left, wz) that takes a robot at st towards (gx, gy): turn towards it, then
+    straight on, slowing within a metre; None once there (RunLegs.ARRIVE; one that was there: until LEAVE)."""
+    dx, dy = gx - st["x"], gy - st["y"]
+    dist = math.hypot(dx, dy)
+    if dist < (RunLegs.LEAVE if there else RunLegs.ARRIVE):
+        return None
+    err = (math.atan2(dy, dx) - st["yaw"] + math.pi) % (2 * math.pi) - math.pi
+    if abs(err) > 0.6:
+        return [0.1, 0.0, max(-1.2, min(1.2, 2.0 * err))]
+    return [min(speed, 0.15 + 0.8 * dist), 0.0, max(-0.8, min(0.8, 1.5 * err))]
+
+
+class RunLegs:
+    """The open reference's own running legs (the Engineer seat is given no walking policy: sport.toml [seat.low]
+    policies = []): the platform's runner v2 (runner/runner.py, runner_g1.npz: the reference's library, in its task
+    solution, never in a seat), evaluated in this program every second control step (its 50 Hz) from each robot's
+    proprioception in the state (the pelvis's quaternion and gyro, the 29 joints and their speeds), its 12 leg targets
+    sent with `joints` (the waist and arms at their targets, the platform's gains: the runner's training PD). There it
+    runs at a zero command STOP_S, then its legs are held still where they are (HOLD_KP / HOLD_KD)."""
+    SPEED = 2.0                         # m/s forwards (within the runner's tested cap, runner/README)
+    STOP_S = 0.5
+    ARRIVE, LEAVE = 0.3, 0.6            # m
+
+    def __init__(self, spec):
+        import os
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        from runner.runner import Runner  # noqa: PLC0415
+        self.Runner = Runner
+        pd = (spec.get("open_control") or {}).get("pd") or {}
+        up_kp, up_kd = list(pd.get("kp") or [])[12:], list(pd.get("kd") or [])[12:]
+        self.kp = [HOLD_KP] * 12 + up_kp if len(up_kp) == 17 else None
+        self.kd = [HOLD_KD] * 12 + up_kd if len(up_kd) == 17 else None
+        self.pol: dict = {}             # robot -> its Runner (its own memory)
+        self.state: dict = {}           # robot -> "run" | ("stop", k) | "held"
+        self.due: dict = {}             # robot -> the control step of its next leg row
+
+    def go(self, name, st, gx, gy, k) -> dict | None:
+        """Robot `name` (state st at control step k) towards (gx, gy): a joints command, or None (nothing due)."""
+        if st.get("fallen"):
+            self.forget(name)
+            return None
+        if k < self.due.get(name, k):
+            return None
+        now = self.state.get(name)
+        if now == "held":
+            return None
+        v = steer(st, gx, gy, self.SPEED, now is not None and now != "run")
+        if v is None and now == "run":
+            now = self.state[name] = ("stop", k)
+        if v is None and isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+            return self.hold(name, st)
+        pol = self.pol.get(name)
+        if pol is None:
+            pol = self.pol[name] = self.Runner(cap=(self.SPEED, 0.5, 0.5, 1.57))
+            pol.reset()
+        if v is not None:
+            self.state[name] = "run"
+        legs = pol.step(st["pelvis_quat"], st["pelvis_gyro"], st["joints"], st["joint_speeds"],
+                        v if v is not None else [0.0, 0.0, 0.0])
+        self.due[name] = k + 2
+        upper = (st.get("targets") or st["joints"])[12:]
+        return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
+
+    def hold(self, name, st) -> dict:
+        """Robot `name`'s legs held still where they are (HOLD_KP / HOLD_KD; the waist and arms at their targets)."""
+        self.state[name] = "held"
+        q = [round(float(a), 5) for a in [*st["joints"][:12], *(st.get("targets") or st["joints"])[12:]]]
+        if self.kp is None:
+            return {"type": "joints", "entity": name, "q": q}
+        return {"type": "joints", "entity": name, "q": q, "kp": self.kp, "kd": self.kd}
+
+    def forget(self, name=None):
+        for d in (self.pol, self.state, self.due):
+            d.clear() if name is None else d.pop(name, None)
 
 
 class OpenReference:
     """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's decisions
     as raw commands from its own program: its pitches, swings and bails made in its own process by our reference
     skills (LocalSkill: joint plans from the toolkit, at the platform's gains, the hand's opening) and sent as plan
-    commands from their control step (k0), its moves as walk_plan goals (the walker, an optional service: the world's
-    navigation walks it); its scoops, gloves, stands and throws dropped, as the skill in the loop's oracle did (its
-    fielders go to the ball and cover first)."""
+    commands from their control step (k0); its runs (the batter-runner through first, forced and sent runners to the
+    next base) on its own running legs (RunLegs: the seat has no walking policy), the batter dropping the bat first; its
+    fielders stay where they are placed (their scoops, gloves, stands, throws and moves dropped, as the skill in the
+    loop's oracle did). play(c) is its real-time loop (a control thread for the legs, a camera thread for the
+    decisions); in-process loops (core/local.py) call act(view), which returns both."""
 
     def __init__(self, spec, seat, seed=0):
+        import threading
         self.ref = Reference(dict(spec, action_level="high"), seat, seed)
         self.skill = LocalSkill(spec, f"{seat}_{id(self)}")
         ts = [s["contact"]["t"] for row in self.skill.mod.T["swing"] for s in row]
         self.ref.swing_s = (min(ts) + OPEN_SWING_LEAD, max(ts) + OPEN_SWING_LEAD)   # our swings' own times
+        self.spec = spec
+        self.legs = None                # RunLegs, built at the first run
+        self.goals: dict = {}           # robot -> (x, y) it runs to (this pitch's)
+        self.outbox: list = []          # in-process play: the acts still to send, one a call (acts_of)
+        self.lock = threading.Lock()
 
     def review(self, reply):
         return self.ref.review(reply)
 
-    def act(self, view):
+    def decide(self, view) -> list:
+        """The Reference's decision for this view as raw commands ([] or one command, a skill's batch flattened)."""
+        st = view.get("state") or {}
+        if ((st.get("game") or {}).get("stage")) == "ready" and self.goals:
+            self.goals.clear()          # a new pitch: every robot placed again
+            if self.legs is not None:
+                self.legs.forget()
         a = self.ref.act(view)
         if a is None:
-            return None
+            return []
         if a["type"] in ("pitch", "swing", "bail"):
-            st = view.get("state") or {}
             role = "pitcher" if a["type"] == "pitch" else (st.get("game") or {}).get("batter")   # the batter: b1-b5
             me = (st.get("robots") or {}).get(role)
             if me is None or "step" not in st:
-                return None
+                return []
             state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3), "k": int(st["step"])}
             args = (a["speed"], a["elevation"], a["azimuth"]) if a["type"] == "pitch" else () if a["type"] == "bail" \
                 else (a["t"], a["height"], a["y"])
-            return entity_of(self.skill.call(a["type"], *args, state=state), role)
-        if a["type"] == "move":
-            return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],
-                    **({"face": a["face"]} if "face" in a else {})}
-        return None
+            body = entity_of(self.skill.call(a["type"], *args, state=state), role)
+            if body is None:
+                return []
+            return list(body["cmds"]) if body.get("type") == "batch" else [body]
+        if a["type"] == "move" and (st.get("game") or {}).get("batting") == "you":
+            name = a["entity"]
+            first = name not in self.goals and name == (st.get("game") or {}).get("batter")
+            self.goals[name] = (a["x"], a["y"])
+            if self.legs is None:
+                self.legs = RunLegs(self.spec)
+            return [{"type": "drop_bat", "entity": name}] if first else []
+        return []
+
+    def leg_cmds(self, st) -> list:
+        """The running robots' leg rows due at this state's control step."""
+        if not self.goals or self.legs is None or "step" not in st:
+            return []
+        robots, k, out = st.get("robots") or {}, int(st["step"]), []
+        for name, (x, y) in list(self.goals.items()):
+            me = robots.get(name)
+            if me is None:              # out, scored or off the field
+                self.goals.pop(name)
+                self.legs.forget(name)
+                continue
+            cmd = self.legs.go(name, me, x, y, k)
+            if cmd is not None:
+                out.append(cmd)
+        return out
+
+    def act(self, view):
+        """In-process play (core/local.py): this view's commands after the acts still to send, one act a call."""
+        st = view.get("state") or {}
+        if st.get("world") != "running":
+            self.outbox.clear()
+            return None
+        with self.lock:
+            self.outbox += acts_of(self.decide(view) + self.leg_cmds(st))
+            return self.outbox.pop(0) if self.outbox else None
+
+    def play(self, c):
+        """The real-time loop (core/client.py main calls it after start; the platform's x1 pattern, as soccer_hsl's
+        reference): the control thread sends the running robots' leg rows every second control step and takes the
+        next state from its act's reply (status when there is nothing to send); the camera thread, with its own client
+        of the seat, observes each new frame and makes the Reference's decisions."""
+        import threading
+        import time as _time
+        stop = threading.Event()
+        eye = type(c)(c.base, c.seat)
+
+        def see():
+            last = None
+            while not stop.is_set():
+                try:
+                    v = eye.call("observe", {})
+                except Exception:  # noqa: BLE001  (a dropped connection: try again)
+                    _time.sleep(0.2)
+                    continue
+                now = v.get("now") or {}
+                if now.get("done"):
+                    return
+                if now.get("world") != "running" or now.get("step") == last:
+                    _time.sleep(0.005)
+                    continue
+                last = now.get("step")
+                with self.lock:
+                    acts = acts_of(self.decide({"state": now, "observation": v.get("observation") or {}}))
+                for body in acts:               # in order: a split plan's later parts wait for their steps
+                    eye.call("act", body)
+
+        th = threading.Thread(target=see, name="ref-camera", daemon=True)
+        th.start()
+        nxt, last_k = None, None
+        try:
+            while True:
+                now = nxt if nxt is not None else c.call("status")
+                nxt = None
+                if now.get("done"):
+                    return now
+                if now.get("http_status") or now.get("world") is None:
+                    _time.sleep(0.05)
+                    continue
+                if now.get("world") == "frozen":
+                    if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
+                        why, plan = self.review(now)
+                        c.call("ready", {"why": why, "plan": plan})
+                    _time.sleep(0.1)
+                    continue
+                if now.get("step") == last_k:
+                    _time.sleep(0.004)
+                    continue
+                last_k = now.get("step")
+                with self.lock:
+                    acts = acts_of(self.leg_cmds(now))
+                if not acts:
+                    _time.sleep(0.004)
+                    continue
+                for body in acts:
+                    rep = c.call("act", body)
+                if not rep.get("http_status") and isinstance(rep.get("now"), dict):
+                    nxt = rep["now"]
+        finally:
+            stop.set()
 
 
 class Random:

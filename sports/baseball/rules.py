@@ -1,16 +1,16 @@
 """Baseball rules engine for the 5-a-side robot game: referee events in, decisions out. A pure, deterministic,
 JSON-serialisable state machine (standard library only, no physics): the world (referee.py) judges what happened on the
 field and reports it here; this module applies the rules. Little League Baseball, Major Division (ages 9-12), 2026
-("LL") where it differs from the MLB Official Baseball Rules 2026 ("OBR"); OBR otherwise; deviations D1-D13.
+("LL") where it differs from the MLB Official Baseball Rules 2026 ("OBR"); OBR otherwise; deviations D1-D16.
 
 THE GAME
 Two sides "A" and "B"; `first` bats in the top half of every inning (the visitors). Each side bats its `lineup` robots
 (lineup ids 0..lineup-1 = the batting order) in turn (OBR 5.04(a)); a robot on base is that lineup member (real
 runners). Runner ids (`rid`) are the batting side's lineup ids. Bases: 1, 2, 3 and 4 = home. A half-inning ends at 3
-outs (OBR 5.09(e)), when the RUN_CAP-th run scores (D1) or at its time limit (D13). INNINGS innings (D2), no extra
+outs (OBR 5.09(e)), when the RUN_CAP-th run scores (D1), after its PITCH_CAP-th pitch (D15) or at its time limit (D13). INNINGS innings (D2), no extra
 innings; ahead after the top of the last inning, home does not bat (7.01(g)(1)); home taking the lead in the bottom of
 the last inning ends the game at once, only the winning run counting except on a home run over the fence (7.01(g)(3)).
-Level after the last inning: more hits, then the lot (D3).
+Level after the last inning: more hits, then fewer walks issued, then the lot (D3).
 
 PHASES (`phase`)
   pitch  the pitcher has the ball; a pitch may be thrown. Runners may not leave their bases (LL 7.13).
@@ -54,6 +54,10 @@ EVENTS IN (methods; the first argument is always t, match seconds, never decreas
                                        plate: catcher's interference, the batter to 1st (6.01(c), 5.05(b)(3)).
   interference(t, rid)                 rid interfered: out, ball dead (6.01(a)); the batter at the plate: 6.03(a)(3).
   time(t)                              the ball is back with the pitcher and no runner moves: the play ends.
+  power(t, rid, role)                  a robot went over the power cap (D16; the world's meter): role "fielding"
+                                       (any fielder; rid: its name, for the log), "batter" (the batter, or the
+                                       batter-runner still holding its bat while its batted ball is in the air) or
+                                       "runner" (rid on the field). Ignored while the ball is dead.
   time_limit(t)                        the half-inning's time limit is reached (the world measures the half's time):
                                        the ball is dead and the half is over (D13). Ignored when the half already
                                        ended (no pitch yet in the new half: the 3rd out, the cap in the same instant).
@@ -66,7 +70,8 @@ Every event returns the list of decisions it caused; all are also kept in `log`.
 {"t", "inning", "top", "kind", "who", "rule", "text"} plus "base" where one is meant. Kinds:
   count (who = batter: the count after a pitch), out, run, run_void (a run that does not count), award (a base given),
   return (a runner sent back), batter_runner (the batter becomes a runner), left_early, retouch, infield_fly, hit,
-  half_over (who = the side that batted), game_over (who = the winner; "tiebreak": runs, hits or lot),
+  half_over (who = the side that batted), game_over (who = the winner; "tiebreak": runs, hits, walks or lot),
+  power (who = the robot over the power cap: D16),
   no_pitch, balk (who = the batter), warning (who = the fielding side: D14).
 
 QUERIES
@@ -107,7 +112,8 @@ DEVIATIONS AND APPROXIMATIONS
      of that play do not count (MLB: no limit).
   D2 INNINGS innings (LL 4.10: 6): compute and match length.
   D3 No extra innings (OBR 7.01(b): extra innings until decided), for the match's length: level after INNINGS
-     innings, more hits wins, then the lot drawn from the match seed before the game (no draws).
+     innings, more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of
+     2026-10-31), then the lot drawn from the match seed before the game (no draws).
   D4 Ball four is a dead ball (OBR 5.05(b)(1): live): runners off base go back to the base they last touched, then
      the forced runners advance.
   D5 With 5 robots the due batter can be on base: it is skipped (its turn is lost) and the next robot bats.
@@ -146,6 +152,18 @@ DEVIATIONS AND APPROXIMATIONS
      row on, each one awards the batter first base (the forced runners one base, dead) instead of the forfeit: the
      match is played to its end and still measures the batting (the user's decision of 2026-10-31). A pitch released
      in time ends the run.
+  D15 A pitch cap per half-inning (new; the user's decision of 2026-10-31): the half also ends when the play of its
+     PITCH_CAP-th pitch ends (pitch_released counts; a slipped ball does not). PITCH_CAP = 28 is 7 walks: enough for
+     a pitcher who walks every batter to force in the run cap's 4th run (D1), so a slow fielding side gains nothing
+     by the clock. A plate appearance not finished is abandoned as at the time limit (D13).
+  D16 The power cap (new; the user's decision of 2026-10-31; robots.py POWER_PEAK_W over 10 ms, POWER_SUSTAINED_W over
+     1 s: what the G1's battery can give): a robot over it commits a foul, judged as the pitcher's illegal acts are.
+     The fielding side's: before the pitch is judged, the pitch is a ball and each runner advances one base from its
+     base at the pitch (6.02(a) Penalty), the ball dead; after it (a play), the ball is dead and each runner, the
+     batter-runner included, advances one base from the base it last touched. The batter's (or a batter-runner still
+     holding the bat while its batted ball is in the air): the pitch is a strike (with two strikes a strikeout), the
+     ball dead even if the bat met it, the runners back to their bases at the pitch. A runner's: out. Every side
+     alike (the official opponent's levels and the BOSS too).
 """
 from __future__ import annotations
 
@@ -161,10 +179,12 @@ INNINGS, RUN_CAP, LINEUP = 2, 4, 5
 KINDS = ("ball", "called_strike", "swinging_strike", "foul", "foul_tip", "hbp", "in_play")
 OUT_OF_PLAY = ("thrown", "ground_rule_double", "home_run")
 DELAY_WARN, DELAY_AWARD = 2, 4           # D14: delays in a row in a half-inning: a warning, the batter to first
+PITCH_CAP = 28                           # D15: pitches per half-inning (7 walks: the run cap's 4th run forced in)
+POWER_ROLES = ("fielding", "batter", "runner")   # D16
 NULLIFY = ("batter", "force")            # third-out kinds after which no run of the play scores (5.08(a)(1)-(2))
 FIELDS = ("innings", "run_cap", "lineup", "first", "lot", "t", "inning", "top", "outs", "balls", "strikes",
           "half_runs", "runs", "hits", "pa", "order", "batter", "pitched", "phase", "over", "win", "tiebreak",
-          "on_field", "play", "halves", "delays")
+          "on_field", "play", "halves", "delays", "walks", "half_pitches")
 
 
 def draw_lot(seed) -> str:
@@ -205,7 +225,7 @@ class Game:
         self.t = 0.0
         self.inning, self.top = 1, True
         self.outs = self.balls = self.strikes = self.half_runs = 0
-        self.runs, self.hits, self.pa = ({s: 0 for s in SIDES} for _ in range(3))
+        self.runs, self.hits, self.pa, self.walks = ({s: 0 for s in SIDES} for _ in range(4))   # walks: drawn by side
         self.order = {s: 0 for s in SIDES}              # the next batter's lineup id per side
         self.batter = None
         self.on_field: list[dict] = []
@@ -281,9 +301,13 @@ class Game:
     # ------------------------------------------------------------------ the pitch
     @_event()
     def pitch_released(self):
+        self._release()
+
+    def _release(self) -> None:
         if self.phase != PITCH:
             raise ValueError("a pitch needs phase 'pitch'")
         self.phase, self.pitched = LIVE, True
+        self.half_pitches += 1                          # D15
         if not self.play["delay"]:
             self.delays = 0                             # D14: a pitch in time ends the run of delays
 
@@ -345,6 +369,7 @@ class Game:
             self.balls += 1
             self._count("ball")
             if self.balls == 4:
+                self.walks[self.batting()] += 1         # D3: a tie goes to fewer walks issued
                 self._award_batter("walk", "OBR 5.05(b)(1)", from_start=False)
         elif kind == "hbp":
             self._award_batter("hit by pitch", "OBR 5.05(b)(2), 5.06(c)(1)", from_start=True)
@@ -545,6 +570,68 @@ class Game:
         before_first = r["start"] == 0 and r["base"] == 0
         self._dead_place(r, "OBR 6.01(a) (D8)")
         self._out(r, "interference", "OBR 6.01(a)", "batter" if before_first else "other")
+
+    @_event(over_ok=True)
+    def power(self, rid, role: str):
+        """D16: a robot over the power cap (role: POWER_ROLES; module docstring)."""
+        if role not in POWER_ROLES:
+            raise ValueError(f"role must be one of {POWER_ROLES}")
+        p = self.play
+        if self.phase == DEAD:
+            return
+        if role == "runner":
+            r = self._runner(rid)
+            if self.phase != LIVE or r is None or r["base"] == HOME:
+                return
+            self._d("power", rid, "D16", "a runner over the power cap: out")
+            self._out(r, "over the power cap", "D16", "batter" if r["start"] == 0 and r["base"] == 0 else "other")
+            return
+        if role == "batter":
+            batting = rid == self.batter or (p["batted"] == "air" and any(r["rid"] == rid and r["start"] == 0
+                                                                         for r in self.on_field))
+            if not batting or (p["judged"] and p["batted"] != "air"):
+                return
+            if self.phase == PITCH:
+                self._release()
+            self._d("power", rid, "D16", "the batter over the power cap: a strike, the ball dead")
+            p["batted"], p["ifly"], p["reached"], p["judged"] = None, False, True, True
+            self._remove_batter_runner()
+            self._place_at_start("D16")
+            if self.strikes < 2:
+                self.strikes += 1
+                self._d("count", self.batter, "D16", f"strike (the power cap): {self.balls}-{self.strikes}, "
+                        f"{self.outs} out")
+            else:
+                p["caught"] = True                      # a strike by penalty: no dropped third strike
+                self._third_strike()
+            return
+        self._d("power", rid, "D16", "the fielding side over the power cap: one base to every runner"
+                + ("" if p["judged"] else ", the pitch a ball"))
+        if not p["judged"]:
+            if self.phase == PITCH:
+                self._release()
+            p["reached"] = p["judged"] = True
+            for r in sorted(self.on_field, key=lambda r: -r["start"]):
+                r["early"] = False
+                self._set_base(r, min(HOME, r["start"] + 1), "D16 (OBR 6.02(a) Penalty)", "one base")
+            p["early"] = False
+            self.phase = DEAD
+            self.balls += 1
+            self._d("count", self.batter, "D16", f"ball (the power cap): {self.balls}-{self.strikes}, {self.outs} out")
+            if self.balls == 4:
+                self.walks[self.batting()] += 1
+                self._award_batter("walk", "OBR 5.05(b)(1)", from_start=False)
+            return
+        if p["k_wait"]:
+            p["caught"] = True
+            self._third_strike()
+        halves = self.halves
+        self._air_is_fair()
+        if self.halves != halves:
+            return
+        for r in sorted(self._live(), key=lambda r: -r["base"]):
+            self._set_base(r, min(HOME, r["base"] + 1), "D16", "one base")
+        self._dead_place(None, "D16")
 
     @_event(over_ok=True)
     def time(self):
@@ -906,7 +993,11 @@ class Game:
                 "delay": False}
 
     def _next_pitch(self) -> None:
-        """The ball is back with the pitcher: the runners hold their bases, the next pitch (and batter)."""
+        """The ball is back with the pitcher: the runners hold their bases, the next pitch (and batter); the half over
+        after its PITCH_CAP-th pitch (D15)."""
+        if self.half_pitches >= PITCH_CAP:              # a plate appearance not finished is abandoned (as D13)
+            self._end_half(f"the half-inning's {PITCH_CAP}th pitch", "D15")
+            return
         self.play = self._new_play()
         if self.batter is None:
             self.batter = self._due()
@@ -920,6 +1011,7 @@ class Game:
         self.on_field, self.play = [], self._new_play()
         self.batter, self.pitched = self._due(), False  # pitched: a pitch released in this half (D13)
         self.delays = 0                                 # D14: delays in a row by the fielding side
+        self.half_pitches = 0                           # D15: pitches released in this half
 
     def _end_half(self, why: str, rule: str) -> None:
         self._credit_hit()
@@ -944,12 +1036,14 @@ class Game:
             self.win, self.tiebreak = ("A" if a > b else "B"), "runs"
         elif ha != hb:
             self.win, self.tiebreak = ("A" if ha > hb else "B"), "hits"
+        elif self.walks["A"] != self.walks["B"]:        # D3: walks issued by A are the walks B drew
+            self.win, self.tiebreak = ("A" if self.walks["B"] < self.walks["A"] else "B"), "walks"
         else:
             self.win, self.tiebreak = self.lot, "lot"
         self.over, self.phase = True, DEAD
         self.halves += 1
         self._d("game_over", self.win, rule, f"{why}: {self.win} wins on {self.tiebreak} (runs {a}-{b}, hits "
-                f"{ha}-{hb})", tiebreak=self.tiebreak)
+                f"{ha}-{hb}, walks issued {self.walks['B']}-{self.walks['A']})", tiebreak=self.tiebreak)
 
     # ------------------------------------------------------------------ helpers
     def _need_live(self) -> None:

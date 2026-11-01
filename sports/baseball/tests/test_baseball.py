@@ -194,7 +194,7 @@ def test_exploit_skill_in_the_loop():
         bat = next(s for s in DUEL.seats if m.side_of_seat(s) == m.batting())
         field = next(s for s in DUEL.seats if s != bat)
         assert m.stage == "ready"
-        legs = {"type": "release", "group": "legs"}
+        legs = {"type": "release", "group": "waist"}           # a raw command (no walking policy: not the legs)
         for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "b1"}),
                            (field, {"type": "batch", "cmds": [{**legs, "entity": "first"},
                                                               {**legs, "entity": "pitcher"}]})):
@@ -640,30 +640,32 @@ def test_bad_actions_are_refused():
 
 
 def test_open_robot_control():
-    """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at
-    a pitch are on OpenArbiter (the player's gains within body.toml [lowlevel] caps, feed-forward torques, FALCON on
-    the legs), a peer level's on it too with the platform's runner on the legs (the BOSS's on the plain arbiter:
-    test_opponents.py), the high level's on
-    the plain arbiter with FALCON, set at each placement; the batter, the pitcher and the catcher are placed with
-    their legs the player's, held at the stance with the caps' gains and the static torques fed forward (they stand
-    still); joints passes the command to the arbiter unchanged (gains within the caps and torques taken, gains beyond
-    them refused); a joints without q or walk and the platform's reach are refused; the walker's use is recorded per
-    side and robot over the steps the side commanded it (final_fields walker_usage), not at the high level."""
+    """Open robot control ([modes.low] official = "open"; [seat.low] policies = []): in a low-level match the robots a
+    player's side commands at a pitch are on OwnLegs (the OpenArbiter with no walking policy: the player's gains and
+    feed-forward torques, the legs always the player's), a peer level's on the OpenArbiter with the platform's runner
+    on the legs (the BOSS's on the plain arbiter: test_opponents.py), the high level's on the plain arbiter with
+    FALCON, set at each placement; the batter, the pitcher and the catcher are placed with their legs the player's,
+    held at the stance with the stance gains and the static torques fed forward (they stand still); joints passes the
+    command to the arbiter unchanged (any non-negative gain and torques taken, a negative gain refused); a joints
+    without q, a joints with walk, walk, walk_plan, the legs' release and the platform's reach are refused; the
+    walker's use is recorded per side and robot over the steps the side commanded it (final_fields walker_usage: never
+    the walker), not at the high level."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
+    from g1team import OwnLegs
     single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)
     m = match(single)
     s = m.batter_slot()
     a = m.W.team.arbs[s]
-    assert m.batting() == "A" and type(a) is OpenArbiter and (a.gains_mode, a.feedforward) == ("capped", True)
-    assert a.rig.walker == "falcon_legs" and type(a.rig.policy).__name__ == "Falcon"
+    assert m.batting() == "A" and type(a) is OwnLegs and (a.gains_mode, a.feedforward) == ("capped", True)
     assert all(type(m.W.team.arbs[i]) is OpenArbiter and type(m.W.team.arbs[i].rig.policy).__name__ == "Runner"
                for i in R.DEFENCE)                  # level 1, a peer: the players' arbiter, the runner's legs
-    assert all(type(match(DUEL).W.team.arbs[i]) is OpenArbiter for i in R.DEFENCE)
+    assert all(type(match(DUEL).W.team.arbs[i]) is OwnLegs for i in R.DEFENCE)
     assert all(type(a) is Arbiter and type(a.rig.policy).__name__ == "Falcon" for a in match(HIGH).W.team.arbs)
     layer = SPORT.action_layer("low")
-    assert "joints" in m.schema("A") and "reach" not in m.schema("A")
+    assert "joints" in m.schema("A") and not {"reach", "walk", "walk_plan"} & set(m.schema("A"))
+    assert "walk" not in m.schema("A")["joints"]
     assert {"tau", "kp", "kd"} <= set(m.schema("A")["joints"])
     assert refused(layer, m, "A", {"type": "reach", "entity": "b1", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
     assert m.W.command(s, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
@@ -678,19 +680,20 @@ def test_open_robot_control():
     caps = R.HOLD_KP.tolist()
     assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": -1.0})   # negative: refused
     assert refused(layer, m, "A", {"type": "joints", "entity": ent})
+    assert refused(layer, m, "A", {"type": "walk", "entity": ent, "v": [0.5, 0.0, 0.0]})
+    assert refused(layer, m, "A", {"type": "walk_plan", "entity": ent, "v": [0.5, 0.0, 0.0]})
+    assert refused(layer, m, "A", {"type": "release", "entity": ent, "group": "legs"})
+    assert refused(layer, m, "A", {"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]})
+    assert a.walk(m.W.data, [0.5, 0.0, 0.0]) and st["walker"]["name"] is None
     assert act({"type": "joints", "entity": ent, "q": st["targets"], "kp": caps, "kd": R.HOLD_KD.tolist(),
                 "tau": st["tau_ff"]}) == {"effect_step": m.k}
     for _ in range(20):
         m.step()
     st2 = m.observe("A")["robots"][ent]
     assert st2["owners"]["legs"] == "plan" and abs(st2["z"] - st["z"]) < 0.01
-    assert act({"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
-        {"effect_step": m.k}
-    for _ in range(20):
-        m.step()
     u = m.final_fields()["walker_usage"]["A"]
     assert set(u) == {ent}, u
-    assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 20 and u[ent]["switches"] == 1, u
+    assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 0 and u[ent]["switches"] == 0, u
     assert "walker_usage" not in match(HIGH).final_fields()
 
 
@@ -1155,13 +1158,15 @@ def test_fall_is_weight_on_the_body_not_a_graze():
     assert events, "a robot pushed over has fallen"
 
 
-def test_fallen_robot_is_damped_until_stood_up():
+def test_fallen_robot_is_damped_until_stood_up(monkeypatch):
     """D15 (sport.toml [falls]): from the control step after its fall to its standing up GETUP_S later, every motor of
     a fallen robot is asked for -kd qd (Unitree's damping command: no target, no walker, no gravity torque), so it uses
     no positive power; stood up, its arbiter is afresh and it stands. With damp_only empty (damping "opponents" and the
     robot not the official opponent's) its arbiter goes on driving it while it is down. D15's text says whose robots."""
+    import g1team
     import match as M
     import world
+    monkeypatch.setattr(g1team, "_BATCH_OK", [False])   # each arbiter's own apply: the batch (bit for bit the same) never calls act.write
     d15 = next(x["text"] for x in M.DECL["deviations"] if x["id"] == "D15")
     assert ("on either side" in d15) == (world.FALL_DAMPING == "all"), (world.FALL_DAMPING, d15)
     for damp in (True, False):
@@ -1174,10 +1179,10 @@ def test_fallen_robot_is_damped_until_stood_up():
         i, arb = R.PITCHER, w.team.arbs[R.PITCHER]
         dev, write = [], arb.act.write
 
-        def asked(d, tau, dev=dev, write=write, w=w, arb=arb):
+        def asked(d, tau, kd=None, *, dev=dev, write=write, w=w, arb=arb):
             if w.fallen(R.PITCHER):
                 dev.append(float(np.abs(np.asarray(tau) + world.DAMP_KD * d.qvel[arb.vadr]).max()))
-            return write(d, tau)
+            return write(d, tau, kd)
         arb.act.write = asked
         down, ups = [], []
         for k in range(1000):
@@ -1216,13 +1221,15 @@ def test_half_inning_time_limit():
     assert m.k - m.half_k0 <= int(round(M.HALF_S / DT))     # the half's steps (with the review's) within HALF_S
     T = M.DECL["termination"]
     assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
-    assert M.DECL["timing"]["slowdown"] == 5 and M.DECL["timing"]["ready_timeout_s"] == 120
+    assert M.DECL["timing"]["slowdown"] == 1 and M.DECL["timing"]["ready_timeout_s"] == 120
+    assert M.HALF_S == 650.0 and rules.PITCH_CAP == 28     # D15: 28 pitches at the real 15 / 18 s timer fit in 650 s
 
 
 def test_power_meter():
     """The power meter (world.World.meter_power, robots.POWER_PEAK_W, POWER_SUSTAINED_W): a standing robot's positive
     mechanical power is small; a control step over the peak cap is an event; a match records it per side and entity
-    (final.json power). Audited, not enforced."""
+    (final.json power); the umpire judges a robot over a cap (rules.py D16): a fielder's foul before the pitch is a
+    ball and a base to every runner."""
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.place(R.PITCHER, 0.0, 0.0, 0.0)
@@ -1239,6 +1246,13 @@ def test_power_meter():
     rec = m.final_fields()["power"]
     assert rec["cap_w"]["peak"] == R.POWER_PEAK_W and {"A", "B"} == set(rec["sides"]) and not rec["over"]
     assert all(0.0 <= v["sustained_w"] <= v["peak_w"] for s in rec["sides"].values() for v in s.values())
+    m = match(DUEL)
+    walk(m)                                             # a runner on first
+    assert m.game.phase == rules.PITCH
+    m.ump._power(m.k, m.W, {"ev": "power", "robot": R.PITCHER, "cap": "peak", "w": R.POWER_PEAK_W + 1.0})
+    g = m.game
+    assert g.phase == rules.DEAD and g.count() == (1, 0, 0) and g.bases()[1] is not None and g.bases()[0] is None
+    assert m.ump.info["result"] == "ball" and m.ump.info["power"][0]["role"] == "fielding"
 
 
 def test_scripted_legs_runner_square_and_clip():
@@ -1281,15 +1295,29 @@ def test_robot_sim_places_the_feet_on_the_ground():
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     import robot_sim as RS
     import robot_model as RM
-    assert RS.FOOT_Z == 0.035 and RS.WALKER == "falcon_legs"
+    assert RS.FOOT_Z == 0.035 and RS.WALKER == "none"
     q = list(R.STANDS["batter"]["legs"]) + list(R.READY[R.BATTER])
-    sim = RS.RobotSim("batter", joints=q, legs="agent")
+    sim = RS.RobotSim("batter", joints=q, hold=False)
     z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
     tau = RM.static_leg_torques(RM.BATTER, q) + [0.0] * 17
     assert sim.command(q=q, tau=tau, kp=R.HOLD_KP.tolist(), kd=R.HOLD_KD.tolist()) is None
     assert sim.command(q=q, kp=-1.0) is not None                                      # a negative gain: refused
     sim.step(100)
     assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
+
+
+def test_robot_sim_needs_no_walking_policy(monkeypatch):
+    """The seat holds no walker's module ([seat.low] policies = []): robot_sim builds its robot without one (Stance)
+    and the robot stands, held by the placing (the walkers' modules blocked as the seat's missing files)."""
+    sys.path.insert(0, str(HERE / "seat" / "lib"))
+    import robot_sim as RS
+    for mod in ("falcon", "agile", "unitree_walk"):
+        monkeypatch.setitem(sys.modules, f"bodies.unitree_g1.{mod}", None)          # import -> ImportError
+    sim = RS.RobotSim("fielder")
+    assert isinstance(sim.rig.policy, RS.Stance) and sim.rig.walker == "none"
+    z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
+    sim.step(100)
+    assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.01
 
 
 def test_head_camera_is_the_real_g1s():
@@ -1320,3 +1348,48 @@ def test_head_camera_is_the_real_g1s():
     Rx = np.array([[1, 0, 0], [0, math.cos(r), -math.sin(r)], [0, math.sin(r), math.cos(r)]])
     Ry = np.array([[math.cos(p), 0, math.sin(p)], [0, 1, 0], [-math.sin(p), 0, math.cos(p)]])
     assert np.allclose(P.reshape(3, 3) @ Rz @ Rx @ Ry, T, atol=1e-3)            # what /spec documents
+
+
+def test_open_reference_splits_a_plan_too_large_for_one_act():
+    """builtin_players.acts_of: a plan over the service's 64 KiB request limit (a pitch's 241 rows of all 29 joints)
+    goes as consecutive plans of its rows, k0, k0 + n, ..., each act within REQUEST_BYTES, the open with the first;
+    sent in order, they move the robot bit for bit as the whole plan does (waiting.py: each takes over at its step)."""
+    import json
+
+    import builtin_players as BP
+    base = World(2, looks=False)
+    base.place(R.PITCHER, 0.0, 0.0, 0.0)
+    base.settle()
+    team, i = base.team, R.PITCHER
+    arb = team.arbs[i]
+    up = np.arange(12, 29)                                 # the waist and arms (241 rows of them: over 64 KiB)
+    q0, n = np.array(arb.target())[up], 241                # from where the arbiter sends them now
+    toward = np.where(q0 < 0.5 * (arb.lo + arb.hi)[up], 1.0, -1.0)    # away from the joints' range ends
+    Q = q0[None] + 0.075 * (1.0 - np.cos(np.linspace(0.0, np.pi, n)))[:, None] * toward
+    QD = np.zeros_like(Q)
+    TAU = np.full_like(Q, 1.0)
+    plan = {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "k0": team.k + 3,
+            "q": np.round(Q, 4).tolist(), "qd": QD.tolist(), "tau": TAU.tolist(), "kp": 300.0, "kd": 5.0,
+            "open": 1.25}
+    acts = BP.acts_of([plan, {"type": "release", "entity": "pitcher", "group": "arms", "k0": team.k + 3 + n}])
+    assert len(json.dumps(plan)) > 65536 and len(acts) > 1
+    assert all(len(json.dumps(a)) <= BP.REQUEST_BYTES for a in acts)
+    parts = [c for a in acts for c in (a.get("cmds") or [a]) if c["type"] == "plan"]
+    assert [p["k0"] for p in parts] == [plan["k0"] + sum(len(p["q"]) for p in parts[:j]) for j in range(len(parts))]
+    assert sum((p["q"] for p in parts), []) == plan["q"] and ["open" in p for p in parts] == [True] + [False] * (
+        len(parts) - 1)
+    out = []
+    for cmds in ([], [dict(plan, open=None)], [c for a in acts for c in (a.get("cmds") or [a])]):
+        w = base.copy()
+        for c in cmds:
+            if c["type"] == "plan":
+                c = {k: v for k, v in c.items() if k not in ("open", "entity")}
+                assert w.team.command(i, c) is None
+        qs = []
+        for _ in range(n + 10):
+            w.step()
+            qs.append(np.array(w.data.qpos[arb.qadr]))
+        assert w.team.refused[i] is None, w.team.refused[i]
+        out.append(np.array(qs))
+    assert np.abs(out[1] - out[0])[:, up].max() > 0.05               # the plan moved the waist and arms
+    assert np.array_equal(out[1], out[2])

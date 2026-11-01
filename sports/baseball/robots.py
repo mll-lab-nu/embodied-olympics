@@ -191,6 +191,14 @@ def stance_torques(name: str, upper: tuple) -> tuple:
     return tuple(round(x, 3) for x in static_leg_torques(r, np.r_[STANDS[name]["legs"], upper]))
 
 
+@functools.lru_cache(maxsize=None)
+def held_torques(i: int, q: tuple) -> tuple:
+    """The 12 static leg torques that hold robot i (its role's model and implements) standing flat-footed at the 29
+    joints q (robot_model.static_leg_torques): fed forward to hold a placed player's robot that has no walking policy
+    (g1team.Players.own_hold)."""
+    return tuple(round(x, 3) for x in static_leg_torques(i, np.asarray(q, float)))
+
+
 def arm_model_xml(r: int) -> str:
     """The planner's model of a robot of role r: the library's G1 with its pelvis fixed upright (no legs), dressed,
     the batter's bat rigid in its left hand (its weight on the arms; the right hand's connect left out)."""
