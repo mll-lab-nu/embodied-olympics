@@ -19,10 +19,13 @@ numpy + Pillow only (+ the reference library): this file is also the task's orac
 from __future__ import annotations
 
 import base64
+import collections
 import importlib.util
 import io
+import json
 import math
 import os
+import sys
 import threading
 import time
 
@@ -581,44 +584,24 @@ class OpenReference:
         """The live x1 loop (core/client.py main calls it after start; g1tt-10). The control loop: one `observe` every
         2 control steps (20 ms) gives the robot's state (latency 0) and the camera frame (L = 2 steps old); the
         striker's joints act goes out at once from that state. Perception and decisions (image decoding, detection,
-        the flight fit, the stroke planning: up to ~130 ms) run in a process of their own (_camera_process: the
-        seat's CPUs, never the control loop's interpreter lock), which gets every view and sends back the racket
-        command in force and the service's toss. Two calls per 20 ms, within the seat's request rate (rate_per_s =
-        1.25 / 10 ms + 10 = 135). Before: an observe + wait loop every 10 ms and a wait + act loop every 20 ms
-        (350 calls a second, paced down to ~5 joints acts a second), then decisions in a thread (the striker's acts
-        2 steps apart only 90 % of the time): the robot fell."""
-        import collections
-        import json as _json
-        import multiprocessing as mp
-        try:
-            import ro_client as client
-        except ImportError:
-            from core import client
+        the flight fit, the stroke planning: up to ~130 ms) run in a process of their own (_Perception: a fork of
+        this player; the seat's CPUs, never the control loop's interpreter lock), which gets every view and sends
+        back the racket command in force whenever it changes and the service's toss. Two calls per 20 ms, within the
+        seat's request rate (rate_per_s = 1.25 / 10 ms + 10 = 135). Before: an observe + wait loop every 10 ms and a
+        wait + act loop every 20 ms (350 calls a second, paced down to ~5 joints acts a second), then decisions in a
+        thread (the striker's acts 2 steps apart only 90 % of the time, the robot falling 2-3 times a match)."""
         period = float(self.period or 0.01)
         gaps, skipped = collections.Counter(), collections.Counter()
-        ctx = mp.get_context("fork")
-        conn, child = ctx.Pipe()
-        proc = ctx.Process(target=_camera_process, args=(self, child), daemon=True, name="reference-camera")
-        proc.start()
-        child.close()
-        last_k, t_next, stats = None, time.monotonic(), {}
+        cam = _Perception(self)
+        last_k, t_next = None, time.monotonic()
 
-        def drain():
+        def apply(msgs):
             toss = None
-            while True:
-                try:
-                    if not conn.poll():
-                        break
-                    m = conn.recv()
-                except (EOFError, OSError):             # the perception process has ended (the match is over)
-                    break
-                if m.get("stats"):
-                    stats.update(m["stats"])
-                    continue
+            for m in msgs:
                 if m["point"] != self._point:            # a new point: home, a fresh striker memory (as _decide)
                     self._point = m["point"]
                     self.S.reset()
-                self.cmd, self.strike_k, self.base_rest = m["cmd"], m["strike_k"], np.asarray(m["base_rest"], float)
+                self.cmd, self.strike_k, self.base_rest = _cmd_in(m["cmd"]), m["strike_k"], np.asarray(m["base_rest"], float)
                 toss = m["toss"] or toss
             return toss
         try:
@@ -630,13 +613,8 @@ class OpenReference:
                 t_obs = time.monotonic()
                 now = view.get("now") or {}
                 if now.get("done"):
-                    try:
-                        conn.send(None)
-                    except (BrokenPipeError, OSError):
-                        pass
-                    proc.join(timeout=2.0)
-                    drain()
-                    print(_json.dumps({"reference_loop": {"joints_gap_steps": dict(sorted(gaps.items())),
+                    stats = cam.close()
+                    print(json.dumps({"reference_loop": {"joints_gap_steps": dict(sorted(gaps.items())),
                                                           "no_joints": dict(skipped), "sent": self.sent,
                                                           "camera_process": stats}}), flush=True)
                     return now
@@ -645,7 +623,8 @@ class OpenReference:
                     continue
                 if now.get("world") == "frozen":
                     if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
-                        why, plan = client.review_of(self, now)
+                        rv = getattr(self, "review", None)
+                        why, plan = rv(now) if rv else ("played as planned", "go on with the same plan")
                         c.call("ready", {"why": why, "plan": plan})
                     t_next = t_obs + 0.1
                     continue
@@ -655,11 +634,7 @@ class OpenReference:
                 k = int(now["step"])
                 self.now = now
                 v = {"state": now, "observation": view.get("observation") or {}}
-                try:
-                    conn.send(v)
-                    toss = drain()
-                except (BrokenPipeError, OSError):          # no perception process (it failed): decide here
-                    toss = self._decide(v)
+                toss = apply(cam.exchange(v)) if cam.alive else self._decide(v)   # (no process: decide here)
                 early = last_k is not None and 0 <= k - last_k < POLICY_EVERY
                 if not early:
                     body = self._joints(now)
@@ -679,41 +654,144 @@ class OpenReference:
                     self.sent["toss"] += 1
                 t_next = t_obs + (0.004 if early else POLICY_EVERY * period - 0.003)   # too early: look again soon
         finally:
-            if proc.is_alive():
-                proc.kill()
+            cam.kill()
 
 
-def _camera_process(player, conn):
-    """OpenReference.play's perception process: every view in order (_decide: the images, the flight, the planning
-    thread's strokes, the service), and after each one the racket command in force when it changed (or a toss)."""
-    last, n, ms = None, 0, []
-    while True:
-        if not conn.poll(0.004):
-            v = False
-        else:
-            v = conn.recv()
+_CMD_ARRAYS = ("base", "p", "v", "n")
+
+
+def _cmd_out(cmd):
+    return None if cmd is None else {k: (np.asarray(x, float).tolist() if k in _CMD_ARRAYS else x) for k, x in cmd.items()}
+
+
+def _cmd_in(cmd):
+    return None if cmd is None else {k: (np.asarray(x, float) if k in _CMD_ARRAYS else x) for k, x in cmd.items()}
+
+
+class _Perception:
+    """OpenReference.play's perception process: a fork of the player (os.fork, two pipes, one JSON line per message).
+    It takes every view in order (_decide: the images, the flight, the planning thread's strokes, the service) and
+    sends {point, cmd, strike_k, base_rest, toss} whenever the racket command in force changes (a planning thread's
+    stroke as soon as it is planned) or a toss is due; at the end its timing stats."""
+
+    def __init__(self, player):
+        r1, w1 = os.pipe()                       # views -> the process
+        r2, w2 = os.pipe()                       # commands -> the control loop
+        self.pid = os.fork()
+        if self.pid == 0:                        # the perception process
+            os.close(w1)
+            os.close(r2)
+            code = 0
+            try:
+                self._child(player, os.fdopen(r1, "rb"), os.fdopen(w2, "wb"))
+            except BaseException as e:           # noqa: BLE001  (its own process: report, end)
+                print(f"reference perception process: {e!r}", file=sys.stderr, flush=True)
+                code = 1
+            os._exit(code)
+        os.close(r1)
+        os.close(w2)
+        self.out = os.fdopen(w1, "wb")
+        self.inp = r2
+        os.set_blocking(r2, False)
+        self.buf, self.alive, self.stats = b"", True, {}
+
+    def _child(self, player, inp, out):
+        box, cv = collections.deque(), threading.Condition()
+
+        def reader():
+            for line in inp:
+                v = json.loads(line)
+                with cv:
+                    box.append(v)
+                    cv.notify()
+                if v is None:
+                    return
+            with cv:
+                box.append(None)
+                cv.notify()
+        threading.Thread(target=reader, daemon=True).start()
+        last, n, ms = None, 0, []
+        while True:
+            with cv:
+                if not box:
+                    cv.wait(0.004)
+                v = box.popleft() if box else False
             if v is None:
                 break
-        toss = None
-        if v:
-            player.now = v["state"]
-            t1 = time.monotonic()
+            toss = None
+            if v:
+                player.now = v["state"]
+                t1 = time.monotonic()
+                try:
+                    toss = player._decide(v)
+                except Exception as e:           # noqa: BLE001  (one bad view: report it, keep perceiving)
+                    print(f"reference perception: {e!r}", file=sys.stderr, flush=True)
+                ms.append(1000 * (time.monotonic() - t1))
+                n += 1
+            with player.lock:
+                snap = (player._point, id(player.cmd), player.strike_k, id(player.base_rest))
+                msg = {"point": player._point, "cmd": _cmd_out(player.cmd), "strike_k": player.strike_k,
+                       "base_rest": np.asarray(player.base_rest, float).tolist(), "toss": toss}
+            if toss is not None or snap != last:
+                out.write(json.dumps(msg).encode() + b"\n")
+                out.flush()
+                last = snap
+        q = (lambda f: round(float(np.percentile(ms, f)), 1)) if ms else (lambda f: None)
+        out.write(json.dumps({"stats": {"views": n, "decide_ms_p50": q(50), "decide_ms_p99": q(99),
+                                        "decide_ms_max": q(100)}}).encode() + b"\n")
+        out.flush()
+
+    def _read(self):
+        msgs = []
+        while True:
             try:
-                toss = player._decide(v)
-            except Exception:                              # one bad view: report it, keep perceiving
-                import traceback
-                traceback.print_exc()
-            ms.append(1000 * (time.monotonic() - t1))
-            n += 1
-        with player.lock:
-            snap = (player._point, id(player.cmd), player.strike_k, id(player.base_rest))
-            msg = {"point": player._point, "cmd": player.cmd, "strike_k": player.strike_k,
-                   "base_rest": np.asarray(player.base_rest, float).tolist(), "toss": toss}
-        if toss is not None or snap != last:
-            conn.send(msg)
-            last = snap
-    q = (lambda f: round(float(np.percentile(ms, f)), 1)) if ms else (lambda f: None)
-    conn.send({"stats": {"views": n, "decide_ms_p50": q(50), "decide_ms_p99": q(99), "decide_ms_max": q(100)}})
+                b = os.read(self.inp, 1 << 16)
+            except BlockingIOError:
+                break
+            if not b:                            # the process has ended
+                self.alive = False
+                break
+            self.buf += b
+        *lines, self.buf = self.buf.split(b"\n")
+        for line in lines:
+            m = json.loads(line)
+            if "stats" in m:
+                self.stats.update(m["stats"])
+            else:
+                msgs.append(m)
+        return msgs
+
+    def exchange(self, view):
+        """Send a view; the messages that arrived since the last call."""
+        try:
+            self.out.write(json.dumps(view).encode() + b"\n")
+            self.out.flush()
+        except OSError:
+            self.alive = False
+        return self._read()
+
+    def close(self):
+        try:
+            self.out.write(b"null\n")
+            self.out.flush()
+        except OSError:
+            pass
+        t_end = time.monotonic() + 2.0
+        while time.monotonic() < t_end and not self.stats and self.alive:
+            self._read()
+            time.sleep(0.01)
+        self.kill()
+        return self.stats
+
+    def kill(self):
+        if self.pid:
+            try:
+                if os.waitpid(self.pid, os.WNOHANG) == (0, 0):
+                    os.kill(self.pid, 9)
+                    os.waitpid(self.pid, 0)
+            except OSError:
+                pass
+            self.pid = 0
 
 
 class Stand:

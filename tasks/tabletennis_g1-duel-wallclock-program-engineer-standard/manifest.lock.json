@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:5d26fcddc851378454c72d09a29500fa250932892e5959d47f03d4d9ce2fa5c3",
+   "digest": "sha256:37b93c6f7042abde6f49dd2067236b14d350b18159f52f9237b831b075e11c43",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-10+core-0.5"
   }

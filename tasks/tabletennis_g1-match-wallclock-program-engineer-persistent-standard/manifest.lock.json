@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:5d26fcddc851378454c72d09a29500fa250932892e5959d47f03d4d9ce2fa5c3",
+   "digest": "sha256:37b93c6f7042abde6f49dd2067236b14d350b18159f52f9237b831b075e11c43",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-10+core-0.5"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:2b37863ddd17346f66687755161d8f92513987eea6631a85b84d948180189d3e",
+   "digest": "sha256:a89f0ea5b5ca40e8a00c8318b595e2aaf6e5da9c08d673c4a045402550fa3830",
    "ref": "private://tabletennis_g1/opponent"
   },
   "seed_pool": {
