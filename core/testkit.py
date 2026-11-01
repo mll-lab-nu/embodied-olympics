@@ -159,8 +159,8 @@ def test_seeds(decl, sport) -> int:
     """core 0.5.8 (TKHANG 11-01): how many seeds of SEED_POOL each combination of no_draw (format x action level x
     first side x check player) and of mirror_symmetry (format x action level) plays: sport.toml [check] test_seeds,
     else every seed of the pool for a turn-based sport (a match takes seconds) and one for a realtime sport (a full
-    match of camera players takes 10-25 CPU minutes: the pool's four seeds for every combination made stage 2 of
-    beachvolleyball 80 + 16 matches, about 35 h, past its 10 h stage limit; 10-30 / 10-31 two stage-2 containers ran
+    match of camera players takes 10-25 CPU minutes: the pool's four seeds for every combination made stage 2 of one
+    realtime sport 80 + 16 matches, about 35 h, past its 10 h stage limit; 10-30 / 10-31 two stage-2 containers ran
     on for 22 h and 36 h). The combinations' seeds go round the pool, so the test still plays all four seeds."""
     v = (decl.get("check") or {}).get("test_seeds")
     if v is None:
@@ -768,8 +768,9 @@ def budgets(decl) -> tuple[float, float | None]:
     stage_timeout_s, else DEFAULT_BUDGET_S; $RO_TEST_TIMEOUT_S, else sport.toml [check] test_timeout_s, else None (a
     test may take what is left of the budget)."""
     chk = decl.get("check") or {}
-    whole = float(os.environ.get(BUDGET_ENV) or chk.get("stage_timeout_s") or DEFAULT_BUDGET_S)
-    one = os.environ.get(TEST_TIMEOUT_ENV) or chk.get("test_timeout_s")
+    from . import taskspec                      # (core/taskspec.py: the one reader of the process environment)
+    whole = float(taskspec.setting(BUDGET_ENV) or chk.get("stage_timeout_s") or DEFAULT_BUDGET_S)
+    one = taskspec.setting(TEST_TIMEOUT_ENV) or chk.get("test_timeout_s")
     return whole, (float(one) if one else None)
 
 

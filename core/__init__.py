@@ -4,7 +4,7 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.10"  # 0.5.10 (the badminton G1 stack #485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+VERSION = "0.5.10"  # 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
 # main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
 # "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
 # its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its
@@ -23,8 +23,9 @@ VERSION = "0.5.10"  # 0.5.10 (the badminton G1 stack #485 / #500, BMX1's 0.5.5 c
 # tools/check's stage limit): a test past it fails with its traceback (faulthandler), the next one runs; a test stuck
 # in C ends the process (faulthandler.dump_traceback_later); res.json is written after every test. (2) no_draw and
 # mirror_symmetry play test_seeds() seeds per combination (realtime 1, turn 4, [check] test_seeds), going round seeds
-# 1-4: beachvolleyball's stage 2 was 80 + 16 full camera matches (~35 h, past its 10 h stage limit) and its
-# container, with tools/check gone, ran on for 22 h (soccer_hsl's for 36 h). No match, replay or score changes.
+# 1-4: one realtime sport's stage 2 was 80 + 16 full camera matches (~35 h, past its 10 h stage limit) and its
+# container, with tools/check gone, ran on for 22 h (another's for 36 h). The two limits are declared in
+# core/taskspec.py ENV (RO_TESTKIT_BUDGET_S, RO_TEST_TIMEOUT_S). No match, replay or score changes.
 # 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
 # #482's 0.5.5): core/machine.py, the one place for the official match machine: one match per MACHINE_VCPU (48, a
 # g4-standard-48) = the player seats + the world container (WORLD_VCPU 12 for every sport, split physics + referee 2 /

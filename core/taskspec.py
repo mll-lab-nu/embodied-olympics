@@ -219,6 +219,10 @@ ENV: dict = {
     "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "RO_CAMERA_PROCS": Var("deploy", "1", "render processes per seat's camera worker: a job's tiles drawn side by "
                            "side (core/observe.TilePool; sport.toml [observation] render_procs)"),
+    "RO_TESTKIT_BUDGET_S": Var("deploy", None, "core 0.5.8: the generic tests' whole budget in seconds (core/testkit.py; "
+                               "tools/check sets it to the stage's limit; else sport.toml [check] stage_timeout_s)"),
+    "RO_TEST_TIMEOUT_S": Var("deploy", None, "core 0.5.8: one generic test's limit in seconds (core/testkit.py; else "
+                             "sport.toml [check] test_timeout_s, else what is left of the budget)"),
     "RO_CAMERA_WORKERS": Var("deploy", "1", "the every-step camera (core/stream.py): frames of a seat drawn at once, "
                              "each in its own camera worker (sport.toml [observation] render_workers)"),
     "MUJOCO_GL": Var("deploy", "osmesa", "MuJoCo's OpenGL backend of this process (osmesa: CPU, egl: GPU); core 0.5.5: "
