@@ -19,15 +19,15 @@ except ImportError:          # the sport image has no pytest: core/testkit.py im
 
 try:                                  # an assembled simulator has kit/ and skilleval/ (tools/sportlib.py assemble_sim)
     import kit, skilleval  # noqa: F401,E401
-except ImportError:                   # the checkout (tools/ci/runner/sport_tests.sh): the same packages where they live
-    import importlib.util as _iu
-    import sys as _sys
+except ImportError:                   # the checkout (tools/ci/runner/sport_tests.sh, read-only): links to the same
+    import os as _os                  # packages in a directory of its own, on the path of this process and of the
+    import sys as _sys                # processes it starts (the field's, the platform seat's)
+    import tempfile as _tf
+    _links = _tf.mkdtemp(prefix="javelin-tests-")
     for _name, _rel in (("kit", "sports/_kit"), ("skilleval", "framework/skilleval")):
-        if _iu.find_spec(_name) is None:
-            _dir = Path(__file__).resolve().parents[3] / _rel
-            _spec = _iu.spec_from_file_location(_name, _dir / "__init__.py", submodule_search_locations=[str(_dir)])
-            _sys.modules[_name] = _iu.module_from_spec(_spec)
-            _spec.loader.exec_module(_sys.modules[_name])
+        _os.symlink(Path(__file__).resolve().parents[3] / _rel, Path(_links) / _name)
+    _sys.path.insert(0, _links)
+    _os.environ["PYTHONPATH"] = _os.pathsep.join([_links] + [p for p in [_os.environ.get("PYTHONPATH")] if p])
 
 from core import practice, taskspec
 from core.episode import load_plugin
