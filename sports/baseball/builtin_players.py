@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import math
 
 import numpy as np
@@ -669,6 +670,44 @@ def entity_of(body, role):
     return {**body, "entity": role}
 
 
+REQUEST_BYTES = 60000                   # one act's JSON at most (the service refuses a request over 64 KiB, core/http.py;
+                                        # the rest for its request id)
+
+
+def _size(x) -> int:
+    return len(json.dumps(x))           # as core/client.py sends it
+
+
+def split_plan(cmd, budget: int = REQUEST_BYTES) -> list:
+    """A plan too large for one act (a pitch's 241 rows of all 29 joints: 139 kB) as consecutive plans of its rows, the
+    row 0 of each at its own control step (k0, k0 + n, ...): each waits for its step and takes over there (waiting.py:
+    a command sent later for a later step leaves the earlier ones), so the robot runs the same rows; each keeps the
+    groups and gains, the open (the ball's release, timed from the first plan's row 0, D9) stays with the first. A plan
+    within budget, or one without k0, as it is."""
+    if cmd.get("type") != "plan" or cmd.get("k0") is None or _size(cmd) <= budget:
+        return [cmd]
+    rows = len(cmd["q"])
+    head = {k: v for k, v in cmd.items() if k not in ("q", "qd", "tau")}
+    per = (_size(cmd) - _size(head)) // rows + 1            # bytes a row takes (q, qd and tau)
+    n = max(2, (budget - _size(head)) // per)               # >= 2 rows: [lowlevel] min_plan_interval_steps
+    return [{**{k: v for k, v in head.items() if k != "open" or a == 0}, "k0": cmd["k0"] + a,
+             **{k: cmd[k][a:a + n] for k in ("q", "qd", "tau") if k in cmd}} for a in range(0, rows, n)]
+
+
+def acts_of(cmds, budget: int = REQUEST_BYTES) -> list:
+    """Commands as the acts that carry them, in their order: plans too large split (split_plan), then as many to a
+    batch as fit in budget (at most 9, lowcmd.MAX_BATCH)."""
+    out, cur = [], []
+    for c in (c for cmd in cmds for c in split_plan(cmd, budget)):
+        if cur and (len(cur) == 9 or _size({"type": "batch", "cmds": cur + [c]}) > budget):
+            out.append(cur)
+            cur = []
+        cur.append(c)
+    if cur:
+        out.append(cur)
+    return [b[0] if len(b) == 1 else {"type": "batch", "cmds": b} for b in out]
+
+
 OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before its table's contact time: its rows joining
                                         # from the arms' targets, and its command's way to the world
 HOLD_KP, HOLD_KD = 1000.0, 20.0         # its legs held still once a run ends (the platform's own stance gains)
@@ -773,6 +812,7 @@ class OpenReference:
         self.spec = spec
         self.legs = None                # RunLegs, built at the first run
         self.goals: dict = {}           # robot -> (x, y) it runs to (this pitch's)
+        self.outbox: list = []          # in-process play: the acts still to send, one a call (acts_of)
         self.lock = threading.Lock()
 
     def review(self, reply):
@@ -825,16 +865,15 @@ class OpenReference:
                 out.append(cmd)
         return out
 
-    @staticmethod
-    def body(cmds):
-        return None if not cmds else cmds[0] if len(cmds) == 1 else {"type": "batch", "cmds": cmds[:9]}
-
     def act(self, view):
+        """In-process play (core/local.py): this view's commands after the acts still to send, one act a call."""
         st = view.get("state") or {}
         if st.get("world") != "running":
+            self.outbox.clear()
             return None
         with self.lock:
-            return self.body(self.decide(view) + self.leg_cmds(st))
+            self.outbox += acts_of(self.decide(view) + self.leg_cmds(st))
+            return self.outbox.pop(0) if self.outbox else None
 
     def play(self, c):
         """The real-time loop (core/client.py main calls it after start; the platform's x1 pattern, as soccer_hsl's
@@ -862,8 +901,8 @@ class OpenReference:
                     continue
                 last = now.get("step")
                 with self.lock:
-                    body = self.body(self.decide({"state": now, "observation": v.get("observation") or {}}))
-                if body is not None:
+                    acts = acts_of(self.decide({"state": now, "observation": v.get("observation") or {}}))
+                for body in acts:               # in order: a split plan's later parts wait for their steps
                     eye.call("act", body)
 
         th = threading.Thread(target=see, name="ref-camera", daemon=True)
@@ -889,11 +928,12 @@ class OpenReference:
                     continue
                 last_k = now.get("step")
                 with self.lock:
-                    body = self.body(self.leg_cmds(now))
-                if body is None:
+                    acts = acts_of(self.leg_cmds(now))
+                if not acts:
                     _time.sleep(0.004)
                     continue
-                rep = c.call("act", body)
+                for body in acts:
+                    rep = c.call("act", body)
                 if not rep.get("http_status") and isinstance(rep.get("now"), dict):
                     nxt = rep["now"]
         finally:
