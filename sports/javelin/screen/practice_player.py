@@ -44,8 +44,8 @@ SPORT = os.path.dirname(HERE)
 PLUGIN = os.path.join(SPORT, "plugin.py")
 OUT = os.path.join(SPORT, "practice_player", "technique.json")
 LAM = 48                          # candidates per generation (the kit's: 60)
-FAR_M = 12.3                      # the far technique: the first on its way to reach this in still air (about the
-                                  # L1 robots' best marks in a final, 12.35 m on average with the 10-22 technique set)
+FAR_M = 12.2                      # the far technique: the first on its way to reach this in still air (2026-11-01,
+                                  # the implicit PD: 16/40 against level 1, whose robots' best marks are 12.16 m on average)
 PICK_TAIL = 3.0                   # the safe technique: must stand this tail wind (m/s down the runway) ...
 SAFE_VALID = 0.95                 # ... and be valid in this share of a match's rounds (library.match_validity), the
 SAFE_TOP = 8                      # farthest of the SAFE_TOP farthest that stand the tail wind (each costs 30 throws)
