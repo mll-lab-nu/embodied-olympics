@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import math
+import weakref
 
 import mujoco
 import numpy as np
@@ -155,14 +156,24 @@ _CONSTS: dict = {}                                    # stacked constants of a b
 
 
 def _consts(objs, build):
-    """build() once per tuple of objects (by identity; kept alive here, so an id is not reused): the stacked
-    constants of a batch (joint addresses, limits, sensor parameters), never changed in place."""
+    """build() once per tuple of objects (by identity): the stacked constants of a batch (joint addresses, limits,
+    sensor parameters), never changed in place. The entry goes when any of its objects is freed (weakref.finalize),
+    so an id is never reused under it and a copied world's robots are not kept alive by it (they were: about 80 MB
+    per World.copy() that stepped); an object with no weak reference is kept alive instead, as before."""
     key = tuple(map(id, objs))
     hit = _CONSTS.get(key)
     if hit is None:
         if len(_CONSTS) > 256:
             _CONSTS.clear()
-        hit = _CONSTS[key] = (tuple(objs), build())
+        keep = []
+        for o in objs:
+            if o is None:
+                continue
+            try:
+                weakref.finalize(o, _CONSTS.pop, key, None)
+            except TypeError:
+                keep.append(o)
+        hit = _CONSTS[key] = (keep, build())
     return hit[1]
 
 
