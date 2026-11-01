@@ -60,18 +60,16 @@
    "bodies/hands",
    "bodies/limits.py",
    "bodies/selfcollision.py",
+   "bodies/sensing.py",
    "bodies/servo.py",
    "bodies/sources.py",
    "bodies/unitree_g1/LICENSE",
    "bodies/unitree_g1/__init__.py",
    "bodies/unitree_g1/body.py",
    "bodies/unitree_g1/body.toml",
-   "bodies/unitree_g1/falcon.py",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/meshes_25k",
    "bodies/unitree_g1/model.xml",
-   "bodies/unitree_g1/policy/LICENSE.falcon",
-   "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
    "core/",
    "renderers/",
    "sports/baseball/avoid.py",
@@ -160,6 +158,7 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

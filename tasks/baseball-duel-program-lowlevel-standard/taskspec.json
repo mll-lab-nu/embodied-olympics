@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program sends nothing (or dies), each of your robots keeps the last command in force: joint targets stay at their last row (with their gains and feed-forward torques), a walk goes on at its velocity, a walk_plan ends standing after its last row or at its goal; a runner sent off with a walk keeps walking until the umpire calls time. Before every pitch the platform places all robots again (the runners on their bases, the batter in the box with the bat, the pitcher on the rubber with the ball, the catcher in its box, the fielders at their stations) with no command in force: the batter's, the pitcher's and the catcher's legs held at their stance, the others standing on the walking policy, every waist and arm held at the ready pose. So a silent batter takes every pitch, a silent pitcher is charged a ball by the pitch timer (15 s, 18 s with a runner on base), a fallen robot is stood up 3 s later where it lies, and each half-inning still ends at 3 outs, the 4th run or its time limit. When your side resigns the match ends."
+   "text": "If your program sends nothing (or dies), each of your robots keeps the last command in force: joint targets stay at their last row (with their gains and feed-forward torques), Before every pitch the platform places all robots again (the runners on their bases, the batter in the box with the bat, the pitcher on the rubber with the ball, the catcher in its box, the fielders at their stations) with no command in force: the batter's, the pitcher's and the catcher's legs held at their stance, the others' legs held where they stand, every waist and arm held at the ready pose. So a silent batter takes every pitch, a silent pitcher is charged a ball by the pitch timer (15 s, 18 s with a runner on base), a fallen robot is stood up 3 s later where it lies, and each half-inning still ends at 3 outs, the 4th run or its time limit. When your side resigns the match ends."
   }
  },
  "action_layer": "joint",
@@ -51,18 +51,18 @@
    "vcpu": 0
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 2,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 2,
-   "vcpu_each": 4
+   "vcpu_each": 8
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 22,
+  "total_vcpu": 32,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -83,12 +83,12 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_and_npc",
+   "exposes": "public_and_practice_player",
    "max_worlds": 4,
    "opponents": [
     "none",
     "self",
-    "partner"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }
@@ -133,7 +133,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 4,
+  "cpus": 8,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,
@@ -161,7 +161,7 @@
     "height": 240,
     "history": 1,
     "id": "b1",
-    "latency_steps": 9,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 424
    },
@@ -169,7 +169,7 @@
     "height": 540,
     "history": 1,
     "id": "broadcast",
-    "latency_steps": 9,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 960
    },
@@ -177,11 +177,12 @@
     "height": 360,
     "history": 1,
     "id": "centrefield",
-    "latency_steps": 9,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 640
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -302,7 +303,7 @@
    "ref": "baseball/duel@baseball-g1-10+core-0.4",
    "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": 8000.2
+  "wall_bound_s": 3424.2
  },
  "timing": {
   "clock_s": null,
@@ -311,18 +312,19 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.05,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 5.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8401.0
+  "wall_cap_s": 3596.0
  },
  "title": "Robot baseball · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

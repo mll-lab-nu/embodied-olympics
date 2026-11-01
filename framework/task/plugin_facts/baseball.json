@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:14371b439d2be4a5c6bbd7859897a6b738c64b8c43a1ae8d943c1bf42551cef2",
+ "source": "sha256:3a2ff8fadaf46daa14bef76ec7a3e65c2a408ba2502122750c3ec6a1f104ed97",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -15,14 +15,12 @@
    "seats": {
     "A": {
      "actions": [
-      "align",
-      "batch",
-      "drop_bat",
       "joints",
       "plan",
       "release",
-      "walk",
-      "walk_plan"
+      "drop_bat",
+      "align",
+      "batch"
      ],
      "cameras": [
       {
@@ -55,6 +53,7 @@
       "b5"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -81,14 +80,12 @@
     },
     "B": {
      "actions": [
-      "align",
-      "batch",
-      "drop_bat",
       "joints",
       "plan",
       "release",
-      "walk",
-      "walk_plan"
+      "drop_bat",
+      "align",
+      "batch"
      ],
      "cameras": [
       {
@@ -149,6 +146,7 @@
       "centre"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",
@@ -186,14 +184,12 @@
    "seats": {
     "A": {
      "actions": [
-      "align",
-      "batch",
-      "drop_bat",
       "joints",
       "plan",
       "release",
-      "walk",
-      "walk_plan"
+      "drop_bat",
+      "align",
+      "batch"
      ],
      "cameras": [
       {
@@ -226,6 +222,7 @@
       "b5"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "actions",

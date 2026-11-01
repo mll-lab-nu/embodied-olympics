@@ -2,8 +2,8 @@
   world        world.py: nine G1s (robots.py: five defence robots, four offence slots; their control g1team.py), the
                bat, the gloves (hands.py), the ball (ball.py) in MuJoCo on a field scaled to the G1 (field.py, scene.py)
   actions      low: open robot control (sport.toml [modes.low] official = "open", the user's decision of 2026-10-18):
-               the arbiter's commands, walk_plan and joints (lowcmd.py) for robots on the library's OpenArbiter (the
-               player's gains within the caps, feed-forward torques, FALCON an optional walking service), no skill; the skill in the
+               the arbiter's commands and joints (lowcmd.py) for robots on the library's OpenArbiter (the player's
+               gains and feed-forward torques; no walking policy: g1team.OwnLegs), no skill; the skill in the
                loop (inloop_layer: the pitches and swings by the player's own pitch.py) only as a diagnostic, not
                wired; high: the skills (skills.py), lowered to the arbiter's commands
   referee      referee.py turns each pitch and its play into the rules engine's events; rules.py (Little League
@@ -139,11 +139,11 @@ class BaseballSport:
 
 PLACING = ("at every pitch your batter (in the box with the bat), pitcher (behind the rubber at the set position, the "
            "ball in its hand) and catcher (crouched: crouch_low) are placed in their stance (stances: legs_q) with their "
-           "legs yours (owners legs = plan): held at the stance's joint targets with the kp / kd caps and the stance's "
+           "legs yours (owners legs = plan): held at the stance's joint targets with the platform's stance gains and the stance's "
            "static leg torques fed forward (legs_kp, legs_kd, legs_tau: robot_model.static_leg_torques; observation "
            "robots[R] gains and tau_ff show the command in force), so they stand still until your own command "
-           "replaces it; your other robots (the fielders, the runners) are placed in the walker's own stance with their "
-           "legs on the walker (FALCON, standing); every robot's waist and arms are held by the body at its role's "
+           "replaces it; your other robots (the fielders, the runners) are placed in the body's stance with their "
+           "legs yours, held where they stand the same way; every robot's waist and arms are held by the body at its role's "
            "ready pose (the pitcher's set position, the catcher's ready arms) until you command them")
 
 SPORT = BaseballSport()
