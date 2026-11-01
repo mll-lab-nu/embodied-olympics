@@ -31,6 +31,7 @@ version = "4.0.0"                            # 2.0.0 (2026-10-18): open robot co
                                              # 4.0.0 (2026-10-31, v0.1 1.6): no walking policy (FALCON's files out:
                                              # [seat.low] policies = []), the legs the player's from every placement;
                                              # walk, walk_plan, joints walk and release legs refused
+                                             # and bodies/sensing.py (the joint sensors, #416 / #417, on)
 sport = "beachvolleyball"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment: the rubber hands with the sport's palm boxes) + arbiter + opencontrol: OpenArbiter (the agent's PD gains within the [lowlevel] caps, feed-forward torques); no walking policy (the legs the player's from every placement, held where they stand at the platform's gains until commanded)"
@@ -128,7 +129,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
+sha256 = "2bc0b54594e330499f58ba7657bf93ff8f746b6c876beaaaa443c0c381258583"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -147,6 +148,14 @@ source = "../../bodies/realism.py"
 sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
 version = "g1-5"
 api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
+[[tools]]
+name = "bodies_sensing"
+kind = "library"
+file = "/opt/ro/bodies/sensing.py"
+source = "../../bodies/sensing.py"
+sha256 = "bc9a1f66cb89e89018a5bda510d01b79948078e06300c6aade543417792acde8"
+version = "g1-6"
+api = ["the joint sensors (#416 / #417, body.toml [sensing]): encoder quantisation through the gear and noise on q and qd; the arbiter's PD and your observation read them (the match's seed, the same for both sides)"]
 [[tools]]
 name = "bodies_assembly"
 kind = "library"

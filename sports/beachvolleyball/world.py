@@ -86,12 +86,12 @@ POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the w
                 "runner": ("action", "hist", "targets"),
                 "stand": ()}                                       # (STAND: no memory)
 OPEN_ARB = {"gains": "capped", "feedforward": True,    # open robot control (the user's option B, 10-22): the agent's
-            "sensing": None}                           # PD gains per joint, any >= 0 (clipped at the simulator's
+            "sensing": "auto"}                         # PD gains per joint, any >= 0 (clipped at the simulator's
                                                        # stability bound: bodies/gainbound.py, #417),
                                                        # feed-forward torques (saturated by the motors' curves, efforts);
-                                                       # the exact joint state (sensing None: the simulator does not
-                                                       # ship bodies/sensing.py, #416's noise, yet: tools/sportlib.py
-                                                       # copy_body)
+                                                       # the joint sensors' reading (#416, #417; sensing "auto": seed 0,
+                                                       # a match world passes (its seed, the robot's role i % 2): the
+                                                       # two sides' corresponding robots alike, bodies/sensing.py)
 WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's weights (FALCON's, the runner's): never
                                                          # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
@@ -224,7 +224,7 @@ def scene_assets(xml: str) -> tuple[str, dict]:
 
 class World:
     def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=(), players=None,
-                 walkerless=()):
+                 walkerless=(), sensing_seed=None):
         """open_robots: the robots under open robot control (every robot of a low-level match when sport.toml
         [modes.low] official = "open": the players' and the scripted pair's, one interface): an OpenArbiter (OPEN_ARB:
         the agent's gains within the [lowlevel] caps, feed-forward torques), the walker spec["open_walker"] (FALCON on
@@ -232,11 +232,13 @@ class World:
         spec["walker"]. players: the robots no platform walker may be given (give; default open_robots). walkerless:
         the open robots whose program gets no walking policy (sport.toml [seat.low] policies = [], v0.1 1.6): their
         legs are theirs from every placement (held where they are at the platform gains until they command them) and
-        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them."""
+        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them.
+        sensing_seed: the match's seed for the open robots' joint sensors (OPEN_ARB; None: "auto", seed 0)."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
         self.players = self.open if players is None else frozenset(int(i) for i in players)
         self.walkerless = frozenset(int(i) for i in walkerless) & self.open
+        self.sensing_seed = sensing_seed
         self.xml = scene_xml(spec, wind_poles, looks, n)   # (planproc: the scripted pair's planner compiles it too)
         self.model = m = mujoco.MjModel.from_xml_string(self.xml)
         RB.contact_bits(m, n)
@@ -247,7 +249,7 @@ class World:
         self.walkers = [STAND if i in self.walkerless else spec.get("open_walker", "falcon_legs") if i in self.open
                         else spec["walker"] for i in range(n)]
         self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
-        self.arbs = [OpenArbiter(r, **OPEN_ARB) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
+        self.arbs = [OpenArbiter(r, **self.open_arb(i)) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
         self.walking = [spec["walking"]] * n              # each robot's walking table and lags for the navigator
         self.lags = [None] * n                            # (None: navigate.LAG, FALCON's)
         self.arm_rest = self.arbs[0].rest[ARM].copy()
@@ -291,6 +293,11 @@ class World:
         self.k = 0
 
     # ------------------------------------------------------------------ robots
+    def open_arb(self, i) -> dict:
+        """Robot i's OpenArbiter options: OPEN_ARB, its joint sensors on the match's seed and its role's stream (i % 2:
+        the two sides' corresponding robots alike, bodies/sensing.py) when the world has one."""
+        return OPEN_ARB if self.sensing_seed is None else {**OPEN_ARB, "sensing": (int(self.sensing_seed), i % 2)}
+
     def give(self, i, walker):
         """Robot i's legs to `walker` (GIVE): the platform's running policy (RUNNER: runner/runner.py install, at its
         cap and rate limit; the navigator then walks it by the runner's table and lags), or FALCON ("falcon_legs": on
@@ -307,7 +314,7 @@ class World:
             walking, lags = RN.WALKING, RN.LAG
         else:
             self.rigs[i] = RB.B.rig(self.model, RB.prefix(i), hand=None, walker=walker)
-            self.arbs[i] = OpenArbiter(self.rigs[i], **OPEN_ARB) if i in self.open else Arbiter(self.rigs[i])
+            self.arbs[i] = OpenArbiter(self.rigs[i], **self.open_arb(i)) if i in self.open else Arbiter(self.rigs[i])
         self.walkers[i], self.walking[i], self.lags[i] = walker, walking, lags
 
     def place(self, i, x, y, yaw, arms=None):
@@ -332,6 +339,7 @@ class World:
         joints' angles and speeds in the arbiter's order, the pelvis's IMU); where its arm servos are being sent now,
         the walking command under way; whether it is down (fallen: D11)."""
         d, arb = self.data, self.arbs[i]
+        jq, jqd = arb.measured(d)                            # the joint sensors' reading (exact when sensing is off)
         P, T = d.xmat[self.pelvis[i]].reshape(3, 3), d.xmat[self.torso[i]].reshape(3, 3)
         p, z = d.xpos[self.pelvis[i]], d.xpos[self.torso[i]][2]
         r = self.rigs[i]
@@ -340,7 +348,7 @@ class World:
         return {"x": pos(p[0]), "y": pos(p[1]), "z": pos(z), "yaw": pos(math.atan2(P[1, 0], P[0, 0])),
                 "pitch": pos(-math.asin(max(-1.0, min(1.0, T[2, 0])))), "roll": pos(math.atan2(T[2, 1], T[2, 2])),
                 "vx": rate(v[0]), "vy": rate(v[1]), "wz": rate(P[:, 2] @ v[3:6]),
-                "joints": [pos(x) for x in d.qpos[arb.qadr]], "joint_speeds": [rate(x) for x in d.qvel[arb.vadr]],
+                "joints": [pos(x) for x in jq], "joint_speeds": [rate(x) for x in jqd],
                 "pelvis_quat": [round(float(x), 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7]],
                 "pelvis_gyro": [pos(x) for x in v[3:6]],
                 "arm_targets": [pos(x) for x in arb.target()[ARM]],
