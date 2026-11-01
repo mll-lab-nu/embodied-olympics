@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import sys
 import threading
 from types import SimpleNamespace
@@ -195,6 +196,23 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
     if looks:
         scenery.satin(root)
     return ET.tostring(root, encoding="unicode")
+
+
+def scene_assets(xml: str) -> tuple[str, dict]:
+    """The renderers' copy of a scene: every mesh file (the robots') named by its file name and given as an asset (its
+    bytes), the same model; core/observe.camera_scene then swaps in [observation.camera_lod] meshes of those names for
+    the players' images only (the physics compiles scene_xml itself)."""
+    assets = {}
+
+    def named(mo):
+        path = mo.group(1)
+        name = path.rsplit("/", 1)[-1]
+        with open(path, "rb") as f:
+            data = f.read()
+        if assets.setdefault(name, data) != data:
+            raise ValueError(f"two mesh files named {name}")
+        return f'file="{name}"'
+    return re.sub(r'file="([^"]+\.(?:stl|obj))"', named, xml), assets
 
 
 class World:

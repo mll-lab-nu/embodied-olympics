@@ -38,7 +38,7 @@ from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from skill_api import HIT
 import world as WD
-from world import DT, World, scene_xml
+from world import DT, World, scene_assets, scene_xml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)
@@ -763,7 +763,8 @@ class VolleySport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        return Scene(xml=scene_xml(S, WIND_POLES, n=robots_on_field(cfg)))
+        xml, assets = scene_assets(scene_xml(S, WIND_POLES, n=robots_on_field(cfg)))   # [observation.camera_lod]
+        return Scene(xml=xml, assets=assets)
 
     def spec(self, cfg, seat, match):
         """/spec: the cameras, the robot, the windsocks; the skill API's contract at both levels; at the low level also
