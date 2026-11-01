@@ -1,18 +1,16 @@
 """javelin's own tests, the slow ones: the scripted athletes (the field as a platform seat, levels 1-3) and the BOSS
-(level 4), and the B9 bar (the event's techniques under match conditions, every hidden API-test request feasible). Split
-from test_javelin.py (its fixtures and helpers) so that each file stays under the CI runner's limit per file
-(tools/ci/runner/sport_tests.sh SPORT_TEST_TIMEOUT). tools/check runs both through core/testkit.py."""
+(level 4); the B9 bar is in test_javelin_b9.py. Split from test_javelin.py (its fixtures and helpers) so that each file
+stays under the CI runner's limit per file (tools/ci/runner/sport_tests.sh SPORT_TEST_TIMEOUT). tools/check runs them
+all through core/testkit.py."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))      # test_javelin, as the CI runner loads it (core/testkit.py
                                                              # loads the tests without their directory on the path)
 from test_javelin import (  # noqa: E402
-    BACKWARD, dataclasses, field, HERE, library, LOW, MatchConfig, np, on_turn, PLAN, players,
+    BACKWARD, dataclasses, field, LOW, MatchConfig, np, on_turn, PLAN, players,
     PLAYING, PLUGIN, pose, SINGLE, SPORT, STANCE, throw, throwing_sport, world)
 from core.sport import UNIT_OVER  # noqa: E402
-from kit.throwing.lowlevel import Evaluation  # noqa: E402
-from skilleval import cases as skilleval_cases  # noqa: E402
 
 
 def test_kit_a_boss_reads_the_players_commands():
@@ -30,22 +28,6 @@ def test_kit_a_boss_reads_the_players_commands():
     assert [round(x, 3) for x in r["landing"]["pos"][:2]] == full["landing"]
     assert got and all(g["sent"] is m.sent[bib] and g["best"] == rec["mark"] and g["trials"] == 1
                        and g["jitter_s"] in m.jitters[bib] for g in got)
-
-
-def test_b9_valid_marks_and_every_request_feasible():
-    """Robot and mode rule 2 (B9) for javelin x the G1: an upper-bound player (the platform: it knows the true state)
-    does the event's basic action under the real limits. (1) Its safest technique of the event's library, thrown from
-    its stance in library.MATCH_ROUNDS rounds' conditions drawn as a match draws them (wind, the gripper's timing error),
-    gives a valid mark at least library.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
-    contract's tolerances. A run-up or a turn is no part of the bar, and nothing stops one
-    (test_nothing_pins_the_robot)."""
-    w = world.World(SPORT.ev)
-    rates = {n: library.match_validity(SPORT.ev, t, world=w) for n, t in SPORT.ev.techniques.items()}
-    assert max(rates.values()) >= library.B9_VALID, rates
-    ev = Evaluation(HERE)
-    for case in skilleval_cases.load(HERE / "lowlevel" / "cases" / "hidden.jsonl"):
-        got = ev.api_case(case, ev.platform_skill())
-        assert SPORT.ev.contract.judge(got)["success"], (case["id"], got)
 
 
 def test_scripted_athletes_react_to_the_standings():

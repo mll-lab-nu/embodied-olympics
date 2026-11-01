@@ -130,7 +130,7 @@ engineer = "low"
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low: stance, the joint arbiter's plans and the handback of the waist or the arms (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
-b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin.py)
+b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin_b9.py)
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["throw"]                    # the high level's act {type: throw, speed, angle, heading}
