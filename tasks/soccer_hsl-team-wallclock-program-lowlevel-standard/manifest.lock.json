@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:098170f64a920724c1bb31a53d9ee000373754e33521201bef37c536ee93d975",
+   "digest": "sha256:4f79cf9e63683c7c181ea36545cc2059b922aba8b74929a36143910db22ca73f",
    "ref": "build:environment/seat"
   },
   "toolkit": {

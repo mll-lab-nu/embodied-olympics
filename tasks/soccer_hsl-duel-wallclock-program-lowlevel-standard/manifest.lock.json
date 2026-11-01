@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:edddc2f996fdca3d548568916bd28fa19251f722c9e8e30f5c211599446deb20",
+   "digest": "sha256:db1437144398755589a2abf0402e58a771a1754651263e0990dd97f570cbb6aa",
    "ref": "build:environment/seat"
   },
   "toolkit": {

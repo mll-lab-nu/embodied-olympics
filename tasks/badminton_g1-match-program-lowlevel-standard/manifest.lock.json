@@ -44,11 +44,11 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d8a7b6a1bdc9cad1064f31c87def548fa21201c4e4e78aede9fd86ef5eed8de5",
+   "digest": "sha256:7d165f44952e027d646a1524ee8696b2a0eef3a0a7a13ae2b6ae703a2aea33ad",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:6bde764688cf9ca28991399c9dea1371b6f3d6e70f91bca8de27c211757e7c51",
+   "digest": "sha256:0dcfa8a06046ba2e33d350ba6ef7e4e188a34ea65f92cc121f3900cbb6cade22",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-3a+core-0.4"
   },
