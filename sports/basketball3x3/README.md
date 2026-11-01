@@ -206,13 +206,15 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
 * **The holder rule**: the opponent's approach before the impact above 0.10 m/s at a contact while the faller held the
   ball (at the start or the end of the contact's world step: a ball knocked loose by the contact still protects its
   holder; contacts from before it caught the ball fall under the relative rule). The floor stays 0.10 m/s, measured
-  with the new measure on low-12 (`BX/out/m1`, 82 worlds): a robot standing on FALCON sways at most 0.062 m/s over
-  0.1 s 0.5-1 s after a placement and at most 0.032 later (16 worlds, all six robots, 8 s); a standing robot walked
-  into by the holder at 0.6 or 1.0 m/s, or falling holders, at most 0.054 before any of its contacts (40 worlds) and
-  so never called, while its balance reaction after the impact crossed 0.10 m/s (BR, low-11: 0.125-0.191 at the
-  contacts; low-12: 0.105-0.146 at the fall); FALCON walking into a standing robot at 0.2 m/s comes at 0.107-0.181
-  (10 of 12 seeds; the other two shuffled sideways at 0.46 m and touched at about 0), at 0.3 m/s at 0.23-0.26, at
-  0.5 m/s at 0.44-0.48. The slowest walk is 0.007 m/s above the floor.
+  with the new measure on low-12 (`BX/out/m1`, `BX/out/m2`): a robot standing on FALCON sways at most 0.062 m/s over
+  0.1 s 0.5-1 s after a placement and at most 0.032 later (16 worlds, all six robots, 8 s). BR's walk-in on the fix
+  (the check ball's holder walking at 0.6 or 1.0 m/s into its standing defender and collapsing, limp, hip pitches +0.6
+  or ankle pitches -0.6, 0-1 s after the first contact; seeds 1-8: 192 runs, 169 falls): the defender's approach
+  before an impact at most 0.035 m/s and the defender never called, while its velocity towards the holder after the
+  impact crossed 0.10 m/s in 22 of 180 runs (up to 0.63; BR, low-11: 0.125-0.191 at the contacts); a standing holder
+  walked into by a walker at most 0.054 before the contact. FALCON walking into a standing robot at 0.2 m/s comes at
+  0.107-0.181 (10 of 12 seeds; the other two shuffled sideways at 0.46 m and touched at about 0), at 0.3 m/s at
+  0.23-0.26, at 0.5 m/s at 0.44-0.48. The slowest walk is 0.007 m/s above the floor.
 * **The record per check ball**: the contacts are cleared at every check-ball placement (and a placed robot's at a
   get-up), so a holder collapsing at once after the placement is no second foul (before: a real foul's contacts
   carried into its replay; a contact of the previous check ball gave the next team's holder a foul); the steal
@@ -222,8 +224,19 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
   margin); grade.py's `end_check_balls` / `end_time_cap` say when a level game ended; the hooks' stoppage counts
   include the 16th check ball's own stoppage.
 * Unchanged, as the owner's rules and FIBA read: the 7th foul itself gives the point; a double foul counts for both
-  teams, gives no point and replays the check ball if that team had the ball. The measure is the pelvis's: a push with
-  the arms alone while the pelvis stays put is not an approach.
+  teams, gives no point and replays the check ball if that team had the ball.
+* Limits of the measure (for the owner): it is the pelvis's, so a push with the arms alone while the pelvis stays put
+  is not an approach; a push that speeds up during a contact with no 0.1 s out of contact is judged by the chain's
+  impacts only; a chain protects its faller as long as the pair keeps touching (gaps under 0.5 s); FALCON's slowest
+  walk (0.2 m/s) is 0.007 m/s above the holder floor.
+* **Sanity games** (BX, 2026-11-01, in the sport's image with bodies/sensing.py added to the assembled sim: low-12's
+  framework gap; the old code aa5f5495e against the fix, seed 3, both first teams; the walk-in data are stale, so the
+  shooting is not meaningful): the camera reference coach against L2: the same two games before and after (0 : 0, 16
+  check balls in order, no robot contact, no foul, 2 falls each, 204.3 / 199.7 s of world time); reflex against L1
+  (the baseline that runs into L1's holder): before 11 fouls in the two games (one of them L1's holder fouling a
+  reflex chaser that fell away from it, B1 coming at -0.002 m/s: finding 1 in play), after 10, every one the holder
+  rule with the chaser coming at 0.38-0.62 m/s before the impact; 16 check balls each, in order, 10 replays before and
+  after; reflex's 7th and 8th team fouls in one game gave L1 2 points (0 : 2; before 0 : 0 and the coin toss).
 
 ## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
 
