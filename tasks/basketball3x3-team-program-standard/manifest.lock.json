@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f41c6470dd43adfbafbc834c03af712053d84773f6efca3403569961715e1fa3",
+   "digest": "sha256:e99a7aab2ae676c4812766227ab73af6e9f03446021f6fe00fd28ae032c97b8c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.8"
   },
   "judge": {
-   "digest": "sha256:70764275318b8b5b7e7647765cf8981837ff10da2f0b417b81ee683d5a111ee5",
+   "digest": "sha256:0014b70c2bc8ccc443afd6013350c93fdbd1b1ff092ce9a48e3ead9469f02702",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.8"
   },
   "robot_assets": {
    "digest": "sha256:58bf0fd22b50975f671e272b47523aedaaf450f49485176deae1802bab1ebea8",
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.8",
   "gaps": [
    {
     "path": "slots.first.meaning",
