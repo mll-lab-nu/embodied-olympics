@@ -80,6 +80,46 @@ from kit import grip
 
 BODY = load_body("unitree_g1")
 JOINTS, GROUPS, _ = layout(BODY)
+
+
+class Hold:
+    """The G1 rig's walker slot without a walking policy (UPDATE v0.1 1.6: the seat is given no platform policy, so the
+    robot library's walker modules, bodies/unitree_g1/body.py WALKERS, are not in it, and the rig of a floating base
+    always builds one). Its targets are the body's [legs] stance at the body's leg PD (the same numbers as Unitree's
+    walker), whatever the state. A stroke never gives the legs to a walker (every plan owns all 29 joints), so a stroke
+    is the same, bit for bit, as with Unitree's walker. A workaround in the sport, not a library change (as
+    curling_g1's and tabletennis_g1's seat/lib/g1_hold.py)."""
+
+    def __init__(self, decl: dict, **_kw):
+        legs = decl["legs"]
+        self.default = np.array(legs["stance"], float)
+        self.kp, self.kd = np.array(legs["kp"], float), np.array(legs["kd"], float)
+
+    def reset(self):
+        pass
+
+    def step(self, *args, **kwargs):
+        return self.default.copy()
+
+    def state(self):
+        return np.zeros(0)
+
+    def wrist_torque(self, kp):
+        return 0.0
+
+
+def _install_hold() -> None:
+    """Register the walker "hold" (Hold) in this process's copy of the robot library's G1 body (idempotent)."""
+    from bodies.unitree_g1 import body as BM
+    if WALKER in BM.G1Body.walkers:
+        return
+    orig = BM.walker_class
+    BM.walker_class = lambda walker: Hold if walker == WALKER else orig(walker)
+    BM.G1Body.walkers = tuple(BM.G1Body.walkers) + (WALKER,)
+
+
+WALKER = "hold"
+_install_hold()
 GROUP_ORDER = ["legs", "waist", "arms"]
 NJ = len(JOINTS)
 DT = BODY.dt / BODY.substeps                     # 1 ms physics
@@ -554,14 +594,14 @@ def sleeve_follow(m, d) -> None:
 
 
 # ---------------------------------------------------------------- the robot standing ready (CARRY)
-# CARRY: the walking policy's stance legs (the feet side by side: where the teleport puts the robot down, whatever
-# the bridge; a player's stance, e.g. the left foot ahead, is the player's own to step into with its joints: 10-27,
-# the user's), the waist straight; the
+# CARRY: the body's stance legs ([legs] stance, the numbers of Unitree's walker: the seat has no walker parameters)
+# (the feet side by side: where the teleport puts the robot down, whatever the bridge; a player's stance, e.g. the left
+# foot ahead, is the player's own to step into with its joints: 10-27, the user's), the waist straight; the
 # right forearm pointing back and out with the cue upright across the palm behind the right hip; the left arm at the
 # body's rest pose with the V block (hand), or the rest upright behind the left hip, held at its butt end; nothing in
 # front of or beside the robot, so it may stand at the rail in a turned stance; the wrists set (by IK) so that both
 # stand plumb.
-_LEGS = tuple(BODY.decl["walk"]["default_angles"])
+_LEGS = tuple(BODY.decl["legs"]["stance"])
 _RIGHT = (0.0, -0.2, -2.3, 0.0, 1.438, 0.0099, -0.1488)
 CARRY_ARMS = {"hand": ((-1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0), _RIGHT),   # the hand's V held up in front (above the rail
                                                                      # top: the way to the rail never cuts the table)
@@ -606,7 +646,7 @@ class World:
         self.bridge, self.ext = bridge, float(ext_m)
         self.m = m = mujoco.MjModel.from_xml_string(world_xml(bridge, ext_m))
         self.d = mujoco.MjData(m)
-        self.rig = BODY.rig(m, "", hand=None)
+        self.rig = BODY.rig(m, "", hand=None, walker=WALKER)
         self.arb = Arbiter(self.rig)
         self.root, self.pelvis = self.rig.fqadr, self.rig.base_body
         self.eqs = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, n) for n in ("cue_grip", "bridge_grip")]

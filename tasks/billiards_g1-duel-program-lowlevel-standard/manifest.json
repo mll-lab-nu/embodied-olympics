@@ -53,6 +53,7 @@
    "bodies/control/kinematics.py",
    "bodies/hands",
    "bodies/limits.py",
+   "bodies/realism.py",
    "bodies/selfcollision.py",
    "bodies/servo.py",
    "bodies/sources.py",
