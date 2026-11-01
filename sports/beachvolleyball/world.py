@@ -70,6 +70,10 @@ LIFT = 0.05                                      # m: a ball this far off the pa
 SERVE_PALM = 0                                   # the server holds and tosses the ball with its left palm
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
                                                  # its pelvis
+EPS = 1e-6                                       # m: a margin for the vectorized distance screens (ball_step): a
+                                                 # geom or robot screened out is out by more than rounding, so its
+                                                 # exact test (as before) would skip it too: the same play, bit for bit
+NET_T = 0.002                                    # m: the net sheet's half thickness (court.net_contact's box)
 VIS = 'contype="0" conaffinity="0"'               # looks only
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
@@ -254,6 +258,9 @@ class World:
         self.owner = {g: i for i in range(n) for g in range(m.ngeom) if m.geom_contype[g] == 1 << i}
         self.parts = [[g for g, i2 in self.owner.items() if i2 == i and g not in self.palms[i]
                        and m.geom_bodyid[g] not in hands] for i in range(n)]       # the palms cover the hands
+        self.pelvis_ids = np.array(self.pelvis)           # (ball_step's screens)
+        self.part_ids = [np.array(p, int) for p in self.parts]
+        self.part_rb = [m.geom_rbound[p] for p in self.part_ids]
         self.dofs = [self.own(i)["dof"] for i in range(n)]
         self.stops = [[(int(m.jnt_dofadr[j]), int(m.jnt_qposadr[j]), *map(float, m.jnt_range[j])) for j in range(m.njnt)
                        if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE and m.jnt_limited[j] and m.jnt_dofadr[j] in dofs]
@@ -642,14 +649,17 @@ class World:
         clock tick, as update does then (the contact keys computed once for the four)."""
         d, n = self.data, self.data.ncon
         g = d.contact.geom[:n]
-        keys = set((np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1]))
-                   .tolist())
-        for arb in self.arbs:
-            mon = arb.rig.selfcol
-            own = getattr(mon, "_bv_keys", None)
-            if own is None:
-                own = mon._bv_keys = frozenset(mon.keys.tolist())
-            if mon.open or not own.isdisjoint(keys):
+        keys = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1])
+        mons = [arb.rig.selfcol for arb in self.arbs]
+        table = getattr(self, "_selfcol_table", None)
+        if table is None or getattr(self, "_selfcol_mons", None) != [id(m) for m in mons]:
+            table = np.zeros(self.model.ngeom ** 2, np.int64)   # contact key -> the robots (bits) it is a pair of
+            for i, mon in enumerate(mons):
+                table[np.asarray(mon.keys, np.int64)] |= 1 << i
+            self._selfcol_table, self._selfcol_mons = table, [id(m) for m in mons]
+        hit = int(np.bitwise_or.reduce(table[keys])) if n else 0
+        for i, mon in enumerate(mons):
+            if mon.open or hit >> i & 1:
                 mon.update(d)
             else:
                 mon.t += 1
@@ -714,19 +724,29 @@ class World:
             return self.carry(t)
         p0 = b.p.copy()
         b.fly(H, self.wind)
+        near2 = ((d.xpos[self.pelvis_ids] - b.p) ** 2).sum(axis=1)     # (the screens: EPS)
         for i in range(self.n):
-            if np.linalg.norm(b.p - d.xpos[self.pelvis[i]]) > NEAR:
+            if near2[i] > (NEAR + EPS) ** 2 or (near2[i] >= (NEAR - EPS) ** 2
+                                                 and np.linalg.norm(b.p - d.xpos[self.pelvis[i]]) > NEAR):
                 continue
             for g in self.palms[i]:
                 hit = impact.sphere_box(b.p, b.r, d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3),
                                         self.model.geom_size[g])
                 if hit and self.contact(g, hit, b.e_hand):
                     out.append(self.touch(i, t, "palm", d.geom_xpos[g]))
-            for g in self.parts[i]:
+            ids, cand = self.part_ids[i], None
+            for k, g in enumerate(self.parts[i]):
+                if cand is None:                             # the parts body_hit may meet, for the ball where it is
+                    reach = self.part_rb[i] + (b.r + EPS)
+                    cand = ((d.geom_xpos[ids] - b.p) ** 2).sum(axis=1) <= reach * reach
+                if not cand[k]:
+                    continue
                 hit = self.body_hit(g)
-                if hit and self.contact(g, hit, b.e_body):
-                    out.append(self.touch(i, t, "body", d.geom_xpos[g]))
-        hit = court.net_contact(b)
+                if hit:
+                    cand = None                              # the contact moves the ball: screen the rest again
+                    if self.contact(g, hit, b.e_body):
+                        out.append(self.touch(i, t, "body", d.geom_xpos[g]))
+        hit = court.net_contact(b) if abs(b.p[0]) < b.r + NET_T + EPS else None
         if hit:
             b.hit(hit[1], np.zeros(3), b.e_net)
             b.p = hit[2] + hit[1] * b.r
