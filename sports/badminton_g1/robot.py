@@ -64,19 +64,27 @@ WALKING = dict(vx_max_m_s=0.8, vy_max_m_s=float(os.environ.get("BMG1_WALK_VY", "
 
 
 # ---------------------------------------------------------------------------------------------- the joint layer's robot
+def stance29(decl) -> list:
+    """The stance of all 29 joints (legs, waist, left arm, right arm): body.toml [legs] stance (the vendor's deployment
+    stance), the waist and the arms at 0. The same numbers as FALCON's default_angles (falcon.toml [walk.falcon],
+    tests/test_badminton_g1.py checks it), read from the public body declaration: the walker's file is in no Engineer
+    seat."""
+    return [float(x) for x in decl["legs"]["stance"]] + [0.0] * 17
+
+
 class NoWalker:
     """The Engineer track's G1 has no walking policy (Chi 10-30, "nothing given"): this stand-in takes the policy's
     place in the library's rig and arbiter (bodies/unitree_g1/body.py G1Rig, bodies/control/arbiter.py) without a
-    network or weights: the stance the robot is placed in (FALCON's default joint angles, body.toml [walk.falcon]
-    default_angles: numbers of the body declaration, not of the policy's weights) and the legs' default gains (Unitree's
-    deployment PD, body.toml [walk] kp / kd, as bodies/control/opencontrol.py gives the agent's legs). It never steps."""
+    network or weights: the stance the robot is placed in (stance29: the body's leg stance, body.toml [legs] stance,
+    the waist and the arms at 0) and the legs' default gains (Unitree's deployment PD, body.toml [legs] kp / kd, as
+    bodies/control/opencontrol.py gives the agent's legs). Only body.toml: an Engineer seat's practice sandbox holds no
+    walker's file (falcon.toml, unitree_walk.toml: bodies/policies.toml). It never steps."""
 
     def __init__(self, decl, arm_actor=False):
-        F = decl["walk"]["falcon"]
-        self.default_all = np.array(F["default_angles"], float)
+        self.default_all = np.array(stance29(decl), float)
         self.default = self.default_all[:12].copy()
-        self.kp = np.array(decl["walk"]["kp"], float)
-        self.kd = np.array(decl["walk"]["kd"], float)
+        self.kp = np.array(decl["legs"]["kp"], float)
+        self.kd = np.array(decl["legs"]["kd"], float)
         self.arm_actor = False
         self.reset()
 
@@ -170,7 +178,7 @@ KEEP_OUT = {"torso": ("torso_link",), "pelvis": ("pelvis",),
 
 
 def stand() -> list:
-    return list(B.decl["walk"]["falcon"]["default_angles"][:15]) + ARM_REST
+    return stance29(B.decl)[:15] + ARM_REST
 
 
 def keep_out(m, standing) -> dict:
