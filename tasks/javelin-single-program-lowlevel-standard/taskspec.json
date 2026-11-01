@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If your program stops sending commands, your robot keeps its last command: a plan holds its last row (the servo keeps the joints at those targets with the plan's gains), a walk velocity stays in force on the walking policy, and before your first plan the robot stays in its stand; the trial's minute runs on, and a trial without a release by then is a failure."
+   "text": "If your program stops sending commands, your robot keeps its last command: a plan holds its last row (the servo keeps the joints at those targets with the plan's gains), and before your first plan the robot stays in its stand; the trial's minute runs on, and a trial without a release by then is a failure."
   }
  },
  "action_layer": "joint",
@@ -48,11 +48,11 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 0
+   "vcpu": 8
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 1,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 1,
@@ -62,7 +62,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 22,
+  "total_vcpu": 31,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -83,11 +83,11 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_and_npc",
+   "exposes": "public_and_practice_player",
    "max_worlds": 4,
    "opponents": [
     "none",
-    "npc"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }
@@ -134,15 +134,20 @@
  "seat_resources": {
   "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpu_slice": null,
-  "gpus": 0,
-  "memory": "4GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "16GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 512,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -232,14 +237,14 @@
  "sport": "javelin",
  "task_key": "javelin-single-engineer",
  "termination": {
-  "max_sim_s": 456.0,
+  "max_sim_s": 3648.0,
   "max_unit_sim_s": 76.0,
-  "max_units": 6,
+  "max_units": 48,
   "rule": {
-   "ref": "javelin/single@javelin-20",
+   "ref": "javelin/single@javelin-22",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
-  "wall_bound_s": 8160.2
+  "wall_bound_s": 52680.2
  },
  "timing": {
   "clock_s": null,
@@ -255,17 +260,12 @@
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8569.0
+  "wall_cap_s": 55315.0
  },
  "title": "Javelin throw · Fixed opponent · Engineer",
  "tools": {
   "list_ref": "toolkit",
-  "policies": [
-   "falcon",
-   "agile",
-   "unitree_walk",
-   "g1_kick"
-  ],
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

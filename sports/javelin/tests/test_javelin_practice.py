@@ -1,5 +1,5 @@
 """javelin's practice worlds (sport.toml [devworld]; sports/_kit/throwing/sport.py practice_config) and its practice
-partner (practice_player/partner.py, [devworld.practice_player]). The partner's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
+player (practice_player/partner.py, [devworld.practice_player]). The practice player's directory is never in the sim (tools/sportlib.py NOT_IN_SIM):
 the tests that need it run in the repository only."""
 import ast
 import contextlib
@@ -17,6 +17,18 @@ try:
 except ImportError:          # the sport image has no pytest: core/testkit.py imports this file for its exploit test
     pytest = None
 
+try:                                  # an assembled simulator has kit/ and skilleval/ (tools/sportlib.py assemble_sim)
+    import kit, skilleval  # noqa: F401,E401
+except ImportError:                   # the checkout (tools/ci/runner/sport_tests.sh): the same packages where they live
+    import importlib.util as _iu
+    import sys as _sys
+    for _name, _rel in (("kit", "sports/_kit"), ("skilleval", "framework/skilleval")):
+        if _iu.find_spec(_name) is None:
+            _dir = Path(__file__).resolve().parents[3] / _rel
+            _spec = _iu.spec_from_file_location(_name, _dir / "__init__.py", submodule_search_locations=[str(_dir)])
+            _sys.modules[_name] = _iu.module_from_spec(_spec)
+            _spec.loader.exec_module(_sys.modules[_name])
+
 from core import practice, taskspec
 from core.episode import load_plugin
 from core.local import seat_spec
@@ -31,7 +43,7 @@ DECL = load(PLUGIN)
 PP_DIR = HERE / "practice_player"
 SINGLE = MatchConfig(sport="javelin", format="single", seats=("A",), seed=1, first="A", action_level="low", level=1,
                      platform={"B": {"kind": "scripted", "ref": "opponent", "levels": ["L1", "L2", "L3"]}})
-with_pp = (pytest.mark.skipif(not PP_DIR.is_dir(), reason="the partner's directory is not in the sim (NOT_IN_SIM)")
+with_pp = (pytest.mark.skipif(not PP_DIR.is_dir(), reason="the practice player's directory is not in the sim (NOT_IN_SIM)")
             if pytest else (lambda f: f))
 
 
@@ -106,7 +118,7 @@ def test_exploit_official_field_never_in_practice():
         w.close()
 
 
-def test_practice_player_world_partner_seat_acts_only_through_its_seat():
+def test_practice_player_acts_only_through_its_seat():
     """The practice player drives seat B of the final of two; the player's acts on B's trial are refused; a final of two
     is decided by the tiebreaks."""
     _Idle.calls = []
@@ -125,7 +137,7 @@ def test_practice_player_world_partner_seat_acts_only_through_its_seat():
         _pp_off()
 
 
-# --------------------------------------------------------------------------------------------- the partner itself
+# --------------------------------------------------------------------------------------------- the practice player itself
 def _partner():
     sys.path.insert(0, str(PP_DIR))
     import partner
@@ -133,8 +145,8 @@ def _partner():
 
 
 @with_pp
-def test_partner_is_a_black_box():
-    """The partner imports the standard library, numpy and Pillow only (no simulator, no official module), no file of
+def test_practice_player_is_a_black_box():
+    """The practice player imports the standard library, numpy and Pillow only (no simulator, no official module), no file of
     it is a file of the sport (framework/task/practice.py practice_player_problems checks the release the same way), and its
     technique is its own."""
     import hashlib
@@ -156,7 +168,7 @@ def test_partner_is_a_black_box():
 
 
 @with_pp
-def test_partner_acts_only_on_its_trial():
+def test_practice_player_acts_only_on_its_trial():
     partner = _partner()
     spec = seat_spec(SPORT, SPORT.practice_config(SINGLE, "A", "practice_player", 3, None), "B", plugin=PLUGIN)
     p = partner.Partner(spec, "B", 3)
@@ -176,7 +188,7 @@ def test_partner_acts_only_on_its_trial():
 
 
 @with_pp
-def test_partner_sees_from_the_head_camera_where_the_world_draws_it():
+def test_practice_player_sees_from_the_head_camera_where_the_world_draws_it():
     """Its head camera standing ready (TORSO_READY and the /spec mount) is the one the world draws, at any stance."""
     import mujoco
     from kit.throwing import world
@@ -197,7 +209,7 @@ def test_partner_sees_from_the_head_camera_where_the_world_draws_it():
 
 
 @with_pp
-def test_partner_expands_its_technique_as_the_kit_does():
+def test_practice_player_expands_its_technique_as_the_kit_does():
     """Its own expansion of the key poses is the kit's (kit.throwing.technique), so it throws what its search scored."""
     partner = _partner()
     spec = seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
@@ -211,8 +223,8 @@ def test_partner_expands_its_technique_as_the_kit_does():
 
 
 @with_pp
-def test_partner_reads_the_wind_and_throws_in_a_practice_final():
-    """In a final of two (the partner first) it reads the round's wind off the windsocks, throws its trial and nothing
+def test_practice_player_reads_the_wind_and_throws_in_a_practice_final():
+    """In a final of two (the practice player first) it reads the round's wind off the windsocks, throws its trial and nothing
     on the player's; the trial is judged as in the match."""
     _pp_env("partner:Partner")
     sys.path.insert(0, str(PP_DIR))
@@ -223,7 +235,7 @@ def test_partner_reads_the_wind_and_throws_in_a_practice_final():
                 n = 0
                 while not (r := w.step({"acts": [], "n": 50}))["stoppages"]:
                     n += 50
-                    assert n < 3000, "the partner's trial did not end"
+                    assert n < 3000, "the practice player's trial did not end"
                 acts = r["practice_player"]["acts"]
                 assert acts >= 3 and r["practice_player"]["refused"] == 0 and r["practice_player"]["faults"] == 0, r["practice_player"]
                 assert w.m.trials[0]["bib"] == 1 and w.m.on_turn("A")

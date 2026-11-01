@@ -11,7 +11,7 @@ seven scripted robots with privileges, each declared in sport.toml [[deviations]
                trial); if none beats the player's mark (below), up to MORE further ones of its share until one does.
                So the field's best of a round is at least the best of the table's top 7 x REHEARSE candidates
   the player   it reads the commands the player's robot took in its last trial (kit.throwing.field: rival; the stance,
-               every plan with its rows, release time, gains and feed-forward, every walk and handback) and replays
+               every plan with its rows, release time, gains and feed-forward, every handback) and replays
                them in its own world under the round's true wind and the player's true timing error of the round: the
                mark the player throws this round if it repeats its last trial. Its target is that mark or the player's
                best so far, whichever is farther (one replay a round, kept for the round's other robots; a robot after

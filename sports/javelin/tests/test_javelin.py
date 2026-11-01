@@ -10,6 +10,18 @@ import bodies
 import mujoco
 import numpy as np
 
+try:                                  # an assembled simulator has kit/ and skilleval/ (tools/sportlib.py assemble_sim)
+    import kit, skilleval  # noqa: F401,E401
+except ImportError:                   # the checkout (tools/ci/runner/sport_tests.sh): the same packages where they live
+    import importlib.util as _iu
+    import sys as _sys
+    for _name, _rel in (("kit", "sports/_kit"), ("skilleval", "framework/skilleval")):
+        if _iu.find_spec(_name) is None:
+            _dir = Path(__file__).resolve().parents[3] / _rel
+            _spec = _iu.spec_from_file_location(_name, _dir / "__init__.py", submodule_search_locations=[str(_dir)])
+            _sys.modules[_name] = _iu.module_from_spec(_spec)
+            _spec.loader.exec_module(_sys.modules[_name])
+
 from core.episode import load_plugin
 from core.spec import load
 from core.rng import stream
@@ -18,7 +30,7 @@ from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
 from bodies import selfcollision as SC
-from kit.throwing import audit, field, library, robot, seat, sport as throwing_sport, style, venue, world
+from kit.throwing import audit, field, library, robot, seat, sport as throwing_sport, stand, style, venue, world
 from kit.throwing.lowlevel import Evaluation
 from skilleval import cases as skilleval_cases
 
@@ -84,7 +96,8 @@ def test_exploit_bad_actions_are_refused():
     for body in ({**PLAN, "rows": [r[:28] for r in PLAN["rows"]]}, {**PLAN, "rows": "x.json"},
                  {**PLAN, "rows": [PLAN["rows"][0]] * 301}, {**PLAN, "qd": PLAN["qd"][:5]}, {**PLAN, "extra": 1},
                  {**PLAN, "release_s": -2.0}, {**PLAN, "kp": [100.0] * 29}, {**PLAN, "groups": "arms,legs"},
-                 {"type": "walk", "vx": 5.0, "vy": 0.0, "wz": 0.0}, {"type": "handback", "group": "head"},
+                 {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, {"type": "handback", "group": "head"},
+                 {"type": "handback", "group": "legs"},
                  {**STANCE, "x": -0.5}, {**STANCE, "y": 1.6}, {**STANCE, "facing": 200.0}, {**STANCE, "x": float("nan")},
                  {"type": "trajectory", "targets": PLAN["rows"], "release_s": 1.0, "x": 0.0, "y": 0.0, "facing": 0.0}):
         assert refused(m, seat, body), str(body)[:80]
@@ -212,18 +225,14 @@ def test_exploit_spec_matches_the_simulator():
 
 
 def test_exploit_crossing_the_arc_or_falling_fails():
-    """Any part of the robot touching the arc or the ground beyond it, at any force, is a failure (TR 32.14.4: here a
-    foot, walking over it); so is a fall behind it (D1's fall rule: test_d1_fall_rule), forwards or backwards."""
+    """Any part of the robot touching the arc or the ground beyond it, at any force, is a failure (TR 32.14.4: here
+    the feet, the robot standing beyond it: a stance the action layer refuses, put in the world directly); so is a fall
+    behind it (D1's fall rule: test_d1_fall_rule), forwards or backwards."""
+    over = world.World(SPORT.ev).throw(PLAN["rows"], PLAN["release_s"], (0.3, 0.0, 0.0), np.zeros(3), qd=PLAN["qd"])
+    foul = throwing_sport.judge(SPORT.ev, over)[1] or ""
+    assert foul.startswith("the robot touched the arc or the ground beyond it with its "), foul
+    assert "ankle" in foul and "fell" not in foul, foul               # a foot, standing
     m = SPORT.build(SINGLE)
-    seat_ = on_turn(m)
-    m.apply(seat_, LOW.parse(seat_, {**STANCE, "x": -1.0, "y": 0.0, "facing": 0.0}, m, {}))
-    m.apply(seat_, LOW.parse(seat_, {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, m, {}))
-    while m.phase().state == PLAYING:
-        m.step()
-    over = throwing_sport.public([t for t in m.trials if t["bib"] == m.bib[seat_]][-1])
-    m.resume()
-    assert over.get("foul", "").startswith("the robot touched the arc or the ground beyond it with its "), over
-    assert "ankle" in over["foul"] and "fell" not in over["foul"], over  # a foot, standing
     fore = throw(m, {**STANCE, "x": -1.0, "y": 0.0, "facing": 0.0}, pose(**FORWARD))
     assert fore.get("foul", "").startswith("the robot fell: its "), fore   # 1 m behind it: down before it reaches it
     back = throw(m, {**STANCE, "x": -3.0, "y": 0.0, "facing": 0.0}, pose(**BACKWARD))
@@ -260,10 +269,10 @@ def test_d1_fall_rule():
     assert not any(at(z=0.47)) and "pelvis" in at(z=0.44)[0]["why"]
 
 
-def test_power_is_recorded_not_enforced():
-    """[spec] power: the robot's whole-body power in each of a player's trials is in the match record (final.json power:
-    the largest 10 ms and 1 s means of the positive mechanical power, the cap, the trials over it), not in the state
-    digest; a trial over the cap stands (a cap set low here); the reference's technique keeps under the cap."""
+def test_power_over_the_cap_is_a_foul():
+    """[spec] power, D13: the robot's whole-body power in each of a player's trials is in the match record (final.json
+    power: the largest 10 ms and 1 s means of the positive mechanical power, the cap, the trials over it), not in the
+    state digest; a trial over the cap is a foul (power_foul; a cap set low here); the reference keeps under the cap."""
     m, off = SPORT.build(SINGLE), SPORT.build(SINGLE)
     off.W.power = None                                                  # the meter off: the same final
     for x in (m, off):
@@ -275,7 +284,8 @@ def test_power_is_recorded_not_enforced():
     low = SPORT.match(dataclasses.replace(SPORT.ev, power_cap={"peak_10ms": 1.0, "sustained_1s": 0.1}), SINGLE)
     throw(low, STANCE, PLAN)
     mine = [t for t in low.trials if t["bib"] == low.bib["A"]]
-    assert low.final_fields()["power"]["A"]["over_cap"] == 1 and mine[-1]["mark"] is not None
+    assert low.final_fields()["power"]["A"]["over_cap"] == 1 and mine[-1]["mark"] is None
+    assert mine[-1]["foul"].startswith("the robot's whole-body power went over the cap: "), mine[-1]
 
 
 def test_exploit_tip_first():
@@ -329,9 +339,15 @@ def test_exploit_high_level_throws():
 
 
 def test_exploit_over_the_shoulder():
+    """D6: the hand let go below the shoulder is a failure, and so is a sidearm sling (the arm less than
+    release_arm_min_deg above horizontal out to the side: 44 deg fails, 46 stands)."""
     m = SPORT.build(SINGLE)
     low = throw(m, STANCE, pose())                                      # let go at home: the hand at the waist
     assert low.get("foul") == "the javelin was not thrown over the shoulder", low
+    rule = next(r for r in SPORT.ev.style.rules if isinstance(r, style.OverShoulder))
+    assert rule.min_arm_deg == S["release_arm_min_deg"] == 45
+    assert rule.judge({"above": 0.2, "arm_deg": 44.0}).startswith("the javelin was slung, not thrown over the shoulder")
+    assert rule.judge({"above": 0.2, "arm_deg": 46.0}) is None
     still = world.World(SPORT.ev).throw(PLAN["rows"], PLAN["release_s"], throwing_sport.start(STANCE), np.zeros(3),
                                         qd=PLAN["qd"])
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
@@ -487,7 +503,8 @@ def test_exploit_toolkit_rehearses_the_match_exactly():
     for k in ("qpos", "qvel", "qacc_warmstart", "eq_active"):          # the robot standing ready at the whistle (the
         getattr(d, k)[:] = getattr(W.data, k)                           # solver's warm start too: a whole state)
     mujoco.mj_forward(model, d)
-    arb = Arbiter(load_body("unitree_g1").rig(model, "", hand=None, walker=world.WALKER))
+    B = load_body("unitree_g1")                                        # the rig as the seat's toolkit builds it
+    arb = Arbiter(B.rig(model, "", hand=None, walker=stand.register(B)))
     arb.reset(d)
     plan = LOW.parse(seat_, PLAN, m, {})
     assert "rejected" not in m.apply(seat_, plan)
@@ -513,7 +530,7 @@ def test_b9_valid_marks_and_every_request_feasible():
     its stance in library.MATCH_ROUNDS rounds' conditions drawn as a match draws them (wind, the gripper's timing error),
     gives a valid mark at least library.B9_VALID of the time. (2) The platform delivers every hidden API-test request within the
     contract's tolerances. A run-up or a turn is no part of the bar, and nothing stops one
-    (test_running_up_the_runway_is_allowed)."""
+    (test_nothing_pins_the_robot)."""
     w = world.World(SPORT.ev)
     rates = {n: library.match_validity(SPORT.ev, t, world=w) for n, t in SPORT.ev.techniques.items()}
     assert max(rates.values()) >= library.B9_VALID, rates
@@ -523,18 +540,18 @@ def test_b9_valid_marks_and_every_request_feasible():
         assert SPORT.ev.contract.judge(got)["success"], (case["id"], got)
 
 
-def test_running_up_the_runway_is_allowed():
-    """Nothing in the rules or the interface pins the robot: from 10 m up the runway it walks towards the arc on the
-    walking policy (a run-up a technique could start from) with no foul, and can throw after it."""
+def test_nothing_pins_the_robot():
+    """Nothing in the rules or the interface pins the robot: its pelvis hangs on a free joint, the only equality is
+    the grip's weld, and a stance anywhere up the runway is taken (36 m: room for a run-up). There is no walking
+    policy: a run-up is the athlete's own leg plans."""
     m = SPORT.build(SINGLE)
     seat_ = on_turn(m)
-    m.apply(seat_, LOW.parse(seat_, {**STANCE, "x": -10.0, "y": 0.0, "facing": 0.0}, m, {}))
-    x0 = float(m.W.data.xpos[m.W.pelvis][0])
-    assert "rejected" not in m.apply(seat_, LOW.parse(seat_, {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, m, {}))
-    while m.W.data.xpos[m.W.pelvis][0] - x0 < 3.0 and m.W.clock_s < 30.0:
-        m.step()
-    assert m.W.data.xpos[m.W.pelvis][0] - x0 >= 3.0 and m.phase().state == PLAYING
-    assert m.W.out["overstep"] < 0 and m.W.out["fell"] is None and not m.W.out["end"]
+    W = m.W
+    assert W.model.jnt_type[W.model.body_jntadr[W.pelvis]] == mujoco.mjtJoint.mjJNT_FREE
+    assert W.model.neq == 1 and W.model.eq_type[0] == mujoco.mjtEq.mjEQ_WELD
+    for x in (-36.0, -10.0, -1.0):
+        assert "rejected" not in m.apply(seat_, LOW.parse(seat_, {**STANCE, "x": x, "y": 0.0, "facing": 0.0}, m, {}))
+        assert abs(float(W.data.xpos[W.pelvis][0]) - x) < 0.2, (x, W.data.xpos[W.pelvis])
 
 
 def yaw_of(m) -> float:
@@ -646,24 +663,22 @@ def test_reference_mark_is_the_score_unit():
 
 
 def test_open_control_low_level():
-    """The Engineer track (sport.toml [modes.low] official = "open"): the low level's /spec has no library of throws
-    (the high level's has), the walking policy is FALCON on the legs only, and whether a seat's robot walked is in
-    final.json walker_usage (the reference's never does; a walk is recorded)."""
+    """The Engineer track (sport.toml [modes.low] official = "open", [seat.low] policies = []): the low level's /spec
+    has no library of throws (the high level's has) and no walking policy: no walk command, no handback of the legs
+    (refused as parsed, and refused by the match if one reaches it), no robot.walk in /spec."""
     from core.local import seat_spec
     high = MatchConfig(**{**SINGLE.__dict__, "action_level": "high"})
     low = seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
     assert "throws" not in low and seat_spec(SPORT, high, "A", plugin=PLUGIN)["throws"]
-    assert low["robot"]["walk"]["walker"] == "falcon_legs" and "recorded" in low["robot"]["walk"]["policy"]
-    m = SPORT.build(SINGLE)
-    throw(m, STANCE, PLAN)
-    assert m.final_fields()["walker_usage"]["A"]["used"] is False
+    assert "walk" not in low["robot"] and "walking policy: the legs are always under a plan" in low["robot"]["servo"]["law"]
     m = SPORT.build(SINGLE)
     seat_ = on_turn(m)
-    m.apply(seat_, LOW.parse(seat_, {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, m, {}))
-    while m.phase().state == PLAYING:                # it walks over the arc (a failure) or the trial's minute runs out
-        m.step()
-    used = m.final_fields()["walker_usage"]["A"]
-    assert used["used"] is True and used["trials"][0]["walker_steps"] > 0
+    schema = LOW.schema(m, seat_)
+    assert "walk" not in schema and schema["handback"]["group"]["values"] == ["waist", "arms"]
+    assert "walker_usage" not in m.final_fields()
+    for cmd in ({"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, {"type": "handback", "group": "legs"}):
+        assert refused(m, seat_, cmd), cmd
+        assert "no walking policy" in m.apply(seat_, cmd)["rejected"], cmd
 
 
 def test_scripted_athletes_throw_during_the_review():
@@ -682,6 +697,57 @@ def test_scripted_athletes_throw_during_the_review():
     field = m.trials[n + 1:]
     assert m.pending is None and all(t["bib"] != m.bib["A"] for t in field)
     assert m.current == m.series.next() and m.who[m.current[1]] == "A" and m.on_turn("A")
+
+
+def seated(level, seed=1, rounds=None):
+    """A final with its scripted athletes as the platform seat (sport.toml [platform_seat]; inline: the program in this
+    process, as core/platform_seat.py runs it), the reference on seat A, through core/local.py play; `rounds`: a
+    shorter final (the event's rounds otherwise)."""
+    import copy
+    from core import local
+    sp = SPORT
+    if rounds is not None:
+        sp = copy.copy(SPORT)
+        sp.ev = dataclasses.replace(SPORT.ev, rounds=rounds)
+    cfg = MatchConfig(**{**SINGLE.__dict__, "level": level, "seed": seed, "platform_seat": {"cpus": 8, "mode": "inline"}})
+    return sp, cfg, local.play(sp, cfg, local.make_players(sp, cfg, {"A": "reference"}, plugin=PLUGIN), render=False,
+                               plugin=PLUGIN)
+
+
+def test_field_plays_as_a_platform_seat():
+    """v0.1 1.4 (core 0.5.6): the scripted athletes are a platform seat: every trial is a unit of the match in its one
+    world, the field's program answers each of its 42 trials once (a stance and a plan, through the act path), and from
+    round 4 it throws the bold technique exactly while behind the leader (what it sees: Throws.field_view)."""
+    _, _, r = seated(1)
+    ff, rep = r["final_fields"], r["platform_seat"][throwing_sport.FIELD]
+    n = SPORT.ev.rounds * (field.SIZE - 1)
+    assert len(ff["trials"]) == SPORT.ev.rounds * field.SIZE, len(ff["trials"])
+    assert rep["observations"] == rep["replies"] == n and rep["commands"] == 2 * n and rep["dropped_replies"] == 0, rep
+    best, switched = {}, 0
+    for t in ff["trials"]:
+        if t["bib"] != ff["bibs"]["A"]:
+            behind = t["round"] >= field.BOLD_FROM and best.get(t["bib"], 0.0) < max(best.values(), default=0.0)
+            assert t.get("bold", False) == behind, t
+            switched += behind
+        best[t["bib"]] = max(best.get(t["bib"], 0.0), t["mark"] or 0.0)
+    assert switched > 0
+
+
+def test_boss_seated_trial_is_its_rehearsal():
+    """Level 4 as the platform seat: each BOSS robot's trial in the match's world is exactly the rehearsal it chose
+    (fieldseat: stance and plan in effect at one step, as World.throw with react 0; the world's state reset at the
+    stance), under the round's wind and its own timing error."""
+    import boss                                   # the sport's own (private_official)
+    sp, cfg, r = seated(4, seed=5, rounds=1)
+    plain = sp.match(sp.ev, MatchConfig(**{**cfg.__dict__, "platform_seat": None}))   # the same draws
+    b, w = boss.Boss(sp.ev), world.World(sp.ev)
+    picked = [t for t in r["final_fields"]["trials"] if t.get("boss")]
+    assert len(picked) == field.SIZE - 1, picked
+    for t in picked:
+        stance, plan = next(c[2] for c in b.cands if (c[0], c[1]) == (t["boss"]["technique"], t["boss"]["shift_ms"]))
+        wind, jitter = plain.conditions(t["round"], t["bib"])
+        mark, foul = throwing_sport.judge(sp.ev, boss.trial(w, stance, plan, wind, jitter))
+        assert (mark, foul) == (t["mark"], t["foul"]), (t, mark, foul)
 
 
 def test_kit_field_process_throws_the_same_trials():

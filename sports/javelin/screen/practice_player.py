@@ -1,7 +1,7 @@
-"""The practice player's technique and strength (sport.toml [devworld.practice_player]; the partner itself: practice_player/partner.py).
-Platform side only: screen/ is never in the sim, a seat or the partner's container (tools/sportlib.py NOT_IN_SIM).
+"""The practice player's technique and strength (sport.toml [devworld.practice_player]; the practice player itself: practice_player/partner.py).
+Platform side only: screen/ is never in the sim, a seat or the practice player's container (tools/sportlib.py NOT_IN_SIM).
 
-  make      the partner's two techniques, each from a search of its own with the kit's optimizer
+  make      the practice player's two techniques, each from a search of its own with the kit's optimizer
             (kit_offline.throwing.optimize: CMA-ES over its synergies from its hand-made start, scored in the event's world),
             its own seeds and settings (SEARCHES; the kit's own run: seed 0, sigma 0.3, 60 candidates, 1500
             generations): far, scored in still air, until its way reaches FAR_M; safe, which must also stay valid in a
@@ -11,13 +11,13 @@ Platform side only: screen/ is never in the sim, a seat or the partner's contain
   pick      from the searches' ways (every new best valid technique): far = the first whose still-air mark reaches
             FAR_M, safe = the farthest of the other techniques (of both ways) no farther than far in still air that
             stays valid in a tail wind of PICK_TAIL m/s, also with a little slower tempo and the gripper's timing error
-            of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds, and the partner's switch (tail_m_s: the
+            of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds, and the practice player's switch (tail_m_s: the
             tail wind the far one stands in those variants, less READ_SHORT); writes practice_player/technique.json (with each
             one's still-air mark and its valid share in a match's winds)
-  strength  the partner as the player of the official single format against level L's scripted robots (core/local.py
+  strength  the practice player as the player of the official single format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
-            partner against one athlete)
+            practice player against one athlete)
 
     python3 sports/javelin/screen/practice_player.py make [--workers 32] [--out DIR]       (regenerates practice_player/technique.json)
     python3 sports/javelin/screen/practice_player.py pick --out DIR                                    (again from DIR's ways)
@@ -50,7 +50,7 @@ PICK_TAIL = 3.0                   # the safe technique: must stand this tail win
 SAFE_VALID = 0.95                 # ... and be valid in this share of a match's rounds (library.match_validity), the
 SAFE_TOP = 8                      # farthest of the SAFE_TOP farthest that stand the tail wind (each costs 30 throws)
 TAIL_STEP = 0.25                  # the far technique's tail-wind tolerance, measured in these steps (m/s)
-READ_SHORT = 0.4                  # the partner reads a tail wind about this much short (median, 40 rendered rounds)
+READ_SHORT = 0.4                  # the practice player reads a tail wind about this much short (median, 40 rendered rounds)
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
             "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there; 10-22: 11, 44, 51)
 STRENGTH_SEED0 = 1                # strength: official single finals of seeds 1.. (never practice seeds)
@@ -200,7 +200,7 @@ def pick(out: str) -> dict:
 
 # ------------------------------------------------------------------------------------------------------- strength
 def one_final(args) -> dict:
-    """One official single final (seed, level) with the partner on seat A, its images drawn."""
+    """One official single final (seed, level) with the practice player on seat A, its images drawn."""
     seed, level = args
     sys.path.insert(0, os.path.join(SPORT, "practice_player"))
     import partner
