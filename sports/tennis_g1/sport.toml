@@ -191,6 +191,10 @@ prepare_timeout_s = 7200              # the preparation, 2 h (the owner 2026-10-
                                       # a worst-case game at x10 + margin; the match window = agent_timeout_s - this)
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
 video_timeout_s = 1200
+replay_timeout_s = 3600               # the fresh-process replay after the match (core/service.py finalize; default 600 s, a
+                                      # replay that does not finish voids the whole match): the declared worst case is 1500 s
+                                      # of world time ([termination]); a world step costs about 1.9 x the dev host's on a
+                                      # slower CPU (the rented EPYC 7C13, 2026-10-30); soccer_hsl declares the same
 
 [termination]                         # the declared worst case (tests/test_tennis_g1.py checks the world keeps it).
                                       # Revision 4 (the owner 2026-10-27: the standard tie-break game, about 1500 s, about
