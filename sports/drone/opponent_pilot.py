@@ -68,7 +68,7 @@ class ScriptedPilot:
     def control(self, world):
         me = world.crafts[R.OPP]
         k = world.tick
-        st = me.status()
+        st = me.status(truth=True)   # the platform's fly controller: the true state
         st.update(step=k, heat=world.round_no, world="running", flight_over=me.done)
         if k >= self.next_k:
             self.next_k = k + round(bp.CADENCE / R.DT)
@@ -489,7 +489,7 @@ class PeerPilot:
 
     @staticmethod
     def _state(world, me):
-        st = me.status()
+        st = me.status(truth=True)   # the platform's fly controller: the true state
         st.update(step=world.tick, heat=world.round_no, world="running", flight_over=me.done)
         return st
 
@@ -557,7 +557,9 @@ class PeerPilot:
                 return out
             if self.brain is None:
                 self.brain = self._start(match)
-            st = match.observe(R.OPP)
+            # the RL level reads the true state (declared DP2: its own drone's true state and the per-gate calls);
+            # the camera levels get a player's observation (sensors only, the timing system's laps)
+            st = match._observe(R.OPP, truth=bool(self.rl))
             st.update(step=int(k), world="running", seat=R.OPP)
             if self.rl:                                  # the RL level: the true world state, no image
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}

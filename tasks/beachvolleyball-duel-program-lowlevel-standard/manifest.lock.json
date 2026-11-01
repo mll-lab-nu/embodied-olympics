@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:11ec8244a0d9677248a473000dc2af5c0a161410d2de12d059ab8854e17e37f4",
+   "digest": "sha256:ab16c9954be25bb537aae23689b14e05d6738d4681047d712c3e240add7e1c61",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:9ac8918044f2ba6b9921b997734c816fd106a57aab8218d36f862d4e04c053fb",
+   "digest": "sha256:6a0208df353e40ab16b041f33fccc18567596e4d4a14b7ffab9e6c59be0a243c",
    "ref": "beachvolleyball-judge@beachvolleyball-19"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d206ddca81d6a9b7230157423239385db0ee31cdc2f59a9c445b9e2b0c6f9cdf",
+   "digest": "sha256:e8cb081d20c972cb00884e77d99910237c0fb1f8f490f2fe1a5b2321c93ea068",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,17 +24,17 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:7ee3f71bb722e0b0bc1c93fc1aab3e5ebbdf33c5b454c48ca9b1f766f94c99f3",
+   "digest": "sha256:302f5bd8cef750255a3381b68c1c0bf8e54e39a984d09812bbb040e99b4ddca4",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
-   "digest": "sha256:ac8d8328b1e00db3c17694323c8680c925c5ba3db705d43866ec2e62064074d6",
+   "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c19d0668b3c15ad110037566e796dc999ea7ddf71f619a6b5327de47e5848d6a",
+   "digest": "sha256:1520bf1c2a090d1a06d433cb35be524cc5d3f1fbe4a6591f52d1452affc39007",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:048f0d2d90292cc8134d05f4dcd57851fe71589c646ea811d1cebf485456e054",
+   "digest": "sha256:e625affb6f81d89320e0417efa9107c11e7e5d2ff9eb22ccb344aabe1bf4816a",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:824a46187f3862d37891b682e593da56ceb49c8611343cbcb76917621cb963e1",
+   "digest": "sha256:6974fa6b837604603ec64e49e5df1aafb8c504a3e69303e56c59e45515b95f26",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:b8da16f3c65ee7181f0dac7e385cda89f446aa064028c71375f4663ef6cf1a57",
+   "digest": "sha256:0752be3860c03ed16e71b23e5f54e2bbc777a3a52f380902cbcc3fdb5a1cb787",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:90b326a2f86adc63af60287fc56783083cfcfebc22330e261565747799414750",
+  "digest": "sha256:0c08b88e512778a83cb015fceed0a08a86fe2ce4a03925826e997f4da37a48dc",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:d955206cc1c7cfeb3d0397b0030eb85f033ec970dc64c6b3418c41f7adf281e4",
+   "source": "sha256:c7314ce2e91fad87600c07efa9992f96577afcb9f3de86f9976d012d775989c7",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:715334b586fc4b67621ea8358221c4d0f6d5030d522e8ee4e2ff983cc49400e1",
+  "digest": "sha256:bee6f9feb2a51d62677813ef93f5f6a66b59bf014fca25dbe8cdd154d289baad",
   "path": "taskspec.json"
  }
 }

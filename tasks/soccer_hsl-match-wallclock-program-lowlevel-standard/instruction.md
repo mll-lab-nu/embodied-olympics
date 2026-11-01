@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Engineer track
 
 ## 1. Goal
-You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a team of three Booster T1 robots (23 DoF each) in a Robot soccer 3 v 3 (RoboCup HSL) match from seat `A`. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robots' control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -86,7 +86,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - The twin is one robot alone on the turf: the ball, the other robots, the referee and the cameras are in the match's simulator (and its practice copy, where your task has one).
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.

@@ -360,3 +360,8 @@ digest = "sha256:20c67e4b2f78e2a6ff0650c4c50a7b02ab664643db8d8fdda44393825af45fe
 [[tasks]]
 name = "robot-coding-bench/badminton_g1-match-program-standard"
 digest = "sha256:6b7dad5001c2fb22406606f8719f2d2483be915375aea6f096b3cfe369f9c370"
+
+[[tasks]]
+name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-standard"
+digest = "sha256:9bec788c7e694fc6d0b091a762b5b50001af482f247b1b9e4d2591ba52f87a28"
+

@@ -330,7 +330,7 @@ text = "If your program sends nothing, each robot keeps its last command: the la
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
 gpus = 1                              # the humanoid Engineer seat: half an RTX PRO 6000 (main defaults.toml [seat.gpu]; v0.1 1.1)
-memory = "16g"
+# memory: Athlete seats 16g (the pool default); Engineer seats 32g, pids 8192 (Chi 11-01: framework/task/defaults.toml [seat.memory] / [seat.pids], every sport)
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
 stage_timeout_s = 36000               # stage 2 (~25 in-process matches), stage 4 (20 per order, serial) and each stage 6
