@@ -74,8 +74,8 @@ AZ_REL = math.radians(30.0)                      # rad: a block's arm this far o
 FACE_TRIES = 8                                   # normals tried (the best first) for a block keeping the heading
 LEAN = (0.0, 0.35)                               # rad: the trunk's lean a block of the open reference plans on
                                                  # (our runner stands leaning forward about 0.25 rad)
-FACE_AZ = np.radians(np.arange(-30.0, 90.1, 5.0))  # rad: a block's arm outwards of a heading the robot keeps (block_plan
-                                                 # face: the open reference's, no turn on the way to its spot)
+FACE_AZ = np.radians(np.arange(-30.0, 90.1, 5.0))  # rad: a block's arm outwards of a heading the robot keeps
+                                                 # (ref_block_plan face: the open reference's, no turn on the way)
 BLOCK_HEEL = 0.04                                # m: a block meets the ball this far from its palm's centre towards
                                                  # the wrist (the heel: an effective mass of 3.6-11 kg over +-2.5 cm
                                                  # about it, the centre's 3-8, the corners' 1.6-2.5)
@@ -625,7 +625,7 @@ def block_posture(body: Body, side: str, n_trunk, arms_now, p=None, iters: int =
     return None if p is None else block_posture(body, side, n_trunk, arms_now, iters=iters)
 
 
-def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60,
+def ref_block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60,
                  lean: float = 0.0):
     """For a block along unit n by `arm`, its arm az_rel outwards of the robot's heading: (the heading, the palm's
     centre from where the robot stands: its pelvis on the ground, the trunk upright (lean: pitched forward this
@@ -642,16 +642,17 @@ def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ
     return yaw, c, heel / np.linalg.norm(heel)
 
 
-def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float,
-               az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,), face=None, lean: float = 0.0):
+def ref_block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool,
+                   rise: float, az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,), face=None,
+                   lean: float = 0.0):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
     the net first; Flight.block_aim), the contact height where the block's straight arm (az_rel outwards of the
-    heading) meets the ball (block_stance) found in a few rounds from each height of z0 in turn (the first that
+    heading) meets the ball (ref_block_stance) found in a few rounds from each height of z0 in turn (the first that
     finds one: a ball low near the net may go over only met higher): (the time, the palm's centre (its heel,
     BLOCK_HEEL from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading),
     or None. swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm
     PUSH_SHORT short of the straight arm then. face: the robot keeps this heading (rad; the arm then FACE_AZ outwards
-    of it, the normals of the grid with such an azimuth); lean: the trunk's (block_stance)."""
+    of it, the normals of the grid with such an azimuth); lean: the trunk's (ref_block_stance)."""
     normals = None
     if face is not None:
         el, a = np.meshgrid(BLOCK_ELEV, FACE_AZ)
@@ -671,7 +672,7 @@ def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_
                 if face is not None:                              # (the arm's azimuth that keeps the heading)
                     az_n = math.atan2(aim[0][1], aim[0][0])
                     az_rel = ((face - az_n if arm == "right" else az_n - face) + math.pi) % (2 * math.pi) - math.pi
-                pose = block_stance(body, arm, aim[0], stand_trunk, az_rel, iters, lean)
+                pose = ref_block_stance(body, arm, aim[0], stand_trunk, az_rel, iters, lean)
                 if pose is not None or face is None:
                     break
                 left = left[np.linalg.norm(left - aim[0], axis=1) > 1e-6]
@@ -1389,8 +1390,8 @@ SERVE_AT_S = 1.5                                 # s: low level, a two-hand serv
 
 
 class Reference:
-    KEEP_FACE = False                   # blocks with the robot facing the net (block_plan face): OpenReference's
-    PUSH = 0.0                          # m/s: an active block's swing first (block_plan swing; 0: still palms only)
+    KEEP_FACE = False                   # blocks with the robot facing the net (ref_block_plan face): OpenReference's
+    PUSH = 0.0                          # m/s: an active block's swing first (ref_block_plan swing; 0: still palms only)
 
     def __init__(self, spec, seat, seed=0, skill=None):
         self.spec, self.seed, self.skill = spec, int(seed), skill
@@ -1748,8 +1749,8 @@ class Reference:
             face, lean = (yaw, self.lean(robots)) if self.KEEP_FACE else (None, 0.0)
             plan, swing = None, 0.0
             for swing, rise in ((self.PUSH, PUSH_RISE),) * bool(self.PUSH) + ((0.0, RISE),):
-                plan = block_plan(self.body, self.flight, path, h, arm, (h * PASS[0], PASS[1]), COURT[:4], self.stand,
-                                  True, rise, swing=swing, face=face, lean=lean)
+                plan = ref_block_plan(self.body, self.flight, path, h, arm, (h * PASS[0], PASS[1]), COURT[:4],
+                                      self.stand, True, rise, swing=swing, face=face, lean=lean)
                 if plan is not None:
                     break
             if plan is None or plan[0] - lag < 0.3:
