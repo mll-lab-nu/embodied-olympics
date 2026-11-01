@@ -62,11 +62,14 @@ One `step()` is one 10 ms control step of the official world:
    the official soft contact itself (the hull geoms' direct solref and solimp: a spring-damper on the penetration that
    lasts ~20 ms, so its normal follows a moving, turning robot) with Coulomb friction at the contact point (the
    hull's friction, the ball's spin about the vertical tracked),
-   and at the dribbler opening (critically damped, as the bar); walls and goals (foam inside). The dribbler's grip:
+   and at the dribbler opening (its side walls and corners with the hull's contact, the kicker face with the part's solref); walls and goals (foam inside). The dribbler's grip:
    `assist.py`'s rules (engaged when the ball reaches the beam at a relative speed <= 5 m/s, released beyond the
    back / side / turn limits, out of its zone, at a kick; a spring-damper capped at 0.5 N). The kicker fires when an
    armed robot's beam sees the ball; the part reaches the ball after the solenoid's soft range (10 ms flat, 8 ms
-   chip, derived from `[kicker_model]`); the speed scatter 3 % and the direction scatter 1 deg as declared.
+   chip, derived from `[kicker_model]`); along the part's motion the ball leaves at the set speed, across it only the
+   face's friction acts (a ball sliding sideways keeps most of that motion), a ball beyond the plunger's width meets
+   its edge and turns outwards; the speed scatter 3 % and the direction scatter 1 deg as declared (1 deg measured with the
+   robot moving as well).
 5. **Referee.** Goal (fully in, below the goal height; a chip higher than 0.15 m since the last touch does not score),
    ball out (the restart position of the game controller, `restart_position()`), counters for crashes (> 1.5 m/s)
    and kicks over 6.5 m/s. No stop phase, no ball placement by robots, no fouls with free kicks, no cards, no
@@ -92,8 +95,8 @@ One `step()` is one 10 ms control step of the official world:
 ## Parity with the official world and what the twin simplifies
 
 `python3 -m ssltwin.parity official REF.json` then `/opt/train/bin/python -m ssltwin.parity twin OUT.json REF.json`
-prints the table (33 scenarios: runs, braking, turns, timeout, rolling, walls, drops, kicks, chips, dribbling,
-receiving, oblique hull contacts, a moving or turning robot batting the ball, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md` has the measured table.
+prints the table (38 scenarios: runs, braking, turns, timeout, rolling, walls, drops, kicks, chips, dribbling,
+receiving, oblique hull contacts, a moving or turning robot batting the ball, kicks off the opening's centre line, sliding across the plunger or turning, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md` has the measured table.
 
 | the official world | the twin |
 |---|---|
@@ -101,16 +104,18 @@ receiving, oblique hull contacts, a moving or turning robot batting the ball, co
 | soft contacts (restitution 0.53-0.60, friction on spin) | the hull: the same spring-damper and friction (official model); carpet, walls, goals: impulses with the restitution and spin friction measured in the official world (`calib.json`) |
 | the base: a rigid body (centre of mass 4.8 mm ahead of the yaw axis) under the PD | the same planar rigid body (mass, centre of mass, inertia from the official model) under the same PD |
 | robots turn when pushed off-centre | robots never turn from contacts (pushing differs most) |
-| plunger and chip shovel push the ball through contact | an impulse after the derived soft-range delay; a calibrated backspin for chips |
+| plunger and chip shovel push the ball through contact | an impulse after the derived soft-range delay along the part's motion, the face's friction across it, the plunger's edge beyond its width; a calibrated backspin for chips; no hop after a flat kick |
+| the dribbler opening: side walls, corners, kicker face | the same geometry and contact parameters in the ball's plane; the bar's height left out |
 | the bar's contact plus the capped grip | the capped grip only (same rules and cap) |
 | SSL-Vision: 4 cameras, occlusion, false balls | one noisy detection per frame, no occlusion, no false balls |
 | the full referee (stop, placement, fouls, cards) | goals, outs, restart positions, crash / overspeed counters |
 
 Recalibrate (`python3 -m ssltwin.official model > MODEL.json`, then `python -m ssltwin.calib REF.json --model MODEL.json --write`) after a change of the official world's robot, ball or contacts.
 
-Transfer check (the report's table): the same trained policy (the 1 h reference) on the same 800 starts, the official
-world against the twin: empty goal 72.8 % / 75.1 % goals (out 26.1 % / 23.8 %), against the keeper 55.0 % / 58.9 %
-(out 39.4 % / 36.5 %).
+Transfer check: the same trained policy on the same starts in the official world and in the twin (the report's table,
+`ssltwin.policy` for the official world, `ssltwin.policy --twin` for the twin). The target is within about 5 points in
+goals and in outs on both drills; check your own policy in practice all the same, one that leans on a contact the twin
+simplifies may differ more.
 
 ## Throughput and resources (measured; the report has the table)
 

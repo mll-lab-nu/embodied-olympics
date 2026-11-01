@@ -64,6 +64,15 @@ def scenarios(x_rest: float):
     add("kick_moving", "drive at 1.5 m/s into a resting ball 0.6 m ahead, armed flat 4 m/s", 1, 0,
         [(-3.0, 0.0, 0.0)], (-2.4, 0.0, None, 0.0, 0.0, 0.0), 250,
         lambda k: [(1.5, 0.0, 0.0, 4.0, 0.0, 0.0) if k < 60 else (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)])
+    # --- the opening and the plunger: an armed robot at speed, the ball off its line (the drives of the kick grid)
+    for name, doc, ball, cmd in (
+            ("kick_off_25", "2 m/s, the ball 2.5 cm off the line (the opening's corner), armed flat 5 m/s", (-1.7355, 0.025), (2.0, 0.0, 0.0, 5.0)),
+            ("kick_edge_35", "2 m/s, the ball 3.5 cm off the line (the plunger's edge), armed flat 5 m/s", (-1.7355, 0.035), (2.0, 0.0, 0.0, 5.0)),
+            ("kick_side", "2 m/s forward and 1 m/s to the left, armed flat 5 m/s (the ball slides across the plunger)", (-1.7857, 0.5581), (2.0, 1.0, 0.0, 5.0)),
+            ("kick_turn", "2 m/s forward while turning at 4 rad/s, armed flat 5 m/s", (-3.2568, 0.8523), (2.0, 0.0, 4.0, 5.0)),
+            ("bat_corner_25", "2 m/s, the ball 2.5 cm off the line, no kick (the opening's corner bats it)", (-1.7355, 0.025), (2.0, 0.0, 0.0, 0.0))):
+        add(name, doc, 1, 0, [(-3.0, 0.0, 0.0)], (ball[0], ball[1], None, 0.0, 0.0, 0.0), 130,
+            lambda k, c=cmd: [(c[0], c[1], c[2], c[3], 0.0, 0.0)])
     # --- dribbling
     add("dribble_catch_turn", "dribbler on, drive 1 m/s to the ball, hold, turn at 4 rad/s, then drive on", 1, 0,
         [(-3.0, 0.0, 0.0)], (-2.5, 0.0, None, 0.0, 0.0, 0.0), 400,

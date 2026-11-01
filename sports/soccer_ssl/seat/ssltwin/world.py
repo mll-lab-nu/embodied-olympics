@@ -442,9 +442,11 @@ class TwinWorld:
         vz = torch.where(chip, sp * math.sin(p.chip_angle), torch.zeros_like(sp))
         vbase = (vpt * kf.unsqueeze(-1)).sum(1)
         # a ball whose centre is beyond the plunger's width meets the plunger's edge: the contact normal, and with it the
-        # ball's direction, turns outwards (asin((|by| - w) / r)); the speed along it is the part's times its cosine
-        edge = (((by.abs() - wf).clamp_min(0.0) / r).clamp_max(0.95) * torch.sign(by) * kf).sum(1)
-        th_e = torch.asin(edge)
+        # ball's direction, turns outwards (the line from the edge, at the end of the soft range, to the ball's centre,
+        # which the soft contact lets sink); the speed along it is the part's times its cosine
+        x_edge = p.x_ball_min - r + p.soft_travel
+        edge = torch.atan2((by.abs() - wf).clamp_min(0.0), (bx - x_edge).clamp_min(1e-4))
+        th_e = (edge * torch.sign(by) * kf).sum(1)
         hs = hs * torch.cos(th_e)
         yaw = yaw + th_e
         dirn = torch.stack([torch.cos(yaw), torch.sin(yaw)], -1)
@@ -514,8 +516,13 @@ class TwinWorld:
         nb = _norm(rel, 1e-12)
         cos_c = p.front / p.robot_r                                             # the arc ends where x = front
         y_front = math.sqrt(p.robot_r ** 2 - p.front ** 2)
-        x_face = torch.where(by.abs() < p.cavity_hw, torch.full_like(bx, p.x_ball_min - r),
-                             torch.full_like(bx, p.front))
+        # the kicker face: at the coverage stop, or after a discharge on its way out under the coil's soft force (the
+        # travel to the strong range, soft_travel_m in kick_delay_flat: constant acceleration)
+        pend_f = (self.kick_t >= 0) & ~self.kick_isch
+        tau = ((p.kick_delay_flat - self.kick_t) / p.kick_delay_flat).clamp(0.0, 1.0)
+        out_f = torch.where(pend_f, p.soft_travel * tau * tau, torch.zeros_like(tau))
+        v_part = torch.where(pend_f, 2.0 * p.soft_travel * tau / p.kick_delay_flat, torch.zeros_like(tau))
+        x_face = torch.where(by.abs() < p.cavity_hw, p.x_ball_min - r + out_f, torch.full_like(bx, p.front))
         on_arc = bx <= nb * cos_c
         on_face = ~on_arc & (by.abs() <= y_front)
         cx = torch.full_like(bx, p.front)
@@ -542,7 +549,7 @@ class TwinWorld:
             # the kicker face at rest: the official face's contact (solref time constant, critically damped), damping
             # implicit as its time constant is close to the 2 ms sub-step; it stops the ball at the rules' coverage
             cav_on = hit & cav
-            vn_cav = (vn + h * p.face_d * p.face_k * pen) / (1.0 + h * p.face_d * p.face_b)
+            vn_cav = v_part + (vn - v_part + h * p.face_d * p.face_k * pen) / (1.0 + h * p.face_d * p.face_b)
             dvn = dvn + torch.where(cav_on, (vn_cav - vn).clamp_min(0.0), torch.zeros_like(vn))
             # the hull: the official contact itself, a spring-damper on the penetration (the hull geoms' direct solref
             # (-k, -b) scaled by solimp's impedance d: the reference acceleration d (k pen - b v_n)), never pulling;

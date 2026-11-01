@@ -142,6 +142,7 @@ class TwinParams:
     com_x: float
     mu_hull: float
     mu_face: float
+    soft_travel: float
     x_ball_min: float
     face_k: float
     face_b: float
@@ -259,6 +260,7 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         mu_face=float(decl["kicker_model"]["face_friction"][0]),   # the plunger's face
         # the plunger's face: mjsolref (time constant, damping ratio) -> reference acceleration d (k pen - b v_n), MuJoCo's
         # b = 2 / (dmax tc), k = 1 / (dmax^2 tc^2 ratio^2), d = solimp's dmax
+        soft_travel=float(decl["kicker_model"]["soft_travel_m"]),
         face_d=float(decl["kicker_model"]["face_solimp"][1]),
         face_b=2.0 / (float(decl["kicker_model"]["face_solimp"][1]) * float(decl["kicker_model"]["face_solref"][0])),
         face_k=1.0 / (float(decl["kicker_model"]["face_solimp"][1]) ** 2 * float(decl["kicker_model"]["face_solref"][0]) ** 2

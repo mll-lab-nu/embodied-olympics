@@ -179,6 +179,26 @@ def test_kick_and_goal():
     assert 5.8 < vmax < 6.05 and goal == 1 and int(w.score[0, 0]) == 1
 
 
+def test_kick_off_the_line():
+    """the opening: a ball off the line meets a corner (pushed towards the middle), beyond the plunger its edge (outwards)"""
+    if _skip_without_torch():
+        return
+    from ssltwin.world import TwinWorld
+    w = TwinWorld(3, 1, 0, dtype=torch.float64, kick_noise=False)
+    e = torch.arange(3)
+    w.set_robots(e, torch.tensor([[[-3.0, 0.0, 0.0]]] * 3, dtype=torch.float64))
+    w.set_ball(e, torch.tensor([[-1.7355, 0.025], [-1.7355, 0.025], [-1.7355, 0.035]], dtype=torch.float64))
+    z = torch.zeros(3, 1, dtype=torch.float64)
+    fw, kick = torch.full_like(z, 2.0), torch.tensor([[0.0], [5.0], [5.0]], dtype=torch.float64)
+    for _ in range(95):
+        w.command(torch.ones(3, 1, dtype=torch.bool), fw, z, z, kick, z, z)
+        w.step()
+    vy = w.bv[:, 1]
+    assert vy[0] < -0.3, vy                # the corner bats it towards the middle
+    assert -0.6 < vy[1] < 0.0, vy          # the corner, then the plunger along its motion
+    assert vy[2] > 0.5 and w.bv[2, 0] > 5.0, w.bv[2]    # the plunger's edge
+
+
 def test_deterministic():
     if _skip_without_torch():
         return
