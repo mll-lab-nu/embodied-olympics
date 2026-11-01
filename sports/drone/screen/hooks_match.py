@@ -1,4 +1,4 @@
-"""Drone, revision 7: the screening hooks of the format match (seat A against the scripted pilot, npc.py, levels 1-3;
+"""Drone, revision 7: the screening hooks of the format match (seat A against the scripted pilot, opponent_pilot.py, levels 1-3;
 one shared airspace), high level. The racing format's hooks (hooks.py) are unchanged: racing flies one drone per
 world as before. Not part of the simulator.
 
@@ -25,7 +25,7 @@ can L3 be won (a search over the reference's tunables, truth; screening only)
                    world: the diagnosis of the L3 crashes)
   kcaxis_truth[_p<P>]  reference_truth whose keep_clear limits only its velocity towards the drone ahead (the
                    sideways part, its line-keeping against the wind, kept), optionally against an L3 pilot at pace P
-  npc3_p<P>_g<G>[_cam]  reference_truth (camera reference with _cam) against an L3 scripted pilot at pace P that
+  opp3_p<P>_g<G>[_cam]  reference_truth (camera reference with _cam) against an L3 scripted pilot at pace P that
                    leaves the start line G s late (the candidates for a lower L3)
 """
 from __future__ import annotations
@@ -216,16 +216,16 @@ def _search(variant):
 def prepare(variant, opts):
     """solo_truth: the scripted pilot never leaves the start line (process-wide: one match per process)."""
     if variant == "solo_truth":
-        import npc
+        import opponent_pilot
         for lv in (1, 2, 3):
-            npc.GIVE_START_S[lv] = 1e4
+            opponent_pilot.GIVE_START_S[lv] = 1e4
     if variant.startswith("kcaxis_truth_p"):
-        import npc
-        npc.PACE[3] = float(variant.rsplit("_p", 1)[1])
-    if variant.startswith("npc3_"):
-        import npc
+        import opponent_pilot
+        opponent_pilot.PACE[3] = float(variant.rsplit("_p", 1)[1])
+    if variant.startswith("opp3_"):
+        import opponent_pilot
         p, g = variant.split("_")[1:3]
-        npc.PACE[3], npc.GIVE_START_S[3] = float(p[1:]), float(g[1:])
+        opponent_pilot.PACE[3], opponent_pilot.GIVE_START_S[3] = float(p[1:]), float(g[1:])
 
 
 def make_player(variant, spec, seat, seed, delay, opts):
@@ -236,9 +236,9 @@ def make_player(variant, spec, seat, seed, delay, opts):
         f, lane, d = _search(variant)
         return Search(spec, seat, seed, truth=truth_fn(seed, int(spec["configuration"]["level"])), f=f, lane=lane,
                       delay=d)
-    if variant == "solo_truth" or (variant.startswith("npc3_") and not variant.endswith("_cam")):
+    if variant == "solo_truth" or (variant.startswith("opp3_") and not variant.endswith("_cam")):
         variant = "reference_truth"
-    elif variant.startswith("npc3_"):
+    elif variant.startswith("opp3_"):
         variant = "reference"
     level = int(spec["configuration"]["level"])
     if variant == "rammer_truth":
@@ -264,7 +264,7 @@ def wants_images(player, m, seat):
 def augment_view(view, m, seat, player):
     """rammer_truth only: the scripted pilot's true position (screening only, never in a task)."""
     if isinstance(player, Rammer) and player.truth is not None:
-        c = m.ev.heat.races.get(R.NPC)
+        c = m.ev.heat.races.get(R.OPP)
         if c is not None and not c.done:
             view["opponent_truth"] = c.pos().tolist()
 

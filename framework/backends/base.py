@@ -67,6 +67,9 @@ class Plan:
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
     hooks: dict = field(default_factory=dict)      # test hooks: {"running": fn(backend, handle)}
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
+    brief: dict | None = None                      # a competition's fixture: what each seat gets (model_seats.seat_brief:
+    #                                                the composed instruction per seat, `game rules` = Part A + Part B);
+    #                                                None: ad hoc, the frozen files as they are
 
 
 CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
@@ -213,10 +216,20 @@ def declared_service_guarantees(kind: str) -> list[dict]:
 
 
 def gpu_class_matches(want: str, name: str) -> bool:
-    """A GPU model name (nvidia-smi: "NVIDIA GeForce RTX 4090") is of the TaskSpec's gpu_class ("rtx4090")."""
+    """A GPU device name is of the TaskSpec's gpu_class: "<model>" ("rtx4090" for "NVIDIA GeForce RTX 4090") or
+    "<model>/mig-<profile>" (Chi 10-31, the official class "rtxpro6000/mig-2g.48gb+gfx": half an RTX PRO 6000, one
+    MIG instance; gpu_models() names a MIG instance "<GPU name> MIG <profile>"). With a profile only an instance of
+    that profile matches: a whole card, or another slice, is not of the class."""
     import re  # noqa: PLC0415
     norm = lambda x: re.sub(r"[^a-z0-9]", "", str(x).lower())  # noqa: E731
-    return bool(norm(want)) and norm(want) in norm(name)
+    model, _, profile = str(want).partition("/")
+    n = norm(name)
+    if not norm(model) or norm(model) not in n:
+        return False
+    if not profile:
+        return True
+    mig = re.search(r"\bMIG\s+(\S+)", str(name))
+    return bool(mig) and norm(profile) == "mig" + norm(mig.group(1))
 
 
 class Backend(abc.ABC):
@@ -363,9 +376,17 @@ class Backend(abc.ABC):
                 "checks": rows, "result": result, "reservation": reservation}
 
     def gpu_models(self) -> list[str]:
-        """The model names of this host's GPUs (nvidia-smi; [] without GPUs)."""
+        """The device names of this host's GPUs (nvidia-smi; [] without GPUs): a GPU in MIG mode gives one name per
+        MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets: Chi 10-31, gpu_class_matches)."""
         from framework.run import admission  # noqa: PLC0415
-        return [str(g.get("name")) for g in admission.gpu_table() if g.get("name")]
+        migs = admission.mig_table()
+        out = []
+        for g in admission.gpu_table():
+            if not g.get("name"):
+                continue
+            mine = [m for m in migs if m["gpu"] == g["index"]]
+            out += [f"{g['name']} MIG {m['profile']}" for m in mine] or [str(g["name"])]
+        return out
 
     @abc.abstractmethod
     def provision(self, plan: Plan): ...
@@ -662,9 +683,19 @@ class GatewayTail:
                     self.records[s].append(rec)
 
     def access(self) -> dict:
+        """{seat: model_access}, with `credential_failures` (framework/run/monitor.py) for a seat whose first calls
+        failed for its credentials (the monitor's early stop)."""
         from framework.judge import gateway  # noqa: PLC0415
+        from framework.run.monitor import credential_failures  # noqa: PLC0415
         self.poll()
-        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+        out = {}
+        for s, r in self.records.items():
+            if r:
+                out[s] = gateway.model_access(r)
+                cf = credential_failures(r)
+                if cf:
+                    out[s]["credential_failures"] = cf
+        return out
 
 
 def model_seats(plan) -> list:

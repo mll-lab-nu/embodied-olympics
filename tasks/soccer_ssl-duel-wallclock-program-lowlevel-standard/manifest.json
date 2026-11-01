@@ -57,8 +57,6 @@
    "sports/soccer_ssl/sim/division.py",
    "sports/soccer_ssl/sim/field.py",
    "sports/soccer_ssl/sim/frames.py",
-   "sports/soccer_ssl/sim/odometry.py",
-   "sports/soccer_ssl/sim/onboard.py",
    "sports/soccer_ssl/sim/referee.py",
    "sports/soccer_ssl/sim/stub_robot.py",
    "sports/soccer_ssl/sim/vision.py",
@@ -84,6 +82,7 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

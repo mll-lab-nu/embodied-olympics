@@ -5,8 +5,8 @@ seat; the practice `now` and `/observe` must have the match's shape (core/practi
 `now` and `observation`, nothing outside the whitelist, the same image and tile sizes).
 
     python3.12 tools/practice_check.py TASK_DIR [OPPONENT [SEED]] [--seat S]
-exit 0 = the same shape. OPPONENT = the sport's practice NPC (sport.toml [devworld.npc] name): the task's
-environment/practice_npc tree is mounted apart (/npc) and the NPC runs in the checking container (core/npc.py Local). Prints the report (JSON) of `python3 -m core.practice --check`.
+exit 0 = the same shape. OPPONENT = the sport's practice player (sport.toml [devworld.practice_player] name): the task's
+environment/practice_player tree is mounted apart (/practice_player) and the practice player runs in the checking container (core/practice_player.py Local). Prints the report (JSON) of `python3 -m core.practice --check`.
 
 The numeric consistency tests of the fully open practice (framework_arch_zh.md "练习环境"; fw-v1):
 
@@ -24,7 +24,9 @@ numeric_run in containers of its own (no network, limited):
 (b) sandbox vs full: the same image, the public-only tree against the full code; the state hash (Match.state_digest,
     the golden replays' hash) after every call identical. A transitional cut ([package] transitional_cut) may make them
     differ: the report names the first call that differs; such a gap is recorded for the file's split, never fixed in
-    the physics.
+    the physics. An Engineer seat's sandbox also lacks the learned weights its toolkit does not declare (weights
+    isolation, Chi 10-30); opponent none takes the other side off the field, so its robots need none of them and the
+    hashes still agree.
 exit 0 = (a) and (b) hold. Prints one JSON report.
 """
 import hashlib
@@ -191,15 +193,15 @@ def main(argv):
     cmd = ["docker", "run", "--rm", "--name", f"practice-check-{os.getpid()}", "--network", "none", "--cpus", "4",
            *docker_limits.args(sport, pids=512, memory="8g"), "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-w", "/srv", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1"]
-    npc_dir = task / "environment" / "practice_npc"
-    if len(argv) > 1 and env.get("PRACTICE_NPC_URL") and npc_dir.is_dir():
-        # the black-box practice NPC (core/npc.py) lives in its own container in the task; for this shape check (no
+    practice_player_dir = task / "environment" / "practice_player"
+    if len(argv) > 1 and env.get("PRACTICE_PLAYER_URL") and practice_player_dir.is_dir():
+        # the black-box practice player (core/practice_player.py) lives in its own container in the task; for this shape check (no
         # network) it runs in the checking container instead: its tree mounted apart, never in /srv
-        npc = (tomllib.loads((task / "environment" / "sim" / "sport" / "sport.toml").read_text()).get("devworld")
-               or {}).get("npc") or {}
-        if argv[1] == npc.get("name", "npc"):
-            env = {**env, "PRACTICE_NPC_URL": "", "PRACTICE_NPC_LOCAL": npc["player"], "PYTHONPATH": "/npc"}
-            cmd += ["-v", f"{npc_dir}:/npc:ro"]
+        pp = (tomllib.loads((task / "environment" / "sim" / "sport" / "sport.toml").read_text()).get("devworld")
+               or {}).get("practice_player") or {}
+        if argv[1] == pp.get("name", "practice_player"):
+            env = {**env, "PRACTICE_PLAYER_URL": "", "PRACTICE_PLAYER_LOCAL": pp["player"], "PYTHONPATH": "/practice_player"}
+            cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
     cmd += [image, "python3", "-m", "core.practice", "--check", *argv[1:]]

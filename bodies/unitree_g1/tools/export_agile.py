@@ -221,7 +221,7 @@ def closed_loop(src: Path, p, b: dict, ticks: int = 200, seed: int = 2) -> float
 
 
 def main(src: str, check: bool = False):
-    decl = tomllib.loads((HERE / "body.toml").read_text())
+    decl = tomllib.loads((HERE / "agile.toml").read_text())   # the walker's parameters (Chi 10-30: out of body.toml)
     A = decl["walk"]["agile"]
     src = Path(src)
     sha = hashlib.sha256(src.read_bytes()).hexdigest()

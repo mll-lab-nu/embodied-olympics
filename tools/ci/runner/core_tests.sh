@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # The core's unit tests (core/tests/test_*.py) in the sim image, each in its own container with the limits its
 # docstring names (no network). Several tests time wall-clock deadlines: run them on a quiet host (wait_load.sh).
+#   core_tests.sh [--select FILE]    FILE: JSON "all" or the test files tools/ci/scope.py picked (fw-ci job core)
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
 img="${EO_SIM_IMAGE:-ghcr.io/mll-lab-nu/eai-olympiad:0.1.0}"
+py="$(bash tools/ci/runner/venv.sh)"
+sel=()
+if [ "${1:-}" = --select ]; then sel=(--select "$2"); fi
+mapfile -t tests < <("$py" tools/ci/testmap.py list core "${sel[@]}") || { echo "::error::testmap.py failed"; exit 1; }
+echo "core tests: ${#tests[@]} of $(ls core/tests/test_*.py | wc -l)"
 run() {
   docker run --rm --network none --cpus 4 --memory 6g --pids-limit 1024 --user "$(id -u):$(id -g)" \
       -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa -v "$PWD:/w" -w /w "$img" python3 "$1"
 }
 fail=0
-for t in core/tests/test_*.py; do
+for t in "${tests[@]}"; do
+  [ -n "$t" ] || continue
   echo "::group::$t"
   if run "$t"; then
     echo "::endgroup::"

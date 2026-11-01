@@ -122,7 +122,7 @@ def test_base_reaches_goals_within_limits():
             r.step(lab.m, lab.d)
             b = r.pb
             worst["v"] = max(worst["v"], float(np.linalg.norm(b.v)) / L["speed_m_s"])
-            worst["a"] = max(worst["a"], float(np.linalg.norm(b.a)) / L["accel_m_s2"])
+            worst["a"] = max(worst["a"], float(np.linalg.norm(b.a)) / max(L["accel_m_s2"], L.get("brake_m_s2", 0.0)))
             worst["w"] = max(worst["w"], abs(b.w) / L["yaw_rate_rad_s"])
             worst["wd"] = max(worst["wd"], abs(b.wd) / L["yaw_accel_rad_s2"])
             if prev_a is not None:
@@ -134,7 +134,7 @@ def test_base_reaches_goals_within_limits():
                 q, qd, qdd = (x[j] for x in r.sp_table)
                 worst["sv"] = max(worst["sv"], float(np.hypot(qd[0], qd[1])) / L["speed_m_s"])
                 ka = "sa" if abs(qd[2]) < 0.05 else "sa_turning"    # see below
-                worst[ka] = max(worst.get(ka, 0.0), float(np.hypot(qdd[0], qdd[1])) / L["accel_m_s2"])
+                worst[ka] = max(worst.get(ka, 0.0), float(np.hypot(qdd[0], qdd[1])) / max(L["accel_m_s2"], L.get("brake_m_s2", 0.0)))
                 worst["sw"] = max(worst["sw"], abs(qd[2]) / L["yaw_rate_rad_s"])
                 lab.mj.mj_step(lab.m, lab.d)
         q = r.pose(lab.d)
@@ -168,7 +168,7 @@ def test_velocity_mode_within_limits_and_command_timeout():
                 prev_a = None              # spinning at full speed the robot lags (S13): the setpoint restarts
             b = r.pb
             worst["v"] = max(worst["v"], float(np.linalg.norm(b.v)) / L["speed_m_s"])
-            worst["a"] = max(worst["a"], float(np.linalg.norm(b.a)) / L["accel_m_s2"])
+            worst["a"] = max(worst["a"], float(np.linalg.norm(b.a)) / max(L["accel_m_s2"], L.get("brake_m_s2", 0.0)))
             worst["w"] = max(worst["w"], abs(b.w) / L["yaw_rate_rad_s"])
             worst["wd"] = max(worst["wd"], abs(b.wd) / L["yaw_accel_rad_s2"])
             if prev_a is not None:
@@ -256,7 +256,7 @@ def test_sport_may_only_tighten():
     r = SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"speed_m_s": 1.5}})
     assert r.base_lim.speed == 1.5
     try:
-        SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"accel_m_s2": 4.0}})
+        SSL.rig(lab.m, lab.d, lab.handles[0], {"base": {"accel_m_s2": 5.0}})
     except ValueError:
         pass
     else:

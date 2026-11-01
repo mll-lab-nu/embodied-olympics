@@ -1,7 +1,8 @@
-"""Robot soccer world: N v N Booster T1 lower bodies (N = SOCCER_TEAM_SIZE: 2 or 5), one ball, a referee (RoboCup HSL
-rules with the deviations of the README); the scripted coach (the single-player opponent team) is coach.py.
+"""Robot soccer world: N v N full Booster humanoids (N = SOCCER_TEAM_SIZE: 2, 3 or 5; the body SOCCER_BODY:
+booster_t1_23dof, the default, or booster_t2), one ball, a referee (RoboCup HSL rules with the deviations of the
+README); the scripted coach (the single-player opponent team) is coach.py.
 
-Everything that changes the world happens in World.advance() (one 20 ms control step = 10 physics steps of 2 ms) and
+Everything that changes the world happens in World.advance() (one 20 ms control step = 4 physics steps of 5 ms) and
 in World.command() (a robot's new command, applied at a control-step boundary). The referee's decisions (fouls, falls,
 goals, restarts, the penalty shoot-out) and the scripted team are deterministic functions of the simulator state, so
 the logged (step, robot, command) list replays the match bit-exactly in a fresh process (replay.py).
@@ -10,29 +11,25 @@ Coordinates: world frame of soccer_scene.py (team A attacks +x). A team's own fr
 turned by 180 degrees about z for B; every team attacks +x in its own frame. Functions with `tf` take/return team
 frame values.
 
-Walking: the released Booster T1 lower-body walking policy (SaiResearch/booster_soccer_models, MIT; models/), the
-earlier soccer tasks' controller: body-frame velocity command (vx, vy, wz) in [-1, 1] m/s, m/s, rad/s; 50 Hz policy,
-PD torques at 500 Hz. The four robots' policies are evaluated together in one batch (same order every step).
-
-Real limits (soccer-2v2-4; bodies/booster_t1/body.toml through bodies/servo.py Actuators and WalkCommand, the robot
-library's one limit path; sport.toml [legs] body): the leg motors' torques are the
-Booster URDF's (45 / 30 / 30 / 60 / 24 / 15 N m; the sai-mujoco model's ctrlrange is higher and not used), a torque
-that drives a joint in its direction of motion is limited by a linear torque-speed envelope (full torque up to 64 % of
-the URDF joint speed, none at it), each motor's torque limit folds back to its rated (continuous) torque, 60 % of the
-URDF torque, when its I^2 t thermal state is used up (the peak from a cold motor lasts about 5 s), and a robot's 12 leg
-motors share a 1 kW bus (soccer-2v2-10; all ESTIMATES of bodies/booster_t1 [motors]), and the walking command a policy sees moves toward the requested one by at
-most 2 m/s^2, 2 m/s^2, 4 rad/s^2 (ESTIMATE, the G1 joystick's). The feet meet the turf with a near-rigid contact
-(soccer-2v2-11, soccer_scene.FLOOR_SOLREF: no creep inside the friction cone).
-
-Kick (style "swing", the default): the right leg's model-based swing kick (swing_kick.py): once the walking controller
-has stopped the robot and the ball is (nearly) still (else the kick is called off after 1 s), the legs leave the
-policy (stance, weight onto the left foot, wind-up, a minimum-jerk swing through the ball as it lies when the kick
-starts, along the heading turned by `aim` with the foot turned to it, retract, lower, a joint-space return to the
-policy's standing targets, a stability check), then the policy takes the legs again and steps in place for 0.6 s;
-`power` in [0, 1] sets the swing's nominal peak foot speed 0.8 + 3.2 power m/s. Style "push": the earlier tasks'
-toe-poke (stand 0.5 s, restart the gait clock, run straight at
-v = 0.6 + 0.4 power holding the heading until a foot is past the ball's centre, at most twice the nominal 1.32 m run,
-stand 0.5 s).
+The robots (world soccer-rc-9, Chi 2026-10-27 "match real HSL completely"): the full official robots of the robot
+library (bodies/booster_t1_23dof: 23 DoF; bodies/booster_t2: 31 DoF) under the body-realism rule A + B
+(bodies/realism.py): the vendor's model, joint ranges, armature and torque-speed curves, the platform's fixed PD from
+the armature (bodies/vendor_body.py JointPD: kp = J w^2, kd = 2 zeta J w) every 5 ms physics step behind a 20 ms action
+latency, a 20 ms control step; no thermal model and no bus cap (left out by the rule). Every robot's joint targets
+come once per control step from one of two sources:
+  Athlete track (the skill layer, skills.py): learned skill policies over every joint (rl/skills/<body>/<skill>.npz,
+          NumPy float64): loco walks / runs / turns / stops on the walk command (scaled to the skill's command range,
+          WALK_SCALE), getup gets a fallen robot up by itself (the skill layer runs it when the robot is down: HSL 2026
+          has no referee lifting), and the ball skills (Kick, Receive, Dribble) plug into the kick slot (KICK_SKILL)
+          when their weights arrive; until then a kick command runs the INTERIM kick: the loco skill walks through the
+          ball along the aimed direction (interim_kick).
+  Engineer track (the joint level): the seat's rows of joint targets (every joint of the body, the entry's order),
+          clipped to the joint ranges; nothing else: balance, walking, getting up and
+          kicking are the program's.
+Up to soccer-rc-8 the robots were the sai-mujoco Booster T1 lower body (12 leg joints) on the released walking policy
+(torch), with model-based and learned 12-joint kicks (swing_kick.py, step_kick.py, rl_kick.py), Booster's deployment
+PD at 2 ms, an estimated motor model with I^2 t heating and a bus cap, and the referee standing a fallen robot up after
+3 s: all of that is gone.
 """
 from __future__ import annotations
 
@@ -40,39 +37,39 @@ import hashlib
 import json
 import math
 import os
-import sys
 from collections import deque
 
 import numpy as np
 
 import mujoco
 import soccer_scene as SC
-import step_kick as STK
-import swing_kick as SK
 from soccer_scene import BALL_R, CENTER_R, GOAL_H, GOAL_W, HALF_L, HALF_W, PEN_MARK, ROBOTS
 from soccer_scene import (BOARDS, GOAL_AREA, GOAL_D, PEN_AREA, PLAY_X, PLAY_Y, TEAM_SIZE)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-_ROOT = os.path.dirname(HERE)               # sim/ in a task (bodies/ next to sport/); sports/ in a checkout
-sys.path.insert(0, _ROOT if os.path.isdir(os.path.join(_ROOT, "bodies")) else os.path.dirname(_ROOT))
-from bodies import servo as SV  # noqa: E402
-import tomllib  # noqa: E402
-
-T1 = tomllib.loads(open(os.path.join(os.path.dirname(SV.__file__), "booster_t1", "body.toml"), "rb").read().decode())
-LEG_KEYS = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"] * 2   # JOINT_NAMES' motors
-MODELS_DIR = os.environ.get("RCB_SOCCER_MODELS", os.path.join(HERE, "models"))
-PHYS_DT, SUB = 0.002, 10
-CONTROL_DT = PHYS_DT * SUB                  # 20 ms: one control step = one walking-policy tick
+BODY, BODY_NAME, BW = SC.BODY, SC.BODY_NAME, SC.BW    # the robots' body entry (bodies/vendor_body.py VendorBody)
+JOINT_NAMES = list(BODY.joint_names)        # every joint of the body, the entry's order (the skills', the joint level's)
+NJ = len(JOINT_NAMES)
+PHYS_DT = float(BODY.physics_dt)            # 5 ms: the entry's PD rate ([controller] physics_dt_s)
+CONTROL_DT = 0.02                           # 20 ms: one control step = one skill tick = one joint-level row
+SUB = int(round(CONTROL_DT / PHYS_DT))      # 4 physics steps per control step
 TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-5"                    # RoboCup HSL Rule Book 2026 v1.1.1, Large division, M-Field (any team size;
-                                            # 3 v 3 = the official formats); up to soccer-2v2-11 the compact 2 v 2 rules
+REVISION = "soccer-rc-9"                    # soccer-rc-9 (Chi 2026-10-27, "match real HSL completely"): the full official
+                                            # robots (bodies/booster_t1_23dof, bodies/booster_t2; SOCCER_BODY) under the
+                                            # body-realism rule A + B (5 ms PD from the armature, vendor curves, 20 ms
+                                            # latency), the learned skill layer (skills.py: loco, getup), the HSL 2026
+                                            # fallen-robot rules (get up by itself: 20 s, 3 attempts; no referee lifting),
+                                            # playing with arms, the player-stance rule; soccer-rc-7 (Chi 2026-10-26): the
+                                            # ball rolls at 0.30 m/s^2 (ROLL_DECEL), the in-walk kick at a target ball
+                                            # speed, its direction scatter (KICK_AIM_SD); RoboCup HSL Rule Book 2026
+                                            # v1.1.1, Large division, M-Field (any team size; 3 v 3 = the official
+                                            # formats); up to soccer-2v2-11 the compact 2 v 2 rules
 GOALKEEPER = 1 if N >= 3 else None           # HSL Law 3: at most one designated goalkeeper (robot 1; 5 v 5)
-JOINT_NAMES = ["Left_Hip_Pitch", "Left_Hip_Roll", "Left_Hip_Yaw", "Left_Knee_Pitch", "Left_Ankle_Pitch",
-               "Left_Ankle_Roll", "Right_Hip_Pitch", "Right_Hip_Roll", "Right_Hip_Yaw", "Right_Knee_Pitch",
-               "Right_Ankle_Pitch", "Right_Ankle_Roll"]
+HEAD_JOINTS = [j for j in JOINT_NAMES if "head" in j]          # (yaw, pitch): the head camera's joints
+ARM_LINK = {"left_arm", "right_arm"}        # the entry's self-collision parts that are arms (the arms rule)
 
 # ---- match format (README "Rules") ---------------------------------------------------------------------------------
 HALF_S = float(os.environ.get("SOCCER_HALF_S", "600"))   # HSL Law 7.2: two halves of 10 minutes (soccer-rc-1; 5 up to
@@ -89,8 +86,44 @@ BALL_STOP_EXT_S = 3.0                       # HSL Law 7 ball stop rule: a period
 # [termination]). Without it a leading team gained the clock by keeping every robot off a still ball
 # (ADHOC-20261023T202822-eeb89a: 3 calls, about 3 x 77 s of the second half, E31)
 ALLOWANCE_ROUND_S, ALLOWANCE_MAX_S = 60.0, 300.0
-FALL_Z = 0.40                               # imu height below which a robot has fallen
-GETUP_S = 3.0                               # a fallen robot is stood up where it lies after 3 s
+# Fallen robots (world soccer-rc-9, HSL 2026 Law 12.5 "Incapable Robot", robot_players.tex "robots must recover from a
+# fall themselves", judgement.tex: referees do not prevent falls or lift robots; variables.tex FallenRobotGetUpTime,
+# FallenRobotGetUpAttempts, FallenRobotGetUpAttemptsDisturbed). Up to soccer-rc-8 the referee stood a fallen robot up
+# where it lay after 3 s (D10). Now:
+#   fallen      the trunk (the imu site) below FALL_Z, or the trunk's up axis more than FALL_TILT from the vertical
+#   standing    the trunk at least UP_Z high and within UP_TILT of the vertical; a fallen robot that stands for
+#               UP_HOLD_S has got up (event get_up)
+#   attempt     what the referee sees of a get-up (either track: the Athlete skill layer's learned get-up, the Engineer
+#               program's own): the trunk rises ATTEMPT_RISE_M above the lowest it has been since the fall (or since the
+#               last failed attempt); the attempt fails when the trunk sinks back below that low + ATTEMPT_RISE_M / 2 or
+#               after ATTEMPT_MAX_S without standing (event get_up_failed)
+#   incapable   no attempt within GETUP_START_S of the fall (or of the last failed attempt), or GETUP_ATTEMPTS failed
+#               attempts (GETUP_ATTEMPTS_DISTURBED when another robot touched it while it was down): the standard
+#               removal penalty, not counted towards the increments (Law 12.2)
+#   allowed     getting up in ready, set (Law 7.1: "except for the minimum necessary to get up"), playing and during an
+#               in-place penalty (Law 12.1); the world has no brief stop (its stoppages freeze the world)
+FALL_Z = round(0.59 * float(BODY.decl["rest"]["base_z_m"]), 3)    # T1 0.40 m (as up to soccer-rc-8), T2 0.58 m
+FALL_TILT = math.radians(60.0)
+UP_Z = round(0.85 * float(BODY.decl["rest"]["base_z_m"]), 3)      # T1 0.58 m, T2 0.83 m
+UP_TILT, UP_HOLD_S = math.radians(25.0), 1.0
+ATTEMPT_RISE_M = round(0.22 * float(BODY.decl["rest"]["base_z_m"]), 3)   # T1 0.15 m, T2 0.21 m
+ATTEMPT_MAX_S = 12.0
+GETUP_START_S, GETUP_ATTEMPTS, GETUP_ATTEMPTS_DISTURBED = 20.0, 3, 4
+FALLING_TILT = math.radians(35.0)           # a robot leaning this far is falling (the arms rule's "during a fall")
+# The Athlete track's get-up (the skill layer): a fallen robot goes limp FALL_SETTLE_S (it comes to rest), then the
+# getup skill runs at most GETUP_RUN_S; when it has not got up by then, limp LIMP_S and the next run
+FALL_SETTLE_S, GETUP_RUN_S, LIMP_S = 0.6, 10.0, 1.0
+# Player stance (HSL 2026 Law 12.5 "Player Stance"): the feet more than STANCE_FACTOR x the shoulder width apart (outer
+# edges) for STANCE_S: incapable. The shoulder width: the distance between the upper arms' outer faces with the arms
+# down (the shoulder roll links' origins + the upper arm's collision radius, from the entry's model)
+STANCE_FACTOR, STANCE_S = 1.5, 10.0
+# Playing with arms or hands (HSL 2026 Law 12.5: "moves its arms/hands to touch the ball"): an arm link (the entry's
+# self-collision parts left_arm, right_arm) touching the ball while moving towards it relative to the robot's trunk
+# faster than ARM_MOVE_V (a ball that runs into a still arm, or a robot walking with its arms still, is no foul), the robot neither
+# fallen, getting up nor falling (FALLING_TILT): the standard removal penalty, the ball put back where the arm touched
+# it; the goalkeeper with its trunk in its own penalty area (FOOT_TOL_M) may. A goal (not an own goal) whose last touch
+# was an arm during a fall or get-up does not count: a goal kick
+ARM_MOVE_V = 0.2
 PENALTY_S, PENALTY_INC_S = 45.0, 10.0       # HSL Law 12.2 standard removal penalty: 45 s + 10 s per counted team offense
 INPLACE_S = 15.0                            # HSL Law 12.1 in-place penalty (motion in set)
 READY_S, PK_READY_S, SET_S = 45.0, 30.0, 2.0   # HSL Law 7.1 ready 45 s (Law 14.1: 30 s before a penalty kick); the set
@@ -124,9 +157,9 @@ LOCAL_STUCK_GAP_S = 1.0
 # waiting 0.5-1 m from a ball that nobody plays stop both the local and the global count (a stall of 357 s in the
 # screening) and the carousel at one ball is at most two removals long
 STILL_STUCK_S = GLOBAL_STUCK_S
-ROBOT_R = 0.20                              # the autoreferee's PlayerPose radius: a robot's approximate radius at ground
-                                            # level standing upright (ESTIMATE for the T1: the circle round its standing
-                                            # footprint, feet 0.22 m long, outer edges about 0.32 m apart)
+ROBOT_R = float(BW["robot_r"])              # the autoreferee's PlayerPose radius: a robot's approximate radius at ground
+                                            # level standing upright (soccer_scene.BODY_WORLD; ESTIMATE: the circle round
+                                            # its standing footprint, feet 0.22 m long, outer edges about 0.31 m apart)
 # Clear Ball (HSL Law 12.5 ball holding: a ball stuck between a robot's legs is not ball holding, the referee calls
 # "Clear Ball"; the autoreferee's clear_ball): the ball touching a robot (contacts within 0.2 s) with its centre within
 # ROBOT_R of the robot's trunk for 1 s is placed 0.1 m in front of the robot's edge (ROBOT_R + BALL_R + 0.1 m ahead of
@@ -155,37 +188,164 @@ PSO_AIM_Y = 0.9                             # the scripted shoot-out striker aim
 STAGE_M = 0.30                              # the scripted kicker lines up this far behind its kick spot first
 CONTEST_M = 1.5                             # an opponent this near the ball: the scripted striker pushes (style push)
 SHOT_AIM_Y = 0.8                            # the scripted striker's shots: at y = +-0.8 on the goal line
-# the kick skill (README "Kick"): style "swing" (default, swing_kick.py) or "push" (the earlier toe-poke)
-SWING = dict(speed_min=0.8, speed_max=4.0,  # nominal peak foot speed of the swing: speed_min + (max - min) power (m/s)
-             aim_max=0.6,                   # aim: the kick's direction relative to the heading (soccer-2v2-7; 0.2 before):
-             aim_in_max=0.3,                # up to 0.6 rad away from the support foot's side (right foot: to the right),
-                                            # up to 0.3 rad across it (the step-2 drill: wider inward kicks fall on landing)
-             at_t_max=6.0,                  # the timed kick (`at`): the strike at most 6 s after the command
-             z_off=0.0, gap=0.03,           # strike point: the ball's centre height, 3 cm behind its surface
-             ready_v=0.06, ready_w=9.0, ready_max_s=1.0,   # the kick starts when the robot has stopped and the
-             ball_still_v=0.15, cancel_late=True,          # ball rolls slower than 0.15 m/s; else called off at 1 s
-             recover_s=0.6)                 # after the hand-back the policy steps in place this long
-# the in-walk kick (style "step", step_kick.py; soccer-2v2-8): aim limits as the swing kick's; the walking command
-# while it waits for the kicking foot's swing when the robot was not walking
+# The Athlete track's walk (soccer-rc-9): the walk command v = [vx, vy, wz], each in [-1, 1] (the API's shape, kept),
+# scaled per axis onto the loco skill's trained command range (rl/skills/<body>/loco.npz cmd_lo / cmd_hi: T1 vx -1..3
+# m/s, vy -1..1 m/s, wz -2..2 rad/s): a positive component times cmd_hi, a negative one times -cmd_lo (v = [1, 0, 0]
+# is the fastest run forward, 3 m/s on the T1; [-1, 0, 0] the fastest walk backwards, 1 m/s; [0, 0, 1] turns at 2
+# rad/s). The skill moves its command toward the requested one at skills.CMD_ACC (2 m/s^2, 2 m/s^2, 4 rad/s^2).
+LOCO_RANGE_DEFAULT = (np.array([-1.0, -1.0, -2.0]), np.array([3.0, 1.0, 2.0]))
+
+
+_SKL = None
+
+
+def skl_mod():
+    """The platform's skill library (skills.py), imported on first use: only robots on the skill layer need it (the
+    Athlete track, a scripted team, the practice player's team). An Engineer seat's practice tree holds no skill code
+    unless its toolkit gives it (Chi 10-30), so the world never imports it for joint-level or absent robots."""
+    global _SKL
+    if _SKL is None:
+        import skills as m
+        _SKL = m
+    return _SKL
+
+
+def skill_npz(body, kind):
+    """rl/skills/<body>/<kind>.npz (skills.skill_path), without importing the skill library"""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "rl", "skills", body, f"{kind}.npz")
+
+
+def _gravity_body(quat_wxyz):
+    """world gravity direction (0, 0, -1) in the trunk frame (the same arithmetic as skills.gravity_body)"""
+    w, x, y, z = (float(v) for v in quat_wxyz)
+    return -np.array([2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)])
+
+
+def _loco_range(body=BODY_NAME):
+    p = skill_npz(body, "loco")
+    if not os.path.isfile(p):
+        return LOCO_RANGE_DEFAULT
+    z = np.load(p, allow_pickle=False)
+    return np.asarray(z["cmd_lo"], float), np.asarray(z["cmd_hi"], float)
+
+
+WALK_LO, WALK_HI = _loco_range()
+CMD_LIMITS = dict(vx=1.0, vy=1.0, wz=1.0)   # the walk command's bounds (API units; WALK_LO / WALK_HI the physical ones)
+
+
+def walk_physical(v):
+    """[vx, vy, wz] in [-1, 1] (the API) -> the loco skill's command (m/s, m/s, rad/s)"""
+    v = np.clip(np.asarray(v, float), -1.0, 1.0)
+    return np.where(v >= 0.0, v * WALK_HI, -v * WALK_LO)
+
+
+def walk_api(c):
+    """the loco skill's command (m/s, m/s, rad/s) -> the API's [-1, 1] (walk_physical's inverse)"""
+    c = np.asarray(c, float)
+    return np.clip(np.where(c >= 0.0, c / WALK_HI, -c / WALK_LO), -1.0, 1.0)
+
+
+# The kick (soccer-rc-9). The command keeps its shape (power, speed, aim, at, foot, v, style). The learned ball skills
+# (Kick, Receive, Dribble: rl/skills/<body>/kick.npz, ...) plug into the kick slot (KICK_SKILL, World._kick_skill) when
+# their weights are in the skill library; until then every kick (any style) is the INTERIM kick: the loco skill walks
+# straight through the ball along the robot's heading turned by aim (the run speed INTERIM run_frac x the kick's target
+# ball speed, clipped to run_min..run_max m/s; the heading held) until a foot is past the ball's centre along that line
+# (at most max_m or max_s), then it stands after_s. No kick motion of the legs: the ball leaves at roughly the walking
+# foot's speed (it is a push). `at` (the timed kick) and `foot` are accepted and ignored.
+INTERIM = dict(run_frac=0.5, run_min=0.5, run_max=2.0, max_m=3.0, max_s=4.0, after_s=0.4, aim_max=0.6)
+INTERIM_DOC = ("INTERIM (soccer-rc-9: the learned kick of the full-body robots is not in yet): every kick walks the robot "
+               "straight through the ball along its heading turned by aim (|aim| <= %g rad), at %g x the kick's target "
+               "ball speed (speed, else 0.5 + 3 power m/s; %g-%g m/s), holding the heading, until a foot is past the "
+               "ball's centre (at most %g m or %g s), then it stands %g s; there is no leg swing: the ball leaves at "
+               "about the foot's walking speed; `at` and `foot` are ignored" % (
+                   INTERIM["aim_max"], INTERIM["run_frac"], INTERIM["run_min"], INTERIM["run_max"], INTERIM["max_m"],
+                   INTERIM["max_s"], INTERIM["after_s"]))
+# The ball skills receive and dribble (soccer-rc-9, Chi 2026-10-27: Athlete commands of their own, additive): run only
+# when the body's weights exist (skills.BALL_KINDS, rl/skills/<body>/receive.npz, dribble.npz, trained over the same
+# loco.npz); else the command is refused (World.ball_skill_missing). receive {}: the robot traps a rolling ball at its
+# control point ahead of the trunk; it hands back to the walking skill when the ball is under control (ok), escaped
+# (failed) or at the skill's time limit (timeout). dribble {v: [vx, vy]}: the ball's requested velocity (m/s) in the
+# robot's own frame when the command arrives (x ahead, y left; the walk's frame), turned into a fixed world direction
+# then; its speed clipped to DRIBBLE_V (a zero v: straight ahead at the lowest speed); a new dribble while one runs
+# changes the velocity without a restart; it runs until another command, or the ball is lost (more than 1.5 m away)
+DRIBBLE_V = (0.3, 1.2)
+# The learned stand kick (a kick.npz with kick_stand = 1: trained from a standstill, the ball still 0.15-0.35 m ahead of
+# one foot, at most 0.08 m to its side, the heading within 0.6 rad of the aim). A kick command first brings the robot
+# there with the walking skill (the approach, soccer-rc-9 RLSKILL 10-28): the trunk's spot puts the kicking foot (the
+# command's foot, else the one nearer the aim line) pre_m behind the ball on the aim line; the trunk's place is low-passed
+# (filt_s: it sways +-0.1 m with every step), the command never drops below v_min (the walking skill sways in place for
+# a command of a few cm/s), slows to v_near within near_m, faces the spot when far and the aim when near, and goes
+# around the ball (around_m) when the straight way passes it within clear_m. It stops at the spot (stop_*) or as soon as
+# the ball is in the zone of a foot (ahead, side), and kicks settle_min_s later with the ball in the zone (standing on
+# makes the learned kick worse: kicking 0.2 s after walking 15 / 16, after 1 s 5 / 16); if the ball is not in the zone
+# by settle_s it walks on. Called off (kick_cancelled) after max_s plus 1 s per v_eff m of the starting distance (at
+# most max_s_cap), when the ball moves more than ball_m from where it was at the command (a nudge by its own feet, the
+# ball near and still and no other robot within nudge_m, re-aims instead, at most `nudges` times), or when the robot
+# falls. A rolling ball is not kicked on the move (the stand kick's limit): the approach waits for it to be still (or
+# the kick is called off). Up to 10-27 the approach steered the rest-pose foot to the spot at a P-command that fell to
+# a few cm/s near it and waited for a still trunk (0.1 m/s over 0.3 s): with the frozen kick weights 2 / 60 (T1) and
+# 3 / 60 (T2) stand kicks from 0.5-2 m succeeded (review doc rlskill 4.4), now 14 / 60 and 13 / 60 (eval/standkick_drill.py).
+STAND_KICK = dict(ahead=(0.15, 0.35), side=0.10, aim_tol=0.6, ball_still=0.3, pre_m=0.27, v_max=0.5, v_near=0.3,
+                  v_min=0.2, near_m=0.4, face_m=0.6, wz_max=1.0, filt_s=0.4, stop_back=0.08, stop_fwd=0.03,
+                  stop_lat=0.07, stop_yaw=0.3, settle_min_s=0.2, settle_s=1.5, max_s=4.0, v_eff=0.35, max_s_cap=10.0,
+                  ball_m=0.5, around_m=0.55, clear_m=0.45, nudges=3, nudge_m=1.0)
+STAND_KICK_DOC = ("the learned stand kick: the kick first walks your robot (the walking skill, at most %g m/s, "
+                  "turning at most %g rad/s, around the ball if it stands beside or ahead of it) until the kicking foot "
+                  "is %g m behind the ball on the kick's line (or the ball lies %g-%g m ahead of a foot and at most %g m "
+                  "to its side, the heading within %g rad of the kick's direction: your heading turned by aim; the foot: "
+                  "`foot`, else the one nearer the aim line), stops and kicks %g s later at the target ball speed (the "
+                  "launch speed); called off (kick_cancelled) after %g s plus 1 s per %g m of the robot's distance to the "
+                  "ball (at most %g s), when the ball moves more than %g m (a nudge by your own robot's feet with nobody "
+                  "else within %g m re-aims the kick, at most %d times), or when the robot falls. LIMITATION of this "
+                  "kick: it is trained from a standstill on a still ball: a rolling ball (faster than %g m/s) is not "
+                  "kicked on the move (the approach waits for it to be still); no one-touch kick yet" % (
+                      STAND_KICK["v_max"], STAND_KICK["wz_max"], STAND_KICK["pre_m"], STAND_KICK["ahead"][0],
+                      STAND_KICK["ahead"][1], STAND_KICK["side"], STAND_KICK["aim_tol"], STAND_KICK["settle_min_s"],
+                      STAND_KICK["max_s"], STAND_KICK["v_eff"], STAND_KICK["max_s_cap"], STAND_KICK["ball_m"],
+                      STAND_KICK["nudge_m"], STAND_KICK["nudges"], STAND_KICK["ball_still"]))
+BALL_SKILL_CMDS = ("receive", "dribble")
+KICK_SKILL = os.environ.get("SOCCER_KICK_SKILL", "auto")    # auto: the learned Kick when skills.KINDS has "kick" and
+                                            # rl/skills/<body>/kick.npz exists; off: always the interim kick
+KICK_RL = ""                                # (the 12-joint learned kick of soccer-rc-7/8: gone with the lower body)
+# The scripted players' kick geometry (coach.py, builtin_players.py): where they put the ball before a kick and their
+# aims; the world's kick no longer needs a strike zone (the interim kick walks through the ball wherever it lies ahead)
+SWING = dict(aim_max=0.6, aim_in_max=0.3, at_t_max=6.0)
 STEP = dict(aim_max=0.6, aim_in_max=0.3, v_default=(0.3, 0.0, 0.0),
             line_m=0.16, stage_m=0.7, lat_tol=0.05, yaw_tol=0.15, approach_v=0.5,   # the scripted players' use of it
-            strike_s=1.0,                   # (the reference's pass timing: about this long from command to contact)
-            recover_s=0.6)                  # after the kick the policy steps to a stop (zero command) this long
-STEP_DOC = ("approach: the walking policy walks on with the command's v until the kicking foot lifts off with the ball "
-            "in reach (at most 2 s, else kick_cancelled); wind-up (0.08 s, the walking policy keeps the support leg "
-            "and balance); swing through the ball (about 0.1-0.2 s); the foot back to a short step (0.08 s); the policy "
-            "puts it down and steps to a stop (0.6 s); contact typically 0.5-1.5 s after the command")
-SWING_ZONE = dict(ahead=(0.26, 0.38), right=(0.02, 0.10))   # where the ball should lie for a swing (robot frame)
-SWING_NOMINAL_S = 0.01 * sum(v for k, v in SK.PARAMS.items() if k.startswith("n_")) + 0.2   # + the swing
-# where the ball's centre should lie (robot frame: ahead, left) for a swing at a given aim (step-2 drill, right foot;
-# the left foot mirrored): the swing's line moves outward with the aim (soccer-2v2-7)
+            strike_s=1.0, recover_s=0.6)
+STEP_DOC = SWING_DOC = INTERIM_DOC
+# the kick's ball speed (soccer-rc-8, Chi 2026-10-26, review doc t1kickreal): a pass at a continuous target
+# speed off the foot, 0.5-3.5 m/s (B-Human's T1 kick network: kickVelocityRange 500-3400 mm/s), or the strong kick
+# (soccer-rc-9: 6.0 m/s, the learned full-body kick's strong shot; 5.5 up to soccer-rc-8; B-Human rlKickStrong 5.4 m/s). The command's `speed` (m/s; above 3.5: the strong kick); else from `power`:
+# 0.5 + 3 power m/s, power 1 = the strong kick. KICK_AIM_SD: the execution scatter of the kick's direction (rad, sd;
+# real T1 kicks: direction cosine 0.94-0.99, UT Austin Villa ICRA 2026; off by 10 deg misses, Tsinghua 2026): 7 deg.
+# The speed is the launch speed (Chi 10-27, review doc rlskill 4.4): the ball's horizontal speed along the aim as it
+# leaves the foot, measured as the largest component along the aim over the 0.4 s from the strike's first foot-ball
+# contact, every 5 ms physics step (off the foot the ball only slows: it skids, then rolls at 3/5 of the speed, a
+# thin-shell ball, so 0.4 s later it rolls at about 0.6-0.7 of the launch speed).
+KICK_SPEED = dict(min=0.5, max=3.5, strong=6.0)
+KICK_AIM_SD = math.radians(float(os.environ.get("SOCCER_KICK_AIM_SD_DEG", "7.0")))
+
+
+def kick_speed(cmd):
+    """the kick's target ball speed (m/s) from a kick command (speed / strong / power)"""
+    if cmd.get("strong"):
+        return KICK_SPEED["strong"]
+    if cmd.get("speed") is not None:                     # above the passes' range: the strong kick
+        v = float(cmd["speed"])
+        return KICK_SPEED["strong"] if v > KICK_SPEED["max"] + 1e-9 else max(v, KICK_SPEED["min"])
+    p = float(np.clip(cmd.get("power", 1.0), 0.0, 1.0))
+    return KICK_SPEED["strong"] if p >= 0.999 else KICK_SPEED["min"] + (KICK_SPEED["max"] - KICK_SPEED["min"]) * p
+
+
+SWING_ZONE = dict(ahead=(0.26, 0.38), right=(0.02, 0.10))   # where the scripted players put the ball (robot frame)
 SWING_ZONE_AIM = ((-0.6, 0.294, -0.258), (-0.5, 0.306, -0.233), (-0.4, 0.314, -0.207), (-0.3, 0.320, -0.181),
                   (-0.2, 0.324, -0.153), (-0.1, 0.324, -0.126), (0.0, 0.322, -0.099), (0.1, 0.317, -0.072),
                   (0.2, 0.310, -0.046), (0.3, 0.300, -0.020))
 
 
 def swing_zone(aim, foot="right"):
-    """the ball's ideal place (ahead, left of the trunk, m) for a swing kick at `aim` with `foot`"""
+    """the ball's place (ahead, left of the trunk, m) the scripted players line up for at `aim` with `foot`"""
     a = float(aim) if foot == "right" else -float(aim)
     xs = [r[0] for r in SWING_ZONE_AIM]
     x = float(np.interp(a, xs, [r[1] for r in SWING_ZONE_AIM]))
@@ -194,28 +354,30 @@ def swing_zone(aim, foot="right"):
 
 
 KICKOFF_SPOT = (0.32, 0.06)                 # the kick-off robot: the ball this far ahead and to its right
-SWING_DOC = ("ready: the walking controller stops the robot (at most 0.6 s); stance on both feet (0.4 s, longer until the "
-             "feet are still, at most +0.6 s); weight onto the left foot (1.1 s) and balance (0.3 s); lift the right foot "
-             "and wind back (0.3 s); swing through the ball (0.1-0.4 s: the ball is hit 2.4-2.9 s after the command); "
-             "follow through, retract and lower the foot (0.8 s); back to the walking controller's standing pose on both "
-             "feet (0.4 s) and a stability check (0.1-0.4 s); 0.6 s of recovery steps in place; about 4.7-5.6 s in all")
-KICK = dict(stand_s=0.5, run_m=1.32, after_s=0.5, run_max_factor=2.0, through_m=0.0)       # the push
-STRIKE_ZONE = dict(ahead=(0.90, 1.05), right=(0.10, 0.20))   # where the ball should lie for a push (robot frame)
-CMD_LIMITS = dict(vx=1.0, vy=1.0, wz=1.0)
-# The joint level (pilot, soccer-joint): a robot under joint control takes rows of 12 leg joint targets (JOINT_NAMES'
-# order) instead of the walking policy's; each row is limited (at most the URDF speed x 20 ms from the row before,
-# inside the joint ranges, a non-finite value keeps the previous one), then the same PD (Booster's deployment gains,
-# the walking policy's) and the same motors (bodies/servo.py Actuators). After every placement (kick-off, restart,
-# get-up, back from a penalty) the referee holds the trunk where it put it for PLACE_HOLD_S while the rows already act
+KICK = dict(stand_s=0.5, run_m=1.32, after_s=0.5, run_max_factor=2.0, through_m=0.0)       # (the scripted push's numbers)
+STRIKE_ZONE = dict(ahead=(0.90, 1.05), right=(0.10, 0.20))   # where the scripted players put the ball for a push
+# The joint level (the Engineer track): a robot under joint control takes rows of NJ joint targets (every joint of the
+# body, JOINT_NAMES' order) instead of the skill layer's; each row is clipped to the joint ranges (a non-finite value
+# keeps the previous one). No rate limit on the rows (soccer-rc-9, the realism rule A + B leaves rate limits out on
+# legged bodies; the motor curves bound the joints' speed): up to soccer-rc-8 a row moved at most the joint's speed x
+# 20 ms from the row before, which the learned walking skill's targets exceed on 94 % of control steps (up to 8 x on
+# the ankle pitch): the Athlete's skill run through the joint interface fell where the skill layer walked (b9), then the platform's PD and
+# motors (bodies/vendor_body.py JointPD: the entry's gains from the armature, the 20 ms action latency, the vendor's
+# torque-speed curves; the only writer of the motors). After every placement by the referee (kick-off, restart, back
+# from a penalty, untangling) the referee holds the trunk where it put it for PLACE_HOLD_S while the rows already act
 # (an assistant referee steadying the robot; the user's decision 3 of 2026-10-13); on the bench a robot stays held.
+# A fallen robot is never held or lifted: the program gets it up (or the referee removes it: incapable).
 PLACE_HOLD_S = 1.0                          # (not HOLD_S: that is the ball-holding rule's 5 s)
 TRAJ_MAX = 50                               # rows in one plan (1 s)
-ROW_STEP = np.tile(np.asarray(T1["limits"]["leg"]["speed_rad_s"], float), 2) * CONTROL_DT
-ROLL_DECEL = 0.52                           # the ball's rolling deceleration on the turf (m/s^2; soccer-2v2-8, 0.15
-                                            # before): the FIFA turf roll test (a ball rolling off a 1 m ramp at about
-                                            # 3.2 m/s) must roll 4-10 m (Quality) / 4-8 m (Quality Pro), i.e. 0.51-1.28
-                                            # m/s^2; 0.52 (9.8 m) is the low end, nearest RoboCup practice (B-Human's
-                                            # ball model: 0.30) and natural grass's 0.45-1.5
+JOINT_SPEED = np.asarray(BODY.limits()["speed_rad_s"], float)   # (the curves' ends: game spec joint_limits)
+ROLL_DECEL = float(os.environ.get("SOCCER_ROLL_DECEL", "0.30"))
+# the ball's rolling deceleration on the turf (m/s^2; a world parameter, SOCCER_ROLL_DECEL for screening). soccer-rc-8
+# (Chi 2026-10-26, review doc t1kickreal): 0.30, B-Human's ball model for the T1 / K1 fields of HSL 2026
+# (BHumanCodeRelease coderelease2026 Config/Locations/Default/T1/ballSpecification.cfg: friction -0.3 m/s^2): the
+# RoboCup carpet is short and smooth; up to soccer-rc-7 0.52, the low end of the FIFA turf roll test (a ball off a 1 m
+# ramp, about 3.2 m/s, rolls 4-10 m: 0.51-1.28 m/s^2). A kicked ball first skids (the turf's friction, mu 1.0, spins
+# it up in about 0.1 s) and rolls on at about 0.55 of its speed off the foot (a thin shell: 0.6 in theory); then this
+# constant deceleration. A ball off the foot at 3.5 m/s rolls about 6.5 m, the strong kick (5.5 m/s) about 15 m.
 
 SEED = int(os.environ.get("SOCCER_SEED", os.environ.get("MATCH_SEED", "1")))
 FIRST_KICKOFF = os.environ.get("FIRST_KICKOFF", "A")
@@ -305,98 +467,55 @@ def jdefault(o):
     return str(o)
 
 
-# ---------------------------------------------------------------------------------------------- walking policy
-class Policy:
-    """The released Booster T1 lower-body walking policy, for all robots in one batch."""
-
-    def __init__(self, n=len(ROBOTS), models_dir=MODELS_DIR):
-        import torch
-        import yaml
-        torch.set_num_threads(1)
-        self.torch = torch
-        c = self.cfg = yaml.safe_load(open(os.path.join(models_dir, "config", "lower_t1.yaml")))
-        self.model = torch.jit.load(os.path.join(models_dir, "robot", "lower_t1_control.pt"))
-        self.model.eval()
-        dja = c["init_state"]["default_joint_angles"]
-        self.default = np.array([next((v for k, v in dja.items() if k in nm), dja["default"]) for nm in JOINT_NAMES],
-                                dtype=np.float32)
-        st, dp = c["control"]["stiffness"], c["control"]["damping"]
-        self.kp = np.array([next(v for k, v in st.items() if k in nm) for nm in JOINT_NAMES], dtype=np.float32)
-        self.kd = np.array([next(v for k, v in dp.items() if k in nm) for nm in JOINT_NAMES], dtype=np.float32)
-        self.nrm = c["normalization"]
-        self.gait_f = float(np.average(c["commands"]["gait_frequency"]))
-        self.n = n
-        self.actions = np.zeros((n, 12), np.float32)
-        self.gait = np.zeros(n)                      # gait phase in [0, 1)
-        self.freq = np.zeros(n)
-
-    def get(self, i):
-        return (self.actions[i].copy(), float(self.gait[i]), float(self.freq[i]))
-
-    def set(self, i, s):
-        self.actions[i] = s[0]; self.gait[i] = s[1]; self.freq[i] = s[2]
-
-    @staticmethod
-    def _rot_inv(q_xyzw, v):
-        qw, qv = q_xyzw[-1], q_xyzw[:3]
-        return v * (2.0 * qw ** 2 - 1.0) - np.cross(qv, v) * (qw * 2.0) + qv * (np.dot(qv, v) * 2.0)
-
-    def infer(self, cmds, dof_pos, dof_vel, quats_xyzw, gyros, gait_on=None):
-        """One policy tick for all robots: cmds (n, 3); gait_on (n,): step in place even at a zero command (the
-        recovery steps after a kick); returns nothing (actions updated)."""
-        nrm = self.nrm
-        obs = np.zeros((self.n, 47), np.float32)
-        for i in range(self.n):
-            vx, vy, wz = (float(x) for x in cmds[i])
-            on = gait_on is not None and gait_on[i]
-            self.freq[i] = 0.0 if (vx == 0 and vy == 0 and wz == 0 and not on) else self.gait_f
-            obs[i, 0:3] = self._rot_inv(quats_xyzw[i], np.array([0.0, 0.0, -1.0])) * nrm["gravity"]
-            obs[i, 3:6] = gyros[i] * nrm["ang_vel"]
-            obs[i, 6], obs[i, 7], obs[i, 8] = vx * nrm["lin_vel"], vy * nrm["lin_vel"], wz * nrm["ang_vel"]
-            on = self.freq[i] > 1e-8
-            obs[i, 9] = np.cos(2 * np.pi * self.gait[i]) * on
-            obs[i, 10] = np.sin(2 * np.pi * self.gait[i]) * on
-            obs[i, 11:23] = (dof_pos[i] - self.default) * nrm["dof_pos"]
-            obs[i, 23:35] = dof_vel[i] * nrm["dof_vel"]
-            obs[i, 35:47] = self.actions[i]
-        with self.torch.no_grad():
-            a = self.model(self.torch.from_numpy(obs)).numpy()
-        self.actions[:] = np.clip(a, -nrm["clip_actions"], nrm["clip_actions"])
-
-    def targets(self):
-        return self.default[None, :] + self.cfg["control"]["action_scale"] * self.actions
-
-    def advance_gait(self):
-        self.gait = np.fmod(self.gait + PHYS_DT * self.freq, 1.0)
+# ---------------------------------------------------------------------------------------------- the robots
+def tilt_of(quat_wxyz) -> float:
+    """the angle (rad) between the trunk's up axis and the vertical"""
+    g = _gravity_body(quat_wxyz)
+    return float(math.acos(max(-1.0, min(1.0, -g[2]))))
 
 
 class Robot:
-    """Index helpers of one T1 in the scene."""
+    """Index helpers of one robot in the scene (prefix "A1:" ...)."""
 
     def __init__(self, m, name, idx):
         self.name, self.idx, self.team = name, idx, name[0]
         self.num = int(name[1:])
-        p = name + ":"
-        self.jq = np.array([m.jnt_qposadr[m.joint(p + n).id] for n in JOINT_NAMES])
-        self.jv = np.array([m.jnt_dofadr[m.joint(p + n).id] for n in JOINT_NAMES])
-        self.act = np.array([m.actuator(p + n).id for n in JOINT_NAMES])
-        self.tau = np.tile(np.asarray(T1["limits"]["leg"]["torque_nm"], float), 2)   # the real motors' torques
-        root = m.joint(p + "root")
-        self.rq, self.rv = int(m.jnt_qposadr[root.id]), int(m.jnt_dofadr[root.id])
+        p = self.prefix = name + ":"
+        jid = [m.joint(p + n).id for n in JOINT_NAMES]
+        self.jq = np.array([m.jnt_qposadr[j] for j in jid])
+        self.jv = np.array([m.jnt_dofadr[j] for j in jid])
+        self.lo, self.hi = m.jnt_range[jid, 0].copy(), m.jnt_range[jid, 1].copy()
+        self.act = np.array([m.actuator(f"{p}m_{n}").id for n in JOINT_NAMES])
+        self.tau = BODY.tau_max.copy()
+        root = next(j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE
+                    and m.body(int(m.jnt_bodyid[j])).name == p + "trunk")
+        self.rq, self.rv = int(m.jnt_qposadr[root]), int(m.jnt_dofadr[root])
         s = lambda n: int(m.sensor_adr[m.sensor(p + n).id])  # noqa: E731
         self.s_quat, self.s_gyro, self.s_acc = s("torso_quat"), s("torso_gyro"), s("accelerometer")
         self.imu = m.site(p + "imu").id
-        bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
+        self.trunk = m.body(p + "trunk").id
+        bodies = self.bodies = {i for i in range(m.nbody) if m.body(i).name.startswith(p)}
         self.gset = {g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in bodies and m.geom_contype[g]}
         self.gsorted = sorted(self.gset)
+        part = {g: SC.link_part(m.body(int(m.geom_bodyid[g])).name) for g in self.gsorted}
+        self.garm = {g for g in self.gsorted if part[g] in ARM_LINK}     # the arms rule
+        # ball holding's hull: the legs and the trunk (the arms and the head left out: an arm held out over the ball
+        # is not holding it; HSL counts the robot's convex hull, D10)
+        self.ghull = [g for g in self.gsorted if part[g] not in ARM_LINK and "head" not in m.body(int(m.geom_bodyid[g])).name]
         self.cam = m.camera(p + "egocentric").id
         self.feet = (m.site(p + "left_foot").id, m.site(p + "right_foot").id)
+        self.foot_body = (m.body(p + "left_ankle_roll_link").id, m.body(p + "right_ankle_roll_link").id)
+        self.gfoot = [g for g in self.gsorted if int(m.geom_bodyid[g]) in self.foot_body]   # the ball skills read them
+        self.head = [JOINT_NAMES.index(j) for j in HEAD_JOINTS]
 
     def xy(self, d):
         return d.qpos[self.rq:self.rq + 2].copy()
 
+    def quat(self, d):
+        return d.qpos[self.rq + 3:self.rq + 7].copy()
+
     def yaw(self, d):
-        return yaw_of(d.sensordata[self.s_quat:self.s_quat + 4])
+        return yaw_of(d.qpos[self.rq + 3:self.rq + 7])
 
     def vel(self, d):
         return d.qvel[self.rv:self.rv + 2].copy()
@@ -404,19 +523,107 @@ class Robot:
     def height(self, d):
         return float(d.site_xpos[self.imu][2])
 
+    def tilt(self, d):
+        return tilt_of(d.qpos[self.rq + 3:self.rq + 7])
+
+    def q(self, d):
+        return d.qpos[self.jq].copy()
+
+    def qd(self, d):
+        return d.qvel[self.jv].copy()
+
+    def w_body(self, d):
+        """the trunk's angular velocity in the trunk frame (the free joint's qvel[3:6]; what the skills read)"""
+        return d.qvel[self.rv + 3:self.rv + 6].copy()
+
+
+class StandSkill:
+    """The fallback when a body has no loco weights yet (rl/skills/<body>/loco.npz missing): the rest pose's targets
+    (no balance controller: a robot on fixed targets may fall). Same interface as skills.Loco."""
+
+    name = "stand"
+
+    def __init__(self, default):
+        self.default = np.asarray(default, float)
+        self.cmd = np.zeros(3)
+
+    def reset(self):
+        self.cmd = np.zeros(3)
+
+    def step(self, quat, w_b, q, qd, want=None):
+        return self.default.copy()
+
+
+def load_skills(body=BODY_NAME, lo=None, hi=None):
+    """{name: skill} of one robot from the skill library (skills.py, rl/skills/<body>/): loco (else StandSkill), getup
+    (else none: a fallen Athlete robot then lies still and the referee removes it after GETUP_START_S), and the ball
+    skills (kick for the kick slot; receive and dribble for their commands) when their weights exist,
+    were trained over this loco (skills.BallSkill's sha256 check) and KICK_SKILL is not off."""
+    SKL = skl_mod()
+    names = [k for k in SKL.KINDS if os.path.isfile(SKL.skill_path(body, k))]
+    out = dict(SKL.load(body, JOINT_NAMES, lo, hi, tuple(names)))
+    if "loco" not in out:
+        out["loco"] = StandSkill(_rest_joints())
+    else:
+        for k in getattr(SKL, "BALL_KINDS", {}):
+            if k == "kick" and KICK_SKILL == "off":
+                continue
+            if os.path.isfile(SKL.skill_path(body, k)):
+                try:
+                    out[k] = SKL.BALL_KINDS[k](SKL.skill_path(body, k), JOINT_NAMES, lo, hi, out["loco"])
+                except ValueError as e:                 # trained over another loco: not this world's
+                    SKILL_NOTES.append(f"{body} {k}: {e}")
+    return out
+
+
+# The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
+# reference, the screening levels or the practice player) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
+# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (private like coach.py, imported only
+# for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
+# itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
+# camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
+# camera geometry assumes it. A body without loco_nat.npz (the T2) keeps Loco. SOCCER_SCRIPTED_GAIT=v1: the scripted teams on Loco as
+# before (screening). Stand kick from the nat gait's stance (60 walk-up kicks): 48 / 60, launch median 1.84 m/s;
+# on Loco 14 / 60, 0.26 m/s.
+SCRIPTED_GAIT = os.environ.get("SOCCER_SCRIPTED_GAIT", "nat")
+NAT_GETUP_V1_S = 2.0
+
+
+SKILL_NOTES = []                            # ball skills left out (their weights do not match the loco weights)
+
+
+def is_stand_kick(kk) -> bool:
+    """a learned Kick trained from a standstill (its npz: kick_stand = 1): the world walks the robot to it first"""
+    z = getattr(getattr(kk, "net", None), "z", None)
+    return bool(z is not None and "kick_stand" in z.files and int(z["kick_stand"]))
+
+
+def _rest_joints():
+    R = (BODY.decl["rest"].get("joints") or {})
+    return np.array([float(R.get(j, 0.0)) for j in JOINT_NAMES])
+
 
 # ---------------------------------------------------------------------------------------------- the world
+ABSENT_XY = (0.0, -5000.0)    # where an absent robot is kept (World absent): out of the world, beyond the far planes
+
+
 class World:
-    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=()):
+    def __init__(self, level=LEVEL, seed=SEED, first_kickoff=FIRST_KICKOFF, scripted=None, joint=(), absent=(),
+                 nat_gait=None):
         """scripted: {team: Coach level} for teams the world itself plays (the single-player opponent); joint: the
-        robots under joint control (the joint level; the others are on the walking policy)."""
+        robots under joint control (the Engineer track; the others are on the skill layer); absent: teams (or robots)
+        that are off the field for the whole world (the practice opponent none: core/practice.py) - out of the world
+        (ABSENT_XY, 5 km away: beyond every camera's far plane), invisible, without contacts, held still, on no
+        referee count and in no state; nat_gait: {team: head} teams that walk on the scripted teams' gait
+        (SCRIPTED_GAIT; None: the teams of the official levels SCRIPTED_LEVELS, head "own"; the truth reference and the
+        screening levels keep Loco)."""
         self.m = SC.build_model()
         self.d = mujoco.MjData(self.m)
         m, d = self.m, self.d
+        self.absent = {r for r in ROBOTS if r in set(absent) or r[0] in set(absent)}
         self.seed, self.first_kickoff = int(seed), first_kickoff
         self.rob = {r: Robot(m, r, i) for i, r in enumerate(ROBOTS)}
         self.joint = tuple(r for r in ROBOTS if r in set(joint) or r[0] in set(joint))
-        self.pol = Policy(len(ROBOTS))
         bj = m.joint("ball")
         self._bq, self._bv = int(m.jnt_qposadr[bj.id]), int(m.jnt_dofadr[bj.id])
         self._bg = m.geom("ball").id
@@ -430,6 +637,13 @@ class World:
         for r in self.rob.values():
             for g in r.gset:
                 self._geom_robot[g] = r.name
+        self._geom_arm = set().union(*(r.garm for r in self.rob.values()))
+        for r in self.absent:                            # off the field: no contact with anything, never drawn
+            rb = self.rob[r]
+            for g in range(m.ngeom):
+                if int(m.geom_bodyid[g]) in rb.bodies:
+                    m.geom_contype[g] = m.geom_conaffinity[g] = 0
+                    m.geom_rgba[g][3] = 0.0
         self.scripted = dict(scripted or {})
         # {team: level} or {team: (level, style)} (style: the 5 v 5 team plan of the feasibility study)
         if self.scripted:                               # the scripted team: coach.py (private_official), imported
@@ -441,106 +655,101 @@ class World:
         for t, c in self.coaches.items():               # a joint-level opponent: its team under joint control
             if getattr(c, "joint", False):
                 self.joint = tuple(r for r in ROBOTS if r in self.joint or r[0] == t)
-        rs = list(self.rob.values())                       # the legs of all robots as (4, 12) index arrays
-        self._jq = np.array([r.jq for r in rs])
-        self._jv = np.array([r.jv for r in rs])
-        self._act = np.array([r.act for r in rs])
-        # the legs' output stage, all four robots (bodies/servo.py: the motors' torque-speed curves of booster_t1
-        # [motors] and the torque limit; the only writer of the legs' actuators) and each robot's walking command
-        self.motors = SV.Actuators(m, self._act.reshape(-1), self._jv.reshape(-1),
-                                   np.concatenate([r.tau for r in rs]), PHYS_DT,
-                                   **SV.motor_model(T1, LEG_KEYS * len(rs),
-                                                    groups=[np.arange(12) + 12 * i for i in range(len(rs))]))
-        self.cmd_lim = {r: SV.WalkCommand(T1["limits"]["walk"], CONTROL_DT) for r in ROBOTS}
-        self._kin = mujoco.MjData(m)                       # the swing kick's kinematics (never the world's data)
-        self._jlo = {r: m.jnt_range[[m.joint(r + ":" + n).id for n in JOINT_NAMES], 0].copy() for r in ROBOTS}
-        self._jhi = {r: m.jnt_range[[m.joint(r + ":" + n).id for n in JOINT_NAMES], 1].copy() for r in ROBOTS}
+        # each robot's output stage: the platform's PD (the entry's gains from the armature, the 20 ms action latency,
+        # the vendor's torque-speed curves; bodies/vendor_body.py JointPD, the only writer of its motors)
+        self.pd = {r: BODY.pd(m, r + ":", PHYS_DT) for r in ROBOTS}
+        self.rest_q = _rest_joints()                   # the entry's rest pose ([rest] joints) and stand height
+        self.base_z = float(BODY.decl["rest"]["base_z_m"])
+        # the skill layer (the Athlete track): each robot's own skill instances (their last action and gait clock)
+        # (only robots on the skill layer load skills: a joint-level robot runs its program's rows, an absent one
+        # nothing; neither imports the skill library)
+        self.skl = {r: load_skills(BODY_NAME, rb.lo, rb.hi) if r not in self.joint and r not in self.absent else {}
+                    for r, rb in self.rob.items()}
+        if nat_gait is None:                            # the scripted teams' gait (SCRIPTED_GAIT)
+            nat_gait = {t: "own" for t, lv in self.scripted.items()
+                        if SCRIPTED_GAIT == "nat" and lv in SCRIPTED_LEVELS and not getattr(self.coaches[t], "joint", False)}
+        for t, head in nat_gait.items():
+            if self.use_nat_gait(t, head) and hasattr(self.coaches.get(t), "nat_caps"):
+                self.coaches[t].nat_caps()              # coach.NAT_CAPS: the level's caps on the nat gait
+        self.sk = {r: dict(mode="loco", k0=0, runs=0) for r in ROBOTS}
+        self.tgt = {r: self.rest_q.copy() for r in ROBOTS}  # this control step's joint targets
+        self._kin = mujoco.MjData(m)                    # kinematics for the cameras and queries (never the world's data)
+        self._jlo = {r: self.rob[r].lo.copy() for r in ROBOTS}
+        self._jhi = {r: self.rob[r].hi.copy() for r in ROBOTS}
         self.jrow, self.jplan, self.held, self.held_pose = {}, {}, {}, {}
-        self._jstance = self._joint_stance()
+        self._jstance = dict(z=self.base_z, joints=self.rest_q.copy())   # the placed stance (both tracks)
         self.prog = {r: dict(type="stand") for r in ROBOTS}
-        self._settled = self._settle()
-        self._stand_targets = (self.pol.default + self.pol.cfg["control"]["action_scale"] *
-                               self._settled["pol"][0]).astype(np.float64)   # the policy's standing joint targets
-        self.kick_geom = self._kick_geometry()
+        self.shoulder_w, self.foot_w = self._body_widths()
+        self.foot_off = self._foot_offsets()
+        self.k = 0
         self.reset()
 
+    def use_nat_gait(self, team, head="own"):
+        """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
+        has one; True if it does."""
+        import nat_gait as NG                           # private (sport.toml [package]): imported only here
+        path = NG.nat_path(BODY_NAME)
+        if not os.path.isfile(path):
+            return False
+        for r in ROBOTS:
+            if r[0] == team and isinstance(self.skl[r].get("loco"), skl_mod().Loco):
+                rb = self.rob[r]
+                self.skl[r]["loco"] = NG.NatSwitch(NG.NatGait(path, JOINT_NAMES, rb.lo, rb.hi), self.skl[r]["loco"], head)
+        return True
+
     # ------------------------------------------------------------------ placement
-    def _settle(self):
-        """One standing robot's settled state (1.5 s of the zero command), placed anywhere by place()."""
-        m, d = self.m, self.d
-        mujoco.mj_resetData(m, d)
-        for i, r in enumerate(self.rob.values()):          # far apart, all at yaw 0
-            d.qpos[r.rq:r.rq + 7] = [-3.0 + 2.0 * i, 0.0, 0.70, 1, 0, 0, 0]
-        d.qpos[self._bq:self._bq + 7] = [0, 3.0, BALL_R, 1, 0, 0, 0]
-        mujoco.mj_forward(m, d)
-        zero = np.zeros((len(ROBOTS), 3))
-        for _ in range(75):
-            self._physics_tick(zero)
-        r = self.rob["A1"]
-        q = d.qpos[r.rq:r.rq + 7].copy()
-        tilt = _quat_mul(_yaw_quat(-yaw_of(q[3:])), q[3:])
-        com_z = float(d.subtree_com[m.body("A1:Trunk").id][2])
-        return dict(z=float(q[2]), tilt=tilt, joints=d.qpos[r.jq].copy(), pol=self.pol.get(r.idx), com_z=com_z)
-
-    def _joint_stance(self):
-        """The joint level's placed stance: Booster's default joint angles (the deployment's standing pose, knees
-        bent; the walking policy's settled stance is nearly straight-legged), the trunk upright at the height where
-        the lowest sole corner touches the floor."""
-        m = self.m
-        kd = mujoco.MjData(m)                          # its own data: self._kin's state is the kicks' (golden replays)
-        r = self.rob["A1"]
-        kd.qpos[:] = m.qpos0
-        kd.qpos[r.rq:r.rq + 7] = [0, 0, 0, 1, 0, 0, 0]
-        kd.qpos[r.jq] = self.pol.default
-        mujoco.mj_kinematics(m, kd)
-        low = 0.0
-        for g in r.gset:
-            if not m.body(int(m.geom_bodyid[g])).name.endswith("foot_link"):
-                continue
-            if int(m.geom_type[g]) == int(mujoco.mjtGeom.mjGEOM_BOX):
-                R, c, h = kd.geom_xmat[g].reshape(3, 3), kd.geom_xpos[g], m.geom_size[g]
-                for sx in (-1, 1):
-                    for sy in (-1, 1):
-                        for sz in (-1, 1):
-                            low = min(low, float((c + R @ (h * np.array([sx, sy, sz])))[2]))
-            else:
-                low = min(low, float(kd.geom_xpos[g][2] - m.geom_rbound[g]))
-        return dict(z=-low + 0.0005, joints=self.pol.default.astype(float).copy())
-
-    def _kick_geometry(self):
-        """The T1's constants of the swing kick, from the model (swing_kick.SwingKick geom): the linear inverted
-        pendulum's frequency at the settled standing CoM height, and the right foot's collision box relative to the
-        foot site (its centre ahead of the site; the strike point 3 cm behind the toe edge, at the box centre's
-        height). Rigid geometry: the same for every robot and every kick."""
-        m, d = self.m, self._kin
-        d.qpos[:] = self.d.qpos
+    def _body_widths(self):
+        """The player-stance rule's widths (m), from the model at the rest pose: the shoulder width (the shoulder roll
+        links' origins apart + the upper arm's collision radius on each side) and a foot's width (its sole box)."""
+        m, d, r = self.m, self._kin, self.rob["A1"]
+        d.qpos[:] = m.qpos0
+        d.qpos[r.rq:r.rq + 7] = [0, 0, self.base_z, 1, 0, 0, 0]
+        d.qpos[r.jq] = self.rest_q
         mujoco.mj_kinematics(m, d)
-        sid = m.site("A1:right_foot").id
-        fb = m.body("A1:right_foot_link").id
-        box = next(g for g in range(m.ngeom) if m.geom_bodyid[g] == fb and m.geom_contype[g])
-        Rs = d.site_xmat[sid].reshape(3, 3)
-        rel = Rs.T @ (d.geom_xpos[box] - d.site_xpos[sid])
-        front = rel[0] + m.geom_size[box][0]
-        return dict(omega=math.sqrt(9.81 / max(self._settled["com_z"], 0.3)), foot_strike_forward=float(rel[0]),
-                    strike_in_site=[float(front - 0.03), 0.0, float(rel[2])])
+        sh = [m.body(f"A1:{s}_shoulder_roll_link").id for s in ("left", "right")]
+        rad = 0.0
+        for g in r.garm:
+            if int(m.geom_type[g]) in (int(mujoco.mjtGeom.mjGEOM_CYLINDER), int(mujoco.mjtGeom.mjGEOM_CAPSULE)):
+                rad = max(rad, float(m.geom_size[g][0]))
+        shoulder = abs(float(d.xpos[sh[0]][1] - d.xpos[sh[1]][1])) + 2 * rad
+        fb = r.foot_body[0]
+        box = next(g for g in r.gsorted if int(m.geom_bodyid[g]) == fb and int(m.geom_type[g]) == int(mujoco.mjtGeom.mjGEOM_BOX))
+        return shoulder, 2 * float(m.geom_size[box][1])
+
+    def _foot_offsets(self):
+        """each foot site's place (ahead, left) in the trunk frame at the rest pose (the stand kick's approach)"""
+        m, d, r = self.m, self._kin, self.rob["A1"]
+        d.qpos[:] = m.qpos0
+        d.qpos[r.rq:r.rq + 7] = [0, 0, self.base_z, 1, 0, 0, 0]
+        d.qpos[r.jq] = self.rest_q
+        mujoco.mj_kinematics(m, d)
+        return [np.array(d.site_xpos[sid][:2], float) for sid in r.feet]
 
     def place(self, name, x, y, yaw, world=True):
-        """Put a robot upright in the settled standing state at (x, y, yaw) (world frame)."""
-        r, s, d = self.rob[name], self._settled, self.d
-        js = name in self.joint                        # the joint level: Booster's default stance, upright
-        d.qpos[r.rq:r.rq + 3] = [x, y, self._jstance["z"] if js else s["z"]]
-        d.qpos[r.rq + 3:r.rq + 7] = _yaw_quat(yaw) if js else _quat_mul(_yaw_quat(yaw), s["tilt"])
-        d.qpos[r.jq] = self._jstance["joints"] if js else s["joints"]
+        """Put a robot upright at the entry's rest pose and stand height at (x, y, yaw) (world frame): its PD, its
+        skills and its command start afresh. An absent robot goes to its spot out of the world instead."""
+        if name in self.absent:
+            x, y, yaw = ABSENT_XY[0] + 2.0 * self.rob[name].idx, ABSENT_XY[1], 0.0
+        r, d = self.rob[name], self.d
+        d.qpos[r.rq:r.rq + 3] = [x, y, self.base_z]
+        d.qpos[r.rq + 3:r.rq + 7] = _yaw_quat(yaw)
+        d.qpos[r.jq] = self.rest_q
         d.qvel[r.rv:r.rv + 6] = 0.0
         d.qvel[r.jv] = 0.0
-        self.pol.set(r.idx, (s["pol"][0], 0.0, 0.0))
-        self.cmd_lim[name].reset()
+        self.pd[name].reset(self.rest_q)
+        for sk in self.skl[name].values():
+            sk.reset()
+        self.sk[name] = dict(mode="loco", k0=self.k, runs=0)
+        self.tgt[name] = self.rest_q.copy()
         self.prog[name] = dict(type="stand")
+        self.fallen[name] = None                       # placed upright: no fall under way
+        self.fall[name] = None
+        self.stance_k[name] = 0
+        self.held_pose[name] = d.qpos[r.rq:r.rq + 7].copy()
         if name in self.joint:                         # the joint level: rows from the stance, held PLACE_HOLD_S
-            self.jrow[name] = self._jstance["joints"].copy()
+            self.jrow[name] = self.rest_q.copy()
             self.jplan[name] = None
             self.held[name] = self.k + int(round(PLACE_HOLD_S / CONTROL_DT))
-            self.held_pose[name] = d.qpos[r.rq:r.rq + 7].copy()
 
     def place_ball(self, x, y):
         d = self.d
@@ -581,6 +790,7 @@ class World:
         self.stopped = None                              # a stoppage awaiting the reviews: dict(kind=...)
         self.done = False
         self.winner = None
+        self.draws = False      # the fixture allows a draw (plugin: MatchConfig.draws): a level full time ends it
         self.end_reason = None
         self.events = []                                 # referee events (goal, penalty, fall, stoppage, ...)
         self.stops = []                                  # the stoppages (each followed by a review)
@@ -589,6 +799,9 @@ class World:
         self.kickoff_index = 0
         self.ko = None                                   # kick-off conditions until the ball is in play / touched
         self.fallen = {r: None for r in ROBOTS}          # step it fell
+        self.fall = {r: None for r in ROBOTS}            # the fallen robot's get-up record (HSL 2026 incapable robot)
+        self.stance_k = {r: 0 for r in ROBOTS}           # steps a robot has stood wider than the stance rule allows
+        self.arm_fall_touch = None                       # the last touch was an arm during a fall / get-up: (robot, k)
         self.penalty = {r: None for r in ROBOTS}         # dict(until=k, why=...)
         self.team_offenses = {"A": 0, "B": 0}
         self.hold = {r: 0 for r in ROBOTS}
@@ -611,13 +824,17 @@ class World:
         self.clear_k = {r: None for r in ROBOTS}         # step since the ball is stuck between a robot's legs
         self.tangle = {}                                 # (A robot, B robot) -> locked together since (Law 12.8)
         self.extension_k = 0
-        self.stats = {r: dict(goals=0, own_goals=0, shootout_goals=0, touches=0, passes_completed=0, kicks=0, kick_falls=0, kicks_cancelled=0, kicks_timed=0, kicks_retimed=0, kicks_late=0, falls=0, pushed_over=0,
+        self.stats = {r: dict(goals=0, own_goals=0, shootout_goals=0, touches=0, passes_completed=0, kicks=0, kick_falls=0,
+                              kicks_cancelled=0, kicks_timed=0, kicks_retimed=0, kicks_late=0, falls=0, pushed_over=0,
+                              get_ups=0, get_up_attempts=0, get_up_failed=0, incapable=0, arm_touches=0,
+                              receives=0, receives_ok=0, receives_failed=0, receives_timeout=0, dribbles=0,
+                              dribble_s=0.0, dribble_losses=0, kick_t_approach=[], kick_t_release=[],
+                              kick_t_command=[],
                               penalties=0, offenses=[], distance_m=0.0) for r in ROBOTS}
         self.pso = None
         self.hist = deque(maxlen=40)
         self.review_hist = None
         mujoco.mj_resetData(self.m, self.d)
-        self.motors.cool_down()                          # a new match: cold motors (heat stays across placements)
         self.place_ball(0, 0)
         self._initial_positions()                        # HSL Law 7.1 initial: the robots at their starting positions;
         self.ko = None                                   # the match starts with ready (the clock stopped), set, playing
@@ -651,6 +868,7 @@ class World:
                 p = from_team(t, (x + dx, -HALF_W))
                 self.place(name, p[0], p[1], float(_wrap(np.pi / 2 + (0 if t == "A" else np.pi))))
         self.fallen = {r: None for r in ROBOTS}
+        self.fall = {r: None for r in ROBOTS}
         self.hold = {r: 0 for r in ROBOTS}
         self.contact_opp = {}
         self.fk = None
@@ -671,6 +889,7 @@ class World:
                 p = from_team(t, (x + dx, y + dy))
                 self.place(name, p[0], p[1], float(_wrap(yaw + (0 if t == "A" else np.pi))))
         self.fallen = {r: None for r in ROBOTS}
+        self.fall = {r: None for r in ROBOTS}
         self.hold = {r: 0 for r in ROBOTS}
         self.contact_opp = {}
         self.fk = None
@@ -711,13 +930,15 @@ class World:
         return from_team(name[0], (-(HALF_L - PEN_MARK) + 0.8 * (int(name[1:]) - 1), -(HALF_W + 0.35)))
 
     def on_bench(self, name):
-        return self.penalty[name] is not None
+        return name in self.absent or self.penalty[name] is not None
 
     def _to_bench(self, name):
         x, y = self.bench_xy(name)
         self.place(name, x, y, float(np.arctan2(-y, 0.0)))
         self.inplace[name] = None
         self.fallen[name] = None
+        self.fall[name] = None
+        self.stance_k[name] = 0
         self.hold[name] = 0
 
     def _penalize(self, name, why, counts=True, pso=False):
@@ -904,6 +1125,8 @@ class World:
         self.state = "ready"
         self.ready = dict(kind="penalty_kick", team=team, keeper=gk, k0=self.k, clock=True, dur=PK_READY_S)
         self.ko = self.fk = None
+        self.last_touch = None                           # play stopped: the referee puts the ball on the mark (a
+        self.arm_fall_touch = None                       # touch of the open play before is no scorer of the kick)
 
     def _pk_step(self, bxy):
         """A penalty kick in play (HSL Law 14.1). Returns True when it ended this step with a restart (a goal)."""
@@ -916,8 +1139,9 @@ class World:
                 p = to_team(dfd, self.rob[kp].xy(d))
                 if p[0] > -(HALF_L - KEEPER_LINE_M) or self.fallen[kp] is not None:
                     self.event("pk_keeper_off_line", robot=kp)
-                    self.pk = None
-                    self._goal(team)                     # Law 14.1: the keeper left its line or dived: a goal
+                    self.pk = None                       # Law 14.1: the keeper left its line or dived: a goal for
+                    self._goal(team, awarded="penalty kick: the goalkeeper left its goal line or dived before the "
+                               "kick (HSL Law 14.1)")    # the kicking team (no scorer, not an own goal)
                     return True
             mark = np.array([HALF_L - PEN_MARK, 0.0])
             for r in ROBOTS:                             # the positioning rules hold until the striker touches
@@ -948,19 +1172,22 @@ class World:
         return False
 
     def _covers_ball(self, r, bxy):
-        """HSL Law 12.5 ball holding: the robot's convex hull (its collision geometry seen from above) covers more
-        than half of the ball, i.e. the ball's centre lies inside it."""
+        """HSL Law 12.5 ball holding: the robot's convex hull (the collision geometry of its legs, waist and trunk seen
+        from above; the arms and the head left out, D10) covers more than half of the ball, i.e. the ball's centre
+        lies inside it."""
         d, m = self.d, self.m
         pts = []
-        for g in self.rob[r].gsorted:
+        for g in self.rob[r].ghull:
             c = d.geom_xpos[g]
             R = d.geom_xmat[g].reshape(3, 3)
             sz = m.geom_size[g]
-            if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+            if m.geom_type[g] in (mujoco.mjtGeom.mjGEOM_BOX, mujoco.mjtGeom.mjGEOM_MESH):
+                o, h = (np.zeros(3), sz) if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX else \
+                    (m.geom_aabb[g][:3], m.geom_aabb[g][3:])          # a collision mesh: its bounding box
                 for sx in (-1, 1):
                     for sy in (-1, 1):
                         for sz_ in (-1, 1):
-                            pts.append((c + R @ (np.array([sx, sy, sz_]) * sz))[:2])
+                            pts.append((c + R @ (o + np.array([sx, sy, sz_]) * h))[:2])
             else:
                 rr = float(sz[0])
                 for v in ((rr, 0), (-rr, 0), (0, rr), (0, -rr)):
@@ -985,9 +1212,9 @@ class World:
             if name not in self.joint:
                 raise ValueError(f"{name} is not under joint control")
             if t == "joints":
-                rows, k0 = np.asarray(cmd["q"], float).reshape(1, 12), self.k
+                rows, k0 = np.asarray(cmd["q"], float).reshape(1, NJ), self.k
             else:
-                rows = np.asarray(cmd["q"], float).reshape(-1, 12)[:TRAJ_MAX]
+                rows = np.asarray(cmd["q"], float).reshape(-1, NJ)[:TRAJ_MAX]
                 k0 = max(int(cmd.get("k0", self.k)), self.k)
             self.jplan[name] = (k0, rows)
             return
@@ -997,182 +1224,244 @@ class World:
             self.prog[name] = dict(type="walk", v=[float(x) for x in cmd["v"]])
         elif t == "stand":
             self.prog[name] = dict(type="stand")
-        elif t == "kick" and cmd.get("style", "swing") == "push":
-            p = float(np.clip(cmd.get("power", 1.0), 0.0, 1.0))
-            v = 0.6 + 0.4 * p
-            n0 = int(round(KICK["stand_s"] / CONTROL_DT))
-            n1 = int(round(KICK["run_m"] / v / CONTROL_DT))
-            n2 = int(round(KICK["after_s"] / CONTROL_DT))
-            self.prog[name] = dict(type="kick", style="push", power=p, v=v, k0=self.k, n0=n0, n1=n1, n2=n2,
-                                   yaw0=None, k_end=None)
-            self.stats[name]["kicks"] += 1
-        elif t == "kick" and cmd.get("style") == "step":
-            # the in-walk kick (step_kick.py): walk on with v (the command's, else the current walk's, else STEP
-            # v_default) until the kicking foot's swing can reach the ball, then that swing kicks it
-            p = float(np.clip(cmd.get("power", 1.0), 0.0, 1.0))
-            foot = "left" if cmd.get("foot") == "left" else "right"
-            lo, hi = (-STEP["aim_max"], STEP["aim_in_max"]) if foot == "right" else (-STEP["aim_in_max"], STEP["aim_max"])
-            aim = float(np.clip(cmd.get("aim", 0.0), lo, hi))
-            cur = self.prog[name]
-            if cmd.get("v") is not None:
-                v = [float(np.clip(x, -CMD_LIMITS[c], CMD_LIMITS[c])) for x, c in zip(cmd["v"], ("vx", "vy", "wz"))]
-            elif cur.get("type") == "walk":
-                v = list(cur["v"])
-            else:
-                v = list(STEP["v_default"])
-            kk = STK.StepKick(self.m, self._kin, self.rob[name], self.kick_geom, p, aim_rel=aim, foot=foot)
-            self.prog[name] = dict(type="kick", style="step", power=p, aim=aim, foot=foot, k0=self.k, kicker=kk, v=v)
-            self.stats[name]["kicks"] += 1
         elif t == "kick":
-            p = float(np.clip(cmd.get("power", 1.0), 0.0, 1.0))
-            foot = "left" if cmd.get("foot") == "left" else "right"
-            lo, hi = (-SWING["aim_max"], SWING["aim_in_max"]) if foot == "right" else \
-                (-SWING["aim_in_max"], SWING["aim_max"])
-            aim = float(np.clip(cmd.get("aim", 0.0), lo, hi))
-            at = cmd.get("at")
-            if at is not None:                  # the timed kick: the ball's centre at (x, y) (team frame) t s from now
-                tt = float(np.clip(at[0], 0.0, SWING["at_t_max"]))
-                xy = from_team(name[0], (float(at[1]), float(at[2])))
-                cur = self.prog[name]
-                kk = cur.get("kicker") if cur.get("type") == "kick" and cur.get("style") == "swing" else None
-                if cur.get("at") is not None and cur.get("foot") == foot and abs(cur.get("aim", 0.0) - aim) < 1e-9 \
-                        and cur.get("recover_k") is None:
-                    # the same timed kick, refined before its swing: new time and point, no new preparation
-                    tgt = self._timed_target(name, xy, aim) if kk is not None else None
-                    if kk is None or kk.retime(tt, tgt):
-                        cur.update(at=[tt, float(xy[0]), float(xy[1])], k_at=self.k, power=p)
-                        if kk is not None:
-                            kk.speed = SWING["speed_min"] + (SWING["speed_max"] - SWING["speed_min"]) * p
-                        self.stats[name]["kicks_retimed"] += 1
-                        return
-                self.prog[name] = dict(type="kick", style="swing", power=p, aim=aim, foot=foot, k0=self.k,
-                                       kicker=None, ready=0, at=[tt, float(xy[0]), float(xy[1])], k_at=self.k)
-                self.stats[name]["kicks"] += 1
-                self.stats[name]["kicks_timed"] += 1
-                return
-            self.prog[name] = dict(type="kick", style="swing", power=p, aim=aim, foot=foot, k0=self.k, kicker=None,
-                                   ready=0)
+            self.prog[name] = self._kick_prog(name, cmd)
             self.stats[name]["kicks"] += 1
+        elif t in BALL_SKILL_CMDS:
+            why = self.ball_skill_missing(name, t)
+            if why:
+                raise ValueError(why)
+            self.prog[name] = self._ball_skill_prog(name, t, cmd)
         else:
             raise ValueError(t)
 
-    def _swing_ready(self, name):
-        """A swing kick starts once the walking controller has stopped the robot (the rate-limited walking command is
-        zero and the trunk moves slower than SWING ready_v) and the ball rolls slower than SWING ball_still_v. If that
-        does not happen within SWING ready_max_s, the kick starts anyway (cancel_late False) or is called off: the
-        robot stands (cancel_late True; stats kicks_cancelled)."""
-        p, r = self.prog[name], self.rob[name]
-        wz = float(self.d.qvel[r.rv + 5])
-        still = not np.any(self.cmd_lim[name].cmd) and float(np.hypot(*r.vel(self.d))) < SWING["ready_v"] \
-            and abs(wz) < SWING["ready_w"] and (p.get("at") is not None or            # timed: no wait for the ball
-                                                float(np.hypot(*self.ball_v())) < SWING["ball_still_v"])
-        if still:
-            self._start_swing(name)
-        elif p["ready"] * CONTROL_DT >= SWING["ready_max_s"]:
-            if SWING["cancel_late"]:
+    def _kick_prog(self, name, cmd):
+        """A kick command's program: the learned Kick of the kick slot when the skill library has it (KICK_SKILL), else
+        the interim kick (INTERIM_DOC). The kick's direction gets the execution scatter (KICK_AIM_SD: a Gaussian error
+        drawn from the match seed, the robot and its kick count; deterministic)."""
+        p = float(np.clip(cmd.get("power", 1.0), 0.0, 1.0))
+        speed = kick_speed(cmd)
+        aim = float(np.clip(cmd.get("aim", 0.0), -INTERIM["aim_max"], INTERIM["aim_max"]))
+        err = float(np.random.default_rng([self.seed, ROBOTS.index(name), self.stats[name]["kicks"]]).normal(
+            0.0, KICK_AIM_SD)) if KICK_AIM_SD > 0 else 0.0
+        style = cmd.get("style", "swing")
+        kk = self.skl[name].get("kick")
+        if kk is not None:                             # the kick slot: the learned Kick (skills.py)
+            foot = {"right": 0, "left": 1}.get(cmd.get("foot") or "", 2)    # the preferred foot (none: either)
+            aim_w = self.rob[name].yaw(self.d) + aim + err
+            if is_stand_kick(kk):                      # the stand kick: walk to the spot first (STAND_KICK)
+                return dict(type="kick", style=style, learned=True, stand=True, phase="approach", power=p, aim=aim,
+                            speed=speed, k0=self.k, kicker=kk, aim_w=aim_w, pref=foot, ball0=self.ball_xy(),
+                            foot=self._kick_foot(name, aim_w, foot), still_k=0, k_set=None)
+            kk.command(aim_w, speed, foot)
+            return dict(type="kick", style=style, learned=True, power=p, aim=aim, speed=speed, k0=self.k, kicker=kk,
+                        phase="kick", k_set=self.k)
+        r, d = self.rob[name], self.d
+        yaw0 = r.yaw(d)
+        u = np.array([math.cos(yaw0 + aim + err), math.sin(yaw0 + aim + err)])
+        p0 = r.xy(d)
+        rel = self.ball_xy() - p0
+        run = float(np.clip(INTERIM["run_frac"] * speed, INTERIM["run_min"], INTERIM["run_max"]))
+        return dict(type="kick", style=style, interim=True, power=p, aim=aim, speed=speed, k0=self.k, yaw0=yaw0,
+                    u=u, dir=aim + err, p0=p0, reach=float(rel @ u), off=float(rel[0] * -u[1] + rel[1] * u[0]),
+                    run=run, k_end=None, v=cmd.get("v"))
+
+    def ball_skill_missing(self, name, kind):
+        """Why robot `name` cannot run the ball skill `kind` (receive / dribble), or None: its weights are not in the
+        skill library for this body (or were trained over another walking skill)."""
+        if kind not in self.skl[name]:
+            return (f"no {kind} skill for {BODY_NAME} yet (rl/skills/{BODY_NAME}/{kind}.npz): the command is refused "
+                    "until the platform's trained weights are in")
+        return None
+
+    def _ball_skill_prog(self, name, kind, cmd):
+        """receive / dribble: the skill commanded now (skills.Receive.command(), skills.Dribble.command(vd))."""
+        sk = self.skl[name][kind]
+        p = self.prog[name]
+        if kind == "receive":
+            sk.command()
+            self.stats[name]["receives"] += 1
+            return dict(type="receive", skill=sk, k0=self.k)
+        v = np.asarray(cmd.get("v") or [0.0, 0.0], float)[:2]
+        sp = float(np.hypot(*v))
+        u = v / sp if sp > 1e-9 else np.array([1.0, 0.0])
+        sp = float(np.clip(sp, *DRIBBLE_V))
+        yaw = self.rob[name].yaw(self.d)
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        vd = sp * np.array([c * u[0] - s_ * u[1], s_ * u[0] + c * u[1]])
+        if p["type"] == "dribble" and not sk.done:      # a running dribble: the new velocity, no restart
+            sk.command(vd, restart=False)
+            return dict(p, vd=vd, v=[float(x) for x in v])
+        sk.command(vd, restart=True)
+        self.stats[name]["dribbles"] += 1
+        return dict(type="dribble", skill=sk, k0=self.k, vd=vd, v=[float(x) for x in v])
+
+    def _interim_cmd(self, name, p):
+        """The interim kick's loco command this control step (m/s, m/s, rad/s): walk along the kick's line holding the
+        heading until a foot is past the ball's centre (at most INTERIM max_m / max_s), then stand after_s."""
+        r, d = self.rob[name], self.d
+        i = self.k - p["k0"]
+        if p["k_end"] is None:
+            if p["reach"] <= 0.0 or p["reach"] > INTERIM["max_m"] or abs(p["off"]) > 0.35:
+                why = ("the ball is not ahead within %g m along the kick's line" % INTERIM["max_m"]
+                       if abs(p["off"]) <= 0.35 else "the ball is off the kick's line (more than 0.35 m)")
                 self.stats[name]["kicks_cancelled"] += 1
-                moving = float(np.hypot(*self.ball_v())) >= SWING["ball_still_v"]
-                self.event("kick_cancelled", robot=name, why="the ball was still rolling" if moving else
-                           "the robot did not stop in time")
+                self.event("kick_cancelled", robot=name, why=why)
                 self.prog[name] = dict(type="stand")
+                return np.zeros(3)
+            fwd = max(float((d.site_xpos[sid][:2] - p["p0"]) @ p["u"]) for sid in r.feet)
+            if fwd < p["reach"] and i * CONTROL_DT < INTERIM["max_s"]:
+                e = float(_wrap(p["yaw0"] - r.yaw(d)))
+                a = p["dir"] - (r.yaw(d) - p["yaw0"])        # the line in the body frame
+                return np.array([p["run"] * math.cos(a), p["run"] * math.sin(a), float(np.clip(2.0 * e, -1.0, 1.0))])
+            p["k_end"] = i
+        if i >= p["k_end"] + int(round(INTERIM["after_s"] / CONTROL_DT)):
+            self.prog[name] = dict(type="stand")
+        return np.zeros(3)
+
+    # ------------------------------------------------------------------ the stand kick's approach (STAND_KICK)
+    def _kick_foot(self, name, aim_w, pref):
+        """the stand kick's foot (0 left, 1 right of Robot.feet): the command's, else the one nearer the aim line"""
+        if pref in (0, 1):
+            return 1 if pref == 0 else 0                # (skills: pref 0 right, 1 left)
+        r, d = self.rob[name], self.d
+        b = self.ball_xy()
+        n = np.array([-math.sin(aim_w), math.cos(aim_w)])
+        off = [abs(float((d.site_xpos[sid][:2] - b) @ n)) for sid in r.feet]
+        return 0 if off[0] <= off[1] else 1
+
+    def _stand_zone(self, name, aim_w, foot=None, ahead=None):
+        """the foot (0 left, 1 right) with the ball in the stand kick's zone (or `ahead`, a (min, max) of its own), or
+        None (STAND_KICK)"""
+        r, d, P = self.rob[name], self.d, STAND_KICK
+        ahead_r = ahead
+        yaw = r.yaw(d)
+        if abs(float(_wrap(yaw - aim_w))) > P["aim_tol"] or float(np.hypot(*self.ball_v())) >= P["ball_still"]:
+            return None
+        h = np.array([math.cos(yaw), math.sin(yaw)])
+        b = self.ball_xy()
+        for i, sid in enumerate(r.feet):
+            if foot is not None and i != foot:
+                continue
+            rel = b - d.site_xpos[sid][:2]
+            ahead, side = float(rel @ h), float(rel[1] * h[0] - rel[0] * h[1])
+            lo, hi = P["ahead"] if ahead_r is None else ahead_r
+            if lo <= ahead <= hi and abs(side) < P["side"]:
+                return i
+        return None
+
+    def _stand_approach(self, name, p):
+        """one control step of the stand kick's approach: the walking skill's command (m/s, m/s, rad/s); it starts
+        the kick (phase "kick") or calls it off (kick_cancelled). soccer-rc-9 (RLSKILL 10-28): the kicking foot's own
+        place (its sole site, not the rest pose's offset) is steered to pre_m behind the ball on the aim line; the
+        command never drops below v_min while the foot is off its spot (the walking skill does not step for commands
+        of a few cm/s, it sways); the robot stands settle_s at a zero command (the kick was trained after 0.5-1.2 s of
+        standing), then kicks if the ball is in the zone, else walks on; the time allowed grows with the distance."""
+        r, d, P = self.rob[name], self.d, STAND_KICK
+        el = (self.k - p["k0"]) * CONTROL_DT
+        b0 = self.ball_xy()
+        if float(np.hypot(*(b0 - p["ball0"]))) > P["ball_m"] and p.get("nudges", 0) < P["nudges"] and \
+                float(np.hypot(*(b0 - r.xy(d)))) < P["nudge_m"] and float(np.hypot(*self.ball_v())) < P["ball_still"] and \
+                not any(o != name and self.fallen[o] is None and self.penalty[o] is None and
+                        float(np.hypot(*(b0 - self.rob[o].xy(d)))) < P["nudge_m"] for o in self.rob):
+            p["ball0"], p["nudges"] = b0, p.get("nudges", 0) + 1   # its own feet nudged the ball on the way (nobody
+                                                                   # else near, the ball near and still): aim anew
+        if "max_s" not in p:
+            p["max_s"] = min(P["max_s_cap"], P["max_s"] + float(np.hypot(*(self.ball_xy() - r.xy(d)))) / P["v_eff"])
+        why = ("no kick position within %g s" % round(p["max_s"], 1) if el > p["max_s"] else
+               "the ball moved more than %g m" % P["ball_m"] if float(np.hypot(*(self.ball_xy() - p["ball0"]))) > P["ball_m"]
+               else None)
+        if why:
+            self.stats[name]["kicks_cancelled"] += 1
+            self.event("kick_cancelled", robot=name, why=why)
+            self.prog[name] = dict(type="stand")
+            return np.zeros(3)
+        aim, yaw = p["aim_w"], r.yaw(d)
+        u = np.array([math.cos(aim), math.sin(aim)])
+        foot = p["foot"]
+        zone = self._stand_zone(name, aim, foot if p["pref"] != 2 else None)
+        if p["phase"] == "approach" and zone is not None:
+            p["phase"], p["still_k"] = "settle", 0
+        if p["phase"] == "settle":                     # stop: kick once settle_min_s is over with the ball in the
+            p["still_k"] += 1                           # zone; walk on after settle_s (standing longer makes the
+            if zone is not None and p["still_k"] >= int(round(P["settle_min_s"] / CONTROL_DT)):   # kick worse)
+                p.update(phase="kick", k_set=self.k)
+                self.stats[name]["kick_t_approach"].append(round(el, 2))
+                p["kicker"].command(aim, p["speed"], p["pref"])
+                return np.zeros(3)
+            if p["still_k"] >= int(round(P["settle_s"] / CONTROL_DT)):
+                if zone is not None:                    # set: the kick from here
+                    p.update(phase="kick", k_set=self.k)
+                    self.stats[name]["kick_t_approach"].append(round(el, 2))
+                    p["kicker"].command(aim, p["speed"], p["pref"])
+                    return np.zeros(3)
+                p["phase"] = "approach"                 # the ball left the zone while standing: walk on
+                if p["pref"] == 2:
+                    p["foot"] = foot = self._kick_foot(name, aim, 2)
             else:
-                self._start_swing(name)
-        else:
-            p["ready"] += 1
-
-    def _start_swing(self, name):
-        """The swing at the ball as it lies now (the robot's own close-range view of the ball: a kick's motion is
-        planned from where the ball is when it starts; the player never sees these coordinates)."""
-        p, r, d = self.prog[name], self.rob[name], self.d
-        yaw = SK.yaw_of_mat(d.xmat[self.m.body(name + ":Trunk").id].reshape(3, 3)) + p["aim"]
-        u = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        speed = SWING["speed_min"] + (SWING["speed_max"] - SWING["speed_min"]) * p["power"]
-        if p.get("at") is not None:            # timed: the player's point and time; the ball is not read
-            tgt = self._timed_target(name, p["at"][1:], p["aim"])
-            t_strike = p["at"][0] - (self.k - p["k_at"]) * CONTROL_DT
-            p["kicker"] = SK.SwingKick(self.m, d, self._kin, r, self.kick_geom, self.pol.default, speed, target=tgt,
-                                       direction=u[:2], end_q=self._stand_targets, foot=p.get("foot", "right"),
-                                       t_strike=t_strike)
-            return
-        tgt = self.ball_pos() + np.array([0.0, 0.0, SWING["z_off"]]) - u * (BALL_R + SWING["gap"])
-        p["kicker"] = SK.SwingKick(self.m, d, self._kin, r, self.kick_geom, self.pol.default, speed, target=tgt,
-                                   direction=u[:2], end_q=self._stand_targets, foot=p.get("foot", "right"))
-
-    def _timed_target(self, name, xy, aim):
-        """The timed kick's strike point (world): the given ball centre (world xy, the ball's centre height), BALL_R +
-        SWING gap back along the kick's direction (the robot's heading now turned by aim)."""
-        yaw = self.rob[name].yaw(self.d) + aim
-        u = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-        return np.array([float(xy[0]), float(xy[1]), BALL_R + SWING["z_off"]]) - u * (BALL_R + SWING["gap"])
+                return np.zeros(3)
+        b = self.ball_xy()
+        xy = r.xy(d)
+        f = p.setdefault("filt", [float(xy[0]), float(xy[1])])   # the trunk's place low-passed over the steps (the
+        al = CONTROL_DT / P["filt_s"]                            # trunk sways +-0.1 m sideways with every step)
+        f[0] += al * (float(xy[0]) - f[0]); f[1] += al * (float(xy[1]) - f[1])
+        xf = np.array(f)
+        fo = self.foot_off[foot]                        # the foot's place in the trunk frame at the rest pose
+        R = np.array([[u[0], -u[1]], [u[1], u[0]]])
+        spot = b - P["pre_m"] * u - R @ fo              # the trunk's spot: the kicking foot pre_m behind the ball
+        n_ = np.array([-u[1], u[0]])
+        along, lat = float((xf - spot) @ u), float((xf - spot) @ n_)
+        ey = float(_wrap(aim - yaw))
+        if p["phase"] == "approach" and -P["stop_back"] < along < P["stop_fwd"] and abs(lat) < P["stop_lat"] \
+                and abs(ey) < P["stop_yaw"]:
+            p["phase"], p["still_k"] = "settle", 0      # at the spot (low-passed): stand, then kick or walk on
+            return np.zeros(3)
+        rel = xf - b
+        e = spot - xf
+        seg = spot - xf                                 # the straight way to the spot passes the ball within clear_m:
+        tq = float(np.clip(((b - xf) @ seg) / max(float(seg @ seg), 1e-9), 0.0, 1.0))
+        if float(rel @ u) > -(P["pre_m"] + 0.1) and float(np.hypot(*(xf + tq * seg - b))) < P["clear_m"]:
+            side = 1.0 if float(rel @ n_) >= 0 else -1.0                 # around it on its own side, never through it
+            e = (b - P["around_m"] * u + side * P["around_m"] * n_) - xf
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        eb = np.array([c * e[0] + s_ * e[1], -s_ * e[0] + c * e[1]])
+        dist = float(np.hypot(*eb))
+        if dist > P["face_m"]:                          # far: walk facing the point (the gait walks forward best);
+            ey = float(_wrap(math.atan2(e[1], e[0]) - yaw))   # near: face the aim
+        cap = P["v_max"] * max(0.4, 1.0 - abs(ey) / (2 * P["aim_tol"]))
+        if dist < P["near_m"]:
+            cap = min(cap, P["v_near"])
+        v = 1.5 * eb
+        n = float(np.hypot(*v))
+        if n > cap:
+            v *= cap / n
+        elif n < P["v_min"]:                            # a real step, never a creep
+            v *= P["v_min"] / max(n, 1e-9)
+        return np.array([v[0], v[1], float(np.clip(2.0 * ey, -P["wz_max"], P["wz_max"]))])
 
     def _cmd_now(self, name):
-        """The walking command of this control step from the robot's program (before the command rate limit)."""
+        """The loco skill's command of this control step from the robot's program (m/s, m/s, rad/s; the skill limits
+        its rate)."""
         if self.fallen[name] is not None or self.penalty[name] is not None or name in self.joint:
-            return (0.0, 0.0, 0.0)
+            return np.zeros(3)
         p = self.prog[name]
         if p["type"] == "walk":
-            return p["v"]
-        if p["type"] == "kick" and p["style"] == "step":     # the in-walk kick: the policy walks on (and balances the
-            return p["v"] if p.get("recover_k") is None else (0.0, 0.0, 0.0)   # kick), then steps to a stop
-        if p["type"] == "stand" or p["style"] == "swing":
-            return (0.0, 0.0, 0.0)              # a swing kick: the legs are the kick's (the policy stands by)
-        # the push: stand, run straight holding the heading until a foot is through the ball (at most run_max_factor x
-        # the nominal run), stand
-        i = self.k - p["k0"]
-        r, d = self.rob[name], self.d
-        if i < p["n0"]:
-            return (0.0, 0.0, 0.0)
-        if i == p["n0"]:
-            self.pol.gait[r.idx] = 0.0
-            p["yaw0"] = r.yaw(d)
-            p["u"] = np.array([math.cos(p["yaw0"]), math.sin(p["yaw0"])])
-            p["p0"] = r.xy(d)
-            p["reach"] = float((self.ball_xy() - p["p0"]) @ p["u"]) + KICK["through_m"]
-        if p["k_end"] is None:
-            fwd = max(float((d.site_xpos[sid][:2] - p["p0"]) @ p["u"]) for sid in r.feet)
-            if fwd < p["reach"] and i < p["n0"] + math.ceil(KICK["run_max_factor"] * p["n1"]):
-                e = _wrap(p["yaw0"] - r.yaw(d))
-                return (p["v"], 0.0, float(np.clip(2.0 * e, -0.5, 0.5)))
-            p["k_end"] = i
-        if i >= p["k_end"] + p["n2"]:
-            self.prog[name] = dict(type="stand")
-        return (0.0, 0.0, 0.0)
+            return walk_physical(p["v"])
+        if p["type"] == "kick" and p.get("interim"):
+            return self._interim_cmd(name, p)
+        if p["type"] == "kick" and p.get("stand") and p["phase"] != "kick":
+            return self._stand_approach(name, p)
+        return np.zeros(3)
 
     def kicking(self, name):
         p = self.prog[name]
         return p["type"] == "kick"
 
-    def _handback(self, name):
-        """The swing kick is over (and the robot stands still: SwingKick's stability check): the walking policy takes
-        the legs again, its memory reset to the standing state."""
-        r = self.rob[name]
-        self.pol.set(r.idx, (self._settled["pol"][0], 0.0, 0.0))
-        self.cmd_lim[name].reset()
-        n = int(round(SWING["recover_s"] / CONTROL_DT))
-        if n > 0:                                      # the kick's last part: the policy steps in place a moment
-            self.prog[name]["recover_k"] = self.k + n
-        else:
-            self.prog[name] = dict(type="stand")
-
-    def _step_over(self, name):
-        """the in-walk kick is over: the policy takes the kicking leg again in its late swing (it puts the foot down)
-        and stops; or the ball never came in reach (called off)"""
-        p = self.prog[name]
-        kk = p["kicker"]
-        if kk.cancelled:
-            self.stats[name]["kicks_cancelled"] += 1
-            self.event("kick_cancelled", robot=name, why=kk.why)
-            self.prog[name] = dict(type="stand")
-            return
-        self.pol.gait[self.rob[name].idx] = kk.gait_release()
-        p["recover_k"] = self.k + int(round(STEP["recover_s"] / CONTROL_DT))
-
     def _abort_kick(self, name):
-        """A robot that falls during a kick: the kick ends (the robot lies still until it is stood up)."""
+        """A robot that falls during a kick: the kick ends."""
         p = self.prog[name]
         if p["type"] == "kick":
-            if p["style"] == "swing":
-                self.stats[name]["kick_falls"] += 1
+            self.stats[name]["kick_falls"] += 1
             self.prog[name] = dict(type="stand")
 
     # ------------------------------------------------------------------ physics
@@ -1186,112 +1475,124 @@ class World:
         if sp > 1e-6:
             d.xfrc_applied[b, :2] = -self._rr_force * min(1.0, sp / 0.05) * v / sp
 
-    def _physics_tick(self, cmds):
-        """One control step: the walking commands through the command rate limit, the policy for all robots, then
-        SUB physics steps; each robot's legs run PD toward the policy's targets (a kicking robot: the swing kick's
-        targets, gains and feed-forward, every 5 physics steps), the torques within the real motors' torque-speed
-        envelope and torque limits (bodies/servo.py Actuators)."""
-        m, d, pol = self.m, self.d, self.pol
-        rs = list(self.rob.values())
-        for r in rs:                                   # swing kicks: start when ready; when over, the policy takes
-            p = self.prog[r.name]                      # the legs again
-            if p["type"] == "kick" and p["style"] == "swing" and self.fallen[r.name] is None:
-                if p["kicker"] is None:
-                    self._swing_ready(r.name)
-                elif p.get("recover_k") is not None:
-                    if self.k >= p["recover_k"]:
-                        self.prog[r.name] = dict(type="stand")
-                elif p["kicker"].done:
-                    self._handback(r.name)
-            elif p["type"] == "kick" and p["style"] == "step" and self.fallen[r.name] is None and p["kicker"].done:
-                if p.get("recover_k") is None:
-                    self._step_over(r.name)
-                elif self.k >= p["recover_k"]:
-                    self.prog[r.name] = dict(type="stand")
-        cmds = np.array([self.cmd_lim[r.name](c).copy() for r, c in zip(rs, np.asarray(cmds, float))])
-        dq = [d.qpos[r.jq].astype(np.float32) for r in rs]
-        dv = [d.qvel[r.jv].astype(np.float32) for r in rs]
-        qs = [d.sensordata[r.s_quat:r.s_quat + 4][[1, 2, 3, 0]].astype(np.float32) for r in rs]
-        gs = [d.sensordata[r.s_gyro:r.s_gyro + 3].astype(np.float32) for r in rs]
-        gait_on = [self.prog[r.name].get("recover_k") is not None or self.prog[r.name].get("style") == "step"
-                   for r in rs]                  # recovery steps after a kick; the in-walk kick steps
-        pol.infer(cmds, dq, dv, qs, gs, gait_on)
-        tg = pol.targets().astype(np.float64)
-        kp = np.tile(pol.kp.astype(np.float64), (len(rs), 1))
-        kd = np.tile(pol.kd.astype(np.float64), (len(rs), 1))
-        ff = np.zeros_like(tg)
-        kick = {}
-        for i, r in enumerate(rs):
-            p = self.prog[r.name]
-            if p["type"] == "kick" and p["style"] == "swing" and p["kicker"] is not None \
-                    and p.get("recover_k") is None and self.fallen[r.name] is None and self.penalty[r.name] is None:
-                kick[i] = p["kicker"]
-        step = {}
-        for i, r in enumerate(rs):
-            p = self.prog[r.name]
-            if p["type"] == "kick" and p["style"] == "step" and not p["kicker"].done \
-                    and self.fallen[r.name] is None and self.penalty[r.name] is None:
-                step[i] = p["kicker"]
+    def _skill_targets(self, name):
+        """The skill layer of one robot (the Athlete track; once per control step): a fallen robot gets up by itself
+        (limp FALL_SETTLE_S, the getup skill at most GETUP_RUN_S, limp LIMP_S, again; without getup weights it lies
+        limp), a standing one runs its kick slot's skill or the loco skill on its program's command (the head held at
+        BODY_WORLD athlete_head: the camera's view)."""
+        r, sk, skl, d, k = self.rob[name], self.sk[name], self.skl[name], self.d, self.k
+        quat, w, q, qd = r.quat(d), r.w_body(d), r.q(d), r.qd(d)
+        if self.fallen[name] is not None:
+            if sk["mode"] in ("loco", "kick"):
+                sk.update(mode="settle", k0=k)
+            el = (k - sk["k0"]) * CONTROL_DT
+            if (sk["mode"] == "settle" and el >= FALL_SETTLE_S - 1e-9) or (sk["mode"] == "limp" and el >= LIMP_S - 1e-9):
+                if "getup" in skl:
+                    skl["getup"].reset()
+                    sk.update(mode="getup", k0=k, runs=sk.get("runs", 0) + 1)
+                else:
+                    sk.update(mode="limp", k0=k)
+            elif sk["mode"] == "getup" and el >= GETUP_RUN_S - 1e-9:
+                sk.update(mode="limp", k0=k)
+            if sk["mode"] == "getup":
+                return skl["getup"].step(quat, w, q, qd)
+            return q                                      # limp: the PD only damps
+        if sk["mode"] != "loco":                         # up again (or placed): walking afresh
+            skl["loco"].reset()
+            sk.update(mode="loco", k0=k, runs=0)
+            if getattr(skl["loco"], "is_nat", False):    # the nat gait: Loco takes the robot over from the get-up
+                skl["loco"].hold_k = int(round(NAT_GETUP_V1_S / CONTROL_DT))
+        p = self.prog[name]
+        nat = skl["loco"] if getattr(skl["loco"], "is_nat", False) else None
+        if nat is not None:                               # the nat gait: the trunk's velocity, Loco for a kick
+            nat.vel = d.qvel[r.rv:r.rv + 3].copy()
+            kick = p["type"] == "kick" and p.get("learned") and p.get("phase") == "kick"
+            nat.use_v1 = bool(kick) or nat.hold_k > 0
+            nat.hold_k = max(0, nat.hold_k - 1)
+            if kick or p["type"] in BALL_SKILL_CMDS:
+                nat.shadow(quat, w, q, qd)
+        if p["type"] in BALL_SKILL_CMDS:               # receive / dribble (skills.BallSkill over this robot's loco)
+            bs = p["skill"]
+            t = bs.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
+            if p["type"] == "dribble":
+                self.stats[name]["dribble_s"] = round(self.stats[name]["dribble_s"] + CONTROL_DT, 2)
+            if bs.done:
+                if p["type"] == "receive":
+                    res = "ok" if bs.ok else "failed" if bs.failed else "timeout"
+                    self.stats[name]["receives_" + res] += 1
+                    self.event("receive_over", robot=name, result=res)
+                else:
+                    self.stats[name]["dribble_losses"] += 1
+                    self.event("dribble_lost", robot=name)
+                self.prog[name] = dict(type="stand")   # the loco skill goes on from the skill's state
+            if r.head:
+                t[r.head] = BW["athlete_head"][:len(r.head)]
+            return t
+        if p["type"] == "kick" and p.get("learned") and p.get("phase") == "kick":   # the kick slot (skills.Kick)
+            kk = p["kicker"]
+            t = kk.step(quat, w, q, qd, r.xy(d), self.ball_pos(), self.ball_v(), d.geom_xpos[r.gfoot])
+            if getattr(kk, "struck", False) and not p.get("timed"):
+                p["timed"] = True                       # release latencies: from the command, from the set moment
+                self.stats[name]["kick_t_release"].append(round((self.k - p["k_set"]) * CONTROL_DT, 2))
+                self.stats[name]["kick_t_command"].append(round((self.k - p["k0"]) * CONTROL_DT, 2))
+            if kk.done:
+                if not getattr(kk, "struck", True):
+                    self.stats[name]["kicks_cancelled"] += 1
+                    self.event("kick_cancelled", robot=name, why="no strike within the kick's time")
+                self.prog[name] = dict(type="stand")   # the loco skill goes on from the kick's state
+            if r.head:
+                t[r.head] = BW["athlete_head"][:len(r.head)]
+            return t
+        t = skl["loco"].step(quat, w, q, qd, self._cmd_now(name))
+        if nat is not None and nat.head == "own" and not nat.use_v1:
+            return t                                    # the nat gait's own head (its rest pose)
+        if r.head and not isinstance(skl["loco"], StandSkill):
+            t[r.head] = BW["athlete_head"][:len(r.head)]
+        return t
+
+    def _joint_targets(self, name):
+        """The joint level's row of this control step (clipped to the joint ranges; a non-finite value keeps the
+        previous one); after its last row a plan holds it."""
+        plan, row = self.jplan.get(name), self.jrow[name]
+        if plan is not None:
+            k0, rows = plan
+            j = min(self.k - k0, len(rows) - 1)
+            if j >= 0:
+                t = np.where(np.isfinite(rows[j]), rows[j], row)
+                row = np.clip(t, self._jlo[name], self._jhi[name])
+            if self.k - k0 >= len(rows) - 1:
+                self.jplan[name] = None                  # used up: the last row stays
+        self.jrow[name] = row
+        return row.copy()
+
+    def _physics_tick(self):
+        """One control step: every robot's joint targets (the bench: held at the rest pose; the joint level: its row;
+        else the skill layer), then SUB physics steps of 5 ms, each robot's JointPD acting on its targets (the 20 ms
+        action latency queue inside), the referee's hand on held trunks. Returns the contacts' geom pairs."""
+        m, d = self.m, self.d
         held = []
-        for i, r in enumerate(rs):                     # the joint level: this step's limited row
-            if r.name not in self.jrow:                 # not under joint control (or before the first placement)
-                continue
-            n = r.name
-            if self.on_bench(n):
-                tg[i] = self._jstance["joints"]          # benched: held standing
-                held.append(r)
-                continue
-            if self.fallen[n] is not None:               # fallen: the motors go limp (damping only) until stood up
-                tg[i] = d.qpos[r.jq]
-                continue
-            plan, row = self.jplan.get(n), self.jrow[n]
-            if plan is not None:
-                k0, rows = plan
-                j = min(self.k - k0, len(rows) - 1)
-                if j >= 0:
-                    t = np.where(np.isfinite(rows[j]), rows[j], row)
-                    t = np.clip(t, row - ROW_STEP, row + ROW_STEP)
-                    row = np.clip(t, self._jlo[n], self._jhi[n])
-                if self.k - k0 >= len(rows) - 1:
-                    self.jplan[n] = None                 # used up: the last row stays
-            self.jrow[n] = row
-            tg[i] = row
-            if self.held.get(n) is not None and self.k < self.held[n]:
-                held.append(r)
-        tg_pol = tg.copy()
+        for r, rb in self.rob.items():
+            if self.on_bench(r):
+                self.tgt[r] = self.rest_q.copy()          # benched: held standing (the handlers' robot off the field)
+                held.append(rb)
+            elif r in self.joint and r in self.jrow:
+                self.tgt[r] = self._joint_targets(r)
+                if self.held.get(r) is not None and self.k < self.held[r] and self.fallen[r] is None:
+                    held.append(rb)
+            else:
+                self.tgt[r] = self._skill_targets(r)
         touched = set()
-        for s in range(SUB):
+        for _ in range(SUB):
             self._rolling_resistance()
-            for i, kk in kick.items():
-                if s % 5 == 0 and not kk.done:        # the kick's 10 ms tick
-                    tg[i] = kk.step(d)
-                    kp[i], kd[i], ff[i] = kk.kp, kk.kd, kk.ff
-            for i, kk in step.items():                 # the in-walk kick: the kicking leg's targets while it swings
-                if s % 5 == 0 and not kk.done:
-                    out = kk.step(d, float(pol.gait[i]), self.ball_pos(), tg_pol[i])
-                    if out is not None:
-                        tg[i] = out
-                        c = kk.legcols[kk.foot]
-                        kp[i, c], kd[i, c] = kk.kp[c], kk.kd[c]
-                    else:
-                        tg[i] = tg_pol[i]
-                        kp[i], kd[i] = pol.kp, pol.kd
-            q, v = d.qpos[self._jq], d.qvel[self._jv]
-            tau = kp * (tg - q) - kd * v + ff
-            self.motors.write(d, tau.reshape(-1))      # every actuator of the scene is a leg motor (4 x 12)
+            for r in ROBOTS:
+                self.pd[r].write(d, self.tgt[r])
             mujoco.mj_step(m, d)
-            for r in held:                             # the referee's hand on a held trunk
-                d.qpos[r.rq:r.rq + 7] = self.held_pose[r.name]
-                d.qvel[r.rv:r.rv + 6] = 0.0
-            pol.advance_gait()
-            for i, kk in step.items():                 # the policy's gait clock waits while the kicking foot swings
-                h = kk.gait_hold()
-                if h is not None:
-                    pol.gait[i] = h
+            for rb in held:                               # the referee's hand on a held trunk
+                d.qpos[rb.rq:rb.rq + 7] = self.held_pose[rb.name]
+                d.qvel[rb.rv:rb.rv + 6] = 0.0
             for c in range(d.ncon):
                 con = d.contact[c]
-                g1, g2 = int(con.geom1), int(con.geom2)
-                touched.add((g1, g2))
+                touched.add((int(con.geom1), int(con.geom2)))
         return touched
 
     # ------------------------------------------------------------------ queries
@@ -1319,7 +1620,7 @@ class World:
             raise RuntimeError("the world is stopped")
         for t, c in self.coaches.items():
             got = c.decide(self)
-            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + D + L)
+            link = getattr(c, "link", None)       # core 0.4.7 (core/parity.py): the seat's act timing (e = k + L)
             if link is None:
                 pairs = got.items()
             else:
@@ -1334,16 +1635,7 @@ class World:
         for r in ROBOTS:                        # in-place penalties: the robot stands (HSL Law 12.1)
             if self.inplace[r] is not None and self.prog[r]["type"] != "stand" and not self.kicking(r):
                 self.prog[r] = dict(type="stand")
-        cmds = np.array([self._cmd_now(r) for r in ROBOTS], float)
-        pairs = self._physics_tick(cmds)
-        for r in ROBOTS:                        # timed kicks: the swing has begun; tell the team when it is late
-            p = self.prog[r]
-            kk = p.get("kicker") if p["type"] == "kick" else None
-            if kk is not None and p.get("at") is not None and kk.late is not None and not p.get("late_told"):
-                p["late_told"] = True
-                if kk.late > 0.02:
-                    self.stats[r]["kicks_late"] += 1
-                    self.event("kick_late", robot=r, late_s=round(kk.late, 2))
+        pairs = self._physics_tick()
         self.k += 1
         if not (self.state in ("ready", "set") and not self.ready["clock"]):
             self.period_k += 1                  # the clock stands still in a period's first ready and set (Law 7.5)
@@ -1363,6 +1655,7 @@ class World:
         k = self.k
         # contacts of this step
         ball_by = set()
+        arm_by, body_by, robot_pairs = {}, set(), set()   # the ball's contacts with arm links / other links; robots
         opp = set()
         keeper_touch = post_touch = False
         for g1, g2 in pairs:
@@ -1371,10 +1664,16 @@ class World:
                 o = g2 if g1 == self._bg else g1
                 if o in self._geom_robot:
                     ball_by.add(self._geom_robot[o])
+                    if o in self._geom_arm:
+                        arm_by.setdefault(self._geom_robot[o], []).append(o)
+                    else:
+                        body_by.add(self._geom_robot[o])
                 elif o in self._post:
                     post_touch = True
-            elif r1 and r2 and r1[0] != r2[0]:
-                opp.add(tuple(sorted((r1, r2))))
+            elif r1 and r2 and r1 != r2:
+                robot_pairs.add(tuple(sorted((r1, r2))))
+                if r1[0] != r2[0]:
+                    opp.add(tuple(sorted((r1, r2))))
             elif (r1 or r2) and (g1 in self._goal_geoms or g2 in self._goal_geoms):
                 self.goal_contact_k[r1 or r2] = k
         for r in self.rob:                                  # distance walked
@@ -1423,6 +1722,17 @@ class World:
             self.ball_contact[r] = k
         if post_touch and self.pso and self.pso["cur"].get("touched"):
             self.pso["cur"]["post"] = True
+        if ball_by:                                      # the last touch: an arm during a fall / get-up? (goals)
+            last = sorted(ball_by, key=lambda r: (-float(np.hypot(*(self.rob[r].xy(d) - bxy))), r))[-1]
+            self.arm_fall_touch = (last, k) if (last in arm_by and last not in body_by and self._down_or_falling(last)) \
+                else None
+        for r in sorted(robot_pairs):                    # a fallen robot touched by another: disturbed (Law 12.5)
+            for x in r:
+                if self.fall.get(x) is not None:
+                    self.fall[x]["disturbed"] = True
+        for r in sorted(arm_by):                         # playing with arms or hands (Law 12.5)
+            if self._arm_foul(r, arm_by[r], bxy):
+                return
         if retake is not None:
             self.event("kickoff_retaken", robot=retake, why="not the designated kicker")
             self.ko = None
@@ -1468,23 +1778,13 @@ class World:
             if self.inplace[r] is not None and k >= self.inplace[r]:
                 self.inplace[r] = None
                 self.event("penalty_over", robot=r, in_place=True)
-        # falls and get-ups
+        # falls and get-ups (HSL 2026: robots get up by themselves; the referee only times them), the player stance
         for r in ROBOTS:
             if self.on_bench(r):
                 continue
-            rb = self.rob[r]
-            if self.fallen[r] is None and rb.height(d) < FALL_Z:
-                self.fallen[r] = k
-                self._abort_kick(r)
-                self.stats[r]["falls"] += 1
-                self.event("fall", robot=r)
-                self._judge_push(r)
-            elif self.fallen[r] is not None and (k - self.fallen[r]) * CONTROL_DT >= GETUP_S and not self.on_bench(r):
-                x, y = rb.xy(d)
-                p = self.free_spot(r, x, y, r_ball=0.4)
-                self.place(r, p[0], p[1], rb.yaw(d))
-                self.fallen[r] = None
-                self.event("get_up", robot=r)
+            self._fall_step(r)
+            if not self.on_bench(r):
+                self._stance_step(r)
         # leaving the field (HSL Law 12.5): off the carpet, or against the goalposts or the net for more than 5 s
         # (contact gaps up to 0.5 s count as one)
         if self.state != "pso_kick":
@@ -1615,6 +1915,118 @@ class World:
             return self._stop("global_game_stuck", "dropped", why="ball still")
         self._period_end()
 
+    # ------------------------------------------------------------------ fallen robots, stance, arms (HSL 2026 Law 12.5)
+    def _down(self, r):
+        rb = self.rob[r]
+        return rb.height(self.d) < FALL_Z or rb.tilt(self.d) > FALL_TILT
+
+    def _standing(self, r):
+        rb = self.rob[r]
+        return rb.height(self.d) >= UP_Z and rb.tilt(self.d) <= UP_TILT
+
+    def _down_or_falling(self, r):
+        """fallen, getting up, or falling (the trunk leaning more than FALLING_TILT): the arms rule's exemption"""
+        return self.fallen[r] is not None or self.rob[r].tilt(self.d) > FALLING_TILT
+
+    def _fall_step(self, r):
+        """One robot's fall record this control step (FALL_Z ... GETUP_ATTEMPTS_DISTURBED; the module's comment)."""
+        k, z = self.k, self.rob[r].height(self.d)
+        if self.fallen[r] is None:
+            if self._down(r):
+                self.fallen[r] = k
+                self.fall[r] = dict(k0=k, low=z, last_end=k, attempt=None, att_low=z, attempts=0, failed=0,
+                                    disturbed=False, up_k=None)
+                self._abort_kick(r)
+                self.prog[r] = dict(type="stand")
+                self.stats[r]["falls"] += 1
+                self.event("fall", robot=r)
+                self._judge_push(r)
+            return
+        f = self.fall[r]
+        if f is None:                                     # (a fallen flag set by a test or a placement)
+            f = self.fall[r] = dict(k0=k, low=z, last_end=k, attempt=None, att_low=z, attempts=0, failed=0,
+                                    disturbed=False, up_k=None)
+        if self._standing(r):                            # up: standing UP_HOLD_S ends the fall
+            f["up_k"] = k if f["up_k"] is None else f["up_k"]
+            if (k - f["up_k"]) * CONTROL_DT >= UP_HOLD_S - 1e-9:
+                if f["attempt"] is None:
+                    f["attempts"] += 1
+                self.fallen[r] = None
+                self.fall[r] = None
+                self.stats[r]["get_ups"] += 1
+                self.event("get_up", robot=r, attempts=f["attempts"], s=round((k - f["k0"]) * CONTROL_DT, 2))
+                return
+        else:
+            f["up_k"] = None
+        if f["attempt"] is None:
+            f["low"] = min(f["low"], z)
+            if z > f["low"] + ATTEMPT_RISE_M:            # the trunk rises: an attempt to get up
+                f.update(attempt=k, att_low=f["low"])
+                f["attempts"] += 1
+                self.stats[r]["get_up_attempts"] += 1
+                self.event("get_up_attempt", robot=r, n=f["attempts"])
+            elif (k - f["last_end"]) * CONTROL_DT > GETUP_START_S:
+                return self._incapable(r, "incapable robot (no attempt to get up within %g s)" % GETUP_START_S)
+            return
+        if z < f["att_low"] + 0.5 * ATTEMPT_RISE_M or (k - f["attempt"]) * CONTROL_DT > ATTEMPT_MAX_S:
+            f["failed"] += 1
+            self.stats[r]["get_up_failed"] += 1
+            f.update(attempt=None, low=z, last_end=k, up_k=None)
+            self.event("get_up_failed", robot=r, n=f["failed"])
+            lim = GETUP_ATTEMPTS_DISTURBED if f["disturbed"] else GETUP_ATTEMPTS
+            if f["failed"] >= lim:
+                return self._incapable(r, "incapable robot (%d failed attempts to get up)" % f["failed"])
+
+    def _incapable(self, r, why):
+        """Law 12.5 Incapable Robot: the standard removal penalty, not counted towards the increments."""
+        self.stats[r]["incapable"] += 1
+        self._penalize(r, why, counts=False)
+
+    def _stance_step(self, r):
+        """Law 12.5 Player Stance: the feet's outer edges more than STANCE_FACTOR x the shoulder width apart for more
+        than STANCE_S (a standing robot; fallen ones are judged by the fall rule)."""
+        if self.fallen[r] is not None or self.state == "pso_kick":
+            self.stance_k[r] = 0
+            return
+        rb, d = self.rob[r], self.d
+        a, b = d.xpos[rb.foot_body[0]][:2], d.xpos[rb.foot_body[1]][:2]
+        wide = float(np.hypot(*(a - b))) + self.foot_w > STANCE_FACTOR * self.shoulder_w
+        self.stance_k[r] = self.stance_k[r] + 1 if wide else 0
+        if self.stance_k[r] * CONTROL_DT > STANCE_S:
+            self.stance_k[r] = 0
+            self._incapable(r, "incapable robot (a stance wider than %g x the shoulder width for more than %g s)"
+                            % (STANCE_FACTOR, STANCE_S))
+
+    def _arm_foul(self, r, geoms, bxy):
+        """Law 12.5 Playing with arms or hands: an arm link moving into the ball relative to the trunk (ARM_MOVE_V) of a
+        robot that is neither
+        fallen, getting up nor falling; the goalkeeper in its own penalty area may. The standard removal penalty and
+        the ball put back where the arm touched it (still). Returns True when it was a foul."""
+        self.stats[r]["arm_touches"] += 1
+        if self._down_or_falling(r) or self.state not in ("play", "kickoff") or self.on_bench(r):
+            return False
+        if GOALKEEPER and int(r[1:]) == GOALKEEPER and in_own_area(to_team(r[0], self.rob[r].xy(self.d)), FOOT_TOL_M):
+            return False
+        m, d = self.m, self.d
+        bp = self.ball_pos()
+        res, tr = np.zeros(6), np.zeros(6)
+        mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_BODY, self.rob[r].trunk, tr, 0)
+        for g in geoms:
+            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, g, res, 0)
+            u = bp - d.geom_xpos[g]
+            u = u / max(float(np.linalg.norm(u)), 1e-6)
+            if float((res[3:] - tr[3:]) @ u) > ARM_MOVE_V:          # the arm moving, relative to the trunk
+                at = d.geom_xpos[g][:2] + BALL_R * (bp[:2] - d.geom_xpos[g][:2]) / max(
+                    float(np.hypot(*(bp[:2] - d.geom_xpos[g][:2]))), 1e-6)
+                self._penalize(r, "playing with arms or hands")
+                x = float(np.clip(at[0], -(HALF_L - BALL_R), HALF_L - BALL_R))
+                y = float(np.clip(at[1], -(HALF_W - BALL_R), HALF_W - BALL_R))
+                self.place_ball(x, y)
+                mujoco.mj_forward(m, d)
+                self.event("ball_replaced", why="playing with arms or hands", robot=r)
+                return True
+        return False
+
     def _clear_ball(self, bxy):
         """Clear Ball (HSL Law 12.5; the autoreferee's clear_ball): a ball stuck between a robot's legs (touching it,
         its centre within ROBOT_R of the trunk) for CLEAR_BALL_S is placed CLEAR_BALL_M in front of the robot's edge
@@ -1624,7 +2036,8 @@ class World:
         play = self.state in ("play", "kickoff")
         for r in ROBOTS:
             xy = self.rob[r].xy(d)
-            if not play or self.on_bench(r) or k - self.ball_contact[r] > deb or np.hypot(*(bxy - xy)) >= ROBOT_R:
+            if not play or self.on_bench(r) or self.fallen[r] is not None or k - self.ball_contact[r] > deb or \
+                    np.hypot(*(bxy - xy)) >= ROBOT_R:
                 self.clear_k[r] = None
                 continue
             if self.clear_k[r] is None:
@@ -1733,6 +2146,8 @@ class World:
             return
         if self.score["A"] != self.score["B"]:
             return self._finish("full_time", "regulation")
+        if self.draws:                                      # a fixture that allows a draw (a round robin): no shoot-out
+            return self._finish("full_time", "draw", draw=True)
         self._stop("full_time", "pso")
         self.period, self.period_k = "pso", 0
 
@@ -1877,9 +2292,14 @@ class World:
             self.stats[r]["pushed_over"] += 1
             self._penalize(o, f"pushing ({r} fell)")
 
-    def _goal(self, scorer):
-        lt = self.last_touch
-        fk = self.fk
+    def _goal(self, scorer, awarded=None):
+        """A goal for `scorer`: the ball crossed the goal line, or `awarded` (why) by the referee without it (HSL Law
+        14.1: the goalkeeper left its line or dived before the penalty kick): then nobody scored it and it is no own
+        goal; the free kick, arm and kick-off checks do not apply. The goal record carries penalty_kick when it came
+        from a penalty kick of the match (scored or awarded)."""
+        pk_goal = bool(awarded) or self.pk is not None
+        lt = None if awarded else self.last_touch
+        fk = None if awarded else self.fk
         if fk and fk["kicker"] is not None and not fk["other"] and fk["kicker"][0] == fk["team"]:
             s = 1.0 if scorer == "A" else -1.0                 # the goal at x = s * HALF_L
             sy = 1.0 if self.ball_xy()[1] >= 0 else -1.0
@@ -1889,7 +2309,14 @@ class World:
             if fk["indirect"]:                                   # a kick-in scores only after another touch
                 self.event("no_goal", team=scorer, why="a kick-in went into the goal without another touch")
                 return self._free_kick(OTHER[scorer], "goal_kick", (s * (HALF_L - GOAL_AREA[0]), sy * GOAL_AREA[1] / 2))
-        if self.ko and scorer == self.ko["team"] and not self._kickoff_goal_ok():
+        af = None if awarded else self.arm_fall_touch
+        if af is not None and af[0][0] == scorer:          # Law 12.5: the arms during a fall / get-up: no goal (not an
+            s = 1.0 if scorer == "A" else -1.0             # own goal), a goal kick as if the ball had gone wide
+            sy = 1.0 if self.ball_xy()[1] >= 0 else -1.0
+            self.arm_fall_touch = None
+            self.event("no_goal", team=scorer, robot=af[0], why="the ball went in off an arm during a fall or get-up")
+            return self._free_kick(OTHER[scorer], "goal_kick", (s * (HALF_L - GOAL_AREA[0]), sy * GOAL_AREA[1] / 2))
+        if not awarded and self.ko and scorer == self.ko["team"] and not self._kickoff_goal_ok():
             self.event("no_goal", team=scorer, why="kick-off team scored without touching the ball outside the centre "
                        "circle" if self._kicking_on() < 3 else "kick-off team scored before two robots touched the ball")
             self.kickoff_team = OTHER[scorer]
@@ -1904,6 +2331,10 @@ class World:
                 self.stats[lt]["own_goals"] += 1
         g = dict(team=scorer, robot=who, own_goal=bool(who and who[0] != scorer), k=self.k, period=self.period,
                  clock=round(self.clock(), 2), score=dict(self.score))
+        if pk_goal:
+            g["penalty_kick"] = True
+        if awarded:
+            g["why"] = awarded
         self.goals.append(g)
         self.event("goal", **g)
         if abs(self.score["A"] - self.score["B"]) >= MERCY_DIFF:
@@ -1933,9 +2364,9 @@ class World:
             self._restart(restart)
         self.stopped = st
 
-    def _finish(self, kind, how, winner=None):
+    def _finish(self, kind, how, winner=None, draw=False):
         self.review_hist = list(self.hist)
-        if winner is None:
+        if winner is None and not draw:                  # draw: a level match the fixture lets end (winner None)
             winner = "A" if self.score["A"] > self.score["B"] else "B"
         self.done, self.winner, self.end_reason = True, winner, how
         st = dict(kind=kind, k=self.k, t=round(self.t(), 3), period=self.period, score=dict(self.score), final=True)
@@ -2088,41 +2519,35 @@ class World:
         roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
         pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
         p = self.prog[name]
-        if p["type"] == "kick" and p["style"] == "swing":
-            kk = p["kicker"]
-            rec = p.get("recover_k")
-            cmd = dict(type="kick", style="swing", power=p["power"], aim=p["aim"], foot=p.get("foot", "right"),
-                       phase="ready" if kk is None else "recover" if rec is not None else kk.phase(),
-                       ends_in_s=round(SWING_NOMINAL_S if kk is None else max(0, rec - self.k) * CONTROL_DT
-                                       if rec is not None else kk.remaining_s() + SWING["recover_s"], 2))
-            if p.get("at") is not None:          # the timed kick: its point (team frame) and time
-                xy = to_team(t, np.array(p["at"][1:]))
-                left = p["at"][0] - (self.k - p["k_at"]) * CONTROL_DT
-                cmd["at"] = [round(max(left, 0.0), 2), round(float(xy[0]), 3), round(float(xy[1]), 3)]
-                cmd["late_s"] = None if kk is None else kk.late
-        elif p["type"] == "kick" and p.get("style") == "step":   # the in-walk kick (soccer-2v2-8)
-            kk = p.get("kicker")
-            cmd = dict(type="kick", style="step", power=p["power"], aim=p.get("aim", 0.0), foot=p.get("foot", "right"),
-                       v=[round(float(x), 3) for x in (p.get("v") or STEP["v_default"])],
-                       phase="recover" if p.get("recover_k") is not None else ("ready" if kk is None else kk.phase()))
-        elif p["type"] == "kick":
-            i = self.k - p["k0"]
-            if i < p["n0"]:
-                ph, left = "stand", p["n0"] - i + p["n1"] + p["n2"]
-            elif p["k_end"] is None:
-                ph, left = "run", max(0, p["n0"] + p["n1"] - i) + p["n2"]
+        if p["type"] == "kick":
+            if p.get("learned") and p.get("phase") in ("approach", "settle"):
+                ph = p["phase"]                         # the stand kick's approach / settling before the kick
+            elif p.get("learned"):
+                kk = p["kicker"]
+                ph = kk.phase() if callable(getattr(kk, "phase", None)) else "kick"
             else:
-                ph, left = "after", p["k_end"] + p["n2"] - i
-            cmd = dict(type="kick", style="push", power=p["power"], phase=ph, ends_in_s=round(left * CONTROL_DT, 2))
+                ph = "run" if p["k_end"] is None else "after"
+            cmd = dict(type="kick", style=p.get("style", "swing"), power=p["power"], aim=p["aim"],
+                       speed=round(float(p["speed"]), 3), phase=ph, interim=bool(p.get("interim")))
+        elif p["type"] == "receive":
+            cmd = dict(type="receive", s=round((self.k - p["k0"]) * CONTROL_DT, 2))
+        elif p["type"] == "dribble":
+            cmd = dict(type="dribble", v=[round(float(x), 3) for x in p["v"]], s=round((self.k - p["k0"]) * CONTROL_DT, 2))
         else:
             cmd = dict(p) if p["type"] == "walk" else dict(type="stand")
-        cmd["walk_now"] = [round(float(x), 3) for x in self.cmd_lim[name].cmd]    # after the command rate limit
+        loco = self.skl[name].get("loco")                  # (a joint-level robot has none: its walk command is 0)
+        cmd["walk_now"] = [round(float(x), 3) for x in walk_api(loco.cmd if loco is not None else np.zeros(3))]   # the loco skill's command now (after its
+        f = self.fall[name]                                                    # rate limit), in the walk's units
+        getup = None if self.fallen[name] is None or f is None else dict(
+            down_s=round((self.k - f["k0"]) * CONTROL_DT, 2), attempts=f["attempts"], failed=f["failed"],
+            attempts_allowed=GETUP_ATTEMPTS_DISTURBED if f["disturbed"] else GETUP_ATTEMPTS,
+            skill=self.sk[name]["mode"] if name not in self.joint else None)
         pen = self.penalty[name]
         return dict(robot=name, pose=dict(x=round(float(to_team(t, xy)[0]), 3), y=round(float(to_team(t, xy)[1]), 3),
                                           yaw=round(yaw_to_team(t, yaw), 4)),
                     velocity=dict(vx=round(float(to_team(t, v)[0]), 3), vy=round(float(to_team(t, v)[1]), 3)),
                     imu=dict(roll=round(roll, 4), pitch=round(pitch, 4), yaw=round(yaw_to_team(t, yaw), 4)),
-                    trunk_height=round(r.height(d), 3), fallen=self.fallen[name] is not None,
+                    trunk_height=round(r.height(d), 3), fallen=self.fallen[name] is not None, getting_up=getup,
                     penalized=self._pen_info(name),
                     command=cmd, joint_pos=[round(float(x), 4) for x in d.qpos[r.jq]])
 
@@ -2217,10 +2642,26 @@ class World:
                     accelerometer=[round(float(x), 4) for x in d.sensordata[r.s_acc:r.s_acc + 3]],
                     trunk_pos_z=round(float(d.qpos[r.rq + 2]), 4),
                     trunk_vel=[round(float(vxy[0]), 4), round(float(vxy[1]), 4), round(float(v[2]), 4)],
-                    row=[round(float(x), 5) for x in self.jrow.get(name, np.zeros(12))],
+                    row=[round(float(x), 5) for x in self.jrow.get(name, self.rest_q)],
                     plan_rows_left=0 if plan is None else max(0, len(plan[1]) - (self.k - plan[0])),
-                    held_s=round(max(0, (self.held.get(name) or 0) - self.k) * CONTROL_DT, 2), step=self.k,
-                    motor_heat=[round(float(x), 3) for x in self.motors.h[12 * r.idx:12 * r.idx + 12]])
+                    held_s=round(max(0, (self.held.get(name) or 0) - self.k) * CONTROL_DT, 2), step=self.k)
+
+    def cam_to_trunk(self, head=None) -> list:
+        """4x4 transform from the head camera's frame (OpenCV: x right, y down, z forward) to the trunk frame at the
+        head joints `head` ((yaw, pitch) rad; default the Athlete track's BODY_WORLD athlete_head)."""
+        m, d, r = self.m, self._kin, self.rob["A1"]
+        d.qpos[:] = m.qpos0
+        d.qpos[r.rq:r.rq + 7] = [0, 0, 0, 1, 0, 0, 0]
+        d.qpos[r.jq] = self.rest_q
+        h = BW["athlete_head"] if head is None else head
+        for i, a in zip(r.head, h):
+            d.qpos[r.jq[i]] = float(a)
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_camlight(m, d)
+        R = d.cam_xmat[r.cam].reshape(3, 3)                 # MuJoCo camera: x right, y up, looks along -z
+        T = np.eye(4)
+        T[:3, 0], T[:3, 1], T[:3, 2], T[:3, 3] = R[:, 0], -R[:, 1], -R[:, 2], d.cam_xpos[r.cam]
+        return T.round(6).tolist()
 
     def truth_full(self, team):
         """Pilot only (RCB_SOCCER_FULLSTATE): the ball and every robot in the team's frame."""
@@ -2239,6 +2680,8 @@ class World:
         d = self.d
         out = dict(ball=to_team(team, self.ball_xy()), ball_v=to_team(team, self.ball_v()), k=self.k, robots={})
         for r in ROBOTS:
+            if r in self.absent:                          # off the field: in no state
+                continue
             rb = self.rob[r]
             out["robots"][r] = dict(xy=to_team(team, rb.xy(d)), yaw=yaw_to_team(team, rb.yaw(d)),
                                     fallen=self.fallen[r] is not None, bench=self.on_bench(r),
