@@ -118,7 +118,9 @@ def slide_json(dl) -> str:
                 "law": "per slider contact on the ice F = -mu N v_t / max(|v_t|, v_eps) at the contact point (N: the "
                        "contact's normal force of the last step, v_t: the point's velocity along the ice; mu: the "
                        "slider geom's friction[0] in delivery.xml), summed per body into xfrc_applied"},
-        "faults": {"fall": D.FAULT_FALL, "hog": D.FAULT_HOG, "no_release": D.FAULT_NO_RELEASE, "touch": D.FAULT_TOUCH},
+        "faults": {"fall": D.FAULT_FALL, "hog": D.FAULT_HOG, "no_release": D.FAULT_NO_RELEASE, "touch": D.FAULT_TOUCH,
+                   "fast": D.FAULT_FAST},
+        "release_speed_max_m_s": D.RELEASE_SPEED_MAX,
         "contacts": {"about": "the stone is solid to the robot: the granite collides with every robot part (conaffinity "
                               "in delivery.xml), the handle with every robot part but the holding hand's link (its "
                               "collision mesh has contype 16) while the stone is held; at the release the handle's "

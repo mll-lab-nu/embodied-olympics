@@ -537,6 +537,8 @@ class Rehearsal:
             rel = dict(x=float(d.qpos[sq]), y=float(d.qpos[sq + 1]), vx=0.0, vy=0.0, omega=0.0, t_release=None)
         elif touched_t is not None:
             fault = K["faults"]["touch"]
+        if released and fault is None and math.hypot(rel["vx"], rel["vy"]) > K["release_speed_max_m_s"]:
+            fault = K["faults"]["fast"]
         sc = rob.rig.self_collisions()
         rd = lambda row: [round(float(x), K["sensor_digits"]) for x in row]   # noqa: E731  (the sensors' resolution)
         sp = math.hypot(rel["vx"], rel["vy"])

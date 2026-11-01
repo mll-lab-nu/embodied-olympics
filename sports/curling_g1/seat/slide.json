@@ -1180,8 +1180,10 @@
   "fall": "delivery fault: the robot fell before the release",
   "hog": "delivery fault: the stone reached the near hog line before the release (R5(e))",
   "no_release": "delivery fault: the stone stopped before the release",
-  "touch": "delivery fault: the robot touched the moving stone after the release (a burned stone, R9(a)(I))"
+  "touch": "delivery fault: the robot touched the moving stone after the release (a burned stone, R9(a)(I))",
+  "fast": "delivery fault: the stone left the hand faster than 3.35 m/s (faster than any human release; the arm pushed it)"
  },
+ "release_speed_max_m_s": 3.35,
  "contacts": {
   "about": "the stone is solid to the robot: the granite collides with every robot part (conaffinity in delivery.xml), the handle with every robot part but the holding hand's link (its collision mesh has contype 16) while the stone is held; at the release the handle's conaffinity becomes released_conaffinity, so the hand's link hits it too (a robot touch of the moving stone removes the stone)",
   "hand_link": "right_wrist_yaw_link",

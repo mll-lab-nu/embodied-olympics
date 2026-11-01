@@ -23,7 +23,7 @@ name = "deliver_interface"
 kind = "interface"
 api = ["act deliver {accel, angle, release_s[, start_x][, plan: {k0, rows[, kp][, kd][, tau]}]}: one delivery of the stone. accel: the push, 1..32 accelerations (m/s^2, one per 20 ms from t = 0), each 0..9.1 m/s^2 (elite curlers' mean push-off acceleration: Bi et al. 2026, Sci Rep 16:32423, Table 1), their speed sum(accel) x 0.02 s at most 3.45 m/s: robot and stone start at rest and the push accelerates every body of both alike along the delivery angle (a uniform force; the leg drive out of the hack is not simulated, the hand carries no load); angle -5..5 deg from +y (+ = right): robot and stone start turned about the hack point by it; release_s 0..30 s after the push's start: when the hand lets go (the first 1 ms step at or after it); start_x -0.05..0.05 m: both moved this far along the hack; plan: the upper body's joint targets (17: waist yaw, roll, pitch, left arm 7, right arm 7, slide.json row_joints), one row per 20 ms from step k0 (1..300 rows; absent: the pose's targets held by the body, no handle turn), the plan's gains kp, kd (one number or 17, finite, >= 0, a kp above the simulator's stability bound clipped to it: /spec delivery kp_stability_bound; absent: the platform's [controller] gains) and feed-forward torques tau (N m, one row of 17 or one per row; saturated at the effort)",
        "the release: the grip opens at release_s, which must come before the stone's front edge (centre y + 0.145 m) reaches the near hog line y = 10.059 m (WCF R5(e); lib/slide.py hog_s gives that time by the declared slide); the stone's state there (x, y, speed, direction, its yaw rate) starts its path on the sheet; spin rule: |yaw rate| >= 0.5 rad/s at the release is a spin (ccw: +), the ice model then curls it (its rate pi/2 rad/s), else no curl; the plan goes on after the release: moving the hand off the handle is yours (slide.json lift_table is the platform skill's lift)",
-       "faults (the stone is removed from play): the robot falls before the release (pelvis 0.10 m lower, the torso 15 deg off in roll or pitch, or a robot body other than the slider soles and the palm pad on the ice), the stone reaches the near hog line still held, the stone stops still held, or the robot touches the moving stone in the 1 s after the release (a burned stone, WCF R9(a)(I))",
+       "faults (the stone is removed from play): the robot falls before the release (pelvis 0.10 m lower, the torso 15 deg off in roll or pitch, or a robot body other than the slider soles and the palm pad on the ice), the stone reaches the near hog line still held, the stone stops still held, the stone leaves the hand faster than 3.35 m/s (slide.json release_speed_max_m_s), or the robot touches the moving stone in the 1 s after the release (a burned stone, WCF R9(a)(I))",
        "observe: the original's (score, the throws heard, no coordinates) and the robot's sensors of your last delivery every 20 ms (joints, joint_speeds, pelvis_quat in the delivery frame, pelvis_gyro; with Gaussian sensor noise, slide.json sensor_noise_1sigma) up to sensors_until_s: your release_s, or for a release too late when the stone's front edge is sensors_cut_m short of the near hog line by the declared slide from the COMMANDED push (lib/slide.py cut_s), plus its fell / fault / self-collisions; never the stone's or the pelvis's linear velocity"]
 rate = "one row per 20 ms: the arbiter gets the targets half way to the row, then the row (10 ms each, held over the step), the rows' slope as the velocity target"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 20 ms, the first row from the pose's targets (bodies/servo.py check_row through the sport's delivery.check_plan)", "1..300 rows of 17 finite numbers, an integer k0 0..1000", "kp, kd one number or 17, finite, >= 0 (a kp above the simulator's stability bound, /spec delivery kp_stability_bound, is clipped to it: #417); tau one row of 17 or one per row, finite (saturated at the effort, not refused)", "accel 1..32 rows each 0..9.1 m/s^2, sum(accel) x 0.02 s <= 3.45 m/s; angle, release_s and start_x within their ranges"]
@@ -54,7 +54,7 @@ name = "delivery_numbers"
 kind = "data"
 file = "/opt/robot/slide.json"
 source = "seat/slide.json"                   # lowlevel/seat.py
-sha256 = "d2244ce2e348650e4caab4c1665a6d85009d678a691e3b2603336a6091051043"
+sha256 = "3491bcc82bd16e531562091f320312650642e218837a7c7e76c9112e8b706a8e"
 api = ["the delivery's numbers beside delivery.xml: the pose's targets (17), the locked legs' targets, gains and feed-forward torques, the hold's relpose, the platform skill's lift after the release (lift_table), the push's limits, the near hog line and the stone's radius, the fall rule, the ice law's constants (mu of the slider soles, the palm pad and the stone's band; v_eps), the row interface's limits"]
 license = "MIT (the repository's: LICENSE at the repository root)"
 
@@ -63,7 +63,7 @@ name = "rehearsal"
 kind = "library"
 file = "/opt/robot/lib/slide.py"
 source = "seat/lib/slide.py"
-sha256 = "29ff44a7abd96196bcb28a8ec1eb07f61b419dd42a8c7ad96255aabe42105c25"
+sha256 = "ed91f13769da0736dcaac88690f27c9c61f4495df16743c1621eeade52a942d3"
 version = "curling_g1-low-4"
 module = "slide"
 needs = ["numpy", "mujoco==3.3.7"]

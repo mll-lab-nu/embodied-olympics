@@ -175,6 +175,12 @@ FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s 
 FAULT_TOUCH = "delivery fault: the robot touched the moving stone after the release (a burned stone, R9(a)(I))"
 FAULT_HOG = "delivery fault: the stone reached the near hog line before the release (R5(e))"
 FAULT_NO_RELEASE = "delivery fault: the stone stopped before the release"
+RELEASE_SPEED_MAX = 3.35                 # m/s (curling_g1-12): the push alone tops out at about 3.27 at the release (the
+                                         # push cap 3.45 m/s), this is 10 sigma of the execution scatter above it; the
+                                         # fastest human releases are about 3.2 m/s (Harms 2000). The arm can add more
+                                         # (an elbow flick before the release reached 4.0 m/s, 2026-11-01)
+FAULT_FAST = (f"delivery fault: the stone left the hand faster than {RELEASE_SPEED_MAX} m/s (faster than any human "
+              "release; the arm pushed it)")
 
 # ---------------------------------------------------------------------------------------------------------- the ice
 MU_FOOT = 0.01                           # the sliding foot's and the trailing toe's slider soles (must be equal: with a
@@ -1016,7 +1022,7 @@ class Delivery:
         release for the ice model (x, y, vx, vy; not released: where it was, at rest) and its spin by the spin rule
         (w = sign(omega) pi/2 rad/s if |omega| >= SPIN_OMEGA, else 0; spin 'ccw' / 'cw' / None); fault None or the
         reason the stone leaves play (FAULT_FALL: the robot fell before the release, FAULT_HOG: the stone's front edge
-        reached the near hog line before it, FAULT_NO_RELEASE: the stone stopped before it, FAULT_TOUCH: the robot
+        reached the near hog line before it, FAULT_NO_RELEASE: the stone stopped before it, FAULT_FAST: it left the hand faster than RELEASE_SPEED_MAX, FAULT_TOUCH: the robot
         touched the moving stone after it); fell: a fall at any time; the times from the push-off; log every 20 ms up to log_s, log_self_collisions the rig's record
         (bodies/selfcollision.py) at log_s, self_collisions at the end (the only non-scalar fields: these and
         diag). frames_every (s; the replay videos only, None in a match): also "frames", the robot's qpos (its free
@@ -1171,6 +1177,8 @@ class Delivery:
             rel = dict(x=float(d.qpos[sq]), y=float(d.qpos[sq + 1]), vx=0.0, vy=0.0, omega=0.0, t_release=None)
         elif touched_t is not None:
             fault = FAULT_TOUCH                           # the moving stone touched: it is removed from play
+        if released and fault is None and math.hypot(rel["vx"], rel["vy"]) > RELEASE_SPEED_MAX:
+            fault = FAULT_FAST                            # faster than any human release: removed from play
         sc = rob.rig.self_collisions()
         sp = math.hypot(rel["vx"], rel["vy"])
         om = rel["omega"]

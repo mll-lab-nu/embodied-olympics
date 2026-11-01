@@ -261,3 +261,24 @@ if __name__ == "__main__":
             t = time.perf_counter()
             fn()
             print(f"{name}: ok ({time.perf_counter() - t:.1f} s)")
+
+
+def test_a_release_faster_than_any_human_is_a_fault():
+    """curling_g1-12: the push alone tops out below RELEASE_SPEED_MAX (3.35 m/s); an elbow flick before the release
+    pushes the stone past it (3.5 m/s), a delivery fault (FAULT_FAST: the stone is removed), the same in the seat's
+    rehearsal (lib/slide.py: the same fault for the same command)."""
+    sys.path.insert(0, str(HERE / "seat" / "lib"))
+    import slide
+    P = D.push_rows(D.PUSH_OFF_MAX)
+    rel = dl().planned_release_s(P, 0.0)
+    r = dl().run(P, 0.0, release_s=rel, after_s=0.0)
+    assert r["fault"] is None and r["speed"] < D.RELEASE_SPEED_MAX, r["speed"]
+    rob, q, rows = dl().robot, dl().pose_row.copy(), []
+    for _ in range(15):                                    # the right elbow opens at its speed limit
+        q[13] = float(np.clip(q[13] + rob.row_speed[13] * D.ROW_DT * 0.98, dl().A.lo[13], dl().A.hi[13]))
+        rows.append(list(q))
+    kw = dict(rows=rows, k0=int(rel / D.ROW_DT) - 13, kp=K.skill_kp(dl()), kd=K.skill_kd(dl()),
+              tau=dl().gravity_tau(rows), release_s=rel, after_s=0.0)
+    a, b = dl().run(P, 0.0, **kw), slide.Rehearsal().run(P, 0.0, **kw)
+    assert a["speed"] > D.RELEASE_SPEED_MAX and a["fault"] == b["fault"] == D.FAULT_FAST, (a["speed"], a["fault"])
+    assert a["speed"] == b["speed"]
