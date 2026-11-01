@@ -391,6 +391,34 @@ def test_joint_layer_nothing_given():
     assert len(jl["targets"]) == 29 and len(jl["imu"]["quat"]) == 4 and jl["placed"] >= 1 and jl["down"] is False
 
 
+def test_joint_layer_needs_no_walker_files():
+    """An Engineer seat's practice sandbox holds bodies/unitree_g1/body.toml but no walker's file (falcon.toml,
+    unitree_walk.toml: bodies/policies.toml, sport.toml [seat.low] policies = []): the joint-layer robot (NoWalker),
+    the robot's spec and a joint-layer world are built from body.toml alone (11-01: the G1 Engineer duel aborted at the
+    practice world's import, KeyError 'falcon'), with the same stance and gains as before."""
+    import robot as RB
+    import bodies.unitree_g1.body as G1
+    full = RB.B.decl
+    assert RB.stance29(full) == [float(x) for x in full["walk"]["falcon"]["default_angles"]]
+    assert list(full["legs"]["kp"]) == list(full["walk"]["kp"]) and list(full["legs"]["kd"]) == list(full["walk"]["kd"])
+    before = RB.NoWalker(full)
+    spec = RB.spec()
+    bare = tomllib.loads((G1.HERE / "body.toml").read_text())
+    assert not {"falcon", "agile", "kp", "kd", "default_angles"} & set(bare["walk"])
+    RB.B.decl = bare
+    try:
+        nw = RB.NoWalker(bare)
+        for k in ("default_all", "default", "kp", "kd"):
+            assert np.array_equal(getattr(nw, k), getattr(before, k)), k
+        assert RB.spec() == spec
+        w = W.World(spec, "joint")
+        assert isinstance(w.rig.policy, RB.NoWalker)
+        for _ in range(5):
+            w.step()
+    finally:
+        RB.B.decl = full
+
+
 def test_falls_rule_d():
     """D10, rule D (Chi 10-30) in a match with a joint-layer robot: within a rally nobody lifts a fallen robot, on
     either side (the platform's FALCON opponent too); at the start of the next rally every robot is stood up and placed
