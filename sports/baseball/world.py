@@ -137,6 +137,9 @@ class World:
         self.pair_geoms = (m.pair_geom1.copy(), m.pair_geom2.copy())   # the explicit pairs as compiled; a parked
         self.robot_pairs = [np.flatnonzero((self.geom_kind[m.pair_geom1] == i) | (self.geom_kind[m.pair_geom2] == i))
                             for i in range(n)]                  # robot's (its own and the bat's with it): _contacts
+        self.robot_dofs = [np.r_[self.team.rigs[i].fvadr:self.team.rigs[i].fvadr + 6, self.team.arbs[i].vadr]
+                           for i in range(n)]
+        self.frictionloss = m.dof_frictionloss.copy()   # the joints' friction as compiled (a parked robot's: none)
         self.robot_body_ids = [np.array(sorted(self.team.arbs[i].robot_bodies)) for i in range(n)]
         self.step_n = 0                          # physics steps
         self.placed = {}                         # robot -> (x, y, yaw) it was last placed at (place)
@@ -216,8 +219,13 @@ class World:
         """Robot i's geoms' contact bits as compiled (on) or none, and its bodies' (the broad phase's) with them; its
         explicit pairs as compiled (on) or (off: parked, frozen) each made the pair of two of its geoms whose bounding
         spheres are apart, which the collision's bounding-sphere test drops at once (a parked robot's pairs make no
-        contact; the contacts of the others and their order are the same)."""
+        contact; the contacts of the others and their order are the same); its joints' friction as compiled (on) or
+        none (off: no constraint rows; each robot is its own constraint island, solved alone, so the others' rows
+        and solutions are the same; the parked robot's accelerations differ, freeze undoes its motion, and the match
+        clears every warm start when it places a parked slot back: World.settle)."""
         m, g = self.model, self.robot_geoms[i]
+        dofs = self.robot_dofs[i]
+        m.dof_frictionloss[dofs] = self.frictionloss[dofs] if on else 0.0
         if len(g):
             m.geom_contype[g] = self.bits[0][g] if on else 0
             m.geom_conaffinity[g] = self.bits[1][g] if on else 0
