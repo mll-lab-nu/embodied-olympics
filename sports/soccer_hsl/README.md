@@ -16,7 +16,7 @@ same field; the tasks are 3 v 3. Four tasks:
 
 | task | format | seats |
 |---|---|---|
-| `soccer_hsl-match-wallclock-program-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-3: 2 and 3 official, default 2; 1 a warm-up) |
+| `soccer_hsl-match-wallclock-program-standard` | `match` | A (the three robots of team A) against the scripted team B of `soccer.Coach` (levels 1-4: 2 and 3 official, default 2; 1 a warm-up; 4 the strongest, HSLL4) |
 | `soccer_hsl-duel-wallclock-program-standard` | `duel` (format A) | A (team A) against B (team B) |
 | `soccer_hsl-team-wallclock-program-standard` | `team` (format B, preview) | A1, A2, A3 (side A) against B1, B2, B3 (side B): one robot each, the team channel between teammates |
 | `soccer_hsl-team-match-wallclock-program-standard` | `team_match` (preview) | A1, A2, A3 (one robot each, side A) against the scripted team B |
@@ -33,7 +33,7 @@ same field; the tasks are 3 v 3. Four tasks:
 | `nat_gait.py`, `rl/scripted/<body>/` | the scripted teams' gait (private_official) | `NatGait` (the GAITNAT P2M0 walking policy, `loco_nat.npz`, T1 only) under `NatSwitch` (the kick and the first 2 s after a get-up on the body's Loco): the walking skill of L1-L3; the world imports it only for those teams |
 | `practice_player/team.py` | the practice player (its own container) | `Practice`: the black-box practice team (camera-only, high level), declared non-official in `[devworld.practice_player]`; never in the sim, a seat or the practice sandbox |
 | `../../bodies/booster_t1_23dof/`, `../../bodies/booster_t2/` | world (robot library) | the full vendor model entries (`bodies/__init__.py` MODELS, `sport.toml [models] bodies`): the official MJCF, limits, armature and motor curves with their sources; mounted and driven through `bodies/vendor_body.py` (the generator copies them into the sim) |
-| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent L4 of soccer-rc-8 (a 12-joint lower-body gait): it cannot drive the full robots and is refused (Chi 10-27: no L4 on soccer-rc-9; one qualified reference opponent per event instead) |
+| `rl_joint.py`, `rl/joint/` | (disabled) | the joint-level RL opponent of soccer-rc-8 (a 12-joint lower-body gait; screening key `rlj`, was level 4 up to HSLL4): it cannot drive the full robots and is refused (Chi 10-27); level 4 is now the scripted L4 (coach.py) |
 | `skill_walk.py` | the Engineer oracle's (private_official) | `SkillWalk` / `SkillGetup`: the platform's walking and get-up skills as joint rows of every joint; the Engineer oracle (`JointReference`, its files through `[modes.low] oracle_files` into `solution/`) and the tests use it; no seat holds it or its weights (soccer-rc-9a) |
 | `builtin_players.py` | built-in players | `Reference` (camera only), `Chase`, `StepReference`, `StepChase`, `Stand`, `Random` (the overhead players stay for soccer-2v2-11) |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys (below) |
@@ -180,6 +180,26 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   decisions in the next recalibration. The practice player, the T2 (no nat gait yet), the truth reference and the
   screening levels keep Loco; `SOCCER_SCRIPTED_GAIT=v1` restores Loco for screening; `screen/ladder.py --gait-a /
   --gait-b` sets a team's gait.
+- **L4, the strongest scripted level** (HSLL4 11-01, Chi; review doc hsll4): `RCB_LEVEL=4`, a fair, declared
+  practice / evaluation opponent above L3 for the Engineer prep-time ladder's long cells (an Opus 2 h program beat L3
+  7:0 in PREPTIME). It is a scripted level like L1-L3 in everything but its decisions: the same bodies, the scripted
+  teams' nat gait and learned kick, L3's walking caps (0.8 / 0.4 m/s, 1.0 rad/s), the same commands (walk / stand /
+  kick), the same camera model (CamView at the players' camera latency L = 2), the same platform seat. Its decisions
+  (`coach.COACH_LEVELS[4]` = screening key `4d`, `coach.TacticalCoach`): L3's decisions before the nat-gait
+  recalibration (reaction delay 0.15 s instead of 2 s, a decision every control step instead of every 25th, kick
+  line-up 0.05 m / 0.08 rad, shots from 7.5 m) and RoboCup-style team play: the field robot that reaches the ball
+  first is the striker (time to the ball at the walking and turning caps, going round a ball it is in front of; switch
+  only for 0.5 s gained), the goalkeeper stands on the line from its goal's centre to the ball, the goal-side "wait"
+  tackle on a carrier, a press that holds while the carrier moves (timed on the camera ball), the keeper's rush on a
+  carried ball near its goal, and the striker carries the ball while the lane ahead is free and the goal far, shooting
+  when near or blocked. World-level screen (screen/ladder.py, 2 x 10 min, seeds 4101-4116, L4 as team B): 4d beats L3
+  16 / 16 (goals 99:8), the truth reference on Loco 16 / 16 (88:5), the dribbling truth reference 15 / 15 (73:13), and
+  the truth reference on the nat gait (the strongest scripted play known, which beats L3 15 / 15, 98:9) 14 / 16 (52:23);
+  at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, cluster A) the Engineer reference JointCamCoach wins 0 / 20
+  against L4 (goals 7:135; the same setup against L3: 5 / 13, HSLPREP step 1) and the Athlete camera reference 0 / 6
+  (2:31); PREPTIME's Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
+  the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 is not an official
+  calibration level (`[official] levels` stay 2 and 3).
 - **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or
   dives before the striker's touch, the goal goes to the kicking team with no scorer (`robot` null, `own_goal` false,
   `penalty_kick` true, `why`). A touch from open play before the award no longer counts. Before, such a goal was

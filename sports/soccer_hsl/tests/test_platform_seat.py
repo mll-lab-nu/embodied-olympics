@@ -3,7 +3,7 @@ WorldView / CoachProgram, plugin.py platform_seats / platform_observe / platform
 
   - world level (screen/ladder.py --remote-b): the coach fed the world's snapshot after every step, its commands applied
     at the next boundary, plays the match the coach inside the world played, bit for bit (state digest and every one
-    of team B's commands, with its step), for L1-L3;
+    of team B's commands, with its step), for L1-L4;
   - the Host (core/local.py): the platform seat's program in its own process (and inline) plays the same match as the
     coach inside the world (the old path: MatchConfig.platform_seat unset), the episode records team B's commands as the
     platform side's command rows, and the replay, which runs no coach, reaches the same state.
@@ -26,7 +26,7 @@ for p in (HERE, REPO):
         sys.path.insert(0, p)
 HALF = os.environ.get("SOCCER_HALF_S", "20")
 SEEDS = [int(x) for x in os.environ.get("PSEAT_SEEDS", "3").split(",")]
-LEVELS = [int(x) for x in os.environ.get("PSEAT_LEVELS", "1,2,3").split(",")]
+LEVELS = [int(x) for x in os.environ.get("PSEAT_LEVELS", "1,2,3,4").split(",")]
 
 
 def _ladder(level, seed, *extra):

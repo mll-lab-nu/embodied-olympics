@@ -1026,6 +1026,43 @@ def test_scripted_keeper_holds_its_line_at_a_penalty_kick():
             assert "pk_over" in o["evs"] or o["held_s"] >= 25.0, (body, o)   # the kick's 60 s (or a stoppage after 25 s)
 
 
+def test_l4_is_a_fair_tactical_level():
+    """HSLL4 (11-01): level 4 is a scripted level like L1-L3: the same observation (CamView at the players' camera
+    latency), the same walking caps as L3, the same commands and skills (walk / stand / kick), the scripted teams' gait;
+    only decisions and tactics differ (coach.TacticalCoach). It plays through the plugin (RCB_LEVEL 4) and never reads
+    the true ball."""
+    import coach as C
+    lv = C.COACH_LEVELS[4]
+    assert 4 in S.SCRIPTED_LEVELS and lv.get("obs") == "camera" and lv.get("l4")
+    for k in ("vmax", "vlat", "wmax"):                                  # L3's caps (no physics advantage)
+        assert lv[k] == C.COACH_LEVELS[3][k], k
+    w = world(4, seed=3)
+    assert isinstance(w.coaches["B"], C.TacticalCoach)
+    import nat_gait as NG
+    if os.path.isfile(NG.nat_path(S.BODY_NAME)):
+        assert all(getattr(w.skl[r]["loco"], "is_nat", False) for r in S.ROBOTS if r[0] == "B")
+    seen = []
+    tr0 = w.truth
+
+    def truth(team, _t=tr0):
+        seen.append(team)
+        return _t(team)
+    w.truth = truth
+    kinds = set()
+    for _ in range(1500):
+        if w.done:
+            break
+        if w.stopped:
+            w.resume()
+            continue
+        w.advance()
+        kinds |= {w.prog[r]["type"] for r in S.ROBOTS if r[0] == "B"}
+    assert kinds <= {"walk", "stand", "kick"}, kinds
+    assert set(seen) <= {"B"}                          # its own frame only; CamView turns it into the cameras' view
+    m = P.SPORT.build(MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=5, level=4))
+    assert m.w.scripted == {"B": 4}
+
+
 def test_scripted_levels_walk_on_the_nat_gait():
     """soccer-rc-9 (L3GAIT 10-30): the official levels L1-L3 walk on nat_gait.NatGait (on a body with
     rl/scripted/<body>/loco_nat.npz; else Loco), the truth reference and the seats' teams on the platform's Loco. The
