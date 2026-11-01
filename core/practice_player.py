@@ -18,7 +18,10 @@ A sport declares it in sport.toml; the framework builds and runs it (tools/gener
     player = "module:Class"         # in sports/<sport>/practice_player/ (core/local.py's player interface:
                                     # Class(spec, seat, seed).act(view) -> an act body or None)
     level = "high"                  # its action level (default the task's)
-    every = 5                       # it observes every N control steps when it has no act in flight
+    every = 5                       # it observes every N control steps when it has no act in flight (real time)
+    looks = 16                      # turn sports: at most N extra views a turn (its act may be {"observe": [query, ...]}:
+                                    # it is asked again with those head-camera views in view["observations"])
+    timeout_s = 10                  # the deadline of one call (default PRACTICE_PLAYER_TIMEOUT_S)
     resources = {cpus = 1, memory = "1g", pids = 64}   # its container
     files = ["perception.py"]       # optional: public files of the sport its container also gets (/srv/<path>)
     needs = ["rl/skills"]           # optional: the learned skills its robots run in the practice world ([package]
@@ -38,9 +41,9 @@ Its opponent name and its directory are always practice_player. The container (i
   GET  /                                          -> {"practice_player": PRACTICE_PLAYER_CLASS, "worlds": n}
 
 The practice service's side: Client(url) (PRACTICE_PLAYER_URL, set by the generator) and, for tests and in-process
-use, Local(player_class). Every call has a deadline (PRACTICE_PLAYER_TIMEOUT_S, default 10 s); a practice player that
-fails or times out acts nothing for that call (the practice world goes on; the reply's `practice_player` field reports
-it).
+use, Local(player_class). Every call has a deadline ([devworld.practice_player] timeout_s, else PRACTICE_PLAYER_TIMEOUT_S,
+default 10 s); a practice player that fails or times out acts nothing for that call (a real-time practice world goes on;
+a turn sport's waits for it, asked again at the seat's next /step; the reply's `practice_player` field reports it).
 """
 from __future__ import annotations
 
@@ -96,12 +99,12 @@ class Client:
         return self._post("/end", {"world": world})
 
 
-def connect(url: str | None = None, player: str | None = None):
+def connect(url: str | None = None, player: str | None = None, timeout: float | None = None):
     """The practice player the practice service talks to: PRACTICE_PLAYER_URL (its container), else None (no practice player in this task).
     PRACTICE_PLAYER_LOCAL / `player` (module:Class importable here) gives a Local one instead: tests and checks only."""
     url = url if url is not None else taskspec.setting("PRACTICE_PLAYER_URL")
     if url:
-        return Client(url)
+        return Client(url, timeout)
     player = player or taskspec.setting("PRACTICE_PLAYER_LOCAL")
     if player:
         return Local(load(player))
