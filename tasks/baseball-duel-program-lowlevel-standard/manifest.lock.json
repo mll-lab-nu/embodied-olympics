@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:c152d05209cfb2761d7235afc35c4581bb806555d174266affcf14dada53bb13",
+   "digest": "sha256:81a9f467a64c2dff8e71b082c21c21491cba33aca128b0519b7ae69b865ff374",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-11+core-0.5"
   }
