@@ -232,9 +232,22 @@ class Eye:
     BH_NET = float(os.environ.get("ENGREF_BH_NET", "0"))   # m: more net clearance asked of the backhands
     FH_BONUS = float(os.environ.get("ENGREF_FH_BONUS", "0.3"))   # the choice's preference for the forehand
     W_X = float(os.environ.get("ENGREF_WX", "1.0"))
-    BASE_RULE = os.environ.get("ENGREF_BASE_RULE", "score")   # score | fhfirst (sticky side, forehand first: tried
+    side = None
+    BH_X = float(os.environ.get("ENGREF_BH_X", "0.0"))      # m: contacts right of this (from the pelvis) -> forehand
+    BH_LO = float(os.environ.get("ENGREF_BH_LO", "-0.3"))   # m: first fits further left than this are the ones
+                                                 # off by up to 1 m (serves into the body): the forehand, as without
+                                                 # a backhand (round 4, recorded duels)
+    BAND_T = float(os.environ.get("ENGREF_BAND_T", "1.0"))   # s: BH_LO applies when the contact is this close
+    LATE_TOL = float(os.environ.get("ENGREF_LATE_TOL", "0.1"))   # s: the forehand's lateness the backhand needs
+    LATE_MARGIN = float(os.environ.get("ENGREF_LATE_MARGIN", "0.2"))   # s: the backhand this much less late
+    DB = float(os.environ.get("ENGREF_DB", "0.1"))   # m: the dead band about BH_X (unused since round 4b)
+    SIDE_WAIT_E = float(os.environ.get("ENGREF_SIDE_WAIT", "0"))   # s: the eye decides the side this long after
+    first_k = None                               # the shot's first plan (before: both sides, by the score)
+    prev_dx = None
+    SIDE_N = int(os.environ.get("ENGREF_SIDE_N", "1"))   # the side is decided at the shot's n-th plan
+    BASE_RULE = os.environ.get("ENGREF_BASE_RULE", "geom")   # geom | score | fhfirst (sticky side, forehand first: tried
                                                  # round 3, more serve aces; kept for the record)
-    base_choice = None   # the choice's weight on the return's distance from the middle
+    base_choice = None
     SHOT_AIM = os.environ.get("ENGREF_AIM", "middle")      # middle | corners (returns at the far corners)
     T_BIAS = 0.01                                # s: the fits' flights come down this much early (drills, 10-31)
     LAND_CORR_V2 = {"x": -0.39, "y": {0.8: -0.5, 0.9: -0.5, 1.0: -0.43, 1.1: -0.27, 1.25: -0.37, 1.4: -0.51, 1.6: -0.62,
@@ -272,8 +285,14 @@ class Eye:
                                                  # 36 / 3 hits of truth-flight drills with the f2 walker)
     LAND_CORR_BY_V2 = {"bh1": ({"all": 0.68, 0.9: 0.84, 1.0: 0.77, 1.1: 0.61, 1.25: 0.36},
                                {"all": -0.24, 1.0: -0.12, 1.1: -0.21, 1.25: -0.19}),
-                       "bh5": ({"all": 0.33, 0.8: 0.28}, {"all": -0.69})}   # the faster walker's backhands (196 returns of 16
-                                                 # camera drills, round 3)
+                       "bh5": ({"all": 0.33, 0.8: 0.28}, {"all": -0.69}),
+                       "bh6": ({"all": 0.51, 0.8: 0.35, 0.9: 0.8, 1.0: 0.68, 1.1: 0.68, 1.25: 0.36, 1.4: 0.21},
+                               {"all": -0.57, 0.8: -0.41, 0.9: -0.98, 1.0: -0.35, 1.1: -0.48, 1.25: -0.61, 1.4: -0.32}),
+                       "bh7": ({"all": 0.35, 0.9: 0.54, 1.0: 0.33, 1.1: 0.59, 1.4: -0.09},
+                               {"all": -0.17, 0.9: -0.43, 1.0: -0.15, 1.1: -0.32, 1.4: -0.01})}
+                                                 # the faster walker's backhands: bh1 / bh5 196 returns of 16 camera
+                                                 # drills (round 3); bh6 / bh7, the optimised ones, 348 returns of
+                                                 # camera drills and duels (round 4)
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
@@ -286,11 +305,12 @@ class Eye:
         self.choice = None
         self.table = StrokeTable(table or os.environ.get("ENGREF_TABLE") or
                                  os.path.join(os.path.dirname(WK.DEFAULT), "g1_strokes.json"))
+        self.side_log = []                       # [key, step, contact x from the pelvis, forehand lateness, side]
         if self.V2:                              # the eye process's copy (forked after EngReference set V2)
             self.walk_corr()
         self.stats = {"perceive_s": [], "fit_s": []}
 
-    def frame(self, k_frame, png_b64, cams, key, k_from, k_now, me=None):
+    def frame(self, k_frame, png_b64, cams, key, k_from, k_now, me=None, fixed=None):
         """One frame (its step, the PNG, its two camera poses) of the shot `key` (its frames from step k_from on);
         k_now: the world's step now. A plan or None."""
         t0 = time.perf_counter()
@@ -330,9 +350,9 @@ class Eye:
                 self.stats["trace"][-1] += [np.round(pr[-1][1][:2], 3).tolist(), round(est[0] + pr[-1][0], 3)]
         if est is None or est[3] > self.MAX_RMS:
             return None
-        return self.plan(est, k_now, me)
+        return self.plan(est, k_now, me, fixed)
 
-    def plan(self, est, k_now, me=None):
+    def plan(self, est, k_now, me=None, fixed=None):
         """The contact for the stroke option that returns the shuttle into the other court (the stroke table: time
         scale x contact row -> the head's height, offset, face and velocity), the one closest to the robot's
         reach; the option is kept for the shot once chosen (only re-chosen while its return would land out)."""
@@ -384,6 +404,49 @@ class Eye:
                 allow = same
             elif (good & ~bh & (mv_all <= 0.0)).any():
                 allow = ~bh
+        side, settling = None, False
+        if me is not None and self.BASE_RULE == "geom" and bh.any():
+            # round 4: the side by geometry, decided once SIDE_WAIT after the shot's first plan (its first fits are
+            # off by up to 0.4 m sideways; before that both sides compete by the score), then kept; `fixed` is the
+            # running stroke's base (no switch once its first row is sent; the pelvis follows it). Forehand when the
+            # contact is right of BH_X (robot frame, from the pelvis) or the forehand is in time; backhand left of
+            # it with the forehand late and the backhand clearly less late
+            done = self.side[1] if (self.side is not None and self.side[0] == self.key) else None
+            if self.first_k is None or self.first_k[0] != self.key:
+                self.first_k = (self.key, int(k_now))
+            side = None
+            if fixed is not None and fixed[0] == self.key:
+                side = "fh" if fixed[1] == "fh" else "bh"
+            elif done is not None:
+                side = done
+            else:
+                fhm = [m for m, (_, o, _) in enumerate(cand) if not bh[m]]
+                ref = next((m for m in fhm if cand[m][1]["scale"] == 1.0 and cand[m][1]["row"] == cand[m][1]["crow"]),
+                           fhm[0] if fhm else 0)
+                dx = float(Z[cand[ref][2]][0] - me[0])
+                n_pl = (self.prev_dx[1] + 1) if (self.prev_dx is not None and self.prev_dx[0] == self.key) else 1
+                self.prev_dx = (self.key, n_pl)
+                if n_pl < self.SIDE_N:              # the first fits are off by up to 1 m sideways on serves:
+                    settling, side = True, "fh"     # the forehand meanwhile (the robot moves; no stroke starts)
+            if side is None:
+                lat = [max(0.0, 0.45 + max(abs(Z[j][0] - o["rel"][0] - me[0]) / self.SPEED[0],
+                                           abs(Z[j][1] - o["rel"][1] - me[1]) / self.SPEED[1]) - (T[j] - t_now))
+                       for _, o, j in cand]
+                late = min([x for x, b in zip(lat, bh) if not b] or [9.0])
+                late_b = min([x for x, b in zip(lat, bh) if b] or [9.0])
+                t_c = float(T[cand[ref][2]] - t_now)          # the time to the contact (the first fits of the
+                lo = self.BH_LO if t_c < self.BAND_T else -9.0  # short flights, serves, are the unreliable ones)
+                side = "bh" if (lo < dx < self.BH_X and late > self.LATE_TOL and
+                                late_b + self.LATE_MARGIN < late) else "fh"
+                self.side = (self.key, side)
+                self.side_log.append([self.key, int(k_now), round(dx, 3), round(late, 3), side, round(late_b, 3),
+                                      round(t_c, 3)])
+        if side is not None:
+            allow = bh if side == "bh" else ~bh
+            if fixed is not None and fixed[0] == self.key:       # the running stroke itself (its base)
+                allow = np.array([o.get("base", "fh") == fixed[1] for _, o, _ in cand])
+            if pick is not None and not allow[pick]:
+                pick = None
         if pick is None:
             gi = np.nonzero(good & allow)[0]
             if len(gi):                          # deep and towards the middle of the far half's width
@@ -406,8 +469,11 @@ class Eye:
                 pick = int(gi[int(np.argmax(sc))])
             elif prev is not None:
                 pick = next((m for m, (i, _, _) in enumerate(cand) if i == prev[1]), None)
-            if pick is None:                     # nothing lands in: the nominal stroke
-                pick = next((m for m, (_, o, _) in enumerate(cand) if o["scale"] == 1.0 and o["row"] == o["crow"]), 0)
+            if pick is not None and not allow[pick]:
+                pick = None
+            if pick is None:                     # nothing lands in: the nominal stroke (of the side allowed)
+                pick = next((m for m, (_, o, _) in enumerate(cand) if allow[m] and o["scale"] == 1.0 and
+                             o["row"] == o["crow"]), next((m for m in range(len(cand)) if allow[m]), 0))
         i, o, j = cand[pick]
         self.choice = (self.key, i)
         if good[pick]:
@@ -417,7 +483,7 @@ class Eye:
                 "base": o.get("base", "fh"), "normal": o["normal"], "vel": o["vel"], "vin": vin[pick].round(4).tolist(),
                 "lcorr": list(self.land_corr(o)),
                 "row": o["row"], "n_rows": o["n_rows"], "ret_land": lands[pick].round(3).tolist(),
-                "ret_good": bool(good[pick])}
+                "ret_good": bool(good[pick]), "settling": bool(settling)}
 
 
 def toss_speed(drop):
@@ -498,15 +564,19 @@ CAN = np.asarray(BP.CANNED["q"], float)          # the canned forehand: 137 rows
 CAN_N = len(CAN)
 
 
+BH_SET = tuple(os.environ.get("ENGREF_BH_SET", "bh6,bh7").split(","))   # round 4: the CPU-optimised backhands
+                                                 # (bh1, bh5: the act-planned ones of rounds 2-3)
+
+
 def _bases():
     """The canned strokes by name: fh (the forehand, builtin_players.CANNED) and the backhand-side ones of
     rl/g1_strokes_base.json (round 2): {name: (rows, contact row)}."""
     import json
     out = {"fh": (CAN, BP.CANNED_CONTACT_ROW)}
     p = os.path.join(os.path.dirname(WK.DEFAULT), "g1_strokes_base.json")
-    if os.path.exists(p) and os.environ.get("ENGREF_BACKHAND") == "1":   # not calibrated yet (round 2): off
+    if os.path.exists(p) and os.environ.get("ENGREF_BACKHAND", "1") != "0":   # on by default since round 4
         for k, v in json.load(open(p))["strokes"].items():
-            if k in ("bh1", "bh5"):                 # the two calibrated ones
+            if k in BH_SET:                         # the backhands in use
                 out[k] = (np.asarray(v["q"], float), int(v["contact_row"]))
     return out
 
@@ -580,6 +650,8 @@ class EngReference:
     DEAD = 0.03                                  # m: closer than this, stand still
     TARGET_SWING = os.environ.get("ENGREF_TARGET_SWING", "0") == "1"   # the pelvis target follows a running stroke
                                                  # of the other side (tried round 3 with fhfirst)
+    SIDE_WAIT = float(os.environ.get("ENGREF_SIDE_WAIT", "0"))   # s after a shot's first plan before its stroke
+                                                 # (and side) is fixed, when there are backhands
     STABLE = int(os.environ.get("ENGREF_STABLE", "0"))   # a stroke starts only after this many plans in a row on
                                                  # its side (0: at once)
     V_LAG_FWD = float(os.environ["ENGREF_VLAG_FWD"]) if os.environ.get("ENGREF_VLAG_FWD") else None   # s: depth
@@ -641,6 +713,8 @@ class EngReference:
         self.key = None
         self.choices = []
         self.base_run = (None, 0)
+        self.side_fixed = None
+        self.first_plan = {}
         self.stats = {"decide_s": [], "walk_steps": 0, "strokes": 0, "retimes": 0, "falls_seen": 0, "plans": 0,
                       "refused": 0, "late": 0, "serves": 0, "let_go": 0}
 
@@ -666,7 +740,9 @@ class EngReference:
         ks, cams = ob.get("view_steps") or [], ob.get("view_cameras") or []
         if not ks or not cams:
             return None
-        pl = self.eye.frame(int(ks[-1]), ob["image_png_b64"], cams[-1], key, k_from, int(st.get("step", 0)))
+        rb = st.get("robot") or {}
+        pl = self.eye.frame(int(ks[-1]), ob["image_png_b64"], cams[-1], key, k_from, int(st.get("step", 0)),
+                            (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed)
         if pl is not None:
             self.take_plan(pl)
         return pl
@@ -682,6 +758,9 @@ class EngReference:
                                  pl.get("ret_good")])
         b = (pl.get("key"), pl.get("base")) if pl.get("k_c") is not None and pl.get("ret_good") else None
         self.base_run = (b, self.base_run[1] + 1) if (b is not None and self.base_run[0] == b) else (b, 1 if b else 0)
+        if pl.get("k_c") is not None:
+            self.first_plan.setdefault(pl["key"] if not isinstance(pl["key"], list) else tuple(pl["key"]),
+                                       int(pl.get("k_fit") or 0))
         self.plan = pl
         self.stats["plans"] += 1
 
@@ -905,6 +984,8 @@ class EngReference:
         (or option) warps the rest of its approach from where the arm is (stroke_plan)."""
         if pl is None or pl.get("k_c") is None or not pl.get("in", True):
             return None
+        if self.swing is None and pl.get("settling"):
+            return None
         sc, bs = float(pl.get("scale", 1.0)), pl.get("base", "fh")
         k_c, row = int(pl["k_c"]) + self.shift(sc), int(pl.get("row", ROW))
         sw = self.swing
@@ -913,9 +994,14 @@ class EngReference:
                 return None
             if self.STABLE and (self.base_run[0] != (pl.get("key"), bs) or self.base_run[1] < self.STABLE):
                 return None                         # the side not settled yet
+            if self.SIDE_WAIT > 0 and len(BASES) > 1:   # round 4: the first fits of a shot are off by up to 0.4 m
+                k1 = self.first_plan.get(self.key, k)  # sideways; wait SIDE_WAIT after the first plan before the
+                if k - k1 < self.SIDE_WAIT / DT and stroke_plan(sc, k + 4, k_c, row, base=bs)[0] is not None:
+                    return None                     # stroke (and its side) is fixed, while it can still start later
             idx, why = stroke_plan(sc, k, k_c, row, base=bs)
             if idx is None:
                 return None
+            self.side_fixed = (self.key, bs)       # the stroke's base, for the eye
             self.swing = {"k0": k + 1, "idx": idx, "k_c": k_c, "row": row, "scale": sc, "base": bs,
                           "ret_land": pl.get("ret_land")}
             self.stats["strokes"] += 1
@@ -1103,7 +1189,7 @@ class EngReference:
                     if ks and cams:
                         rb = now.get("robot") or {}
                         q_in.put((int(ks[-1]), ob["image_png_b64"], cams[-1], sk[0], sk[1], k,
-                                  (float(rb.get("x", 0.0)), float(rb.get("y", -1.6)))))
+                                  (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed))
                 while True:
                     try:
                         pl = q_out.get_nowait()

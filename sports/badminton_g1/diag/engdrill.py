@@ -146,10 +146,10 @@ def main():
                         pl.eye.key, pl.eye.choice = sk[0], None
                     plan = pl.eye.plan((ln["k"] * 0.01, np.array(RL.to_side(1, ln["p0"]), float),
                                         np.array(RL.to_side(1, ln["v0"]), float), 0.0), k,
-                                        (st["robot"]["x"], st["robot"]["y"]))
+                                        (st["robot"]["x"], st["robot"]["y"]), pl.side_fixed)
                 elif sk is not None:
                     plan = pl.eye.frame(kf, ob["image_png_b64"], ob["view_cameras"][-1], sk[0], sk[1], k,
-                                        (st["robot"]["x"], st["robot"]["y"]))
+                                        (st["robot"]["x"], st["robot"]["y"]), pl.side_fixed)
                 dt = time.perf_counter() - t0
                 if plan is not None:
                     pend_plans[s].append((k + max(1, math.ceil(dt / 0.01)), plan))
@@ -255,6 +255,7 @@ def main():
            "players": {s: players[s].summary() for s in seats},
            "contacts": rec.get("contacts", []), "hit_diag": rec.get("hits", []), "shot_log": rec.get("shot_log", []),
            "choices": {s: players[s].choices for s in seats},
+           "sides": {s: players[s].eye.side_log for s in seats},
            "shots": list(g.shots),
            "points_list": [{k_: p.get(k_) for k_ in ("point", "winner", "server", "how", "step")} for p in pts]}
     if a.mode == "machine":
@@ -271,7 +272,8 @@ def main():
             row = {"point": ln["point"], "k": ln["k"], "in": bool(inside), "land": land[:2].round(3).tolist(),
                    "p0": p0.round(4).tolist(), "v0": v0.round(4).tolist()}
             if con is not None and at is not None:
-                rels = [E.HIT_REL[:2]] + ([np.array([-0.35, 0.3])] if len(E.BASES) > 1 else [])   # + the backhand
+                rels = [E.HIT_REL[:2]] + ([np.array([-0.49, 0.01])] if len(E.BASES) > 1 else [])   # + the backhand
+                                                 # (round 4: bh6 / bh7's head beside the pelvis)
                 best = None
                 for rel in rels:
                     tgt = con[1][:2] - rel
