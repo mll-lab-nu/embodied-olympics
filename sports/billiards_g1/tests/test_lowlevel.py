@@ -60,7 +60,8 @@ def test_exploit_open_robot_control():
            dict(good, stance=[0.5, 1.0, 0.0]),                     # standing in the table
            dict(good, rows=[carry[:i] + [carry[i] + 10.0] + carry[i + 1:]] * 20),   # outside the joint's range
            dict(good, rows=[carry[:i] + [carry[i] - 1.0] + carry[i + 1:]] * 20),    # 100 rad/s from the carry
-           dict(good, kp=[1e6] * 29),                              # gains above the caps
+           dict(good, kp=[-1.0] * 29),                             # negative gains
+           dict(good, kd=[float("inf")] * 29),                     # non-finite gains
            dict(good, rows=[carry] * 1501),                        # more than 1500 rows (15 s)
            dict(good, rows=[[round(q + 1e-6 * j, 6) for j, q in enumerate(carry)]] * 300),   # over 60 KiB of JSON
            dict(good, rows_z=["not base64!"]),                     # rows twice, and a bad compact column
