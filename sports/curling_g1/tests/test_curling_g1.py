@@ -880,8 +880,9 @@ def test_scripted_levels_and_the_boss():
     import numpy as np
     import curling_opponent as O
     assert sorted(O.LEVELS) == [1, 2, 3, 4]
-    for lv in (1, 2, 3):
-        assert not {"speed", "angle_deg", "cancels_noise", "boss", "reads_commands"} & set(O.LEVELS[lv]), lv
+    for lv in (1, 2, 3):                                         # no privilege: level 3 is the BOSS's search without
+        assert not {"speed", "angle_deg"} & set(O.LEVELS[lv]), lv     # them (curling_g1-13)
+        assert not O.LEVELS[lv].get("cancels_noise") and not O.LEVELS[lv].get("reads_commands"), lv
     for bad in (-1, 5):
         try:
             SPORT.build(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A",

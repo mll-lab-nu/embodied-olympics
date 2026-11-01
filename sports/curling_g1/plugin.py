@@ -59,7 +59,7 @@ from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PLUGIN = os.path.join(HERE, "plugin.py")
-REVISION = "curling_g1-12"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+REVISION = "curling_g1-13"              # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
                                         # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
                                         # with the skill in the loop, toolkit 1.1.1; 5: the low tasks are open robot
                                         # control, no skill in the loop; 6: L2/L3 guard weight 0.8, the BOSS (level 4,

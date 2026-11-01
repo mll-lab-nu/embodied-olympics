@@ -9,8 +9,9 @@ practice sandbox and the practice service never hold it.
 Levels 1-4 (curling_g1-12, UPDATE_v0.1 section 2: levels 1-3 differ only in their decisions; every level throws with
 the player's execution error, curling.PLAYER_NOISE, through the same skill and robot): level 1 a one-step greedy plan
 on a few draws and plain takeouts (the warm-up level); level 2 the situation planner (plan_l3: the hammer, guards, the
-match's win chance, hit-and-roll lines) one ply deep; level 3 the same two plies deep (the player's greedy reply to
-its best 3); level 4, the BOSS (boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd;
+match's win chance, hit-and-roll lines) one ply deep; level 3 the BOSS's search (boss.plan: more shot kinds, the
+player's best reply under the player's execution error) without the BOSS's two privileges (curling_g1-13); level 4,
+the BOSS (boss.py, deviation D11). The planners aim and simulate on the true ice (sheet.kd;
 deviation D8) with the world's own physics (curling.Sheet, plan_to_throw)."""
 from __future__ import annotations
 
@@ -29,8 +30,13 @@ LEVELS = {   # seed: the level's default; a match replaces it with its own seed 
     # takeout-only program won 46 % / 42 % of levels 2 / 3: ideal release, true stones, seeds 1-400)
     2: {"seed": 7202, "guards": True, "lookahead": True,
         "plies": 1, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
-    3: {"seed": 7303, "guards": True, "lookahead": True,      # curling-3
-        "plies": 2, "top": 3, "reply": "greedy", "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
+    # curling_g1-13 (2026-11-01): level 3 is the BOSS's search without its privileges (its throws keep their
+    # scatter, it reads none of the player's commands). Was level 2's planner two plies deep (the player's greedy
+    # reply to its best 3), which the reference beat as often as level 2 (seeds 1-600: 69 % / 68 %, the paired point
+    # share difference +0.006, 95 % CI -0.014 to +0.026); this one 60 % (seeds 1-200; paired with level 2 the win
+    # difference +0.115, CI +0.033 to +0.197), the BOSS 9 %
+    3: {"seed": 7303, "guards": True, "boss": True, "cancels_noise": False, "reads_commands": False, "min_reads": 5,
+        "top": 6, "budget": 800, "phi0": 0.3, "w_close": 0.2, "w_guard": 0.8, "w_house": 0.1},
     # the BOSS (2026-10-21, boss.py): privileged, the strongest; its scatter is drawn at the player's size and
     # cancelled (it reads the draw before it throws: Match._throw); curling_g1-9 (10-23): it reads the player's issued
     # commands (Match.player_spins) and, after 5 of the player's stones, answers only in the spins the player uses
@@ -91,11 +97,12 @@ def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STON
     """The opponent's shot (deterministic). Level 1: it tries each candidate (draws around the button, takeouts of
     the player's stones near the house) on a copy of the sheet with its nominal release, and picks the one that
     leaves it the best end score if the end ended now (ties: the first candidate). It does not know its own execution
-    noise, and it does not look ahead. It aims and simulates on the true ice (sheet.kd; deviation D8). Levels 2 and 3
-    (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3, one ply (level 2) or two
-    (level 3) deep (curling_g1-12; until curling-3 level 2 was level 1's greedy choice among more candidates, the
-    `guards` branch of opponent_candidates, kept for a level without lookahead). Level 4, the BOSS
-    (LEVELS[level]["boss"]): boss.plan, whose plan carries its throw ("throw": speed, angle, spin)."""
+    noise, and it does not look ahead. It aims and simulates on the true ice (sheet.kd; deviation D8). Level 2
+    (LEVELS[level]["lookahead"], with the match context `ctx`, Match.context()): plan_l3 one ply deep (curling_g1-12;
+    until curling-3 level 2 was level 1's greedy choice among more candidates, the `guards` branch of
+    opponent_candidates, kept for a level without lookahead). Levels 3 and 4 (LEVELS[level]["boss"]): boss.plan, whose
+    plan carries its throw ("throw": speed, angle, spin); level 4, the BOSS, with its privileges (cancels_noise,
+    reads_commands), level 3 without (curling_g1-13)."""
     if LEVELS[level].get("boss") and ctx is not None:
         import boss                                    # level 4 only (it imports the reference's model of the laws)
         return boss.plan(sheet, ctx, fgz, LEVELS[level])
