@@ -2,8 +2,8 @@
 at least 90 % of the legal serves): the record tests/b9_record.json is built from the evidence in tests/b9/ (gzipped,
 byte-identical copies of the result JSONs of the runs below) by this module, and test_tennis_g1.py recomputes it.
 
-The player: two G1s driven by our trained controller (trained/weights.toml: rally_c3 for the rally and the return,
-serve_s1c2 for the drop serve) through this world's joint interface, judged by this world's referee (sim/referee.py),
+The player: two G1s driven by our trained controller (trained/weights.toml: rally_f3 for the rally and the return since
+tennis_g1-6, rally_c3 before; serve_s1c2 for the drop serve) through this world's joint interface, judged by this world's referee (sim/referee.py),
 on the default venue (sim/court.py "red_g1") with the drop serve (D13); the controller reads the ball's true state (an
 upper bound, information only). The runs live outside the repository (the training harness, eo/train/harness/):
 
@@ -16,11 +16,19 @@ upper bound, information only). The runs live outside the repository (the traini
              worktree's default venue and rules (REPO_VENUE=1: no in-memory venue, no DROP_SERVE override) with the
              seat's reaction delay (B9_DELAY=1: a command takes effect one control step after the state it answers);
              seeds 21-24, 20 points each; plus seed 21 at delay 0 (it reproduces the ladder's game point for point);
-             revision 4 (D = 2): the same at B9_DELAY=2 (release_games_d2, the gate set since revision 4)
+             revision 4 (D = 2): the same at B9_DELAY=2 (release_games_d2, the gate set of revisions 4-5)
+  tennis_g1-6 (core 0.5, robot library g1-7; agent T6, 2026-10-31): the T6 copy of that driver (outside the repository:
+             t6/b9/g1game_drive_t6.py) reads the joints through the sensors as a seat does (arbiter.measured: bodies/
+             sensing.py's quantum and noise, World(sensing_seed=seed)) with F3 (the reference program's network) +
+             S1C2: at B9_DELAY=0 (no reaction delay, core 0.5.0) release_games_d0_sensing_f3 FAILED the gate (65/80:
+             the drop serve lands 0.4 m deeper from the left half); with the trained players' own timing of option 1
+             (every command, the toss included, 2 steps after its state: B9_DELAY=2 B9_TOSS_DELAY=1, as the levels
+             and the reference program since tennis_g1-6) release_games_p2_f3, the gate set
 
 To rerun (CPU, about 30 min a game; the harness needs its own venv with onnxruntime for ATHLETE's m14_11 ONNX metadata):
-    REPO_VENUE=1 B9_DELAY=1 MUJOCO_GL=egl python -I -B eo/tennis_rel/b9/g1game_drive_rel.py --points 20 --seed 21 \
-        --rally sports/tennis_g1/trained/C3.npz --serve sports/tennis_g1/trained/S1C2.npz --target-x 2.5 --out G.json
+    REPO_VENUE=1 B9_DELAY=2 B9_TOSS_DELAY=1 TG_SPORT=sports/tennis_g1 PYTHONPATH=. MUJOCO_GL=egl python -B t6/b9/g1game_drive_t6.py \
+        --points 20 --seed 21 --rally sports/tennis_g1/trained/F3.npz --serve sports/tennis_g1/trained/S1C2.npz \
+        --target-x 2.5 --out G.json            (tennis_g1-6; the earlier sets: eo/tennis_rel/b9/g1game_drive_rel.py)
 then  python3 sports/tennis_g1/tests/b9.py summary G.json   (and copy G.json gzipped into tests/b9/, `record`).
 
     python3 tests/b9.py summary FILE.json[.gz] ...    the numbers of referee games
@@ -47,6 +55,9 @@ LADDER_SERVE = ("ladder_serve_11.0x5.5_n080_s361.json.gz", "ladder_serve_11.0x5.
 LARGER_GAME = "ladder_game_12.8x6.1_n838_s21_d0.json.gz"
 RELEASE_GAMES = tuple(f"game_red_g1_d1_s{s}.json.gz" for s in (21, 22, 23, 24))
 RELEASE_GAMES_D2 = tuple(f"game_red_g1_d2_s{s}.json.gz" for s in (21, 22, 23, 24))   # revision 4: D = 2
+RELEASE_GAMES_D0N_F3 = tuple(f"game_red_g1_d0n_f3_s{s}.json.gz" for s in (21, 22, 23, 24))   # tennis_g1-6: D = 0,
+                                                                                            # the joint sensors, F3
+RELEASE_GAMES_P2_F3 = tuple(f"game_red_g1_p2_f3_s{s}.json.gz" for s in (21, 22, 23, 24))     # + the players' 2 steps
 REPRO_GAME = "game_red_g1_d0_s21.json.gz"
 
 
@@ -155,11 +166,20 @@ def build() -> dict:
     if rel2:
         rec["sets"]["release_games_d2"] = dict(game_numbers([load(f) for f in rel2]), source=rel2)
         files += rel2
+    rel6 = [f for f in RELEASE_GAMES_D0N_F3 if (EVIDENCE / f).is_file()]
+    if rel6:
+        rec["sets"]["release_games_d0_sensing_f3"] = dict(game_numbers([load(f) for f in rel6]), source=rel6)
+        files += rel6
+    relp = [f for f in RELEASE_GAMES_P2_F3 if (EVIDENCE / f).is_file()]
+    if relp:
+        rec["sets"]["release_games_p2_f3"] = dict(game_numbers([load(f) for f in relp]), source=relp)
+        files += relp
     if (EVIDENCE / REPRO_GAME).is_file():
         a, b = load(REPRO_GAME)["points"], load(LADDER_GAME)["points"]
         rec["reproduction"] = dict(source=REPRO_GAME, points=len(a), identical_points_to_ladder_game=a == b)
         files.append(REPRO_GAME)
-    rec["gate_set"] = "release_games_d2" if rel2 else "release_games_d1" if rel else "ladder_game"
+    rec["gate_set"] = ("release_games_p2_f3" if relp else "release_games_d0_sensing_f3" if rel6 else
+                       "release_games_d2" if rel2 else "release_games_d1" if rel else "ladder_game")
     rec["evidence_sha256"] = {f: sha256_of(f) for f in files}     # of the uncompressed originals
     return rec
 

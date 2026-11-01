@@ -1,10 +1,10 @@
 {
  "status": "measured",
  "venue": "red_g1",
- "revision": "tennis_g1-2",
- "what": "B9 of tennis_g1 (release plan 4.2 item 1: an upper-bound player under the real limits returns >= 90 % of the legal serves): two G1s driven by our trained controller (trained/weights.toml rally_c3 + serve_s1c2) through this world's joint interface, judged by this world's referee on the default venue red_g1 (11.0 x 5.5 m, net 0.80 m flat, the yellow ball) with the drop serve (D13); the controller reads the ball's true state (an upper bound: information only). Gate: returns of serve that land in / points with a good serve >= 0.90 on the gate set. How the evidence was made and how to rerun it: tests/b9.py",
+ "revision": "tennis_g1-6",
+ "what": "B9 of tennis_g1 (release plan 4.2 item 1: an upper-bound player under the real limits returns >= 90 % of the legal serves): two G1s driven by our trained controller (trained/weights.toml rally_f3 + serve_s1c2 since tennis_g1-6 (rally_c3 before)) through this world's joint interface, judged by this world's referee on the default venue red_g1 (11.0 x 5.5 m, net 0.80 m flat, the yellow ball) with the drop serve (D13); the controller reads the ball's true state (an upper bound: information only). Gate: returns of serve that land in / points with a good serve >= 0.90 on the gate set. How the evidence was made and how to rerun it: tests/b9.py",
  "weights": {
-  "rally": "rally_c3 ea1d3a79022cdccf36c6cfae1dccfa5a011cf2a3796226b67c6806056c02ace0",
+  "rally": "rally_f3 db833d28e3a981dc782b7249a608b44b6a566a3af24cd1f443566b42c2d240af",
   "serve": "serve_s1c2 305a36da7ed972455c245b49040a295234e6233d2c60b334532ce372a2f74975"
  },
  "gate": {
@@ -15,7 +15,8 @@
   "ladder_*: the court ladder of 2026-10-26 (eo/train/harness/sweep.sh), the same world as this revision's default (tests: test_default_venue_is_the_ladder_court), reaction delay 0 (a command in effect at the step of the state it answers); ladder_serve in the training harness's physics, everything else in this world",
   "larger_court_12.8x6.1_n838: the next court of the ladder (Appendix VIII's largest red court), failed in the game only (the server runs 3.3 m forward to the rally policy's fixed ready spot after its serve and falls): the current controller's limit, deviation G0",
   "release_games_d1: this worktree's default world at the seat's reaction delay D = 1 (eo/tennis_rel/b9/run_b9.sh); reproduction: seed 21 at delay 0 against the ladder's game",
-  "release_games_d2 (revision 4, D = 2, the gate set): the same driver at B9_DELAY=2 (eo/tennis_rel/b9/run_b9_d2.sh): returns of serve 78/80 hold the gate; the rally is shorter (continuation 0.83, 16 of 80 points with a fall): pre-fine-tune (the players were trained for a 0-1 step delay)"
+  "release_games_d2 (revision 4, D = 2, the gate set): the same driver at B9_DELAY=2 (eo/tennis_rel/b9/run_b9_d2.sh): returns of serve 78/80 hold the gate; the rally is shorter (continuation 0.83, 16 of 80 points with a fall): pre-fine-tune (the players were trained for a 0-1 step delay)",
+  "tennis_g1-6 (core 0.5, robot library g1-7: the joint sensors, implicit damping; agent T6, 2026-10-31, the T6 copy of the driver: the joints read through the sensors): release_games_d0_sensing_f3 at B9_DELAY=0 FAILED (returns of serve 65/80: S1C2's left serve lands 0.4 m deeper at D = 0; without the sensors 64/80, with explicit damping 66/80); release_games_p2_f3 (the gate set): option 1, every command of the trained player (the toss included) 2 steps after its state, as the levels and the reference program since tennis_g1-6 (B9_DELAY=2 B9_TOSS_DELAY=1): returns 80/80"
  ],
  "sets": {
   "ladder_game": {
@@ -201,9 +202,93 @@
     "game_red_g1_d2_s23.json.gz",
     "game_red_g1_d2_s24.json.gz"
    ]
+  },
+  "release_games_d0_sensing_f3": {
+   "points": 80,
+   "serves_good": 80,
+   "serves_total": 80,
+   "return_of_serve": {
+    "n": 80,
+    "in_": 65,
+    "rate": 0.8125,
+    "wilson95": [
+     0.713,
+     0.883
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 1460,
+    "in_": 1437,
+    "rate": 0.9842,
+    "wilson95": [
+     0.976,
+     0.989
+    ],
+    "outcomes": {
+     "in": 1437,
+     "net": 6,
+     "none": 13,
+     "not_over": 4
+    }
+   },
+   "hits_per_point": 20.06,
+   "lets": 19,
+   "points_with_a_fall": 1,
+   "self_contact_peak_n": 840.2,
+   "reaction_delay_steps": [
+    0
+   ],
+   "source": [
+    "game_red_g1_d0n_f3_s21.json.gz",
+    "game_red_g1_d0n_f3_s22.json.gz",
+    "game_red_g1_d0n_f3_s23.json.gz",
+    "game_red_g1_d0n_f3_s24.json.gz"
+   ]
+  },
+  "release_games_p2_f3": {
+   "points": 80,
+   "serves_good": 80,
+   "serves_total": 80,
+   "return_of_serve": {
+    "n": 80,
+    "in_": 80,
+    "rate": 1.0,
+    "wilson95": [
+     0.954,
+     1.0
+    ]
+   },
+   "rally_from_hit3": {
+    "n": 1344,
+    "in_": 1324,
+    "rate": 0.9851,
+    "wilson95": [
+     0.977,
+     0.99
+    ],
+    "outcomes": {
+     "in": 1324,
+     "net": 8,
+     "none": 9,
+     "not_over": 3
+    }
+   },
+   "hits_per_point": 18.8,
+   "lets": 10,
+   "points_with_a_fall": 4,
+   "self_contact_peak_n": 641.1,
+   "reaction_delay_steps": [
+    2
+   ],
+   "source": [
+    "game_red_g1_p2_f3_s21.json.gz",
+    "game_red_g1_p2_f3_s22.json.gz",
+    "game_red_g1_p2_f3_s23.json.gz",
+    "game_red_g1_p2_f3_s24.json.gz"
+   ]
   }
  },
- "gate_set": "release_games_d2",
+ "gate_set": "release_games_p2_f3",
  "evidence_sha256": {
   "ladder_game_11.0x5.5_n080_s21_d0.json.gz": "c695f2aff6d1891ac69d134da96610802a9d0df12516c87cfbc0cf7f3b310a09",
   "ladder_rally_11.0x5.5_n080_s101.json.gz": "50d2de40515ad119fca6f7f342d85108db9dc93150d1f38f8947c774d3dade51",
@@ -219,6 +304,14 @@
   "game_red_g1_d2_s22.json.gz": "08f72714a16c0d1585e98e5e01e2cafed0c390beea81351d77d7bd34ae89e47b",
   "game_red_g1_d2_s23.json.gz": "ee72c6cfb4d510885c9adb45897ab86d30a605af61ad6c9f48d5323b20422be1",
   "game_red_g1_d2_s24.json.gz": "142b5d780333e3c07b2ac641da54d8a7208e701e084623db942efdb5e5d4b874",
+  "game_red_g1_d0n_f3_s21.json.gz": "a97d7a445d2c60d76a0e0c117527021152423f26f8bbdb1fd86548eaf45c5fdd",
+  "game_red_g1_d0n_f3_s22.json.gz": "29c13adca9b08b77f3f94169f754c9d5af4665836b8ba70c5bba939c7700c973",
+  "game_red_g1_d0n_f3_s23.json.gz": "f5e5a4c9c1dfbcf01ff7d7710b3a5b8fefe08d02270883beac32554f2d390fa9",
+  "game_red_g1_d0n_f3_s24.json.gz": "0e3451054e3662fddc4c0f64be570338720ad94a8430c8f78a56f6140270e6e4",
+  "game_red_g1_p2_f3_s21.json.gz": "a0aa3a939232a064a82ed2200c02b56cd4097314375fbdf0386bf21058ffd5fa",
+  "game_red_g1_p2_f3_s22.json.gz": "f960a7aa7726982882ca63403cafe90a856829a61b645a816cee18412377664c",
+  "game_red_g1_p2_f3_s23.json.gz": "51c4a99ba904cf7775c0ec38b25007623ec52534ea085dbc6c96bef5f9adab77",
+  "game_red_g1_p2_f3_s24.json.gz": "3f5398540ff8e170e8a38226ebf11ff4dd40ecc7b93822c0975116a2ba527b09",
   "game_red_g1_d0_s21.json.gz": "e05f9bfbb9707413425abac4d6261b752a8fdf136e95586de8a0da2fd5c43967"
  },
  "reproduction": {
