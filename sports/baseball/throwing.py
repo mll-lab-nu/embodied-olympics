@@ -349,8 +349,8 @@ def quick_command(arb, now, yaw: float = 0.0) -> tuple[dict, int]:
     qd, tau = inv(C, now, arb.speed[12:], QUICK["ff_dyn"], QUICK["ff_grav"])
     g = QUICK["gains"]
     mult = np.r_[[g[1]] * 3, [g[2]] * 14]
-    kp = np.minimum(arb.open_kp[12:] * mult, arb.kp_max[12:])
-    kd = np.minimum(arb.open_kd[12:] * mult, arb.kd_max[12:])
+    kp = np.minimum(arb.servo_kp[12:] * mult, R.HOLD_KP[12:])      # calibrated on the servo gains (the open-control
+    kd = np.minimum(arb.servo_kd[12:] * mult, R.HOLD_KD[12:])      # default up to main 5bbcf1178)
     cmd = {"type": "joints", "q": C.tolist(), "qd": qd.tolist(),
            "tau": np.clip(tau, -arb.tau_max[12:], arb.tau_max[12:]).tolist(), "kp": kp.tolist(), "kd": kd.tolist()}
     return cmd, lead - 1

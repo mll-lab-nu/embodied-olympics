@@ -653,8 +653,8 @@ class Players:
         arb = self.arbs[i]
         L = arb.GROUPS["legs"]
         tau = R.stance_torques(name, tuple(float(x) for x in arb.target()[UPPER]))
-        why = arb.plan(self.data, ["legs"], [R.STANDS[name]["legs"]], None, [list(tau)], kp=arb.kp_max[L].tolist(),
-                       kd=arb.kd_max[L].tolist())
+        why = arb.plan(self.data, ["legs"], [R.STANDS[name]["legs"]], None, [list(tau)], kp=R.HOLD_KP[L].tolist(),
+                       kd=R.HOLD_KD[L].tolist())
         assert why is None, why
 
     def release_legs(self, cmd, k0: int | None = None, walker: str | None = None) -> dict:

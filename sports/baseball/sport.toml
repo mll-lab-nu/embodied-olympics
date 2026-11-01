@@ -255,13 +255,9 @@ kd_n_m_s_rad = 8.0                    # every motor's damping gain: tau = -kd qd
                                       # published; 8 is within body.toml [lowlevel] kd_max (legs 20, waist 15, arms 10)
 
 [timing]
-slowdown = 5                          # the user's option C (2026-10-22): the world 50 ms of wall time per 10 ms step
+slowdown = 1                          # real time (UPDATE v0.1 1.2: every official format at x1); up to g1-10: 5
 start_timeout_s = 1800
 ready_timeout_s = 120                 # each review between half-innings (the user's option C)
-reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (a swing and a pitch
-                                      # carry their own times); checked 10-23: the world adds no delay of its own
-                                      # (Match.do hands a command to the robot's arbiter at the step it is applied;
-                                      # a later start is the player's own k0 or open)
 replay_timeout_s = 7200               # the fresh-process replay: a 33k-step match of five G1s took 1052 s on a loaded
                                       # box (the default 600 voided it); nine G1s cost about twice that a step
 
@@ -293,19 +289,11 @@ renderer = "mujoco"
 frame_budget_ms = 1500                # up to 5 head tiles (424 x 240), the broadcast (960 x 540) and the centre field (640 x 360) of nine G1s on the CPU (OSMesa, measured 2026-10-21 with 320 x 240 heads: 373 ms the fielding side, 156 ms the batting side with one robot)
 columns = 3
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher"
-latency_steps = 9                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
-                                      # c + 9, a later one is a render miss), one value for all cameras: a seat's head
-                                      # cameras and venue cameras are drawn in one job from the state at the request
-                                      # (Match.cameras, core Views.camera_job), so every image is equally old. Measured
-                                      # in the image (OSMesa, --cpus 4, host-2 at load ~11, 30 drawings a side, 10-23):
-                                      # the fielding side's 7 tiles p50 317, p99 355 ms; the batting side's 3 tiles
-                                      # (batter, broadcast, centre field) p50 157, p99 206 ms; at slowdown 5 a control
-                                      # step is 50 ms of wall time, so an image delivered as drawn is 8 (fielding) / 5
-                                      # (batting) steps old at p99: L = 8 + 1 = 9 (recalibrate live on a reserved pool)
-sim_cpus = 8                          # the sim container (default 4): the world (nine G1s) and both sides' camera workers
-                                      # drawing on the CPU (OSMesa, above). At 4 the world's control step took p50 24-32,
-                                      # p99 39-49 ms in Harbor matches (offline alone: p50 13.8, p99 18.3 ms), and
-                                      # late_step_p99 (0.05 s) voided all four Luna runs of 10-26 (0.056 to 0.129 s)
+camera_model = "stream"               # core 0.5.4 (UPDATE v0.1 1.2): every camera takes a frame at every 10 ms control
+                                      # step, drawn in the background; observe returns at once the frame taken
+                                      # latency_steps before (core/stream.py)
+latency_steps = 2                     # L: the frame of step c is delivered at c + 2 (20 ms), the same for every seat
+                                      # (UPDATE v0.1 1.2). Up to g1-10: 9 steps on request at slowdown 5
 cameras ="every player sees the head camera of each of its G1s on the field, as on the real G1 (the user's decision of 2026-10-29): the Intel RealSense D435i's colour camera (69.4 x 42.5 deg field of view, drawn at 424 x 240) where Unitree's URDF puts it on the trunk, fixed (the G1 has no neck), mounted level (the real G1's looks 47.6 deg down: the pitch and fly balls would be out of sight); it turns with the waist's yaw and leans with the trunk, so a robot looks elsewhere by turning its waist (+-150 deg; FALCON was trained standing with the waist's yaw within about +-57 deg), leaning (+-30 deg) or turning its body; and the broadcast's two fixed cameras, the same for both sides: behind the backstop (960 x 540, 60 deg, 6 m up) the whole diamond, the runners and the fielders' plays at once, which no robot's head camera covers; behind the pitcher (centre field, 640 x 360, 20 deg, as on TV; the user's decision of 2026-10-30) the pitch from the release to the plate, which the batter's head camera cannot follow (it faces the plate across its box: the pitcher stands 90 degrees to its side, and turning the trunk to look would break the stance it swings from)"
 
 [spec]                                # the rule constants: /spec shows them

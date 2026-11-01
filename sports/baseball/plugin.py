@@ -120,8 +120,8 @@ class BaseballSport:
                                "has the legs, targets: its latest 12 leg targets, computed in the shadow while you "
                                "have the legs) and saturated (the joints whose targets were saturated this step)",
                 "placing": PLACING,
-                "stances": {name: {"legs_q": R.STANDS[name]["legs"], "legs_kp": arb.kp_max[:12].tolist(),
-                                   "legs_kd": arb.kd_max[:12].tolist(),
+                "stances": {name: {"legs_q": R.STANDS[name]["legs"], "legs_kp": R.HOLD_KP[:12].tolist(),
+                                   "legs_kd": R.HOLD_KD[:12].tolist(),
                                    "legs_tau": list(R.stance_torques(name, tuple(R.placed_pose(i))))}
                             for name, i in (("batter", R.BATTER), ("pitcher", R.PITCHER), ("catcher", R.CATCHER))},
                 "walker_usage": "whether you used the walking policy for the legs is recorded per side and role (the "

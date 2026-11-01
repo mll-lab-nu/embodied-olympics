@@ -702,7 +702,7 @@ class Receiver:
         self.com0 = None                                  # the centre of mass over the feet as the legs were taken
         self.tilt_ref = None                              # the pelvis's tilt once a held stance is in force
         self.k_abort = None                               # when held legs last went back to the walker
-        self.kp, self.kd = arb.kp_max.tolist(), arb.kd_max.tolist()
+        self.kp, self.kd = R.HOLD_KP.tolist(), R.HOLD_KD.tolist()
         self.rows = None                                  # the last command's (upper rows Q, their speeds, step of row 0)
         self.goal = None
         self.phase, self.k_phase = "track", k             # track -> hold -> back -> up -> done

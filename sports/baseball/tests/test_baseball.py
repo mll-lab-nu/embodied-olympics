@@ -673,13 +673,12 @@ def test_open_robot_control():
         return m.apply("A", layer.parse("A", body, m, {}))
     st = m.observe("A")["robots"][ent]
     assert {"targets", "owners", "walker", "saturated", "gains", "tau_ff"} <= set(st)
-    assert st["owners"]["legs"] == "plan" and st["gains"]["kp"][:12] == a.kp_max[:12].tolist()
+    assert st["owners"]["legs"] == "plan" and st["gains"]["kp"][:12] == R.HOLD_KP[:12].tolist()
     assert np.allclose(st["tau_ff"][:12], R.stance_torques("batter", tuple(R.READY[R.BATTER])), atol=1e-3)
-    caps = a.kp_max.tolist()
-    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": [c + 1.0 for c in caps]})
-    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kd": 1e3})
+    caps = R.HOLD_KP.tolist()
+    assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": -1.0})   # negative: refused
     assert refused(layer, m, "A", {"type": "joints", "entity": ent})
-    assert act({"type": "joints", "entity": ent, "q": st["targets"], "kp": caps, "kd": a.kd_max.tolist(),
+    assert act({"type": "joints", "entity": ent, "q": st["targets"], "kp": caps, "kd": R.HOLD_KD.tolist(),
                 "tau": st["tau_ff"]}) == {"effect_step": m.k}
     for _ in range(20):
         m.step()
@@ -1287,8 +1286,8 @@ def test_robot_sim_places_the_feet_on_the_ground():
     sim = RS.RobotSim("batter", joints=q, legs="agent")
     z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
     tau = RM.static_leg_torques(RM.BATTER, q) + [0.0] * 17
-    assert sim.command(q=q, tau=tau, kp=sim.arb.kp_max.tolist(), kd=sim.arb.kd_max.tolist()) is None
-    assert sim.command(q=q, kp=float(sim.arb.kp_max.max()) + 1.0) is not None      # beyond the caps: refused
+    assert sim.command(q=q, tau=tau, kp=R.HOLD_KP.tolist(), kd=R.HOLD_KD.tolist()) is None
+    assert sim.command(q=q, kp=-1.0) is not None                                      # a negative gain: refused
     sim.step(100)
     assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
 

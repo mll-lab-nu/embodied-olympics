@@ -48,7 +48,7 @@ api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row 
 rate = "commands take effect at the next 10 ms control step (a plan: from k0); rows every 10 ms; the PD at 1 kHz; one plan per 20 ms (joints: any step)"
 checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
           "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target (or of where its joints are, for a group taken from FALCON); at most 300 rows; a plan of past steps only is refused",
-          "gains: kp / kd within body.toml [lowlevel] kp_max / kd_max (legs 1000 / 20, waist 500 / 15, arms 400 / 10; refused beyond), tau clipped to the URDF effort",
+          "gains: any non-negative kp / kd; kp above the simulator's numerical-stability bound (/spec open_control pd kp_max = 4 I / h^2) clipped to it and reported; tau clipped to the URDF effort",
           "walk_plan: exactly one of v and goal; its upper-body part checked as a plan"]
 servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); FALCON's gains (the legs while it walks); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 

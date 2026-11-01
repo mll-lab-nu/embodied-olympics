@@ -794,8 +794,8 @@ class LegPolicy:
 
 class RunLegs:
     """The partner's locomotion on its own leg policy (LegPolicy) while a robot runs to a goal; there, the walking
-    service stops it (STOP_S) and then its legs are held where they are at the joint gains' caps (/spec open_control
-    pd kp_max, kd_max: standing on the walker it sways, and a swaying runner keeps a play alive): go(name, state, x,
+    service stops it (STOP_S) and then its legs are held where they are at 1000 / 20 (the G1's former gain caps, the
+    platform's own stance gains, robots.HOLD_KP: standing on the walker it sways, and a swaying runner keeps a play alive): go(name, state, x,
     y, k) -> one act body or None. Its commands: forward at most SPEED, no sideways or backward steps (where the
     policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
     SPEED = 1.5
@@ -803,9 +803,7 @@ class RunLegs:
 
     def __init__(self, spec=None):
         self.policy = LegPolicy()
-        pd = ((spec or {}).get("open_control") or {}).get("pd") or {}
-        self.kp = [float(x) for x in (pd.get("kp_max") or [1000.0] * 29)[:12]]
-        self.kd = [float(x) for x in (pd.get("kd_max") or [20.0] * 29)[:12]]
+        self.kp, self.kd = [1000.0] * 12, [20.0] * 12
         self.state: dict = {}                            # robot -> "run" | ("stop", k) | "held"
 
     def go(self, name, st, gx, gy, k=0) -> dict | None:

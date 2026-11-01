@@ -33,6 +33,13 @@ POWER_PEAK_W, POWER_SUSTAINED_W = 2700.0, 1000.0   # W: the whole robot's cap (t
                                              # POWER_SUSTAINED_W (world.py meters it; audited, not enforced)
 POWER_WINDOW_S = 1.0
 
+# the platform's own holds' gains (the stances it places, the partner's held legs, the quick throw's ceiling): the G1's
+# former body.toml [lowlevel] kp_max / kd_max (legs 1000 / 20, waist 500 / 15, arms 400 / 10; removed from main by
+# #417 6e64a26ff: any non-negative gain is allowed now, only the simulator's stability bound clips), kept as explicit
+# gains so the placed stances stand as calibrated; joint order: legs 12, waist 3, arms 14
+HOLD_KP = np.array([1000.0] * 12 + [500.0] * 3 + [400.0] * 14)
+HOLD_KD = np.array([20.0] * 12 + [15.0] * 3 + [10.0] * 14)
+
 SCOOP_REACH = (0.40, 0.30)      # m: crouched, a ball on the ground the glove takes (forward, left of the pelvis: the
                                 # crouch's glove on the ground just behind it; reached along forwards 0.2-0.45)
 CROUCHED_Z = 0.5                # m: a fielder whose pelvis is below this is crouched
