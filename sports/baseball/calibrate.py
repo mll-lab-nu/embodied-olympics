@@ -19,7 +19,8 @@
     python3 calibrate.py throws-check hand PART PARTS WORKERS OUT [MODES] [CELLS.json]  # a part of throws.json's
                                                                    # cells run again (an array; MODES: platform,
                                                                    # exact,SEED...; CELLS: their indices)
-    python3 calibrate.py reference [WORKERS]                       # the open reference's tables (tables.json.gz)
+    python3 calibrate.py reference [WORKERS] [--rebase]            # the open reference's tables (tables.json.gz;
+                                                                   # --rebase: on throws.json's base motion)
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
                                                                    # reference's tables' "bail")
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
@@ -1458,9 +1459,9 @@ def throw_grid_part(side: str, part: int, parts: int, workers: int, out: str):
 
 
 def merge_grid_cells(side: str, parts: list):
-    """throws-grid's parts as side's table's cells (its base motion kept; every kept cell: the grid's)."""
-    with open(throwing.PATHS[side]) as f:
-        table = json.load(f)
+    """throws-grid's parts as side's table's cells (the hand's base motion, as calibrate_throws: every kept cell)."""
+    with open(throwing.PATHS["hand"]) as f:
+        table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
     cells, rejected = [], []
     for p in parts:
         with open(p) as f:
@@ -1711,15 +1712,29 @@ def bail():
     print("written", batting.BAIL_PATH, path)
 
 
-def reference_tables(workers: int):
+REF_GRID = (np.round(np.arange(0.45, 0.951, 0.05), 3), np.round(np.arange(-0.4, 0.051, 0.05), 3),
+            np.round(np.r_[np.arange(-0.75, -0.199, 0.05), np.arange(-0.175, 0.201, 0.025)], 3))
+#                                               the reference's pitch grid (scales, tilts, yaws: rebase)
+
+
+def reference_tables(workers: int, rebase: bool = False):
     """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
     grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the nine
-    swings slowed as needed (a swing keeping no limit within 30 % keeps its slowest run, its contact as measured)."""
+    swings slowed as needed (a swing keeping no limit within 30 % keeps its slowest run, its contact as measured).
+    rebase: the pitch's base motion the hand table's (throws.json, after its throw-base), its grid all of REF_GRID."""
     import gzip
     import multiprocessing as mp
     path = os.path.join(REF, "tables.json.gz")
     with gzip.open(path, "rt") as f:
         T = json.load(f)
+    if rebase:
+        with open(throwing.PATHS["hand"]) as f:
+            H = json.load(f)
+        T["pitch"].update({k: H[k] for k in ("base", "swing_row", "lead_s")},
+                          cells=[{"scale": float(a), "tilt": float(b), "yaw": float(c)} for a in REF_GRID[0]
+                                 for b in REF_GRID[1] for c in REF_GRID[2]])
+        with gzip.open(path, "wt") as f:          # the reference's module (its workers) reads the new base
+            json.dump(T, f, separators=(",", ":"))
     t0 = time.time()
     with mp.get_context("fork").Pool(workers, initializer=_ref_init, initargs=("pitcher",)) as pool:
         cells = pool.map(_ref_pitch_cell, T["pitch"]["cells"], chunksize=4)
@@ -1750,7 +1765,7 @@ if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kind = sys.argv[1]
     if kind == "reference":
-        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:])
         sys.exit()
     if kind == "bail":
         bail()
