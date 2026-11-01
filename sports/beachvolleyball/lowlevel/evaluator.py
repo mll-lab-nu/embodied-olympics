@@ -82,7 +82,7 @@ class _Seat:
     """The match object the low level's checks need (its schema), for robot 1 of the practice simulator."""
 
     def schema(self, seat):
-        return P.low_schema(("1",))
+        return P.low_schema(("1",), open_control=P.OPEN, walker=P.PLAYER_WALKER)
 
 
 def send(sim, body) -> int:
