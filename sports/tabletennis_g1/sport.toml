@@ -221,7 +221,7 @@ player = "partner:Partner"            # module:class with core/local.py's player
 level = "low"                         # its action level: the joint layer (joint targets through the robot's open-control arbiter), as every player of this sport
 every = 2                             # it observes every 2 control steps (its controller's 50 Hz) when it has no act in flight; its acts take effect with the match's timing (e = r + L, L = 0 at the joint layer)
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
-strength = "screen/practice_player_hooks.py"      # how its strength is measured (in-process games, core/local.py with D = 1 (the rule of its time, core 0.4), every player observing every 2 control steps; seeds 1-10, all games finished): vs L1 (format match, the practice player on A) won 7/10 games (points 43:33); vs the camera reference (duel, the reference on A, the practice player on B, first server alternating) 0/10 (6:50); its serves legal 70/70. For scale: the reference vs L1 10/10 (50:2). Weaker or stronger: AIM_Y / VP_CAP in practice_player/partner.py
+strength = "screen/practice_player_hooks.py"      # how its strength is measured (in-process games, core/local.py, every player observing every 2 control steps; seeds 1-10, all games finished). g1tt-10 (g1-7 implicit PD, the joint sensors, the platform seat; 2026-11-01): vs L1 (format match, the practice player on A) won 1/10 games (points 23:51); vs the camera reference (duel, the reference on A, the practice player on B, first server alternating) 1/10 (18:48); its serves legal 75/76: weaker than L1 (g1tt-9: 7/10 vs L1). For scale: the reference vs L1 16/16 (in-process, 16 seeds). Weaker or stronger: AIM_Y / VP_CAP in practice_player/partner.py
 
 [devworld.numeric]
 seed = 3
@@ -273,7 +273,7 @@ camera_model = "stream"               # every control step a frame (core 0.5.4 /
                                       # frame, its two cameras side by side), drawn in the background; observe returns the
                                       # frame of step k - L at once (v0.1 1.2)
 latency_steps = 2                     # L = 2 control steps (20 ms; v0.1 1.2). Up to g1tt-9: 6 at x10 (request model)
-render_workers = 3                    # per seat: 3 frames drawn at once (core/stream.py), each by 2 processes (a camera
+render_workers = 4                    # per seat: 4 frames drawn at once (core/stream.py), each by 2 processes (a camera
 render_procs = 2                      # each, plugin._TilePool: pixel-identical to 1), 1 llvmpipe thread each, PNG zlib
 render_threads = 1                    # level 1 (lossless, 118 kB). Measured 2026-10-31 (sim image, osmesa llvmpipe, the
 png_level = 1                         # camera-only simplification below; a bench of core's FrameStream +
@@ -284,6 +284,9 @@ png_level = 1                         # camera-only simplification below; a benc
                                       # within 3 steps (8000 frames). procs 1 (6 workers): 40 ms, none within 2 steps;
                                       # LP 2 threads: no gain under the load of 2 seats (11 % past L = 2). Per tile on a
                                       # Ryzen 9 7950X (host-1, load 17): 8.5 ms render (9.2 with the marks as 36 boxes)
+                                      # Live x1 on cluster A Xeon Platinum 8592+ (2026-11-01, the world pinned to 12 vCPU): workers 3:
+                                      # match 0 / 145 k frames late, but the duel's 2 seats 0.09 % (> 0.05 %); duel with workers
+                                      # 2: 1.7 %, procs 1 x workers 5: 35 %, workers 4: 0.024 % -> 4 (g1tt-10)
 
 [observation.camera_lod]              # the camera-only simplification (core 0.5.4; drawn by the sport's own View): the players'
 meshes = "camera_lod"                 # images only, never the physics or the spectators' video. The G1's visual meshes of

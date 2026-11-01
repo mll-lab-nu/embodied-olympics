@@ -694,6 +694,30 @@ class _Perception:
         self.inp = r2
         os.set_blocking(r2, False)
         self.buf, self.alive, self.stats = b"", True, {}
+        # the views go out from a thread of their own: a view (its PNG) is larger than the pipe's 64 kB buffer, and a
+        # write waits for the process to read it, which must never hold up the control loop (x1g: the robot fell)
+        self.outq, self.outcv = collections.deque(), threading.Condition()
+        threading.Thread(target=self._writer, daemon=True, name="reference-views").start()
+
+    def _writer(self):
+        while True:
+            with self.outcv:
+                while not self.outq:
+                    self.outcv.wait()
+                v = self.outq.popleft()
+            try:
+                self.out.write(json.dumps(v).encode() + b"\n")
+                self.out.flush()
+            except (OSError, ValueError):
+                self.alive = False
+                return
+            if v is None:
+                return
+
+    def _send(self, v):
+        with self.outcv:
+            self.outq.append(v)
+            self.outcv.notify()
 
     def _child(self, player, inp, out):
         box, cv = collections.deque(), threading.Condition()
@@ -763,19 +787,11 @@ class _Perception:
 
     def exchange(self, view):
         """Send a view; the messages that arrived since the last call."""
-        try:
-            self.out.write(json.dumps(view).encode() + b"\n")
-            self.out.flush()
-        except OSError:
-            self.alive = False
+        self._send(view)
         return self._read()
 
     def close(self):
-        try:
-            self.out.write(b"null\n")
-            self.out.flush()
-        except OSError:
-            pass
+        self._send(None)
         t_end = time.monotonic() + 2.0
         while time.monotonic() < t_end and not self.stats and self.alive:
             self._read()
