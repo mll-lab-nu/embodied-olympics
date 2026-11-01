@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:52a5fd8d55b94c776a97f48f65f9c2ccb18b4447b5811577ec7fbe066b0374de",
+   "digest": "sha256:569e028f0eebd058a1e6cdb6d13984ffd4fb5780e4cc62344acd04e3db831d31",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:dc8edf032bc3b231f1bc82efd926bb6102cf97ceb3f9d2b3ead9ce546997b23f",
+   "digest": "sha256:fc40c7ab8dcb880a45e8fd6feea39671ea2210b4d0932aaeda46eddea49228f7",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:dbf24d5d7b46bb358c89e5283997fe918462f5412cc75d4a69f2b4fbebd6ed51",
+   "digest": "sha256:8ac0d93c4c2b8442722b58876a132a8e705d696d598318b91d965323cd6744c2",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:bd86ae2df91f5eedf5bdcc0a5c7d3c7df5bd73e53b1f089d09188565787eea91",
+   "digest": "sha256:7eb37846e31c6f4ad4246be4b73143d3844cb344239be68eae396b9907ba1d97",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:92bd7895add21836befa06ec844740d6d61e991561fa71c8927b70b51f39060e",
+   "source": "sha256:ec0f137b3f7b592069443888dfff347fd68620311fa8d3d612951f99d1b01610",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "soccer-ssl-match-engineer/4274f73aaa7c",
+  "class": "soccer-ssl-match-engineer/dd12da7ade5f",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:e3d75ce1c8f10423137a3916458b160ab41671fdddb89ea5bf537584110be695",
-  "lock": "sha256:48ade1159611a303b6165f0637bd3af66a515339b6a4a0755856762b49256197",
+  "instruction": "sha256:6426b1dab92dcd5dd771842dc5cf1e039faebc8442ff1d0b1ee2574571e6e8ef",
+  "lock": "sha256:b8c270c29c210b2b9ef1fb8ac666f1a26d9a906567902a293cda9e705ca364bc",
   "taskspec": "sha256:3ee8058168810bcd8bda0a2c5dee6976f02466fc6114611ed760c73052279459"
  },
- "release": "sha256:4274f73aaa7ccc8711bc6988b2e7075255d50cbebc46759776d54a0fbaaf1d03",
+ "release": "sha256:dd12da7ade5f74289c5ae007c549324e23709a414d348a914a517d51b61cf387",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
