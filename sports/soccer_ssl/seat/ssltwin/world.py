@@ -714,10 +714,13 @@ class TwinWorld:
         n = p.ball_substeps
         hs = self.dt / n
         H = self.dt
+        npd = max(1, int(round(hs / p.physics_dt)))     # the PD at the official physics step (1 ms)
+        hp = hs / npd
         for i in range(1, n + 1):
+          for jj in range(1, npd + 1):
             # the body follows the setpoint (cubic Hermite between the knots, Rig._table) through the PD with the
             # acceleration feed-forward, each axis's force capped (bodies/servo.py Actuators); semi-implicit Euler
-            sg = i / n
+            sg = ((i - 1) * npd + jj) / (n * npd)
             s2, s3 = sg * sg, sg * sg * sg
             qs = (2 * s3 - 3 * s2 + 1) * q0 + (s3 - 2 * s2 + sg) * H * v0 + (-2 * s3 + 3 * s2) * q1 + (s3 - s2) * H * v1
             qds = ((6 * s2 - 6 * sg) * q0 + (3 * s2 - 4 * sg + 1) * H * v0 + (-6 * s2 + 6 * sg) * q1
@@ -727,11 +730,11 @@ class TwinWorld:
             qd = torch.cat([self.avel, self.aw.unsqueeze(-1)], -1)
             u = self._kp * (qs - q) + self._kd * (qds - qd) + self._M * qdds
             u = torch.maximum(torch.minimum(u, self._umax), -self._umax)
-            qd = qd + u / self._M * hs
-            q = q + qd * hs
+            qd = qd + u / self._M * hp
+            q = q + qd * hp
             self.rp, self.ryaw = q[..., :2], q[..., 2]
             self.avel, self.aw = qd[..., :2], qd[..., 2]
-            self._ball_substep(hs, self.rp, torch.cos(self.ryaw), torch.sin(self.ryaw), self.avel, self.aw, dribbling)
+          self._ball_substep(hs, self.rp, torch.cos(self.ryaw), torch.sin(self.ryaw), self.avel, self.aw, dribbling)
         self._robot_contacts()
         # the referee
         x, y, z = self.bp[:, 0], self.bp[:, 1], self.bp[:, 2]

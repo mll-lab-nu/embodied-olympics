@@ -141,6 +141,7 @@ class TwinParams:
     drive_force: float
     drive_torque: float
     resync_m: float
+    physics_dt: float
     # kicker
     flat_max: float
     chip_max: float
@@ -239,7 +240,7 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         # official model's mass matrix gives 0.0104 kg m^2, body.toml [controller] kp_base's comment)
         kp_base=tuple(float(x) for x in Ctl["kp_base"]), kd_base=tuple(float(x) for x in Ctl["kd_base"]),
         drive_force=float(Lb["drive_force_n"]), drive_torque=float(Lb["drive_torque_nm"]),
-        resync_m=float(Ctl["resync_m"]),
+        resync_m=float(Ctl["resync_m"]), physics_dt=float(Ctl["physics_dt_s"]),
         flat_max=float(Lk["flat_speed_max_m_s"]), chip_max=float(Lk["chip_speed_max_m_s"]),
         chip_angle=math.radians(float(Lk["chip_angle_deg"])), kick_sigma_rel=float(Lk["speed_sigma_rel"]),
         kick_sigma_dir=math.radians(float(Lk["direction_sigma_deg"])),
