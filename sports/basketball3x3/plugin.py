@@ -1035,12 +1035,21 @@ class Basketball3x3:
                 "cleared) and ends the check ball (D2)",
                 "after_a_basket": "the check ball ends at once: nobody takes the ball under the ring, and the next "
                 "check ball is placed (D2, D5)",
-                "fouls": f"pushing (D6): a robot that falls within {W.PUSH_WINDOW_S} s of a contact with an opponent "
-                f"that moves towards it faster than it moves towards the opponent by more than {W.PUSH_MIN_V} m/s; the "
-                "ball's holder whenever the opponent moved towards it (faster than "
-                f"{W.PUSH_MOVING_V} m/s, a standing robot's sway is below it; at a contact or at the fall), whatever "
-                f"its speed; team fouls: from a team's {W.TEAM_FOUL_PENALTY}th foul of the game each of its fouls also "
-                f"gives the fouled team {W.PENALTY_POINTS} point (a double foul: none)",
+                "fouls": f"pushing (D6), judged on the approaches before the impact: each robot's mean pelvis "
+                f"velocity towards the other over the {W.PUSH_PRE_S} s before the pair's contact (a pair's contacts "
+                f"each within {W.PUSH_WINDOW_S} s of the last are one chain, each impact of it after {W.PUSH_PRE_S} s "
+                f"apart measured anew; a robot's motion within {W.PUSH_SETTLE_S} s of its placement by the referee "
+                f"counts as none). A robot that falls within {W.PUSH_WINDOW_S} s ({W.PUSH_WINDOW_K} world steps) of a "
+                "contact with an opponent is that opponent's foul when, at an impact of the chain, the opponent came "
+                "towards it faster than it came towards the opponent by more than "
+                f"{W.PUSH_MIN_V} m/s (its own speed away counts as 0); the ball's holder (holding the ball at the "
+                "start or the end of the contact's world step; earlier contacts fall under the first rule) also when "
+                f"the opponent came towards it faster than {W.PUSH_MOVING_V} m/s (a standing robot's sway is below "
+                "it), whatever its own speed; only the contacts of the check ball under way count; the stoppage names "
+                f"the rule (holder or relative) and the approach (m/s); team fouls: from a team's "
+                f"{W.TEAM_FOUL_PENALTY}th foul of the game each of its fouls, that one included, also gives the fouled "
+                f"team {W.PENALTY_POINTS} point (it keeps the ball); a double foul counts for both teams and gives no "
+                "point (its check ball replayed if that team had the ball)",
                 "from_below": "a ball that rises up through the ring has entered the basket from below (FIBA OBR Art. "
                 "31): never a basket; a violation (the end of the check ball)",
                 "dribble": f"walking with the ball is dribbling (your robot's dribble: held, dribbling, ended): a "

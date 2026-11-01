@@ -100,15 +100,12 @@ The format (the owner's decisions of 2026-10-31 13:40 and 14:30 UTC, agent BF; t
   (the event `foul_point`, the stoppage's `penalty`, final_fields `team_fouls`, `penalty_points`), and the fouled team
   keeps the ball (its check ball replayed, or the next one its own anyway). A double foul counts for both teams and
   gives no point (FIBA OBR Art. 35: no free throws for a double foul).
-* **The ball's holder's fall on any approach** (D6; `world.PUSH_MOVING_V` 0.10 m/s; tests E37): a robot that falls
-  within 0.5 s of a contact with an opponent that moved towards it is that opponent's foul whatever its speed when it
-  is the ball's holder (the holder as the step left it, or the robot that held the ball at the contact: a ball
-  knocked loose and then the fall); "moved towards it" is the opponent's pelvis velocity towards it above 0.10 m/s at
-  a contact of the window or at the fall (a robot standing on FALCON after a placement sways at most 0.052 m/s, p99
-  0.031: 18,000 robot steps, seeds 1-4 both first teams; FALCON walks from 0.2 m/s). Every other fall keeps low-10's
-  rule (the opponent faster towards it by 0.15 m/s, their velocities at the fall), which the holder's call includes.
-  The world records each contact once a pair a step with both approach speeds and the holder then
-  (`World.contacts`: (k, a, b, a's approach, b's approach, holder)).
+* **The ball's holder's fall on an opponent's approach** (D6; `world.PUSH_MOVING_V` 0.10 m/s; tests E37, E40, E41):
+  a robot that falls within 0.5 s of a contact with an opponent that came towards it is that opponent's foul whatever
+  its own speed when it held the ball at that contact; every other fall keeps low-10's relative rule (the opponent
+  faster towards it by more than 0.15 m/s). Since agent BR's review (2026-11-01) both are judged on the approaches
+  before the impact, the holder at the start or the end of the contact's world step, and on the contacts of the check
+  ball under way only: "The pushing call before the impact" below.
 * **A level score: the seeded coin toss, a draw for the analyses** (E8, E38; `[tiebreaks] order = ["points",
   "coin_toss"]`, `plugin.tiebreaks`): a level score at the end (also 0 : 0, after the 16th check ball or at the cap)
   goes to the seeded fair coin toss as the last resort (end_reason and decided_by `coin_toss`; the end's `after`:
@@ -186,6 +183,47 @@ The check ball and the reference (low-11, earlier the same day):
   made a ball nobody took after a basket (10 s loose) the check ball of the team that was to take it; low-10 gave it to
   the scorers, and in the owner's tests the scoring team got every check ball back so (L2 never fetches the ball),
   12 : 0 with L2 never in possession.
+
+## The pushing call before the impact (agent BR's review and agent BX, 2026-11-01)
+
+BR's review of the format (`bb3rel_scratch/bb3rel/BR/REVIEW.md`) found the pushing call (D6) judged at the fall: a
+team could draw fouls from opponents that stood still, and in the new format each drawn foul replays its own check
+ball (or ends the opponent's) and from the opponent's 7th team foul scores a point. Fixed (agent BX,
+`bb3rel_scratch/bb3rel/BX/`; tests E37, E40, E41):
+
+* **The approaches are measured before the impact** (`World.track`, `World._approach_before`; `PUSH_PRE_S` 0.1 s):
+  each robot's mean pelvis velocity along the line to the other over the 0.1 s before the pair's contact. A pair's
+  contacts each within 0.5 s of the last are one chain (`World.contacts`: (k, a, b, a's approach, b's approach, the
+  holder at the step's start, at its end, the chain's first step)); a contact after 0.1 s out of contact is a new
+  impact of the chain, measured anew, so a sustained push keeps its first impact's approach and a charge after a first
+  touch counts. A robot's motion within 0.5 s of its placement by the referee is no approach (`PUSH_SETTLE_S`: FALCON
+  settling the placed robot reaches 0.17 m/s over 0.1 s; the check ball is not live then).
+* **The relative rule** (every fall but the holder's while it held the ball): the opponent's approach minus
+  max(0, the faller's own), more than 0.15 m/s. Before, the faller's velocity at the fall entered with its sign, so a
+  robot that walked into a standing opponent and fell away from it was "pushed" by it: on low-12 A2 walking at 1 m/s
+  into a standing B2 and falling was B2's foul in 11 of 12 tries (seeds 1-4, limp, hip pitches +0.6, ankle pitches
+  -0.6), the check ball's holder into its own defender in 4 of 18; now none.
+* **The holder rule**: the opponent's approach before the impact above 0.10 m/s at a contact while the faller held the
+  ball (at the start or the end of the contact's world step: a ball knocked loose by the contact still protects its
+  holder; contacts from before it caught the ball fall under the relative rule). The floor stays 0.10 m/s, measured
+  with the new measure on low-12 (`BX/out/m1`, 82 worlds): a robot standing on FALCON sways at most 0.062 m/s over
+  0.1 s 0.5-1 s after a placement and at most 0.032 later (16 worlds, all six robots, 8 s); a standing robot walked
+  into by the holder at 0.6 or 1.0 m/s, or falling holders, at most 0.054 before any of its contacts (40 worlds) and
+  so never called, while its balance reaction after the impact crossed 0.10 m/s (BR, low-11: 0.125-0.191 at the
+  contacts; low-12: 0.105-0.146 at the fall); FALCON walking into a standing robot at 0.2 m/s comes at 0.107-0.181
+  (10 of 12 seeds; the other two shuffled sideways at 0.46 m and touched at about 0), at 0.3 m/s at 0.23-0.26, at
+  0.5 m/s at 0.44-0.48. The slowest walk is 0.007 m/s above the floor.
+* **The record per check ball**: the contacts are cleared at every check-ball placement (and a placed robot's at a
+  get-up), so a holder collapsing at once after the placement is no second foul (before: a real foul's contacts
+  carried into its replay; a contact of the previous check ball gave the next team's holder a foul); the steal
+  protection (`STEAL_FREE_S`) ends with its check ball. The window is 25 world steps exactly (it was 27, 0.54 s), and
+  a contact in the fall's own step counts.
+* A foul's stoppage names its `rule` (`holder` or `relative`) and its `approach` (m/s; for the relative rule the
+  margin); grade.py's `end_check_balls` / `end_time_cap` say when a level game ended; the hooks' stoppage counts
+  include the 16th check ball's own stoppage.
+* Unchanged, as the owner's rules and FIBA read: the 7th foul itself gives the point; a double foul counts for both
+  teams, gives no point and replays the check ball if that team had the ball. The measure is the pelvis's: a push with
+  the arms alone while the pelvis stays put is not an approach.
 
 ## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
 
@@ -590,6 +628,10 @@ a preview); before, it played the generic loop and its throw was refused.
 
 ## Known issues
 
+* **The screening gates count a level game as no win** (`tools/screen/gates.py`, shared; agent BR, 2026-11-01): they
+  read only `summary.won`. The hooks report a level game as `draw` True, `won` False (E38), so in the reference gate a
+  draw is a non-win and in the baselines' majority-loss gate a pass; the owner's rule (our analyses count a level score
+  as a draw) needs gates.py to count `draw` as half a win: a framework change, not made here.
 * **low-12: the throw table and the walk-in data under layer C and g1-7** (the low-12 section): LOW12_TABLE_NOTE
 * **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11: it walks in first, the
   walk-in shot above; the numbers below are low-10's). Its throws are open loop and reproducible only from the check
