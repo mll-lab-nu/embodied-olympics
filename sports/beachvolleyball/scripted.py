@@ -1321,6 +1321,10 @@ class Seat:
     def __init__(self, sport, cfg):
         self.m = m = sport.build(cfg)                    # (seat mode: no pair inside it; its feed off)
         m.feed = None
+        m.W.power, m.W.self_contacts = None, lambda: None   # (the power audit and the self-collision records:
+                                                         # recorded only, read at the match's end, by the world's
+                                                         # own; not kept by its copy: 5 % of a step, its state the
+                                                         # same bit for bit)
         self.L = int(m.seat_lat)
         self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=m.seat_lag)
         self.live = getattr(cfg, "slowdown", None) is not None
