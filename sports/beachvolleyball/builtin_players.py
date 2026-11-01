@@ -2463,6 +2463,7 @@ class OpenReference(Reference):
         th = threading.Thread(target=see, daemon=True)
         th.start()
         last_k, nxt, sent = None, None, []             # sent: the steps of the states our acts were made on
+        falls, down = {}, {}                           # diagnostics: each robot's falls (fallen in the states seen)
         try:
             while True:
                 now = nxt if nxt is not None else c.call("status")
@@ -2491,6 +2492,9 @@ class OpenReference(Reference):
                 k = int(round(now["time_s"] * RATE))
                 first, acts = k + self.delay, []
                 for e in sorted(now["robots"]):
+                    f = bool(now["robots"][e].get("fallen"))
+                    falls[e] = falls.get(e, 0) + (f and not down.get(e, False))
+                    down[e] = f
                     a = self.live_plan(now, e, k)
                     if a is None:
                         a = self.command(now, e, k, first)
@@ -2528,7 +2532,7 @@ class OpenReference(Reference):
                                          round(float(np.percentile(th_ms, 99)), 1), round(float(th_ms.max()), 1)],
                 "delay_steps_p50_p90": [float(np.percentile(delays or [0], 50)),
                                         float(np.percentile(delays or [0], 90))],
-                "service_plans_start_steps": plans}}), file=_sys.stderr, flush=True)
+                "service_plans_start_steps": plans, "falls": falls}}), file=_sys.stderr, flush=True)
 
 
 class Random:
