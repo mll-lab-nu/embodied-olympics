@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6edaee12261a905c0b9be84f6870f1dd0614ba70c615b31c83d3951fd3611ede",
+   "digest": "sha256:6532ffbae687b148eb603cde3c2aea9bde8b547efc8e9376d86696d4e0fdaa25",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:2e36c481fa2224b8b32664f3d123776fe7a8e1780f47edd6cf4ff2bef87b682c",
+   "digest": "sha256:96ede944cd1cd8d5a84f22bd7481ee2d681ace710e3f2b5fc28df6e34c8dae02",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-10+core-0.5"
   },

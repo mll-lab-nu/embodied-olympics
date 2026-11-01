@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e8fb2b37a5bf59e0beefcca4c2f077492d613d95494a9dc4f03843f7f0a0eafe",
+   "digest": "sha256:3a4c20c0e4d7208e600877eb617c4969b7394a105b4fcd5e9b7642bf70366ee7",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:b85ef9b8e536d36ed40aa17d4a43310b90dd9e74bd39081982556457607eeece",
+   "digest": "sha256:2ab91a4387349c832a92a18a99c42b6398ac1e06ba61b746f351334b12cb37a0",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-10+core-0.5"
   },
