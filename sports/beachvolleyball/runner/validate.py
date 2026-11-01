@@ -4,7 +4,8 @@ by the robot library's Arbiter (bodies/control/arbiter.py: the legs' PD at 1 kHz
 torque-speed curve and the URDF effort; the waist and arms on the body's servo and the arbiter's plans).
 
     python sports/beachvolleyball/runner/validate.py --jobs 8 --out /tmp/runner_val.json
-    (options: --weights runner_g1.npz, --walker falcon_legs for the FALCON baseline, --quick;
+    (options: --weights runner_g1.npz, --walker falcon_legs for the FALCON baseline, --quick, --back 2.5: the
+     backward cap of every run and the BACK envelope's (default 1.5, the training range of v1);
      --legs 60: only the leg-leg contact study, 60 min of each command mix)
 
 Measures (per run: a command profile, the arms at rest or moved at random with 5 N s palm impulses):
@@ -58,6 +59,11 @@ CONTROL = dict(fwd=3.0, back=1.0, side=1.0, turn=1.57)
 V2 = dict(fwd=3.0, back=1.2, side=1.0, turn=1.57)         # the runner v2's targets (2026-10-23)
 MATCH = dict(fwd=3.0, back=1.0, side=1.0, turn=2.5)      # the match's CAP (runner.py): the yaw feed-forward needs 2.5
 ENVELOPES = {"safe": SAFE, "control": CONTROL, "v2": V2, "match": MATCH}
+
+
+def envelope(name):
+    """ENVELOPES[name]; "back": CONTROL with the backward cap of the runs (--back, phase 6's faster backwards)."""
+    return dict(CONTROL, back=TRAIN_CAP[1]) if name == "back" else ENVELOPES[name]
 LEG_SPEED = None                                        # filled from body.toml at Sim()
 
 UB_RANGE = {"waist_yaw_joint": (-0.8, 0.8), "waist_roll_joint": (-0.25, 0.25), "waist_pitch_joint": (-0.3, 0.45)}
@@ -70,7 +76,7 @@ for _s, _g in (("left", 1.0), ("right", -1.0)):
 
 
 class Sim:
-    def __init__(self, walker="runner", weights=None, cap=TRAIN_CAP, accel=(20.0, 20.0, 40.0), seed=0):
+    def __init__(self, walker="runner", weights=None, cap=None, accel=(20.0, 20.0, 40.0), seed=0):
         root = ET.fromstring(SCENE)
         RB.mount(root, 0, (0.85, 0.25, 0.2, 1.0))
         self.m = m = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
@@ -81,7 +87,7 @@ class Sim:
         self.walker = walker
         if walker == "runner":
             self.pol = Runner(weights) if weights else Runner()
-            install(arb, self.pol, cap=cap, accel=accel)
+            install(arb, self.pol, cap=cap or TRAIN_CAP, accel=accel)
         else:                                                # FALCON: its joystick caps, the given rate limit
             self.pol = None
             arb.cmd_step = np.asarray(accel, float) * arb.dt
@@ -429,7 +435,7 @@ def run_height(args):
 
 def run_robust(args):
     env, seed, walker, weights, seconds = args
-    E = ENVELOPES[env]
+    E = envelope(env)
     s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
     s.arms_random()
     s.impulses()
@@ -443,7 +449,7 @@ def run_legs(args):
     geoms (the robot's self-collision pairs: left x right leg, shin x foot), merged into events (gaps < 5 ms), with
     the peak normal force (1 ms), the peak 10 ms mean, the command in force; after a fall the episode runs 1 s more."""
     env, seed, walker, weights, seconds = args
-    E = ENVELOPES[env]
+    E = envelope(env)
     s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
     s.arms_random()
     s.impulses()
@@ -513,7 +519,7 @@ def run_stops(args):
     s = Sim(walker, weights, seed=seed, accel=(4.0, 4.0, 8.0))
     s.arms_random()
     s.impulses()
-    cmd_fn, state = command_mix(ENVELOPES[env], np.random.default_rng(7000 + seed), s.pol)
+    cmd_fn, state = command_mix(envelope(env), np.random.default_rng(7000 + seed), s.pol)
     m, d, arb = s.m, s.d, s.arb
     jidx = np.full(m.njnt, -1)
     for k, j in enumerate(arb.JOINTS):
@@ -577,7 +583,7 @@ def run_stops(args):
 
 def stops_report(results, names):
     lines = ["range stops (robust mix, arms random + 5 N s palm impulses; normal = not within 1 s of a fall):"]
-    for env in ENVELOPES:
+    for env in list(ENVELOPES) + ["back"]:
         R = [r for r in results if r["kind"] == "stops" and r["env"] == env]
         if not R:
             continue
@@ -606,7 +612,7 @@ def legs_report(results):
     lines = ["leg-leg contacts (robust mix, arms random + 5 N s palm impulses; fall: within 1 s of a fall):",
              "| mix | normal min | events normal | per min | peak 1 ms N (max / p95) | peak 10 ms N (max) | "
              "> 500 N (1 ms / 10 ms) | falls | events in falls | fall peak 1 ms N |", "|---|" + "---|" * 9]
-    for env in ENVELOPES:
+    for env in list(ENVELOPES) + ["back"]:
         R = [r for r in results if r["kind"] == "legs" and r["env"] == env]
         if not R:
             continue
@@ -653,7 +659,7 @@ def plan_runs(walker, weights, quick):
     runs = []
     add = lambda f, *a: runs.append((f, a + (len(runs),)))
     if walker == "runner":
-        fwd, back, side = [1.0, 2.0, 2.5, 3.0, 3.3], [-0.5, -0.9, -1.2, -1.5], [0.5, 0.75, 1.0, 1.2, 1.4]
+        fwd, back, side = [1.0, 2.0, 2.5, 3.0, 3.3], [-0.5, -0.9, -1.2, -1.5, -2.0, -2.5], [0.5, 0.75, 1.0, 1.2, 1.4]
         turn = [1.0, 1.57, 2.3, 2.5]
     else:
         fwd, back, side, turn = [0.5, 0.8], [-0.5, -0.8], [0.3, 0.5], [1.0, 1.57]
@@ -663,7 +669,8 @@ def plan_runs(walker, weights, quick):
         for dist in (False, True):
             add(run_track, c, dist, walker, weights)
     if walker == "runner":
-        steps = [(2.0, 0, 0), (2.5, 0, 0), (3.0, 0, 0), (-0.9, 0, 0), (-1.2, 0, 0), (-1.5, 0, 0), (0, 0.75, 0),
+        steps = [(2.0, 0, 0), (2.5, 0, 0), (3.0, 0, 0), (-0.9, 0, 0), (-1.2, 0, 0), (-1.5, 0, 0), (-2.0, 0, 0),
+                 (-2.5, 0, 0), (0, 0.75, 0),
                  (0, -0.75, 0), (0, 1.0, 0), (0, -1.0, 0), (1.5, 0.75, 0), (-0.8, 0.75, 0), (0, 0, 2.3)]
         accels, walking = (50.0, 3.0), RUNNER_WALKING
     else:                                     # FALCON at its own limits (the match's [walking.falcon], navigate.LAG)
@@ -687,6 +694,8 @@ def plan_runs(walker, weights, quick):
         envs = (("v2", 4 if quick else 80),)
     else:
         envs = (("safe", 4 if quick else 20), ("control", 4 if quick else 20))
+        if TRAIN_CAP[1] > 1.5:
+            envs += (("back", 4 if quick else 20),)
     for env, n in envs:
         for k in range(n):
             runs.append((run_robust, (env, k, walker, weights, 20.0)))
@@ -778,7 +787,7 @@ def report(results, motors):
                                  f"{r['z']:.3f} / {r['z_std']:.3f} | vx {r['vx']:.2f} vy {r['vy']:.2f} | "
                                  f"{f(r['t_reach'])} s"))
     rb = [r for r in results if r["kind"] == "robust"]
-    for env in ENVELOPES:
+    for env in dict.fromkeys(r["env"] for r in rb):
         x = [r for r in rb if r["env"] == env]
         if x:
             falls = [r["fell"] for r in x if r["fell"] is not None]
@@ -789,6 +798,7 @@ def report(results, motors):
 
 
 def main():
+    global TRAIN_CAP
     p = argparse.ArgumentParser()
     p.add_argument("--weights", default=None)
     p.add_argument("--walker", default="runner", choices=["runner", "falcon_legs"])
@@ -796,9 +806,11 @@ def main():
     p.add_argument("--quick", action="store_true")
     p.add_argument("--out", default=None)
     p.add_argument("--legs", type=float, default=0.0, help="only the leg-leg contact study: minutes per mix")
-    p.add_argument("--mixes", default="safe,control", help="the leg-contact study's command mixes (safe, control, v2)")
+    p.add_argument("--mixes", default="safe,control", help="the leg-contact study's command mixes (safe, control, v2, back)")
     p.add_argument("--stops", type=float, default=0.0, help="only the range-stop / foot-force study: minutes per mix")
+    p.add_argument("--back", type=float, default=TRAIN_CAP[1], help="the backward cap (m/s) of every run")
     a = p.parse_args()
+    TRAIN_CAP = (TRAIN_CAP[0], a.back) + TRAIN_CAP[2:]           # before the pool: the workers inherit it
     if a.stops > 0:
         n = int(math.ceil(a.stops * 60 / 20.0))
         jobs = [(run_stops, (env, k, a.walker, a.weights, 20.0)) for env in a.mixes.split(",") for k in range(n)]

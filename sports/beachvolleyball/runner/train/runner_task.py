@@ -58,6 +58,7 @@ TASK_ID_PHASE1 = "BV-Runner-G1-Phase1"       # phase 1 (from scratch, iterations
 TASK_ID_PHASE3 = "BV-Runner-G1-Phase3"       # phase 3 (fine-tuning with the legs' self-collision)
 TASK_ID_PHASE4 = "BV-Runner-G1-Phase4"       # phase 4 (phase 3 with more turning)
 TASK_ID_PHASE5 = "BV-Runner-G1-Phase5"       # phase 5 (phase 4 without leaning on the range stops)
+TASK_ID_PHASE6 = "BV-Runner-G1-Phase6"       # phase 6 (phase 5 with faster running backwards)
 
 SIDES = ("left", "right")
 LEG = ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")
@@ -262,6 +263,7 @@ class RunnerCommandCfg(CommandTermCfg):
     accel: tuple[float, float] = (2.5, 10.0)      # m/s^2 for a ramped change (yaw: x 2 rad/s^2)
     probs: tuple[float, ...] = (0.12, 0.28, 0.10, 0.13, 0.17, 0.08, 0.12)
     turn_in_place: float = 0.5
+    vx_back: float | None = None                  # phase 6: the back mode only, speeds biased up (else vx_min..0)
     # stand, forward, back, side, turn, mixed, diagonal: starts and stops from standing in every direction (the 12 x 6 m
     # court: 1-4 m dashes, acceleration and sideways speed decide the reach)
 
@@ -305,7 +307,7 @@ class RunnerCommand(CommandTerm):
         t[fwd, 1] = U(-0.3, 0.3)[fwd] * c.vy_max
         t[fwd, 2] = U(-0.5, 0.5)[fwd] * c.wz_max
         back = mode == 2
-        t[back, 0] = U(c.vx_min, 0.0)[back]
+        t[back, 0] = U(c.vx_min, 0.0)[back] if c.vx_back is None else c.vx_back * torch.sqrt(U(0.0, 1.0)[back])
         t[back, 1] = U(-0.3, 0.3)[back] * c.vy_max
         side = mode == 3
         t[side, 0] = U(-0.3, 0.5)[side]
@@ -557,6 +559,9 @@ def runner_env_cfg(play: bool = False, phase: int = 2) -> ManagerBasedRlEnvCfg:
         cfg.commands["twist"].probs = (0.10, 0.25, 0.10, 0.12, 0.25, 0.06, 0.12)
         cfg.commands["twist"].turn_in_place = 0.6
         cfg.rewards["track_yaw_rate"].weight = 4.0
+    if phase >= 6:                                       # faster backwards (2026-10-31): the back mode to 2.5 m/s
+        cfg.commands["twist"].probs = (0.10, 0.22, 0.16, 0.12, 0.22, 0.06, 0.12)
+        cfg.commands["twist"].vx_back = -2.5
     if phase >= 2:                                       # turning: the hips may yaw more
         cfg.rewards["pose"].params["std_walking"][r".*hip_yaw.*"] = 0.3
         cfg.rewards["pose"].params["std_running"][r".*hip_yaw.*"] = 0.35
@@ -704,4 +709,6 @@ register_mjlab_task(task_id=TASK_ID_PHASE3, env_cfg=runner_env_cfg(phase=3), pla
 register_mjlab_task(task_id=TASK_ID_PHASE4, env_cfg=runner_env_cfg(phase=4), play_env_cfg=runner_env_cfg(play=True, phase=4),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)
 register_mjlab_task(task_id=TASK_ID_PHASE5, env_cfg=runner_env_cfg(phase=5), play_env_cfg=runner_env_cfg(play=True, phase=5),
+                    rl_cfg=runner_ppo_cfg(), runner_cls=None)
+register_mjlab_task(task_id=TASK_ID_PHASE6, env_cfg=runner_env_cfg(phase=6), play_env_cfg=runner_env_cfg(play=True, phase=6),
                     rl_cfg=runner_ppo_cfg(), runner_cls=None)

@@ -12,7 +12,7 @@ torque-speed curves ([motors]) and the URDF effort, the waist and arms moved at 
 (swings, raised arms, sudden motions at the joint speed limits), impulses at the palms and pushes; then with the
 legs' self-collision on (capsules around the thighs, shins and ankles) and penalised; last (2026-10-23) with the legs'
 joints near their hard range stops and foot forces above 3 body weights penalised (it had leaned on the right
-ankle-pitch stop).
+ankle-pitch stop); then (2026-10-31) running backwards up to 2.5 m/s (it had stopped at 1.2).
 
 The observation is what the robot measures, the last 5 frames of each term (oldest first), terms in this order:
     pelvis angular velocity (rad/s, pelvis frame: the IMU gyro)      3
@@ -27,7 +27,7 @@ history (as mjlab's history buffer after a reset). The waist and arm targets are
 measured joints); step() accepts falcon.py's arms / waist_yaw arguments and ignores them.
 
 The command cap is a parameter (cap: forward, backward, sideways, turn): the command is clipped to it here; the world's
-rate limit (accel) lives in the arbiter (install). The training range: forward 3.5 m/s, back 1.5, sideways 1.2,
+rate limit (accel) lives in the arbiter (install). The training range: forward 3.5 m/s, back 2.5, sideways 1.2,
 turn 2.5 rad/s. Weights with a pelvis height input (a 4th command value; set_height) work too; these have none.
 Deterministic: plain float64 numpy.
 """
@@ -44,13 +44,15 @@ N_LEG, N_JOINT = 12, 29
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
-CAP = (3.0, 1.0, 1.0, 2.5)                          # validate.py's CONTROL envelope (no fall in 80 x 20 s), the turn
-                                                    # its training range's (yaw_ff on top of the heading's 1.57); the
-ACCEL = (5.0, 5.0, 10.0)                            # navigator caps forward and backward apart (vx_back_max_m_s)
+CAP = (3.0, 2.5, 1.0, 2.5)                          # validate.py's CONTROL envelope, back 2.5 (no fall in 60 x 20 s;
+                                                    # 2026-10-31: at 2.5 it runs 2.2 m/s), the turn its training range's
+ACCEL = (5.0, 5.0, 10.0)                            # (yaw_ff on top of the heading's 1.57); the navigator caps forward
+                                                    # and backward apart (vx_back_max_m_s)
 # The fixed v1 (iteration 8699) as B9 ran it at the 1.56 m net (113/300; dev/pingyue-bv-rx2 292198a87, 36134d81f):
 # yaw_ff from its open-loop sweep in the match's world (it turns left as it runs, +0.17 rad/s at 1 m/s to +0.41 at 3,
-# at wz 0; these wz cancel it), vy_gain and LAG from navcal.py fit
-WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 1.0, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
+# at wz 0; these wz cancel it), vy_gain and LAG from navcal.py fit; kept for the faster runner of 2026-10-31
+# (iteration 10000; navcal.py: these lags reach the goal sooner than its fit's 0.4, 0.45, 0.25)
+WALKING = {"vx_max_m_s": 3.0, "vx_back_max_m_s": 2.5, "vy_max_m_s": 1.0, "wz_max_rad_s": 1.57, "accel_m_s2": 5.0,
            "stand_trunk_m": 0.78, "vy_gain": 0.85, "min_speed_m_s": 0.3, "min_turn_rad_s": 0.9,
            "heading_gain_1_s": 3.0, "yaw_ff": ((0.0, 0.0), (1.0, -0.3), (1.5, -0.6), (2.0, -0.9), (2.5, -1.3),
                                                 (3.0, -1.7))}

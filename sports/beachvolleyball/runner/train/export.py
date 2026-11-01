@@ -3,6 +3,7 @@ leg PD gains, the stance and rest pose, the command range, and a parity fixture 
 gave for them; runner.py Runner.parity() checks the numpy port against them).
 
     python export.py <model_N.pt> [--out ../runner_g1.npz]          # (training env: torch, mjlab)
+    (--back 2.5 for a phase 6 checkpoint: its training range backwards)
 """
 from __future__ import annotations
 
@@ -40,6 +41,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("ckpt")
     p.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "runner_g1.npz"))
+    p.add_argument("--back", type=float, default=1.5, help="the training range backwards, m/s (phase 6: 2.5)")
     a = p.parse_args()
     ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
     sd = ck.get("actor_state_dict") or ck["model_state_dict"]
@@ -54,7 +56,7 @@ def main():
     out.update(n_layers=len(layers), obs_mean=mean.astype(np.float32), obs_std=std.astype(np.float32), obs_eps=1e-2,
                default_q=default, kp=np.array(T.RUNNER_KP[:12]), kd=np.array(T.RUNNER_KD[:12]),
                action_scale=T.ACTION_SCALE, history=5,
-               command_min=np.array([-1.5, -1.2, -2.5]), command_max=np.array([3.5, 1.2, 2.5]),
+               command_min=np.array([-a.back, -1.2, -2.5]), command_max=np.array([3.5, 1.2, 2.5]),
                parity_obs=obs, parity_action=ref, source=str(Path(a.ckpt).resolve()),
                iteration=int(ck.get("iter", -1)))
     np.savez_compressed(a.out, **out)
