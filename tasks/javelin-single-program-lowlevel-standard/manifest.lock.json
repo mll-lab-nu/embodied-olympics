@@ -58,7 +58,7 @@
    "ref": "javelin-world-decl@javelin-22"
   },
   "world_plugin": {
-   "digest": "sha256:e33638f4246cd94cb89b6fa7d00b1165ae67fc8169e999ea613f18b4fe02cc22",
+   "digest": "sha256:76ac484e3a301260944d9ef1d663e0841c54c002448963acf16c24be03a7f1f9",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-22"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:9b5d449598f968a23369551cbbbb61ac3b327d15841e34335c2a538aacbacc13",
+   "digest": "sha256:1336812c7d6b0a312d21be82aa5600f0f44ad15628ee1e1ea86674cc2c994317",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
