@@ -79,7 +79,8 @@ OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenAr
 POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
                 "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets"),
-                "runner": ("action", "hist", "targets")}
+                "runner": ("action", "hist", "targets"),
+                "stand": ()}                                       # (STAND: no memory)
 OPEN_ARB = {"gains": "capped", "feedforward": True,    # open robot control (the user's option B, 10-22): the agent's
             "sensing": None}                           # PD gains per joint, any >= 0 (clipped at the simulator's
                                                        # stability bound: bodies/gainbound.py, #417),
@@ -91,6 +92,8 @@ WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's wei
                                                          # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
                                                  # the world gives only to the platform's own robots (give)
+STAND = "stand"                                  # a walkerless robot's rig walker (seat/lib/robot_sim.py Stand: holds
+                                                 # body.toml [legs] stance, never walks, no policy to run)
 GIVE = (RUNNER, "falcon_legs", "falcon")         # the walkers give() puts on a platform robot's legs: the runner,
                                                  # FALCON on the legs only (the players' walker), FALCON with its wrist
                                                  # residual (the [body] walker, every platform robot's by default)
@@ -234,7 +237,11 @@ class World:
         self.model = m = mujoco.MjModel.from_xml_string(self.xml)
         RB.contact_bits(m, n)
         self.data = mujoco.MjData(m)
-        self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
+        if self.walkerless:                              # the rig always takes a walker (body.py G1Rig): Stand, no
+            from seat.lib.robot_sim import _register_stand   # FALCON computed in the shadow (its legs are never the
+            _register_stand()                            # walker's: the same play, the stance at placement [legs])
+        self.walkers = [STAND if i in self.walkerless else spec.get("open_walker", "falcon_legs") if i in self.open
+                        else spec["walker"] for i in range(n)]
         self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
         self.arbs = [OpenArbiter(r, **OPEN_ARB) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
         self.walking = [spec["walking"]] * n              # each robot's walking table and lags for the navigator
@@ -530,7 +537,7 @@ class World:
             _SOLO.w = {}
         if key not in _SOLO.w:
             _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else (),
-                                 players=())
+                                 players=(), walkerless=(0,) if self.walkers[i] == STAND else ())
             _SOLO.w[key].power = None
             if self.walkers[i] != _SOLO.w[key].walkers[0]:
                 _SOLO.w[key].give(0, self.walkers[i])
