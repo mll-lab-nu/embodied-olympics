@@ -22,12 +22,12 @@ name = "robot-coding-bench/archery-program-standard"
 digest = "sha256:047893b3f75547ecef4d660c931f88d38e0fe71f8d983024300dd6fd15e86a60"
 
 [[tasks]]
-name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
-digest = "sha256:7bfe14c1918806fff59171d21c1bbb1671dd27dea5bf03e25dbc485e4b4bae3c"
+name = "robot-coding-bench/baseball-single-program-lowlevel-standard"
+digest = "sha256:fa85786b0ff78efaac34d8c6b68a0777b06e2198420046256a3cd60c58816264"
 
 [[tasks]]
-name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
-digest = "sha256:0c611f450d4102ce67140054a2a9cce5925e370cf400d0e4d14cb2aa2fd24711"
+name = "robot-coding-bench/baseball-duel-program-lowlevel-standard"
+digest = "sha256:fee3c8829df28838e5ed5484f504a34e7e76e286ac9105985a82e4dbf7a0ce45"
 
 [[tasks]]
 name = "robot-coding-bench/basketball-shootout-program-standard"
