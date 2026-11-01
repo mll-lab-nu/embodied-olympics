@@ -301,7 +301,7 @@ on_exit = "stop"
 text = "If your program sends nothing, each robot keeps its last command: the last row of a joints command or a plan stays the target (at the gains it set; a joint no command took is held by the body's servo), a walk command stays in force (FALCON walks on at that velocity), a walk_plan's walking rows end standing; nothing else moves the robots (a fallen robot not up within 3 s is stood up where it lies, its plan dropped). Robots are placed before each rally, a server that does not serve within 5 s of the whistle commits a service fault, and a rally lasts at most 15 s from the whistle. A side that does not send game ready within 25 s after a rally, or leaves, forfeits: the match ends."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
-cpus = 6
+gpus = 1                              # the humanoid Engineer seat: half an RTX PRO 6000 (main defaults.toml [seat.gpu]; v0.1 1.1)
 memory = "16g"
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
@@ -538,3 +538,11 @@ b1 = 1                                # three hits, blocks, the net, the service
 b2 = 0                                # not claimed: aiming the returns at the opponents' spots or away scores the same (capability sensitivity); the scripted pairs have no habit to exploit
 b3 = 1                                # the team format only, as process measures (who takes the ball, the team channel); not claimed by capability sensitivity
 physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering) and the render config at that minimum (workers =
+                                      # RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = "VCPUMIN"            # not measured yet
