@@ -642,7 +642,7 @@ def build(v: str, dims: tuple):
                   '<material name="sea_far" texture="sea" texrepeat="60 46" rgba="0.14 0.42 0.66 1" specular="0.6" '
                   'shininess="0.9"/>',
                   f'<geom name="ground" type="plane" size="40 40 0.1" material="sand" {VIS}/>'
-                  f'<geom type="plane" size="{bx} {by} 0.1" pos="0 0 0.0005" material="court" {VIS}/>'  # floodlit
+                  f'<geom name="court_plane" type="plane" size="{bx} {by} 0.1" pos="0 0 0.0005" material="court" {VIS}/>'  # floodlit
                   f'<geom type="box" pos="0 {sea} 0.012" size="300 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'   # the surf
                   f'<geom type="box" pos="0 {sea + 16} 0.01" size="300 15 0.01" material="sea_near" {VIS}/>'
                   f'<geom type="box" pos="0 {(sea + 31 + COAST_Y) / 2} 0.01" size="300 {(COAST_Y - sea - 31) / 2} 0.01" '
@@ -656,7 +656,8 @@ def build(v: str, dims: tuple):
                   f'shininess="0"/><material name="floor" rgba="{FLOOR}" specular="0.15" shininess="0.3"/>',
                   f'<geom name="ground" type="plane" size="{x1} {(y1 - y0) / 2} 0.1" pos="0 {(y0 + y1) / 2} -0.002" '
                   f'material="floor" {VIS}/>'
-                  f'<geom type="plane" size="{px} {(p1 - p0) / 2} 0.1" pos="0 {(p0 + p1) / 2} 0" material="sand" {VIS}/>')
+                  f'<geom name="court_plane" type="plane" size="{px} {(p1 - p0) / 2} 0.1" pos="0 {(p0 + p1) / 2} 0" '
+                  f'material="sand" {VIS}/>')                     # (both variants name it: [observation.camera_lod])
     shade_meshes, shade_geoms = baked_shadows(np.concatenate([near.triangles(skip=(NET, VEIL)), steel.triangles()]),
                                               light)
     parts = [near.xml("near"), steel.xml("steel"), far.xml("far"), q.xml("print"), extra]
