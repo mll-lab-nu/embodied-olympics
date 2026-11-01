@@ -4,8 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.8"   # 0.5.8 (TKHANG 11-01; after main's 0.5.7 -- #503's seats-16 commits, still 0.5.7, take the next
-# number when they land): core/testkit.py time limits and seed spread. (1) Each generic test runs within a limit
+VERSION = "0.5.9"   # 0.5.9 (CFGALIGN seats-16, #503 / #505, after #513's 0.5.8; integration round 2 11-01). Seats
+# (SEATCPU option B, Chi 10-31): every player seat and the platform seat 16 vCPU = one L3 domain of the machine
+# (core/machine.py L3_DOMAINS x VCPU_PER_L3_DOMAIN); core/platform_seat.py TRACK_CPUS 16 / 16; machine.fits; declared
+# minimum seat (min_seat_vcpu: Athlete 4, Engineer 8). The platform seat gets a whole L3 domain of its own (allocator
+# RCB_PLATFORM_CPUS, RO_PLATFORM_CPUS names it); each GPU seat its own MIG instance (tools/pool_alloc.py). No replay
+# differs.
+# 0.5.8 (TKHANG 11-01; after main's 0.5.7): core/testkit.py time limits and seed spread. (1) Each generic test
+# runs within a limit
 # (sport.toml [check] test_timeout_s / $RO_TEST_TIMEOUT_S, else what is left of the run's budget $RO_TESTKIT_BUDGET_S =
 # tools/check's stage limit): a test past it fails with its traceback (faulthandler), the next one runs; a test stuck
 # in C ends the process (faulthandler.dump_traceback_later); res.json is written after every test. (2) no_draw and

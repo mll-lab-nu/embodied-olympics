@@ -4,7 +4,7 @@ any other opponent the platform runs) plays as a player seat does.
     budget       its program runs in a process of its own (core/workers.py, kind "platform"), pinned to CPUs of its
                  own: RO_PLATFORM_CPUS ("last:N" of the world's container; the generator gives the world's container N
                  CPUs more and its other processes leave them free, core/workers.affinity). N is the seat budget of
-                 the task's track (TRACK_CPUS: Athlete 4, Engineer 8; sport.toml [platform_seat] cpus overrides it)
+                 the task's track (TRACK_CPUS: Athlete 16, Engineer 16; sport.toml [platform_seat] cpus overrides it)
     observation  it sees what Match.platform_observe(side, k) gives at step k: the side's channel with the seat's
                  latency (core/parity.py: what a seat of its team gets L steps late; the plugin's rule), taken under
                  the world's lock right after each step (and when a unit starts running), as a seat's frame is
@@ -42,7 +42,7 @@ import time
 from dataclasses import replace
 
 KIND = "platform"
-TRACK_CPUS = {"athlete": 4, "engineer": 8}     # the official seat budget by track (Chi 10-31)
+TRACK_CPUS = {"athlete": 16, "engineer": 16}   # the official seat size by track (Chi 10-31, SEATCPU B: one L3 domain)
 PROGRAM_TIMEOUT_S = 60.0                       # one reply of the program (a stuck program: a technical failure)
 MODES = ("process", "inline")
 
