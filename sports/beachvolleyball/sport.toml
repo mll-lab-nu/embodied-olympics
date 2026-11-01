@@ -357,8 +357,15 @@ camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): every head
                                       # latency_steps before (core/stream.py; TaskSpec sensors.delivery = every_step)
 latency_steps = 2                     # L (UPDATE_v0.1 1.2): the frame of step c is delivered at c + 2 (20 ms). Up to
                                       # 2026-11-01: 6 steps on request at x10
-png_level = 0                         # zlib level of the images (lossless; level 1 cost ~18 ms of a frame on cluster A, 0 ~3 ms)
-render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS); single and duel the same
+png_level = 1                         # zlib level of the images (lossless). 1, not 0 (2026-11-01, 7950X): a frame of two tiles is
+                                      # 1.38 MB at 0 and 173 KB at 1 (p50), encoded in 2.0 and 5.9 ms; the frame then crosses a
+                                      # pipe into the world's process in 64 KiB reads, each waiting for the GIL while the world
+                                      # thread runs Python: 1.38 MB took p50 / p99 18 / 31 ms with a world busy 8 ms a step,
+                                      # 175 KB 0.3 / 9 ms (1.2 / 1.7 ms with a 1 ms GIL switch interval: a core change, not made
+                                      # here). On cluster A the encoding costs ~18 ms (measured without a world: level 0 was faster)
+render_workers = 4                    # frames of a seat drawn at once (RO_CAMERA_WORKERS); single and duel the same. 4: one frame
+                                      # every 10 ms, a frame ~15 ms at png level 1 on the 7950X (tiles ~8, PNG ~6); 3 kept up only
+                                      # just on a slower CPU (cluster A 6230R, a frame ~30 ms: queues and drops at 3, none at 4)
 render_procs = 2                      # each frame's two head tiles drawn side by side (RO_CAMERA_PROCS)
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS). Measured 2026-11-01 on an
                                       # exclusive cluster A node (Xeon 8592+, one core per CPU), 10 render CPUs apart from
@@ -366,6 +373,9 @@ render_threads = 2                    # llvmpipe threads per render process (LP_
                                       # (single and duel), later than 1 step 0.03 % single, 2.8 % duel; a frame of 2 tiles
                                       # p50 / p99 14.7 / 15.5 ms single, 15.2 / 20.9 ms duel (core's FrameStream and
                                       # camera workers alone, frames of a recorded match; cluster A job 6309006)
+world_cpu = true                      # core 0.5.10 (RO_WORLD_CPU = first, as badminton_g1): the world thread on a CPU of its
+                                      # own, the camera workers off it. 2026-11-01, 7950X at load 34-44 (interfered), x1 single:
+                                      # world step p50 / p99 12.0 / 29.7 -> 10.0 / 23.2 ms, world lag p99 3.76 -> 1.82 s
 
 [observation.camera_lod]              # the camera-only simplification (core 0.5.4, core/observe.camera_scene): the players' images
                                       # only, never the physics or the spectators' video
