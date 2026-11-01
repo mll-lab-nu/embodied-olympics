@@ -331,15 +331,16 @@ def summary(result, players):
 
 def _check_shots(w):
     """The check balls and their shots (D5): a check-ball shot is the holder's first release, a shot, before any other
-    possession, steal or stoppage; made when it is the holder's basket within 3 s. Per team [attempts, made, the mean
-    release time after the placement (s)]."""
+    possession, steal or stoppage; made when it is the holder's basket within 3 s (a basket ends the check ball, D2: its
+    event comes in the step of the stoppage, the next check ball's start). Per team [attempts, made, the mean release
+    time after the placement (s)]."""
     starts = sorted([(e["k"], e["team"]) for e in w.events if e["ev"] == "tipoff"]
                     + [(e["k"], e["restart"]) for e in w.events if e["ev"] == "stoppage"])
     ks = [k for k, _ in starts] + [10 ** 9]
     shot = {"A": [0, 0, []], "B": [0, 0, []]}
     for i, (k0, team) in enumerate(starts):
         holder = w.team_robots[team][0]
-        ev = [e for e in w.events if k0 <= e["k"] < ks[i + 1]]
+        ev = [e for e in w.events if k0 <= e["k"] <= ks[i + 1]]
         rel = next((e for e in ev if e["ev"] == "release" and e.get("robot") == holder), None)
         other = next((e for e in ev if e["ev"] in ("possession", "steal", "stoppage") and e["k"] > k0), None)
         if rel is None or rel.get("kind") != "shoot" or (other is not None and other["k"] < rel["k"]):
