@@ -1387,6 +1387,11 @@ SERVE_WIND = 1.5                                 # m/s: how far off its reading 
                                                  # to be legal still (a windsock's reading in a strong wind)
 SERVE_AT_S = 1.5                                 # s: low level, a two-hand service's rows this long after the
                                                  # whistle (as its recipes were rehearsed: servefit.SETTLES)
+SERVE_READS, SERVE_WAIT_S = 8, 3.0               # low level: head-camera views of the windsocks a two-hand service
+                                                 # waits for, at most until this long after the whistle (its contact
+                                                 # ~0.75 s later, inside 12.4.4's 5 s): live, the first service of a
+                                                 # match had no view yet (wind 0 in a 5 m/s wind), and 4-7 views read
+                                                 # a strong wind ~1 m/s off (cluster A, single L3 seed 2)
 
 
 class Reference:
@@ -1919,12 +1924,13 @@ class Reference:
         that reading SERVE_WIND off each way if any are, the most robust (the share of legal services in its
         rehearsals), the nearest our aim of those; at SERVE_AT_S after the whistle (as rehearsed:
         FALCON's stance settled) its rows as one arm plan, open loop (serve_rows: the left palm's toss, its velocity
-        made up for the wind's drift until the contact, while the right arm winds up and strikes)."""
+        made up for the wind's drift until the contact, while the right arm winds up and strikes); a wind read off
+        fewer than SERVE_READS views waits for more, its rows as late as SERVE_WAIT_S after the whistle."""
         rob = st["robots"][e]
         if self.key == "serve" or not (rob["holding_ball"] and rob["tossed_s"] is None):
             return
         clock = st["service_clock_s"]                                  # (counts down from 5 s at the whistle)
-        if self.wind.heads < WIND_READS and clock > 5.0 - SERVE_AT_S or clock > 4.5:
+        if self.wind.heads < SERVE_READS and clock > 5.0 - SERVE_WAIT_S or clock > 4.5:
             return
         judge = lambda land, top, cross: legal_service(land, top, cross, h, COURT, self.flight.r, SERVE_IN,  # noqa
                                                        SERVE_APEX + SERVE_IN[1])
