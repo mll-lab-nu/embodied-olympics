@@ -323,16 +323,24 @@ PLANNER_PROCS = 3                   # g1tt-10: planner processes (round robin) o
 _NEXT = 0
 
 
-def _submit(job):
-    """Plan a decision in a planner process (PLANNER_PROCS per simulator, round robin; in line, same result, if none
-    can start)."""
-    global _PLANNER, _NEXT
-    clean = {k: v for k, v in job.items() if k != "fut"}
+def start_planners():
+    """Start the planner processes now (Program() of a threaded program: before the match, not at its first rally
+    decision, where starting them held the program for ~1.5 s: 125 views of backlog, 76 replies dropped)."""
+    global _PLANNER
     if _PLANNER is None:
         try:
             _PLANNER = [_Planner() for _ in range(PLANNER_PROCS)]
         except Exception:  # noqa: BLE001
             _PLANNER = False
+    return _PLANNER
+
+
+def _submit(job):
+    """Plan a decision in a planner process (PLANNER_PROCS per simulator, round robin; in line, same result, if none
+    can start)."""
+    global _NEXT
+    clean = {k: v for k, v in job.items() if k != "fut"}
+    start_planners()
     if _PLANNER is False:
         return _Done(_timed(clean))
     _NEXT = (_NEXT + 1) % len(_PLANNER)
@@ -411,6 +419,8 @@ class Program:
         self.cam_lat, self.lead = int(cam_lat), int(lead)
         self.plan_steps = int(self.lv.get("plan_steps", PLAN_STEPS)) if plan_steps is None else int(plan_steps)
         self.threaded = bool(threaded)
+        if self.threaded:
+            start_planners()
         self.S = SK.Striker(STRIKER)
         self.rng = np.random.default_rng([int(seed), 4242, self.level])
         self.home = GW.HOME.copy()

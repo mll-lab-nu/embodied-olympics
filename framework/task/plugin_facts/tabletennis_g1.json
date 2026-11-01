@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:7872daafc66d2c371695488cde8331f58cb3a5357d9a699706ad7d19c3e49db8",
+ "source": "sha256:07c37156bf173677f3c90bd7da9077b81252899c1c5cc7f3feac55da91b936d5",
  "sport": "tabletennis_g1",
  "tasks": {
   "tabletennis_g1-duel-wallclock-program-engineer-standard": {

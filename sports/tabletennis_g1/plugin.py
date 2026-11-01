@@ -13,8 +13,8 @@ the Engineer track only (the joint layer: open robot control of the G1's 29 join
                    service); every position in the seat's own frame.
   observation      the robot's own sensors (joints, motor torques, the pelvis IMU), the pelvis's pose and velocity from
                    the venue's motion capture, the racket's pose, the robot's status (reflex, fall), score,
-                   the serve, heard contacts; the cameras behind and beside the seat's robot (4 frames 40 ms apart,
-                   drawn by the sport itself, the declared latency).
+                   the serve, heard contacts; the cameras behind and beside the seat's robot (g1tt-10: a frame every
+                   control step, L = 2 steps old, drawn by the sport itself in the background: core/stream.py).
   practice         sim/devworld.py: the ball machine (opponent none), the practice player (opponent practice_player: the duel's
                    world with a non-official program of its own on the other robot, practice_player/partner.py in its own
                    container, core/practice_player.py) and, in format duel, both robots yours (self); never the official opponent.

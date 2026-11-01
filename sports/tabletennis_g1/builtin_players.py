@@ -577,6 +577,128 @@ class OpenReference:
     def review(self, reply):
         return "reference player: scripted", "reference player: same policy"
 
+    def play(self, c):
+        """The live x1 loop (core/client.py main calls it after start; g1tt-10). The control loop: one `observe` every
+        2 control steps (20 ms) gives the robot's state (latency 0) and the camera frame (L = 2 steps old); the
+        striker's joints act goes out at once from that state. Perception and decisions (image decoding, detection,
+        the flight fit, the stroke planning: up to ~130 ms) run in a process of their own (_camera_process: the
+        seat's CPUs, never the control loop's interpreter lock), which gets every view and sends back the racket
+        command in force and the service's toss. Two calls per 20 ms, within the seat's request rate (rate_per_s =
+        1.25 / 10 ms + 10 = 135). Before: an observe + wait loop every 10 ms and a wait + act loop every 20 ms
+        (350 calls a second, paced down to ~5 joints acts a second), then decisions in a thread (the striker's acts
+        2 steps apart only 90 % of the time): the robot fell."""
+        import collections
+        import json as _json
+        import multiprocessing as mp
+        try:
+            import ro_client as client
+        except ImportError:
+            from core import client
+        period = float(self.period or 0.01)
+        gaps, skipped = collections.Counter(), collections.Counter()
+        ctx = mp.get_context("fork")
+        conn, child = ctx.Pipe()
+        proc = ctx.Process(target=_camera_process, args=(self, child), daemon=True, name="reference-camera")
+        proc.start()
+        child.close()
+        last_k, t_next, stats = None, time.monotonic(), {}
+
+        def drain():
+            toss = None
+            while conn.poll():
+                m = conn.recv()
+                if m.get("stats"):
+                    stats.update(m["stats"])
+                    continue
+                if m["point"] != self._point:            # a new point: home, a fresh striker memory (as _decide)
+                    self._point = m["point"]
+                    self.S.reset()
+                self.cmd, self.strike_k, self.base_rest = m["cmd"], m["strike_k"], np.asarray(m["base_rest"], float)
+                toss = m["toss"] or toss
+            return toss
+        try:
+            while True:
+                dt = t_next - time.monotonic()
+                if dt > 0:
+                    time.sleep(dt)
+                view = c.call("observe", {})
+                t_obs = time.monotonic()
+                now = view.get("now") or {}
+                if now.get("done"):
+                    conn.send(None)
+                    proc.join(timeout=2.0)
+                    drain()
+                    print(_json.dumps({"reference_loop": {"joints_gap_steps": dict(sorted(gaps.items())),
+                                                          "no_joints": dict(skipped), "sent": self.sent,
+                                                          "camera_process": stats}}), flush=True)
+                    return now
+                if view.get("http_status") or now.get("world") is None:
+                    t_next = t_obs + 0.05
+                    continue
+                if now.get("world") == "frozen":
+                    if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
+                        why, plan = client.review_of(self, now)
+                        c.call("ready", {"why": why, "plan": plan})
+                    t_next = t_obs + 0.1
+                    continue
+                if now.get("world") != "running" or now.get("step") is None:
+                    t_next = t_obs + 0.02
+                    continue
+                k = int(now["step"])
+                self.now = now
+                conn.send({"state": now, "observation": view.get("observation") or {}})
+                toss = drain()
+                early = last_k is not None and 0 <= k - last_k < POLICY_EVERY
+                if not early:
+                    body = self._joints(now)
+                    if body is not None:
+                        r = c.call("act", body)
+                        self.sent["joints"] += 1
+                        if r.get("error") or r.get("http_status"):
+                            self.sent["refused"] += 1
+                        if last_k is not None:
+                            gaps[min(k - last_k, 50)] += 1
+                        last_k = k
+                    else:
+                        rob = now.get("robot") or {}
+                        skipped["fallen" if rob.get("fallen") else "reflex" if rob.get("reflex") else "other"] += 1
+                if toss is not None:
+                    c.call("act", toss)
+                    self.sent["toss"] += 1
+                t_next = t_obs + (0.004 if early else POLICY_EVERY * period - 0.003)   # too early: look again soon
+        finally:
+            if proc.is_alive():
+                proc.kill()
+
+
+def _camera_process(player, conn):
+    """OpenReference.play's perception process: every view in order (_decide: the images, the flight, the planning
+    thread's strokes, the service), and after each one the racket command in force when it changed (or a toss)."""
+    last, n, ms = None, 0, []
+    while True:
+        if not conn.poll(0.004):
+            v = False
+        else:
+            v = conn.recv()
+            if v is None:
+                break
+        toss = None
+        if v:
+            player.now = v["state"]
+            t1 = time.monotonic()
+            toss = player._decide(v)
+            ms.append(1000 * (time.monotonic() - t1))
+            n += 1
+        with player.lock:
+            snap = (player._point, id(player.cmd), player.strike_k, id(player.base_rest))
+            msg = {"point": player._point, "cmd": player.cmd, "strike_k": player.strike_k,
+                   "base_rest": np.asarray(player.base_rest, float).tolist(), "toss": toss}
+        if toss is not None or snap != last:
+            conn.send(msg)
+            last = snap
+    q = (lambda f: round(float(np.percentile(ms, f)), 1)) if ms else (lambda f: None)
+    conn.send({"stats": {"views": n, "decide_ms_p50": q(50), "decide_ms_p99": q(99), "decide_ms_max": q(100)}})
+
 
 class Stand:
     """Stands: holds the ready pose with one joints command (then nothing), never serves."""

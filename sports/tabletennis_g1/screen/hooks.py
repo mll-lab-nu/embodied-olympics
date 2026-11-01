@@ -32,7 +32,7 @@ REPLICAS = []
 BASELINES = ["stand", "astra_serve"]
 NECESSITY = ["idle"]
 SENSITIVITY = {}
-VARIANTS = ("reference", "reference_truth", "idle", "stand", "astra_serve")
+VARIANTS = ("reference", "reference_truth", "reference_noisy", "reference_25hz", "idle", "stand", "astra_serve")
 TRUTH = ["reference_truth"]
 REFERENCE_TRUTH = "reference_truth"
 NO_IMAGES = {"reference_truth", "idle", "stand", "astra_serve"}
@@ -62,6 +62,51 @@ class TruthReference(bp.OpenReference):
         if st.get("ball_true") is not None:      # the truth frames go into the observation the Player reads
             view = dict(view, state=dict(st), observation=dict(view.get("observation") or {}, image_png_b64=None))
         return super()._decide(view)
+
+
+class NoisyPlayer(bp.Player):
+    """E2 control of perception (g1tt-10): the reference's camera triangulation with an extra Gaussian error of NOISE
+    metres per axis on every ball position it detects (each frame once)."""
+    NOISE = 0.02
+
+    def update(self, obs, img, k_req):
+        L = super().update(obs, img, k_req)
+        seen = L.setdefault("_noised", set())
+        rng = L.setdefault("_rng", np.random.default_rng([int(L["launch"]) & 0xFFFF, 77]))
+        with self.lock:
+            for t in list(L["frames"]):
+                if t not in seen:
+                    L["frames"][t] = np.asarray(L["frames"][t], float) + rng.normal(0.0, self.NOISE, 3)
+                    seen.add(t)
+        return L
+
+
+class NoisyReference(bp.OpenReference):
+    def __init__(self, spec, seat, seed=0, noise=0.02):
+        super().__init__(spec, seat, seed)
+        P = self.P
+        self.P = NoisyPlayer(P.cams, aim_y=P.aim_y, aim_x=P.aim_x, vys=P.vys, vp_max=P.vp_max,
+                             tangential=P.tangential)
+        self.P.NOISE = float(noise)
+
+
+class Reference25Hz(bp.OpenReference):
+    """E2 control of whole-body control (g1tt-10): the same reference with its striker run at 25 Hz instead of 50 Hz
+    (each joint target held 40 ms), in-process only."""
+
+    def act(self, view):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None:
+            return None
+        self.now = st
+        toss = self._decide(view)
+        if toss is not None:
+            return toss
+        k = int(st["step"])
+        if self._joints_k is not None and 0 <= k - self._joints_k < 2 * bp.POLICY_EVERY:
+            return None
+        self._joints_k = k
+        return self._joints(st)
 
 
 class AstraServe:
@@ -108,8 +153,11 @@ def make_player(variant, spec, seat, seed, delay, opts):
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant} (one of {VARIANTS})")
     cls = {"reference": bp.OpenReference, "reference_truth": TruthReference, "idle": bp.Idle, "stand": bp.Stand,
-           "astra_serve": AstraServe}
-    p = cls[variant](spec, seat, seed)
+           "astra_serve": AstraServe, "reference_noisy": NoisyReference, "reference_25hz": Reference25Hz}
+    if variant == "reference_noisy":
+        p = NoisyReference(spec, seat, seed, noise=float(opts.get("noise", 0.02)))
+    else:
+        p = cls[variant](spec, seat, seed)
     p.variant = variant
     return p
 
