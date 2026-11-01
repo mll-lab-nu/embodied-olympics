@@ -56,6 +56,7 @@ READY_S = 6.0                     # the robot stands this long in its stand befo
                                   # then (every joint < 1e-4 rad/s), so a trial starts from rest whenever the plan comes
 HIDDEN = [0.0, 0.0, -50.0]
 BLOWUP = (mujoco.mjtWarning.mjWARN_BADQPOS, mujoco.mjtWarning.mjWARN_BADQVEL, mujoco.mjtWarning.mjWARN_BADQACC)
+BLOWUP_I = np.array([int(w) for w in BLOWUP])   # their rows of MjData.warning (one array read per step)
 HELD = "heldcol"                  # the held implement's contact pairs with the robot: <HELD>_<i> (held_pairs)
 GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'        # the robot's body (4), its feet and the implement (1)
 FREE = 2                          # the let-go implement's contype (ThrowEvent.free_after_release): the ground's alone
@@ -132,7 +133,7 @@ class FallWatch:
         self.load[self.i % len(self.load)] = load
         self.i += 1
         self.part = part or self.part
-        if (mean := float(self.load.mean())) > r["load_n"]:
+        if (mean := float(self.load.sum()) / self.load.size) > r["load_n"]:   # = mean() to the bit, less overhead
             return {"part": self.part, "t": t, "why": f"its {self.part} and its other parts but the feet carried "
                     f"{mean:.0f} N of the ground's load over {r['load_window_s']:g} s (more than {r['load_n']:g} N)"}
         if (c := float(d.xmat[self.torso][8])) < self.cos:
@@ -574,7 +575,7 @@ class World:
             if self.power is not None:
                 self.power.update(d)
             self.k += 1
-            if any(d.warning[w].number for w in BLOWUP):          # MuJoCo reset the blown-up model
+            if d.warning.number[BLOWUP_I].any():                  # MuJoCo reset the blown-up model
                 out["unstable"] = True
                 break
             self.watch(out)
@@ -659,13 +660,15 @@ class World:
         the stop board's top (rules.on_board_top: as if on the line); the first part to touch at or beyond the line;
         a fall: by the event's fall rule (FallWatch), else the first part other than its feet to touch the ground."""
         d, load, top = self.data, 0.0, (0.0, None)
-        for i in range(d.ncon):
-            c = d.contact[i]
-            a, b = int(c.geom1), int(c.geom2)
+        n = d.ncon
+        if n:                                         # the contacts' arrays read once (a d.contact[i] struct per
+            geom, pos = d.contact.geom[:n].tolist(), d.contact.pos[:n]   # contact cost more than the rest)
+        for i in range(n):
+            a, b = geom[i]
             g, o = (a, b) if a in self.robot_geoms else (b, a)
             if g not in self.robot_geoms:
                 continue
-            if o in self.board and rules.on_board_top(self.ev.venue, c.pos):
+            if o in self.board and rules.on_board_top(self.ev.venue, pos[i]):
                 self.stepped(out, g, 0.0, "board")
             if self.falls is not None and g not in self.feet and (o == self.ground_id or o in self.board):
                 mujoco.mj_contactForce(self.model, d, i, self._f6)
@@ -674,7 +677,7 @@ class World:
                     top = (float(self._f6[0]), g)
             if o != self.ground_id:
                 continue
-            self.stepped(out, g, rules.overstep(self.ev.venue, c.pos), "line")
+            self.stepped(out, g, rules.overstep(self.ev.venue, pos[i]), "line")
             if self.falls is None and g not in self.feet and out["fell"] is None:
                 out["fell"] = {"part": self.part(g), "t": round(self.k * DT, 4)}
         if self.falls is not None and out["fell"] is None:
