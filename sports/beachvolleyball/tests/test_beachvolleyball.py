@@ -922,7 +922,7 @@ def test_power_audit_recorded():
     def probe():
         sc()
         for i, a in enumerate(W.arbs):
-            acc[i] += sum(max(0.0, float(W.data.ctrl[a.aid[j]] * W.data.qvel[a.vadr[j]])) for j in range(29))
+            acc[i] += sum(max(0.0, float(W.data.actuator_force[a.aid[j]] * W.data.qvel[a.vadr[j]])) for j in range(29))
     W.self_contacts = probe
     for _ in range(130):
         acc[:] = 0.0
