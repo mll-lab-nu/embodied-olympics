@@ -72,7 +72,8 @@ athlete = 16                       # whole L3 cache domain of the official machi
 engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
                                    # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size; the world
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size until its sport
+                                   # declares a measured one ([platform_seat] cpus + measured, Chi 11-01); the world
                                    # container and the machine: core/machine.py
 
 [seat.memory]                      # Chi 11-01 (SEATRES): an Engineer seat's memory, the same for every sport: the
