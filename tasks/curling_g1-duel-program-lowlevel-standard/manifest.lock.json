@@ -39,11 +39,11 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bc6af63c8c27f2fd56829c07a8851fda384f57a32c9ab42d3409c2009ba993ba",
+   "digest": "sha256:9c04bdce5b33e2959b92822b3a1221803db70f7122da11911c516142d036732d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:34c83ff692d9ac800e98d5e32b8bcd07932dd57954b4d9e93021a27292858cf1",
+   "digest": "sha256:e67c67b7ea085fb152af0bc44cc89c92cb7a87527ee972060e11757a93e4f002",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-12"
   },
