@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:b83e09d7b33003e8ec268125accd14e9c931c2282814489f324dad76aeb4a96f",
+   "digest": "sha256:f28ed8347aeb6b038264869591d67698d932abce7a9c40a495f54c21c408a12c",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:b0a66ac1817b8d8ba6e8992aa159d5b79526c16859b324e7c989c449317b07b4",
+   "digest": "sha256:f7f7e574d12beae9c64a8dee2243f6ef6149ed91341778af70dbb14687d41b81",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:9183bf6e8154da27ce54d90f97869963e668530062d3fff1358ac7b1508edbbe",
+   "digest": "sha256:e3dc09a81861fde6adf7d3bc0d3ff9db86ccfe4e7a7f315475dd9f69929343a2",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:d63c3ed786cbd4adeba7987b66ac80bc413f2eebe7c664a976e491c32b066953",
+   "digest": "sha256:951a13c8a49720ac8950af742f286ba95440f098b5291e3904339e372911cae4",
    "ref": "private://billiards_g1/opponent"
   }
  },

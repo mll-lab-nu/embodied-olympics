@@ -445,6 +445,7 @@ stateless_steps = 4                   # the stateless check's actions per match 
 
 [golden]
 episodes = "golden"
+case_timeout_s = 5400                 # one replay's cap (tools/golden.py; default 900): the BOSS case eightball-L4-s1 (6 trial strokes a shot) took 2676 s on 8 cluster A cores (11-01), eightball-L1-s2 557 s, duel-s1-A 250 s
 
 [[tasks]]                             # Engineer only (the release plan; as tabletennis_g1); the ids the engineer tasks had
 id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one level would derive them without -lowlevel)
