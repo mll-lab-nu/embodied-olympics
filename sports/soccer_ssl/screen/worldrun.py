@@ -119,6 +119,12 @@ class AgentSide:
     def apply_due(self, w):
         if self.inflight is not None and self.inflight[0] <= w.k:
             for n, skill, args in self.inflight[1]:
+                if skill == "robot":         # a low-level team's RobotCommand (lowlevel_api.py): the robot's radio
+                    import lowlevel_api as LL  # noqa: PLC0415
+
+                    for c in LL.parse({"robot_commands": [args]}, [n], lambda _n: True)["commands"]:
+                        w.execute(self.color, n, "radio", {k: v for k, v in c.items() if k != "entity"})
+                    continue
                 w.execute(self.color, n, skill, args)
             self.inflight = None
             if self.lat is not None:
@@ -153,6 +159,12 @@ class AgentSide:
                 tv = dict(tv, ball=old["ball"], them=old["them"])
             own = {n: w.own_state((self.color, n)) for n in tv["us"]}
             view = self.BP.view_from_truth(tv, own)
+            if hasattr(self.team, "kicked"):     # a low-level team: its robots' kicked events end their kicks
+                for e in w.events[getattr(self, "ev_seen", 0):]:
+                    if e.get("type") == "robot_event" and e.get("event") == "kicked" \
+                            and str(e.get("robot", "")).rstrip("0123456789") == self.color:
+                        self.team.kicked(int(str(e["robot"])[len(self.color):]), float(e["t"]))
+                self.ev_seen = len(w.events)
             self.box.put(self.team.update(view), view)
             cmds = self.box.take()
             if cmds:

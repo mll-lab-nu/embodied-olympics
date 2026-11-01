@@ -1,5 +1,16 @@
 # drone: drone racing (FAI F9U)
 
+Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the Engineer track, follow real autonomous
+racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
+and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
+vibration and per-round biases; the last 32 samples in each observation), the flight controller's own Mahony attitude
+estimate, battery and rotor speeds. In flight the race's timing system gives only the passes of gate 1 (`lap`,
+`lap_times`); the per-gate calls come after the flight (`plugin.IN_FLIGHT_TIMING`). /spec `start.position_m_by_slot`
+gives the start pads. The camera reference localizes itself (`builtin_players.Nav`: an error-state Kalman filter over
+the IMU, the vehicle's drag model and gate fixes from the camera; `PassCounter`); so do the match's L1 and L2. The
+platform's own controllers (the high level's `fly`, the fly diagnostic), the RL opponent L3 (declared DP2) and the
+practice player (declared, `[devworld.practice_player] truth_state`) read the true state.
+
 Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 9 (`drone-race-9+core-0.2`, race.py
 `drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
 the camera reference with the player's observation, action level and act timing, planned in its own process
@@ -18,7 +29,8 @@ F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`)
 seeded closed circuit (gates with a 1.5 m opening, at least 250 m from start to finish) in a 52 x 28 x 8 m hall:
 level 1: 6 gates, two slow moving shutters; level 2: 8 gates, wind and gusts, two faster shutters; level 3: 10 gates,
 stronger wind and gusts, four shutters, two floor-to-ceiling panels. The player sees only its FPV camera (320 x 240, 110 degrees wide, tilted
-up 30 degrees, 30 ms late) and its own telemetry.
+up 30 degrees, 30 ms late) and its flight controller's telemetry (an IMU and an attitude estimate; no position or
+velocity since revision 14).
 
 **The vehicle** (`race.py` VEHICLE, FC; every number is public in `/spec` and in the low level's toolkit): rotors with
 a first-order lag and an inflow loss, ground effect, drag torque, spin-up and gyroscopic torques; a 4S battery whose
