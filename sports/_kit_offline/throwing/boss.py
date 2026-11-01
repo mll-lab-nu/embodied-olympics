@@ -115,15 +115,20 @@ def table(plugin: str, workers: int, ways: str | None = None) -> None:
           + " ".join(f"{wx:+g}:{m:.1f}" for (wx, wy), m in zip(grid, best) if wy == 0.0))
 
 
-def search(plugin: str, name: str, ways: str, gens: int, workers: int, hours: float | None = None) -> None:
+def search(plugin: str, name: str, ways: str, gens: int, workers: int, hours: float | None = None,
+           start_from: str | None = None) -> None:
     """One SPECIALISTS search (optimize.py --wind WX 0 --exact --sigma SIGMA from its start), its way written to
-    ways/<name>.json; `gens` generations or `hours` of wall clock."""
+    ways/<name>.json; `gens` generations or `hours` of wall clock. start_from (FILE:NAME): start from that technique,
+    its release not shifted, instead of the SPECIALISTS start."""
     from kit_offline.throwing import optimize
     wx, start, shift = SPECIALISTS[name]
     here = os.path.dirname(os.path.abspath(plugin))
     os.makedirs(ways, exist_ok=True)
     optimize._init(plugin, (wx, 0.0), True)
-    tech = technique.load(os.path.join(here, "techniques.json"))[start]
+    if start_from:
+        path, start = start_from.rsplit(":", 1)
+        shift = 0
+    tech = technique.load(path if start_from else os.path.join(here, "techniques.json"))[start]
     x0 = optimize.x_of(optimize._SEARCH, runtime(plugin).shifted(tech, shift))
     way = optimize.run(plugin, x0, gens, workers, SIGMA, wind=(wx, 0.0), way_path=os.path.join(ways, name + ".json"),
                        exact=True, hours=hours)
@@ -139,11 +144,12 @@ def main():
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--gens", type=int, default=1500)
     ap.add_argument("--hours", type=float, help="search: stop each search after this many hours (wall clock)")
+    ap.add_argument("--start", metavar="FILE:NAME", help="search: start from this technique (not shifted)")
     a = ap.parse_args()
     if a.what in ("all", "search") and not a.ways:
         raise SystemExit("--ways DIR: where the searches write their ways")
     for name in (SPECIALISTS if a.what == "all" else [a.name] if a.what == "search" else []):
-        search(a.plugin, name, a.ways, a.gens, a.workers, a.hours)
+        search(a.plugin, name, a.ways, a.gens, a.workers, a.hours, a.start)
     if a.what != "search":
         table(a.plugin, a.workers, a.ways)
 
