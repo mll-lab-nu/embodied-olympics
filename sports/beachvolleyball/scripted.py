@@ -148,6 +148,10 @@ SERVE_PREVIEWS = 16                                    # previews one service's 
 SERVE_TURN_TOL = 0.1                                   # rad: a recipe tried at the heading turned to if aimed within
 SERVE_RETRY = 120                                      # control steps after SERVE_AT that other recipes are tried
                                                        # while none previewed is legal (the 5 s clock: 12.4.4)
+SERVE_LAST = 360                                       # control steps after the whistle a live service's search stops
+                                                       # (the world's step by the wall clock: Team.now_k) and the best
+                                                       # previewed is served: its contact 75 steps after its rows, the
+                                                       # seat's round trip, before 12.4.4's 500
 SERVE_AFTER = 10                                       # control steps a service's preview watches after its contact
 GAP = 0.04                                             # m: a stroke meets the ball whose centre passes this close
                                                        # (across) to its contact's
@@ -202,7 +206,7 @@ class Defer(Exception):
 
 
 VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "procs", "timing", "outbox", "defer",
-            "passed")
+            "passed", "clock")
 ROLLBACK = ("wait", "serving", "seen", "aimed", "serve_err", "served_to", "planned", "attack", "ball_key", "block")
                                                        # what a play may change before it meets a plan (and its random
                                                        # stream): put back then (Team.act)
@@ -223,6 +227,8 @@ class Team:
         self.procs = 0                                  # its planner's processes for a play's parts (planproc.pmap;
                                                         # a platform seat live: its CPUs but the program's and the planner's)
         self.passed = None                              # the gate a play off the thread passed at its snapshot
+        self.clock = None                               # a platform seat live (Seat.decide): (the world's step it last
+                                                        # heard of, the wall clock then, steps a wall second): now_k
         self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
                        "inline": 0}                     # (adopted)
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
@@ -314,7 +320,7 @@ class Team:
             self.pool = planproc.Worker(m.W.xml, m.W.n, self.procs)
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
         ahead = Ahead(m, referee=not self.peer())
-        self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate),
+        self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate, self.clock),
                                            shared=[*m.W.weights(), m.body, m.W.xml])
 
     def due(self, k: int, wait: bool = True) -> list:
@@ -398,6 +404,16 @@ class Team:
         """A play's gate (when it may start to plan: the server turned, the hitter standing at its stance): ok; off the
         thread, the gate its snapshot passed passes (its snapshot is `lead` steps older than its world)."""
         return ok or self.passed == name
+
+    def now_k(self) -> float:
+        """The world's step now: the match's own; a platform seat's play planned live (clock), the step the world
+        has reached by the wall clock (the last it heard of, on at the match's pace since)."""
+        c = self.clock
+        return self.m.k if c is None else c[0] + (time.monotonic() - c[1]) * c[2]
+
+    def overdue(self, s) -> bool:
+        """A live service out of time (SERVE_LAST steps after its whistle by now_k): the best previewed served."""
+        return self.clock is not None and self.now_k() >= s["t0"] + SERVE_LAST
 
     def send(self, i, low):
         """A low-level command for robot i: at once (lead 0), else into the play's rows (and on the snapshot's world,
@@ -1041,18 +1057,19 @@ class Team:
             todo.sort(key=lambda j: self.serve_memo.get((i, j)) is False)   # (those this robot found none by: last)
             budget, best = [SERVE_PREVIEWS], None
             for j in todo[:SERVE_TRIES]:
-                if budget[0] <= 1:
+                if budget[0] <= 1 or self.overdue(s):
                     break
                 s["tried"].add(j)
                 got = self.serve_stroke(i, self.recipes()[j], s, budget, j)
-                if (got is None or got[0] > 0) and budget[0] > 0:
+                if (got is None or got[0] > 0) and budget[0] > 0 and not self.overdue(s):
                     self.serve_memo[(i, j)] = False                # (searched through: none legal)
                 if got is not None and (best is None or got[0] < best[0]):
                     best = got
                 if best is not None and best[0] == 0:
                     break
-            late = m.k >= s["t0"] + SERVE_AT + SERVE_RETRY     # (no time for other recipes: the best served;
-                                                                # from the whistle: a retry's "at" is its own)
+            late = m.k >= s["t0"] + SERVE_AT + SERVE_RETRY or self.overdue(s)   # (no time for other recipes: the
+                                                                                # best served; from the whistle: a
+                                                                                # retry's "at" is its own)
             if best is not None and (best[0] == 0 or late) and self.together(i, best[1]):
                 s["step"], self.aimed = "served", (s["h"], s["aim"])
                 return
@@ -1158,7 +1175,7 @@ class Team:
                     return 0.0, [{"type": "stroke", "q": c["q"], "qd": c["qd"], **gains, "k0": W.k}]
         tries = []
         for _ in range(TOSS_TRIES):
-            if budget[0] <= 2:                                   # (two left: the palm's track and one service)
+            if budget[0] <= 2 or self.overdue(s):                # (two left: the palm's track and one service)
                 break
             c = rows(v)
             if c is None:
@@ -1186,7 +1203,7 @@ class Team:
                                                                            t_max=(k_c + 8 - rel[0]) / P.RATE)]
         tc, pc, vc = S.along(seen["track"], fine, self.flight.r, self.flight.e, self.flight.m, DELAYS)
         met, bias, tried, best = np.flatnonzero(np.isfinite(tc)), np.zeros(3), set(), None
-        while budget[0] > 0:
+        while budget[0] > 0 and not self.overdue(s):
             left = np.array([x for x in met if x not in tried], int)
             if not len(left):
                 break
@@ -1358,6 +1375,7 @@ class Seat:
         self.L = int(m.seat_lat)
         self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=m.seat_lag)
         self.live = getattr(cfg, "slowdown", None) is not None
+        self.rate = P.RATE / float(cfg.slowdown) if self.live else None   # the match's steps a wall second
         if self.live:                                    # its planner's processes: the seat's CPUs but this one's and
             self.team.procs = max(0, int((cfg.platform_seat or {}).get("cpus") or 0) - 2)     # the planner's; all
             self.team.pool = planproc.Worker(m.W.xml, m.W.n, self.team.procs)   # started now (the first play's plan
@@ -1366,6 +1384,8 @@ class Seat:
 
     def decide(self, job) -> dict:
         obs = job["obs"]
+        if self.live:                                    # (the world's step when it sent this: its plays' clock)
+            self.team.clock = (int(obs["to"]) + self.L, time.monotonic(), self.rate)
         for row in obs["rows"]:
             if row[0] < self.b:
                 raise RuntimeError(f"a row of step {row[0]} came after the copy played it (at {self.b})")
@@ -1399,14 +1419,16 @@ class Seat:
         return T.take(b, self.live)
 
 
-def think(cls, pair_lead, saved, ahead, lead, gate=None):
+def think(cls, pair_lead, saved, ahead, lead, gate=None, clock=None):
     """(In the pair's process: planproc.) The match `lead` steps on (ahead.run), the play of that step by a pair (a
-    `cls`, its lead `pair_lead`) of memory `saved`: (its memory after it, the commands it sent, the seconds it took)."""
+    `cls`, its lead `pair_lead`) of memory `saved`: (its memory after it, the commands it sent, the seconds it took).
+    clock: a platform seat's live (Team.now_k)."""
     t0 = time.perf_counter()
     ahead.run(lead)
     other = object.__new__(cls)
     other.__dict__.update(saved)
     other.m, other.lead, other.outbox, other.defer, other.passed = ahead, pair_lead, [], False, gate
+    other.clock = clock
     if other.peer():                                    # (its previews fly a ball in its own reading of the wind)
         ahead.W.wind = other.flight.wind.copy()
     other.play()
