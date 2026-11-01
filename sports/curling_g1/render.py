@@ -64,7 +64,8 @@ D435I_POS = (0.0576235, 0.01753, 0.41987)               # m: the D435i in torso_
 D435I_FOVY = 42.5                                       # deg: its colour stream's vertical field of view (69.4 across)
 HEAD = {"name": "head", "width": 640, "height": 360}    # the head camera's image (16:9, a D435i colour mode's shape)
 READY_Z = STAND_Z - 0.0088                              # m: the pelvis; the feet's contact spheres touch the ice (tests)
-READY_JOINTS = {**dict(zip(DV.LEGS, DV.DECL["walk"]["default_angles"])),          # the policy's stance
+READY_JOINTS = {**dict(zip(DV.LEGS, DV.DECL["legs"]["stance"])),                 # the body's stance (the walking
+                # policy's default_angles, the same numbers: a seat's practice holds no walker file, v0.1)
                 "waist_yaw_joint": DV.DECL["rest"]["waist"][1], "waist_roll_joint": 0.0,
                 "waist_pitch_joint": DV.DECL["rest"]["waist"][0],
                 **{f"right_{a}_joint": v for a, v in zip(DV.ARM, DV.DECL["rest"]["arm"])},      # the library's rest arms

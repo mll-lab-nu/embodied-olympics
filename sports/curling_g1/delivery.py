@@ -112,6 +112,10 @@ from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 from bodies.unitree_g1.body import ARM, LEGS, TORSO  # noqa: E402
 from kit import grip  # noqa: E402
 
+sys.path.insert(0, str(HERE / "seat" / "lib"))
+import g1_hold  # noqa: E402  (no walking policy: the rig's walker slot holds the legs' pose; the seat's, its practice's)
+sys.path.pop(0)
+
 POSE_FILE = HERE / "slide_pose.json"        # private_official (it holds the skill's side table); a practice tree has
 SEAT_DIR = HERE / "seat"                     # only the low level's toolkit made from it (seat_pose)
 BODY = load_body("unitree_g1")
@@ -477,7 +481,9 @@ class Drive(OpenArbiter):
     NO_CONTACTS = SimpleNamespace(ncon=0)
 
     def __init__(self, m, A: Addr, leg_q, leg_ff):
-        super().__init__(BODY.rig(m, "", arm="right", hand=None), gains="capped", feedforward=True)
+        g1_hold.install(leg_q)                      # the walker slot without a policy (seat/lib/g1_hold.py; v0.1: a seat
+        # and its practice hold no walking policy); the legs are the lock's in every delivery, never a walker's
+        super().__init__(BODY.rig(m, "", arm="right", hand=None, walker=g1_hold.NAME), gains="capped", feedforward=True)
         assert list(self.JOINTS) == LOG_JOINTS and KP_LEG <= self.kp_max[0]
         self.is_robot = A.is_robot
         self.leg_q = np.asarray(leg_q, float).copy()

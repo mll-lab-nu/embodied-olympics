@@ -207,7 +207,7 @@ open_note = "Your act is `deliver`: the push out of the hack (accel: one acceler
 implements = ["throw"]                # the optional diagnostic's skill (the high level's act); not asked of the player
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
-tools = ["deliver_interface", "delivery_model", "robot_model", "delivery_numbers", "rehearsal", "g1_model", "g1_body",
+tools = ["deliver_interface", "delivery_model", "robot_model", "delivery_numbers", "rehearsal", "hold_walker", "g1_model", "g1_body",
          "g1_declaration", "g1_package", "g1_license", "g1_meshes",
          "robot_library_init", "realism", "sensing", "servo", "selfcollision", "limits", "sources",
          "assembly", "hands", "control_init", "arbiter", "open_control", "ik_library", "twin_model",
