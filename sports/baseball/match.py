@@ -315,6 +315,7 @@ class Baseball(MatchBase):
             W.damp_only = set() if opp is None else set(self.on_field(opp).values())
         k0, self.clock_k0 = (self.k if self.clock_k0 is None else self.clock_k0), None
         self.stage, self.ump, self.dead_until, self.drop_at = "ready", Umpire(self, k0), None, None
+        self.pitch_half = {"inning": self.game.inning, "batting": self.batting()}   # the pitch's half (end_pitch)
         self.half_over = False
         for team in self.platform_teams():                  # core 0.4.7: its commands still queued never take effect
             team.link.clear()                               # (none: D + L = 0), as a seat's acts at a unit's end
@@ -537,11 +538,11 @@ class Baseball(MatchBase):
         return out
 
     def end_pitch(self):
-        """The pitch's record (the umpire's info) once its play is over."""
+        """The pitch's record (the umpire's info) once its play is over, under the half it was thrown in (a play that
+        ended the half is over in the next one)."""
         if self.ump is not None and self.ump.released is not None and not getattr(self.ump, "recorded", False):
             self.ump.recorded = True
-            g = self.game
-            self.pitches.append({**self.ump.info, "inning": g.inning, "batting": self.batting()})
+            self.pitches.append({**self.ump.info, **self.pitch_half})
 
     def resume(self):
         """After the review between half-innings: the sides changed roles; the next pitch."""
