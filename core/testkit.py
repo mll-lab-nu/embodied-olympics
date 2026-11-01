@@ -10,9 +10,11 @@ Tests (each one result row {name, ok, detail}):
                      (python -m core.episode) to the same digest, scores and winner, within replay_timeout(decl)
                      (core 0.2.17: sport.toml [timing] replay_timeout_s when it is above 1800 s, else 1800 s)
   no_draw            every finished match of every format with two or more sides has a winner; the tiebreak names
-                     are sport.toml [tiebreaks] order
+                     are sport.toml [tiebreaks] order. One match per (format, action level, first side, check player)
+                     and seed: core 0.5.8, test_seeds() seeds of SEED_POOL per combination (realtime 1, turn 4,
+                     sport.toml [check] test_seeds), the combinations' seeds going round the pool
   mirror_symmetry    sport.toml [fairness] mirror = "exact": swapping seats and the first order swaps the result and
-                     a player sees exactly the same observations
+                     a player sees exactly the same observations (per format and action level, test_seeds() seeds)
   whitelist          no observation field outside sport.toml [observation] fields in any match; the core drops an
                      injected field and records the error
   observe_is_pure    observe / cameras / render_state / reply_views never change the state digest
@@ -51,6 +53,14 @@ Tests (each one result row {name, ok, detail}):
                      declare for that format, level and track (action timing is never declarable: a side acting sooner
                      than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are
                      warnings; handicaps are listed
+
+Time limits (core 0.5.8, TKHANG 11-01): the run has a budget ($RO_TESTKIT_BUDGET_S, which tools/check sets to the
+stage's limit; else sport.toml [check] stage_timeout_s, else 3600 s) and each test a limit ($RO_TEST_TIMEOUT_S, else
+sport.toml [check] test_timeout_s, else what is left of the budget). A test past its limit fails with the traceback
+taken at the limit (faulthandler) and the next test runs; once the budget is spent the remaining tests fail unrun; a
+test stuck where Python's SIGALRM cannot reach it ends the process HARD_GRACE_S later (faulthandler.
+dump_traceback_later, the traceback on stderr). --json is rewritten before and after every test, so a run ended from
+outside keeps its rows (the running test's as failed). Exit status 0 iff every row passed.
 """
 from __future__ import annotations
 
@@ -142,11 +152,40 @@ def t_determinism(sport, plugin, decl):
     return out
 
 
-def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
+SEED_POOL = (1, 2, 3, 4)     # the seeds no_draw and mirror_symmetry spread over their combinations
+
+
+def test_seeds(decl, sport) -> int:
+    """core 0.5.8 (TKHANG 11-01): how many seeds of SEED_POOL each combination of no_draw (format x action level x
+    first side x check player) and of mirror_symmetry (format x action level) plays: sport.toml [check] test_seeds,
+    else every seed of the pool for a turn-based sport (a match takes seconds) and one for a realtime sport (a full
+    match of camera players takes 10-25 CPU minutes: the pool's four seeds for every combination made stage 2 of
+    beachvolleyball 80 + 16 matches, about 35 h, past its 10 h stage limit; 10-30 / 10-31 two stage-2 containers ran
+    on for 22 h and 36 h). The combinations' seeds go round the pool, so the test still plays all four seeds."""
+    v = (decl.get("check") or {}).get("test_seeds")
+    if v is None:
+        v = len(SEED_POOL) if sport.protocol == "turn" else 1
+    return max(1, min(int(v), len(SEED_POOL)))
+
+
+def rotated_seeds(j: int, k: int) -> tuple:
+    """The k seeds of combination j: consecutive seeds of SEED_POOL from the j-th on (k = 4: the whole pool)."""
+    return tuple(SEED_POOL[(j + i) % len(SEED_POOL)] for i in range(k))
+
+
+def no_draw_configs(decl, sport):
+    """The matches' configs of no_draw: every (format, action level, first side) of configs(), at rotated_seeds."""
+    k = test_seeds(decl, sport)
+    for j, cfg in enumerate(configs(decl, sport, seeds=(SEED_POOL[0],))):
+        for seed in rotated_seeds(j, k):
+            yield dataclasses.replace(cfg, seed=seed)
+
+
+def t_no_draw_and_whitelist(sport, plugin, decl):
     order = (decl.get("tiebreaks") or {}).get("order")
     bad, leaks, played, names_ok, cont = [], set(), 0, True, []
     checks = (decl.get("players") or {}).get("check", ["random"])
-    for cfg in configs(decl, sport, seeds=tuple(range(1, n + 1))):
+    for cfg in no_draw_configs(decl, sport):
         for pol in checks + ["reference"]:
             names = {s: (pol if i % 2 == 0 else "reference") for i, s in enumerate(cfg.seats)}
             r = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin)
@@ -213,15 +252,16 @@ def t_draws(sport, plugin, decl, seed=5):
     return out
 
 
-def t_mirror(sport, plugin, decl, seeds=(1, 2, 3, 4)):
+def t_mirror(sport, plugin, decl):
     if (decl.get("fairness") or {}).get("mirror") != "exact":
         return [row("mirror_symmetry", True, "skipped: [fairness] mirror is not \"exact\" (the fairness check covers it)")]
-    out = []
+    out, j, k = [], 0, test_seeds(decl, sport)
     for fmt, f in decl.get("formats", {}).items():
         seats = f["seats"]
         if len(seats) != 2:
             continue
         for level in (decl.get("modes") or {}).get("action_levels", ["high"]):
+            seeds, j = rotated_seeds(j, k), j + 1
             for seed in seeds:
                 res = []
                 for swap in (False, True):
@@ -711,19 +751,97 @@ def t_world_seed(sport, plugin, decl, steps=40):
     return out
 
 
-def tests(plugin):
-    sport, decl = load_plugin(plugin), spec_mod.load(plugin)
-    out = []
-    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private, t_world_seed, t_draws, t_parity):
-        t = time.time()
+# ------------------------------------------------------------------ core 0.5.8: time limits (TKHANG 11-01)
+BUDGET_ENV = "RO_TESTKIT_BUDGET_S"     # the run's whole budget in seconds (tools/check: the stage's limit)
+TEST_TIMEOUT_ENV = "RO_TEST_TIMEOUT_S"  # one test's limit (else sport.toml [check] test_timeout_s)
+DEFAULT_BUDGET_S = 3600.0              # sportlib.stage_timeout's default: a run without a budget
+HARD_GRACE_S = 120.0                   # a test still running this long after its limit: the process ends (faulthandler)
+
+
+class TestTimeout(BaseException):
+    """A test ran past its limit (raised by the SIGALRM handler). A BaseException, so that a test's own `except
+    Exception` (world_seed's rows, a sport hook's) does not swallow it and play on."""
+
+
+def budgets(decl) -> tuple[float, float | None]:
+    """(the run's whole budget, one test's limit or None): $RO_TESTKIT_BUDGET_S, else sport.toml [check]
+    stage_timeout_s, else DEFAULT_BUDGET_S; $RO_TEST_TIMEOUT_S, else sport.toml [check] test_timeout_s, else None (a
+    test may take what is left of the budget)."""
+    chk = decl.get("check") or {}
+    whole = float(os.environ.get(BUDGET_ENV) or chk.get("stage_timeout_s") or DEFAULT_BUDGET_S)
+    one = os.environ.get(TEST_TIMEOUT_ENV) or chk.get("test_timeout_s")
+    return whole, (float(one) if one else None)
+
+
+def limited(name: str, fn, limit: float, on_hard=None) -> list:
+    """Run fn() (it returns result rows) within `limit` seconds. At the limit SIGALRM dumps every thread's traceback
+    (faulthandler) and raises TestTimeout in the test: one failed row `name` with the dump. A test stuck in C code,
+    where the handler cannot run, is ended at limit + HARD_GRACE_S by faulthandler.dump_traceback_later (the traceback
+    on stderr, exit status 1) after on_hard() wrote what is known (main: res.json with this test failed)."""
+    import faulthandler
+    import signal
+    if on_hard is not None:
+        on_hard()
+    with tempfile.TemporaryFile("w+") as dump:
+        def alarm(signum, frame):
+            faulthandler.dump_traceback(file=dump, all_threads=True)
+            raise TestTimeout(f"{name}: no result within its limit of {limit:.1f} s")
+
+        old = signal.signal(signal.SIGALRM, alarm)
+        signal.setitimer(signal.ITIMER_REAL, max(limit, 0.001))
+        faulthandler.dump_traceback_later(max(limit, 0.001) + HARD_GRACE_S, exit=True)
         try:
-            rows = f(sport, plugin, decl)
-        except Exception:  # noqa: BLE001
-            rows = [row(f.__name__[2:], False, traceback.format_exc()[-800:])]
+            return fn()
+        except TestTimeout as exc:
+            dump.flush()
+            dump.seek(0)
+            tb = dump.read()
+            sys.stderr.write(f"core.testkit: {exc}\n{tb}")
+            return [row(name, False, f"{exc}: timed out (core.testkit per-test limit). Traceback at the limit "
+                                     f"(most recent call first):\n{tb[:2000]}")]
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            faulthandler.cancel_dump_traceback_later()
+            signal.signal(signal.SIGALRM, old)
+
+
+TESTS = (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits, t_solo_quit,
+         t_prestart_no_show, t_continuous, t_seed_private, t_world_seed, t_draws, t_parity)
+
+
+def tests(plugin, save=None):
+    """Every generic test in order, each within its limit (budgets(): the test's own limit and what is left of the
+    run's budget; a test past it fails with its traceback, the next one runs; once the budget is spent the remaining
+    tests fail unrun). save(rows): called before and after every test (main: res.json), so a run ended from outside
+    keeps what it played."""
+    sport, decl = load_plugin(plugin), spec_mod.load(plugin)
+    whole, one = budgets(decl)
+    end, out = time.monotonic() + whole, []
+    for f in TESTS:
+        name, t = f.__name__[2:], time.time()
+        left = end - time.monotonic()
+        if left <= 0:
+            out.append(dict(row(name, False, f"not run: the run's budget of {whole:.0f} s ({BUDGET_ENV} / sport.toml "
+                                             "[check] stage_timeout_s) was spent by the tests before it"), s=0.0))
+            continue
+        limit = min(left, one) if one else left
+
+        def pending(name=name, limit=limit):
+            if save is not None:
+                save(out + [row(name, False, f"did not finish: ended by the hard limit ({limit:.0f} s + "
+                                             f"{HARD_GRACE_S:.0f} s); its traceback is on stderr")])
+
+        def run(f=f, name=name):
+            try:
+                return f(sport, plugin, decl)
+            except Exception:  # noqa: BLE001
+                return [row(name, False, traceback.format_exc()[-800:])]
+        rows = limited(name, run, limit, pending)
         for r in rows:
             r["s"] = round(time.time() - t, 1)
         out += rows
+        if save is not None:
+            save(out)
     return out
 
 
@@ -788,15 +906,28 @@ def fairness(plugin, matches=None):
 
 def main(argv):
     cmd, plugin = argv[0], os.path.abspath(argv[1])
-    if cmd == "parity":                                 # core 0.4.7: only the parity rows (the all-sports sweep)
-        sport, decl = load_plugin(plugin), spec_mod.load(plugin)
-        res = t_parity(sport, plugin, decl)
-    else:
-        res = None
-    res = res if res is not None else tests(plugin) if cmd == "tests" else fairness(
-        plugin, int(argv[argv.index("--matches") + 1]) if "--matches" in argv else None)
-    if "--json" in argv:
-        Path(argv[argv.index("--json") + 1]).write_text(json.dumps(res, indent=1))
+    out = Path(argv[argv.index("--json") + 1]) if "--json" in argv else None
+
+    def save(rows):
+        if out is not None:
+            tmp = out.with_name(out.name + ".part")
+            tmp.write_text(json.dumps(rows, indent=1))
+            os.replace(tmp, out)
+
+    def hard(name):
+        return lambda: save([row(name, False, "did not finish: ended by the hard limit; its traceback is on stderr")])
+    if cmd == "tests":
+        res = tests(plugin, save)
+    else:                                               # parity (core 0.4.7: only its rows) or fairness: one unit
+        decl = spec_mod.load(plugin)
+        whole = budgets(decl)[0]
+        if cmd == "parity":
+            sport = load_plugin(plugin)
+            res = limited("parity", lambda: t_parity(sport, plugin, decl), whole, hard("parity"))
+        else:
+            n = int(argv[argv.index("--matches") + 1]) if "--matches" in argv else None
+            res = limited("fairness", lambda: fairness(plugin, n), whole, hard("fairness"))
+    save(res)
     for r in res:
         print(f"{('WARN' if r.get('warn') else 'ok  ') if r['ok'] else 'FAIL'} {r['name']}: {r['detail']}")
     return 0 if all(r["ok"] for r in res) else 1
