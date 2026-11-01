@@ -3,9 +3,12 @@
     python3 calibrate.py swing HEIGHT Y [GENERATIONS] [WORKERS] [START.json]  # a swing into swings.json
     python3 calibrate.py swing-legs H Y GENERATIONS WORKERS OUT.json [SEED] [MAX_S]  # swings.json's swing searched
                                                                    # again with the legs moving (Swing.legs) -> OUT
-    python3 calibrate.py swings-merge OUT.json ...                 # those into swings.json (each kept: ok)
+    python3 calibrate.py swings-merge [--fresh] OUT.json ...       # those into swings.json (each kept: ok; --fresh:
+                                                                   # its entry made anew, any taken)
     python3 calibrate.py throw-base hand [GENERATIONS] [WORKERS]   # the throw's base motion (throws.json)
     python3 calibrate.py throws hand|fielder [WORKERS]             # its grid (the pitcher's, a fielder's)
+    python3 calibrate.py throws-grid hand PART PARTS WORKERS OUT   # a part of its grid (an array's job)
+    python3 calibrate.py grid-merge hand OUT ...                   # the parts as its table's cells
     python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
     python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
     python3 calibrate.py throws-update hand MODE CHECK.json ...    # its cells replaced by throws-check's runs (MODE:
@@ -37,7 +40,7 @@ front of the plate, at most CONTACT_MAX after the swing starts, its path rising 
 also keeps its contact's time), within the limits (penalised beyond): every self-collision pair below 20 N (10 ms
 mean) and 2 cm deep, the robot standing to 2.5 s after (its legs handed back meanwhile; the pelvis above SWING_STAND,
 turned at most SWING_TURN, still at the end: SETTLED_TURN), the hands on the bat within 2 cm, the joints within their
-speed limits, the robot's power within the cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W: the world's meter) as the
+speed limits, the robot's power within the cap less a margin (POWER_CAL: the world's meter) as the
 platform swings it and as the reference re-runs it (open control: _ref_run). The saved swing is slowed until it keeps
 every limit (within_limits).
 
@@ -134,10 +137,14 @@ def metered(w: World, i: int, pw) -> list:
     return [max(pw[0], float(w.power[i])), max(pw[1], float(w.power_1s()[i]))]
 
 
+POWER_CAL = (R.POWER_PEAK_W - 200.0, R.POWER_SUSTAINED_W - 100.0)   # W: a calibrated motion's power at most this
+                                                # (the peak control step's, the largest 1 s mean): the cap less a
+                                                # margin, over the cap a foul (g1-11; the coordinator, 2026-11-01)
+
+
 def power_pen(pw, keep: float = 1.0) -> float:
-    """Power pw (metered) beyond `keep` of the cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W) as a limit's penalty: 0
-    within it."""
-    return max(0.0, pw[0] - keep * R.POWER_PEAK_W) / 100.0 + max(0.0, pw[1] - keep * R.POWER_SUSTAINED_W) / 50.0
+    """Power pw (metered) beyond `keep` of the calibration's cap (POWER_CAL) as a limit's penalty: 0 within it."""
+    return max(0.0, pw[0] - keep * POWER_CAL[0]) / 100.0 + max(0.0, pw[1] - keep * POWER_CAL[1]) / 50.0
 
 
 def platform_world(n: int) -> World:
@@ -150,17 +157,18 @@ def platform_world(n: int) -> World:
     return w
 
 
-def peer_world(n: int, seed, robot: int = R.PITCHER) -> World:
-    """platform_world with `robot` as a peer level's in a match (scripted.PeerTeam, match.hand_over): on the
+def peer_world(n: int, seed, robots=(R.PITCHER,)) -> World:
+    """platform_world with `robots` as a peer level's in a match (scripted.PeerTeam, match.hand_over): on the
     OpenArbiter (capped gains, feed-forward) with the platform's runner on the legs, placed held as the platform's
-    (plain_hold); its joint sensing (bodies/sensing.py, #416) seeded `seed` (its stream: the robot), or "exact" (the
+    (plain_hold); their joint sensing (bodies/sensing.py, #416) seeded `seed` (a stream per robot), or "exact" (the
     sensing off: the simulator's state)."""
     import scripted
     w = platform_world(n)
     w.team.sense_seed = 0 if seed == "exact" else int(seed)
-    w.set_control(robot, True, scripted.runner_legs(3), plain_hold=True)
-    if seed == "exact":
-        w.team.arbs[robot].sense = None
+    for i in robots:
+        w.set_control(i, True, scripted.runner_legs(3), plain_hold=True)
+        if seed == "exact":
+            w.team.arbs[i].sense = None
     return w
 
 
@@ -497,7 +505,7 @@ class Swing:
         self.P = Planner()
         self.load = np.array(R.READY[R.BATTER], float)
         self.contact = np.array(poses.contact(height, y)[0], float)
-        w = self.base = platform_world(1) if sense is None else peer_world(1, sense, R.BATTER)
+        w = self.base = platform_world(1) if sense is None else peer_world(1, sense, (R.BATTER,))
         w.place(R.BATTER, *STAND)
         w.settle()
         w.stand_ready()
@@ -1083,14 +1091,18 @@ def swing_legs(height: float, y: float, gens: int, workers: int, out: str, seed:
     print("written", out, final.get("entry", {}).get("contact"), final.get("why"), flush=True)
 
 
-def swings_merge(paths: list):
+def swings_merge(paths: list, fresh: bool = False):
     """swing_legs's results (OUT.json, or a task's OUT.json.part checkpoint: its entry made here) into swings.json:
     each whose entry keeps every limit and is faster at its contact than the stored swing there (any at a new
-    target). The blends' validity map is dropped (put_swings): rebuild it (swings-valid)."""
+    target; fresh: any, its entry made here in today's world, the stored swings keeping no limit since the world
+    changed). The blends' validity map is dropped (put_swings): rebuild it (swings-valid)."""
     keep = []
     for p in paths:
         with open(p) as f:
             rec = json.load(f)
+        if fresh:
+            rec.pop("entry", None), rec.pop("why", None)
+            rec["old"]["speed"] = None
         if "entry" not in rec and "why" not in rec and rec.get("u"):
             try:
                 rec["entry"] = swing_entry(Swing(*rec["target"]), rec["u"])
@@ -1394,8 +1406,8 @@ def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes
 
 def update_throw_cells(side: str, mode: str, parts: list):
     """Side's table's cells replaced by their runs again in mode's world (throws-check's parts: "new", the stances'
-    and seeds' mean, _check_cell), each kept if it keeps the limits with releases (else to "rejected"); the cells no
-    part measured left as they were (counted)."""
+    and seeds' mean, _check_cell), each kept if it keeps the limits (the power: every run's within POWER_CAL) with
+    releases (else to "rejected"); the cells no part measured left as they were (counted)."""
     with open(throwing.PATHS[side]) as f:
         table = json.load(f)
     new = {}
@@ -1410,7 +1422,7 @@ def update_throw_cells(side: str, mode: str, parts: list):
         if n is None:
             left += 1
             cells.append(c)
-        elif n.get("ok") and n["samples"]:
+        elif n.get("ok") and n["samples"] and power_pen(n["power_w"]) == 0.0:   # (a part may predate POWER_CAL)
             cells.append(n)
         else:
             dropped.append({k: n.get(k) for k in ("scale", "tilt", "yaw", "force_n", "depth_m", "zmin", "overspeed",
@@ -1421,6 +1433,41 @@ def update_throw_cells(side: str, mode: str, parts: list):
     with open(throwing.PATHS[side], "w") as f:
         json.dump(table, f, separators=(",", ":"))
     print(len(new), "cells measured:", len(cells) - left, "kept,", len(dropped), "dropped;", left, "left as they were")
+
+
+def throw_grid_part(side: str, part: int, parts: int, workers: int, out: str):
+    """Part `part` of `parts` of side's grid (its scales x tilts x yaws: SIDES) measured into `out` (JSON: the kept
+    cells and the rejected): calibrate_throws as an array's job (calibrate.py throws-grid; merged by grid-merge)."""
+    import multiprocessing as mp
+    with open(throwing.PATHS["hand"]) as f:              # a fielder's: the pitcher's motion from its own start
+        table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
+    grid = [[round(float(x), 3) for x in SIDES[side][k]] for k in ("scales", "tilts", "yaws")]
+    jobs = [(s, t, y, table) for s in grid[0] for t in grid[1] for y in grid[2]][part::parts]
+    with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
+        cells = pool.map(_throw_cell, jobs, chunksize=1)
+    with open(out, "w") as f:
+        json.dump({"cells": [c for c in cells if c.get("ok")],
+                   "rejected": [{k: c.get(k) for k in ("scale", "tilt", "yaw", "force_n", "depth_m", "zmin",
+                                                       "overspeed", "power_w", "why")}
+                                for c in cells if not c.get("ok")]}, f, separators=(",", ":"))
+    print(len(jobs), "cells measured into", out)
+
+
+def merge_grid_cells(side: str, parts: list):
+    """throws-grid's parts as side's table's cells (its base motion kept; every kept cell: the grid's)."""
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    cells, rejected = [], []
+    for p in parts:
+        with open(p) as f:
+            got = json.load(f)
+        cells += got["cells"]
+        rejected += got["rejected"]
+    table["cells"] = sorted(cells, key=lambda c: (c["scale"], c["tilt"], c["yaw"]))
+    table["rejected"] = rejected
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    print(len(cells), "cells kept,", len(rejected), "rejected")
 
 
 def calibrate_throws(side: str, workers: int):
@@ -1750,6 +1797,12 @@ if __name__ == "__main__":
     if kind == "throws-part":                  # throws-part hand PART PARTS WORKERS OUT.json (an array's job)
         throw_cells_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
         sys.exit()
+    if kind == "throws-grid":                  # throws-grid hand PART PARTS WORKERS OUT (an array's job)
+        throw_grid_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        sys.exit()
+    if kind == "grid-merge":                   # grid-merge hand OUT.json ...
+        merge_grid_cells(sys.argv[2], sys.argv[3:])
+        sys.exit()
     if kind == "throws-update":                # throws-update hand MODE CHECK.json ...
         update_throw_cells(sys.argv[2], sys.argv[3], sys.argv[4:])
         sys.exit()
@@ -1765,7 +1818,8 @@ if __name__ == "__main__":
                    int(sys.argv[7]) if len(sys.argv) > 7 else 1, float(sys.argv[8]) if len(sys.argv) > 8 else None)
         sys.exit()
     if kind == "swings-merge":                 # swings-merge OUT.json ...
-        swings_merge(sys.argv[2:])
+        fresh = sys.argv[2] == "--fresh"
+        swings_merge(sys.argv[2 + fresh:], fresh)
         sys.exit()
     height, y = float(sys.argv[2]), float(sys.argv[3])
     gens = int(sys.argv[4]) if len(sys.argv) > 4 else 100

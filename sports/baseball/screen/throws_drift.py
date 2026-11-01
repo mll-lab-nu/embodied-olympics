@@ -16,9 +16,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ball as BL               # noqa: E402
+import calibrate as C           # noqa: E402
 import field as F               # noqa: E402
 
-LIMITS = (("power", lambda r: r["power_w"] and (r["power_w"][0] > 2700.0 or r["power_w"][1] > 1000.0)),
+LIMITS = (("power", lambda r: r["power_w"] and C.power_pen(r["power_w"]) > 0.0),
           ("fell", lambda r: r["zmin"] is not None and r["zmin"] < 0.55),
           ("overspeed", lambda r: r["overspeed"] is not None and r["overspeed"] > 1.0),
           ("collision", lambda r: (r["force_n"] or 0) > 20.0 or (r["depth_m"] or 0) > 0.02))

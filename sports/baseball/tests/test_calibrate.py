@@ -19,7 +19,7 @@ def test_peer_world_is_a_peer_levels_robot():
         assert type(w.team.arbs[R.BATTER]).__name__ == "Arbiter"         # the other robots as the platform's
     assert on.team.arbs[R.PITCHER].sense is not None and off.team.arbs[R.PITCHER].sense is None
     assert on.team.sense_seed == 3
-    bat = calibrate.peer_world(1, "exact", R.BATTER)
+    bat = calibrate.peer_world(1, "exact", (R.BATTER,))
     assert type(bat.team.arbs[R.BATTER]).__name__ == "OpenArbiter"
 
 
