@@ -1295,7 +1295,11 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     # 11-01 tricks of the repertoire study (250 kg vs a 690 bar fill; screening/stuntx1_1101_zh.md, the best variants):
     # yaw360 flies the trickopen plan, the others are measurement only; flip = (side, turns, duration, start vz), tilt = (bank deg, seconds, start vz), yaw_at = (s, start vz)
     "roll2b": dict(H=9.0, v_up=14.0, roll=("right", 2.0, 2.0, 9.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
-    "yaw360": dict(H=8.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # yaw360 (11-01, STEP1: 63/94 live jumps scored 0, ~50 deg past 360 and ~10 g at touchdown): a 1 m higher hop, so the
+    # heading loop catches the rotation before touchdown (in-process, a 1-step lead, trickopen L1-L3 x seeds 1-20: the
+    # yaw jumps land 54/71, was 46/78; event mean 37.3, was 32.5; >= 19 in 18 / 19 / 18 of 20 events; H 9 m with 1.8 s
+    # of the jet drifted out of the corridor at L1, H 8 m with a harder brake landed less)
+    "yaw360": dict(H=9.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "roll_yaw": dict(H=6.5, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, yaw_at=(1.0, 6.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),

@@ -68,7 +68,15 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface and your robot's model.
+- Provided toolkit: the joint interface; a GPU training kit; other libraries and data. The full list is in `/opt/robot/toolkit.toml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, much slower.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- `/opt/robot/lib/ssltwin` (its `README.md`): a batched twin of this world in torch for your GPU (or CPU threads): thousands of independent games (1 to 11 robots a team) with the match's field, the robot's limits and setpoint generator, kicker, dribbler grip, ball physics and SSL-Vision model, a minimal referee (goals, outs, restart positions). It takes the same RobotControl fields and units as your act and gives the observation a seat gets (`obs_mode="vision"`) or the true state for training only (`"truth"`). `/opt/train/bin/python -m ssltwin.ppo_example` is a 50-line PPO example; `python3 -m ssltwin.policy` plays a trained policy in the match's own simulator (the practice world's code).
+- Parity with the match's simulator (`ssltwin.parity`, the same commands in both): the robot's base within 2 mm, kicks and passes within a few centimetres, rolling and bounces within 0.1-0.4 m over seconds, a trained policy within about 5 points in goals and outs on the drills; the twin simplifies robot pushing (robots never turn from contacts), the ball's occlusion in SSL-Vision and the referee (no stops, placements, fouls or cards). Check what you train in practice, which runs the match's own simulator.
 
 ### Compute and workspace
 - Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
@@ -103,5 +111,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/practice/README.md` · `game practice`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
