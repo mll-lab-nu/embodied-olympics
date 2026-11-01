@@ -1,43 +1,44 @@
 {
- "what": "the practice NPC (npc/partner.py, [devworld.npc]) against the official levels: screen/npc_strength.py (an official format-match world at level L, the trained player on robot B in its process; the NPC on seat A through core/npc.py Local with a practice NPC's view: the observation state + the PNG of the frames 6 steps old; its acts through the joint layer, one in flight, effect D later, every 5 steps); 4 whole games per level (seeds 110-113, 120-123, 130-133), 2026-10-31, tennis_g1-4 (D = 2, the tie-break game to 7, the levels PRE-FINE-TUNE: C1 / C2 / C3 + S1C2) + the NPC of commit 1e3f1a447 (its serve flat or lob, 50/50 from its seed); table: python3 screen/npc_strength.py table screen/npc_strength_record.json",
+ "what": "the practice player (practice_player/partner.py, [devworld.practice_player]) against the official levels: screen/npc_strength.py (an official format-match world at level L, the trained player on robot B in its process, sim/platform_side.py as in the match: its commands 2 steps after its decision, the ball flown on to that step; the practice player on seat A through core/practice_player.py Local with a practice player's view: the observation state + the PNG of the frames 6 steps old; its acts through the joint layer, one in flight, in effect at its receipt (L = 0), every 5 steps); 4 whole games per level (seeds 110-113, 120-123, 130-133), 2026-11-01, tennis_g1-6 (core 0.5.7, the joint sensors, the levels F1 / F2b / F3 + S1C2), snapshot ec689533f; table: python3 screen/npc_strength.py table (the games' files)",
  "table": {
   "L1": {
    "games": [
     0,
     4
    ],
+   "games_level": 0,
    "points": [
-    21,
-    51
+    14,
+    43
    ],
    "points_wilson95": [
-    0.288,
-    0.548
+    0.205,
+    0.475
    ],
    "lets": 0,
    "npc_serves_good": [
-    25,
-    25
+    22,
+    27
    ],
    "npc_returns_of_serve": [
     0,
-    26
+    21
    ],
-   "npc_hits": 25,
+   "npc_hits": 28,
    "npc_serves_good_flat": [
-    12,
-    12
+    9,
+    14
    ],
    "level_returns_in_of_flat": [
-    4,
-    12
+    9,
+    9
    ],
    "npc_serves_good_lob": [
     13,
     13
    ],
    "level_returns_in_of_lob": [
-    0,
+    2,
     13
    ]
   },
@@ -46,39 +47,40 @@
     0,
     4
    ],
+   "games_level": 0,
    "points": [
-    14,
-    42
+    8,
+    36
    ],
    "points_wilson95": [
-    0.21,
-    0.484
+    0.117,
+    0.381
    ],
    "lets": 0,
    "npc_serves_good": [
-    20,
+    19,
     20
    ],
    "npc_returns_of_serve": [
     0,
-    22
+    17
    ],
-   "npc_hits": 20,
+   "npc_hits": 21,
    "npc_serves_good_flat": [
-    7,
-    7
+    5,
+    6
    ],
    "level_returns_in_of_flat": [
-    5,
-    7
+    3,
+    5
    ],
    "npc_serves_good_lob": [
-    13,
-    13
+    14,
+    14
    ],
    "level_returns_in_of_lob": [
-    1,
-    13
+    8,
+    14
    ]
   },
   "L3": {
@@ -86,38 +88,39 @@
     0,
     4
    ],
+   "games_level": 0,
    "points": [
-    1,
-    29
+    2,
+    30
    ],
    "points_wilson95": [
-    0.006,
-    0.172
+    0.018,
+    0.213
    ],
    "lets": 0,
    "npc_serves_good": [
-    13,
-    13
+    14,
+    16
    ],
    "npc_returns_of_serve": [
     0,
     16
    ],
-   "npc_hits": 13,
+   "npc_hits": 16,
    "npc_serves_good_flat": [
-    7,
-    7
+    8,
+    10
    ],
    "level_returns_in_of_flat": [
-    7,
-    7
+    6,
+    8
    ],
    "npc_serves_good_lob": [
     6,
     6
    ],
    "level_returns_in_of_lob": [
-    5,
+    6,
     6
    ]
   }
@@ -127,11 +130,12 @@
    "level": 1,
    "seed": 110,
    "score": {
-    "A": 5,
+    "A": 3,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
@@ -193,73 +197,19 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 1,
+     "hits": 2,
      "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
+      "fault",
       "good"
      ],
      "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
+      "flat",
       "lob"
      ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
+     "return_in": true,
+     "npc_hits": 2
     },
     {
      "server": "B",
@@ -300,22 +250,53 @@
      ],
      "return_in": true,
      "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "fault",
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat",
+      "flat"
+     ],
+     "return_in": true,
+     "npc_hits": 2
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
     }
    ],
-   "npc_acts": 769,
+   "npc_acts": 688,
    "npc_refused": 0,
-   "k": 6816,
-   "wall_s": 306.8
+   "k": 6591,
+   "wall_s": 626.8
   },
   {
    "level": 1,
    "seed": 111,
    "score": {
-    "A": 5,
-    "B": 7
+    "A": 6,
+    "B": 8
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
@@ -433,17 +414,19 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "hits": 2,
+     "how": "the ball met B's racket frame or handle, not its strings (D3)",
      "serve_good": true,
      "npc_serves": [
+      "fault",
       "good"
      ],
      "npc_serve_kinds": [
+      "flat",
       "flat"
      ],
-     "return_in": false,
-     "npc_hits": 1
+     "return_in": true,
+     "npc_hits": 2
     },
     {
      "server": "B",
@@ -471,42 +454,115 @@
     },
     {
      "server": "A",
-     "winner": "B",
+     "winner": "A",
      "let": false,
-     "hits": 2,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
       "good"
      ],
      "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "fault",
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat",
       "flat"
      ],
      "return_in": true,
-     "npc_hits": 1
+     "npc_hits": 2
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
     }
    ],
-   "npc_acts": 768,
+   "npc_acts": 915,
    "npc_refused": 0,
-   "k": 6892,
-   "wall_s": 307.3
+   "k": 8649,
+   "wall_s": 838.8
   },
   {
    "level": 1,
    "seed": 112,
    "score": {
-    "A": 7,
-    "B": 9
+    "A": 3,
+    "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 1,
+     "hits": 2,
      "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "fault",
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat",
+      "lob"
+     ],
+     "return_in": true,
+     "npc_hits": 2
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
       "good"
@@ -514,159 +570,7 @@
      "npc_serve_kinds": [
       "flat"
      ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
+     "return_in": true,
      "npc_hits": 1
     },
     {
@@ -724,29 +628,58 @@
      ],
      "return_in": true,
      "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
     }
    ],
-   "npc_acts": 982,
+   "npc_acts": 675,
    "npc_refused": 0,
-   "k": 8988,
-   "wall_s": 408.8
+   "k": 6208,
+   "wall_s": 584.9
   },
   {
    "level": 1,
    "seed": 113,
    "score": {
-    "A": 4,
+    "A": 2,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
-     "winner": "A",
+     "winner": "B",
      "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
       "good"
@@ -754,7 +687,7 @@
      "npc_serve_kinds": [
       "flat"
      ],
-     "return_in": false,
+     "return_in": true,
      "npc_hits": 1
     },
     {
@@ -817,13 +750,13 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "hits": 2,
+     "how": "A's shot did not pass the net (it bounced on its own side)",
      "serve_good": true,
      "npc_serves": [],
      "npc_serve_kinds": [],
      "return_in": false,
-     "npc_hits": 0
+     "npc_hits": 1
     },
     {
      "server": "B",
@@ -855,10 +788,10 @@
     },
     {
      "server": "A",
-     "winner": "A",
+     "winner": "B",
      "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
       "good"
@@ -866,6 +799,51 @@
      "npc_serve_kinds": [
       "flat"
      ],
+     "return_in": true,
+     "npc_hits": 1
+    }
+   ],
+   "npc_acts": 607,
+   "npc_refused": 0,
+   "k": 5498,
+   "wall_s": 509.6
+  },
+  {
+   "level": 2,
+   "seed": 120,
+   "score": {
+    "A": 2,
+    "B": 7
+   },
+   "winner": "B",
+   "decided_by": "game",
+   "level_end": false,
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A's shot went into the net",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
      "return_in": false,
      "npc_hits": 1
     },
@@ -882,6 +860,40 @@
      "npc_hits": 0
     },
     {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "fault",
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat",
+      "flat"
+     ],
+     "return_in": true,
+     "npc_hits": 2
+    },
+    {
      "server": "B",
      "winner": "B",
      "let": false,
@@ -892,65 +904,70 @@
      "npc_serve_kinds": [],
      "return_in": false,
      "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": true,
+     "npc_hits": 1
     }
    ],
-   "npc_acts": 703,
+   "npc_acts": 611,
    "npc_refused": 0,
-   "k": 6102,
-   "wall_s": 265.2
+   "k": 5854,
+   "wall_s": 547.6
   },
   {
    "level": 2,
-   "seed": 120,
+   "seed": 121,
    "score": {
     "A": 1,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
      "winner": "B",
      "let": false,
      "hits": 2,
@@ -960,12 +977,52 @@
       "good"
      ],
      "npc_serve_kinds": [
-      "flat"
+      "lob"
      ],
      "return_in": true,
      "npc_hits": 1
     },
     {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
      "server": "A",
      "winner": "B",
      "let": false,
@@ -976,7 +1033,7 @@
       "good"
      ],
      "npc_serve_kinds": [
-      "flat"
+      "lob"
      ],
      "return_in": true,
      "npc_hits": 1
@@ -1022,343 +1079,24 @@
      "npc_hits": 1
     }
    ],
-   "npc_acts": 517,
+   "npc_acts": 534,
    "npc_refused": 0,
-   "k": 4837,
-   "wall_s": 217.8
-  },
-  {
-   "level": 2,
-   "seed": 121,
-   "score": {
-    "A": 4,
-    "B": 7
-   },
-   "winner": "B",
-   "decided_by": "game",
-   "points": [
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": true,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot went into the net",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    }
-   ],
-   "npc_acts": 732,
-   "npc_refused": 0,
-   "k": 6436,
-   "wall_s": 282.1
+   "k": 5062,
+   "wall_s": 472.7
   },
   {
    "level": 2,
    "seed": 122,
    "score": {
-    "A": 5,
+    "A": 3,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "how": "B's shot went into the net",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
      "winner": "B",
      "let": false,
      "hits": 2,
@@ -1368,97 +1106,166 @@
       "good"
      ],
      "npc_serve_kinds": [
-      "flat"
+      "lob"
      ],
      "return_in": true,
      "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": true,
+     "npc_hits": 1
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [],
+     "npc_serve_kinds": [],
+     "return_in": false,
+     "npc_hits": 0
     }
    ],
-   "npc_acts": 815,
+   "npc_acts": 693,
    "npc_refused": 0,
-   "k": 7176,
-   "wall_s": 273.1
+   "k": 5973,
+   "wall_s": 600.4
   },
   {
    "level": 2,
    "seed": 123,
    "score": {
-    "A": 4,
+    "A": 2,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
-     "winner": "A",
+     "winner": "B",
      "let": false,
      "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
      "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [],
-     "npc_serve_kinds": [],
-     "return_in": false,
-     "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
      "npc_serves": [
       "good"
      ],
      "npc_serve_kinds": [
       "lob"
      ],
-     "return_in": false,
-     "npc_hits": 1
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "lob"
-     ],
-     "return_in": false,
+     "return_in": true,
      "npc_hits": 1
     },
     {
@@ -1540,12 +1347,44 @@
      "npc_serve_kinds": [],
      "return_in": false,
      "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "lob"
+     ],
+     "return_in": true,
+     "npc_hits": 1
     }
    ],
-   "npc_acts": 727,
+   "npc_acts": 684,
    "npc_refused": 0,
-   "k": 6475,
-   "wall_s": 245.9
+   "k": 5810,
+   "wall_s": 585.5
   },
   {
    "level": 3,
@@ -1556,6 +1395,7 @@
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
@@ -1654,10 +1494,10 @@
      "npc_hits": 0
     }
    ],
-   "npc_acts": 486,
+   "npc_acts": 490,
    "npc_refused": 0,
-   "k": 4292,
-   "wall_s": 195.5
+   "k": 4333,
+   "wall_s": 451.8
   },
   {
    "level": 3,
@@ -1668,22 +1508,25 @@
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
      "winner": "B",
      "let": false,
-     "hits": 2,
+     "hits": 3,
      "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
+      "fault",
       "good"
      ],
      "npc_serve_kinds": [
+      "flat",
       "flat"
      ],
      "return_in": true,
-     "npc_hits": 1
+     "npc_hits": 2
     },
     {
      "server": "B",
@@ -1720,7 +1563,7 @@
       "good"
      ],
      "npc_serve_kinds": [
-      "flat"
+      "lob"
      ],
      "return_in": true,
      "npc_hits": 1
@@ -1729,14 +1572,14 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 2,
-     "how": "B's shot did not pass the net (it bounced on its own side)",
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
       "good"
      ],
      "npc_serve_kinds": [
-      "lob"
+      "flat"
      ],
      "return_in": false,
      "npc_hits": 1
@@ -1782,10 +1625,10 @@
      "npc_hits": 1
     }
    ],
-   "npc_acts": 548,
+   "npc_acts": 500,
    "npc_refused": 0,
-   "k": 4948,
-   "wall_s": 161.9
+   "k": 5167,
+   "wall_s": 516.9
   },
   {
    "level": 3,
@@ -1796,6 +1639,7 @@
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
@@ -1894,36 +1738,39 @@
      "npc_hits": 0
     }
    ],
-   "npc_acts": 493,
+   "npc_acts": 469,
    "npc_refused": 0,
-   "k": 4306,
-   "wall_s": 141.7
+   "k": 4336,
+   "wall_s": 438.2
   },
   {
    "level": 3,
    "seed": 133,
    "score": {
-    "A": 0,
+    "A": 1,
     "B": 7
    },
    "winner": "B",
    "decided_by": "game",
+   "level_end": false,
    "points": [
     {
      "server": "A",
      "winner": "B",
      "let": false,
-     "hits": 2,
+     "hits": 3,
      "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
      "serve_good": true,
      "npc_serves": [
+      "fault",
       "good"
      ],
      "npc_serve_kinds": [
+      "flat",
       "flat"
      ],
      "return_in": true,
-     "npc_hits": 1
+     "npc_hits": 2
     },
     {
      "server": "B",
@@ -1948,22 +1795,6 @@
      "npc_serve_kinds": [],
      "return_in": false,
      "npc_hits": 0
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
-     "serve_good": true,
-     "npc_serves": [
-      "good"
-     ],
-     "npc_serve_kinds": [
-      "flat"
-     ],
-     "return_in": true,
-     "npc_hits": 1
     },
     {
      "server": "A",
@@ -1982,6 +1813,22 @@
      "npc_hits": 1
     },
     {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "how": "B did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat"
+     ],
+     "return_in": false,
+     "npc_hits": 1
+    },
+    {
      "server": "B",
      "winner": "B",
      "let": false,
@@ -2004,15 +1851,157 @@
      "npc_serve_kinds": [],
      "return_in": false,
      "npc_hits": 0
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "how": "A did not return the ball before it bounced 2 times (Rule 24 b)",
+     "serve_good": true,
+     "npc_serves": [
+      "good"
+     ],
+     "npc_serve_kinds": [
+      "flat"
+     ],
+     "return_in": true,
+     "npc_hits": 1
     }
    ],
-   "npc_acts": 449,
+   "npc_acts": 538,
    "npc_refused": 0,
-   "k": 4202,
-   "wall_s": 138.8
+   "k": 5189,
+   "wall_s": 427.8
   }
  ],
  "history": [
+  {
+   "what": "the practice NPC (npc/partner.py, [devworld.npc]) against the official levels: screen/npc_strength.py (an official format-match world at level L, the trained player on robot B in its process; the NPC on seat A through core/npc.py Local with a practice NPC's view: the observation state + the PNG of the frames 6 steps old; its acts through the joint layer, one in flight, effect D later, every 5 steps); 4 whole games per level (seeds 110-113, 120-123, 130-133), 2026-10-31, tennis_g1-4 (D = 2, the tie-break game to 7, the levels PRE-FINE-TUNE: C1 / C2 / C3 + S1C2) + the NPC of commit 1e3f1a447 (its serve flat or lob, 50/50 from its seed); table: python3 screen/npc_strength.py table screen/npc_strength_record.json",
+   "table": {
+    "L1": {
+     "games": [
+      0,
+      4
+     ],
+     "points": [
+      21,
+      51
+     ],
+     "points_wilson95": [
+      0.288,
+      0.548
+     ],
+     "lets": 0,
+     "npc_serves_good": [
+      25,
+      25
+     ],
+     "npc_returns_of_serve": [
+      0,
+      26
+     ],
+     "npc_hits": 25,
+     "npc_serves_good_flat": [
+      12,
+      12
+     ],
+     "level_returns_in_of_flat": [
+      4,
+      12
+     ],
+     "npc_serves_good_lob": [
+      13,
+      13
+     ],
+     "level_returns_in_of_lob": [
+      0,
+      13
+     ]
+    },
+    "L2": {
+     "games": [
+      0,
+      4
+     ],
+     "points": [
+      14,
+      42
+     ],
+     "points_wilson95": [
+      0.21,
+      0.484
+     ],
+     "lets": 0,
+     "npc_serves_good": [
+      20,
+      20
+     ],
+     "npc_returns_of_serve": [
+      0,
+      22
+     ],
+     "npc_hits": 20,
+     "npc_serves_good_flat": [
+      7,
+      7
+     ],
+     "level_returns_in_of_flat": [
+      5,
+      7
+     ],
+     "npc_serves_good_lob": [
+      13,
+      13
+     ],
+     "level_returns_in_of_lob": [
+      1,
+      13
+     ]
+    },
+    "L3": {
+     "games": [
+      0,
+      4
+     ],
+     "points": [
+      1,
+      29
+     ],
+     "points_wilson95": [
+      0.006,
+      0.172
+     ],
+     "lets": 0,
+     "npc_serves_good": [
+      13,
+      13
+     ],
+     "npc_returns_of_serve": [
+      0,
+      16
+     ],
+     "npc_hits": 13,
+     "npc_serves_good_flat": [
+      7,
+      7
+     ],
+     "level_returns_in_of_flat": [
+      7,
+      7
+     ],
+     "npc_serves_good_lob": [
+      6,
+      6
+     ],
+     "level_returns_in_of_lob": [
+      5,
+      6
+     ]
+    }
+   },
+   "games": "git show 518600576:sports/tennis_g1/screen/npc_strength_record.json"
+  },
   {
    "what": "the practice NPC (npc/partner.py, [devworld.npc]) against the official levels: screen/npc_strength.py (an official format-match world at level L, the trained player on robot B in its process; the NPC on seat A through core/npc.py Local with a practice NPC's view: the observation state + the PNG of the frames 6 steps old; its acts through the joint layer, one in flight, effect D later, every 5 steps); 4 whole games per level (seeds 110-113, 120-123, 130-133), 2026-10-27, tennis_g1-3 + the NPC of commit 2ff4ac458",
    "table": {
