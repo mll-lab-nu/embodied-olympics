@@ -86,7 +86,6 @@ plays = ["program"]
 
 [timing]
 slowdown = 10
-reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
 replay_timeout_s = 1800
@@ -202,3 +201,14 @@ b1 = 1                                # track limits, yellow flags, contact rule
 b2 = 0                                # not claimed yet: the defender has no habits to read; attacking earlier or later changed nothing (screening §6)
 b3 = 0
 physics = ["inertia_latency", "friction_rolling", "drag"]
+
+[seat.low]
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})

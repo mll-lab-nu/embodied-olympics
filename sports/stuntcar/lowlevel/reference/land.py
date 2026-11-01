@@ -2,7 +2,7 @@
 (/opt/ro/lib/stunt_lib.py: the car and tank model, the allocator, the course geometry), the way a low-level player
 would. The control laws are the platform's (skills.Platform) re-derived for the low level's timing: the controller
 runs every 3 control steps (30 ms) and its command acts 3 steps after the state it answers, so the landing law looks
-LEAD = 0.14 s ahead (valves 25 ms, the estimate 10 ms, its own period and the reaction delay).
+LEAD = 0.14 s ahead (valves 25 ms, the estimate 10 ms, its own period and its own act latency).
 
     drive(speed) / boost(duration, throttle, air_kg) / attitude(roll_deg, pitch_deg, throttle, air_kg) /
     roll(turns, duration, throttle, air_kg) / land(sink, decel, throttle, air_kg) / line(y, on, throttle, air_kg) /

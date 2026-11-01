@@ -78,7 +78,7 @@
    "sports/drone/lowlevel/evaluator.py",
    "sports/drone/lowlevel/reference/fly.py",
    "sports/drone/lowlevel/reference_results.json",
-   "sports/drone/npc.py",
+   "sports/drone/opponent_pilot.py",
    "sports/drone/rl/rl_pilot_v1.npz",
    "sports/drone/rl_pilot.py"
   ]
@@ -90,6 +90,7 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

@@ -63,15 +63,18 @@
    "bodies/control/kinematics.py",
    "bodies/hands",
    "bodies/limits.py",
+   "bodies/realism.py",
    "bodies/selfcollision.py",
    "bodies/servo.py",
    "bodies/sources.py",
    "bodies/unitree_g1/LICENSE",
    "bodies/unitree_g1/__init__.py",
    "bodies/unitree_g1/agile.py",
+   "bodies/unitree_g1/agile.toml",
    "bodies/unitree_g1/body.py",
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/falcon.py",
+   "bodies/unitree_g1/falcon.toml",
    "bodies/unitree_g1/kick.py",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/meshes_25k",
@@ -83,6 +86,8 @@
    "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
    "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml",
    "bodies/unitree_g1/policy/motion.npz",
+   "bodies/unitree_g1/unitree_walk.py",
+   "bodies/unitree_g1/unitree_walk.toml",
    "core/",
    "renderers/",
    "sports/javelin/lowlevel/cases/public.jsonl",
@@ -116,6 +121,142 @@
    {
     "decl": "sports/_kit/",
     "name": "kit"
+   }
+  ],
+  "policies": [
+   {
+    "commands": [
+     "walk"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "bodies/unitree_g1/falcon.py",
+      "role": "code",
+      "sha256": "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
+     },
+     {
+      "path": "bodies/unitree_g1/falcon.toml",
+      "role": "params",
+      "sha256": "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
+      "role": "weights",
+      "sha256": "b9e97b9a4d35fc4be1bbba801890246fec659677b78e8b1ce86559e4391af8de"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/LICENSE.falcon",
+      "role": "licence",
+      "sha256": "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
+     }
+    ],
+    "id": "falcon",
+    "source": {
+     "commit": "a967a6d8494f57777cf8d266a644ac8e45833301",
+     "file": "sim2real/models/falcon/g1_29dof.onnx (weights unchanged, tools/export_falcon.py)",
+     "kind": "release",
+     "licence": "MIT",
+     "ref": "bodies/unitree_g1/body.toml S8",
+     "repo": "https://github.com/LeCAR-Lab/FALCON"
+    }
+   },
+   {
+    "commands": [
+     "walk"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "bodies/unitree_g1/agile.py",
+      "role": "code",
+      "sha256": "e1a1bfd84a0caf5d2cc45e120466d199a31512fd32b0da8f3ec2849c81ee24b5"
+     },
+     {
+      "path": "bodies/unitree_g1/agile.toml",
+      "role": "params",
+      "sha256": "1a5ab76fa15027fa24e91e40dee1bae45efd8238e93938585f53f55f3a0e3b13"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/agile_g1_velocity_height.npz",
+      "role": "weights",
+      "sha256": "e4b2c05ed1cfce8c4b679fabdc7b4368f4e3022389a3c494adf07d1294eda4ee"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/LICENSE.agile",
+      "role": "licence",
+      "sha256": "4caef0669933cc8d61e8a724482ce0c146b1f88b9fe821f8902d17a93ed4d357"
+     }
+    ],
+    "id": "agile",
+    "source": {
+     "commit": "6830cf995714e81c91ce63247e8e016d36e28f14",
+     "file": "agile/data/policy/velocity_height_g1/leapp/Velocity-Height-G1-History-v0/ (weights unchanged, tools/export_agile.py)",
+     "kind": "release",
+     "licence": "Apache-2.0",
+     "ref": "bodies/unitree_g1/body.toml S9",
+     "repo": "https://github.com/nvidia-isaac/WBC-AGILE"
+    }
+   },
+   {
+    "commands": [
+     "walk"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "bodies/unitree_g1/unitree_walk.py",
+      "role": "code",
+      "sha256": "9edfbee0444cdc655195a4077696193e117019391d6079f7e012118ceb0a542d"
+     },
+     {
+      "path": "bodies/unitree_g1/unitree_walk.toml",
+      "role": "params",
+      "sha256": "293bbf17bca90fce87c7ef4621167a090fa13b7d14c8e80613773dfae3280d57"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/motion.npz",
+      "role": "weights",
+      "sha256": "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml",
+      "role": "config",
+      "sha256": "73044e7d355c61915695c16d6e09eb3efef46eec1e3d708fd3eb9157dfe3bbbb"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
+      "role": "licence",
+      "sha256": "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
+     }
+    ],
+    "id": "unitree_walk",
+    "source": {
+     "commit": "276801e46c5d433564f24658bac64f254b7d2d4b",
+     "file": "deploy/pre_train/g1/motion.pt, deploy/pre_train/h1_2/motion.pt (weights unchanged, tools/export_policy.py)",
+     "kind": "release",
+     "licence": "BSD-3-Clause",
+     "ref": "bodies/unitree_g1/body.toml S5, bodies/unitree_h1/body.toml S5",
+     "repo": "https://github.com/unitreerobotics/unitree_rl_gym"
+    }
+   },
+   {
+    "commands": [
+     "kick"
+    ],
+    "decl": "bodies/policies.toml",
+    "files": [
+     {
+      "path": "bodies/unitree_g1/kick.py",
+      "role": "code",
+      "sha256": "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
+     }
+    ],
+    "id": "g1_kick",
+    "source": {
+     "kind": "platform",
+     "note": "model-based (inverse kinematics of both feet, a centre-of-mass loop; body.toml [kick] gains), written for the robot library; no learning"
+    }
    }
   ],
   "renderer": {

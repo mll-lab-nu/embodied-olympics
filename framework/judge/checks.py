@@ -46,9 +46,10 @@ INTEGRITY_CODES = {"world_lag_p99_s": "world_lag_p99", "world_lag_max_s": "world
 
 
 def miss_counts(meas: dict, key: str) -> tuple[int, int] | None:
-    """(late, total) behind a miss fraction, from the Host's integrity block (core 0.4.x: plan misses = the seats'
-    late acts and the platform sides' late commands of all acts and commands; render misses = late observations of all
-    observations); None when the block has no counts (an older Host: the fraction is judged alone)."""
+    """(late, total) behind a miss fraction, from the Host's integrity block (core 0.5.0: plan misses = the seats'
+    late acts of all acts; a platform side's own planning time is its program latency, never a plan miss; render
+    misses = late observations of all observations); None when the block has no counts (an older Host: the fraction
+    is judged alone)."""
     def n(k):
         v = meas.get(k)
         return int(v) if _number(v) else None
@@ -56,7 +57,7 @@ def miss_counts(meas: dict, key: str) -> tuple[int, int] | None:
         late, total = n("late_acts"), n("acts")
         if late is None or total is None:
             return None
-        return late + (n("platform_late") or 0), total + (n("platform_commands") or 0)
+        return late, total
     if key == "render_miss_fraction":
         late, total = n("late_observations"), n("observations")
         return (late, total) if late is not None and total is not None else None
@@ -213,9 +214,8 @@ def run_checks(ev, facts) -> Result:
         elif len(unrecorded) < len(locked):
             res.set("images_match_lock", True)
     # delivered resources. CPUs: the TaskSpec's `cpus` against the logical CPUs of the seat's whole cores (the size of
-    # its cpuset). fwspec taskspec.schema.yaml says physical cores, but the generator writes logical CPUs and the
-    # Runner's pool hands out whole cores by logical CPU (6 = 3 cores with their two threads); until the unit is
-    # decided, the judge counts logical CPUs (integration 10-20, fwint2_1020.md section 2 item 1).
+    # its cpuset). The unit is the vCPU, one hardware thread (Chi 10-31; fwspec taskspec.schema.yaml): the Runner's
+    # pool hands out whole cores by logical CPU (8 = 4 cores with their two threads), and the judge counts logical CPUs.
     need = (ts or {}).get("seat_resources") if task.get("kind") == "eo-taskspec/1" else None
     got = ((run.get("delivered") or {}).get("seats")) or {}
     if need and got:

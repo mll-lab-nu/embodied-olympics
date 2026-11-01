@@ -33,6 +33,7 @@ def versions(run_dir: Path, seat: str | None = None, distinct: bool = False) -> 
             continue
         ci = (fx.get("carry_in") or {}).get(s) or {}
         sd = ((summ.get("seats") or {}).get(s) or {}).get("snapshot_deploys") or {}
+        gw = ((summ.get("seats") or {}).get(s) or {}).get("gateway") or {}     # link.gateway_use (T16)
         rows = []
         for r in link.rows_of(ctl / s):
             rows.append({"run": rec.get("run_id") or str(run_dir), "line": ci.get("line") if isinstance(ci, dict)
@@ -43,7 +44,9 @@ def versions(run_dir: Path, seat: str | None = None, distinct: bool = False) -> 
                          "changed": r.get("changed") or {},
                          "files": r.get("files"), "unstored": r.get("unstored"),
                          "procs": [" ".join(p.get("argv") or []) for p in r.get("procs") or []],
-                         "deploys": sd.get(str(r["n"])) or [], "manifest": str(ctl / s / r["manifest"])})
+                         "deploys": sd.get(str(r["n"])) or [], "manifest": str(ctl / s / r["manifest"]),
+                         "gateway_requests": ((gw.get("by_snapshot") or {}).get(str(r["n"]), 0)
+                                              if gw.get("basis") == "gateway_log" else None)})
         if distinct:
             seen: dict = {}
             for r in rows:                          # a version: program + config / data files + weights
@@ -88,6 +91,7 @@ def cmd_replay(a) -> int:
     kw = {"vs": a.vs, "level": a.level, "backend": a.backend, "site": a.site, "scheduler": a.scheduler,
           "grace_s": a.grace}
     log = lambda m: print(f"[replay-controller] {m}", flush=True)  # noqa: E731
+    gw = {"gateway": a.gateway}                 # the post-match step keeps its own (the default, cut)
     if a.post_match:                    # the post-match step's check of a Run (framework/ckpt/postmatch.py)
         from framework.run import tasks  # noqa: PLC0415
         from . import postmatch  # noqa: PLC0415
@@ -101,16 +105,19 @@ def cmd_replay(a) -> int:
     if a.playable:
         row = replay.playable(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
                               seed=int(a.seeds.split(",")[0]) if a.seeds else None, acts=a.acts,
-                              match_s=a.match_s, log=log, state=a.state or "restore", drop=drop, **kw)
+                              match_s=a.match_s, log=log, state=a.state or "restore", drop=drop, **gw, **kw)
         print(json.dumps(row, indent=1))
         return 0 if row["playable"] == "yes" else 1
     if not a.seeds:
         raise SystemExit("eo replay-controller: give --seeds (held-out seeds; never the hidden official ones)")
     res = replay.run_matches(a.run, a.seat, snapshot=a.snapshot, deploy=a.deploy,
                              seeds=[int(x) for x in a.seeds.split(",") if x], parallel=a.parallel, out=a.out,
-                             log=log, state=a.state or "fresh", drop=drop, **kw)
+                             log=log, state=a.state or "fresh", drop=drop, **gw, **kw)
     print(json.dumps({"pooled": res["pooled"], "snapshot": res["snapshot"], "launch": res["launch"],
-                      "state": res["state"], "state_files": len(res["state_files"])}, indent=1))
+                      "state": res["state"], "state_files": len(res["state_files"]),
+                      "gateway": res["gateway"], "depends_on_online_model": res["depends_on_online_model"],
+                      **({"seed_warning": res["seed_warning"]} if res.get("seed_warning") else {})},
+                     indent=1))
     return 0
 
 
@@ -188,6 +195,10 @@ def register(sub) -> None:
                    "restore for --playable; recorded in launch.json and metrics.json / playable.json")
     p.add_argument("--drop", action="append", default=None, metavar="GLOB", help="also treat seat paths matching "
                    "GLOB as runtime state (repeatable; e.g. '*/course_map.json')")
+    p.add_argument("--gateway", default="cut", choices=("cut", "allow"), help="the replayed seat's model gateway: "
+                   "cut (default: every model request refused, no token spent) or allow (no model lock; the replay "
+                   "adds no credentials); recorded in launch.json with whether the version contacted the gateway in "
+                   "its match")
     p.set_defaults(f=cmd_replay)
     p = sub.add_parser("post-match", help="the deferred post-match checks: every Run under the paths whose "
                        "controllers/postmatch.json has an unchecked seat (post_match_check = record)")

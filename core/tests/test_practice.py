@@ -1,6 +1,6 @@
 """Tests of the practice service (core/practice.py, D1): the practice world's `now` and observation have the match's
 shape (compare_shapes against a headless match service of the same task), the seed offset, the realtime step (acts at
-the boundary, n steps, a stoppage resumed at once, the reaction delay), the turn step, refusals, and the HTTP service
+the boundary, n steps, a stoppage resumed at once, the planning budget L), the turn step, refusals, and the HTTP service
 (a process per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
 reply images (core/tests/fixture_images). Standard library + numpy + MuJoCo; run in the sim image:
     docker run --rm --cpus 2 --memory 4g --pids-limit 256 -v $PWD:/w -w /w -e MUJOCO_GL=osmesa \\
@@ -83,14 +83,35 @@ def test_realtime_step():
         assert exc.code == 409
 
 
-def test_realtime_reaction_delay():
+def test_realtime_world_speed_and_cameras_are_the_programs_choice():
+    """core 0.5.4: /new {"realtime": true, "slowdown": S, "cameras": false} (practice.rt_speed): S in [1, 50] (default
+    the match's), cameras true / false; anything else is the player's 400."""
+    cfg = rt_cfg(("A",), fmt="single")
+    assert practice.rt_speed({}, cfg) == {"slowdown": float(cfg.slowdown), "cameras": True}
+    assert practice.rt_speed({"slowdown": 1, "cameras": False}, cfg) == {"slowdown": 1.0, "cameras": False}
+    for bad in ({"slowdown": 0.5}, {"slowdown": 51}, {"slowdown": True}, {"slowdown": "1"}, {"cameras": 1}):
+        try:
+            practice.rt_speed(bad, cfg)
+        except practice.Refused as exc:
+            assert exc.code == 400, exc
+        else:
+            raise AssertionError(bad)
+    from core.realtime import RealtimeService
+    assert RealtimeService.draw_images is True
+    sub = practice._RTService.make.__code__.co_varnames
+    assert "images" in sub
+
+
+def test_realtime_planning_budget():
+    """core 0.5.0: an act takes effect at r + L, as in the match (no reaction delay D)."""
     cfg = rt_cfg(("A",), fmt="single")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
-    w.react = 3                                        # as a sport's [timing] reaction_delay_steps
+    assert not hasattr(w, "react")
+    w.plan = 3                                         # as a sport's [timing] layer_delay_steps
     w.now()                                            # the seat has seen step 0
     r = w.step({"acts": [{"type": "move", "v": 1, "entity": "e1"}], "n": 2})
     assert r["results"][0].get("pending") and r["results"][0]["effect_step"] == 3, r
-    r = w.step({"n": 5})                               # 0 + D = 3
+    r = w.step({"n": 5})                               # r + L = 0 + 3
     assert r["earlier"][0]["took_effect"]["step"] == 3 and r["now"]["pos"]["e1"] == 4.0, r
 
 
@@ -105,7 +126,7 @@ def test_realtime_delayed_effect_and_unit_drop():
     assert r["results"][0]["took_effect"]["step"] == 0 and r["now"]["pos"]["e1"] == 0.0, r
     r = w.step({"n": 3})                               # applied at the boundary of step 2: moves in steps 2 and 3
     assert r["now"]["pos"]["e1"] == 2.0, r
-    w.react = 50                                       # the next act is held past the unit's end (step 30)
+    w.plan = 50                                        # the next act is held past the unit's end (step 30)
     w.now()
     r = w.step({"acts": [{"type": "move", "v": -1, "entity": "e0"}], "n": 50})
     assert r["stoppages"] and r["results"][0].get("dropped") == "unit_over", r
@@ -127,7 +148,7 @@ def test_self_opponent():
 
 
 class _Mirror:
-    """A practice NPC for the fixture: it moves its entity against the seat's last observed position."""
+    """A practice player for the fixture: it moves its entity against the seat's last observed position."""
 
     def __init__(self, spec, seat, seed):
         self.seat, self.n = seat, 0
@@ -137,47 +158,47 @@ class _Mirror:
         return {"type": "move", "v": -1}
 
 
-def _npc_fixture(tmp: Path) -> str:
-    """The realtime fixture with a declared practice NPC (sport.toml [devworld.npc])."""
+def _pp_fixture(tmp: Path) -> str:
+    """The realtime fixture with a declared practice player (sport.toml [devworld.practice_player])."""
     import shutil
     d = tmp / "fixture"
     shutil.copytree(ROOT / "core" / "tests" / "fixture", d)
     toml = (d / "sport.toml").read_text()
     if "[devworld]" not in toml:
-        toml += '\n[devworld]\nopponents = ["none", "npc", "self"]\n'
-    toml += '\n[devworld.npc]\nname = "npc"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
+        toml += '\n[devworld]\nopponents = ["none", "practice_player", "self"]\n'
+    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
     (d / "sport.toml").write_text(toml)
     return str(d / "plugin.py")
 
 
-def test_npc_opponent():
-    """The black-box practice NPC (core/npc.py): it drives the seats that are not yours, every `every` steps, from the
-    observation of its seat, through the same action layer; without an NPC connection the opponent is refused."""
-    from core import npc as npc_mod
+def test_practice_player_opponent():
+    """The black-box practice player (core/practice_player.py): it drives the seats that are not yours, every `every` steps, from the
+    observation of its seat, through the same action layer; without a practice player connection the opponent is refused."""
+    from core import practice_player as pp_mod
     with tempfile.TemporaryDirectory() as tmp:
-        plugin = _npc_fixture(Path(tmp))
+        plugin = _pp_fixture(Path(tmp))
         cfg = rt_cfg(("A", "B"), fmt="duel")
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         from core import taskspec
         taskspec.reset()
         try:
-            practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
-            raise AssertionError("an NPC world without an NPC connection must be refused")
+            practice.PracticeWorld(plugin, cfg, "A", "practice_player", 0)
+            raise AssertionError("a practice player world without a practice player connection must be refused")
         except practice.Refused as exc:
             assert exc.code == 409
-        os.environ["PRACTICE_NPC_LOCAL"] = "test_practice:_Mirror"
+        os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
         taskspec.reset()
         try:
-            w = practice.PracticeWorld(plugin, cfg, "A", "npc", 0)
-            assert w.mine == ("A",) and w.npc_seats == ("B",) and isinstance(w.npc, npc_mod.Local)
+            w = practice.PracticeWorld(plugin, cfg, "A", "practice_player", 0)
+            assert w.mine == ("A",) and w.pp_seats == ("B",) and isinstance(w.pp, pp_mod.Local)
             r = w.step({"acts": [{"type": "move", "v": 1}], "n": 4})
-            assert r["npc"]["acts"] == 2 and r["npc"]["faults"] == 0, r       # it observed at steps 0 and 2
+            assert r["practice_player"]["acts"] == 2 and r["practice_player"]["faults"] == 0, r       # it observed at steps 0 and 2
             assert w.m.scores()["B"] < 0, w.m.scores()
-            view = w.npc_view("B")
+            view = w.pp_view("B")
             assert view["state"]["seat"] == "B" and "step" in view["state"], view
             w.close()
         finally:
-            os.environ.pop("PRACTICE_NPC_LOCAL", None)
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
             taskspec.reset()
 
 
@@ -333,6 +354,19 @@ def test_idle_worlds_close():
     worlds.reap()
     assert worlds.w == {} and not proc.is_alive()
     assert worlds.call("step", {"id": w["id"]})[0] == 404
+
+
+def test_practice_seats_hook_gets_the_opponent():
+    """A sport's practice_seats hook that takes opponent= is told the opponent (a "self" world: every seat yours); an
+    older two-argument hook is called as before."""
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(seats=("A", "B"))
+    new = lambda c, seat, opponent=None: tuple(c.seats) if opponent == "self" else (seat,)   # noqa: E731
+    old = lambda c, seat: (seat,)   # noqa: E731
+    assert practice.seats_of(new, cfg, "A", "self") == ("A", "B")
+    assert practice.seats_of(new, cfg, "A", "none") == ("A",)
+    assert practice.seats_of(old, cfg, "B", "self") == ("B",)
+    assert practice.seats_of(None, cfg, "A", "self") == ("A", "B")
 
 
 def main():

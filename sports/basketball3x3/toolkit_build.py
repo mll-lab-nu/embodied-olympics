@@ -11,8 +11,9 @@ checks that the committed files are what this writes):
                            BSD-3-Clause, bodies/unitree_g1/LICENSE) and FALCON (MIT, seat/lib/LICENSE.FALCON + notice)
   seat/lib/g1_spec.json    the numbers of the robot's low-level interface in the match: joint order and groups, joint
                            ranges, the speed limits a plan's rows are checked against, the URDF torque limits, Unitree's
-                           motor torque-speed curves, the hold servo's gains, the gain caps of a plan, the plan rules,
-                           FALCON's gains, the hand (D18), the carry pose
+                           motor torque-speed curves, the hold servo's gains, a plan's default gains and the
+                           simulator's gain stability bound, the plan rules, FALCON's gains, the hand (D18), the carry
+                           pose
 
     python3 sports/basketball3x3/toolkit_build.py          (repository root, Python with mujoco)
 """
@@ -133,15 +134,25 @@ def spec() -> dict:
             "max_rows": int(LL["max_rows"]),
             "one_plan_per_s": float(LL["min_plan_interval_steps"]) * float(W.B.dt),
             "kp_max": [float(x) for x in arb.kp_max],
-            "kd_max": [float(x) for x in arb.kd_max],
+            "kd_max": None if all(float(x) == float("inf") for x in arb.kd_max) else [float(x) for x in arb.kd_max],
+            "pd_damping": "implicit" if arb.act.implicit else "explicit",
+            "inertia_kg_m2": [float(x) for x in arb.act.inertia],
+            "default_kp": [float(x) for x in arb.default_kp],
+            "default_kd": [float(x) for x in arb.default_kd],
             "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): "
             "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 "
             "and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless "
             "every row is inside the joint ranges, consecutive rows differ by at most the speed limit x "
             "10 ms, the first row is within that of the group's current target (or, for a group taken "
             "from FALCON or a hold, of where its joints are), tau_row within the torque limits and the "
-            "gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row "
-            "(same gains)",
+            "gains >= 0; a kp above kp_max (the simulator's numerical-stability bound, not a property of "
+            "the real robot: bodies/gainbound.py) is clipped to it, kd has no bound (kd_max null): the "
+            "damping is integrated implicitly (pd_damping \"implicit\": the actuator carries -kd qd and "
+            "MuJoCo's implicitfast integrator treats it implicitly, on every motor the motor curve leaves "
+            "unclipped and on a clipped one braking its joint to a stop within the 1 ms step, |qd| "
+            "inertia_kg_m2 < 1 ms x |tau|; bodies/servo.py Actuators); without gains the legs "
+            "run at FALCON's and the waist and arms at default_kp / default_kd (Unitree's walking "
+            "deployment); when the rows run out the group holds the last row (same gains)",
         },
         "falcon": {
             "kp": [float(x) for x in FP.KP],
@@ -150,7 +161,8 @@ def spec() -> dict:
             "rate_hz": 50,
             "action_scale": FP.ACTION_SCALE,
             "command_max": [float(x) for x in W.B.decl["limits"]["walk"]["command_max"]],
-            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]],
+            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]]
+            if "command_accel" in W.B.decl["limits"]["walk"] else None,  # None: no rate limit
             "trained": FP.TRAINED.tolist(),
             "waist_max": FP.WAIST_MAX.tolist(),
             "heading_k": FP.HEADING_K,

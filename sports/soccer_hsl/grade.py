@@ -2,7 +2,7 @@
 artifacts episode.jsonl (team messages) and think_usage_<seat>.json (metering). The keys are the legacy tasks' keys
 (tools/olympiad/soccer/*/tests/grade.py) where the v0.2 record holds the value; README "Reward keys" lists the
 differences. official_config replaces the core's value with the legacy per-format rule (match: the level's own seeds and
-the slowdowns; duel / team: seeds 1-3 at x10); with a hidden official seed (core 0.2.14, the sport's registered set) the
+the slowdowns; duel / team: seeds 1-3 at x1, x2 or x10); with a hidden official seed (core 0.2.14, the sport's registered set) the
 core's value stands and only the slowdown rule can lower it (hidden_rule)."""
 import json
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 ROBOTS = ("A1", "A2", "B1", "B2")                             # + every other robot in the record's stats (3 v 3: A3, B3)
 OFFICIAL_SEEDS = {2: [202, 212, 222], 3: [303, 313, 323]}     # match: per opponent level (level 1: a warm-up, soccer-2v2-6)
 OFFICIAL_SLOWDOWNS = [1, 2, 5, 10]                            # match
-DUEL_SLOWDOWNS = [10]                                         # duel and team
+DUEL_SLOWDOWNS = [1, 2, 10]                                   # duel (x1 since soccer-rc-10, x2 the fallback) and team (x10)
 SEAT_KEYS = ("attempts", "applied", "refused", "refused_robot", "dropped", "observations")
 ROBOT_KEYS = ("goals", "own_goals", "shootout_goals", "touches", "passes_completed", "kicks", "kick_falls",
               "kicks_cancelled", "falls", "pushed_over", "penalties")

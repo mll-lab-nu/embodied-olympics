@@ -4,7 +4,83 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
+VERSION = "0.5.7"   # 0.5.7 (CFGALIGN, Chi 10-31 "one machine cap for every sport"; after #493's 0.5.6, which follows
+# #482's 0.5.5): core/machine.py, the one place for the official match machine: one match per MACHINE_VCPU (48, a
+# g4-standard-48) = the player seats + the world container (WORLD_VCPU 12 for every sport, split physics + referee 2 /
+# rendering 8 / plan workers 2: PLAN_VCPU_PER_SEAT 1 per Athlete seat, a task without plan workers gives them to
+# rendering) + the platform seat (a player seat's size) + SYSTEM_VCPU 2. The generator sizes the world's container
+# from it (sport.toml sim_cpus / plan_cpus are refused) and records the parts in the TaskSpec's `machine`; the world's
+# own behaviour is unchanged (no replay differs).
+# 0.5.6 (SCRIPTSEAT, Chi 10-31: two framework rules; after #482 / #483's 0.5.5, whose
+# core/workers.py CPU helpers and RO_WORLD_CPU / RO_HOST_CPUS / RO_CPUS_ALL / RO_PLATFORM_CPUS declarations it carries
+# verbatim). (1) Platform seats (core/platform_seat.py): a platform opponent (the official scripted levels L1-L3, any
+# platform-side opponent) plays as a player seat: its program in a process of its own on CPUs of its own
+# (RO_PLATFORM_CPUS "last:N", N the seat budget of the task's track: Athlete 4, Engineer 8; the generator adds them to
+# the world's container and the world's other threads and processes leave them, core/workers.leave_platform_cpus), its
+# observation through Match.platform_observe(side, k) after every step (the seat's latency: the plugin's channel), its
+# commands received like a seat's acts (r = the step the world is at when the reply arrives, under the lock; in
+# effect at r + L: acts.ActionQueue.platform_receive), applied through Match.apply(side, low), recorded and replayed
+# (the replay never runs the program); without a wall clock (core/local.py, goldens) each reply is waited for and
+# received at its observation's step. Declared by sport.toml [platform_seat]; MatchConfig.platform_seat (in the episode
+# header); final.json integrity.platform_seat (observations, replies, program time, receipt steps, backlog, CPUs).
+# (2) Plan workers (Chi 10-31): the Athlete track's platform skill planning (Sport.worker_call(obj, "plan", job)) runs
+# in dedicated per-seat plan workers: RO_PLAN_WORKERS per seat (Service.plan_call: the first free one), pinned to the
+# seat's own RO_PLAN_CPUS CPUs (core/workers.plan_cpus: the same N for every seat, below a platform seat's, exclusive:
+# no render worker, world thread or other seat there); a plan back after r + L is a late act (plan_miss), its lowered
+# command recorded as before (replays unchanged); sport.toml plan_workers (0: no planner; the Engineer track none),
+# N = core/machine.py PLAN_VCPU_PER_SEAT inside the world's cap (tools/generate.py sim_cpus); final.json
+# integrity.plan_workers
+# 0.5.5 (BMX1 10-30): a sport that draws its own images (Match.camera_job) streams too: its
+# Match gets camera_model = "stream" before its first camera job (its job then holds the current step's frame only),
+# the extra camera workers are the sport's own render kind, and a stream observation carries the job's metadata.
+# 0.5.4 (the every-step camera, Chi 10-30; core/stream.py): a task whose cameras are delivered
+# every step (TaskSpec sensors.delivery = every_step; sport.toml [observation] camera_model = "stream") takes a frame
+# of every seat at every control step (a job snapshot under the lock), draws it in the background in K camera workers
+# (RO_CAMERA_WORKERS), and an observation returns at once the frame of step k - L (a frame still being drawn: the
+# reply waits for it, a render miss; no frame of an earlier unit); final.json integrity.camera_stream (per seat: frames
+# taken / drawn / dropped, ready_steps, miss_fraction) and observe_wall_s. The camera-only simplification
+# [observation.camera_lod] (replacement meshes, floor-plane render grid, MSAA) for the players' images only; the PNG
+# level (RO_PNG_LEVEL). The world, its steps, the records and the replay are unchanged.
+# 0.5.3 (CLIFAST 10-30, Chi: "the command-line tool must become fast"): the seat's `game` command
+# costs the interpreter's start plus ~3 ms (official CPU tier: p50 ~13-14 ms, was ~95-100 ms in a seat image and ~0.3 s
+# with the client modules on a shared file system): core/game.py imports only os and sys, sends the match calls over a
+# plain socket with the C parts of json and hands everything else (a bare 429, a failed or dropped connection, a proxy)
+# to ro_client.Seat with the same body and request_id; tools/generate.py ships it as ro_game, compiled in the image,
+# behind a `python3 -S` launcher (core/taskspec.seat_defaults: the seat settings' defaults it reads without importing
+# the TaskSpec reader). Same commands, output, exit status, identity headers and review rule (core/tests/
+# test_game_fast.py: golden text of 0.5.0); the world, the records and the replays are unchanged
+# 0.5.2 (match rules 10-28 / 10-30): (1) draws by fixture: a Run's fixture may
+# allow a draw (eo-fixture/1 `draws`, the environment RO_DRAWS, a fixture-kind variable: a football round-robin
+# fixture); for a sport that declares a draw point (sport.toml [tiebreaks] draw_after, e.g. "goals") the Host sets
+# MatchConfig.draws to it (outcome.with_draws; a fixture allowing a draw for a sport without one is refused), the world
+# does not play the later tiebreaks (no shoot-out) and a match level after it ends as a draw (core/outcome.py: winner
+# None, decided_by "draw", Outcome.draw; final.json side_outcome "drew", result ranks 1 for both sides; grading counts
+# it complete, reward `draw` 1); /spec `result` says whether this match may end in a draw; every other fixture of the
+# same Task is decided as before (a playoff, an open board: the shoot-out); the episode header carries cfg.draws, so a
+# replay decides the same; testkit t_draws. (2) review windows by unit end reason: eo-taskspec/1 review.windows_s
+# {reason: seconds} (e.g. half_time 600) over review.window_s for a unit that ends for that Phase.reason (/spec
+# ready.review_timeout_by_reason_s); a Task without it is unchanged
+# 0.5.1 (offline replay in the world's float mode, REPLAYDIV 10-29; core/floatmode.py): the
+# episode header records the world's float mode ("numeric": {float_mode, env}: NPY_DISABLE_CPU_FEATURES,
+# OPENBLAS_CORETYPE, MKL_CBWR); episode.replay refuses another one (ValueError, float_check=False to skip), and
+# `python -m core.episode` / `python -m core.spectator` restart themselves under the recorded settings (an episode of an
+# earlier core: the Run's fingerprint.json next to its directory; --float-mode portable | native | ignore forces);
+# replay_check.json has "numeric". A portable match replayed natively on an AVX-512 host had diverged at step 2.
+# 0.5.0 (no reaction delay, decided 10-28): an act takes effect at e = r + L (r: the control
+# step at which the service admits it, L: the action layer's planning budget, 0 on the joint layer); the declared
+# reaction delay D (sport.toml [timing] reaction_delay_steps, eo-taskspec/1 action.reaction_delay_steps; core 0.2.18,
+# e = r + D + L since 0.4.0) is removed and refused (core/spec.check_removed, core/taskspec.read_eo): a program's own
+# compute and transport time is the program's business, the world does not wait. K = L + 1 in flight per robot by
+# default; an act whose layer plans nothing is queued under the admission's lock, so at L = 0 it takes effect at the
+# next boundary, never late; a platform side's commands follow the same rule (Chi 10-29): received at r (the
+# boundary where Match.platform_commands hands them over), in effect at r + L; its planner's time is its program
+# latency (final.json reaction.platform: effect - decision step), never a plan miss (plan_miss_fraction counts the
+# seats' acts only; the Judge likewise) (core/parity.py; an episode header recorded with D keeps D + L for its
+# replay); /spec timing and action carry no reaction_delay_steps; act replies no
+# seen_step; final.json `reaction`: on_time (was within_d) and program_latency_steps (effect - seen, was delay_steps),
+# a diagnostic; acts.ActionQueue(layer, *, delay, ..., plan) is keyword-only (no react); in-process screening can
+# simulate a program's latency (tools/screen/play.py --program-latency / --program-latency-dist, off by default)
+# 0.4.9 (post-match step, decided 10-24): with the TaskSpec option final_program = post_match (the
 # new default) every reply that carries a seat's state after the final whistle has `post_match`: the TaskSpec's request
 # (deliverables.post_match: text, file, window_s, token_budget), the window left (left_s) and affects_result false;
 # nothing during the match, no change to the timing, the effect steps, the records or the result; the `game` command
@@ -49,7 +125,7 @@ VERSION = "0.4.9"   # 0.4.9 (post-match step, decided 10-24): with the TaskSpec 
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
-# as plan misses in final.json integrity: platform_commands, platform_late)
+# as plan misses in final.json integrity: platform_commands, platform_late; core 0.5.0: no longer plan misses)
 # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
 # and of the process environment (tools/ci/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:

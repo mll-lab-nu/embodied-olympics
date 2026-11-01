@@ -85,7 +85,7 @@ def demo_taskspec(key: str, *, sides: list, first: list, cell: str, continuity: 
         "termination": {"rule": {"ref": "demo/units@1", "params": {"units": units},
                                  "text": f"At most {units} scoring units; the side ahead after the last unit wins."},
                         "max_units": units, "max_unit_sim_s": unit_sim, "max_sim_s": max_sim, "wall_bound_s": bound},
-        "action": {"reaction_delay_steps": 0, "layer_delay_steps": 0, "in_flight_per_robot": 1, "limits": "derived",
+        "action": {"layer_delay_steps": 0, "in_flight_per_robot": 1, "limits": "derived",
                    "batch": True, "safe_action": {"on_silence": "hold_last", "on_exit": "park",
                                                   "text": "Without a new command the robot holds its last target."}},
         "sensors": {"renderer": "mujoco-players",

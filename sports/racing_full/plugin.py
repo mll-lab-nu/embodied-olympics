@@ -95,8 +95,8 @@ class RacingFullMatch(MatchBase):
         self.config = config_of(cfg)
         self.w = WD.World(**self.config)
         self.dt = WD.DT
-        # core 0.4.7 (Chi 10-24, core/parity.py): the defender's commands take effect D + L steps (D = 3) after the
-        # state it answers, as the attacker's (before: 1 step)
+        # core 0.4.7 (Chi 10-24, core/parity.py): the defender's commands take effect L steps after the state it
+        # answers, as the attacker's (core 0.5.0: no reaction delay D, so L = 0: at once; before: 3, then 1 step)
         if self.w.passing:
             self.w.platform_link = parity.PlatformLink(parity.seat_timing(cfg, DECL), "B")
 

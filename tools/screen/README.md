@@ -18,13 +18,26 @@ python3 tools/screen/gates.py SPORT --data DIR --out DIR/gates.md --json DIR/gat
   load is above `--max-load`; a number in `DIR/JOBS` changes the limit while it runs). Results:
   `DIR/runs/<variant>/L<level>_s<seed>/result.json`. Re-running skips finished matches, so a batch can be extended
   with more seeds or variants.
-- `play.py` is `core/local.py`'s real-time loop plus a latency model: an action takes effect `D` control steps after
-  the observation it answers and is lowered by the action layer at that step (as the live service does), one action
-  per seat in flight. `D` is the sport's declared reaction delay (`sport.toml [timing] reaction_delay_steps`, core
-  0.2.18), the rule of the live service, so screening and the official matches agree; a hooks `DELAY` that differs is
-  an error. A sport that declares none keeps the hooks' `DELAY` (default 0) until it adopts the declaration. The
-  `[reference]` hook's `delay=` reaches play.py as `--sport-delay` and follows the same rule as the hooks' `DELAY`.
-  `--delay` overrides it for an experiment; `result.json` records `delay` and `delay_source`.
+- `play.py` is `core/local.py`'s real-time loop with an optional, simulated **program latency** (a tool option, not a
+  match rule; off by default). In the live match an act takes effect at `e = r + L` (core 0.5.0: `r` the control step
+  at which the service admits it, `L` the action layer's planning budget); the program's own compute and transport
+  time is the program's business, and in-process play has none. Off (`P = 0`): every seat observes every `--every`
+  steps and its act takes effect at once. `--program-latency P`: a seat observes when its program is free, and the act
+  answering the observation at step `k` takes effect at `k + P` (lowered by the action layer at that step, as the live
+  service does), one action per seat in flight. `--program-latency-dist FILE`: `P` sampled per decision from a
+  measured distribution (a JSON list of step counts, or `{"steps": [...], "weights": [...]}`; seeded from `--seed`).
+  Without either option the hooks' `DELAY` (the sport's screening choice) is `P`, or the `[reference]` hook's
+  `delay=` (passed as `--sport-delay`); `--delay` is a deprecated alias of `--program-latency`. The sport's
+  `[timing] reaction_delay_steps` (the declared reaction delay D) was removed in core 0.5.0 and is not read.
+  `result.json` records `program_latency` (`mode` off / fixed / dist, `steps`, the distribution's summary, `source`)
+  and, for older readers, `delay` / `delay_source`; a weighted distribution's median and p90 are the weighted ones.
+  `batch.py` passes `--program-latency` / `--program-latency-dist` through.
+- An experiment for the in-world platform side (a scripted opponent on `core/parity.PlatformLink`, which decides
+  and acts in the same step): `--platform-latency P` / `--platform-latency-dist FILE` give it a simulated program
+  latency too (off by default; not a match rule). `--platform-latency-mode busy` (default): its program is busy for
+  `P` steps after a decision and the decisions meanwhile are dropped, as a seat observes only when free; `pipe`: every
+  decision is delayed by `P`, in order. A decision at `k` takes effect at `k + L + P`. `result.json`
+  `platform_latency` records the setting and, per side, the decisions, the accepted ones and their latencies.
 - `gates.py` reads the results and the hooks' lists (without importing the hooks) and prints the four gates:
 
 | gate | rule (defaults) |
@@ -41,7 +54,7 @@ with the simulator directory at `/srv` (the sport's own modules importable, e.g.
 
 | name | kind | what |
 |---|---|---|
-| `FORMAT`, `ACTION_LEVEL`, `DELAY`, `LEVELS` | constants | the format the gates play (`match`: one seat against the scripted opponent), the action level, the effect delay in control steps (only for a sport that declares no `[timing] reaction_delay_steps`; deprecated), the official opponent levels |
+| `FORMAT`, `ACTION_LEVEL`, `DELAY`, `LEVELS` | constants | the format the gates play (`match`: one seat against the scripted opponent), the action level, the hooks' default simulated program latency in control steps (default 0: off; `--program-latency` overrides it), the official opponent levels |
 | `REFERENCE` | constant | the reference player's variant name |
 | `REPLICAS` | list | variants that change nothing that matters (the noise floor of a chaotic simulation) |
 | `BASELINES` | list | the simple baselines (fixed, random, reflex-only, middle-only, ... as the sport allows) |
