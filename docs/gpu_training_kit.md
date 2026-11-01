@@ -24,10 +24,35 @@ RTX 4090 (the class before 10-31 was one whole RTX 4090 with 24 GB per seat). On
 `framework/task/defaults.toml [seat.gpu]`; the TaskSpec writes `seat_resources.gpu_class =
 "rtxpro6000/mig-2g.48gb+gfx"` and `seat_resources.gpu_slice` (model, MIG profile, memory, equivalence), and chapter 5
 of the instruction states it. The pre-start check (`framework/backends/base.py gpu_class_matches`) accepts only an
-instance of that profile: a whole card or another slice is not of the class (a dev Run waives the row). The `+gfx`
+instance of that profile: a whole card or another slice is not of the class (a dev Run waives the row). The
+allocator (`tools/pool_alloc.py gpus`) hands each GPU seat its own MIG instance by its MIG UUID (the compose
+`device_ids` and apptainer's `CUDA_VISIBLE_DEVICES` take it as they take an index). `nvidia-smi -L` names an
+instance by its base profile (`MIG 2g.48gb` on the test VM), so the check compares the base; that the instance is
+the `+gfx` variant is not visible there. The `+gfx`
 profile is the MIG profile with graphics support (EGL rendering in the slice). The kit's torch build has sm_120 kernels
 (below), so the same image runs there. The throughput and PPO numbers in section 5 were measured on A100, A40 and RTX
 4090 cards, not yet on the official slice.
+
+### Allocating the halves
+
+A host whose RTX PRO 6000 is in MIG mode lists each instance under its GPU (`nvidia-smi -L` on the test VM, 10-31):
+
+```
+GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-...)
+  MIG 2g.48gb     Device  0: (UUID: MIG-d795bb51-...)
+  MIG 2g.48gb     Device  1: (UUID: MIG-3bb4d2a1-...)
+```
+
+- `tools/pool_alloc.py gpus()` turns that into one allocatable unit per instance (a GPU without MIG stays one unit);
+  the Runner's ledger holds a unit per GPU seat, so the two seats of a duel get the two halves and a third GPU seat
+  finds no room.
+- A seat's unit is `RCB_POOL_GPU_<seat>` = the instance's MIG UUID: the compose `device_ids` (docker's NVIDIA
+  runtime) and apptainer's `CUDA_VISIBLE_DEVICES` take it as they take an index. The seat's player and practice
+  containers share it; the world's container (physics, referee, rendering) never gets a GPU.
+- The pre-start check counts instances (`max_per_match`) and names each one "<GPU name> MIG <profile>". The listing
+  gives the base profile only (`2g.48gb`), so whether an instance is the `+gfx` variant is not checked there.
+- The seat's GPU usage meter (`framework/ckpt/gpu.py`) reads the parent GPU: a MIG instance's own utilisation is not
+  separated yet.
 
 ## 1. What is pinned
 

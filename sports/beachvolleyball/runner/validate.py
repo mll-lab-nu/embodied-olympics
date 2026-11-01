@@ -120,8 +120,8 @@ class Sim:
         self.pw_peak10, self.pw_peak1s = np.zeros(2), np.zeros(2)
         orig = arb.act.write
 
-        def write(dd, tau, _orig=orig):
-            t = _orig(dd, tau)
+        def write(dd, tau, kd=None, _orig=orig):        # kd: the damping (implicit PD, bodies/servo.py Actuators)
+            t = _orig(dd, tau) if kd is None else _orig(dd, tau, kd)
             req, out = np.asarray(tau)[:12], t[:12]
             cut = np.abs(out) < np.abs(req) - 1e-9
             self.clip_any += bool(cut.any())
@@ -216,8 +216,9 @@ class Sim:
         r = np.abs(qd) / self.leg_speed
         self.over_speed += bool((r > 1.0).any())
         self.peak_ratio = max(self.peak_ratio, float(r.max()))
-        self.peak_tau_ratio = np.maximum(self.peak_tau_ratio, np.abs(d.ctrl[arb.aid[:12]]) / self.tau_max)
-        p = np.maximum(d.ctrl[arb.aid] * d.qvel[arb.vadr], 0.0)          # W per motor (gear 1)
+        f = d.actuator_force[arb.aid]                        # the applied torque (with implicit PD damping ctrl
+        self.peak_tau_ratio = np.maximum(self.peak_tau_ratio, np.abs(f[:12]) / self.tau_max)   # is tau + kd qd)
+        p = np.maximum(f * d.qvel[arb.vadr], 0.0)                         # W per motor (gear 1)
         P = np.array([p[:12].sum(), p.sum()])
         i = self.n_ms % 1000
         self.pw_sum10 += P - self.pw[(i - 10) % 1000]

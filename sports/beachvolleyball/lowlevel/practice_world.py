@@ -37,9 +37,14 @@ YOU = 0
 
 
 class Practice:
-    def __init__(self, spec, x: float = 3.0, y: float = 0.0, yaw: float = 0.0, wind=(0.0, 0.0)):
-        self.w = W.World(spec, [wind[0], wind[1], 0.0], [], looks=False,
-                         open_robots=range(4) if spec.get("open_control") else ())   # (as a low duel's)
+    def __init__(self, spec, x: float = 3.0, y: float = 0.0, yaw: float = 0.0, wind=(0.0, 0.0), walkerless=False,
+                 sensing_seed=None):
+        """walkerless: no walking policy on any robot, as a low duel's when the seat is given none (plugin.py
+        PLAYER_WALKER); the skill diagnostic (evaluator.py api_case, not scored) keeps the walker standing its robot.
+        sensing_seed: the joint sensors' seed (world.World; a match's is its seed)."""
+        opn = range(4) if spec.get("open_control") else ()
+        self.w = W.World(spec, [wind[0], wind[1], 0.0], [], looks=False, open_robots=opn,   # (as a low duel's)
+                         walkerless=opn if walkerless else (), sensing_seed=sensing_seed)
         self.w.place(YOU, x, y, yaw)
         for i, (px, py) in zip(range(1, 4), PARKED):
             self.w.place(i, px, py, 0.0)

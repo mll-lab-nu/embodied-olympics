@@ -71,6 +71,11 @@ SWING_MAX = 5.0                                  # m/s: a faster hit is a stroke
 BLOCK_SPEED = 0.3                                # m/s: a slower hit of one palm by a robot without the ball is a block
 ELBOW_STRAIGHT = 1.394                           # rad: the elbow of the longest arm (shoulder to wrist 0.292 m)
 AZ_REL = math.radians(30.0)                      # rad: a block's arm this far outwards of the robot's heading
+FACE_TRIES = 8                                   # normals tried (the best first) for a block keeping the heading
+LEAN = (0.0, 0.35)                               # rad: the trunk's lean a block of the open reference plans on
+                                                 # (our runner stands leaning forward about 0.25 rad)
+FACE_AZ = np.radians(np.arange(-30.0, 90.1, 5.0))  # rad: a block's arm outwards of a heading the robot keeps
+                                                 # (ref_block_plan face: the open reference's, no turn on the way)
 BLOCK_HEEL = 0.04                                # m: a block meets the ball this far from its palm's centre towards
                                                  # the wrist (the heel: an effective mass of 3.6-11 kg over +-2.5 cm
                                                  # about it, the centre's 3-8, the corners' 1.6-2.5)
@@ -549,16 +554,20 @@ def serve_rows(lib, body: Body, state, arms_now, params, n_w: int, n_h: int, k_t
     return Q, QD, None
 
 
-def arm_lm(res, q, free, lo, hi, iters: int):
+def arm_lm(res, q, free, lo, hi, iters: int, jac=None):
     """Levenberg-Marquardt on an arm's joints `free` (within lo, hi) from angles q for the residual res(angles): at
-    most `iters` rounds (more than 60: on through 10^4 times more damping). (the angles, their residual)"""
+    most `iters` rounds (more than 60: on through 10^4 times more damping). jac(angles): res's derivatives along
+    `free` (else by finite differences: one forward kinematics in place of six a round). (the angles, their residual)"""
     r, lam = res(q), 1e-2
     for _ in range(iters):
-        J = np.empty((len(r), len(free)))
-        for c, k in enumerate(free):
-            dq = q.copy()
-            dq[k] += 1e-6
-            J[:, c] = (res(dq) - r) / 1e-6
+        if jac is not None:
+            J = jac(q)
+        else:
+            J = np.empty((len(r), len(free)))
+            for c, k in enumerate(free):
+                dq = q.copy()
+                dq[k] += 1e-6
+                J[:, c] = (res(dq) - r) / 1e-6
         step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
         q1 = q.copy()
         q1[free] = np.clip(q[free] + step, lo[free], hi[free])
@@ -591,7 +600,16 @@ def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
         f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
-    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters)
+
+    def jac(x):                                          # (res's derivatives: each joint turns what lies past it
+        c, nn, o, a = body.fk(np.zeros(3), np.eye(3), side, x)   # about its axis; the forearm only by the shoulder's)
+        f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
+        ax = a[free]
+        rows = [np.cross(ax, f).T * (np.array(free) < 3), np.cross(ax, nn if nn @ n >= 0 else -nn).T]
+        if p is not None:
+            rows.append(BLOCK_REACH * np.cross(ax, c - o[free]).T)
+        return np.vstack(rows + [0.02 * np.eye(len(free))])
+    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters, jac)
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
@@ -607,12 +625,14 @@ def block_posture(body: Body, side: str, n_trunk, arms_now, p=None, iters: int =
     return None if p is None else block_posture(body, side, n_trunk, arms_now, iters=iters)
 
 
-def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60):
+def ref_block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ_REL, iters: int = 60,
+                 lean: float = 0.0):
     """For a block along unit n by `arm`, its arm az_rel outwards of the robot's heading: (the heading, the palm's
-    centre from where the robot stands: its pelvis on the ground, the trunk upright stand_trunk above it, the unit
-    vector along the palm's face towards its heel), or None."""
+    centre from where the robot stands: its pelvis on the ground, the trunk upright (lean: pitched forward this
+    much, rad) stand_trunk above it, the unit vector along the palm's face towards its heel), or None."""
     yaw = math.atan2(n[1], n[0]) + (az_rel if arm == "right" else -az_rel)
-    R = rot_z(yaw)
+    c_, s_ = math.cos(lean), math.sin(lean)
+    R = rot_z(yaw) @ np.array([[c_, 0.0, s_], [0.0, 1.0, 0.0], [-s_, 0.0, c_]])
     q = block_posture(body, arm, R.T @ np.asarray(n, float), np.r_[READY, np.array(READY) * body.mirror("right")],
                       iters=iters)
     if q is None:
@@ -622,23 +642,40 @@ def block_stance(body: Body, arm: str, n, stand_trunk: float, az_rel: float = AZ
     return yaw, c, heel / np.linalg.norm(heel)
 
 
-def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool, rise: float,
-               az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,)):
+def ref_block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_trunk: float, back: bool,
+                   rise: float, az_rel: float = AZ_REL, iters: int = 60, swing: float = 0.0, z0=(1.0,), face=None,
+                   lean: float = 0.0):
     """A block by `arm` of a ball on path (tactics.Flight: its normal for a pass to target in our half h, back: over
     the net first; Flight.block_aim), the contact height where the block's straight arm (az_rel outwards of the
-    heading) meets the ball (block_stance) found in a few rounds from each height of z0 in turn (the first that
+    heading) meets the ball (ref_block_stance) found in a few rounds from each height of z0 in turn (the first that
     finds one: a ball low near the net may go over only met higher): (the time, the palm's centre (its heel,
     BLOCK_HEEL from it towards the wrist, r + 1 cm from the ball's centre), the normal, where to stand, the heading),
     or None. swing: an active block's palm speed along the normal at the contact (m/s; block_push), its palm
-    PUSH_SHORT short of the straight arm then."""
+    PUSH_SHORT short of the straight arm then. face: the robot keeps this heading (rad; the arm then FACE_AZ outwards
+    of it, the normals of the grid with such an azimuth); lean: the trunk's (ref_block_stance)."""
+    normals = None
+    if face is not None:
+        el, a = np.meshgrid(BLOCK_ELEV, FACE_AZ)
+        az = face - a if arm == "right" else face + a
+        normals = np.c_[(np.cos(el) * np.cos(az)).ravel(), (np.cos(el) * np.sin(az)).ravel(), np.sin(el).ravel()]
     for z in z0:
         for _ in range(6):
             got = flight.down_through(path, z)
             if got is None:
                 break
             t, p, v = got
-            aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing)
-            pose = None if aim is None else block_stance(body, arm, aim[0], stand_trunk, az_rel, iters)
+            left, pose = normals, None
+            for _ in range(FACE_TRIES if face is not None else 1):  # (keeping the heading: the next normal when
+                aim = flight.block_aim(p, v, h, target, court, rise, over=back, swing=swing, normals=left)
+                if aim is None:                                   # the arm cannot take one, a few times)
+                    break
+                if face is not None:                              # (the arm's azimuth that keeps the heading)
+                    az_n = math.atan2(aim[0][1], aim[0][0])
+                    az_rel = ((face - az_n if arm == "right" else az_n - face) + math.pi) % (2 * math.pi) - math.pi
+                pose = ref_block_stance(body, arm, aim[0], stand_trunk, az_rel, iters, lean)
+                if pose is not None or face is None:
+                    break
+                left = left[np.linalg.norm(left - aim[0], axis=1) > 1e-6]
             if pose is None:
                 break
             n, (yaw, c, heel) = aim[0], pose
@@ -730,21 +767,26 @@ class Flight:
         V = np.array(V, float)
         P = np.broadcast_to(np.asarray(p, float), V.shape).copy()
         land, cross = np.full((len(V), 3), np.nan), np.full((len(V), 2), np.nan)
-        top, alive, t = P[:, 2].copy(), np.ones(len(V), bool), 0.0
-        while t < t_max and alive.any():
-            ix = np.flatnonzero(alive)
-            u = V[ix] - self.wind
+        top, t = P[:, 2].copy(), 0.0
+        ix, crossed = np.arange(len(V)), np.zeros(len(V), bool)     # (the flights still up, packed: each row's
+        while t < t_max and len(ix):                                 # arithmetic as the whole set's, bit for bit)
+            u = V - self.wind
             a = G - self.k * np.linalg.norm(u, axis=1, keepdims=True) * u
-            P1 = P[ix] + V[ix] * dt + 0.5 * a * dt * dt
-            c = (np.sign(P[ix, 0]) != np.sign(P1[:, 0])) & np.isnan(cross[ix, 0])
-            s = P[ix[c], 0] / (P[ix[c], 0] - P1[c, 0])
-            cross[ix[c]] = (P[ix[c]] + s[:, None] * (P1[c] - P[ix[c]]))[:, 1:][:, ::-1]
+            P1 = P + V * dt + 0.5 * a * dt * dt
+            c = (np.sign(P[:, 0]) != np.sign(P1[:, 0])) & ~crossed
+            if c.any():
+                s = P[c, 0] / (P[c, 0] - P1[c, 0])
+                cross[ix[c]] = (P[c] + s[:, None] * (P1[c] - P[c]))[:, 1:][:, ::-1]
+                crossed |= c
             top[ix] = np.maximum(top[ix], P1[:, 2])
             down = P1[:, 2] < self.r
-            s = (P[ix[down], 2] - self.r) / (P[ix[down], 2] - P1[down, 2])
-            land[ix[down]] = np.c_[(P[ix[down]] + s[:, None] * (P1[down] - P[ix[down]]))[:, :2], t + s * dt]
-            alive[ix[down]] = False
-            P[ix], V[ix] = P1, V[ix] + a * dt
+            V = V + a * dt
+            if down.any():
+                s = (P[down, 2] - self.r) / (P[down, 2] - P1[down, 2])
+                land[ix[down]] = np.c_[(P[down] + s[:, None] * (P1[down] - P[down]))[:, :2], t + s * dt]
+                up = ~down
+                ix, crossed, P1, V = ix[up], crossed[up], P1[up], V[up]
+            P = P1
             t += dt
         return land, top, cross
 
@@ -977,8 +1019,13 @@ def meeting(flight, tab, pose, path, gap: float):
 
 # ------------------------------------------------------------------------------------------------ seeing the ball
 NEAR = 0.9                                       # m: a ball closer to a camera is not used
-RECEIVE_X = 2.95                                 # m off the net: where our receivers wait for a service (deep: a short
-                                                 # service is a high ball they walk forward to; 0.7 of the half)
+RECEIVE_X = (1.5, 2.95)                          # m off the net: where our two receivers wait for a service, staggered
+                                                 # (the one on y < 0 near, the other deep, as scripted.py's
+                                                 # READY_STAGGER: a short service drops in about 1.5 s, too soon for a
+                                                 # walk from deep; beach volleyball has no positional fault, FIVB 7.4);
+                                                 # one robot (the team format): the deep spot
+RECEIVE_Y = 0.7                                  # m: either side of the middle (the services come down mostly in the
+                                                 # middle: L1 within 0.4 m of it, L2 1.3 m, L3 1.6 m)
 DEFEND_X = 2.8                                   # m off the net: where our robots wait for the opponent's attack
 HIDE = 0.9                                       # m: a ball this close to one of our trunks is not used (our arms)
 
@@ -1328,6 +1375,7 @@ WALK_EVERY = 0.1                                 # s: low level: a walking robot
 PASS = (2.0, 0.0)                                # where a block we cannot send back goes (x off the net, y): our
                                                  # partner attacks from there
 RISE = 0.8                                       # m: a block's ball rises at least this above the contact
+PUSH_RISE = 1.2                                  # m: an active block's (scripted.py SWING_RISE)
 IN = (0.3, 0.2)                                  # m: in our model a ball lands this far inside the lines and passes
                                                  # this far above the net (and the service's 4 m)
 GAP = 0.04                                       # m: a stroke meets the ball whose centre passes this close (across)
@@ -1342,6 +1390,9 @@ SERVE_AT_S = 1.5                                 # s: low level, a two-hand serv
 
 
 class Reference:
+    KEEP_FACE = False                   # blocks with the robot facing the net (ref_block_plan face): OpenReference's
+    PUSH = 0.0                          # m/s: an active block's swing first (ref_block_plan swing; 0: still palms only)
+
     def __init__(self, spec, seat, seed=0, skill=None):
         self.spec, self.seed, self.skill = spec, int(seed), skill
         self.high = spec.get("action_level") == "high"
@@ -1695,8 +1746,13 @@ class Reference:
         old = self.key if isinstance(self.key, tuple) and self.key[1] == nxt else None   # our block of this touch
         done, chase = None, None
         for arm in ([old[3]] if old else []) + [a for a in ("right", "left") if not old or a != old[3]]:
-            plan = block_plan(self.body, self.flight, path, h, arm, (h * PASS[0], PASS[1]), COURT[:4], self.stand,
-                              True, RISE)
+            face, lean = (yaw, self.lean(robots)) if self.KEEP_FACE else (None, 0.0)
+            plan, swing = None, 0.0
+            for swing, rise in ((self.PUSH, PUSH_RISE),) * bool(self.PUSH) + ((0.0, RISE),):
+                plan = ref_block_plan(self.body, self.flight, path, h, arm, (h * PASS[0], PASS[1]), COURT[:4],
+                                      self.stand, True, rise, swing=swing, face=face, lean=lean)
+                if plan is not None:
+                    break
             if plan is None or plan[0] - lag < 0.3:
                 continue
             t_c, centre, n, stand, face = plan
@@ -1714,7 +1770,7 @@ class Reference:
                 steps = [{"type": "move", "x": float(stand[0]), "y": float(stand[1]), "yaw": face},
                          {"type": "hit", "in_s": round(t_c - lag, 4), "arm": arm,
                           "p": [round(float(x), 4) for x in centre], "n": [round(float(x), 4) for x in n],
-                          "speed": 0.0}]
+                          "speed": swing}]
                 if self.together(st, who, steps):
                     done = (key, who)
                     self.expect = (t + t_c - lag, centre + n * (self.flight.r + 0.01), None)
@@ -1815,10 +1871,12 @@ class Reference:
             if st["serving"] and e == st["server"]:
                 continue
             if not st["serving"]:                       # receiving: wait RECEIVE_X off the net (a walking G1 has
-                x = h * RECEIVE_X                       # no time to cross the half for a service)
-                if abs(r["x"] - x) > 0.1 and self.looking.get(e) != ("receive", x):
-                    self.looking[e] = ("receive", x)
-                    self.send(st, e, {"type": "move", "x": x, "y": r["y"], "yaw": 0.0 if h < 0 else math.pi})
+                near = len(robots) == 2 and self.zone[e] < 0     # no time to cross the half for a service)
+                x = h * RECEIVE_X[0 if near else 1]
+                y = RECEIVE_Y * self.zone[e] if len(robots) == 2 else r["y"]
+                if math.hypot(r["x"] - x, r["y"] - y) > 0.1 and self.looking.get(e) != ("receive", x, y):
+                    self.looking[e] = ("receive", x, y)
+                    self.send(st, e, {"type": "move", "x": x, "y": y, "yaw": 0.0 if h < 0 else math.pi})
                 continue
             read = st["serving"] and self.wind.heads < 10
             yaw = math.atan2(own[1] - r["y"], own[0] - r["x"]) if read else (0.0 if h < 0 else math.pi)
@@ -1826,6 +1884,11 @@ class Reference:
             if turn > 0.05 and self.looking.get(e) != round(yaw, 2):
                 self.looking[e] = round(yaw, 2)
                 self.send(st, e, {"type": "move", "x": r["x"], "y": r["y"], "yaw": yaw})
+
+    @staticmethod
+    def lean(robots) -> float:
+        """How far our robots' trunks lean forward now (rad; their mean pitch, within LEAN)."""
+        return float(np.clip(np.mean([r.get("pitch", 0.0) for r in robots.values()]), *LEAN))
 
     def candidates(self, robots, nxt, stand):
         """Who may take hit nxt, in order: the first hit by whoever already has it, then the nearer robot."""
@@ -1999,14 +2062,18 @@ class LocalSkill:
 
 
 # ------------------------------------------------------------------------------------------------ our own body control
-LEGS, WAIST, ARMS = slice(0, 12), slice(12, 15), slice(15, 29)   # /spec robot joints order
+WAIST_J = slice(12, 15)               # /spec robot joints order: the waist (ARMS above is the arm count)
 BRACE = True                        # a server stands braced (its legs held at the stance, stiff) until after its stroke;
                                     # False: on the runner, standing
 BRACE_KP, BRACE_KD = 8.0, 3.0       # the braced legs' gains: the runner's x these (at the runner's own gains a still
                                     # stance falls within 1.3 s; x 8 stands)
 BRACE_AFTER = 0.4                   # s: a server stays braced this long after its stroke's contact
-ROWS = 4                            # rows per joints command (one per control step; the last holds if the next is late)
-DECIDE_EVERY = 5                    # control steps between two of the reference's decisions in local play (its act)
+ROWS = 16                           # rows per joints command (one per control step; the last holds if the next is late:
+                                    # on the live service at x1 a command came every 8 steps, p90 13, with 4 rows the
+                                    # arms stopped between them and the toss and the stroke went astray)
+DECIDE_EVERY = 5                    # control steps between two of the reference's decisions (local play: its act; the
+                                    # live service: its camera thread's thinks, at most one per DECIDE_EVERY steps: a think
+                                    # at every frame took the interpreter from the control thread, 11-20 ms of every 10)
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
 
@@ -2111,6 +2178,9 @@ class OpenReference(Reference):
     In local play (act) one robot's command per call, the robots in turn (every 2 steps each: the runner's 20 ms),
     the decisions every DECIDE_EVERY steps."""
 
+    KEEP_FACE = True                    # (our runner turns and walks badly at once: a block met turning missed it)
+    PUSH = 3.0                          # (a still palm sends a service dropping at 6-8 m/s up 0.2 m: e about 0.3)
+
     def __init__(self, spec, seat, seed=0):
         skill = LocalSkill(spec, f"{seat}_{id(self)}")             # (its strokes: our skill's, as /spec strokes)
         self.run = own_module("runner")
@@ -2128,6 +2198,8 @@ class OpenReference(Reference):
         self.placed = None                                           # (score, situation) seen: a new placement
         self.decided, self.turn = None, 0                            # local play: the last decision's step; whose
         self.delay = LOCAL_DELAY                                     # steps from a state to its command's effect
+        self.live, self.sends = False, {}                            # live service (play): robot -> its service
+                                                                     # plan (live_plan)
 
     # ------------------------------------------------------------------ the decisions
     def robot(self, st, e) -> dict:
@@ -2137,7 +2209,7 @@ class OpenReference(Reference):
     def new_rally(self):
         super().new_rally()
         if hasattr(self, "arms"):
-            self.arms, self.brace_until = {}, {}
+            self.arms, self.brace_until, self.sends = {}, {}, {}
 
     def think(self, view):
         """The Reference's perception and decisions (its act) into the robots' channels: walks (ch walk), arm plans
@@ -2178,14 +2250,32 @@ class OpenReference(Reference):
                     continue
                 self.swings[e] = t + in_s
                 body = self.skill.call("hit", in_s, *(item[x] for x in ("arm", "p", "n", "speed")),
-                                       state=st["robots"][e] | {"t": t, "step": k})
+                                       state=self.standing(st, e, item) | {"t": t, "step": k})
                 if body:
                     self.plan(st, e, body, k + 1)
             elif item["type"] == "plan":                   # a two-hand service's rows (serve_two)
-                self.plan(st, e, item, k + 1)
+                if self.live:                              # (live: to the platform as one plan: live_plan; into
+                    self.sends[e] = dict(item, k1=k + 1)   # Arms once it is taken, begin)
+                else:
+                    self.plan(st, e, item, k + 1)
                 if self.aimed:
                     self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
         self.rewalk_all(st, k)
+
+    def standing(self, st, e, item) -> dict:
+        """Robot e's state for our skill's hit `item`: a block's, active or not (its arm on the trunk as it stands
+        then; an active one's corrections from the trunk as it is, our skill's step) on the trunk
+        where its walk ends, leaning as it does now (our runner stands leaning forward about 0.25 rad), turned to face
+        the way (decide sends a block with the walk to its spot: from the trunk as it is now, a block of a ball still
+        out of reach has no arm); a stroke's as it is (its corrections follow)."""
+        rob, nav = st["robots"][e], self.ch.get(e, {}).get("nav")
+        if nav is None or item["arm"] == "both" or abs(item["speed"]) > SWING_MAX:
+            return rob
+        turn = 0.0 if nav.face is None else nav.face - rob["yaw"]
+        w, x, y, z = rob["pelvis_quat"]                    # (wxyz) turned about the world's z by `turn`
+        c, s = math.cos(turn / 2), math.sin(turn / 2)
+        return rob | {"x": float(nav.goal[0]), "y": float(nav.goal[1]),
+                      "pelvis_quat": [c * w - s * z, c * x - s * y, c * y + s * x, c * z + s * w]}
 
     def plan(self, st, e, body, k0):
         """An arm plan of robot e (its rows from step k0, or the body's own k0) into its Arms."""
@@ -2228,7 +2318,7 @@ class OpenReference(Reference):
         lg = self.legs.get(e)
         if lg is None:
             lg = self.legs[e] = Legs(self.run)
-            lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST], float)
+            lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST_J], float)
         ar = self.arms.get(e)
         if ar is None:
             ar = self.arms[e] = Arms(rob["arm_targets"], OPEN_KP, OPEN_KD)
@@ -2247,12 +2337,60 @@ class OpenReference(Reference):
             QD.append(np.r_[np.zeros(15), np.zeros(14) if qda is None else qda])
             TAU.append(np.r_[np.zeros(15), np.zeros(14) if taua is None else taua])
             if j == first:
-                kp, kd = np.r_[kp_l, self.kp0[WAIST], kp_a], np.r_[kd_l, self.kd0[WAIST], kd_a]
+                kp, kd = np.r_[kp_l, self.kp0[WAIST_J], kp_a], np.r_[kd_l, self.kd0[WAIST_J], kd_a]
         cmd = {"type": "joints", "entity": e, "q": np.round(Q, 4).tolist(), "qd": np.round(QD, 3).tolist(),
                "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
         if self.ff:
             cmd["tau"] = np.round(TAU, 3).tolist()
         return cmd
+
+    def live_plan(self, st, e, k):
+        """Live service, robot e at the state st (step k): the two-hand service's rows (sends, from serve_two) as one
+        arm plan act without k0 the first time: the platform runs them all from the step it takes it, whatever the
+        act's delay (as joints rows each command started 1-3 steps late or early at random, a palm at 11 m/s 11-33 cm
+        off: half the x1 services missed; a plan with k0 that came late lost its first rows). False while the plan
+        runs (a joints command would replace it); None otherwise: its joints command as usual (also once the
+        platform's arm targets left the plan's rows: then the same rows go on from Arms as joints)."""
+        p = self.sends.get(e)
+        if p is None:
+            return None
+        if "sent" not in p:
+            p["sent"] = k
+            return {x: p[x] for x in ("type", "entity", "groups", "q", "qd", "kp", "kd") if x in p}
+        if "k0" not in p:
+            return False
+        j = k - p["k0"]
+        if j >= len(p["q"]):
+            self.sends.pop(e, None)
+            return None
+        if j >= 2 and np.abs(np.asarray(p["q"][j - 2:j + 2]) - st["robots"][e]["arm_targets"]).max(axis=1).min() > 0.02:
+            self.unplanned(st, e, k, f"not followed at row {j}")
+            return None
+        return False
+
+    def begin(self, st, e, k0):
+        """Robot e's service rows from step k0 (row 0 then) in our copy (Arms), the contact's time and the brace
+        moved to match."""
+        p = self.sends.get(e)
+        if p is None:
+            return
+        shift, p["k0"] = k0 - p.get("k0", p["k1"]), k0
+        self.plan(st, e, p, k0)
+        if self.aimed:
+            self.aimed = (*self.aimed[:2], self.aimed[2] + shift / RATE)
+            self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
+
+    def unplanned(self, st, e, k, why):
+        """Robot e's service plan refused or left by the platform: its rows as joints from step k + 1, from the row
+        nearest where its arms' targets are."""
+        import sys as _sys
+        p = self.sends.get(e)
+        if p is None:
+            return
+        i = int(np.argmin(np.abs(np.asarray(p["q"]) - st["robots"][e]["arm_targets"]).max(axis=1)))
+        print(f"service plan of {e} {why}: joints from row {i}", file=_sys.stderr, flush=True)
+        self.begin(st, e, k + 1 - i)
+        self.sends.pop(e, None)
 
     def act(self, view):
         """Local play (a call every control step): the decisions every DECIDE_EVERY steps, then one robot's command,
@@ -2283,6 +2421,7 @@ class OpenReference(Reference):
         batch of every robot's joints command per control step, from the state of the act's own reply (status when
         there is none), each command's rows from the step it takes effect (the act's delay, measured from the replies)
         and the runner's state carried forward to then; the camera thread perceives each new frame and decides (think)."""
+        import json as _json
         import sys as _sys
         import threading
         import time as _time
@@ -2293,6 +2432,7 @@ class OpenReference(Reference):
             period = 0.01
         stop, eye = threading.Event(), type(c)(c.base, c.seat)
         self.think_s, delays = [], []                  # diagnostics: the wall time of each think; the act's delays
+        self.live, plans = True, []                    # plans: each service plan's first row's step - its send step
 
         def see():
             seen = None
@@ -2317,12 +2457,13 @@ class OpenReference(Reference):
                         print(f"think: {type(exc).__name__}: {exc}", file=_sys.stderr, flush=True)
                     dt = _time.monotonic() - t0
                     self.think_s.append(dt)
-                    _time.sleep(max(0.0, 0.8 * period - dt))
+                    _time.sleep(max(0.0, DECIDE_EVERY * period - dt))
                 else:
                     _time.sleep(0.2 * period)
         th = threading.Thread(target=see, daemon=True)
         th.start()
-        last_k, nxt = None, None
+        last_k, nxt, sent = None, None, []             # sent: the steps of the states our acts were made on
+        falls, down = {}, {}                           # diagnostics: each robot's falls (fallen in the states seen)
         try:
             while True:
                 now = nxt if nxt is not None else c.call("status")
@@ -2347,13 +2488,33 @@ class OpenReference(Reference):
                     self.placement(now)
                     continue
                 if self.placement(now):
-                    self.legs, self.arms = {}, {}
+                    self.legs, self.arms, self.sends = {}, {}, {}
                 k = int(round(now["time_s"] * RATE))
-                first = k + self.delay
-                acts = [a for a in (self.command(now, e, k, first) for e in sorted(now["robots"])) if a is not None]
+                first, acts = k + self.delay, []
+                for e in sorted(now["robots"]):
+                    f = bool(now["robots"][e].get("fallen"))
+                    falls[e] = falls.get(e, 0) + (f and not down.get(e, False))
+                    down[e] = f
+                    a = self.live_plan(now, e, k)
+                    if a is None:
+                        a = self.command(now, e, k, first)
+                    if a:
+                        acts.append(a)
                 if not acts:
                     continue
                 rep = c.act(acts)
+                sent.append(k)
+                res = {r.get("entity"): r for r in rep.get("results") or []}
+                for e in [a["entity"] for a in acts if a["type"] == "plan" and a["entity"] in self.sends]:
+                    r = res.get(e) or {}
+                    why = (r.get("took_effect") or {}).get("refused") or r.get("error")
+                    if why:                            # (refused: its rows as joints)
+                        self.unplanned(now, e, k, f"refused ({str(why)[:120]})")
+                    elif r.get("effect_step") is not None:     # (taken: its row 0 at the step it took effect)
+                        self.begin(now, e, int(r["effect_step"]))
+                        plans.append(self.sends[e]["k0"] - k)
+                    else:                              # (the batch not taken: sent again)
+                        self.sends[e].pop("sent", None)
                 got = rep.get("now") if not rep.get("http_status") else None
                 if isinstance(got, dict) and got.get("time_s") is not None:
                     delays.append(int(round(got["time_s"] * RATE)) - k)
@@ -2362,6 +2523,16 @@ class OpenReference(Reference):
                     nxt = got
         finally:
             stop.set()
+            gap = np.diff(sent) if len(sent) > 1 else np.zeros(1)
+            th_ms = 1e3 * np.asarray(self.think_s or [0.0])
+            print(_json.dumps({"reference_timing": {             # (the player's log: the control loop's health)
+                "acts": len(sent), "act_gap_steps_p50_p90_max": [float(np.percentile(gap, 50)),
+                                                                 float(np.percentile(gap, 90)), int(gap.max())],
+                "think_ms_p50_p99_max": [round(float(np.percentile(th_ms, 50)), 1),
+                                         round(float(np.percentile(th_ms, 99)), 1), round(float(th_ms.max()), 1)],
+                "delay_steps_p50_p90": [float(np.percentile(delays or [0], 50)),
+                                        float(np.percentile(delays or [0], 90))],
+                "service_plans_start_steps": plans, "falls": falls}}), file=_sys.stderr, flush=True)
 
 
 class Random:

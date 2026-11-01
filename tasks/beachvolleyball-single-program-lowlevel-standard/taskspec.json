@@ -42,13 +42,21 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 2,
+    "threads": 2,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 8
   },
   "platform_seat": {
-   "vcpu": 8
+   "vcpu": 16
   },
   "practice_players": {
    "count": 1,
@@ -56,13 +64,14 @@
   },
   "seats": {
    "count": 1,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 47,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -132,7 +141,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
@@ -165,7 +174,7 @@
     "height": 360,
     "history": 1,
     "id": "head1",
-    "latency_steps": 6,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 640
    },
@@ -173,11 +182,12 @@
     "height": 360,
     "history": 1,
     "id": "head2",
-    "latency_steps": 6,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 640
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -262,7 +272,7 @@
    "ref": "beachvolleyball/single@beachvolleyball-19",
    "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 16-all the next point wins, so every match has a winner; there are no draws."
   },
-  "wall_bound_s": 7581.8
+  "wall_bound_s": 3120.9
  },
  "timing": {
   "clock_s": null,
@@ -271,14 +281,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7961.0
+  "wall_cap_s": 3277.0
  },
  "title": "Beach volleyball 2 v 2 · Fixed opponent · Engineer",
  "tools": {

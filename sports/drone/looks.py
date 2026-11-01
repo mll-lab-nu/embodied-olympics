@@ -109,12 +109,14 @@ def hall_parts(hall, bounds, start, gate1_yaw, lights, cutaway=False):
     kb = 1.1                                       # dark kick boards in front of the netted walls
     cx, cy, hx, hy = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
     zc = z1 / 2                                    # safety nets: a netted plane just inside each wall
-    for pos, size, zaxis in [((cx, y1 - 0.045, zc), (hx, zc), (0, -1, 0)), ((cx, y0 + 0.045, zc), (hx, zc), (0, 1, 0)),
-                             ((x1 - 0.045, cy, zc), (hy, zc), (-1, 0, 0)), ((x0 + 0.045, cy, zc), (hy, zc), (1, 0, 0))]:
+    for n, (pos, size, zaxis) in enumerate([((cx, y1 - 0.045, zc), (hx, zc), (0, -1, 0)),
+                                            ((cx, y0 + 0.045, zc), (hx, zc), (0, 1, 0)),
+                                            ((x1 - 0.045, cy, zc), (hy, zc), (-1, 0, 0)),
+                                            ((x0 + 0.045, cy, zc), (hy, zc), (1, 0, 0))]):
         if cutaway and zaxis == (0, 1, 0):
             continue
         ya = (-zaxis[1], zaxis[0], 0)              # the plane's x along the wall, y up, normal (z) into the hall
-        out.append(f'<geom type="plane" pos="{pos[0]:.6g} {pos[1]:.6g} {pos[2]:.6g}" size="{size[0]:.6g} '
+        out.append(f'<geom name="net_{n}" type="plane" pos="{pos[0]:.6g} {pos[1]:.6g} {pos[2]:.6g}" size="{size[0]:.6g} '
                    f'{size[1]:.6g} 0.1" xyaxes="{ya[0]} {ya[1]} 0 0 0 1" material="look_net" {V}/>')
     out.append(_box((cx, y1 - 0.02, kb / 2), (hx, 0.02, kb / 2), mat="look_board"))
     if not cutaway:

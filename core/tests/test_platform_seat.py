@@ -63,7 +63,8 @@ def test_local_process_seat_is_the_inline_match_and_replays():
     r = local.play(_sport(), _cfg(), {"A": _player("A")}, data=data, render=False, plugin=PLUGIN)
     rows = read_rows(data / "episode.jsonl")
     head = rows[0]
-    assert head["cfg"]["platform_seat"] == {"cpus": 4, "mode": "process"}, head["cfg"]   # Athlete budget by default
+    assert head["cfg"]["platform_seat"] == {"cpus": platform_seat.TRACK_CPUS["athlete"], "mode": "process"}, \
+        head["cfg"]                                                   # the Athlete seat size by default
     plat = [x for x in rows if x["ev"] == "cmd" and x["seat"] == "P"]
     assert plat and all(x["k"] % 4 == 0 for x in plat), [x["k"] for x in plat][:10]   # received at its own step
     assert {x["cmd"]["pid"] for x in plat} != {os.getpid()}                              # its own process
@@ -163,7 +164,8 @@ def test_cpu_layout_is_exclusive():
                 os.environ[k] = v
     d = {"formats": {"match": {"seats": ["A"], "opponent": True}, "duel": {"seats": ["A", "B"]}},
          "platform_seat": {}}
-    assert platform_seat.cpus_for(d, "match", "engineer") == 8 and platform_seat.cpus_for(d, "match", "athlete") == 4
+    assert platform_seat.cpus_for(d, "match", "engineer") == platform_seat.TRACK_CPUS["engineer"] == 16
+    assert platform_seat.cpus_for(d, "match", "athlete") == platform_seat.TRACK_CPUS["athlete"] == 16
     assert platform_seat.cpus_for(d, "duel", "athlete") is None
     d["platform_seat"] = {"formats": ["match"], "cpus": 6}
     assert platform_seat.cpus_for(d, "match", "athlete") == 6

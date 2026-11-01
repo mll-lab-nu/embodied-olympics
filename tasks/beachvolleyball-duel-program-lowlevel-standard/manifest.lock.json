@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e1b68b14d64326760901bbbf80e9143663f951e0dbe5eb6e1b111da64546b5ca",
+   "digest": "sha256:690d250c4fc890e0655ed2c12280d9c2a25b0d1ad9d1fd79b6f528d7783e9967",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:99c7a7dddb9687fa8188d785c30845b1d9cff494c2f76e6502f7bf21e8c4fe70",
+   "digest": "sha256:aa77b04e145764614a2db8d2956ef0857f056519da8afe4996b7920898c5a177",
    "ref": "beachvolleyball-judge@beachvolleyball-19"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d365e7ed9b0692c2b11eed1108b9e87581076e7b9e37c25c17b8748734912764",
+   "digest": "sha256:cbe3e00c7b49a2c51ec7ab17d6f0a3e4e39087439a9408e6add74df9d9ddc31a",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,17 +24,17 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:9cc2806b283f39e55884e6c1ba24c73b0eb259742a002e75bc5d0fa3c8b7746c",
+   "digest": "sha256:bd8f43f65706402afc7d6a752de2b65239d0c5b0ada3e6f448185236a43f8f0a",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.10"
   },
   "robot_assets": {
-   "digest": "sha256:e0c64e801fe0cca537f577c53a21a0c3d86745299f1ce3b9229bdfceda218305",
+   "digest": "sha256:ac8d8328b1e00db3c17694323c8680c925c5ba3db705d43866ec2e62064074d6",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b8ed3264b7662558c2bfc9a752ea56ae5ec3fed760ac4d53d299af58f1e7db64",
+   "digest": "sha256:0447a58965dd2d2e29ed2d01fbd567f29993991e4ac7fad528c3576dfa56f112",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:611c86bedab71e5805007618957b35590a389891f29234f07c9624e623935a28",
+   "digest": "sha256:048f0d2d90292cc8134d05f4dcd57851fe71589c646ea811d1cebf485456e054",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:3983581c6fe01710c35e54cd99f634c348f43e35a69c576625b710d9230345b6",
+   "digest": "sha256:cfa40fe08f1f5b5b1baf1faaf67303f15fefefb6a2212b4ec57696fe7c8fe6fd",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:cea38ad3bb7188d308e335cbe8685e4e52662e557acea67361aa37cc9ec40386",
+   "digest": "sha256:959e5ee1d0a0e4547dc2a9dc89ca39f7b77bd57de677216202f066d8ebde46e9",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0b1f66c091f01df1ade176d5f5e32d725d82ba3e5b3126d18532877e34b0d72a",
+  "digest": "sha256:bcb391464430562eee7019649d4335e73a78bbd8eaedb1abc87644da2725a51d",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.10",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:cce0fcbbfb69fa5b60e2d6a5efc7f42f23fae4c5085cf778feedcac24588e20f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:647e16de460feb9d4c2c3c9ce03844e027a588b8f5763ed12b013b7b7bc73f41",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-19"
@@ -125,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:a59895038d5c6123a5d9f9fdfaeccdcc4dfa731a6eccf13802d1458884a1a315",
+  "digest": "sha256:c7485e14beb4226ff32d98684d7e515314a98f6b127d602a7c0ffe24f8ab3cf9",
   "path": "taskspec.json"
  }
 }

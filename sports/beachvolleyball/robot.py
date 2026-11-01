@@ -150,7 +150,10 @@ def stand(walker: str) -> list:
     if walker == "agile":
         from bodies.unitree_g1.agile import Agile
         return [float(x) for x in Agile(B.decl).default] + [0.0, 0.0, 0.0] + ARM_REST
-    return list(B.decl["walk"]["falcon"]["default_angles"][:15]) + ARM_REST
+    falcon = (B.decl.get("walk") or {}).get("falcon")       # (the seat's practice copy holds no walker files: the body's
+    if falcon is None:                                      # [legs] stance, FALCON's default_angles' same numbers, waist 0)
+        return [float(x) for x in B.decl["legs"]["stance"]] + [0.0, 0.0, 0.0] + ARM_REST
+    return list(falcon["default_angles"][:15]) + ARM_REST
 
 
 def keep_out(m, standing) -> dict:

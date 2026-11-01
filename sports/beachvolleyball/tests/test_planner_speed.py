@@ -1,5 +1,6 @@
 """The scripted pair's planner made faster for real time (task 30, v0.1 1.4: the platform seat at x1): each speed-up
 against the code it replaced (kept here as the reference), on random inputs. Bit for bit where the speed-up claims it."""
+import pickle
 import sys
 from pathlib import Path
 
@@ -129,3 +130,48 @@ def test_arm_ik_derivatives_match_finite_differences():
             if a is not None:
                 assert np.abs(a - b).max() < 1e-5
     assert max(errs) < 1e-5
+
+
+def test_snapshot_pickle_is_the_same():
+    """planproc._Out passes the plain objects (most of a snapshot's) at once: the same bytes as before (every object
+    asked for a persistent id), the first time (the shared objects sent once) and after."""
+    import io
+    import types
+
+    import mujoco
+    import planproc
+    import scripted
+    from core.episode import load_plugin
+    from core.sport import MatchConfig
+    sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
+    pin = type(sport).spec.__globals__["PIN"]
+    m = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                                action_level="low", level=4, params=pin))
+    for _ in range(30):
+        m.W.step()
+
+    class Before(planproc._Out):
+        def persistent_id(self, o):
+            if isinstance(o, types.ModuleType):
+                return ("mod", o.__name__)
+            if isinstance(o, mujoco.MjModel):
+                return ("model",)
+            if isinstance(o, mujoco.MjData):
+                if id(o) in self.datas:
+                    return ("data",)
+                self.datas.add(id(o))
+                return ("data", {k: getattr(o, k) for k in planproc.fields(o.model)}, float(o.time))
+            if id(o) in self.shared:
+                if id(o) in self.sent:
+                    return ("once", id(o))
+                self.sent[id(o)] = o
+                return ("once", id(o), pickle.dumps(o, protocol=5))
+            return None
+
+    def dump(cls, sent):
+        f = io.BytesIO()
+        cls(f, sent, {id(o): o for o in [*m.W.weights(), m.body, m.W.xml]}).dump(scripted.Ahead(m))
+        return f.getvalue()
+    a, b = {}, {}
+    for _ in range(2):
+        assert dump(Before, a) == dump(planproc._Out, b)

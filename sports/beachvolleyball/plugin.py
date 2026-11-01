@@ -80,8 +80,10 @@ def _service_defaults():
 _service_defaults()
 S = DECL["spec"]
 REVISION = DECL["sport"]["revision"]
-WIND_POLES = [[-4.0 * SCALE, HALF_W + 2.5, 3.6], [4.0 * SCALE, HALF_W + 2.5, 3.6]]   # in the far free zone, the
-                                                             # socks above the net
+WIND_POLES = [[-4.0 * SCALE, HALF_W + 2.5, 2.0], [4.0 * SCALE, HALF_W + 2.5, 2.0]]   # in the far free zone; the
+                                                             # mouths at 2.0 m (3.6 m before 11-01: about 30 deg above
+                                                             # the head camera's horizon from the court, outside its
+                                                             # +-21 deg; a calm sock hangs 1.8 m, its tail 0.2 m up)
 AREA = (HALF_L + 3.5, HALF_W + 3.0)                          # m: |x|, |y| within the boards (the free zone: 3.5 m
                                                              # beyond the end lines, 3 m beyond the sidelines; not
                                                              # scaled with the court: D7)
@@ -812,7 +814,7 @@ def hit_hint(match, i, cmd, why: str) -> dict:
 
 
 class VolleySport:
-    name, protocol, revision, source_dirs, workers = "beachvolleyball", "realtime", REVISION, [HERE], ()
+    name, protocol, revision, source_dirs, workers = "beachvolleyball", "realtime", REVISION, [HERE], ("render",)
 
     def build(self, cfg):
         drill = os.environ.get("RCB_DRILL")               # a training-ground drill (drill.py), never a match

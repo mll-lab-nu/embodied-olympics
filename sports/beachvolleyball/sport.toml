@@ -252,7 +252,7 @@ open_note = "Timing: a command takes effect at the first 10 ms control step afte
 implements = ["hit"]
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
-tools = ["joint_interface", "robot_model", "ik_library", "practice_client", "robot_sim", "sim_waiting", "sim_robot", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_realism", "bodies_sensing", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license"]
+tools = ["joint_interface", "robot_model", "ik_library", "practice_client", "robot_sim", "sim_waiting", "sim_robot", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_realism", "bodies_sensing", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license", "twin_model", "execution_chain", "gpu_training_env", "gpu_twin", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity"]   # the GPU training kit ([seat.low.train_kit])
 forbidden = ["hit"]                   # no task skill at this level (no hit; no kick: the library's kick is not shipped and
                                       # OpenArbiter refuses it)
 evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
@@ -274,19 +274,26 @@ practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
 policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; v0.1 1.6, the user 10-31): none given
-files = { "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/ro/lib/practice.py" = "seat/lib/practice.py", "/opt/ro/lib/robot_sim.py" = "seat/lib/robot_sim.py", "/opt/ro/sim/waiting.py" = "waiting.py", "/opt/ro/sim/robot.py" = "robot.py", "/opt/ro/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/ro/bodies/limits.py" = "../../bodies/limits.py", "/opt/ro/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/ro/bodies/servo.py" = "../../bodies/servo.py", "/opt/ro/bodies/sources.py" = "../../bodies/sources.py", "/opt/ro/bodies/realism.py" = "../../bodies/realism.py", "/opt/ro/bodies/sensing.py" = "../../bodies/sensing.py", "/opt/ro/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/ro/bodies/hands" = "../../bodies/hands", "/opt/ro/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/ro/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/ro/bodies/control/opencontrol.py" = "../../bodies/control/opencontrol.py", "/opt/ro/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/ro/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/ro/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/ro/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/ro/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/ro/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/ro/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/ro/lib/practice.py" = "seat/lib/practice.py", "/opt/ro/lib/robot_sim.py" = "seat/lib/robot_sim.py", "/opt/ro/sim/waiting.py" = "waiting.py", "/opt/ro/sim/robot.py" = "robot.py", "/opt/ro/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/ro/bodies/limits.py" = "../../bodies/limits.py", "/opt/ro/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/ro/bodies/servo.py" = "../../bodies/servo.py", "/opt/ro/bodies/sources.py" = "../../bodies/sources.py", "/opt/ro/bodies/realism.py" = "../../bodies/realism.py", "/opt/ro/bodies/sensing.py" = "../../bodies/sensing.py", "/opt/ro/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/ro/bodies/hands" = "../../bodies/hands", "/opt/ro/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/ro/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/ro/bodies/control/opencontrol.py" = "../../bodies/control/opencontrol.py", "/opt/ro/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/ro/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/ro/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/ro/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/ro/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/ro/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/ro/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_twin.xml" = "seat/g1_twin.xml", "/opt/ro/g1_chain.json" = "seat/g1_chain.json", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
-run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; import practice, robot_sim, bodies.control.kinematics, bodies.control.opencontrol\""]
+run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; import practice, robot_sim, bodies.control.kinematics, bodies.control.opencontrol\"",
+       "python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/ro/g1_twin.xml'); assert (m.njnt, m.nu) == (30, 29)\""]
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
+                                      # bodies/gpu in the Engineer seat; the twin files from seat/make_twin.py (tests/test_gpu_kit.py)
+twins = [{ name = "the Unitree G1", model = "/opt/ro/g1_twin.xml", chain = "/opt/ro/g1_chain.json" }]
+notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's order) as your joints command does: one row per 10 ms control step held over the 1 ms physics steps, saturated at the joint ranges and speed limits (as the match: counted, never refused), your kp / kd clipped at the simulator's stability bound (a row without them: the platform's gains, as the match's), feed-forward torques, the joint sensors' noise and resolution (bodies/sensing.py, as the match's), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; no action latency (a command acts at the next control step); the rest pose and stand height are a placement's (the legs at the stance, the arms at rest, the pelvis at 0.793 m). The twin always takes all 29 targets: to leave the legs where they are (the match's 17-target command), repeat their last targets; the match's hold of the waist and arms before your first command (the servo gains with gravity compensation) is not in the twin.",
+         "The twin is your robot alone on the match's sand (its collision plane and contact parameters), every name prefixed r0_ as in /opt/ro/lib/robot_sim.py (GpuTwin adds the prefix: site_pos('left_palm')): no net, no ball (even in the match the ball is not a MuJoCo body: it meets your palms and body by the world's impulse law, so a hit's push on the robot is not in the twin), no other robots, no referee, no wind; check what you train in the practice service, which runs the match's world.",
+         "Parity with the match's MuJoCo 3.3.7 (sports/beachvolleyball/tests/test_gpu_kit.py; the CPU chain steps the match's OpenArbiter bit for bit, the joint sensors off and on; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 1.37 s open loop, 0.31 s closed loop) the joints within 2e-4 rad and the pelvis within 0.01 mm open loop, within 1.1e-3 rad and 0.01 mm closed loop; with the pelvis held in the air the joints within 5e-7 rad up to the first self-contact (0.05 s: the right palm box touches the right thigh at rest) and within 0.01 rad over the whole 4 s. Over the whole 4 s free, where the robot falls on both sides alike (the pelvis drops 0.71 m on both), the joints differ by up to 0.05 rad and the pelvis by up to 5 mm: after impacts single trajectories drift apart; statistics agree. The twin's joint sensing noise has the match's standard deviations within 0.5 %."]
 
 [scene]                               # the venue's looks (scenery.py; visual only: the physics is the same in both)
 variant = "outdoor"                   # the centre court by the sea; "arena" (an indoor hall) is kept for robustness
                                       # tests (RO_SCENE_VARIANT=arena); the generated tasks use this one
 
 [timing]
-slowdown = 10                         # the user's decision of 10-23 (was 20): a look of four tiles every 50 ms of game time has 500 ms
-                                      # of wall time (frames p90 319 ms locally, 843 ms on a loaded cluster A node: the official
-                                      # evaluation needs uncontended cores); the generator's default
+slowdown = 1                          # real time (UPDATE_v0.1 1.2, Chi 10-31: x1 for every sport). Up to 2026-11-01: 10 (the
+                                      # user's decision of 10-23; a look of four tiles every 50 ms of game time had 500 ms)
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back
@@ -341,17 +348,28 @@ frame_budget_ms = 1000                # one or two 640 x 360 head tiles of four 
                                       # load 18 of 32, 0.76 s on a cluster A node at load 49 (2026-10-22)
 columns = 2                           # the head cameras
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
-latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at c + 6,
-                                      # a later one is a render miss): measured with the oracle in live duels at x20 on cluster A
-                                      # (8 cores, node load 25-32): delivered - frame step p50 2-3, p99 5, over 5 in 0.4-0.6 %,
-                                      # over 6 only each seat's first frame (the render worker's start), so L = p99 + 1 = 6
-                                      # (soccer's rule); singles (4 cores) p99 3-4
+camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): every head camera takes a frame at every 10 ms control
+                                      # step, drawn in the background; observe returns at once the frame taken
+                                      # latency_steps before (core/stream.py; TaskSpec sensors.delivery = every_step)
+latency_steps = 2                     # L (UPDATE_v0.1 1.2): the frame of step c is delivered at c + 2 (20 ms). Up to
+                                      # 2026-11-01: 6 steps on request at x10
+png_level = 0                         # zlib level of the images (lossless; level 1 cost ~18 ms of a frame on cluster A, 0 ~3 ms)
+render_workers = 2                    # frames of a seat drawn at once (RO_CAMERA_WORKERS); single and duel the same
+render_procs = 2                      # each frame's two head tiles drawn side by side (RO_CAMERA_PROCS)
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS). Measured 2026-11-01 on an
+                                      # exclusive cluster A node (Xeon 8592+, one core per CPU), 10 render CPUs apart from
+                                      # the world's 2, a frame every step for 6000 steps: frames later than L = 2 0.00 %
+                                      # (single and duel), later than 1 step 0.03 % single, 2.8 % duel; a frame of 2 tiles
+                                      # p50 / p99 14.7 / 15.5 ms single, 15.2 / 20.9 ms duel (core's FrameStream and
+                                      # camera workers alone, frames of a recorded match; cluster A job 6309006)
 
 [observation.camera_lod]              # the camera-only simplification (core 0.5.4, core/observe.camera_scene): the players' images
                                       # only, never the physics or the spectators' video
-meshes = "camera_lod"                 # the G1's visual meshes of 500 faces or more at the fewest faces within 8 mm (63 k -> 20 k
-                                      # a robot; camera_lod/NOTICE.md: tabletennis_g1's set, the same standard meshes)
-plane_grid = { ground = 1.0 }         # the sand plane's render grid (0.1 m: 80 x 80 m in 1.3 M triangles; one texture, no change)
+meshes = "camera_lod"                 # the G1's visual meshes of 500 faces or more at the fewest faces within 15 mm (63 k ->
+                                      # 9.5 k a robot) and the venue's dressing drawn as nothing (camera_lod/NOTICE.md)
+plane_grid = { ground = 40.0, court_plane = 40.0 }  # the sand and court planes' render grid: two by two squares (0.1 m:
+                                      # 1.3 M and 31 k triangles; one texture each, directional light: the same picture,
+                                      # 1-2 edge pixels of four tiles differ from a 1 m grid)
 msaa = 0                              # no multisampling (jagged edges)
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
@@ -496,9 +514,9 @@ private_official = ["scripted.py", "boss.py", "peer.py", "fit_eyes.py", "levels.
                     "reference_check.py", "sensitivity.py", "audit.py", "drill.py", "drill_feeds.json",
                     "plan.py", "navigate.py", "tactics.py", "strokes.py", "strokes.npz", "strokes_opt.json", "serves.json",
                     "strokefit.py", "servefit.py", "serves_opt.json", "serves_fast.json", "serves_fast_opt.json", "b9.py",
-                    "planproc.py",
+                    "planproc.py", "servefit_brace.py", "serves_brace.json", "serves_brace_opt.json",
                     "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference", "lowlevel/boundary",
-                    "lowlevel/cases/hidden.jsonl", "runner"]   # scripted.py: the official scripted pair; boss.py: the BOSS (level 4, non-peer); peer.py (fit_eyes.py: its fit): the peer levels' sight; plan.py, navigate.py: the platform's skills (the high level's hit and move); strokes.py, strokes.npz (strokes_opt.json, strokefit.py: their regeneration): the planner's stroke library; serves.json (serves_opt.json, servefit.py: their regeneration): the scripted server's two-hand services; serves_fast.json (serves_fast_opt.json: servefit.py --fast): L3's and the BOSS's (flat, fast); tactics.py: the players' helpers (flight, launch, palm, stance, block, stroke choice); b9.py: the B9 test; runner: the fast running policy (World.give: the platform's robots); the rest: references, checks, the training ground, the post-match skill test
+                    "lowlevel/cases/hidden.jsonl", "runner"]   # scripted.py: the official scripted pair; boss.py: the BOSS (level 4, non-peer); peer.py (fit_eyes.py: its fit): the peer levels' sight; plan.py, navigate.py: the platform's skills (the high level's hit and move); strokes.py, strokes.npz (strokes_opt.json, strokefit.py: their regeneration): the planner's stroke library; serves.json (serves_opt.json, servefit.py: their regeneration): the scripted server's two-hand services; serves_fast.json (serves_fast_opt.json: servefit.py --fast): L3's and the BOSS's (flat, fast); serves_brace.json (serves_brace_opt.json, servefit_brace.py): the reference's braced services (lowlevel/reference/serves.json); tactics.py: the players' helpers (flight, launch, palm, stance, block, stroke choice); b9.py: the B9 test; runner: the fast running policy (World.give: the platform's robots); the rest: references, checks, the training ground, the post-match skill test
 lazy_private = ["plugin.py:scripted", "plugin.py:drill", "plugin.py:builtin_players", "plugin.py:plan", "plugin.py:tactics",
                 "world.py:navigate", "world.py:runner"]   # the scripted pair (built only with an opponent), the training-ground drill (RCB_DRILL), Sport.players(), the high level's planner (its intents, the scripted pair's), the world's navigation (a goal: the high level's and the scripted pair's), the running policy (World.give: the platform's robots only)
 transitional_cut = []
@@ -573,4 +591,12 @@ physics = ["ballistics", "wind", "drag", "collision", "locomotion"]
                                       # RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet
+min_world_vcpu = { single = 8, duel = 12, default = "VCPUMIN" }   # 2 for the world + the fewest render CPUs at
+                                      # which the every-step camera keeps L = 2 (frames later than 2 steps 0.00 %):
+                                      # single 6 (4: 99.8 % late), duel 10 (8: 21.6 %). Measured 2026-11-01 on an
+                                      # exclusive cluster A node (Xeon 8592+, SMT off: one CPU = one core, not a hardware
+                                      # thread; EPYC Turin not measured), 6000 steps of a recorded match's frames (cluster A
+                                      # jobs 6309006, 6330857). The world's own step there is 9.5-10.5 ms of the 10 ms
+                                      # (four G1s, joint sensors, self-contacts of the running gait): real-time matches
+                                      # on that CPU lag behind by p99 1.2-1.4 s whatever the vCPU count. team not measured
+min_render = { single = { workers = 2, procs = 2, threads = 2 }, duel = { workers = 2, procs = 2, threads = 2 } }

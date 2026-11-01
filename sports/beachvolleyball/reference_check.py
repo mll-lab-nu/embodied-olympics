@@ -8,10 +8,13 @@ nothing rendered. Its report:
 legal returns (a hit of ours after which the ball crosses the net inside, before our next touch) of its hits, and the
 services of either side and how many were legal (not a service fault).
 
-    python3 reference_check.py LEVEL PERCEPTION ACTION_LEVEL SEED...     one JSON line per match"""
+    python3 reference_check.py LEVEL PERCEPTION ACTION_LEVEL SEED...     one JSON line per match
+    python3 reference_check.py sum FILE...                               the matches' JSON lines -> a Markdown table per
+                                                                         level (the reference's ladder)"""
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -28,6 +31,7 @@ PLUGIN = str(HERE / "plugin.py")
 
 
 def reference_match(format="single", level=1, seed=1, perception="truth", action_level="low") -> dict:
+    t0 = time.monotonic()
     sport = load_plugin(PLUGIN)
     cfg = MatchConfig(sport="beachvolleyball", format=format, seats=("A",), seed=seed, first="A",
                       action_level=action_level, level=level, params=PIN)
@@ -51,6 +55,7 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
         m.step = stepped
         tallied(m)
         received(m)
+        falls(m)
         built.append(m)
         return m
     sport.build = counted
@@ -60,7 +65,8 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
     r = local.play(sport, cfg, {"A": player}, plugin=PLUGIN, render=perception == "camera",
                    every=1 if action_level == "low" else 5)   # (the low level's oracle drives every joint every step)
     m = built[-1]
-    return {"won": r["winner"] == "A", "scores": [m.score["A"], m.score["scripted"]],
+    return {"won": r["winner"] == "A", "scores": [m.score["A"], m.score["scripted"]], "falls": m.fall_count,
+            "game_s": round(m.k / 100.0, 1), "wall_s": round(time.monotonic() - t0, 1),
             "report": {"legal returns": [count["returns"], count["hits"]], **services(m)}, "rallies": rallies(m),
             "receives": receives(m), "timing": m.scripted.timing_report() if m.scripted else r.get("platform_seat")}
 
@@ -75,6 +81,41 @@ def tallied(m):
         m.touches[u] = m.touches.get(u, 0) + sum(e["kind"] == "touch" for e in events or [])
         return events
     m.step = stepped
+
+
+def falls(m):
+    """m.step wrapped to count each side's falls (a robot going down: world.fallen from false to true): m.fall_count."""
+    m.fall_count, step, down = {"A": 0, "scripted": 0}, m.step, set()
+
+    def stepped():
+        events = step()
+        for i in range(len(m.team)):
+            if m.W.fallen(i):
+                if i not in down:
+                    m.fall_count[m.team[i]] += 1
+                    down.add(i)
+            else:
+                down.discard(i)
+        return events
+    m.step = stepped
+
+
+def ladder(rows) -> str:
+    """The matches' results (reference_match rows with level, seed) as a Markdown table, a row per level: matches won,
+    the points (ours : theirs), our legal services of served, our good receives of their legal services, our falls,
+    the mean game time of a match."""
+    name = {1: "L1", 2: "L2", 3: "L3", 4: "BOSS"}
+    out = ["| Level | Won | Points (ours : theirs) | Our legal services | Our receives (good / their legal) | Our falls "
+           "| Mean match (game s) |", "|---|---|---|---|---|---|---|"]
+    for lv in sorted({r["level"] for r in rows}):
+        R = [r for r in rows if r["level"] == lv]
+        sv = [sum(r["report"]["our legal services"][i] for r in R) for i in (0, 1)]
+        rx = [sum((r["receives"].get("A") or {}).get(k, 0) for r in R) for k in ("good", "legal")]
+        pct = lambda a, b: f"{a} / {b} ({100 * a / b:.0f} %)" if b else f"{a} / {b}"  # noqa: E731
+        out.append(f"| {name.get(lv, lv)} | {sum(r['won'] for r in R)} / {len(R)} | {sum(r['scores'][0] for r in R)} : "
+                   f"{sum(r['scores'][1] for r in R)} | {pct(*sv)} | {pct(*rx)} | {sum(r['falls']['A'] for r in R)} | "
+                   f"{sum(r['game_s'] for r in R) / len(R):.0f} |")
+    return "\n".join(out)
 
 
 def received(m):
@@ -158,6 +199,9 @@ def services(m) -> dict:
 
 if __name__ == "__main__":
     import json
+    if sys.argv[1] == "sum":
+        print(ladder([json.loads(x) for f in sys.argv[2:] for x in Path(f).read_text().splitlines() if x.strip()]))
+        sys.exit(0)
     for s in sys.argv[4:]:
         print(json.dumps({"level": int(sys.argv[1]), "perception": sys.argv[2], "action_level": sys.argv[3],
                           "seed": int(s), **reference_match("single", int(sys.argv[1]), int(s), sys.argv[2],
