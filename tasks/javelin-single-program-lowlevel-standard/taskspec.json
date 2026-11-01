@@ -56,6 +56,7 @@
    "vcpu": 6
   },
   "platform_seat": {
+   "basis": "the engineer track's seat size (not measured)",
    "vcpu": 16
   },
   "practice_players": {
@@ -151,12 +152,12 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {

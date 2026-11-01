@@ -1,7 +1,7 @@
 # Robot soccer 3 v 3 (RoboCup HSL) · Team vs built-in team · Athlete track
 
 ## 1. Goal
-You control a Booster T1 (23 DoF) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it).
+You control a Booster T1 (23 DoF) in a Robot soccer 3 v 3 (RoboCup HSL) match from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a scripted team built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
 Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
 You are encouraged to study your opponent: observe how it plays, find its patterns and weaknesses, anticipate what it will do, and adapt your tactics to gain an advantage.
 
@@ -49,8 +49,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control one robot, a Booster T1 (23 DoF). Your robot is held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robot through the platform's skills (`walk`, `stand`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You are the Athlete: you command your robot through the platform's skills (`walk`, `stand`, `look`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`.
+- Your robot's camera turns with the robot's head: the `look` skill aims it (`game spec` gives its fields), so you can change the view.
 
 ### Observations
 - What you see: one camera (`robot1`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.

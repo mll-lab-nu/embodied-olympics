@@ -94,7 +94,7 @@ def _call(skill, fn: str, *args, state: dict):
 def state_of(race) -> dict:
     """What a skill call sees as `state`: the low level's observe fields of the drone (no images, no course) and the
     control step."""
-    st = race.status()
+    st = race.status(truth=True)                 # the diagnostic measures the controller on an ideal state estimate
     st["step"] = int(race.tick)
     return st
 

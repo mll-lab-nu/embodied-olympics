@@ -222,7 +222,7 @@
   "max_unit_sim_s": 180,
   "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-13+core-0.2",
+   "ref": "drone/racing@drone-race-14+core-0.2",
    "text": "You play alone; success is a valid, complete match with a score of at least 1."
   },
   "wall_bound_s": 3240.2

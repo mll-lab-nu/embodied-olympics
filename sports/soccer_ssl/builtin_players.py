@@ -17,7 +17,8 @@ robot and skill.
 
 Everything is in the team's frame (skill_api.py): the team attacks +x, its goal is at x = -HALF_L. A team is called with
 a TeamView every decision tick and returns commands [(number, skill, args)]; `TeamPlayer` wraps a team as an
-act(observation) player (a `batch` act per call).
+act(observation) player (a `batch` act per call; on the Engineer track one RobotControl of the SSL simulation protocol
+per call, class LowLevel).
 
   Reference   passes, receives (dribbler on, standing on the ball's path), runs into open space, shoots, defends
               with distinct roles, keeps goal (class Reference; the decision procedure is in its docstring).
@@ -2641,7 +2642,8 @@ class Outbox:
 
 def make(name: str, team: str = "blue", seed: int = 0, **opts):
     """a built-in team by name: reference, allchase, fixed, shootonly, random, idle; NAME_low: that team on the low
-    level (the Engineer track: its moves lowered to velocity commands by BaseDriver, class LowLevel)."""
+    level (the Engineer track: its decisions sent as RobotCommands, its moves lowered to local velocities by
+    BaseDriver, class LowLevel)."""
     if name.endswith("_low"):
         drv = {k: opts.pop(k) for k in list(opts) if k in BaseDriver.OPTIONS}
         return LowLevel(make(name[: -len("_low")], team=team, seed=seed, **opts), **drv)
@@ -2651,7 +2653,7 @@ def make(name: str, team: str = "blue", seed: int = 0, **opts):
 
 
 # ==============================================================================================================
-# the low level (the Engineer track, lowlevel_api.py): the reference's moves as velocity commands
+# the low level (the Engineer track, lowlevel_api.py): the reference as SSL simulation protocol RobotCommands
 # ==============================================================================================================
 HALF_DECISION_S = 0.035   # half the built-in team's decision period over HTTP (it acts every ~7 control steps at x5)
 
@@ -2669,13 +2671,13 @@ class BaseDriver:
     over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
     frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
     velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
-    already detour (TeamBase.move). Each command holds HOLD seconds (longer than the decision period, so the robot
-    never times out between two observations; a program that stops leaves the robots braking to rest within HOLD)."""
+    already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT: the decision period must
+    stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
 
-    OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw", "hold")
+    OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw")
 
-    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
-        self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
+    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0):
+        self.lead, self.kp, self.kw = float(lead), float(kp), float(kw)
         self.a_brake = float(a_brake) * A_GUARD
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
@@ -2684,7 +2686,8 @@ class BaseDriver:
         self.goal[n] = (float(args["x"]), float(args["y"]), float(args.get("theta", 0.0)))
 
     def command(self, n, r: "Bot") -> dict:
-        """the velocity command for robot n (team frame goal, robot r as its sensors see it) -> vel args"""
+        """the velocity command for robot n (team frame goal, robot r as its sensors see it) -> MoveLocalVelocity
+        {forward, left, angular} (the robot's frame)"""
         gx, gy, gth = self.goal[n]
         L = self.lead
         px, py = r.p[0] + r.v[0] * L, r.p[1] + r.v[1] * L
@@ -2695,38 +2698,74 @@ class BaseDriver:
         vwx, vwy = (sp * ex / d, sp * ey / d) if d > 1e-4 else (0.0, 0.0)
         e = wrap(gth - yaw)
         om = math.copysign(min(YAW_RATE_MAX, self.kw * abs(e), math.sqrt(2.0 * self.w_brake * abs(e))), e)
-        ym = yaw + 0.5 * om * min(self.hold, 0.08)       # the heading half-way through the next decision period
+        ym = yaw + 0.5 * om * 0.08                       # the heading half-way through the next decision period
         c, s = math.cos(ym), math.sin(ym)
-        return dict(vx=round(c * vwx + s * vwy, 4), vy=round(-s * vwx + c * vwy, 4), omega=round(om, 4),
-                    hold_s=self.hold)
+        return dict(forward=round(c * vwx + s * vwy, 4), left=round(-s * vwx + c * vwy, 4), angular=round(om, 4))
+
+
+COMMAND_TIMEOUT = 0.1     # the robot firmware's command timeout (lowlevel_api.COMMAND_TIMEOUT, body.toml [drive])
+CHIP_ANGLE_DEG = 45.0     # the chip kicker's angle (body.toml [limits.kicker] chip_angle_deg): any kick_angle > 0 chips
+KICK_ONCE_S = 0.05        # a kick the inner team wants now (armed_for 0) stays in the commands this long
 
 
 class LowLevel:
     """A built-in team on the low level (the Engineer track): the inner team decides as always (its moves, kicks,
-    dribbler speeds, substitutions) and its moves become goals of the BaseDriver, which sends every robot with a goal
-    a velocity command at every call; kick, dribble and substitute pass unchanged (they are low-level commands too).
-    Everything else (stats, log, ...) is the inner team's."""
+    dribbler speeds, substitutions); at every call this layer sends every robot on the field its WHOLE command as an
+    SSL simulation protocol RobotCommand (lowlevel_api.py): its move as a local velocity towards the goal pose
+    (BaseDriver), kick_speed / kick_angle while the inner team's kick is wanted (from the kick until its armed_for ends
+    or the robot's kicked event), dribbler_speed as last set. A substitution passes unchanged (the robot handler's
+    request). Everything else (stats, log, ...) is the inner team's."""
 
     def __init__(self, inner, **drv):
         self.inner = inner
         self.drv = BaseDriver(**drv)
-        self.per_act = 4 * N_TEAM                        # a batch: one command per robot and channel (lowlevel_api)
+        self.per_act = 2 * N_TEAM                        # every robot's RobotCommand and a substitution
+        self.kicks: dict = {}                            # number -> (speed, kick_angle, t0, until)
+        self.rpm: dict = {}                              # number -> dribbler rpm
 
     def __getattr__(self, k):
         return getattr(self.__dict__["inner"], k)
+
+    def kicked(self, n, t):
+        """robot n's kicker fired at game time t (its kicked event): its kick is done."""
+        k = self.kicks.get(n)
+        if k is not None and t >= k[2] - 1e-9:
+            del self.kicks[n]
 
     def update(self, view: TeamView) -> list:
         out = []
         for n, skill, args in self.inner.update(view):
             if skill == "move":
                 self.drv.set(n, args)
+            elif skill == "kick":
+                sp = float(args.get("speed") or 0.0)
+                if sp <= 0.0:
+                    self.kicks.pop(n, None)
+                else:
+                    ang = CHIP_ANGLE_DEG if args.get("mode") == "chip" else 0.0
+                    win = max(float(args.get("armed_for") or 0.0), KICK_ONCE_S)
+                    self.kicks[n] = (sp, ang, view.t, view.t + win)
+            elif skill == "dribble":
+                self.rpm[n] = float(args.get("rpm") or 0.0)
             else:
-                out.append((n, skill, args))
+                out.append((n, skill, args))             # substitute: the robot handler
         for n, r in view.own.items():
             if not r.on:
                 self.drv.goal.pop(n, None)
-            elif n in self.drv.goal:
-                out.append((n, "vel", self.drv.command(n, r)))
+                self.kicks.pop(n, None)
+                continue
+            c = {"id": int(n)}
+            if n in self.drv.goal:
+                c["move_command"] = {"local_velocity": self.drv.command(n, r)}
+            k = self.kicks.get(n)
+            if k is not None and view.t > k[3]:
+                del self.kicks[n]
+                k = None
+            if k is not None:
+                c["kick_speed"], c["kick_angle"] = round(k[0], 3), k[1]
+            if self.rpm.get(n, 0.0) > 0.0:
+                c["dribbler_speed"] = self.rpm[n]
+            out.append((n, "robot", c))
         return out
 
 
@@ -3154,7 +3193,7 @@ class TeamPlayer:
         geom = self.spec.get("field_geometry") or m.get("division")
         if geom is not None:
             configure_field(geom, robots=m.get("robots_per_team"))
-        self.low = self.spec.get("action_level") == "low"   # the Engineer track: velocity commands (LowLevel)
+        self.low = self.spec.get("action_level") == "low"   # the Engineer track: RobotControl (LowLevel)
         self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
         self.set_latency(self.spec.get("latency"))
         self.perception = perception
@@ -3263,6 +3302,8 @@ class TeamPlayer:
         if tv is None:
             return None
         self.last_view = tv
+        if self.low:
+            return self._act_low(view, tv)
         self.box.put(self.team.update(tv), tv)
         cmds = self.box.take()
         if not cmds:
@@ -3271,6 +3312,22 @@ class TeamPlayer:
             cmds = [(n, sk, self._to_odom(n, a) if sk == "move" else a) for n, sk, a in cmds]
         acts = [to_act(n, s, a) for n, s, a in cmds]
         return acts[0] if len(acts) == 1 else {"type": "batch", "commands": acts}
+
+    def _act_low(self, view, tv):
+        """the Engineer track: the robots' kicked events end their kicks, then one RobotControl of every robot's
+        command (a substitution, rare, goes alone instead: the robots keep their commands for 0.1 s)."""
+        st = view.get("state") or view
+        last = getattr(self, "kick_seen_t", -1.0)
+        for e in st.get("events") or []:
+            if e.get("kind") == "kicked" and isinstance(e.get("robot"), int) and float(e.get("t", -1.0)) > last:
+                self.team.kicked(e["robot"], float(e["t"]))
+                self.kick_seen_t = max(getattr(self, "kick_seen_t", -1.0), float(e["t"]))
+        cmds = self.team.update(tv)
+        self.subs_low = getattr(self, "subs_low", []) + [to_act(n, sk, a) for n, sk, a in cmds if sk == "substitute"]
+        if self.subs_low:
+            return self.subs_low.pop(0)
+        robots = [a for _, sk, a in cmds if sk == "robot"]
+        return {"robot_commands": robots} if robots else None
 
     def _to_odom(self, n, a):
         """a team-frame move target in robot n's odometry frame (onboard formats): the same offset from the robot."""
