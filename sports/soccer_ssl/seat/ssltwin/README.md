@@ -102,8 +102,14 @@ receiving, collisions, passes, pushes). The screening report `ssltwin_1101_zh.md
 
 Recalibrate (`python -m ssltwin.calib REF.json --write`) after a change of the official world's ball or contacts.
 
-## Throughput (measured; the report has the table)
+## Throughput and resources (measured; the report has the table)
 
-On a 4090 shared with another job: 1v1 3x10^6, 11v11 0.9x10^6 env steps/s (CUDA graph, batch 16-64 k). Small
-batches are launch-bound: use 16 k envs or more. On 16 CPU threads: 1v1 1.3x10^5, 11v11 3.6x10^4.
-The seat needs memory for it: a 1v1 batch of 65 536 uses about 0.1 GB of GPU memory, the PPO example about 2 GB.
+Env steps/s (one decision = 5 control steps, CUDA graph), A100 40 GB alone: 1v1 1.9x10^6 (batch 16 384) / 4.2x10^6
+(65 536), 11v11 1.5x10^6 / 1.8x10^6. Small batches are launch-bound (about 6 ms a step): use 16 k envs or more. On 16 CPU
+threads (no GPU): 1v1 0.9-1.3x10^5, 11v11 3.6-4.3x10^4 at batch 4 096. Memory: a 1v1 batch of 65 536 holds about 0.1 GB
+of GPU memory, 11v11 at 65 536 about 2 GB; the PPO example about 2 GB.
+
+The SSL Engineer seat has **no GPU by default** (Chi 11-01; 32 GiB and 8192 pids as every Engineer seat, #533): the
+twin then runs on the seat's CPU threads. The GPU-probe test cells give the seat half an RTX PRO 6000 (MIG 2g.48gb) per
+run: set `pool = { gpus = 1 }` on the cell's task (a `[[tasks]]` entry of a test branch's sport.toml, as soccer_hsl's
+Engineer tasks do, then `tools/generate.py soccer_ssl`), never on the default tasks.
