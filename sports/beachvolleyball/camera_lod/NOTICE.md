@@ -23,3 +23,8 @@ the ball, the robots and their shadows. One file per dressing mesh of either sce
 needs its file (otherwise it is drawn as it is):
 
     for n in <the scene's dressing .obj asset names>; do printf 'v 0 0 -1\nv 0.001 0 -1\nv 0 0.001 -1\nv 0 0 -0.999\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n' > $n; done
+
+`sand.png` is the players' cameras' sand: one pixel of scene/sand.png's mean colour (223, 206, 162), so the sand and the
+court show their colour without the grain (world.scene_assets gives the scene's pictures to the renderers as files of
+their names too). On cluster A's Xeon 8592+ a head tile of one llvmpipe thread takes 23.4 ms instead of 27.0 (the grain's
+texture sampling); the court's tapes, the net and the posts stay as the cues of where things are.

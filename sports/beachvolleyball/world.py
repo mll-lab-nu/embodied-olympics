@@ -221,8 +221,8 @@ def _obj(mesh: dict) -> bytes:
 
 
 def scene_assets(xml: str) -> tuple[str, dict]:
-    """The renderers' copy of a scene: every mesh file (the robots') named by its file name and given as an asset (its
-    bytes), and every inline mesh of the venue's dressing (scenery.DRESSING) given as an OBJ file <mesh name>.obj; the
+    """The renderers' copy of a scene: every mesh and texture file (the robots' meshes, the venue's pictures) named by
+    its file name and given as an asset (its bytes), and every inline mesh of the venue's dressing (scenery.DRESSING) given as an OBJ file <mesh name>.obj; the
     same model. core/observe.camera_scene then swaps in [observation.camera_lod] files of those names for the players'
     images only (the physics compiles scene_xml itself)."""
     import scenery
@@ -243,9 +243,9 @@ def scene_assets(xml: str) -> tuple[str, dict]:
         with open(path, "rb") as f:
             data = f.read()
         if assets.setdefault(name, data) != data:
-            raise ValueError(f"two mesh files named {name}")
+            raise ValueError(f"two asset files named {name}")
         return f'file="{name}"'
-    xml = re.sub(r'file="([^"]+\.(?:stl|obj))"', named, xml)
+    xml = re.sub(r'file="([^"]+\.(?:stl|obj|png))"', named, xml)
     return re.sub(r'<mesh [^>]*\bvertex="[^>]*/>', dressed, xml), assets
 
 
