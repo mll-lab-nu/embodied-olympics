@@ -205,11 +205,36 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
     return ET.tostring(root, encoding="unicode")
 
 
+def _obj(mesh: dict) -> bytes:
+    """An inline mesh (its attributes) as an OBJ file of the same vertices, faces and texture coordinates (MuJoCo reads
+    an OBJ's texture v upside down)."""
+    v, f = mesh["vertex"].split(), mesh["face"].split()
+    rows = [f"v {v[i]} {v[i + 1]} {v[i + 2]}" for i in range(0, len(v), 3)]
+    if "texcoord" in mesh:
+        t = mesh["texcoord"].split()
+        rows += [f"vt {t[i]} {1 - float(t[i + 1])!r}" for i in range(0, len(t), 2)]
+        rows += ["f " + " ".join(f"{int(k) + 1}/{int(k) + 1}" for k in f[i:i + 3]) for i in range(0, len(f), 3)]
+    else:
+        rows += ["f " + " ".join(str(int(k) + 1) for k in f[i:i + 3]) for i in range(0, len(f), 3)]
+    return ("\n".join(rows) + "\n").encode()
+
+
 def scene_assets(xml: str) -> tuple[str, dict]:
     """The renderers' copy of a scene: every mesh file (the robots') named by its file name and given as an asset (its
-    bytes), the same model; core/observe.camera_scene then swaps in [observation.camera_lod] meshes of those names for
-    the players' images only (the physics compiles scene_xml itself)."""
+    bytes), and every inline mesh of the venue's dressing (scenery.DRESSING) given as an OBJ file <mesh name>.obj; the
+    same model. core/observe.camera_scene then swaps in [observation.camera_lod] files of those names for the players'
+    images only (the physics compiles scene_xml itself)."""
+    import scenery
+    dressing = re.compile("(?:" + "|".join(scenery.DRESSING) + r")\d*")
     assets = {}
+
+    def dressed(mo):
+        a = dict(re.findall(r'(\w+)="([^"]*)"', mo.group(0)))
+        if not dressing.fullmatch(a.get("name", "")):
+            return mo.group(0)
+        assets[a["name"] + ".obj"] = _obj(a)
+        rest = "".join(f' {k}="{x}"' for k, x in a.items() if k not in ("name", "vertex", "texcoord", "face"))
+        return f'<mesh name="{a["name"]}"{rest} file="{a["name"]}.obj" />'
 
     def named(mo):
         path = mo.group(1)
@@ -219,7 +244,8 @@ def scene_assets(xml: str) -> tuple[str, dict]:
         if assets.setdefault(name, data) != data:
             raise ValueError(f"two mesh files named {name}")
         return f'file="{name}"'
-    return re.sub(r'file="([^"]+\.(?:stl|obj))"', named, xml), assets
+    xml = re.sub(r'file="([^"]+\.(?:stl|obj))"', named, xml)
+    return re.sub(r'<mesh [^>]*\bvertex="[^>]*/>', dressed, xml), assets
 
 
 class World:

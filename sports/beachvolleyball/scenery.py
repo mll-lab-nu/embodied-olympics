@@ -37,6 +37,12 @@ VIS = 'contype="0" conaffinity="0"'
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.join(HERE, "scene")
 VARIANTS = ("arena", "outdoor")
+DRESSING = ("near", "far", "print", "haze", "flood", "shade_core", "shade_rim", "footprints", "contact")
+                                                 # the meshes that only dress the venue (its people and furniture, the
+                                                 # stands, the prints, the haze, the floodlights, the baked shadows, the
+                                                 # footprints): world.scene_assets gives them as files that the players'
+                                                 # cameras draw as nothing ([observation.camera_lod]); the court's
+                                                 # tapes, net, antennae and posts, the sand and the sea stay
 SUN = (0.35, 0.25, -1.0)                         # outdoor: the sun's direction (the directional light)
 LAMPS = (0.06, 0.04, -1.0)                       # arena: the lamp banks' light, nearly straight down
 MESH = 0.10                                      # m: the net's squares
@@ -605,11 +611,13 @@ def textures() -> str:
 
 
 def court_side(v):
-    """What every variant has: the court and its people (casters of baked shadows), the posts, the bowl of stands
-    with the big screen and the camera tower, the printed quads; and the stands' tops."""
-    near, steel, far, q = Batch(), Batch(specular=0.5), Batch(), Quads()
-    for part in (tapes, net, antennae, referee_stand):
-        part(near)
+    """What every variant has: the court's tapes, net and antennae (play), its people and furniture (near; with play
+    and the posts the casters of baked shadows), the posts, the bowl of stands with the big screen and the camera
+    tower, the printed quads; and the stands' tops."""
+    play, near, steel, far, q = Batch(), Batch(), Batch(specular=0.5), Batch(), Quads()
+    for part in (tapes, net, antennae):
+        part(play)
+    referee_stand(near)
     posts(steel)
     boards(near, q)
     officials(near, q)
@@ -619,13 +627,13 @@ def court_side(v):
     tops = stands(far, q, ROWS[v])
     screen(far, q, tops[1])
     camera_tower(far, tops[-1])
-    return near, steel, far, q, tops
+    return play, near, steel, far, q, tops
 
 
 @functools.lru_cache(maxsize=4)
 def build(v: str, dims: tuple):
     """(<asset> body, <worldbody> body) of the venue in variant v for the court of dims (court_dims())."""
-    near, steel, far, q, tops = court_side(v)
+    play, near, steel, far, q, tops = court_side(v)
     foot_mesh, foot_geom = (a + c for a, c in zip(footprints(), contacts()))
     _, W, bx, by = ring()
     if v == "outdoor":
@@ -658,9 +666,9 @@ def build(v: str, dims: tuple):
                   f'material="floor" {VIS}/>'
                   f'<geom name="court_plane" type="plane" size="{px} {(p1 - p0) / 2} 0.1" pos="0 {(p0 + p1) / 2} 0" '
                   f'material="sand" {VIS}/>')                     # (both variants name it: [observation.camera_lod])
-    shade_meshes, shade_geoms = baked_shadows(np.concatenate([near.triangles(skip=(NET, VEIL)), steel.triangles()]),
-                                              light)
-    parts = [near.xml("near"), steel.xml("steel"), far.xml("far"), q.xml("print"), extra]
+    shade_meshes, shade_geoms = baked_shadows(np.concatenate([b.triangles(skip=(NET, VEIL)) for b in (play, near)]
+                                                             + [steel.triangles()]), light)
+    parts = [play.xml("play"), near.xml("near"), steel.xml("steel"), far.xml("far"), q.xml("print"), extra]
     assets = textures() + ground[0] + "".join(p[0] for p in parts) + shade_meshes + foot_mesh
     body = ground[1] + "".join(p[1] for p in parts) + foot_geom + shade_geoms
     return assets, body
