@@ -1414,8 +1414,9 @@ def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes
     with open(throwing.PATHS[side]) as f:
         table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
     cells = [table["cells"][k] for k in (only if only is not None else range(len(table["cells"])))][part::parts]
-    with mp.get_context("fork").Pool(workers, initializer=_check_init, initargs=(side, tuple(modes))) as pool:
-        res = pool.map(fn or _check_cell, [(c, table) for c in cells], chunksize=1)
+    with mp.get_context("fork").Pool(workers, initializer=_check_init, initargs=(side, tuple(modes)),
+                                     maxtasksperchild=1) as pool:   # a worker per cell: each run's world copy
+        res = pool.map(fn or _check_cell, [(c, table) for c in cells], chunksize=1)   # stays (~60 MB, gc or not)
     with open(out, "w") as f:
         json.dump(res, f, separators=(",", ":"))
     print(len(res), "cells checked into", out)
