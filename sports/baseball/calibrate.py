@@ -1613,15 +1613,40 @@ def _ref_pitch_cell(cell) -> dict:
     """One cell of the pitch grid: the reference's lowering of its motion (the hand holding the ball), every physics
     step's release from the motion's swing row on while the hand holds it (n: physics steps after the motion's first
     row), kept as calibrate_throws and throwing.safe keep one (the pitcher standing within the limits and the power
-    cap)."""
-    B, out = _RB, {k: cell[k] for k in ("scale", "tilt", "yaw")}
+    cap); a kept cell then thrown for real at STAND_AT of its releases (the hand opening, the legs back LEGS_BACK after,
+    as the reference's pitch: pitch.py), standing within the limits too (as throws-stand)."""
+    out = {k: cell[k] for k in ("scale", "tilt", "yaw")}
+    r = _ref_pitch_run(cell)
+    if "why" in r:
+        return {**out, "ok": False, "why": r["why"]}
+    ok, keep = r["ok"] and bool(r["keep"]), r["keep"]
+    if ok:
+        ns = [x[0] for x in keep]
+        for n in sorted({ns[int(round(q * (len(ns) - 1)))] for q in STAND_AT}):
+            g = _ref_pitch_run(cell, release=n)
+            if not g.get("ok"):
+                ok, out["why"] = False, f"let go at {n}: " + ("fell" if g.get("fell") else "limits")
+                break
+    return {**out, "ok": ok, "releases": keep, "zmin": r["zmin"], "force_n": r["force_n"], "power_w": r["power_w"]}
+
+
+def _ref_pitch_run(cell, release: int | None = None) -> dict:
+    """The cell's motion lowered by the reference, the ball held through (its releases sampled: "keep"), or (release)
+    let go that many physics steps after the motion's first row with the legs back LEGS_BACK after (pitch.pitch's
+    plan); "ok": the pitcher standing within the limits and the power cap."""
+    B = _RB
     w, i, st = B.world()
     T = B.mod.T
     Q, lead = B.mod.lead_in(np.asarray(st["targets"], float)[12:29], B.mod._motion(cell), T["pitch"]["lead_s"])
     k0 = st["k"] + T["still"]
-    why = B.send(w, i, B.mod._batch("pitcher", st, Q, k0))
+    if release is None:
+        cmd = B.mod._batch("pitcher", st, Q, k0)
+    else:
+        m = lead * SUB + release
+        cmd = B.mod._batch("pitcher", st, Q, k0, m * DT / SUB, k0 - (-m // SUB) + B.mod.LEGS_BACK)
+    why = B.send(w, i, cmd)
     if why:
-        return {**out, "ok": False, "why": why}
+        return {"why": why}
     n0 = w.step_n + (k0 - w.team.k + lead) * SUB
     n_from = n0 + T["pitch"]["swing_row"] * SUB
     team, d = w.team, w.data
@@ -1650,10 +1675,9 @@ def _ref_pitch_cell(cell) -> dict:
     end = (lost[0] if lost else 10 ** 9) - throwing.HOLD_MARGIN
     keep = [list(x[:4]) for x in samples[::SAMPLE_EVERY] if x[4] <= throwing.SAFE_LOAD["hand"] and x[0] <= end and
             x[1] >= KEEP_SPEED and KEEP_EL[0] <= x[2] <= KEEP_EL[1] and abs(x[5]) <= SIDES["hand"]["turn"]]
-    ok = not fell and zmin >= STAND_MIN and force <= FORCE_N and depth <= DEPTH_M and power_pen(pw) == 0.0 and \
-        bool(keep)
-    return {**out, "ok": ok, "releases": keep, "zmin": round(zmin, 3), "force_n": round(force, 1),
-            "power_w": [round(x, 1) for x in pw]}
+    ok = not fell and zmin >= STAND_MIN and force <= FORCE_N and depth <= DEPTH_M and power_pen(pw) == 0.0
+    return {"ok": ok, "fell": fell or zmin < STAND_MIN, "keep": keep, "zmin": round(zmin, 3),
+            "force_n": round(force, 1), "power_w": [round(x, 1) for x in pw]}
 
 
 def _ref_run(B: RefBase, rows, height: float, y: float, legs=None) -> dict:
