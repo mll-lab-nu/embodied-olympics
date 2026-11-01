@@ -115,15 +115,19 @@ RX_FRESH = {"rx_lead": 2, "rx_grid": (0.06, 0.12)}     # L3's and the BOSS's rec
                                                        # take (live_lead). rx_grid: m, a play that previews the walk
                                                        # tries its goal moved this far too (6 ways each), each in a
                                                        # fork at once, the best kept (receive; 80 -> 94 of 200)
-LIVE_S = {"receive": 0.35, "rx1": 1.3, "rx": 0.8}      # s: live (a platform seat with a wall clock), a receive play is
-LIVE_Q, LIVE_N = 0.9, 8                                # planned at least as far ahead as this quantile of the pair's
+LIVE_S = {"receive": 0.25, "rx1": 1.15, "rx": 0.8}    # s: live (a platform seat with a wall clock), a receive play is
+LIVE_Q, LIVE_N, LIVE_MAX = 0.5, 8, 60                  # planned at least as far ahead as this quantile of the pair's
                                                        # last LIVE_N plays of its kind took (a touch's first; its
                                                        # second, the walk previewed; the others) at the match's pace,
-                                                       # these before it has 3 (a cluster A Xeon 8592+'s): on time, its
-                                                       # walk and arm take effect at the step its previews start from
-                                                       # (late, the walk starts later than planned, the arm's rows skip
-                                                       # the steps past or are refused: at x2 the BOSS received 17 of
-                                                       # 200 well, on time 33; task 30's report)
+                                                       # these before it has 3 (about a cluster A Xeon 8592+'s medians):
+                                                       # about on time, its walk and arm take effect near the step its
+                                                       # previews start from (late, the walk starts later than
+                                                       # planned, the arm's rows skip the steps past or are refused;
+                                                       # later still on time, the walk starts later: task 30's seat
+                                                       # bench at x2, the BOSS, 200 services: lead 2 18 received
+                                                       # well, these 29, the 0.9 quantile 26, 0.8 x these 21); at
+                                                       # most LIVE_MAX control steps (a play's state that old is
+                                                       # worth little)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. eyes: the level's sight, x the camera reference's noise
 # (revision 18, task 27's bench: the receive is limited by the sight, not the arm or the legs; L3 1 -> 0.25 received
@@ -144,7 +148,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
-LATENCY = 6                                            # control steps: a look usable this late (sport.toml
+LATENCY = 2                                            # control steps: a look usable this late (sport.toml
                                                        # [observation] latency_steps: a player's frames)
 BOSS = 4                                               # the BOSS's level (boss.py: non-peer, the strongest; team())
 COURT = (HALF_L, HALF_W, NET_TOP, ANTENNA_Y, SERVICE_LINE)
@@ -434,11 +438,11 @@ class Team:
 
     def live_lead(self, kind) -> int:
         """Live (clock): the control steps a receive play of this kind takes at the match's pace (LIVE_Q of the
-        pair's last LIVE_N, LIVE_S before 3); 0 without a clock."""
+        pair's last LIVE_N, LIVE_S before 3; LIVE_MAX at most); 0 without a clock."""
         if self.clock is None:
             return 0
         v = self.timing["live_s"].get(kind, [])[-LIVE_N:]
-        return math.ceil((float(np.quantile(v, LIVE_Q)) if len(v) >= 3 else LIVE_S[kind]) * self.clock[2])
+        return min(LIVE_MAX, math.ceil((float(np.quantile(v, LIVE_Q)) if len(v) >= 3 else LIVE_S[kind]) * self.clock[2]))
 
     def now_k(self) -> float:
         """The world's step now: the match's own; a platform seat's play planned live (clock), the step the world
