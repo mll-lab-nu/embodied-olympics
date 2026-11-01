@@ -254,6 +254,11 @@ class HurdleSight:
         i = self._next(self.s)
         if i is None or not cam_h:
             return None
+        # over HTTP the plan loop has moved the odometry past this image's state while the camera thread decoded it
+        # (10-40 ms at x1): compare the fix with the odometry at the image's state, carried forward. In-process
+        # self.t == t (lead 0: unchanged)
+        lead = max(self.t - t, 0.0) if self.t is not None else 0.0
+        ahead = max(self.v + self.dv, 0.0) * lead
         H, W = img.shape[:2]
         f = (H / 2) / math.tan(math.radians(fovy_deg) / 2)
         sp, cp = math.sin(pitch_down), math.cos(pitch_down)
@@ -264,7 +269,7 @@ class HurdleSight:
         down = wv[2] < -1e-3
         k = (cam_h - 0.75 * self.h) / -wv[2][down]
         X, Y = k * wv[0][down], k * wv[1][down]
-        pred = self.xs[i] - self.s - self.CAM_AHEAD_M
+        pred = self.xs[i] - (self.s - ahead) - self.CAM_AHEAD_M
         gate = self.GATE_M[0]
         if self.fixed:
             gate = min(max(self.GATE_M[1], self.JUMP_M + self.JUMP_RATE * (t - self.t_fix)), gate)
@@ -272,7 +277,7 @@ class HurdleSight:
         if len(X) < self.MIN_PX:
             return None
         z = float(np.median(X))
-        meas = self.xs[i] - z - self.CAM_AHEAD_M
+        meas = self.xs[i] - z - self.CAM_AHEAD_M + ahead
         e = meas - self.s
         if z < self.NEAR_M or (self.fixed and abs(e) > self.JUMP_M + self.JUMP_RATE * (t - self.t_fix)):
             return None
