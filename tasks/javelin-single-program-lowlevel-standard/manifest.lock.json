@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:882767e93e445b787c18ae91919f9570414c32f4bf617b280684c039a123ce30",
+   "digest": "sha256:cf206e40b2db2efa3826a50e63e4203a30ba24d5817b752aec755b9b5c78b74d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.10"
   },
@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.10"
   },
   "robot_assets": {
-   "digest": "sha256:8e97dfb36a0a4c54af48a02f53c6f8f2a9186de5e09118fba23606dab3fabc62",
+   "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d0a157ac286e808b3450df7790f3d7cc2e477824b6b14d258589fbe26b2635fe",
+   "digest": "sha256:4e1208948b8c382ed2c7e4b86d5df80dd6a0e0bf6a373e13435e15907ead58a0",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:503aa4b417f3d2a8453b63c033c29556fc2330f1f7a8d20f2907c88f3f9d77d3",
+   "digest": "sha256:00e8c1f9f6eac34ac03885723cb1eb5c278f1aa6955d62d7712437f59d73db51",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-12"
   },
