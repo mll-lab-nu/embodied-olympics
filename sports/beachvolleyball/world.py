@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import sys
 import threading
 from types import SimpleNamespace
@@ -69,6 +70,10 @@ LIFT = 0.05                                      # m: a ball this far off the pa
 SERVE_PALM = 0                                   # the server holds and tosses the ball with its left palm
 NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
                                                  # its pelvis
+EPS = 1e-6                                       # m: a margin for the vectorized distance screens (ball_step): a
+                                                 # geom or robot screened out is out by more than rounding, so its
+                                                 # exact test (as before) would skip it too: the same play, bit for bit
+NET_T = 0.002                                    # m: the net sheet's half thickness (court.net_contact's box)
 VIS = 'contype="0" conaffinity="0"'               # looks only
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
@@ -78,18 +83,21 @@ OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenAr
 POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
                 "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets"),
-                "runner": ("action", "hist", "targets")}
+                "runner": ("action", "hist", "targets"),
+                "stand": ()}                                       # (STAND: no memory)
 OPEN_ARB = {"gains": "capped", "feedforward": True,    # open robot control (the user's option B, 10-22): the agent's
-            "sensing": None}                           # PD gains per joint, any >= 0 (clipped at the simulator's
+            "sensing": "auto"}                         # PD gains per joint, any >= 0 (clipped at the simulator's
                                                        # stability bound: bodies/gainbound.py, #417),
                                                        # feed-forward torques (saturated by the motors' curves, efforts);
-                                                       # the exact joint state (sensing None: the simulator does not
-                                                       # ship bodies/sensing.py, #416's noise, yet: tools/sportlib.py
-                                                       # copy_body)
+                                                       # the joint sensors' reading (#416, #417; sensing "auto": seed 0,
+                                                       # a match world passes (its seed, the robot's role i % 2): the
+                                                       # two sides' corresponding robots alike, bodies/sensing.py)
 WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's weights (FALCON's, the runner's): never
                                                          # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
                                                  # the world gives only to the platform's own robots (give)
+STAND = "stand"                                  # a walkerless robot's rig walker (seat/lib/robot_sim.py Stand: holds
+                                                 # body.toml [legs] stance, never walks, no policy to run)
 GIVE = (RUNNER, "falcon_legs", "falcon")         # the walkers give() puts on a platform robot's legs: the runner,
                                                  # FALCON on the legs only (the players' walker), FALCON with its wrist
                                                  # residual (the [body] walker, every platform robot's by default)
@@ -197,9 +205,26 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
     return ET.tostring(root, encoding="unicode")
 
 
+def scene_assets(xml: str) -> tuple[str, dict]:
+    """The renderers' copy of a scene: every mesh file (the robots') named by its file name and given as an asset (its
+    bytes), the same model; core/observe.camera_scene then swaps in [observation.camera_lod] meshes of those names for
+    the players' images only (the physics compiles scene_xml itself)."""
+    assets = {}
+
+    def named(mo):
+        path = mo.group(1)
+        name = path.rsplit("/", 1)[-1]
+        with open(path, "rb") as f:
+            data = f.read()
+        if assets.setdefault(name, data) != data:
+            raise ValueError(f"two mesh files named {name}")
+        return f'file="{name}"'
+    return re.sub(r'file="([^"]+\.(?:stl|obj))"', named, xml), assets
+
+
 class World:
     def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=(), players=None,
-                 walkerless=()):
+                 walkerless=(), sensing_seed=None):
         """open_robots: the robots under open robot control (every robot of a low-level match when sport.toml
         [modes.low] official = "open": the players' and the scripted pair's, one interface): an OpenArbiter (OPEN_ARB:
         the agent's gains within the [lowlevel] caps, feed-forward torques), the walker spec["open_walker"] (FALCON on
@@ -207,18 +232,24 @@ class World:
         spec["walker"]. players: the robots no platform walker may be given (give; default open_robots). walkerless:
         the open robots whose program gets no walking policy (sport.toml [seat.low] policies = [], v0.1 1.6): their
         legs are theirs from every placement (held where they are at the platform gains until they command them) and
-        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them."""
+        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them.
+        sensing_seed: the match's seed for the open robots' joint sensors (OPEN_ARB; None: "auto", seed 0)."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
         self.players = self.open if players is None else frozenset(int(i) for i in players)
         self.walkerless = frozenset(int(i) for i in walkerless) & self.open
+        self.sensing_seed = sensing_seed
         self.xml = scene_xml(spec, wind_poles, looks, n)   # (planproc: the scripted pair's planner compiles it too)
         self.model = m = mujoco.MjModel.from_xml_string(self.xml)
         RB.contact_bits(m, n)
         self.data = mujoco.MjData(m)
-        self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
+        if self.walkerless:                              # the rig always takes a walker (body.py G1Rig): Stand, no
+            from seat.lib.robot_sim import _register_stand   # FALCON computed in the shadow (its legs are never the
+            _register_stand()                            # walker's: the same play, the stance at placement [legs])
+        self.walkers = [STAND if i in self.walkerless else spec.get("open_walker", "falcon_legs") if i in self.open
+                        else spec["walker"] for i in range(n)]
         self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
-        self.arbs = [OpenArbiter(r, **OPEN_ARB) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
+        self.arbs = [OpenArbiter(r, **self.open_arb(i)) if i in self.open else Arbiter(r) for i, r in enumerate(self.rigs)]
         self.walking = [spec["walking"]] * n              # each robot's walking table and lags for the navigator
         self.lags = [None] * n                            # (None: navigate.LAG, FALCON's)
         self.arm_rest = self.arbs[0].rest[ARM].copy()
@@ -229,6 +260,9 @@ class World:
         self.owner = {g: i for i in range(n) for g in range(m.ngeom) if m.geom_contype[g] == 1 << i}
         self.parts = [[g for g, i2 in self.owner.items() if i2 == i and g not in self.palms[i]
                        and m.geom_bodyid[g] not in hands] for i in range(n)]       # the palms cover the hands
+        self.pelvis_ids = np.array(self.pelvis)           # (ball_step's screens)
+        self.part_ids = [np.array(p, int) for p in self.parts]
+        self.part_rb = [m.geom_rbound[p] for p in self.part_ids]
         self.dofs = [self.own(i)["dof"] for i in range(n)]
         self.stops = [[(int(m.jnt_dofadr[j]), int(m.jnt_qposadr[j]), *map(float, m.jnt_range[j])) for j in range(m.njnt)
                        if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_HINGE and m.jnt_limited[j] and m.jnt_dofadr[j] in dofs]
@@ -259,6 +293,11 @@ class World:
         self.k = 0
 
     # ------------------------------------------------------------------ robots
+    def open_arb(self, i) -> dict:
+        """Robot i's OpenArbiter options: OPEN_ARB, its joint sensors on the match's seed and its role's stream (i % 2:
+        the two sides' corresponding robots alike, bodies/sensing.py) when the world has one."""
+        return OPEN_ARB if self.sensing_seed is None else {**OPEN_ARB, "sensing": (int(self.sensing_seed), i % 2)}
+
     def give(self, i, walker):
         """Robot i's legs to `walker` (GIVE): the platform's running policy (RUNNER: runner/runner.py install, at its
         cap and rate limit; the navigator then walks it by the runner's table and lags), or FALCON ("falcon_legs": on
@@ -275,7 +314,7 @@ class World:
             walking, lags = RN.WALKING, RN.LAG
         else:
             self.rigs[i] = RB.B.rig(self.model, RB.prefix(i), hand=None, walker=walker)
-            self.arbs[i] = OpenArbiter(self.rigs[i], **OPEN_ARB) if i in self.open else Arbiter(self.rigs[i])
+            self.arbs[i] = OpenArbiter(self.rigs[i], **self.open_arb(i)) if i in self.open else Arbiter(self.rigs[i])
         self.walkers[i], self.walking[i], self.lags[i] = walker, walking, lags
 
     def place(self, i, x, y, yaw, arms=None):
@@ -300,6 +339,7 @@ class World:
         joints' angles and speeds in the arbiter's order, the pelvis's IMU); where its arm servos are being sent now,
         the walking command under way; whether it is down (fallen: D11)."""
         d, arb = self.data, self.arbs[i]
+        jq, jqd = arb.measured(d)                            # the joint sensors' reading (exact when sensing is off)
         P, T = d.xmat[self.pelvis[i]].reshape(3, 3), d.xmat[self.torso[i]].reshape(3, 3)
         p, z = d.xpos[self.pelvis[i]], d.xpos[self.torso[i]][2]
         r = self.rigs[i]
@@ -308,7 +348,7 @@ class World:
         return {"x": pos(p[0]), "y": pos(p[1]), "z": pos(z), "yaw": pos(math.atan2(P[1, 0], P[0, 0])),
                 "pitch": pos(-math.asin(max(-1.0, min(1.0, T[2, 0])))), "roll": pos(math.atan2(T[2, 1], T[2, 2])),
                 "vx": rate(v[0]), "vy": rate(v[1]), "wz": rate(P[:, 2] @ v[3:6]),
-                "joints": [pos(x) for x in d.qpos[arb.qadr]], "joint_speeds": [rate(x) for x in d.qvel[arb.vadr]],
+                "joints": [pos(x) for x in jq], "joint_speeds": [rate(x) for x in jqd],
                 "pelvis_quat": [round(float(x), 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7]],
                 "pelvis_gyro": [pos(x) for x in v[3:6]],
                 "arm_targets": [pos(x) for x in arb.target()[ARM]],
@@ -512,7 +552,7 @@ class World:
             _SOLO.w = {}
         if key not in _SOLO.w:
             _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else (),
-                                 players=())
+                                 players=(), walkerless=(0,) if self.walkers[i] == STAND else ())
             _SOLO.w[key].power = None
             if self.walkers[i] != _SOLO.w[key].walkers[0]:
                 _SOLO.w[key].give(0, self.walkers[i])
@@ -617,14 +657,17 @@ class World:
         clock tick, as update does then (the contact keys computed once for the four)."""
         d, n = self.data, self.data.ncon
         g = d.contact.geom[:n]
-        keys = set((np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1]))
-                   .tolist())
-        for arb in self.arbs:
-            mon = arb.rig.selfcol
-            own = getattr(mon, "_bv_keys", None)
-            if own is None:
-                own = mon._bv_keys = frozenset(mon.keys.tolist())
-            if mon.open or not own.isdisjoint(keys):
+        keys = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.model.ngeom + np.maximum(g[:, 0], g[:, 1])
+        mons = [arb.rig.selfcol for arb in self.arbs]
+        table = getattr(self, "_selfcol_table", None)
+        if table is None or getattr(self, "_selfcol_mons", None) != [id(m) for m in mons]:
+            table = np.zeros(self.model.ngeom ** 2, np.int64)   # contact key -> the robots (bits) it is a pair of
+            for i, mon in enumerate(mons):
+                table[np.asarray(mon.keys, np.int64)] |= 1 << i
+            self._selfcol_table, self._selfcol_mons = table, [id(m) for m in mons]
+        hit = int(np.bitwise_or.reduce(table[keys])) if n else 0
+        for i, mon in enumerate(mons):
+            if mon.open or hit >> i & 1:
                 mon.update(d)
             else:
                 mon.t += 1
@@ -689,19 +732,29 @@ class World:
             return self.carry(t)
         p0 = b.p.copy()
         b.fly(H, self.wind)
+        near2 = ((d.xpos[self.pelvis_ids] - b.p) ** 2).sum(axis=1)     # (the screens: EPS)
         for i in range(self.n):
-            if np.linalg.norm(b.p - d.xpos[self.pelvis[i]]) > NEAR:
+            if near2[i] > (NEAR + EPS) ** 2 or (near2[i] >= (NEAR - EPS) ** 2
+                                                 and np.linalg.norm(b.p - d.xpos[self.pelvis[i]]) > NEAR):
                 continue
             for g in self.palms[i]:
                 hit = impact.sphere_box(b.p, b.r, d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3),
                                         self.model.geom_size[g])
                 if hit and self.contact(g, hit, b.e_hand):
                     out.append(self.touch(i, t, "palm", d.geom_xpos[g]))
-            for g in self.parts[i]:
+            ids, cand = self.part_ids[i], None
+            for k, g in enumerate(self.parts[i]):
+                if cand is None:                             # the parts body_hit may meet, for the ball where it is
+                    reach = self.part_rb[i] + (b.r + EPS)
+                    cand = ((d.geom_xpos[ids] - b.p) ** 2).sum(axis=1) <= reach * reach
+                if not cand[k]:
+                    continue
                 hit = self.body_hit(g)
-                if hit and self.contact(g, hit, b.e_body):
-                    out.append(self.touch(i, t, "body", d.geom_xpos[g]))
-        hit = court.net_contact(b)
+                if hit:
+                    cand = None                              # the contact moves the ball: screen the rest again
+                    if self.contact(g, hit, b.e_body):
+                        out.append(self.touch(i, t, "body", d.geom_xpos[g]))
+        hit = court.net_contact(b) if abs(b.p[0]) < b.r + NET_T + EPS else None
         if hit:
             b.hit(hit[1], np.zeros(3), b.e_net)
             b.p = hit[2] + hit[1] * b.r

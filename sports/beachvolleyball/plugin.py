@@ -38,7 +38,7 @@ from core.spec import load
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command, sha_json
 from skill_api import HIT
 import world as WD
-from world import DT, World, scene_xml
+from world import DT, World, scene_assets, scene_xml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)
@@ -150,7 +150,7 @@ class Volley(MatchBase):
         players = [i for i in range(self.n) if self.team[i] != "scripted"]  # commands through the players' interface)
         self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, n=self.n,
                        open_robots=range(self.n) if self.open else (), players=players,
-                       walkerless=players if self.open and not PLAYER_WALKER else ())
+                       walkerless=players if self.open and not PLAYER_WALKER else (), sensing_seed=cfg.seed)
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(self.n, FALL_UP_S)               # D11
         self.score = {s: 0 for s in self.order[:2]}
@@ -831,7 +831,8 @@ class VolleySport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        return Scene(xml=scene_xml(S, WIND_POLES, n=robots_on_field(cfg)))
+        xml, assets = scene_assets(scene_xml(S, WIND_POLES, n=robots_on_field(cfg)))   # [observation.camera_lod]
+        return Scene(xml=xml, assets=assets)
 
     def spec(self, cfg, seat, match):
         """/spec: the cameras, the robot, the windsocks; the skill API's contract at both levels; at the low level also
