@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:880f000a6601b85e3203944c5dc6db20dcac33984035c7a66bf516c95638b050",
+   "source": "sha256:94518bac75a7c09988a4847e9405614f1c9f5eefa5fd20e2188375895fb76973",
    "stale": null
   },
   "resolver": "framework.task.lock",
