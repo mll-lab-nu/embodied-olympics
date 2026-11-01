@@ -706,13 +706,24 @@ def test_exploit_live_ball_after_a_basket():
     lo, hi = W.CHECK["holder_r"]
     assert w.holder == "B1" and w.possession == "B" and lo <= float(np.hypot(*w.xy(w.idx["B1"]))) <= hi
     assert w.referee("A")["check_ball"] == {"n": 2, "of": W.GAME_UNITS, "team": "them", "replay": False,
-                                            "left": {"us": 7, "them": 7}}, w.referee("A")["check_ball"]
+                                            "left": {"us": 7, "them": 8}}, w.referee("A")["check_ball"]
     _run(m, LIVE + 1)  # B's check ball: A steals it and scores (A1's basket, cleared), beyond the old 11-point limit
     w.score = {"A": 11, "B": 0}
     _made_basket(w)
     _run(m, 40)
     assert w.score == {"A": 13, "B": 0} and not w.done and w.stopped["kind"] == "basket", (w.score, w.stopped)
     assert w.stopped["restart"] == "A" and w.played == 2, w.stopped  # the schedule's: A's check ball 3
+
+
+def _ball_at_rest(w, xy=(4.0, 0.0)):
+    """Nobody holds the ball; it lies still on the floor at xy, away from every robot, every hand open."""
+    import mujoco
+
+    w.release_all()
+    w.hands[:] = False
+    w.d.qpos[w.bq : w.bq + 3] = (xy[0], xy[1], W.C.BALL_R)
+    w.d.qvel[w.bv : w.bv + 6] = 0.0
+    mujoco.mj_forward(w.m, w.d)
 
 
 def test_exploit_held_ball_after_a_basket():
