@@ -65,16 +65,25 @@ def test_bridge_sends_robot_control_as_it_is():
     import threading
     b = SB.Bridge.__new__(SB.Bridge)
     b.lock, b.n = threading.Lock(), dict(kicks=0)
-    c3 = RC.RobotCommand(id=3, kick_speed=5.0, kick_angle=0.0, dribbler_speed=9000.0)
+    c3 = RC.RobotCommand(id=3, kick_speed=5.0, kick_angle=0.0, dribbler_speed=3.0)
     c3.move_command.local_velocity.forward, c3.move_command.local_velocity.left = 1.5, -0.5
     c4 = RC.RobotCommand(id=4, kick_speed=0.0)
     b.cmd = {3: c3, 4: c4}
     rc = b.robot_control(lambda rid: rid == 3)
     assert [x["id"] for x in rc["robot_commands"]] == [3], rc
     assert rc["robot_commands"][0]["move_command"]["local_velocity"]["forward"] == 1.5
-    assert rc["robot_commands"][0]["dribbler_speed"] == 9000.0                  # rpm, the protocol's unit
+    assert rc["robot_commands"][0]["dribbler_speed"] == 4092.6                  # 3 m/s of bar surface (TIGERs) -> rpm
     import lowlevel_api as LL
     assert LL.is_robot_control(rc)
+
+
+def test_dribbler_speed_is_tigers_surface_speed():
+    """Sumatra fills the protocol's dribbler_speed (rpm) with TIGERs' firmware unit, the bar's surface speed in m/s
+    (KickerDribblerCommands; dribblerSpecs defaultSpeed 3.0): the bridge converts it to our 14 mm bar's rpm."""
+    from opponents import sumatra as SB
+    assert round(SB.dribbler_rpm(3.0)) == 4093
+    assert SB.dribbler_rpm(0.0) == 0.0 and SB.dribbler_rpm(-1.0) == 0.0
+    assert round(SB.dribbler_rpm(7.875)) == 10743 and SB.dribbler_rpm(20.0) == SB.RPM_MAX   # TIGERs' max; clipped
 
 
 if __name__ == "__main__":
