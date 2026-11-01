@@ -44,8 +44,8 @@ OPEN = [(x, y) for x in np.arange(1.5 * SCALE, HALF_L - 0.45, 0.5)
 
 
 class Boss(S.Team):
-    def __init__(self, match, robots, level=BOSS, lead=S.PLAN_LEAD):
-        super().__init__(match, robots, level, lead, tech=TECH)
+    def __init__(self, match, robots, level=BOSS, lead=S.PLAN_LEAD, lag=None):
+        super().__init__(match, robots, level, lead, tech=TECH, lag=lag)
 
     def play(self):
         r = self.m.rally
