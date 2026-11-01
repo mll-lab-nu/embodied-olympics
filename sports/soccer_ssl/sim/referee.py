@@ -116,8 +116,14 @@ PUSH_AR_ANGLE = 0.7  # ... within 0.7 rad of the pusher-to-opponent direction (m
 PUSH_AR_COOLDOWN_S = 2.0  # ... or into its own defense area (+ R); the same pair not again within 2 s
 # ER-Force's autoref (robotics-erlangen/autoref 308beea, rules/*.lua; definitions re-implemented, no code taken) on the
 # tracked-world settings of real matches
-EF_MAX_ROBOT_R = 0.09  # base/constants maxRobotRadius: a collision within 2 x 0.09 m
-EF_BRAKE = 0.3  # rules/collision assumedBreakSpeedDiff (tracked world): 0.3 m/s off every speed
+EF_MAX_ROBOT_R = 0.09  # base/constants maxRobotRadius: a collision within 2 x 0.09 m (+ EF_TRUE_EXTRA)
+# rules/collision on the TRUE world state (the referee judges the simulator's truth): ER-Force's own setting for it
+# (Collision:init with a world injection): "colliding robots are closer together than physically possible" only in the
+# tracked state, so on the truth the distance is 2 x 0.09 + 0.02 m and no speed is reduced (assumedBreakSpeedDiff 0;
+# the tracked-world setting, 0.18 m and 0.3 m/s, missed a robot driven at full speed into a standing one: inelastic
+# contact stops it before the centres come within 0.18 m; soccer_ssl-10a, SSLREAL 11-01)
+EF_TRUE_EXTRA = 0.02
+EF_BRAKE = 0.0
 EF_CRASH_IGNORE_S = 3.0  # rules/collision: a robot in a crash is ignored for 3 s
 # the game controller's majority (ssl-game-controller 45e4b3d: engine/config.go, engine/process_proposals.go,
 # statemachine/change_proposedgameevent.go)
@@ -126,7 +132,10 @@ GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
 GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
 RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
                 "ball_holding": ("on", "off")}
-RULE_DEFAULTS = {"crash": "platform", "pushing": "platform", "ball_holding": "on"}
+RULE_DEFAULTS = {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a (SSLREAL 11-01): crash and
+# pushing as real matches judge them (the game controller's majority of the two auto-referees; RoboCup 2025 Division A:
+# 0 pushing and 0 drawn-crash calls in 17 matches); with the platform's own definitions (S1) TIGERs Sumatra against
+# itself drew 12.7 crash calls per team and 10 min of play, with gc 4.2 (TIGERs in 2025: 1.7, the other teams 8.3)
 
 RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
 STOPPING = True
@@ -679,13 +688,13 @@ class Referee:
 
     def _crash_erforce(self):
         """§8.4.2.3 as ER-Force's autoref judges it (robotics-erlangen/autoref 308beea, rules/collision; re-implemented
-        from its definition), once per control step on the tracked-world settings it plays real matches with: for
-        each ordered pair (an offending robot of one team, a robot of the other; yellow offenders first), centres
-        within 2 x 0.09 m, the relative velocity projected onto the line between them less 0.3 m/s above 1.5 m/s,
-        and the offender faster (each speed less 0.3 m/s, at least 0); unique when it is faster by more than
-        0.3 m/s, else both; a robot in a crash is not judged again for 3 s; one crash per step."""
+        from its definition), once per control step with its settings for the true world state (EF_TRUE_EXTRA, EF_BRAKE:
+        the referee judges the simulator's truth): for each ordered pair (an offending robot of one team, a robot of
+        the other; yellow offenders first), centres within 2 x 0.09 + 0.02 m, the relative velocity projected onto
+        the line between them above 1.5 m/s, and the offender faster; unique when it is faster by more than 0.3 m/s,
+        else both; a robot in a crash is not judged again for 3 s; one crash per step."""
         self.ef_crash = {rid: t0 for rid, t0 in self.ef_crash.items() if self.t - t0 <= EF_CRASH_IGNORE_S}
-        lim = 2 * EF_MAX_ROBOT_R
+        lim = 2 * EF_MAX_ROBOT_R + EF_TRUE_EXTRA
         for off_t, def_t in (("yellow", "blue"), ("blue", "yellow")):
             for o in sorted(rid for rid, _ in self._robots_on(off_t)):
                 for q in sorted(rid for rid, _ in self._robots_on(def_t)):

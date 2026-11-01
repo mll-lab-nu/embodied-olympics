@@ -240,6 +240,7 @@ def test_no_progress_waits_for_the_free_kick_time():
 def test_crash_faster_robot_fouls():
     """§8.4.2.3: projected speed difference > 1.5 m/s at the collision: the faster robot fouls (non-stopping)."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.5, 0.5, 0.0)
     place(w, Y2, 0.5, 0.5, math.pi)
@@ -265,6 +266,7 @@ def test_crash_faster_robot_fouls():
 def test_crash_slow_contact_is_legal():
     """§8.4.2.3: a contact at 0.8 m/s is not a crash."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.0, 0.5, 0.0)
     place(w, Y2, 0.5, 0.5, math.pi)
@@ -277,6 +279,7 @@ def test_crash_slow_contact_is_legal():
 def test_crash_both_foul_when_speeds_similar():
     """§8.4.2.3: projected difference > 1.5 m/s and speeds within 0.3 m/s of each other: both robots foul."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, -1.2, 0.5, 0.0)
     place(w, Y2, 1.2, 0.5, math.pi)
@@ -290,6 +293,7 @@ def test_crash_both_foul_when_speeds_similar():
 def test_pushing():
     """§8.4.1.2 (S1 measurable): robot pushes an opponent that gives way more than 0.3 m -> stopping foul."""
     w = world()
+    w.referee.rules.update(crash="platform", pushing="platform")   # S1's own definitions (the default since soccer_ssl-10a: gc)
     only(w, B2, Y2)
     place(w, B2, 0.0, 0.5, 0.0)
     place(w, Y2, 0.181, 0.5, math.pi)
@@ -536,7 +540,7 @@ def test_referee_options():
     """the referee options (parse_rules): defaults, a spec string, a bad value refused."""
     from sim.referee import RULE_DEFAULTS, parse_rules
 
-    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "platform", "pushing": "platform", "ball_holding": "on"}
+    assert parse_rules(None) == RULE_DEFAULTS == {"crash": "gc", "pushing": "gc", "ball_holding": "on"}   # soccer_ssl-10a
     assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
     assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
     try:
@@ -595,16 +599,14 @@ def _crash_world(mode, vb, vy, xb=-1.5, xy=0.5):
 
 
 def test_crash_gc_option():
-    """crash=gc (the game controller's majority of the TIGERs and the ER-Force auto-referee): a fast robot into one
-    at rest is called by both: accepted 1 s after the first proposal; a head-on crash at equal speeds is drawn for
-    TIGERs and nothing for ER-Force (its offender must be the faster): no call (RoboCup 2025: 0 BOT_CRASH_DRAWN)."""
+    """crash=gc (the game controller's majority of the TIGERs and the ER-Force auto-referee; the default since
+    soccer_ssl-10a): a fast robot into one at rest is called by both: accepted 1 s after the first proposal; a robot
+    at 1.2 m/s into one at rest is a legal contact for both (no proposal, no call)."""
     w = _crash_world("gc", 2.5, 0.0)
     f = events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
     assert f and f[0]["type"] == "BOT_CRASH_UNIQUE" and f[0]["team"] == "blue" and f[0]["judge"] == "gc", f
-    w = _crash_world("gc", 1.3, 1.3, xb=-1.2, xy=1.2)
-    assert not events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"), events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
-    rej = events(w, "PROPOSAL_REJECTED")
-    assert rej and rej[0]["proposed"] == "BOT_CRASH_DRAWN" and rej[0]["origins"] == ["TIGERs"], rej
+    w = _crash_world("gc", 1.2, 0.0)
+    assert not events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN", "PROPOSAL_REJECTED"), events(w, "PROPOSAL_REJECTED")
 
 
 def _push_world(mode):
