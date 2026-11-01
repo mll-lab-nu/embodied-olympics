@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:db3c6d8fc1466047bfa087c73c34a18ca5370f93478d05a760ea3af07f057eb5",
+   "digest": "sha256:8fd886d55c8067c54c15f5fa973b9ad3beaad9abdcc31edd0f940c1a696ad88e",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:47538925d1deafd3c7c2d2078f84363538cc2e6b2ad57e4a36d788b94457083a",
+   "digest": "sha256:fcf2547f50886d1d16419755f3af9908f80322f6fd11d84141f4014e93a06e79",
    "ref": "private://beachvolleyball/opponent"
   },
   "seed_pool": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:78d94c2df2d8567060be747a6e0ec51cde132eba7a8de78ebbd033787e9b48b2",
+   "source": "sha256:c75c97ce6df11db1d3f3c334ab4ed309817d128f64a9f609a5c513762d2ddf1d",
    "stale": null
   },
   "resolver": "framework.task.lock",

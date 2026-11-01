@@ -31,7 +31,8 @@ an attack, a stroke, a service: searches over previews) never run inside Match.s
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
 in the pair's own process (planproc: a thread of the world's process held its GIL and stalled the world's steps) from
 a snapshot (Ahead: the world copied at step k, pickled, and stepped on PLAN_LEAD steps, SERVE_LEAD
-for a service's stroke, RX_LEAD for a touch's first receive play, with the commands in force; a peer's rally as of
+for a service's stroke, RX_LEAD for a touch's first receive play (L3's and the BOSS's receive plays: RX_FRESH's
+rx_lead), with the commands in force; a peer's rally as of
 the snapshot), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
 plays nothing more; its next look comes react steps after the snapshot's (at once while it sees nothing to play).
@@ -106,6 +107,13 @@ PUSH_Z0 = (1.0, 1.3, 1.6)                              # m: a block back over th
                                                        # goes over only met higher
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
+RX_FRESH = {"rx_lead": 2}                              # L3's and the BOSS's receive plays: planned rx_lead control
+                                                       # steps ahead (in place of RX_LEAD and PLAN_LEAD): the fresher
+                                                       # a play (its snapshot to its effect), the better the receive
+                                                       # (task 30's seat bench, the BOSS, 200 services: lead 20 46
+                                                       # received well, 10 71, 5 82); live, a play comes when planned
+                                                       # (late: its rows skip the steps past, and the arbiter refuses
+                                                       # an arm's rows that jump so: task 30's report)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. eyes: the level's sight, x the camera reference's noise
 # (revision 18, task 27's bench: the receive is limited by the sight, not the arm or the legs; L3 1 -> 0.25 received
@@ -122,7 +130,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 0.25, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
               "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
-              "ready": READY_STAGGER, **RX}}
+              "ready": READY_STAGGER, **RX, **RX_FRESH}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
@@ -316,8 +324,9 @@ class Team:
         """The play of step k + lead planned in the pair's process (planproc) from the match now (Ahead: its world
         pickled here, under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
         m = self.m
-        lead = (SERVE_LEAD if gate == "serve" else RX_LEAD if gate == "receive" and self.lead else self.lead) + \
-            (self.lag or 0)
+        fresh = self.tech.get("rx_lead") if self.lead else None        # (a receive play: tech rx_lead)
+        lead = (SERVE_LEAD if gate == "serve" else fresh if fresh and gate in ("receive", "rx") else
+                RX_LEAD if gate == "receive" and self.lead else self.lead) + (self.lag or 0)
         self.n_jobs += 1
         if self.pool is None:
             self.pool = planproc.Worker(m.W.xml, m.W.n, m.W.model, self.procs)
@@ -534,7 +543,7 @@ class Team:
         if self.tech.get("late") is not None:
             self.plans()
             return self.block_best(path, h, nxt, last)
-        self.plans("receive" if self.block is None or self.block["nxt"] != nxt else None)
+        self.plans("receive" if self.block is None or self.block["nxt"] != nxt else "rx")
         return self.receive(path, h, nxt, last, ball)
 
     def receive(self, path, h, nxt, last, ball=None):
