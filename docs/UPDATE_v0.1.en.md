@@ -8,7 +8,7 @@
 - Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 - If a sport truly cannot meet this principle, a preset policy from the catalog (for example FALCON for G1) may be listed in `policies` as a fallback, with the reason in the release card. The goal stays one uniform principle, nothing given, and we think it is achievable.
 
-For: the teammates who own sports, and your coding agents. This page matches main `5457a4421` (core 0.5.7; the integration #506 merged #482, #493, #503, #502).
+For: the teammates who own sports, and your coding agents. This page matches main `e81daa06c` (core 0.5.10; the integration #506 merged #482, #493, #503, #502, and #517 merged the 16-vCPU seats, `min_seat_vcpu`, MIG half-card allocation #505 and the test time limits #513).
 
 **Deadline**: Monday 10:00 CT (Beijing: Tuesday 00:00), one release PR per sport (self-reviewed; the PR names one teammate as reviewer). Cross-review during Monday daytime; at the Monday-evening meeting we discuss the reviewed sports together. In the meantime Chi meets each of you once or twice, one to one, about your sports and the problems you hit.
 
@@ -18,7 +18,7 @@ Section 1 lists the hard rules, each with what to do in the sport's code and how
 
 ### 1.1 Hardware and CPU budget
 
-One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU each). A vCPU is a hardware thread: 1 physical core = 2 vCPU. Every player seat (Athlete and Engineer) is 16 vCPU, exactly one whole L3 domain; the world 12 + the system 2 share the third domain; 16 + 16 + 12 + 2 = 46 ≤ 48. A seat never spans L3 domains. The code for 16-vCPU seats (decided) merges in the next round (#503's later commits, #505); main's defaults are still Athlete 4 / Engineer 8, and the `min_seat_vcpu` field also comes in the next round.
+One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU each). A vCPU is a hardware thread: 1 physical core = 2 vCPU. Every player seat (Athlete and Engineer) is 16 vCPU, exactly one whole L3 domain; the world 12 + the system 2 share the third domain; 16 + 16 + 12 + 2 = 46 ≤ 48. A seat never spans L3 domains. All of this is in main: 16-vCPU seats, MIG half-card allocation, seats and platform seats pinned by L3 domain (#505).
 
 | Part | vCPU | GPU |
 |---|---|---|
@@ -30,15 +30,15 @@ One match = one 48-vCPU machine (g4-standard-48, three L3 domains of 16 vCPU eac
 
 Sports that need no GPU (non-humanoid Engineer seats, Athlete seats) get no GPU; "GPU mode, nothing given" applies to the humanoid Engineer track only. The non-humanoid Engineer track is nothing given as well, just without a GPU.
 
-The numbers live in one place each: the seats in `framework/task/defaults.toml` `[seat.cpus]` / `[seat.gpu]`, the world and the machine in `core/machine.py`.
+The numbers live in one place each: the seats in `framework/task/defaults.toml` `[seat.cpus]` / `[seat.gpu]` (the minimum seat for outside users in `[seat.min_cpus]`), the world and the machine in `core/machine.py`.
 
 **What to do in the code**
 - Remove every `sim_cpus`, `plan_cpus` and `[pool] cpus` from `sport.toml`. The generator refuses them.
-- `[platform_seat] cpus` may only equal the player seat's size (leave it out for the default).
-- Declare three minimums in `[machine]`: `min_seat_vcpu` (the fewest seat vCPU: Athlete 4, Engineer 8), `min_world_vcpu` (the fewest world vCPU at which the sport runs stably) and `min_render` (the render config there, `{workers, procs, threads}`). `min_world_vcpu` is one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. These are for outside users only; official runs always use seats of 16 and a world of 12. Example: `sports/soccer_hsl/sport.toml`.
+- `[platform_seat] cpus` is declared from a measurement (11-01): measure the scripted opponent's program time per step and its late replies, declare the fewest vCPUs that suffice (1 up to a player seat's size) and name the measurement in `measured`; not measured yet: leave it out (the track's seat size, 16). Example: HSL `cpus = 4`.
+- Declare three minimums in `[machine]`: `min_seat_vcpu` (the fewest seat vCPU; the default comes from `[seat.min_cpus]`: Athlete 4, Engineer 8; write it only if your sport differs, optionally as a table by `"<track>"` / `"<format>.<track>"` / `default`), `min_world_vcpu` (the fewest world vCPU at which the sport runs stably) and `min_render` (the render config there, `{workers, procs, threads}`). `min_world_vcpu` is one number or a table by `"<format>"` / `"<format>.<track>"` / `default`; write `"VCPUMIN"` if not measured. These are for outside users only; official runs always use seats of 16 and a world of 12. Example: `sports/soccer_hsl/sport.toml`.
 
 **How to check**
-- `python3 tools/generate.py machine <sport>` prints each task's machine table; every task must `fit` (except the formats with 3–4 player seats, see section 5).
+- `python3 tools/generate.py machine <sport>` prints each task's machine table; every task must `fit` (except the formats with more than 2 player seats, see section 5).
 - `python3 tools/generate.py check` passes (no refused field).
 
 ### 1.2 Real time ×1 and the camera
@@ -108,7 +108,9 @@ CI now runs each sport's own test files (`tools/ci/runner/sport_tests.sh`). socc
 
 **What to do in the code**: make all of `sports/<sport>/tests/` pass, then add the files to `FILES` in `sport_tests.sh`. Known failures go into `SKIP` with the reason.
 
-**How to check**: `tools/ci/runner/sport_tests.sh --only <sport>` passes.
+Tests have time limits (core 0.5.8, #513): a test over its limit fails, its row carries every thread's traceback, and the next test runs. Set the limit with `sport.toml [check] test_timeout_s` or `RO_TEST_TIMEOUT_S`; otherwise the rest of the run's budget applies. Realtime sports play one seed per combination in no_draw / mirror (`[check] test_seeds` overrides).
+
+**How to check**: `tools/ci/runner/sport_tests.sh --only <sport>` passes; `tools/check <sport>` has no test over its limit.
 
 ### 1.11 Release framework v0.1
 
@@ -169,6 +171,9 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 | #493 | core 0.5.6: scripted opponents run as player seats; per-seat dedicated plan workers on the Athlete track |
 | #503 | core 0.5.7: `core/machine.py` one cap (world 12); `defaults.toml [seat.gpu]` half an RTX PRO 6000, `[seat.cpus]` (Athlete 4 / Engineer 8 in the PR; the seat size is now 16, see section 1.1); `[machine] min_world_vcpu` / `min_render`; `sim_cpus` removed |
 | #502 | CI runs each sport's test files; the soccer_hsl real-limits test reads `qfrc_actuator` |
+| #517 | 16-vCPU seats on both tracks (one L3 domain) + `min_seat_vcpu` (`defaults.toml [seat.min_cpus]`); the badminton G1 stack and drone ×1 |
+| #505 | MIG half-card allocation; seats and platform seats pinned by L3 domain |
+| #513 | core 0.5.8: per-test time limits in testkit, a test over its limit fails with a traceback; tools/check leaves no container behind |
 | #489 | implicit PD damping for every humanoid |
 | #486 | Engineer `[seat.low] policies` list + the catalog `bodies/policies.toml` |
 | #467 | G1 walkers moved out of `body.py` into their own modules, imported by name |
@@ -180,8 +185,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 ## 5. Not updated yet / open
 
-- MIG half-card allocation (handing half cards to seats): in PR #505, the next merge round.
-- Formats with 3–4 player seats (drone race, racing race, the beach volleyball / soccer / HSL team formats) do not fit one 48-vCPU machine with 16-vCPU seats. This version leaves their machine open, and whether they are in is not decided; it is set once the CPU hardware is chosen. The TaskSpec marks them `fits = false`.
+- Formats with more than 2 player seats (drone race, racing race, the beach volleyball / soccer / HSL team formats) do not fit one 48-vCPU machine with 16-vCPU seats. This version leaves their machine open, and whether they are in is not decided; it is set once the CPU hardware is chosen. The TaskSpec marks them `fits = false`.
 - Humanoid team formats with one Engineer seat per robot (soccer_hsl team-lowlevel, basketball3x3 team) have never been debugged; this version sets no machine or GPU for them. Team play uses the coach format (one seat per team) for now.
 - The HSL example release card is not part of v0.1; it follows after Chi's review. Sport owners follow the five-part template now.
 - The release-process docs (RELEASING / CHANGELOG / CONTRIBUTING, #501) are not merged yet.
@@ -190,7 +194,7 @@ Every sport needs a fixed ladder of scripted opponents: L1 weakest, L3 strongest
 
 1. Merge main into your sport branch (a normal merge, no rebase).
 2. Regenerate: `python3 tools/generate.py`, then `python3 tools/generate.py check`.
-3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]` now (write `"VCPUMIN"` for an unmeasured world); fill `min_seat_vcpu` (Athlete 4, Engineer 8) after the next merge round.
+3. Fill `min_world_vcpu` and `min_render` in `sport.toml [machine]` (write `"VCPUMIN"` for an unmeasured world); `min_seat_vcpu` defaults to Athlete 4, Engineer 8: write it only if your sport differs.
 4. Remove `sim_cpus`, `plan_cpus`, `[pool] cpus`.
 5. Do the Engineer track first, with nothing given: `[seat.low] policies = []`. Humanoid formats run in GPU mode with a half card per seat (`[pool] gpus = 1`); non-humanoid formats are nothing given as well, without a GPU. Reference programs, validation and the release card follow this track first.
 6. Only if that truly cannot work, list a preset policy from the catalog in `policies` (for example FALCON for G1) as a fallback, with the reason in the release card; sports using G1 skills check `[isolation] skill_code`.

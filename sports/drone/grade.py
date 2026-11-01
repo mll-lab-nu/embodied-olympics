@@ -11,7 +11,7 @@ tools/olympiad/test_run_plan.py checks the verifier with a minimal final.json th
 
 OFFICIAL_SEEDS = [1, 2, 3]
 OFFICIAL_LEVELS = [1, 2, 3]
-OFFICIAL_SLOWDOWNS = {"single": [1, 2, 5, 10, 20], "duel": [10, 20], "race": [20], "match": [10]}   # the tasks' own
+OFFICIAL_SLOWDOWNS = {"single": [1], "duel": [1], "race": [1], "match": [1]}   # the tasks' own (revision 12: real time)
 FIXED_LEVEL = ("duel", "race")        # formats flown at their own fixed level (2): no level to check
 TIEBREAK = ("most_heat_wins", "best_results", "last_heat_winner", "lot")
 

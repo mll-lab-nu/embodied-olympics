@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "Engineer (low level): a vel or wheels command holds for its hold_s (default 0.1 s, the robot firmware's command timeout; at most 1 s); if your program sends no new base command by then, the robot brakes to rest at its limits (5.9 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed for its armed_for. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
+   "text": "Engineer (low level): each robot's RobotCommand holds for 0.1 s of game time (the robot firmware's command timeout, as in the ER-Force simulator); if your program sends that robot no new command by then, the robot drops it: it brakes to rest at its limits (5.9 m/s^2; event base_timeout) and stands there, its dribbler stops and its kicker is disarmed. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
   }
  },
  "action_layer": "joint",
@@ -42,6 +42,10 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
    "render": null,
    "status": "measured",
@@ -56,13 +60,14 @@
   },
   "seats": {
    "count": 2,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 32,
+  "total_vcpu": 48,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -140,17 +145,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -353,10 +358,10 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/duel@soccer_ssl-9a",
+   "ref": "soccer_ssl/duel@soccer_ssl-10a",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
-  "wall_bound_s": 23100.2
+  "wall_bound_s": 8700.2
  },
  "timing": {
   "clock_s": null,
@@ -365,14 +370,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.05,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 5.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 24256.0
+  "wall_cap_s": 9136.0
  },
  "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Engineer",
  "tools": {

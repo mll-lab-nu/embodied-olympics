@@ -25,7 +25,7 @@ name = "car_model"
 kind = "library"
 file = "/opt/ro/lib/stunt_lib.py"
 source = "seat/lib/stunt_lib.py"
-sha256 = "0fdb12abef1946dae4347cdaefa38c8db660da71759ffcee474b94025948e9f0"
+sha256 = "bb80289623f757e2ce3b5edfd48517a6918d079abc284ad60c41ebe93c869337"
 version = "1.0.1"
 api = ["Car(spec): m_dry, I (Ix, Iy, Iz), r, h_rest, Tw, the nozzle groups LIFT/YAW/MAIN (VERT = LIFT), A (corner nozzles -> Fz, Mx, My per unit opening), yaw_arm (yaw nozzle -> Mz per unit opening), F_lift, At (throat areas)", "Car.supply_scale(p_tank_pa) -> the share of the published lift the tank can feed", "Car.ground(x), Car.surface(x), Car.slope(x), Car.impact(x, z, vx, vz) -> (t, x, slope, normal speed) or None", "nnls_box(A, b, iters, ub) -> u", "min_jerk(s) -> (value, rate, acceleration)", "quat_mat(q) -> R"]
 license = "the repository's"

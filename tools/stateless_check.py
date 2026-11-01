@@ -147,7 +147,7 @@ def inner(plugin: str, out: str, steps: int | None = None) -> int:
                           f"{res['first_difference']} (of {res['steps']}): the process carried state from one match "
                           "to the next (the opponent's or a built-in player's module state, a global RNG, a cache)")
                 if mode == "warn":
-                    r = row(name, True, f"WARN until the parity gate ({parity.GATE}): " + detail)
+                    r = row(name, True, f"WARN (the parity gate: {parity.GATE}): " + detail)
                     r["warn"] = True
                     rows.append(r)
                 else:

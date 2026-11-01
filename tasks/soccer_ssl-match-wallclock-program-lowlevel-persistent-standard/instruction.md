@@ -17,9 +17,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots, the opponent's level).
 
 ### Timing
-- Duration: after preparation, the match takes up to 6 hours of real time.
-- Speed: during play the world runs at 1/5 of real speed (one second of game time takes 5 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 6 h 44 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Duration: after preparation, the match takes up to 2 hours of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 2 h 32 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
@@ -51,18 +51,18 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control 11 robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `vel`, `wheels`, `kick`, `dribble`, `substitute` and `batch` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
+- You are the Engineer: the match takes no skill commands. You drive your robots with actuator-level commands: `robot_control` and `substitute` (`game spec` gives each command's fields and units). How you prepare and what you build is up to you.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
 
 ### Observations
 - What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images; your robots' own state; the referee's information (the fields: `game spec`).
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.05 s of real time).
+- Control step: 10 ms of game time (0.01 s of real time).
 - Physics step: 1 ms of game time.
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.05 s of real time) after it arrives.
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.05 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
@@ -74,7 +74,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Provided toolkit: the joint interface and your robot's model.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

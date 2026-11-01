@@ -17,10 +17,13 @@
              practice roll shows whether a roll lands on this pad); standard: the level's trick.
              It reads only its INS estimate, the referee's calls and /spec.
   FlatReference  (gen-2, formats trick and distanceflight; the open Engineer tasks' oracle) its own flight controller
-             (FlatPilot, a copy of replica.StuntPlatform without the fan, its outputs held 0.1 s, its state rolled
-             forward by the act's lead, /spec action.layer_delay_steps, 0 at its level): trick: practice a straight hop and a roll, then scored a right roll,
-             a left roll (two measurably different tricks for the best-two rule) and an air 180 if both landed, else
-             the roll that did not; distanceflight: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
+             (FlatPilot, a copy of replica.StuntPlatform without the fan). Live (play, 11-01): by the network path
+             alone and without images, a thrust command at every control step from the state in the last act's reply,
+             rolled forward over the measured steps from that state to the effect, held four loop intervals (0.1-0.3
+             s); in-process (act): held 0.1 s, rolled forward by /spec action.layer_delay_steps (0 at its level).
+             trickopen (the FIS Big Air rule, 11-01): practice a straight hop and a roll, then scored a left roll, a
+             yaw 360, then a retry of the one that did not land, else the right roll; trick: practice the same, then
+             scored a right roll, a left roll and an air 180 if both landed, else the roll that did not; distanceflight: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
              right before the take-off line, a 6 m hop over the row and a powered landing (replica S6). `plan` forces
              one trick (measurement: straight, roll, roll_left, yaw180, roll2, bigjump).
   Random     random valid skill (high) or thrust (low) commands.
@@ -454,7 +457,7 @@ class Reference:
 
 # ------------------------------------------------------------------------------------------------ the low level
 GAM_FN = math.sqrt(1.4) * (2 / 2.4) ** (2.4 / 0.8)
-R_AIR = 287.05
+R_AIR = 296.8                # the gas constant of the medium: nitrogen (11-01; was air, 287.05)
 
 
 def obstacle_height(c, x, margin=2.5):
@@ -521,6 +524,7 @@ class Pilot:
         self.r = car["r_wheel"]
         self.h_rest = car["h_cg"]
         self.Tw = car["T_wheel_max"]
+        self.drv = np.array(car.get("driven", (1, 1, 1, 1)), float) * (4.0 / max(sum(car.get("driven", (1, 1, 1, 1))), 1))   # rear-wheel drive (11-01): the four-wheel torque on the driven wheels
         noz = spec["nozzles"]
         self.F = np.array([n["thrust_100bar_N"] for n in noz])
         pos = np.array([n["pos"] for n in noz])
@@ -646,7 +650,7 @@ class Pilot:
             psi_d = float(np.clip(0.08 * (self.line_y - y) - 0.5 * vy / vx, -0.08, 0.08))
             steer = float(np.clip(1.2 * (psi_d - psi_g) - 0.1 * float(om[2]), -0.1, 0.1))
         if not air and not boosting:
-            return u, wheels, steer
+            return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer
         # attitude
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
         bank = 0.0
@@ -708,7 +712,7 @@ class Pilot:
                     if arm * tz > 0:
                         u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
-        return u, wheels, steer
+        return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer
 
     # ------------------------------------------------------------------ air per skill
     def _remember(self, u, owner):
@@ -799,10 +803,14 @@ class LowReference(Reference):
         that it acts at the lip."""
         return 0.03 + getattr(self, "period", 0.03) - 0.03 if self.lead else 0.0
 
-    def act(self, view):
+    def act(self, view, lead=None, hold=None):
+        """One thrust command for the state in view (in-process: the act takes effect at once, lead = /spec
+        action.layer_delay_steps x dt; live: play() passes the measured lead and the command's hold)."""
         st = view["state"]
         if st.get("world", "running") != "running" or st.get("run_over") or "ins" not in st:
             return None
+        if lead is not None:
+            self.lead = float(lead)
         if self.pilot is None or self.pilot_run != st["run"]:
             if self.pilot is not None:
                 self.my_usage.append({"run": self.pilot_run, **self.pilot.used})
@@ -829,7 +837,7 @@ class LowReference(Reference):
             a = -6.0 if P.speed <= 0.05 and vx > 2.0 else float(np.clip(1.5 * (P.speed - vx), -6.0, 3.5))
             if P.speed <= 0.05 and vx <= 2.0:
                 a = -2.0 * vx
-            w = np.full(4, float(np.clip(m * a * P.r / 4, -P.Tw, P.Tw)))
+            w = np.clip(np.full(4, float(m * a * P.r / 4)) * P.drv, -P.Tw, P.Tw)
         return {"type": "thrust", "nozzles": [round(float(v), 4) for v in u], "wheels": [round(float(v), 2) for v in w],
                 "duration": 0.25, "steer": round(float(sa), 4)}   # held until replaced (a late decision keeps thrust)
 
@@ -864,9 +872,12 @@ class FlatPilot:
         self.m_dry = car["m_dry"]
         self.Ix, self.Iy, self.Iz = car["I_dry"]
         self.r, self.h_rest, self.Tw = car["r_wheel"], car["h_cg"], car["T_wheel_max"]
+        self.drv = np.array(car.get("driven", (1, 1, 1, 1)), float) * (4.0 / max(sum(car.get("driven", (1, 1, 1, 1))), 1))   # rear-wheel drive (11-01): the four-wheel torque on the driven wheels
         noz = spec["nozzles"]
         self.F = np.array([n["thrust_100bar_N"] for n in noz])
-        pos = np.array([n["pos"] for n in noz])
+        # the arms from the centre of mass with a 250 kg fill (/spec car cg_full_body, 11-01: the 400 L tank in the
+        # passenger seat puts it right of the centreline)
+        pos = np.array([n["pos"] for n in noz]) - np.array(car.get("cg_full_body") or [0.0, 0.0, 0.0])
         dirs = np.array([n["dir"] for n in noz])
         g = spec["groups"]
         self.LIFT, self.YAW, self.MAIN = g["lift"], g["yaw"], g["main"]
@@ -889,6 +900,10 @@ class FlatPilot:
         self.yawj = None            # (t_end, left, right)
         self.reorient_after = None  # (t, duration)
         self.roll_pending = None    # a roll that starts at the top of the climb
+        self.pitch_prof = None      # (11-01, measurement tricks) a flip: (t0, duration, angle) on the integrated body-y rate
+        self.pitch_acc = self.pitch_base = 0.0
+        self.pitch_pending = None
+        self.tilt = None            # a held bank: dict(deg, dur, at_vz, t0)
         self.roll_drift = None      # its predicted side drift (y(t), v(t))
         self.roll_sy = None
         self.main = None            # the rear bells: (t_end, throttle)
@@ -932,6 +947,16 @@ class FlatPilot:
                 self._start_roll(t, ang, dur)
         elif k == "yaw_jets":
             self.yawj = (t + float(cmd.get("duration", 0.3)), float(cmd.get("left", 0.0)), float(cmd.get("right", 0.0)))
+            if cmd.get("at_vz") is not None:            # (11-01) open them at the top of the climb, like a roll
+                self.yawj = None
+                self.yaw_pending = dict(cmd, vz_top=-1e9)
+        elif k == "flip":                              # (11-01, measurement) front (nose down) or back, at the climb's top
+            sgn = 1.0 if cmd.get("side", "front") == "front" else -1.0
+            self.pitch_pending = dict(ang=sgn * 2 * math.pi * float(cmd.get("turns", 1.0)), dur=float(cmd.get("duration", 1.4)),
+                                      at_vz=float(cmd.get("at_vz", 6.0)), vz_top=-1e9)
+        elif k == "tilt":                              # (11-01, measurement) hold a bank of deg for dur from the climb's top
+            self.tilt = dict(deg=float(cmd.get("deg", 30.0)), dur=float(cmd.get("duration", 1.0)),
+                             at_vz=float(cmd.get("at_vz", 3.0)), t0=None, vz_top=-1e9)
         elif k == "release":
             self.fan_kg = 0.0
             self.speed = None
@@ -1052,6 +1077,7 @@ class FlatPilot:
         air = self.n_free >= 3
         m = self.m_dry + ins["air_kg"]
         self.roll_acc += float(om[0]) * dt
+        self.pitch_acc += float(om[1]) * dt
         u = np.zeros(len(self.F))
         if self.main is not None and t < self.main[0]:
             u[self.MAIN] = self.main[1]                      # the rear bells (open loop)
@@ -1084,6 +1110,19 @@ class FlatPilot:
             rp["vz_top"] = max(rp["vz_top"], vz)
             if rp["vz_top"] > 3.0 and vz <= min(rp["at_vz"], rp["vz_top"] - 0.3):   # past the climb's top speed
                 self._start_roll(t, rp["ang"], rp["dur"])
+        for nm in ("pitch_pending", "yaw_pending", "tilt"):  # (11-01) the measurement tricks, at the climb's top
+            pp = getattr(self, nm, None)
+            if pp is None or not air or pp.get("t0") is not None:
+                continue
+            pp["vz_top"] = max(pp["vz_top"], vz)
+            if pp["vz_top"] > 3.0 and vz <= min(pp["at_vz"], pp["vz_top"] - 0.3):
+                if nm == "pitch_pending":
+                    self.pitch_base, self.pitch_prof, self.pitch_pending = self.pitch_acc, (t, pp["dur"], pp["ang"]), None
+                elif nm == "yaw_pending":
+                    self.yawj = (t + float(pp.get("duration", 0.3)), float(pp.get("left", 0.0)), float(pp.get("right", 0.0)))
+                    self.yaw_pending = None
+                else:
+                    pp["t0"] = t
         # ---- vertical
         h = z - self.h_rest                                  # CG above its rest height over the flat floor
         fz = None                                            # world-vertical force wanted (N), None = no vertical law
@@ -1127,7 +1166,8 @@ class FlatPilot:
         # heading): outside a roll the lift is tilted towards the wanted force (bank / pitch); during a roll the corners
         # add an even push whenever the turning lift points the way the line needs (projection of the wanted side force
         # on the body z axis), so the roll's own side push is taken out while it happens.
-        rolling = self.roll_prof is not None and t <= self.roll_prof[0] + self.roll_prof[1]
+        rolling = (self.roll_prof is not None and t <= self.roll_prof[0] + self.roll_prof[1]) or (
+            self.pitch_prof is not None and t <= self.pitch_prof[0] + self.pitch_prof[1])
         heading = 1.0 if R[0, 0] >= 0 else -1.0
         sy = 1.0 if R[1, 1] >= 0 else -1.0
         ay = 0.0
@@ -1164,6 +1204,12 @@ class FlatPilot:
             gz = max((Fz / m) if Fz else 0.0, g_brake)
             # a positive roll tilts the lift to the car's -y side; nose up tilts it backwards; near the ground <= 8 deg
             bank = -float(np.clip(math.atan2(ay, gz), -tilt_max, tilt_max)) * sy
+            tl = self.tilt
+            if tl is not None and tl.get("t0") is not None:
+                if t <= tl["t0"] + tl["dur"]:
+                    bank = math.radians(tl["deg"])           # (11-01, measurement) the held bank
+                else:
+                    self.tilt = None
             if ax != 0.0:
                 pitch_ref = -heading * float(np.clip(math.atan2(ax, gz), -tilt_max, tilt_max))
             err = bank - math.atan2(R[2, 1], R[2, 2]) if R[2, 2] > 0.0 else 0.0
@@ -1172,14 +1218,21 @@ class FlatPilot:
         if self.debug is not None:
             self.debug.append((round(t, 2), y_ref, round(ay, 2), round(math.degrees(err), 1), None if Fz is None else round(Fz / m, 1)))
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
-        if R[2, 2] > 0.5:
+        if self.pitch_prof is not None:                  # (11-01, measurement) a flip on the integrated body-y rate
+            t0p, durp, angp = self.pitch_prof
+            sp_, dsp, ddsp = min_jerk((t - t0p) / durp)
+            ty = self.Iy * (angp * ddsp / durp ** 2 + wn * wn * (self.pitch_base + angp * sp_ - self.pitch_acc)
+                            + 2 * ze * wn * (angp * dsp / durp - om[1]))
+            if t > t0p + durp and R[2, 2] > 0.7:
+                self.pitch_prof = None
+        elif R[2, 2] > 0.5:
             ty = self.Iy * (-wn * wn * (pitch_ref - pitch_up) - 2 * ze * wn * om[1])
         else:
             ty = -self.Iy * 2 * ze * wn * om[1]
         active = air or pushing or (fz is not None and fz > 0) or (self.vert is not None)
         if not active:
             self._yaw(u, R, om, t, air)
-            return u, wheels, steer, self.fan_kg
+            return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
         if Fz is not None and not rolling and R[2, 2] > 0.5:
             fzb, wz = Fz / R[2, 2], self.WZ
         elif rolling and self.line_y is not None and self.ROLL_EXTRA:
@@ -1199,7 +1252,7 @@ class FlatPilot:
         if pushing:
             u[self.LIFT] = np.maximum(u[self.LIFT], self.push[1])
         self._yaw(u, R, om, t, air)
-        return u, wheels, steer, self.fan_kg
+        return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
 
     def _yaw(self, u, R, om, t, air):
         """The front yaw nozzles: a requested opening (yaw_jets) or, in the air, the heading held along the track axis
@@ -1228,13 +1281,25 @@ class FlatPilot:
 # ------------------------------------------------------------------------------------------------ the player
 TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, roll (side, turns, duration, start vz),
                # yaw (front-jet seconds), landing law, planned airtime (for the run-up plan)
-    "straight": dict(H=None, v_up=7.3, roll=None, yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=None),
-    "roll": dict(H=6.0, v_up=7.3, roll=("right", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
-    "roll_left": dict(H=6.0, v_up=7.3, roll=("left", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
-    "yaw180": dict(H=6.0, v_up=7.3, roll=None, yaw=1.2, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=3.8),
-    # roll2 (10-23 sweep, L2 seeds 1-2 x 32 plans): a lower, slower double roll lands some runs (up to 31.5 points);
-    # the former plan (H 9 m, v_up 12, 1.8 s, v_down 8) never landed (E 0, ~32 g). Not in the event plans.
+    # 11-01 (retuned for the 250 kg fill of Tesla's demo, kept for the final 690 bar fill: less gas per hop, the flips
+    # and double rolls stay within the budget): ballistic hops (BALLISTIC): the corners kick
+    # the car up at full thrust (v_up above the speed that reaches H), it coasts and brakes late and hard (v_down 14,
+    # decel 12); the former slow hops (v_up 7.3, descent capped at 5.7 m/s, ~1 g of lift for ~3 s) emptied the flight
+    # tank before touchdown with 250 kg
+    "straight": dict(H=None, v_up=13.0, roll=None, yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "roll": dict(H=6.0, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "roll_left": dict(H=6.0, v_up=13.0, roll=("left", 1.0, 1.6, 6.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "yaw180": dict(H=5.0, v_up=13.0, roll=None, yaw=1.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # roll2 (10-23 sweep, before the 250 kg fill): a lower, slower double roll; not in the event plans
     "roll2": dict(H=7.0, v_up=10.5, roll=("right", 2.0, 2.0, 8.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=4.0),
+    # 11-01 tricks of the repertoire study (250 kg vs a 690 bar fill; screening/stuntx1_1101_zh.md, the best variants):
+    # yaw360 flies the trickopen plan, the others are measurement only; flip = (side, turns, duration, start vz), tilt = (bank deg, seconds, start vz), yaw_at = (s, start vz)
+    "roll2b": dict(H=9.0, v_up=14.0, roll=("right", 2.0, 2.0, 9.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "yaw360": dict(H=8.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "roll_yaw": dict(H=6.5, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, yaw_at=(1.0, 6.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "tilt30": dict(H=5.0, v_up=13.0, roll=None, yaw=None, tilt=(30.0, 1.0, 3.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
 }
 S6 = dict(v0=4.0, v_to=15.0, a_burn=8.0, post_throttle=0.2, post_s=1.3, H=6.0, v_up=7.3, F_main=84e3)
 
@@ -1242,8 +1307,11 @@ S6 = dict(v0=4.0, v_to=15.0, a_burn=8.0, post_throttle=0.2, post_s=1.3, H=6.0, v
 class FlatReference:
     """See the module docstring. One thrust command per decision, held HOLD_S (a later one replaces it)."""
 
-    every_s = 0.01               # core/client.py play_realtime: decide again 10 ms after each act (a valve controller)
-    HOLD_S = 0.10
+    every_s = 0.01               # core/client.py play_realtime (a loop without play()): decide again 10 ms after each act
+    HOLD_S = 0.10                # a command's hold in-process; live (play): HOLD_LOOPS x the loop interval, at least
+    HOLD_LOOPS, HOLD_MAX_S = 4.0, 0.30   # HOLD_S, at most HOLD_MAX_S (a later command replaces it)
+    DRIVE_K, DRIVE_A = 3.0, 5.0  # the run-up: m/s^2 per m/s of speed error, at most (11-01: the rear motors' 5,880 N m;
+                                 # was 1.5 and 3.5 with the 8 m/s cap of the slow hops)
     LEAD = None                  # s: the state is rolled forward by the act's lead before the controller sees it; None:
                                  # /spec action.layer_delay_steps x control dt (core 0.5.0, e = r + L; it was the
                                  # declared reaction delay D = 30 ms, now removed)
@@ -1272,12 +1340,20 @@ class FlatReference:
             return ("straight", "roll")[(run - 1) % 2]
         landed = {r.get("trick") for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         k = run - practice_runs
-        if self.fmt == "trickopen":                 # three different signatures count: two rolls, then an air 180 and
-            plan = ["roll", "roll_left", "yaw180", "straight"]   # a straight hop, then a retry of what did not land
-            if k <= len(plan):
-                return plan[k - 1]
-            name = {"roll": "roll_right_1", "roll_left": "roll_left_1", "yaw180": "yaw_right_180", "straight": "straight"}
-            return next((p for p in plan if name[p] not in landed), "roll")
+        if self.fmt == "trickopen":                 # Chi 11-01 (FIS Big Air): 3 scored runs, the best two different
+            # tricks count (novelty: a roll and a yaw rotation are far apart; a left-right mirror is the same trick): a
+            # left roll (it lands softer than the right one with the centre of mass right of the centreline), a yaw 360,
+            # then a retry of the one that did not land, else the right roll (it replaces the left only if it scores
+            # more). The 690 bar fill (11-01, final): the air 180 often does not land at L1 (a short flight)
+            if k == 1:
+                return "roll_left"
+            if k == 2:
+                return "yaw360"
+            if not landed & {"roll_right_1", "roll_left_1"}:
+                return "roll_left"
+            if not any(str(x).startswith(("yaw_right_3", "yaw_right_5", "yaw_left_3", "yaw_left_5")) for x in landed):
+                return "yaw360"
+            return "roll"
         if k == 1:
             return "roll"
         if k == 2:
@@ -1292,9 +1368,27 @@ class FlatReference:
         hmax = max(v["height"] for v in self.row)
         H = tr["H"] if tr["H"] is not None else max(3.0, hmax + 1.6)
         H = max(H, hmax + 2.0)
-        t_air = tr["t_air"] or (2.0 + 0.3 * H)
         x1 = self.row[-1]["x_max"]
         v = 3.5
+        if tr.get("ballistic"):
+            # (11-01, the 250 kg fill) a ballistic hop: the corners kick the car up to the speed that carries it to H,
+            # it coasts over the row and brakes only at the end; the run-up is fast enough that the car is past the
+            # last vehicle (+ 3 m and the descent law's look-ahead) by the time it has fallen to the row's top + 1.3 m
+            vb = math.sqrt(2 * G * H)
+            a = 0.9 * 4 * self.sp["nozzles"][4]["thrust_100bar_N"] / (self.m_dry + 250.0) - G   # the kick's net accel
+            t_b = vb / a
+            h_b = 0.5 * a * t_b * t_b
+
+            def t_rise(dh):                       # time to rise dh on the kick (full corners to vb, then ballistic)
+                if dh <= h_b:
+                    return math.sqrt(2 * max(dh, 0.0) / a)
+                return t_b + (vb - math.sqrt(max(vb * vb - 2 * G * (dh - h_b), 0.0))) / G
+            t_clear = 0.25 + vb / G + math.sqrt(2 * max(H - (hmax + 1.3), 0.2) / G)
+            for _ in range(20):
+                x_to = min(o["x_min"] - 2.2 - v * (0.3 + t_rise(o["height"] + 1.0 - 0.8)) for o in self.row)
+                v = float(np.clip((x1 + 3.0 - x_to) / max(t_clear - 0.4, 0.3), 2.5, tr.get("v_max", 14.0)))
+            return x_to, v, H
+        t_air = tr["t_air"] or (2.0 + 0.3 * H)
         for _ in range(20):
             x_to = min(o["x_min"] - 2.2 - v * (0.35 + max(o["height"] + 1.0 - 1.2, 0.0) / 7.0) for o in self.row)
             v = float(np.clip((x1 + 2.7 - x_to) / (t_air - 1.3), 2.5, 8.0))
@@ -1327,6 +1421,14 @@ class FlatReference:
             if tr["roll"]:
                 side, turns, dur, at_vz = tr["roll"]
                 P.request({"type": "roll", "side": side, "turns": turns, "duration": dur, "at_vz": at_vz}, t)
+            if tr.get("flip"):                          # (11-01) measurement tricks: (side, turns, duration, at_vz)
+                side, turns, dur, at_vz = tr["flip"]
+                P.request({"type": "flip", "side": side, "turns": turns, "duration": dur, "at_vz": at_vz}, t)
+            if tr.get("tilt"):                          # (deg, duration, at_vz)
+                deg, dur, at_vz = tr["tilt"]
+                P.request({"type": "tilt", "deg": deg, "duration": dur, "at_vz": at_vz}, t)
+            if tr.get("yaw_at"):                        # yaw jets from the climb's top: (seconds, at_vz)
+                P.request({"type": "yaw_jets", "left": 1.0, "right": 0.0, "duration": tr["yaw_at"][0], "at_vz": tr["yaw_at"][1]}, t)
             s["phase"], s["t_hop"] = "launch", t
         elif s["phase"] == "launch" and not any(ins["tyre_contact"]):
             s["phase"], s["t_lo"] = "air", t
@@ -1389,10 +1491,14 @@ class FlatReference:
         out["t"] = ins["t"] + L
         return out
 
-    def act(self, view):
+    def act(self, view, lead=None, hold=None):
+        """One thrust command for the state in view (in-process: the act takes effect at once, lead = /spec
+        action.layer_delay_steps x dt; live: play() passes the measured lead and the command's hold)."""
         st = view["state"]
         if st.get("world", "running") != "running" or st.get("run_over") or "ins" not in st:
             return None
+        if lead is not None:
+            self.lead = float(lead)
         ins = st["ins"]
         t = ins["t"]
         if self.pilot is None or self.run != st["run"]:
@@ -1420,13 +1526,55 @@ class FlatReference:
             elif P.speed <= 0.05:
                 wheels, brake = np.zeros(4), float(np.clip(0.3 + 0.15 * abs(vbx), 0.0, 1.0))
             else:
-                a = float(np.clip(1.5 * (P.speed - vbx), -6.0, 3.5))
-                wheels = np.full(4, float(np.clip(m * a * P.r / 4, -P.Tw, P.Tw)))
+                a = float(np.clip(self.DRIVE_K * (P.speed - vbx), -6.0, self.DRIVE_A))
+                wheels = np.clip(np.full(4, float(m * a * P.r / 4)) * P.drv, -P.Tw, P.Tw)
         return {"type": "thrust", "nozzles": [round(float(v), 4) for v in u], "wheels": [round(float(v), 2) for v in wheels],
-                "brake": round(brake, 3), "duration": self.HOLD_S, "steer": round(float(steer), 4)}
+                "brake": round(brake, 3), "duration": round(float(hold or self.HOLD_S), 3), "steer": round(float(steer), 4)}
 
     def review(self, reply):
         return ("reference: run over", f"reference: next trick by plan (format {self.fmt})")
+
+    def play(self, c):
+        """The live loop (core/client.py main calls it once the session is open and started), by the network path
+        alone and without images: one thrust command per control step. Each act's reply carries the world's state at
+        its effect step; the next command is computed from that state rolled forward over the measured steps from the
+        state to the effect (lead: the act's effect_step minus the state's step, 1-10), and holds HOLD_LOOPS x the
+        measured loop interval (at least HOLD_S, at most HOLD_MAX_S), so a slow call never lapses into the safe state
+        and a lost program does within 0.3 s. `status` (no image) when a reply has no state; `wait` while frozen.
+        Returns the final state."""
+        import time as _time
+        st, lead, gap, t_last = c.call("status"), 1, DT, None
+        self.loop = {"acts": 0, "lead": {}}         # diagnostics: acts sent, how often each lead (steps) was measured
+        while not st.get("done"):
+            if st.get("http_status") or st.get("world") is None:
+                _time.sleep(0.05)
+                st = c.call("status")
+                continue
+            if st.get("world") == "frozen":
+                if st.get("phase") == "review" and not (st.get("ready") or {}).get(c.seat):
+                    why, plan = self.review(st)
+                    c.call("ready", {"why": why, "plan": plan})
+                st = c.call("wait", {"dt": 0.05}).get("now") or c.call("status")
+                t_last = None
+                continue
+            hold = min(self.HOLD_MAX_S, max(self.HOLD_S, self.HOLD_LOOPS * gap))
+            cmd = self.act({"state": st, "observation": {}}, lead=lead * DT, hold=hold)
+            if cmd is None:                              # the run is over (the review follows): wait one step
+                st = c.call("wait", {"dt": DT}).get("now") or c.call("status")
+                continue
+            rep = c.act(cmd)
+            now_t = _time.monotonic()
+            if t_last is not None:
+                gap = 0.8 * gap + 0.2 * (now_t - t_last)
+            t_last = now_t
+            if rep.get("now") and rep.get("effect_step") is not None and not rep.get("http_status"):
+                lead = min(max(1, int(rep["effect_step"]) - int(st.get("step", 0))), 10)
+                self.loop["acts"] += 1
+                self.loop["lead"][lead] = self.loop["lead"].get(lead, 0) + 1
+                st = rep["now"]
+                continue
+            st = rep.get("now") or c.call("status")
+        return st
 
 
 class Random:

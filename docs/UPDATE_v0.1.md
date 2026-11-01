@@ -8,7 +8,7 @@
 - 不需要 GPU 的运动（非人形的工程师座位、运动员座位）不给 GPU；“GPU 模式、什么都不给”只针对人形工程师赛道。非人形工程师赛道同样按什么都不给，只是没有 GPU。
 - 某项运动确实做不到这条原则时，可以从策略目录里列一个预置策略作后备（例如 G1 的 FALCON），写进 `policies`，理由写进发布卡。目标仍是统一的一条原则：什么都不给。我们认为它做得到。
 
-读者：负责运动的同学和你们的 coding agent。本文对应 main `5457a4421`（core 0.5.7；集成 #506 合入了 #482、#493、#503、#502）。
+读者：负责运动的同学和你们的 coding agent。本文对应 main `e81daa06c`（core 0.5.10；集成 #506 合入了 #482、#493、#503、#502，#517 合入了座位 16 vCPU、`min_seat_vcpu`、MIG 半卡分配 #505 和测试时限 #513）。
 
 **截止**：CT 周一 10:00（北京时间周二 00:00）每项运动交一个 release PR（自审通过，PR 里点名一位队友做审核人）。周一白天交叉审核；周一晚上组会，大家一起讨论审核好的运动。这期间 Chi 会和每人单独 meet 一两次，讨论负责的运动和遇到的问题。
 
@@ -18,7 +18,7 @@
 
 ### 1.1 硬件和 CPU 预算
 
-一场比赛 = 一台 48 vCPU 的机器（g4-standard-48，3 个 L3 域，每域 16 vCPU）。vCPU 是硬件线程，1 个物理核 = 2 个 vCPU。每个选手座位（运动员和工程师）16 vCPU，正好一个完整的 L3 域；世界 12 + 系统 2 共用第三个域；16 + 16 + 12 + 2 = 46 ≤ 48。座位从不跨 L3 域。座位 16 vCPU（已定）的代码在下一轮合并（#503 后续提交、#505）；当前 main 上默认仍是运动员 4 / 工程师 8；`min_seat_vcpu` 字段也在下一轮。
+一场比赛 = 一台 48 vCPU 的机器（g4-standard-48，3 个 L3 域，每域 16 vCPU）。vCPU 是硬件线程，1 个物理核 = 2 个 vCPU。每个选手座位（运动员和工程师）16 vCPU，正好一个完整的 L3 域；世界 12 + 系统 2 共用第三个域；16 + 16 + 12 + 2 = 46 ≤ 48。座位从不跨 L3 域。这些都已在 main 上：座位 16 vCPU、MIG 半卡分配、按 L3 域钉座位和平台座位（#505）。
 
 | 部分 | vCPU | GPU |
 |---|---|---|
@@ -30,15 +30,15 @@
 
 不需要 GPU 的运动（非人形的工程师座位、运动员座位）不给 GPU；“GPU 模式、什么都不给”只针对人形工程师赛道。非人形工程师赛道同样按什么都不给，只是没有 GPU。
 
-数字只在一个地方：座位在 `framework/task/defaults.toml` 的 `[seat.cpus]` / `[seat.gpu]`，世界和整机在 `core/machine.py`。
+数字只在一个地方：座位在 `framework/task/defaults.toml` 的 `[seat.cpus]` / `[seat.gpu]`（外部用户参考的最少座位在 `[seat.min_cpus]`），世界和整机在 `core/machine.py`。
 
 **在代码里做什么**
 - `sport.toml` 里删掉所有 `sim_cpus`、`plan_cpus` 和 `[pool] cpus`。生成器会拒绝它们。
-- `[platform_seat] cpus` 只能等于选手座位大小（不写就是默认）。
-- 在 `[machine]` 里声明三个最少值：`min_seat_vcpu`（座位最少几个 vCPU：运动员 4、工程师 8）、`min_world_vcpu`（世界容器最少几个 vCPU 能稳定跑）和 `min_render`（那时的画图配置 `{workers, procs, threads}`）。`min_world_vcpu` 可以写一个数，也可以按 `"<格式>"` / `"<格式>.<赛道>"` / `default` 写表；没测过写 `"VCPUMIN"`。这些值只给外部用户参考，正式测评一律用座位 16、世界 12。示例：`sports/soccer_hsl/sport.toml`。
+- `[platform_seat] cpus` 按实测声明（11-01 定）：量过脚本对手程序每步用时和回复迟到，写最少够用的 vCPU 数（1 到选手座位大小），同时写 `measured` 说明出处；没测过就不写，默认是赛道座位大小（16）。例：HSL `cpus = 4`。
+- 在 `[machine]` 里声明三个最少值：`min_seat_vcpu`（座位最少几个 vCPU；默认取 `[seat.min_cpus]`：运动员 4、工程师 8，你的运动不同才写，可按 `"<赛道>"` / `"<格式>.<赛道>"` / `default` 写表）、`min_world_vcpu`（世界容器最少几个 vCPU 能稳定跑）和 `min_render`（那时的画图配置 `{workers, procs, threads}`）。`min_world_vcpu` 可以写一个数，也可以按 `"<格式>"` / `"<格式>.<赛道>"` / `default` 写表；没测过写 `"VCPUMIN"`。这些值只给外部用户参考，正式测评一律用座位 16、世界 12。示例：`sports/soccer_hsl/sport.toml`。
 
 **怎么检查**
-- `python3 tools/generate.py machine <sport>` 打印每个任务的整机表；每个任务都要 `fits`（3–4 个选手座位的格式除外，见第 5 节）。
+- `python3 tools/generate.py machine <sport>` 打印每个任务的整机表；每个任务都要 `fits`（超过 2 个选手座位的格式除外，见第 5 节）。
 - `python3 tools/generate.py check` 通过（没有被拒绝的字段）。
 
 ### 1.2 实时 ×1 和相机
@@ -108,7 +108,9 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 
 **在代码里做什么**：让 `sports/<sport>/tests/` 全部通过，然后把文件加进 `sport_tests.sh` 的 `FILES`。已知失败写进 `SKIP` 并注明原因。
 
-**怎么检查**：`tools/ci/runner/sport_tests.sh --only <sport>` 全部通过。
+测试有时限（core 0.5.8，#513）：每个测试超过时限就判失败，失败行里附所有线程的 traceback，然后接着跑下一个。时限用 `sport.toml [check] test_timeout_s` 或 `RO_TEST_TIMEOUT_S` 设，否则用整轮剩下的预算。实时运动的 no_draw / mirror 每个组合只跑 1 个种子（`[check] test_seeds` 可改）。
+
+**怎么检查**：`tools/ci/runner/sport_tests.sh --only <sport>` 全部通过；`tools/check <sport>` 没有超时的测试。
 
 ### 1.11 发布框架 v0.1
 
@@ -169,6 +171,9 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 | #493 | core 0.5.6：脚本对手按选手座位跑；运动员赛道每座位独占的规划 worker |
 | #503 | core 0.5.7：`core/machine.py` 统一上限（世界 12）；`defaults.toml [seat.gpu]` 半张 RTX PRO 6000、`[seat.cpus]`（PR 里是运动员 4 / 工程师 8，座位大小现定为 16，见第 1.1 节）；`[machine] min_world_vcpu` / `min_render`；`sim_cpus` 删除 |
 | #502 | CI 跑各运动的测试文件；soccer_hsl 真实限制测试改读 `qfrc_actuator` |
+| #517 | 座位 16 vCPU（两条赛道，一个 L3 域）+ `min_seat_vcpu`（`defaults.toml [seat.min_cpus]`）；羽毛球 G1 一串和无人机 ×1 |
+| #505 | MIG 半卡分配；座位和平台座位按 L3 域钉 CPU |
+| #513 | core 0.5.8：testkit 每个测试有时限，超时失败并附 traceback；tools/check 不再留下容器 |
 | #489 | 所有人形机器人隐式 PD 阻尼 |
 | #486 | 工程师赛道 `[seat.low] policies` 列表 + 策略目录 `bodies/policies.toml` |
 | #467 | G1 的走路策略移出 `body.py`，各自成模块、按名字导入 |
@@ -180,8 +185,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 
 ## 5. 还没更新 / 待定
 
-- MIG 半卡分配（把半卡分给座位）：在 PR #505，下一轮合并。
-- 3–4 个选手座位的格式（无人机 race、赛车 race、沙排 / 足球 / HSL 的团队格式）在 16 vCPU 座位下放不进一台 48 vCPU 机器。这一版不设定它们的机器，是否收录也还没定，选定 CPU 硬件后再定；TaskSpec 里标为 `fits = false`。
+- 超过 2 个选手座位的格式（无人机 race、赛车 race、沙排 / 足球 / HSL 的团队格式）在 16 vCPU 座位下放不进一台 48 vCPU 机器。这一版不设定它们的机器，是否收录也还没定，选定 CPU 硬件后再定；TaskSpec 里标为 `fits = false`。
 - 每个机器人一个工程师座位的人形团队格式（soccer_hsl team-lowlevel、basketball3x3 team）还没调试过，这一版不设定机器和 GPU。团队赛现在用教练格式（一队一个座位）。
 - HSL 的示例发布卡不在 v0.1 里，Chi 审完后再补；各运动现在按五个部分的模板写。
 - 发布流程文档（RELEASING / CHANGELOG / CONTRIBUTING，#501）还没合并。
@@ -190,7 +194,7 @@ CI 现在跑各运动自己的测试文件（`tools/ci/runner/sport_tests.sh`）
 
 1. 把 main 合进你的运动分支（普通 merge，不 rebase）。
 2. 重新生成：`python3 tools/generate.py`，再 `python3 tools/generate.py check`。
-3. 在 `sport.toml [machine]` 现在填 `min_world_vcpu` 和 `min_render`（世界没测过写 `"VCPUMIN"`）；`min_seat_vcpu`（运动员 4、工程师 8）等下一轮合并后再填。
+3. 在 `sport.toml [machine]` 填 `min_world_vcpu` 和 `min_render`（世界没测过写 `"VCPUMIN"`）；`min_seat_vcpu` 默认是运动员 4、工程师 8，你的运动不同才写。
 4. 删掉 `sim_cpus`、`plan_cpus`、`[pool] cpus`。
 5. 先做工程师赛道、什么都不给：`[seat.low] policies = []`。人形格式走 GPU 模式，座位配半卡（`[pool] gpus = 1`）；非人形格式同样什么都不给，不配 GPU。参考程序、验证和发布卡都先按这条赛道做。
 6. 确实做不到时，才在 `policies` 里列目录中的预置策略（例如 G1 的 FALCON）作后备，理由写进发布卡；用 G1 技能的运动检查 `[isolation] skill_code`。

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e031c01623a9ee110c44247ea0e6871fe25e6fc9cd65055f65cc4036070269e0",
+   "digest": "sha256:7ccfe88dbb3b9b17a8ca319e4619471a8b494011b2b542de6bd49344bbfa7294",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:952dbd29afad6f5148136b2aa80ecfcb56bfb40fd2c32577c7d18fc256137cfe",
+   "digest": "sha256:ba6fe5edcebde75bc6474f3c483a965cf89a686412269311701225f4d2ca05f3",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
-   "digest": "sha256:4791f9bfb4bfc2728a9c4a2c2362a5b8c0ab1fc207ceca66e31986994706ec72",
+   "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,16 +34,16 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a604bac3724a69f6df3ce8b3d4817a06f4c842c2bd5a7836bc3ba7b5c23b1c6e",
+   "digest": "sha256:1ae9347c437317fb663b66219898918a3f6092dfe0a92c9219efa69127a32777",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:6d87da19e147c6f812c1b20d70f8548581627f6a4aef40cdde136f5b26f74085",
+   "digest": "sha256:3b933c199e7b2bbf58038f4b40c2f12b4acfea2393b5a500bbb4ff1ca962297f",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:fbf20e4ad4be531ff8f469f590f28b97924b2222f4135e7d02fa5e81a730b6d2",
+   "digest": "sha256:bc0e1c54e061eb0dd6e7c42a05724118b1ad7eb8b4c861447a9bf448b6ce4f0c",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b847d97369833e66c2adbe2ef9507330faa6a41aae639c7184bbefd3de68e07e",
+  "digest": "sha256:858bdcb357d8ca392c6bad144c49470c8c13daa90ce2ebf08283d773b8e16973",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:9523a1521461345bdeac51e4ed2a3f024fc502a5fe05ce4d1b45c0d0af1447ca",
+  "digest": "sha256:7464c2561787ddf79694594c24b61930552db6ad83adcf58d820344c0c38d33d",
   "path": "taskspec.json"
  }
 }

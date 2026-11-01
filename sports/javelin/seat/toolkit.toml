@@ -238,7 +238,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "2bc0b54594e330499f58ba7657bf93ff8f746b6c876beaaaa443c0c381258583"
+sha256 = "f67ad6553a608f0936d0a2ae88daf0bef9c2de488199a3fc6cab8cdc94c31418"
 version = "g1-4"
 api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators), the walking command's limits; every motor torque of the match goes through it"]
 
@@ -247,7 +247,7 @@ name = "selfcollision"
 kind = "library"
 file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "cd55cae28ffd4c68cd7686771538c73ad3de5d1e54f60a6642cc0728fcfc4344"
+sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
 version = "g1-4"
 api = ["the robot's self-collision (body.py imports it): its contact pairs from body.toml [self_collision] and the record of the contacts (Monitor)"]
 

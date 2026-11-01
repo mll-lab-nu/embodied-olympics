@@ -66,11 +66,12 @@ def load_compose(path: Path) -> dict:
     raise PlanError("reading the task's docker-compose.yaml needs PyYAML (pip install pyyaml) or docker compose")
 
 
-_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(:?-)?((?:[^{}]|\$\{[^{}]*\})*)\}")
+_VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(:?[-?])?((?:[^{}]|\$\{[^{}]*\})*)\}")
 
 
 def subst(v, env: dict):
-    """Compose's interpolation: ${VAR}, ${VAR:-default} (unset or empty), ${VAR-default} (unset), nested defaults."""
+    """Compose's interpolation: ${VAR}, ${VAR:-default} (unset or empty), ${VAR-default} (unset), nested defaults,
+    ${VAR:?message} / ${VAR?message} (unset: PlanError, as compose stops)."""
     if v is None:
         return None
     s = str(v)
@@ -82,6 +83,10 @@ def subst(v, env: dict):
             return val if val else subst(default, env)
         if op == "-":
             return val if val is not None else subst(default, env)
+        if op in (":?", "?"):
+            if (not val) if op == ":?" else val is None:
+                raise PlanError(f"{name}: {default or 'not set'}")
+            return val
         return val or ""
     prev = None
     while prev != s:

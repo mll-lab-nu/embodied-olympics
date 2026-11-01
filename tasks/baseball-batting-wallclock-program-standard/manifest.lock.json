@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dfcbce847a48e0b93425a3ebb4a54ee5c4d98f56459eea811d923c0d71f71664",
+   "digest": "sha256:8a1ea3cf1bb22322e686e85ba1b1d02ec8d91c3341e862ef345352411d8e9fd8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:73d045c7046cdc94e8033abe94b8cdeef6592673eef2712f007ff63b798cde59",
+   "digest": "sha256:5a6b5c10f94662ba248971faaf3e8d6941777af26503c58ad21f900b49fd8828",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:498796a84848d1dc389a94a95c3c1eac07f05d3fae7f76d748daf6e9c3af246f",
+   "digest": "sha256:fc00a9f1e015b0695b985872f799de8c3efc0be7d0d9927f7b56253cc4b4167c",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e32eabd4dc8d0a1af00722e749176ffc0a9a1aeda6dface5f0b80fae36cdceff",
+  "digest": "sha256:f145dc016cbf4fa38bf0e5bb31ab6eac92c003e215b7abe659aa38ea662f1cb9",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:ae27f8a48c21c5d8476481daf46b65344004989021d2ac870d8b87e0aed5f028",
+  "digest": "sha256:34bdda1baf5bd65972d8f29b4fb1d34fd47013814e2c80b0d64acbe50efb722c",
   "path": "taskspec.json"
  }
 }

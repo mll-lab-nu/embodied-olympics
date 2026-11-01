@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "a16e29face3c47909d893dd2559a3b59cd3c9f1d9da1a0e3eddfecdc9bec8481",
+  "scores": {
+   "A": 14,
+   "B": 15
+  },
+  "winner": "B",
+  "k": 11600
+ },
+ "source": "core/local.py, players {'A': 'idle', 'B': 'idle'}, cfg {'sport': 'badminton_g1', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
+}
