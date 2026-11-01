@@ -1635,12 +1635,12 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
-    # x1 control (HEADLOOK 10-31, Chi: the Engineer reference fell ~260 times a match): every batch carries for each
-    # walking robot a traj of PLAN_N rows from the reply's step s on (k0 = s), each from the state predicted for its
-    # step (skill_walk.SkillPlan): a step that gets no new batch runs the plan's row for it instead of holding the last
-    # row (a third of the steps did), a late batch starts in its own plan; the camera thread perceives off the lock.
-    # REF_PLAN=0: one row per batch (as up to then)
-    PLAN_N = 4
+    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01, Chi: one row by
+    # default). REF_PLAN=N (screening only): a traj of N rows from the reply's step s on (k0 = s), each from the state
+    # predicted for its step (skill_walk.SkillPlan, HEADLOOK 10-31): a step without a new batch runs the plan's row; with
+    # the camera tiles off the GIL (tile_processes) both arrive on time and play alike at x1 (L1-L3 x 20 on quest14), the
+    # plan costs twice the planning CPU.
+    PLAN_N = 0
     DECIDE_S = 0.04                              # the camera reference's decisions every 0.04 game s (soccer-rc-10, x1:
                                                  # every 2nd control step; 0.1 before)
 
