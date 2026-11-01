@@ -387,12 +387,15 @@ class Team:
         W = self.m.W
         p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()
         age = getattr(self.m, "ball_age", 0)
-        if age and W.hands.holder is None:
+        if age and W.hands.holder is None and getattr(self.m, "ball_held", None) is None:
             p, v = ahead(p, v, w, age * DT)
         return p, v, w
 
     def pitch_seen(self):
-        """The pitch's flight now, (position, velocity, spin), once known well enough to swing at or catch; or None."""
+        """The pitch's flight now, (position, velocity, spin), once known well enough to swing at or catch; or None
+        (a platform seat: while the ball it sees, ball_age steps old, is still in the pitcher's hand)."""
+        if getattr(self.m, "ball_held", None) is not None:
+            return None
         return self.ball()
 
     def ball_landed(self) -> bool:
@@ -2428,6 +2431,7 @@ class Feed:
         d = W.data
         other = m.sides[0] if self.side == m.sides[1] else m.sides[1]
         return {"k": int(k), "ball": (d.qpos[W.bq:W.bq + 7].copy(), d.qvel[W.bv:W.bv + 6].copy()),
+                "holder": W.hands.holder,      # who held the ball then (the ball's state and its holder: one time)
                 "robots": {i: (d.qpos[self.index(i)[0]], d.qvel[self.index(i)[1]])
                            for i in sorted(m.on_field(other).values())}}
 
@@ -2468,6 +2472,7 @@ class Mirror(Baseball):
         self.side = side
         self.lat = seat_latencies(cfg)
         self.ball_age = self.lat["camera"]      # steps old: the ball and your robots in its observation
+        self.ball_held = None                   # its holder then (a hand: not yet seen in flight)
         self.sent = None                        # the commands its team sent this step (Team.due)
         self.log: list = []                     # the game's decisions so far (sent as they come)
         self.idx: dict = {}
@@ -2488,6 +2493,7 @@ class Mirror(Baseball):
         W = self.W
         T, d = W.team, W.data
         self.k, self.ball_age = int(k), int(k) - int(cam["k"])
+        self.ball_held = cam["holder"]          # the ball's holder when the ball was as it sees it (Team.ball)
         self.stage, self.n_unit, self.review = st["stage"], st["unit"], st["review"]
         self.slots = {int(rid): int(sl) for rid, sl in st["slots"]}
         self.log.extend(obs["log"])
