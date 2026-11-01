@@ -20,11 +20,12 @@ How it plays (the training harness's game driver, eo/train/harness/g1game_drive.
                   network again from the placement
   rally/return    the rally network, its landing target 2.5 m beyond the net on the centre line
   the ball        cameras: camball.Tracker (detections in both cameras, triangulated, fitted, flown forward to the
-                  decision step + ball_lead_steps = L (0 since core 0.5.0, no reaction delay D: the step its command takes
-                  effect when its program takes no time; the F networks were fine-tuned with a random command delay of
-                  0-3 control steps, so a live program's own latency is inside their training), as the policies were trained
-                  on the ball's present state); no estimate yet: the harness's stand-in ball (6 m ahead, 0.9 m high,
-                  at rest); truth (BOSS): the true ball of the decision step, flown on by ball_lead_steps
+                  decision step + ball_lead_steps: the step its command takes effect; the levels and the reference
+                  program 2 = L + their own 2-step timing (sim/platform_side.py LEVELS ball_lead_steps,
+                  builtin_players.TrainedReference.BALL_LEAD_STEPS; tennis_g1-4/5: D + L = 2); the F networks were
+                  fine-tuned with a random command delay of 0-3 control steps); no estimate yet: the harness's
+                  stand-in ball (6 m ahead, 0.9 m high, at rest); truth (BOSS): the true ball of the decision step,
+                  flown on by ball_lead_steps
 """
 from __future__ import annotations
 

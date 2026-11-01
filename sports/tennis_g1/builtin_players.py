@@ -270,7 +270,8 @@ class TrainedReference:
     players' code (trained/g1player.py: the F3 rally network + the S1C2 drop serve, = sim/platform_side.py LEVELS[3];
     C3 up to tennis_g1-4) on this seat's interface: the observation's
     state and its camera images (both cameras, every frame triangulated, the flight fitted and flown forward to the
-    decision step), joint-level commands. The same program as the platform's level 3, on the seat's HTTP side.
+    step its command takes effect: decision + BALL_LEAD_STEPS, as level 3's ball_lead_steps), joint-level commands.
+    The same program as the platform's level 3, on the seat's HTTP side.
 
     Its timing (tennis_g1-6, the coordinator / owner 2026-10-31, option 1): the trained networks were fine-tuned for
     commands that act 2 control steps after the state they answer (tennis_g1-4/5's D = 2), and at D = 0 their drop
@@ -282,6 +283,7 @@ class TrainedReference:
     after its due step. The platform's levels keep the same timing (sim/platform_side.py LEVELS delay_steps)."""
     every_s = 0.02
     DELAY_STEPS = 2                       # the reference program's own scheduling: decision step + 2 (20 ms)
+    BALL_LEAD_STEPS = 2                   # its ball flown on to that step (sim/platform_side.py LEVELS ball_lead_steps)
 
     def __init__(self, spec: dict, seat: str, seed: int = 0, rally: str = "rally_f3", serve: str = "serve_s1c2"):
         lib = _trained_dir()
@@ -291,7 +293,7 @@ class TrainedReference:
         act = spec.get("action") or spec.get("timing") or {}     # /spec: the act's planning budget L (core 0.5.0: no
         lead = int(act.get("layer_delay_steps", 0) or 0)           # reaction delay D; an act takes effect at r + L)
         self.player = gp.Player(spec, rally=rally, serve=serve, seed=seed, kin=gp.Kin(_toolkit_model()),
-                                ball_lead_steps=lead)
+                                ball_lead_steps=lead + self.BALL_LEAD_STEPS)   # the ball at its command's effect step
         self.spec = spec
         self.cams = self.player.tracker.cams
         self.queue: list = []

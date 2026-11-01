@@ -14,13 +14,14 @@ What it reads at each decision (every 2 control steps, 50 Hz), all at a seat's t
            the player's process from the world's snapshots (the same tiles a seat gets, no PNG round trip); each
            snapshot is drawn and its ball detected as soon as it is taken (a pipeline: the decision itself then only
            fits and infers), but a decision uses only the frames a seat would have by then
-  truth    (BOSS only) the ball's true position and velocity at the decision step
+  truth    (BOSS only) the ball's true position and velocity at the decision step (flown on as below)
 Its commands follow a seat's act's rule (core 0.5.0: e = r + L, no reaction delay; the joint layer plans nothing,
 L = 0): each carries decided_step and info_steps and takes effect at the boundary where the core receives it (its own
 computing time is its program latency, measured by the core like a seat's). By design each level hands a command to
 the core only LEVELS[level]["delay_steps"] (2) steps after its decision (the timing its networks were fine-tuned
-for): in effect at decision + L + 2 (later in real time only if its computation took longer); its ball is the
-decision step's (ball_lead_steps = L), as in the fine-tune (the present state observed, the command acting later).
+for): in effect at decision + L + 2 (later in real time only if its computation took longer); the ball it plays is
+flown on to that step (LEVELS[level]["ball_lead_steps"] = 2 past the decision: its estimate from the frames, or the
+BOSS's true ball, carried forward by the ball model, as tennis_g1-4/5's levels did and as the level table was measured).
 platform_commands(k, wait): wait=True (no wall clock: core/local.py) waits for each decision, so the match is a
 function of its inputs; wait=False (real time) returns those ready (a late one names its late_steps) and a decision
 step whose previous decision is still being computed is skipped (counted). A replay never plans: it applies the
@@ -47,10 +48,15 @@ EVERY = 2                    # a decision every 2 control steps (50 Hz of game t
 # the state they answer, by design: the timing its networks were fine-tuned for (tennis_g1-4/5's D = 2; at 0 the
 # drop serve lands 0.4 m deeper from the left half). A handicap against the seat (whose acts take effect at the first
 # step after they arrive); core/parity.py reports it as the side's program latency (never an advantage).
-LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2),
-          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2),
-          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2),
-          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2)}
+# ball_lead_steps (tennis_g1-6, 2026-11-01): the ball a level plays is flown on this many control steps past its
+# decision, to the step its command takes effect (decision + L + delay_steps), as the levels of tennis_g1-4/5 did
+# (lead = D + L) and as the level table of 2026-10-29 was measured. With the decision step's ball instead (lead 0,
+# tennis_g1-6 until 2026-11-01) F1 out-rallied F2b after F2b's return of serve (F2b won 3 of 16 such points, 13 of 16
+# with the lead) and L1-L2 ended 20:20 with every point won by its server.
+LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2, ball_lead_steps=2),
+          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2),
+          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2, ball_lead_steps=2),
+          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2)}
 
 
 def _paths():
@@ -69,7 +75,7 @@ class Brain:
         self.side, self.ball = init["side"], init["ball"]
         self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
                                  kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
-                                 ball_lead_steps=int(init["lead"]))     # the ball flown on L steps (core 0.5.0: 0)
+                                 ball_lead_steps=int(init["lead"]))     # the ball flown on L + ball_lead_steps
         self.view = None
         if self.ball == "camera":
             import plugin
@@ -212,7 +218,8 @@ class PlatformSide:
         spec = plugin.SPORT.spec(cfg, "B" if self.side == "B" else "A", self.m)
         spec = {k: spec[k] for k in ("court", "ball", "interface", "cameras")}
         return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
-                    seed=self.seed * 7 + self.level, lead=self.lead, spec=json.loads(json.dumps(spec, default=float)))
+                    seed=self.seed * 7 + self.level, lead=self.lead + int(self.cfg["ball_lead_steps"]),
+                    spec=json.loads(json.dumps(spec, default=float)))   # the ball flown on to the command's effect step
 
     def _start(self):
         if self.ex is None:
@@ -323,7 +330,8 @@ class PlatformSide:
                 brain = {"error": repr(exc)[:200]}
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
                         f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
-                        f"commands {self.delay} steps after the state they answer (by design)",
+                        f"commands {self.delay} steps after the state they answer (by design), the ball flown on "
+                        f"{self.lead + int(self.cfg['ball_lead_steps'])} steps",
                 "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
                 "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
 

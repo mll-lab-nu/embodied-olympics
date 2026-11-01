@@ -506,7 +506,9 @@ def test_platform_levels_at_seat_parity():
     decision step and takes effect at decision + L + the level's own delay_steps (tennis_g1-6, option 1: 2 steps by
     design, the timing the networks were fine-tuned for; the seat's rule is r + L, L = 0: core 0.5.0, no D; without a
     wall clock the core receives it at the step the level hands it over); L1-L3 decide on camera frames exactly camera_latency_steps
-    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS)."""
+    old (the seat's latency), the BOSS on the truth of the decision step (sport.toml [[asymmetry]] TG1BOSS); the ball
+    each plays is flown on to its command's effect step (LEVELS ball_lead_steps = delay_steps, as tennis_g1-4/5's lead
+    D + L and the 2026-10-29 level table; 2026-11-01: at the decision step's ball L1-L2 levelled out)."""
     import tomllib
     import platform_side as PS
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
@@ -520,8 +522,10 @@ def test_platform_levels_at_seat_parity():
     lat, L = decl["observation"]["latency_steps"], spec_mod.layer_delay(decl, "low")
     assert L == 0
     assert all(PS.LEVELS[i]["delay_steps"] == 2 for i in (1, 2, 3, 4))
+    assert all(PS.LEVELS[i]["ball_lead_steps"] == PS.LEVELS[i]["delay_steps"] for i in (1, 2, 3, 4))
     for level in (1, 4):
         S, m = _build(level=level, seed=3)
+        assert m.platform._init()["lead"] == L + PS.LEVELS[level]["ball_lead_steps"] == 2   # the player's ball lead
         seen = []
         for _ in range(160):
             for side, c in m.platform_commands(m.k, wait=True):
@@ -563,8 +567,10 @@ def test_trained_players_keep_their_timing():
     import builtin_players as bp
     from core import local
     assert bp.TrainedReference.DELAY_STEPS == PS.LEVELS[3]["delay_steps"] == 2
+    assert bp.TrainedReference.BALL_LEAD_STEPS == PS.LEVELS[3]["ball_lead_steps"] == 2   # its ball: level 3's lead
     S, m = _build(seed=4)
     pl = local.make_players(S, m.cfg, {"A": "reference"}, plugin=str(SPORT / "plugin.py"))["A"]
+    assert pl.player.lead == 2                                         # L (0) + BALL_LEAD_STEPS
     views = local.Views(S, m.cfg, m, {}, False, str(SPORT / "plugin.py"))
     decided, returned, alive = {}, [], []                             # alive: no id() reused
     for _ in range(80):

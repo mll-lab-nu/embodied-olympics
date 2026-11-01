@@ -5,11 +5,12 @@ delivers then (the newest taken camera_latency_steps = 6 before; frames drawn wi
 EGL here), or (truth) the true ball; its commands take effect --latency control steps later (default: the trained
 players' own timing since tennis_g1-6, sim/platform_side.py LEVELS delay_steps = 2 and builtin_players.TrainedReference
 .DELAY_STEPS: their commands 2 steps after the state they answer, as fine-tuned; 0 = the platform's rule without a wall
-clock, e = r + L with L = 0).
+clock, e = r + L with L = 0); the ball each plays is flown on --lead steps (default: the levels' ball_lead_steps = 2,
+the effect step; a player spec's lead=N overrides it).
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_c3 --B cam:rally_c1 \
         --points 20 --seed 21 --out OUT.json        (then: python3 sports/tennis_g1/screen/levels.py record OUT.json ...)
-      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default L = 0)
+      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default --lead)
 The output has the B9 driver's shape (tests/b9.py game_numbers reads it) plus per-point winners by robot.
 """
 from __future__ import annotations
@@ -38,12 +39,13 @@ from core.sport import MatchConfig  # noqa: E402
 
 CAM_LAT = int(P.DECL["observation"]["latency_steps"])
 D = 0                                               # the decision -> effect steps (set by --latency; core 0.5.0: no D)
+LEAD = 0                                            # the ball flown on (set by --lead: the levels' ball_lead_steps)
 
 
 def parse_player(s):
     parts = s.split(":")
     mode, rally = parts[0], parts[1]
-    serve, lead = "serve_s1c2", 0                   # the ball flown on L steps (L = 0; the seat's /spec rule)
+    serve, lead = "serve_s1c2", LEAD                # the ball flown on LEAD steps (the levels': to the effect step)
     for x in parts[2:]:
         if x.startswith("lead="):
             lead = int(x[5:])
@@ -53,8 +55,8 @@ def parse_player(s):
 
 
 def run(a):
-    global D
-    D = int(a.latency)
+    global D, LEAD
+    D, LEAD = int(a.latency), int(a.lead)
     specs = {"A": parse_player(a.A), "B": parse_player(a.B)}
     kin = GP.Kin(mj.MjModel.from_xml_string(RS.robot_xml()))
     views = {s: P.View(s) for s in ("A", "B") if specs[s]["mode"] == "cam"}
@@ -202,4 +204,6 @@ if __name__ == "__main__":
     import platform_side as PS
     ap.add_argument("--latency", type=int, default=PS.LEVELS[3]["delay_steps"],
                     help="steps from a decision to its effect (default: the trained players' own timing, 2; 0: the platform's no-clock rule)")
+    ap.add_argument("--lead", type=int, default=PS.LEVELS[3]["ball_lead_steps"],
+                    help="steps the ball is flown on past the decision (default: the levels' ball_lead_steps, 2)")
     run(ap.parse_args())

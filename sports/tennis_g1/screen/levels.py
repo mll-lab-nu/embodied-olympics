@@ -1,7 +1,8 @@
 """tennis_g1's level calibration record (screen/levels_record.json) from in-process games (screen/duel.py, a seat's
 timing on both robots: decisions every 2 control steps, the camera frames 6 steps old, in effect --latency steps
 later: the trained players' own 2 steps since tennis_g1-6 (sim/platform_side.py LEVELS delay_steps; the seat's own
-timing is 0), the ball at the decision step; 1 step until tennis_g1-3, 2 (the world's D, the ball flown on 2) in
+timing is 0), the ball flown on to that effect step (LEVELS ball_lead_steps = 2; at the decision step from the
+core 0.5 migration until 2026-11-01); 1 step until tennis_g1-3, 2 (the world's D, the ball flown on 2) in
 tennis_g1-4 / 5).
 
     python3 levels.py record GAME.json ...     compact the games (per point: server, winner, let, hits, the return
