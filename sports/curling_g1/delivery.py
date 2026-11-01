@@ -166,11 +166,13 @@ SENSOR_DIGITS = 4                        # the sensors' resolution: 1e-4 rad, ra
                                          # encoder resolves about 4e-4 rad); with the same command the push-off scatter
                                          # changes the sensors by less than this at in-play speeds (E7: 1e-6..8e-6 for
                                          # 5 sigma draws at releases of 2.1-3.1 m/s, 1.3e-4 at 0.6 m/s)
-SENSOR_NOISE = {"joints": 5e-4, "joint_speeds": 0.02, "pelvis_quat": 5e-4, "pelvis_gyro": 0.004}
-                                         # 1 sigma of the sensors' noise in a match (rad, rad/s, quaternion units; about one
-                                         # encoder step, a differentiated encoder, a MEMS gyro at 50 Hz), drawn from its own
-                                         # stream per throw (sensor_key): it buries the push-off scatter's 1e-6..1e-4 trace
-                                         # in the samples (E7); rehearsals and tests (no key) are noiseless
+SENSOR_NOISE = {"pelvis_quat": 5e-4, "pelvis_gyro": 0.004}
+                                         # 1 sigma of the IMU's noise in a match (quaternion units, rad/s; a MEMS gyro at
+                                         # 50 Hz), drawn from its own stream per throw (sensor_key); rehearsals and tests (no
+                                         # key) have none. The joints and joint speeds are the joint sensors' reading, the
+                                         # PD's own (bodies/sensing.py, body.toml [sensing]: the encoder's quantum, 1.89e-4
+                                         # rad + 5.47e-5 |qd| s, 0.05 rad/s; the throw's stream, Drive.sense_from): they bury
+                                         # the push-off scatter's trace (E7)
 FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s fault reasons (the stone leaves play)
 FAULT_TOUCH = "delivery fault: the robot touched the moving stone after the release (a burned stone, R9(a)(I))"
 FAULT_HOG = "delivery fault: the stone reached the near hog line before the release (R5(e))"
@@ -454,6 +456,13 @@ class IceFriction:
 
 
 # ---------------------------------------------------------------------------------------------------------- the robot
+def log_index(rob, A):
+    """The logged joints (A.log_q, LOG_JOINTS) as indices into the drive's joint order (rob.qadr: its sensors'
+    reading, OpenArbiter.measured)."""
+    at = {int(a): i for i, a in enumerate(rob.qadr)}
+    return np.array([at[int(a)] for a in A.log_q])
+
+
 class Drive(OpenArbiter):
     """The G1's drive in the delivery: the robot library's open control (bodies/control/opencontrol.py OpenArbiter,
     gains="capped", feedforward=True: every torque through its output stage, the motor curves and the URDF effort),
@@ -848,6 +857,7 @@ class Delivery:
         joints = pose["pose"]["joints"]
         self.pose_row = upper_targets(joints)
         self.robot = Drive(m, A, [joints[n] for n in LEGS], S["leg_tau_ff_nm"])
+        self.log_ix = log_index(self.robot, A)    # the logged joints in the joint sensors' reading
         self.fric = IceFriction(m, A)
         self.push_bodies = np.array([b for b in range(m.nbody) if m.body_rootid[b] in (A.pelvis, A.stone)])
         self.push_mass = m.body_mass[self.push_bodies].copy()      # the push: m_body x a on each of these
@@ -990,7 +1000,8 @@ class Delivery:
         rows, kp, kd, tau (optional)}} after the execution scatter (dv, da): run() with the push rows scaled so that
         their speed is push_speed(accel) + dv (at least 0) and angle + da, released at the command's release_s, the
         sensor log ending at cut_s of the COMMANDED push, angle and release; with sensor_key (a match's throw) the
-        sensors get SENSOR_NOISE. frames_every: run()'s (the replay videos only)."""
+        joint sensors draw the throw's stream and the IMU gets SENSOR_NOISE. frames_every: run()'s (the replay videos
+        only)."""
         dv, da = scatter
         accel = [float(a) for a in cmd["accel"]]
         v = push_speed(accel)
@@ -1113,8 +1124,9 @@ class Delivery:
                 sc_log = rob.rig.self_collisions()        # the record the player gets: up to log_s
             if k % LOG_STEPS == 0 and t <= log_s:
                 lt[nlog] = t
-                lq[nlog] = d.qpos[A.log_q]
-                lqd[nlog] = d.qvel[A.log_v]
+                q_m, qd_m = rob.measured(d)           # the joint sensors' reading (the PD's; bodies/sensing.py)
+                lq[nlog] = q_m[self.log_ix]
+                lqd[nlog] = qd_m[self.log_ix]
                 mujoco.mju_mulQuat(lquat[nlog], q_frame, d.qpos[A.fq + 3:A.fq + 7])   # the IMU: yaw from the start
                 lgyro[nlog] = d.qvel[A.fv + 3:A.fv + 6]   # the free joint's angular velocity: in the pelvis frame
                 nlog += 1
@@ -1183,12 +1195,9 @@ class Delivery:
         sp = math.hypot(rel["vx"], rel["vy"])
         om = rel["omega"]
         spun = released and abs(om) >= SPIN_OMEGA
-        if sensor_key is not None and nlog:        # a match's throw: the sensors' noise, its own stream (E7)
+        if sensor_key is not None and nlog:        # a match's throw: the IMU's noise, its own stream (E7)
             rng = np.random.default_rng([*map(int, sensor_key), 0x5E45])
-            lq, lqd, lgyro = (np.asarray(a, dtype=float)[:nlog] for a in (lq, lqd, lgyro))
-            lq = lq + rng.normal(0.0, SENSOR_NOISE["joints"], lq.shape)
-            lqd = lqd + rng.normal(0.0, SENSOR_NOISE["joint_speeds"], lqd.shape)
-            lgyro = lgyro + rng.normal(0.0, SENSOR_NOISE["pelvis_gyro"], lgyro.shape)
+            lgyro = np.asarray(lgyro, dtype=float)[:nlog] + rng.normal(0.0, SENSOR_NOISE["pelvis_gyro"], (nlog, 3))
             lquat = np.asarray(lquat, dtype=float)[:nlog] + rng.normal(0.0, SENSOR_NOISE["pelvis_quat"], (nlog, 4))
             lquat /= np.linalg.norm(lquat, axis=1, keepdims=True)
         r4 = lambda row: [round(float(x), SENSOR_DIGITS) for x in row]                       # noqa: E731

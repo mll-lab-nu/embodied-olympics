@@ -1160,9 +1160,7 @@
  "sensors_cut_m": 0.6,
  "sensor_digits": 4,
  "sensor_noise_1sigma": {
-  "about": "the match adds this Gaussian noise to the sensor log of a throw (its own stream); the rehearsal's log is noiseless",
-  "joints": 0.0005,
-  "joint_speeds": 0.02,
+  "about": "the match adds this Gaussian noise to the pelvis attitude and gyro of a throw's sensor log (its own stream; the rehearsal's: none); the joints and joint speeds are the joint sensors' reading (bodies/sensing.py, the PD's: a match's throw its own stream, the rehearsal the seed-0 stream)",
   "pelvis_quat": 0.0005,
   "pelvis_gyro": 0.004
  },

@@ -111,8 +111,11 @@ def slide_json(dl) -> str:
         "push_accel_limit_m_s2": D.ACCEL_LIMIT, "push_off_limit_m_s": D.PUSH_OFF_LIMIT,
         "angle_limit_deg": D.ANGLE_LIMIT_DEG,
         "sensors_cut_m": D.CUT_M, "sensor_digits": D.SENSOR_DIGITS,
-        "sensor_noise_1sigma": {"about": "the match adds this Gaussian noise to the sensor log of a throw (its own "
-                                         "stream); the rehearsal's log is noiseless", **D.SENSOR_NOISE},
+        "sensor_noise_1sigma": {"about": "the match adds this Gaussian noise to the pelvis attitude and gyro of a "
+                                         "throw's sensor log (its own stream; the rehearsal's: none); the joints and "
+                                         "joint speeds are the joint sensors' reading (bodies/sensing.py, the PD's: a "
+                                         "match's throw its own stream, the rehearsal the seed-0 stream)",
+                               **D.SENSOR_NOISE},
         "drop_m": D.DROP_M, "tilt_deg": D.TILT_DEG, "spin_omega_rad_s": D.SPIN_OMEGA,
         "ice": {"v_eps_m_s": D.V_EPS, "mu_foot": D.MU_FOOT, "mu_palm": D.MU_PALM, "mu_stone": D.MU_STONE,
                 "law": "per slider contact on the ice F = -mu N v_t / max(|v_t|, v_eps) at the contact point (N: the "

@@ -28,8 +28,9 @@ before k0 the body holds the pose, after the last row the last row holds, its ta
 (the first dt_s step at or after it); the plan goes on after it: the hand off the handle is your own move (slide.json
 lift_table: the platform skill's lift, a table you may use); after_s more of the robot (falls, touches of the moving
 stone). The sensor log (every 20 ms: joints, joint speeds, the pelvis attitude in the delivery frame and its gyro)
-ends at log_s: the match gives the player its log up to cut_s(accel, angle, release_s), with Gaussian sensor noise
-added (slide.json sensor_noise_1sigma; this log is noiseless). Faults: a fall before the release (pelvis drop_m lower
+ends at log_s: the match gives the player its log up to cut_s(accel, angle, release_s); the joints and joint speeds
+are the joint sensors' reading, the PD's (bodies/sensing.py: here the seed-0 stream, a match's throw its own), and the
+match adds Gaussian noise to the pelvis attitude and gyro (slide.json sensor_noise_1sigma; here none). Faults: a fall before the release (pelvis drop_m lower
 or the torso tilt_deg off in roll or pitch since the start, or a robot body other than the slider soles and the palm
 pad on the ice), the stone's front edge (centre y + stone_radius_m) at the near hog line (hog_line_y_m) before the
 release (WCF R5(e)), the stone stopped before the release, or a touch of the moving stone after it (a burned stone,
@@ -316,6 +317,8 @@ class Rehearsal:
         self.d = d = mujoco.MjData(m)
         self.pose_row = np.array(K["pose_targets"], float)
         self.drive = Drive(m, A)
+        at = {int(a): i for i, a in enumerate(self.drive.qadr)}
+        self.log_ix = np.array([at[int(a)] for a in A.log_q])   # the logged joints in its sensors' reading
         self.ice = Ice(m, A)
         self.lift_arm = np.array(K["lift_table"]["right_arm"], float)
         self.lift = np.array(K["lift_table"]["lift"], float)
@@ -478,7 +481,8 @@ class Rehearsal:
             if k % LOG_STEPS == 0 and t <= log_s:           # the sensors: the pelvis attitude in the delivery frame,
                 quat = np.zeros(4)                          # its gyro in the pelvis frame
                 mujoco.mju_mulQuat(quat, q_frame, d.qpos[A.fq + 3:A.fq + 7])
-                log.append((t, d.qpos[A.log_q].copy(), d.qvel[A.log_v].copy(), quat,
+                q_m, qd_m = rob.measured(d)                 # the joint sensors' reading (the PD's)
+                log.append((t, q_m[self.log_ix], qd_m[self.log_ix], quat,
                             d.qvel[A.fv + 3:A.fv + 6].copy()))
             if k_end is not None and k >= k_end:
                 break

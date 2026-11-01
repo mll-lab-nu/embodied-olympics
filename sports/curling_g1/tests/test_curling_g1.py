@@ -195,8 +195,9 @@ def test_exploit_independent_noise_streams():
 def test_exploit_hidden_ice():
     """curling-3: the ice's deceleration scale kd is drawn per seed (its own named stream, the same for both seats,
     both formats and both first orders of a seed, inside the documented range) and never shown: (1) with the same
-    throws that touch nothing, kd = 0.97 and 1.03 give byte-identical spec, observations and replies (only the camera
-    images differ); (2) in played matches no spec, observation or reply text holds kd's digits, and the throws heard
+    throws that touch nothing, kd = 0.85 and 1.05 give byte-identical spec, observations and replies (only the camera
+    images differ; curling_g1-12: no throw stays in play at both ends of 0.80-1.10, whose distances differ 1.375 times,
+    as the release line to the far hog line and to the back line do); (2) in played matches no spec, observation or reply text holds kd's digits, and the throws heard
     carry only the whitelisted fields (no duration, no actual release, no coordinates). The robot's sensors are kd's
     no matter: the delivery runs before the ice (E14: they end before the release)."""
     import json
@@ -214,18 +215,19 @@ def test_exploit_hidden_ice():
             kds.setdefault(seed, set()).add(g["ice_kd"](cfg))
     assert all(len(v) == 1 for v in kds.values())           # one ice per seed: seats, formats, first orders
     vals = [next(iter(v)) for v in kds.values()]
-    assert lo <= min(vals) and max(vals) <= hi and min(vals) < lo + 0.003 and max(vals) > hi - 0.003, (min(vals),
-                                                                                                    max(vals))
+    edge = 0.05 * (hi - lo)                                 # 200 seeds reach both ends of the range
+    assert lo <= min(vals) and max(vals) <= hi and min(vals) < lo + edge and max(vals) > hi - edge, (min(vals),
+                                                                                                  max(vals))
     assert SPORT.build(DUEL).g.kd == kds[1].pop() and SPORT.build(MATCH).g.kd == SPORT.build(DUEL).g.kd
 
     layer = SPORT.action_layer("high")
     # (1) kd-invariance: two stones that touch nothing (A: ccw from the right, B: cw from the left)
-    shots = {"A": {"type": "throw", "speed": 2.13, "angle": 4.0, "spin": "ccw"},
-             "B": {"type": "throw", "speed": 2.13, "angle": -4.0, "spin": "cw"}}
+    shots = {"A": {"type": "throw", "speed": 2.0, "angle": 4.0, "spin": "ccw"},
+             "B": {"type": "throw", "speed": 2.0, "angle": -4.0, "spin": "cw"}}
     seen = []
     old = g["ice_kd"]
     try:
-        for kd in (lo, hi):
+        for kd in (lo + 0.05, hi - 0.05):
             g["ice_kd"] = lambda cfg, kd=kd: kd
             m = SPORT.build(DUEL)
             assert m.g.kd == kd
@@ -586,13 +588,19 @@ def test_exploit_sensors_never_give_the_release():
     """E7 for the robot: the sensors end at sensors_until_s (the commanded push, angle and release: the release,
     whose time is the command's whatever the scatter, draws up to 5 sigma, also at the slowest releases); the same
     command under different draws gives the same release time, the same sample times and values within 1e-4 (their
-    resolution) at in-play speeds; the samples hold
-    no velocity of the stone or the robot. In a match the samples carry the sensors' noise (SENSOR_NOISE, its own
-    stream per throw): under one noise key the scatter still moves them by 1e-4 at most, while the noise is ~5e-4.
+    resolution; the joint speeds within 1e-3: under main's implicit PD the push's scatter moves them by up to 5e-4,
+    1/100 of their noise 0.05) at in-play speeds; the samples hold
+    no velocity of the stone or the robot. In a match the samples carry the sensors' noise (the joints: the joint
+    sensors' reading, the PD's, bodies/sensing.py; the IMU: SENSOR_NOISE; its own stream per throw): under one noise key
+    the scatter still moves them by 1e-4 at most (joint speeds 1e-3), while the noise is ~2e-4 rad, 0.05 rad/s; two keys
+    differ by both readings' noise and by the motion it moves (the PD acts on the reading): within 16 sigma (SIG).
     Through the plugin: the same throw in two matches whose scatter differs replies with the same sensors_until_s and
     sample times, the samples differing by the sensors' noise only."""
     dl = DV.shared()
     keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
+    tol = {k: 1e-3 if k == "joint_speeds" else 1e-4 for k in keys}
+    SIG = {"joints": 3.5e-4, "joint_speeds": 0.05, **DV.SENSOR_NOISE}    # 1 sigma: body.toml [sensing] (1.89e-4 rad
+                                                                        # + 5.47e-5 s x |qd| up to 3 rad/s), the IMU's
     draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
     for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "accel": DV.push_rows(2.6),
                                                                            "angle": -2.0, "release_s": 3.3}):
@@ -609,7 +617,7 @@ def test_exploit_sensors_never_give_the_release():
             for a, b in zip(logs[0], log):
                 assert set(a) == set(b) == keys
                 for k in keys - {"t"}:
-                    assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= 1e-4 + 1e-9, (k, a["t"])
+                    assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= tol[k] + 1e-9, (k, a["t"])
     slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the stone most
     until = dl.cut_s(slow["accel"], slow["angle"], slow["release_s"])
     for sc in ((0.02, 0.1), (-0.02, -0.1)):
@@ -619,8 +627,8 @@ def test_exploit_sensors_never_give_the_release():
     clean, a, b = dl.deliver(cmd), dl.deliver(cmd, draws[1], sensor_key=key), dl.deliver(cmd, draws[2], sensor_key=key)
     for x, y, z in zip(a["log"], b["log"], clean["log"]):
         for k in keys - {"t"}:
-            assert max(abs(u - v) for u, v in zip(x[k], y[k])) <= 1e-4 + 1e-9, (k, x["t"])
-            assert max(abs(u - v) for u, v in zip(x[k], z[k])) <= 6 * DV.SENSOR_NOISE[k] + 1e-4, (k, x["t"])
+            assert max(abs(u - v) for u, v in zip(x[k], y[k])) <= tol[k] + 1e-9, (k, x["t"])
+            assert max(abs(u - v) for u, v in zip(x[k], z[k])) <= 16 * SIG[k] + tol[k], (k, x["t"])
     other = dl.deliver(cmd, draws[1], sensor_key=[7, 1, 1, 3])
     assert other["log"][3]["joints"] != a["log"][3]["joints"]
     seen = []
@@ -635,7 +643,7 @@ def test_exploit_sensors_never_give_the_release():
     assert n1 != n2 and a["sensors_until_s"] == b["sensors_until_s"] and len(a["sensors"]) == len(b["sensors"])
     for x, y in zip(a["sensors"], b["sensors"]):
         assert x["t"] == y["t"]
-        assert all(abs(u - v) <= 12 * DV.SENSOR_NOISE[k] + 1e-4 for k in keys - {"t"}
+        assert all(abs(u - v) <= 16 * SIG[k] + tol[k] for k in keys - {"t"}
                    for u, v in zip(x[k], y[k]))
 
 
@@ -664,8 +672,9 @@ def test_exploit_a_late_release_is_a_hog_line_violation():
 
 def test_exploit_self_collision_recorded_not_penalised():
     """A low-level plan that swings the right shoulder out (roll to half its range) brings the arm into the robot's
-    own body: the delivery goes on (no fault; the stone, released at about 2.13 m/s, comes to rest in the house) and the
-    reply's robot record holds the contacts."""
+    own body (the plan at the platform skill's gains: under main's default waist and wrist gains the swung arm topples
+    the robot): the delivery goes on (no fault; the stone, released at about 2.13 m/s, comes to rest in the house) and
+    the reply's robot record holds the contacts."""
     dl = DV.shared()
     goal = dl.pose_row.copy()
     j = DV.ROW_JOINTS.index("right_shoulder_roll_joint")
@@ -673,7 +682,7 @@ def test_exploit_self_collision_recorded_not_penalised():
     m = SPORT.build(LOW)
     push, rows = DV.push_rows(2.45), ramp(goal, 60, 0.5)
     body = {"type": "deliver", "accel": push, "angle": 0.0, "release_s": round(dl.planned_release_s(push, 0.0), 6),
-            "plan": {"k0": 10, "rows": rows, "tau": dl.gravity_tau(rows)}}
+            "plan": {"k0": 10, "rows": rows, "tau": dl.gravity_tau(rows), "kp": SK.skill_kp(dl), "kd": SK.skill_kd(dl)}}
     info = throw(m, "A", body)
     rec = info["rec"]
     assert rec["release"]["fault"] is None and not rec["removed"] and len(m.g.sheet.stones) == 1, rec
@@ -694,6 +703,7 @@ def test_exploit_the_hand_off_the_handle_is_the_throwers():
     n = math.ceil(round(cmd["release_s"] / DV.ROW_DT, 9)) - P["k0"]       # the rows that start before the release
     kw = dict(start_x=cmd["start_x"], release_s=cmd["release_s"], frames_every=0.1,
               log_s=dl.cut_s(cmd["accel"], cmd["angle"], cmd["release_s"]))
+    kw.update(kp=P["kp"], kd=P["kd"])                                   # the skill's gains (its plan's)
     a = dl.run(cmd["accel"], cmd["angle"], rows=P["rows"], k0=P["k0"], tau=P["tau"], **kw)
     b = dl.run(cmd["accel"], cmd["angle"], rows=P["rows"][:n], k0=P["k0"], tau=P["tau"][:n], **kw)
     assert len(P["rows"]) > n and a["fault"] is None and not a["touched_stone"] and not a["fell"], a["fault"]
