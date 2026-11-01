@@ -23,7 +23,8 @@
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
                                                                    # reference's tables' "bail")
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
-    python3 calibrate.py quick [WORKERS]                           # the quick throw's releases (throws_quick.json)
+    python3 calibrate.py quick [WORKERS] [LEGS]                    # the quick throw's releases (throws_quick.json;
+                                                                   # LEGS: runner,falcon)
     python3 calibrate.py hop [WORKERS]                             # the turf's bounce fitted (throws_quick.json)
     python3 calibrate.py catcher [WORKERS] [sweep|envelope|table]  # the scripted catcher's data (catcher.npz:
                                                                    # catching.py; the sweep after swings.json changes)
@@ -187,7 +188,9 @@ QUICK_TURN = 60                                 # control steps of the body's tu
 
 def quick_run(args) -> dict:
     """The quick throw (throwing.quick_command, its closed-loop aim as a match's: QuickThrow.step) by a fielder on
-    `legs` ("runner": the scripted team's, level 3's caps; "falcon": the players') in stance k (QUICK_STANCES), the
+    `legs` ("runner": a peer level's, on the open-control arbiter placed held, level 3's caps; "falcon": an open
+    robot with no runner, a player's, which has no walking policy since UPDATE v0.1: no match robot throws so) in
+    stance k (QUICK_STANCES), the
     ball in its glove held through the motion: per physics step from the motion's row 0 the held ball's state (n,
     speed, elevation, azimuth from the heading at the command (deg), x, y, z from the pelvis then (its frame), the
     glove's load (its GLOVE_WINDOW mean, N), the spin (rad/s, that frame)), the step the hold was lost, a fall, power."""
@@ -196,7 +199,8 @@ def quick_run(args) -> dict:
     legs, k = args
     s = QUICK_STANCES[k]
     w, i = World(2, looks=False), R.PITCHER
-    w.set_control(i, True, scripted.runner_legs(3) if legs == "runner" else None)
+    w.set_control(i, True, scripted.runner_legs(3) if legs == "runner" else None,
+                  plain_hold=legs == "runner")             # (a peer's robot: match.hand_over)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.place(i, s["at"][0], s["at"][1], s["yaw"], upper=R.READY[R.PITCHER], stand=False)
     w.settle()
@@ -299,7 +303,7 @@ def quick_releases(workers: int, legs=("runner", "falcon")):
         raise SystemExit(f"refused: {bad[0]['why']}")
     with open(throwing.QUICK_PATH) as f:
         Q = json.load(f)
-    Q["releases"] = {lg: quick_table([r for r in runs if r["legs"] == lg]) for lg in legs}
+    Q.setdefault("releases", {}).update({lg: quick_table([r for r in runs if r["legs"] == lg]) for lg in legs})
     with open(throwing.QUICK_PATH, "w") as f:
         json.dump(Q, f, separators=(",", ":"))
     for lg in legs:
@@ -1771,7 +1775,8 @@ if __name__ == "__main__":
         hop_fit(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
         sys.exit()
     if kind == "quick":                        # quick [WORKERS]: throws_quick.json's releases (quick_releases)
-        quick_releases(int(sys.argv[2]) if len(sys.argv) > 2 else 4)
+        quick_releases(int(sys.argv[2]) if len(sys.argv) > 2 else 4,       # [WORKERS] [runner,falcon]
+                       tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("runner", "falcon"))
         sys.exit()
     if kind == "catcher":
         import catching
