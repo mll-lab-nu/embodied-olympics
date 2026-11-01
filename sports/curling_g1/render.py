@@ -290,13 +290,17 @@ def head_camera() -> dict:
             "fovy_deg": float(m.cam_fovy[c]), "width": HEAD["width"], "height": HEAD["height"]}
 
 
-def delivery_states(before, sid: int, frames, hold: int = HOLD_FRAMES) -> list[dict]:
+def delivery_states(before, sid: int, frames, hold: int = HOLD_FRAMES, t_release=None) -> list[dict]:
     """The render states of one delivery: the robot and stone `sid` from delivery.Delivery.run's frames, the other
-    stones at rest where they were (before: (id, team, x, y, a)); the first frame `hold` times more."""
+    stones at rest where they were (before: (id, team, x, y, a)); the first frame `hold` times more. The frames from
+    t_release on carry "released": sid (replay_video's top-down view; the renderers read only qpos and mocap)."""
     rest = [s for s in before if s[0] != sid]
     out = []
     for i, f in enumerate(frames):
-        out += [state(rest, f["robot"], (sid, f["stone"]))] * (1 + (hold if i == 0 else 0))
+        st = state(rest, f["robot"], (sid, f["stone"]))
+        if t_release is not None and f["t"] >= t_release:
+            st["released"] = sid
+        out += [st] * (1 + (hold if i == 0 else 0))
     return out
 
 
@@ -327,10 +331,10 @@ class Recorder:
             return
         before, sid, dfr = self.cur if self.cur is not None else ([], rec["sid"], [])
         self.cur = None
-        self.items += [("delivery", st, rec) for st in delivery_states(before, sid, dfr, self.hold)]
         t_rel = (rec.get("release") or {}).get("t_release")
+        self.items += [("delivery", st, rec) for st in delivery_states(before, sid, dfr, self.hold, t_rel)]
         skip = dfr[-1]["t"] - t_rel - 1e-6 if dfr and t_rel is not None else -1.0   # the travel the delivery showed
-        self.items += [("travel", state(st), rec) for t, st in frames if t >= skip]
+        self.items += [("travel", dict(state(st), released=sid), rec) for t, st in frames if t >= skip]
 
     def take(self) -> list:
         out, self.items = self.items, []
@@ -479,3 +483,86 @@ def render_match_video(level: int, seed: int, decisions: list[dict], path: str, 
     finally:
         w.close()
         rd.close()
+
+
+# ------------------------------------------------------------------ the replay video with a top-down view after release
+TOPDOWN = {"fovy_deg": 60.0, "span_m": 18.0, "behind_m": 2.0, "beyond_m": 1.0}
+                                                        # straight down on the sheet, its length across the picture (18 m
+                                                        # of it, the sheet's width about half the picture's height):
+                                                        # from behind_m behind the thrown stone on, never past beyond_m
+                                                        # beyond the far back line; the camera 8.8 m up (the hall's lamps
+                                                        # and trusses are above 20 m: scenery.py)
+
+
+def topdown_camera(base: dict, y: float | None = None) -> dict:
+    """The top-down view (TOPDOWN) as a camera definition of base's size: over the sheet's centre line, the stones
+    travelling left to right; y: the thrown stone's (the view follows it until the far house fills its end), None or
+    off the sheet: the far house."""
+    c = TOPDOWN
+    far = C.BACK_Y + c["beyond_m"]
+    if y is not None and 0.0 <= y <= far:
+        far = min(far, y - c["behind_m"] + c["span_m"])
+    w, h = int(base["width"]), int(base["height"])
+    z = 0.5 * c["span_m"] / (math.tan(math.radians(c["fovy_deg"]) / 2) * w / h)
+    cy = far - 0.5 * c["span_m"]
+    return {"name": "topdown", "pos": [0.0, cy, z], "lookat": [0.0, cy, 0.0], "up": [-1.0, 0.0, 0.0],
+            "fovy_deg": c["fovy_deg"], "width": w, "height": h}
+
+
+def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
+    """A match's replay video with the top-down view after every release: the frames core.spectator.render_video
+    draws (the same episode replay, scene, renderer, frame rate, delivery frames and held positions), each with its
+    own camera: sport.toml [broadcast] camera up to the release, then topdown_camera following the thrown stone, the
+    far house while the stones rest, the broadcast camera again at the next delivery. core's replay video has one
+    camera, so a task's own replay.mp4 keeps the broadcast camera; this draws the video again from the match's
+    data/episode.jsonl (python3 render.py PLUGIN DATA_DIR OUT.mp4, with the simulator's root on PYTHONPATH, in the
+    sport's image). Spectator output only: the match is never read back or changed."""
+    import imageio.v2 as imageio
+    from pathlib import Path
+
+    import renderers
+    from core import floatmode
+    from core import spec as spec_mod
+    from core.episode import header_cfg, load_plugin, read_header, read_rows, replay
+    from core.spectator import spectator_scene
+    from renderers.base import CameraDef
+    floatmode.ensure(floatmode.wanted("auto", read_header(Path(data) / "episode.jsonl"), data), "render.replay_video")
+    sport, decl = load_plugin(plugin), spec_mod.load(plugin)
+    rows = read_rows(Path(data) / "episode.jsonl")
+    cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
+    bc = decl.get("broadcast") or {}
+    fps, base = int(bc.get("fps", 10)), dict(bc["camera"])
+    scene, scene_what = spectator_scene(sport, plugin, cfg)
+    name = cfg.renderer or (decl.get("observation") or {}).get("renderer") or renderers.DEFAULT
+    R = renderers.load(name)(scene)
+    repeat = max(1, int(round(fps * hold_s)))
+    w = imageio.get_writer(out, fps=fps, codec="libx264", quality=7, macro_block_size=8)
+    n, top = 0, False
+
+    def put(st, cam, k=1):
+        nonlocal n
+        img = R.render(st, [CameraDef.from_dict(cam)])[0]
+        for _ in range(k):
+            w.append_data(img)
+        n += k
+
+    def draw(match, *_):
+        nonlocal top
+        for st in match.spectator_frames() or ():
+            sid = st.get("released")
+            top = sid is not None
+            put(st, topdown_camera(base, st["mocap_pos"][sid][1]) if top else base)
+        put(match.render_state(), topdown_camera(base) if top else base, repeat)
+
+    try:
+        replay(sport, rows, observer=draw)
+    finally:
+        w.close()
+    return {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "scene": scene_what,
+            "camera": f"{base.get('name', 'broadcast')} -> topdown after the release"}
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+    print(json.dumps(replay_video(*sys.argv[1:4])))

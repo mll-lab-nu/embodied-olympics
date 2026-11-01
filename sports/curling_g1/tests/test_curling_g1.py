@@ -815,7 +815,8 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     """The replay videos draw every delivery (render.Recorder): duel_core.render_video writes a video of one delivery
     (chase view, then the travel); the core's spectator frames (CurlingMatch.spectator_frames) hold the delivery (the
     robot away from its place) and the travel (the robot back), and the match reaches the same state digest as without
-    them, also for the scripted team's first stone thrown while the match was built (match format)."""
+    them, also for the scripted team's first stone thrown while the match was built (match format). The frames from
+    the release on are marked for render.replay_video's top-down view, whose camera stays below the hall's lamps."""
     import imageio.v2 as imageio
     import duel_core as D
     import plugin as P
@@ -833,6 +834,10 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     assert m.state_digest() == plain.state_digest() and m.spectator_frames() == []
     away = [f["qpos"] != render.READY_QPOS for f in frames]
     assert sum(away) > 30 and not any(away[sum(away):]) and all(away[:sum(away)])
+    rel = [f.get("released") is not None for f in frames]       # render.replay_video: top-down from the release on
+    assert not rel[0] and rel[-1] and rel == sorted(rel)
+    for y in (None, 5.0, C.TEE_Y):
+        assert render.topdown_camera({"width": 640, "height": 360}, y)["pos"][2] < 20.0   # below the hall's lamps
     cfg = next(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=s, first="A", action_level="low",
                            level=1) for s in range(1, 50) if P.match_hammer(MatchConfig(
                                sport="curling_g1", format="match", seats=("A",), seed=s, first="A", level=1)) == 0)
