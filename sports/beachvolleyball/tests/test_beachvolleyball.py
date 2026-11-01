@@ -387,14 +387,21 @@ def test_exploit_toolkit_is_the_manifest():
     import tomllib
     from skilleval import declare, toolkit
     here = Path(PLUGIN).parent
-    if not (here.parents[1] / "bodies").is_dir():          # the image: /srv/sport beside /srv/bodies, and the
+    image = not (here.parents[1] / "bodies").is_dir()
+    if image:                                               # the image: /srv/sport beside /srv/bodies, and the
         import shutil, tempfile                             # manifest's sources are the repo's (../../bodies/...):
         root = Path(tempfile.mkdtemp())                     # a copy laid out as the repo
         (root / "bodies").symlink_to(here.parent / "bodies")
         here = Path(shutil.copytree(here, root / "sports" / "beachvolleyball"))
-    assert toolkit.problems(here / "seat" / "toolkit.toml", "beachvolleyball", "low") == []
+    probs = toolkit.problems(here / "seat" / "toolkit.toml", "beachvolleyball", "low")
+    if image:                                               # the GPU kit's sources ship in the seat's image, not the
+        probs = [p for p in probs if not (p.endswith(" missing") and   # simulator's (the CI checks them in the repo)
+                                          ("../../bodies/gpu/" in p or "../../tools/images/" in p))]
+    assert probs == [], probs
     d = tomllib.loads((here / "sport.toml").read_text())
     rows = declare.check("beachvolleyball", d, here)
+    if image:                                               # (the manifest's row: checked above without the GPU kit)
+        rows = [r for r in rows if not r[0].startswith("toolkit manifest:")]
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert (here / "seat" / "g1_robot_only.xml").read_text() == RB.robot_only_xml(meshes=False)
     shipped = {Path(v).name for v in d["seat"]["low"]["files"].values()}
