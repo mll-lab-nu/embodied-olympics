@@ -437,8 +437,13 @@ seeds = 40                            # seeds 1-40 per official level (one rack 
 camera_seeds = 20                     # seeds 1-20 at the lowest level (the camera reference won 11/20 on the laptop)
 
 [check]
-stage_timeout_s = 43200               # 12 h: stage 2 plays ~30 matches and stage 5 40 racks per level in one container,
-                                      # each 3-15 min with the robot
+stage_timeout_s = 57600               # 16 h: stage 2 in one container; its tests on one cluster A core each (11-01): world_seed
+                                      # 12766 s, the 4 parity levels 10286 s, determinism 4997 s, exploits 2685 s, mirror
+                                      # 10406 s at 4 seeds (about a quarter at test_seeds 1), no_draw 8 matches at 3-15 min
+test_seeds = 1                        # core 0.5.8: one seed per no_draw / mirror combination (the four go round them), as
+                                      # for a realtime sport: a match with the robot takes 3-15 min, not seconds (no_draw at
+                                      # the turn default of 4 seeds played 48 matches and ran past 6.7 h)
+test_timeout_s = 18000                # one test's cap (#513): above the slowest test (world_seed, 12766 s on one cluster A core)
 stateless_steps = 4                   # the stateless check's actions per match (tools/stateless_check.py plays 40 for the
                                       # turn protocol until it reads this): 3 matches of 4 took at most 2245 s (BOSS) of
                                       # its 3600 s per row on cluster A, 8 timed out at the BOSS
