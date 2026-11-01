@@ -1,10 +1,13 @@
 """core 0.5.5 (BMX1 10-30): the world thread on its own CPU (RO_WORLD_CPU) and the workers leaving it free."""
 import os
+import sys
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from core import workers
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))   # the repository (python3 core/tests/test_world_cpu.py)
+from core import workers  # noqa: E402
 
 
 @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "Linux affinity")
@@ -40,9 +43,10 @@ class WorldCpu(unittest.TestCase):
             th.start()
             th.join()
             self.assertEqual(out["aff"], {min(self.aff)})
-            self.assertEqual(os.sched_getaffinity(0), self.aff)          # the process's other threads keep all
+            self.assertEqual(os.sched_getaffinity(0), self.aff)          # the process's other threads keep theirs
+            h = workers.host_cpus()                                       # (core 0.5.6: the host threads' CPUs too)
             workers.affinity("RO_CAMERA_A_CPUS")                          # a worker without its own CPUs
-            self.assertEqual(os.sched_getaffinity(0), self.aff - {min(self.aff)})
+            self.assertEqual(os.sched_getaffinity(0), self.aff - {min(self.aff)} - h)
 
     def test_own_cpus_win(self):
         c = min(self.aff)
