@@ -10,7 +10,84 @@ library itself, an IK library, a practice simulator). No skill is given. A throw
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
-## The check ball beyond shooting range, the ball nobody takes after a basket (low-11, the owner 2026-10-31)
+## The check ball beyond shooting range, 16 check balls in turn (low-11, the owner 2026-10-31)
+
+The format (the owner's decisions of 2026-10-31 13:40 and 14:30 UTC, agent BF; the revision stays
+`basketball3x3-low-11+core-0.2`, unpublished):
+
+* **The game is 16 check balls, 8 for each team in turn** (D2; `world.GAME_UNITS`, `World.schedule`, `World._stop`;
+  tests E34, E13, E33): FIRST_PLAYER's team has the first; each starts with its team's check ball (D5) and ends at a
+  made basket (by either team) or at any stoppage (a violation, the shot clock's included, out of bounds, a held ball,
+  a foul); the next is the other team's, whoever caused the stoppage (the stoppage's `restart`; the referee's
+  `check_ball`: its number, its team, whether it is a replay, how many each team has left; the event `check_ball`).
+  Within a check ball play is as before: a steal or a defensive rebound plays on, and its basket counts (once the ball
+  is cleared) and ends the check ball. After a made basket nobody takes the ball: the referee stops play in the step
+  the ball goes down through the ring (a stoppage `basket`), so the take under the ring, its clearing, low-11's held
+  ball for a ball nobody took and the no-charge semicircle's rule for the scorers are gone (and low-9's TAKE_S switch
+  with them). The 16th check ball ends the game (end_reason `check_balls`): more points wins. The 4-minute game clock is
+  dropped, not kept as a bound (the referee's `clock_s` still counts the live ball; the only time bound is D23's 480 s
+  of world time, which 16 check balls fit), and so are the 11-point limit, overtime and the end of regulation. Why
+  (the decision log): with FIBA's possessions the first possession decided between teams that make most check balls
+  (a simulation of that flow with both teams at 96 %: the first team won 82 %; the camera reference coach against L3
+  won 5 of 10 with the first check ball, 2 of 10 without).
+* **A foul on the check ball's team replays it** (D2, D6; tests E35): a foul whose ball goes to the team whose check
+  ball it is (the other team fouled it, also after a steal) replays that check ball, not counted (the same team's
+  check ball again); a foul by that team ends it, counted. A double foul is both (FIBA: the team in control keeps the
+  ball), so it is read as FIBA's rule does: replayed when the check ball's team had the ball, counted when the other
+  team had it (its next check ball comes anyway). Replays cannot loop for the fouler's gain: from its 7th foul each
+  foul costs it a point (below), and the world-time cap ends any run of them (E20).
+* **Team fouls cost points** (D6; `world.TEAM_FOUL_PENALTY` 7, `PENALTY_POINTS` 1; tests E36; FIBA 3x3 Art. 15: from
+  the 7th foul two free throws): from a team's 7th foul of the game each of its fouls also gives the fouled team 1 point
+  (the event `foul_point`, the stoppage's `penalty`, final_fields `team_fouls`, `penalty_points`), and the fouled team
+  keeps the ball (its check ball replayed, or the next one its own anyway). A double foul counts for both teams and
+  gives no point (FIBA OBR Art. 35: no free throws for a double foul).
+* **The ball's holder's fall on any approach** (D6; `world.PUSH_MOVING_V` 0.10 m/s; tests E37): a robot that falls
+  within 0.5 s of a contact with an opponent that moved towards it is that opponent's foul whatever its speed when it
+  is the ball's holder (the holder as the step left it, or the robot that held the ball at the contact: a ball
+  knocked loose and then the fall); "moved towards it" is the opponent's pelvis velocity towards it above 0.10 m/s at
+  a contact of the window or at the fall (a robot standing on FALCON after a placement sways at most 0.052 m/s, p99
+  0.031: 18,000 robot steps, seeds 1-4 both first teams; FALCON walks from 0.2 m/s). Every other fall keeps low-10's
+  rule (the opponent faster towards it by 0.15 m/s, their velocities at the fall), which the holder's call includes.
+  The world records each contact once a pair a step with both approach speeds and the holder then
+  (`World.contacts`: (k, a, b, a's approach, b's approach, holder)).
+* **A level score: the seeded coin toss, a draw for the analyses** (E8, E38; `[tiebreaks] order = ["points",
+  "coin_toss"]`, `plugin.tiebreaks`): a level score at the end (also 0 : 0, after the 16th check ball or at the cap)
+  goes to the seeded fair coin toss as the last resort (end_reason and decided_by `coin_toss`; the end's `after`:
+  `check_balls` or `time_cap`), recorded as final_fields `level_score`; the screening's summary (`screen/hooks.py`)
+  counts it as no win for either side (`won` False, `draw` True), grade.py as `end_coin_toss`, the throw
+  diagnostic's competition test as no success. Core 0.4 cannot declare a draw. **For low-12 (core 0.5.2): add
+  `draw_after = "points"` to `[tiebreaks]`, one line**: the `points` rule names no side on a level score, so where a
+  fixture allows draws the core's outcome is then the draw (winner None, decided_by `draw`); the world still draws its
+  coin (end_reason `coin_toss`), which the outcome no longer uses.
+* **The bounds** (D23): 16 check balls end with 15 reviewed stoppages and the end (16 of the 41 units), so 25 replays
+  more fit the 40 reviews; later stoppages restart at once (D23). The 480 s cap ends a game before its 16th check ball
+  only with check balls three times longer than measured or a long run of replays (a team that fouls on every check
+  ball of the other: it loses a point a foul from its 7th); then the score at the cap decides, if level the coin toss
+  (a draw for the analyses), and the teams may have had unequal numbers of check balls.
+* **The request limit in the players' texts** (`[spec] requests`, the formats' `rule_keys`: the instruction's Rules
+  bullets; `game spec` `act`, `request_max_bytes` and the joints schema's doc: `plugin.REQUEST_DOC`; no core change):
+  one request at most 64 KiB of JSON, a full 300-row command about 180 kB, how to send it in parts (each part the rows
+  from the control step it takes effect at) and how the reference does it ("Over HTTP" below).
+* **The team format's reference has the live loop too** (`builtin_players.RobotReference`, test
+  `test_robot_seat_reference_live_loop`): `Reference` on a robot seat's /spec is a RobotReference, the same player
+  (act() unchanged: in-process results identical) whose `play` is the coach seats' live loop with that one robot
+  (`_RobotSeat`: CoachReference's loop, the seat's view in the coach's shape, no entity, the player's own reviews);
+  the screening hooks give it images (`wants_images`).
+
+* **Sanity run** (agent BF, 2026-10-31; the screening path in the sport's image, `bb3rel_scratch/bb3rel/BF/`: the
+  camera reference coach on seat A against L2 and L3, seeds 3-4 x both first check balls, 8 games; not the level
+  table, measured once after the migration): every game played its 16 check balls in turn (128 counted, order as the
+  schedule, 0 replays: no foul called, so no foul point; no contact between robots recorded, one fall: L3's shooter
+  1.2 s after a release), ended by the 16th (`check_balls` or, level, `coin_toss`), 141-151 s of world time (31 % of
+  the cap at most), 15 reviewed stoppages a game, a check ball 8.4-17.4 s (median 8.8 s; the long ones the 3 misses:
+  out of bounds, or a held ball 10 s after the shot). The check balls ended in 125 made baskets, 2 out of bounds, 1 held ball (the 16th's end included).
+  The coach made all 64 of its check balls, L2 29 of 32, L3 32 of 32: against L2 the coach won 3 (16 : 14) and one
+  game was level (16 : 16), against L3 all 4 were level, decided by the coin toss and counted as draws. Between two
+  teams that make nearly every check ball the format gives a level score most of the time (a property of the equal
+  number of check balls; the owner's choice: a draw).
+
+The check ball and the reference (low-11, earlier the same day):
+
 
 * **The check ball 8.4-8.6 m from the ring** (`world.CHECK` holder_r; D5; low-10: 6.95-7.25 m, 0.2-0.5 m behind the
   arc, where a standing throw scored 0.95 and nothing made the holder move): beyond any standing throw, so the holder
@@ -43,14 +120,10 @@ separately, never scored.
   The reference's programs keep at least 0.55 m from the defender's nominal spot. The reference's press (L3, agent LV)
   backs off to 1.2 m from the ball and never stops the walk-in ("The scripted levels" below: 9 of 109 walk-ins
   touched a defender, 8 made); a defender that steps into the path is not measured.
-* **A ball nobody takes after a made basket** (D11, `world.World._held_ball_team`, tests E33): after a basket the
-  other team must take the ball under the ring (`world.inbound`, the possession already theirs); a ball nobody holds
-  for 10 s is a held ball, and while no robot has held it since the basket it is now the check ball of the team that
-  was to take it. low-10 gave every held ball to OTHER[possession], here the scorers: in the owner's tests the scoring
-  team got every check ball back so (L2 never fetches the ball), 12 : 0 with L2 never in possession. The same holds
-  for a ball lodged on the ring or the board before anyone took it; every other held ball keeps the rule (the team
-  that did not have the last possession). The clearing rule and the shot clock after a basket stay FIBA's (the owner
-  kept them: a team that takes the ball and cannot clear it within 12 s still loses it).
+* **A ball nobody takes after a made basket** (D11; superseded the same day by the 16 check balls, above): low-11 first
+  made a ball nobody took after a basket (10 s loose) the check ball of the team that was to take it; low-10 gave it to
+  the scorers, and in the owner's tests the scoring team got every check ball back so (L2 never fetches the ball),
+  12 : 0 with L2 never in possession.
 
 ## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
 
@@ -89,8 +162,8 @@ separately, never scored.
 * **Rules from study C**: FIBA's 12 s shot clock (D3 dropped: a clear-and-shoot possession on this floor takes 8.5-10.5 s
   at the G1's 2 m/s); a ball on the floor is live (D22 dropped: a joint-level squat picks it up in about 2.9 s, `tests`
   E28 does it through the joint interface with the world's hand rule, the pelvis at 0.47 m, 2 cm above the fall line);
-  after a made basket nobody hands the ball over (FIBA Art. 9.1; a ball nobody takes is a held ball after 10 s, D11:
-  `world.TAKE_S = None`, a number restores low-9's hand-over; low-11: the check ball of the team that was to take it); a ball that rises up through the ring never counts
+  after a made basket nobody handed the ball over (FIBA Art. 9.1; a ball nobody took was a held ball after 10 s, D11;
+  low-9's referee hand-over removed; low-11: a basket ends the check ball, above); a ball that rises up through the ring never counts
   (FIBA's interference: a violation, E27); the check ball behind the arc (D5; low-11: 8.4-8.6 m from the ring, above).
 
 ## Formats, termination and the safe action (low-9)
@@ -145,9 +218,10 @@ separately, never scored.
   Reference per robot on its part of the observation and its tile; one act per call: the holder first, then the robot
   that has waited longest), so every entry naming `builtin_players:Reference` plays every format.
 * **Termination** (D23, `[termination]` max_units 41, max_unit_sim_s 480, max_sim_s 480): at most 40 reviewed
-  stoppages (reviews of 120 s); every later stoppage restarts at once inside its world step (its check ball, the ball
-  to the team its rule names; events `stoppage`, `restart`; referee `reviews_left`); the match ends at 480 s of world
-  time (referee `world_time_left_s`): more points wins, if level the seeded coin toss. Worst case 1800 + 41 x 120 +
+  stoppages (reviews of 120 s); every later stoppage restarts at once inside its world step (its check ball, the
+  schedule's team; events `stoppage`, `restart`; referee `reviews_left`); a match that has not ended after its 16th
+  check ball (D2) ends at 480 s of world time (referee `world_time_left_s`): more points wins, if level the seeded coin
+  toss. Worst case 1800 + 41 x 120 +
   480 x 10 = 11,520 s of wall time. Tests E20.
 * **The safe action** (`[safe_action.engineer]`, `plugin.SILENCE_S`): a seat silent for 2 s of world time has each
   robot finish the rows of its legs and waist (a plan's or a joints command's) and then stand on the walker (walk 0;
@@ -204,19 +278,15 @@ separately, never scored.
 
 ## The game (FIBA 3x3 2024 with the deviations of `sport.toml`)
 
-* **After a made basket play goes on** (FIBA Art. 9.1, D5): the net (`court.py` `NET_*`: a ball through the ring is
-  slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
-  ring; the other team takes it there (from the floor if need be) and must clear it beyond the arc; the scoring team may
-  not take it inside the no-charge semicircle; nobody takes it for 10 s: a held ball, the check ball of the team that
-  was to take it (D11; low-10 gave it to the scorers). The start and every dead ball restart with a check ball at the
-  top of the arc (the holder 8.4-8.6 m from the ring, low-11: beyond a standing throw's reach, it walks in to shoot),
-  the holder's defender 1.1 m in front of it (low-11: so in the holder's path to a 2-point shot; open), live 0.5 s
-  after the referee's placement (the defence sets; until then the
-  holder's hand does not open, the ball cannot be taken and the clocks stop). Screening step 4: the G1's throw takes
-  about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the defender
-  0.95 m away pressing teams made 4-7 % of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an
-  alternating shoot-out). Robots that fall in the same step are judged together (a push on each team: a double
-  foul, the ball stays).
+* **16 check balls in turn** (D2, the low-11 section above): each starts with a check ball at the top of the arc (the
+  holder 8.4-8.6 m from the ring, low-11: beyond a standing throw's reach, it walks in to shoot), the holder's defender
+  1.1 m in front of it (low-11: so in the holder's path to a 2-point shot; open), live 0.5 s after the referee's
+  placement (the defence sets; until then the holder's hand does not open, the ball cannot be taken and the clocks
+  stop), and ends at a made basket (the net, `court.py` `NET_*`, slows a ball through the ring; the referee stops play
+  as it goes down through it) or at a stoppage. Screening step 4: the G1's throw takes about 1.4 s from the decision
+  to the release and a pressing defender a step away blocks it; with the defender 0.95 m away pressing teams made 4-7 %
+  of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an alternating shoot-out). Robots that fall in
+  the same step are judged together (a push on each team: a double foul, the ball stays).
 * **Walking with the ball is dribbling** (D19; the G1 has no dribble): a holder that walks is dribbling until it has
   stood for 0.5 s; then it may not dribble again (1 m: travelling). While it dribbles, an opponent's closed hand that
   reaches the ball takes it (a steal; the ball so taken cannot be stolen back for 1 s); a held ball is taken only by
@@ -225,8 +295,7 @@ separately, never scored.
   knocked it loose, a swipe from in front always did.
 * **A ball on the floor is live** (low-10; D22, "the G1 cannot take it", dropped): study C found a joint-level squat
   that takes it off the floor and stands up with it (about 2.9 s, the pelvis at 0.47 m); a closed hand within 0.12 m of
-  its centre takes it (D18). A ball nobody holds for 10 s is a held ball (D11): the check ball of the team that did
-  not have the last possession (after a made basket nobody took: of the team that was to take it, low-11). A ball that
+  its centre takes it (D18). A ball nobody holds for 10 s is a held ball (D11), which ends the check ball. A ball that
   rises up through the ring never counts (a violation: FIBA's interference).
 
 ## The joint interface (per robot; a coach seat's act names its robot, `entity`)
@@ -346,7 +415,8 @@ SIDE` compares a bin's commands. 2026-10-31: programs 6 and 13 (phases 0, 1, 4) 
 numpy kinematics, the hand closed on the way down, one `joints` command (0.9 s down, 0.3 s, 0.9 s up), then the legs to
 FALCON; a ball seen lying still on the floor within 4 m is walked to (the robot keeps its heading when it is near).
 
-**The plan**. The holder: the ball into the right hand and the carry pose; not cleared and inside the arc it dribbles
+**The plan** (the take after the other team scores no longer happens since the 16 check balls: a basket ends the check
+ball). The holder: the ball into the right hand and the carry pose; not cleared and inside the arc it dribbles
 out (walking turns as it goes, backwards or sideways if it must) to 0.2 m beyond the arc; at a check ball the planned
 turn program and throw (after 1 s standing; the hand opens once the ball is live); otherwise the table's throw for
 its distance and facing (a shot clock under 4.8 s: at once). After the other team scores, every robot within 4.5 m
@@ -397,8 +467,9 @@ loop did not read in time: host load, not the program, whose act takes milliseco
 in a timed program the loop acts on the state `wait` returns, its calls paced at the seat's request rate, so the act
 has more of the world step) left no walk-in command or throw late in its 4 matches (11 late acts of 16,032, none of
 them timed; most while the load rose to 50-57); its host was quieter than the first loop's for most of the time, so
-the two are not a clean comparison. The team format's reference (one robot per seat) still plays the generic loop: on
-the live path its throw is refused.
+the two are not a clean comparison. The team format's reference (one robot per seat) plays the same loop since
+2026-10-31 (agent BF: `RobotReference`, tested with the fake live seat; not run on the live path, the team format being
+a preview); before, it played the generic loop and its throw was refused.
 
 ## Known issues
 
@@ -414,8 +485,8 @@ the live path its throw is refused.
   it over, TAKE_S off); the defenders at home catch a slow bounce or pick it up, but clearing it to beyond the arc
   (about 6.3 m) takes about 10 s at the walker's 0.8 m/s with the ball, so most such possessions end in a shot-clock
   violation or a held ball (D11's 10 s count from the shot), and the scorers get the next check ball (study C 5
-  expected it: FALCON's speed leaves too little of 12 s on the official floor). low-11: a ball nobody takes is now
-  the other team's check ball (D11, above); a ball taken and not cleared within 12 s still goes to the scorers.
+  expected it: FALCON's speed leaves too little of 12 s on the official floor). low-11: gone with the 16 check balls
+  (a basket ends the check ball; nobody takes the ball, above).
 * **The scripted levels** (coach.py; low-11, agent LV 2026-10-31) are development opponents (to find bugs and rule
   loopholes; L2 the usual opponent of the test matches), not calibrated to targets: the fixed-opponent board is paused
   (the maintainer, 2026-10-27). low-11's check ball is beyond any standing throw, so every level's holder walks in
@@ -445,6 +516,8 @@ the live path its throw is refused.
   | L3 reference | 7 (5 / 2) | 10.5 : 11.3 | 105/109 | 113/114 | 0 / 0 | 0.1 / 0.2 | 0.05 / 0.05 |
 
   Every game ended at the 11-point limit (12 : x) in 150-231 s of world time: no 0 : 0, no overtime, no time cap.
+  (These games and the baselines below played 4 minutes or 11 points with FIBA's possessions, before the 16 check
+  balls: the levels need no change for the new format, their numbers are measured again after the migration, low-12.)
   After a basket nobody ever took the ball under the ring (557 baskets: the reference's takers never caught it in
   time, L1 and L2 do not try): 462 held balls to the other team 8.5-8.8 s after the basket (10 s after the release:
   D11, low-11, works as meant), 20 balls out of bounds to the other team, 15 back to the scorers (a robot of the other
@@ -516,14 +589,17 @@ the live path its throw is refused.
   command or a plan of up to 300 rows of q, qd and tau is about 180 kB of JSON; such an act is refused (400
   "request too large") before it reaches the match, and neither the instruction nor RULES.md states the limit
   (Astra's agents met it in the 2026-10 screening, docs/screening/basketball3x3.md, and compacted their plans). The
-  reference streams its long commands ("Over HTTP" above); an entrant has to do the same. The owner's call: state the
-  limit in the instruction, or raise it (a core change).
+  reference streams its long commands ("Over HTTP" above); an entrant has to do the same. The owner (2026-10-31):
+  state it; done (the low-11 section: `[spec] requests` in the instruction's Rules and RULES.md, `game spec`), no
+  core change.
 * **Contact without a cost** (D6; the baselines in "The scripted levels"): a team that only chases the ball
   (reflex) keeps L1 from scoring by running into its walking holder and crowding its throw (7.8 pushing fouls
   called a game against it, about as many of L1's falls not called) and wins half its games by the coin toss
   after 0 : 0. Options for the owner: a cost for repeated fouls (FIBA 3x3 Art. 15: from a team's 7th foul two
   free throws; here e.g. a point, or a free throw from 4.225 m, which the table's throws reach); a stricter call
   (a fall of the ball's holder within 0.5 s of a contact with an opponent that moved towards it, whatever its
-  speed); no coin toss for a 0 : 0 game (a draw; in the screening a loss for both).
+  speed); no coin toss for a 0 : 0 game (a draw; in the screening a loss for both). The owner chose (2026-10-31) the
+  7th-foul point, the stricter call on the holder and the coin toss as a draw for the analyses (the low-11 section);
+  the baselines are measured again after the migration to main (low-12).
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).
