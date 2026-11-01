@@ -175,3 +175,26 @@ def test_snapshot_pickle_is_the_same():
     a, b = {}, {}
     for _ in range(2):
         assert dump(Before, a) == dump(planproc._Out, b)
+
+
+def test_planner_process_has_the_worlds_actuators():
+    """The planner process compiles the scene XML itself (planproc.serve); the world changes its actuators after
+    compiling (bodies/servo.py implicit_actuators: affine bias, no ctrl clamp, for the implicit PD damping). The worker
+    takes them with the scene (planproc.actuators): its model's actuators are the world's, so a snapshot stepped on
+    there moves as the world does (without them the damping was cancelled there: ctrl = tau + kd qd, a plain torque)."""
+    import planproc
+    from core.episode import load_plugin
+    from core.sport import MatchConfig
+    sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
+    pin = type(sport).spec.__globals__["PIN"]
+    m = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                                action_level="low", level=4, params=pin))
+    w = planproc.Worker(m.W.xml, m.W.n, m.W.model)
+    try:
+        got = w.submit(planproc.actuators, (m.W.model,)).result(timeout=300)
+    finally:
+        w.close()
+    want = planproc.actuators(m.W.model)
+    assert got.keys() == want.keys()
+    for k, v in want.items():
+        assert np.array_equal(got[k], v), k

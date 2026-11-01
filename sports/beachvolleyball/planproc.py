@@ -9,7 +9,8 @@ the policies' weights and the planner's body sent once (`shared`), modules by na
 calls the job's function and sends back its result. Same snapshot, same result: the worker's world moves on as the
 copy would.
 
-    w = Worker(world.xml, world.n)       # the process starts (a fresh interpreter); it compiles the model
+    w = Worker(world.xml, world.n, world.model)   # the process starts (a fresh interpreter); it compiles the model
+                                         # and takes the world's actuator settings (actuators)
     fut = w.submit(fn, args, shared=[...])   # a concurrent.futures.Future of fn(*args), made in the worker
     w.close()                            # (also when the Worker is collected and at exit; the worker also ends when
                                          # its socket closes: the world's process gone)
@@ -52,6 +53,14 @@ def pmap(fn, jobs: list) -> list:
     if _POOL is None or len(jobs) < 2:
         return [fn(*a) for a in jobs]
     return list(_POOL.map(_call, [(fn, a) for a in jobs]))
+
+
+def actuators(model) -> dict:
+    """The model's actuator arrays (actuator_*): what the world changes after compiling its XML (bodies/servo.py
+    implicit_actuators: affine bias, no ctrl clamp, for the implicit PD damping), sent with the scene so that the
+    worker's compiled model steps as the world's (without them its snapshot stepped on with the damping cancelled)."""
+    return {k: getattr(model, k).copy() for k in dir(model)
+            if k.startswith("actuator_") and isinstance(getattr(model, k, None), np.ndarray)}
 
 
 def _warm():
@@ -131,9 +140,11 @@ def serve(fd: int, procs: int = 0):
         _POOL = ProcessPoolExecutor(procs, mp_context=multiprocessing.get_context("spawn"))
         [f.result() for f in [_POOL.submit(_warm) for _ in range(procs)]]
     conn = Connection(fd)
-    xml, n = conn.recv()
+    xml, n, act = conn.recv()
     model = mujoco.MjModel.from_xml_string(xml)
     RB.contact_bits(model, n)
+    for k, v in (act or {}).items():                     # (the world's actuator settings: actuators)
+        getattr(model, k)[...] = v
     data, once = mujoco.MjData(model), {}
     while True:
         try:
@@ -155,7 +166,7 @@ class Worker:
     """One planner process and the thread that feeds it (jobs in turn, as a one-thread pool: a job cancelled before it
     started never runs)."""
 
-    def __init__(self, xml: str, n: int, procs: int = 0):
+    def __init__(self, xml: str, n: int, model=None, procs: int = 0):
         ours, theirs = socket.socketpair()               # (a fresh interpreter, not multiprocessing's spawn: that
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))   # imports __main__ again)
         self.proc = subprocess.Popen([sys.executable, "-c",
@@ -164,7 +175,7 @@ class Worker:
         theirs.close()
         self.conn = Connection(ours.detach())
         self.sent, self.jobs = {}, queue.SimpleQueue()
-        self.jobs.put((None, (xml, n)))
+        self.jobs.put((None, (xml, n, None if model is None else actuators(model))))
         threading.Thread(target=self._feed, args=(self.conn, self.jobs), daemon=True,
                          name="scripted-planner-feed").start()
         self._close = weakref.finalize(self, Worker._stop, self.jobs, self.proc)

@@ -198,6 +198,9 @@ RX_JUMP = 1.0                                          # m: a stance this far of
 RX_LEAD = 10                                           # control steps a touch's first receive play is planned ahead
                                                        # (cheap: no preview; then PLAN_LEAD)
 RX_AZ_COST = 0.05                                      # m a stance's rank loses per rad of its arm's outward angle
+RX_KEEP = True                                         # a block whose commands in force receive the ball in their
+                                                       # preview is kept (receive: no new walk or arm for it), at any
+                                                       # time before the contact; False: only within RX_FIX of it
 
 
 class Defer(Exception):
@@ -317,7 +320,7 @@ class Team:
             (self.lag or 0)
         self.n_jobs += 1
         if self.pool is None:
-            self.pool = planproc.Worker(m.W.xml, m.W.n, self.procs)
+            self.pool = planproc.Worker(m.W.xml, m.W.n, m.W.model, self.procs)
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
         ahead = Ahead(m, referee=not self.peer())
         self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate, self.clock),
@@ -537,7 +540,8 @@ class Team:
     def receive(self, path, h, nxt, last, ball=None):
         """The levels' and the BOSS's block, planned a step a play (each play's cost bounded: a real-time plan comes
         within its lead), the latest one always in force. Its first play: rx_start. Each later play, with the ball as
-        the pair judges it now (ball: for its previews; a foreseen one, none): while the contact is more than RX_FIX s
+        the pair judges it now (ball: for its previews; a foreseen one, none): nothing new while the commands in force
+        receive the ball in their preview (RX_KEEP); while the contact is more than RX_FIX s
         off, the stance planned again (the same robot, arm and outward angle, else the other arm; none: a new start; one
         more than RX_JUMP off the last only if the next play's reading has it too); unless the last preview (the
         walk's, or the arm's after it) stopped the trunk within RX_THERE of a stance that moved less than that, the walk
@@ -555,9 +559,15 @@ class Team:
         if left < RX_LATE * P.RATE:
             return
         who, arm, over = b["who"], b["arm"], self.returns(nxt)
+        if RX_KEEP and ball is not None and b.get("ok") and \
+                self.received(W.preview(who, [], left, after=BEST_AFTER, ball=ball)["ball"], h):
+            if not b["steps"]:                               # the commands in force receive it in its preview: kept
+                self.rx_partner(b, h)                        # (the partner out of the way)
+            b["steps"] += 1
+            return
         st = W.robot_state(who)
         if left <= RX_FIX * P.RATE:                          # the arm planned again on the trunk at the contact
-            if ball is not None and b.get("ok") and \
+            if not RX_KEEP and ball is not None and b.get("ok") and \
                     self.received(W.preview(who, [], left, after=BEST_AFTER, ball=ball)["ball"], h):
                 return                                       # (the arm sent receives it in its preview)
             ahead = W.ahead(who, left)
@@ -1378,8 +1388,8 @@ class Seat:
         self.rate = P.RATE / float(cfg.slowdown) if self.live else None   # the match's steps a wall second
         if self.live:                                    # its planner's processes: the seat's CPUs but this one's and
             self.team.procs = max(0, int((cfg.platform_seat or {}).get("cpus") or 0) - 2)     # the planner's; all
-            self.team.pool = planproc.Worker(m.W.xml, m.W.n, self.team.procs)   # started now (the first play's plan
-                                                         # would wait a second for them)
+            self.team.pool = planproc.Worker(m.W.xml, m.W.n, m.W.model, self.team.procs)   # started now (the first
+                                                         # play's plan would wait a second for them)
         self.b, self.rows = 0, {}                        # the next boundary to play (the copy at its state); rows by step
 
     def decide(self, job) -> dict:
