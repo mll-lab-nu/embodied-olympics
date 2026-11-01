@@ -1,27 +1,42 @@
 {
  "expect": {
-  "state_sha": "fc1bc7ab3dfb28a1d59ebf78efbe9e8dc51debde0f2126e7b6f295b94b7c92a8",
+  "state_sha": "d0928211c79472316de08269b7f71fda46ea4ac284df20b6ecaff69dd8865c37",
   "scores": {
    "A": 0,
-   "opponent": 6
+   "opponent": 1
   },
   "winner": "opponent",
-  "k": 73700
+  "k": 70700
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
  "re_recorded": {
-  "why": "implicit PD damping (bodies/servo.py Actuators; booster_t1_23dof t1f-3, booster_t2 t2-3): 1:6, k 79700 -> 0:6, k 73700",
+  "why": "soccer-rc-11 (HSLPREP 11-01, B4): the scripted level plays as a platform seat (core 0.5.6 rule; its coach in its own process, its commands recorded as the opponent's command rows, the replay runs no coach); the same match bit for bit as #498's recording (state_sha, scores, k unchanged); recorded on host-1 at hslprep/rc11 99c543a07, fresh-process replay identical",
   "previous": {
    "expect": {
-    "state_sha": "1a6ab2324cec3f512d92ec907bbab5b0e68bb2df3d58d650460dfc7b298ebc88",
+    "state_sha": "d0928211c79472316de08269b7f71fda46ea4ac284df20b6ecaff69dd8865c37",
     "scores": {
-     "A": 1,
-     "opponent": 6
+     "A": 0,
+     "opponent": 1
     },
     "winner": "opponent",
-    "k": 79700
+    "k": 70700
    },
-   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
+   "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}",
+   "re_recorded": {
+    "why": "soccer-rc-11 (HEADLOOK 10-31): the head moves (look; held against its weight; the skills read the trained head pose); the camera reference tracks the ball with the head, perceives off the control lock and fuses its detections robustly: 0:6, k 73700 -> 0:1, k 70700",
+    "previous": {
+     "expect": {
+      "state_sha": "fc1bc7ab3dfb28a1d59ebf78efbe9e8dc51debde0f2126e7b6f295b94b7c92a8",
+      "scores": {
+       "A": 0,
+       "opponent": 6
+      },
+      "winner": "opponent",
+      "k": 73700
+     },
+     "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'match', 'seats': ['A'], 'seed': 101, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 1}"
+    }
+   }
   }
  }
 }

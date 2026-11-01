@@ -130,6 +130,7 @@ class StuntPlatform:
         self.m_dry = car["m_dry"]
         self.Ix, self.Iy, self.Iz = car["I_dry"]
         self.r, self.h_rest, self.Tw = car["r_wheel"], car["h_cg"], car["T_wheel_max"]
+        self.drv = np.array(car.get("driven", (1, 1, 1, 1)), float) * (4.0 / max(sum(car.get("driven", (1, 1, 1, 1))), 1))   # rear-wheel drive (11-01): the four-wheel torque on the driven wheels
         noz = spec["nozzles"]
         self.F = np.array([n["thrust_100bar_N"] for n in noz])
         pos = np.array([n["pos"] for n in noz])
@@ -441,7 +442,7 @@ class StuntPlatform:
         active = air or pushing or (fz is not None and fz > 0) or (self.vert is not None)
         if not active:
             self._yaw(u, R, om, t, air)
-            return u, wheels, steer, self.fan_kg
+            return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
         if Fz is not None and not rolling and R[2, 2] > 0.5:
             fzb, wz = Fz / R[2, 2], 1 / 2e4
         elif rolling and self.line_y is not None and self.ROLL_EXTRA:
@@ -461,7 +462,7 @@ class StuntPlatform:
         if pushing:
             u[self.LIFT] = np.maximum(u[self.LIFT], self.push[1])
         self._yaw(u, R, om, t, air)
-        return u, wheels, steer, self.fan_kg
+        return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
 
     def _yaw(self, u, R, om, t, air):
         """The front yaw nozzles: a requested opening (yaw_jets) or, in the air, the heading held along the track axis

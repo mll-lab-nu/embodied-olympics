@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0565a52d0a8d1206445285f0f865629fa1735e63bd979c826500f1a56ca5e64b",
+   "digest": "sha256:ab31e20b4153f15f59a123f36d7308939dbf88a3891de56849e7cf7d8c0a0f39",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:049c9892290a5b6359329eb2e16aa4604040eefedcfb9a1cd38012b850f2a10b",
+   "digest": "sha256:a2027aefb04f729bb686a91fd288b26ca2afbb4097f1e965074f1b3d9d9824b4",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f5f5a447e44e9ea7cc8713f4f030dfb9aeea3cc5424ee3fdc4fb2513ded41cd7",
+  "digest": "sha256:9a7691963caef1f89a40d30e93963987020931a496a7937d55da43a65f60d011",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -105,10 +105,6 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
@@ -134,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:e3ac7287bf91e859e7a913440b251252001c5366864eb9c62bfa7c46bc48dce4",
+  "digest": "sha256:011ac6f3bc911c0af83ffb34a5ba230b157340249dec31e2339e4a982e91d2aa",
   "path": "taskspec.json"
  }
 }

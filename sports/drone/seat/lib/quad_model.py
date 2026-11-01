@@ -3,7 +3,8 @@ controller and battery equations with every parameter, in numpy alone (no simula
 roll its acro commands out before it sends them.
 
     from quad_model import Quad, VEHICLE, FC
-    q = Quad.from_state(state["robot"], spec)          # the drone as the low level's observe state shows it
+    q = Quad.from_state(my_estimate, spec)             # the drone as your own state estimate has it (the observation
+                                                        # has no position or velocity since revision 14: estimate them)
     q.step(throttle, [p, r_, y], wind=(0, 0, 0))        # one control step (10 ms: five 2 ms physics steps, the rate
                                                         # loop at 500 Hz), then q.pos, q.vel, q.quat, q.omega_body ...
     q.full_thrust()                                     # the four motors' full-duty static thrust now (N)
@@ -100,14 +101,16 @@ class Quad:
 
     @classmethod
     def from_state(cls, robot: dict, spec=None, rate_i=None):
-        """The drone as the observe state's robot shows it (position, quaternion_wxyz, velocity,
-        angular_velocity_body, battery_v, used_mah, rotor_speed_rad_s); the rate loop's integral is not observed
-        (default 0)."""
+        """The drone from a state in the robot form: position, quaternion_wxyz, velocity (your own estimate: the
+        observation has none of the three since revision 14; its attitude_wxyz is the flight controller's estimate),
+        angular_velocity_body (or the observation's gyro_rad_s), battery_v, used_mah, rotor_speed_rad_s; the rate
+        loop's integral is not observed (default 0)."""
         q = cls(spec)
         q.pos = np.array(robot["position"], float)
-        q.quat = np.array(robot["quaternion_wxyz"], float)
+        q.quat = np.array(robot["quaternion_wxyz"] if "quaternion_wxyz" in robot else robot["attitude_wxyz"], float)
         q.vel = np.array(robot["velocity"], float)
-        q.omega_body = np.array(robot["angular_velocity_body"], float)
+        q.omega_body = np.array(robot["angular_velocity_body"] if "angular_velocity_body" in robot
+                                else robot["gyro_rad_s"], float)
         if "rotor_speed_rad_s" in robot:
             q.rotor = np.array(robot["rotor_speed_rad_s"], float)
         if "used_mah" in robot:

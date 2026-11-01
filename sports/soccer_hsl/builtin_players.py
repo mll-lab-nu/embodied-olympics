@@ -105,6 +105,20 @@ LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.0)
 # starts ~0.55 m ahead), then send the kick walking in; the kick waits for the step that reaches the ball
 STEP_LINE, STEP_STAGE, STEP_LAT_TOL, STEP_YAW_TOL, STEP_V = 0.16, 0.7, 0.06, 0.15, 0.5
 TRUNK_TOP_Z = 0.85                            # overhead formats: the height at which a robot's shoulders are seen
+# soccer-rc-11 (Chi 2026-10-31): the camera references move the head. A robot tracks the team's ball estimate (the
+# predicted ball while the last sighting is at most HEAD_TRACK_S old; its last place up to HEAD_RECALL_S), which puts
+# the camera down at a ball near its feet; without one it scans: the waypoints HEAD_SCAN (yaw, pitch; far, then near)
+# at HEAD_SCAN_V rad/s, each robot starting at its own waypoint. A head request is sent when it moves by more than
+# HEAD_SEND_RAD. REF_HEAD=hold (screening: the head held as up to soccer-rc-10, no look commands)
+HEAD_TRACK_S, HEAD_RECALL_S, HEAD_SEND_RAD, HEAD_SCAN_V = 0.5, 1.5, 0.04, 2.5
+# the robust fusion of the robots' ball detections (Reference.fuse, HEADLOOK 10-31; REF_FUSE=mean: the plain mean of
+# every detection, as up to then): track gate radius (m) + growth per second of track age (the strong kick's 6 m/s),
+# the track age beyond which any detection is taken, the group radius, the range weight's d0 (m^2); a first version
+# (0.7 m + 2 m/s, 1.0 s) rejected the re-sighted ball after kicks (Athlete vs L1 7 / 18 wins against 16 / 20)
+FUSE_ON = __import__("os").environ.get("REF_FUSE", "robust") != "mean"
+FUSE_GATE_M, FUSE_GATE_V, FUSE_REACQUIRE_S, FUSE_GROUP_M, FUSE_D0 = 1.0, 6.0, 0.5, 0.6, 0.5
+HEAD_SCAN = ((1.0, 0.15), (-1.0, 0.15), (-1.0, 0.7), (1.0, 0.7))
+HEAD_OBS_POSE = {"booster_t1_23dof": (0.0, 0.64), "booster_t2": (0.0, 0.325)}   # soccer_scene BODY_WORLD skill_head_obs
 
 
 def in_own_area(p, margin=0.0):
@@ -150,6 +164,58 @@ def rot(roll, pitch, yaw):
     Ry = np.array([[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]])
     Rx = np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
     return Rz @ Ry @ Rx
+
+
+# ---- the head camera (soccer-rc-11: the head moves; game spec camera.head_chain, robot.head; the state's head) ----
+def axis_rot(axis, a):
+    """3x3 rotation by angle a (rad) about the unit axis (soccer.axis_rot)"""
+    x, y, z = (float(v) for v in axis)
+    c, s = math.cos(a), math.sin(a)
+    C = 1.0 - c
+    return np.array([[c + x * x * C, x * y * C - z * s, x * z * C + y * s],
+                     [y * x * C + z * s, c + y * y * C, y * z * C - x * s],
+                     [z * x * C - y * s, z * y * C + x * s, c + z * z * C]])
+
+
+def chain_cam_to_trunk(ch, yaw, pitch):
+    """cam_to_trunk (4x4, camera OpenCV -> trunk) at head angles (yaw, pitch) from game spec camera.head_chain"""
+    Ry, Rp = np.eye(4), np.eye(4)
+    Ry[:3, :3] = axis_rot(ch["yaw_axis"], yaw)
+    Rp[:3, :3] = axis_rot(ch["pitch_axis"], pitch)
+    return np.asarray(ch["T_trunk_yaw"]) @ Ry @ np.asarray(ch["T_yaw_pitch"]) @ Rp @ np.asarray(ch["T_pitch_cam"])
+
+
+def look_angles(ch, p, lo, hi):
+    """The head angles that put the trunk-frame point p at the image centre, clipped to [lo, hi] (soccer.look_angles)"""
+    p = np.asarray(p, float)
+    A = np.asarray(ch["T_trunk_yaw"])
+    rel = p - A[:3, 3]
+    T0 = chain_cam_to_trunk(ch, 0.0, 0.0)
+    tilt0 = math.asin(max(-1.0, min(1.0, -T0[2, 2])))
+    piv = (A @ np.asarray(ch["T_yaw_pitch"]))[:3, 3]
+    hz = float(np.hypot(p[0] - piv[0], p[1] - piv[1]))
+    x = np.clip(np.array([math.atan2(rel[1], rel[0]), math.atan2(piv[2] - p[2], max(hz, 1e-3)) - tilt0]), lo, hi)
+
+    def err(a):
+        T = chain_cam_to_trunk(ch, a[0], a[1])
+        d = T[:3, :3].T @ (p - T[:3, 3])
+        return None if d[2] <= 1e-3 else np.array([d[0] / d[2], d[1] / d[2]])
+    for _ in range(2):
+        e = err(x)
+        if e is None or float(np.abs(e).max()) < 1e-4:
+            break
+        J = np.zeros((2, 2))
+        for i in range(2):
+            dx = np.zeros(2)
+            dx[i] = 1e-4
+            e2 = err(x + dx)
+            if e2 is None:
+                return x
+            J[:, i] = (e2 - e) / 1e-4
+        if abs(np.linalg.det(J)) < 1e-9:
+            break
+        x = np.clip(x - np.linalg.solve(J, e), lo, hi)
+    return x
 
 
 def _runs(mask):
@@ -504,9 +570,21 @@ def ball_on_pitch(b):
     return b is not None and not (abs(b[0]) > HALF_L + 0.05 and abs(b[1]) < GOAL_W / 2 + 0.3)
 
 
+REF_CAM = __import__("os").environ.get("REF_CAM", "state")   # screening: "hold" = the camera assumed at the hold
+                                                              # (as up to soccer-rc-10), whatever the head does
+
+
+def cam_of(st, C):
+    """The camera -> trunk transform of a robot's state: its head's cam_to_trunk at that step (soccer-rc-11: the head
+    moves), else the game spec's C"""
+    h = st.get("head") or {}
+    return np.asarray(h["cam_to_trunk"], float) if h.get("cam_to_trunk") is not None and REF_CAM == "state" else C
+
+
 def expected_radius_fn(st, K, C):
     """radius_at(v) for a head-camera tile: the ball's radius in pixels if its centre (at height BALL_R) were seen
     at image row v in the middle column (None above the horizon)."""
+    C = cam_of(st, C)
     p = st["pose"]
     R = rot(st["imu"]["roll"], st["imu"]["pitch"], p["yaw"])
     o = np.array([p["x"], p["y"], st["trunk_height"]]) + R @ C[:3, 3]
@@ -557,6 +635,7 @@ def find_robots(tile, colour):
 
 
 def ball_from_pixel(u, v, st, K, C, z=BALL_R):
+    C = cam_of(st, C)
     p = st["pose"]
     R = rot(st["imu"]["roll"], st["imu"]["pitch"], p["yaw"])
     o = np.array([p["x"], p["y"], st["trunk_height"]]) + R @ C[:3, 3]
@@ -776,6 +855,46 @@ def image_of(obs):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB"))
 
 
+# ------------------------------------------------------------------------------------------------ the tile workers
+# LATEACT 11-01: the x1 camera thread's tiles (frame decoding and detection) run in worker processes. In threads
+# they shared the seat process's GIL with the control thread, which then waited for it in the middle of its planning
+# (planning wall time far above its CPU time): the batch missed the boundary of the step it was planned for. The
+# workers are forked once, before the camera thread starts, and inherit the player (perceive_tile reads only the
+# camera geometry and colours fixed at construction). REF_TILES=threads: the threads (screening only).
+_TILE_PLAYER = None
+
+
+def _tile_work(job):
+    """In a worker: decode the frame, cut this robot's tile, detect (the parent process does neither)."""
+    png, (y, h, x, w), st, prior = job
+    img = image_of({"image_png_b64": png})
+    return _TILE_PLAYER.perceive_tile(st, np.ascontiguousarray(img[y:y + h, x:x + w]), prior)
+
+
+def tile_processes(player, n):
+    """A pool of n forked worker processes running player.perceive_tile (None where fork is unavailable)."""
+    global _TILE_PLAYER
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+    try:
+        ctx = mp.get_context("fork")
+    except ValueError:
+        return None
+    _TILE_PLAYER = player
+    pool = ProcessPoolExecutor(n, mp_context=ctx)
+    try:
+        list(pool.map(_noop, range(n)))                 # fork every worker now (fork context: all at the first job)
+    except Exception:  # noqa: BLE001
+        pool.shutdown(wait=False, cancel_futures=True)
+        return None
+    pool.procs = True
+    return pool
+
+
+def _noop(x):
+    return x
+
+
 # ------------------------------------------------------------------------------------------------ the players
 class Reference:
     def __init__(self, spec, seat, seed=0):
@@ -807,6 +926,75 @@ class Reference:
         if self.overhead:                               # overhead reference: every robot chases, the in-walk kick
             self.all_strike = True                      # (the truth reference's play, soccer.Coach("reference"))
             self.kick = step_striker
+        import os
+        self.chain = cam.get("head_chain")              # soccer-rc-11: the head camera's chain
+        rob = spec.get("robot") or {}
+        hr = (rob.get("head") or {}).get("range_rad")
+        jl = spec.get("joint_level") or {}
+        self.head_idx = [i for i, j in enumerate(jl.get("joints") or []) if "head" in j]
+        if hr is None and self.head_idx and jl.get("range_rad"):
+            hr = [jl["range_rad"][i] for i in self.head_idx]
+        self.head_lo = np.array([x[0] for x in hr], float) if hr else None
+        self.head_hi = np.array([x[1] for x in hr], float) if hr else None
+        self.head_on = (os.environ.get("REF_HEAD", "active") != "hold" and self.chain is not None and hr is not None
+                        and not self.overhead)
+        self.head_sent, self.scan_i = {}, {}
+        if REF_CAM == "hold" and self.chain is not None:   # screening: the old assumption (the head at the hold)
+            self.C = chain_cam_to_trunk(self.chain, 0.0, 0.30)
+        self.true_ball = os.environ.get("REF_TRUE_BALL", "") == "1"   # diagnosis only (SOCCER_DIAG_TRUE_BALL world)
+        self.diag = open(os.environ["REF_DIAG_LOG"], "a", buffering=1 << 16) if os.environ.get("REF_DIAG_LOG") else None
+
+    # ---------------------------------------------------------------- the head (soccer-rc-11)
+    def head_ball(self, now):
+        """The ball point the head looks at (team frame), or None: the prediction of a recent sighting, the last
+        place of an older one."""
+        if self.ball is None:
+            return None
+        age = float(now.get("t_sim", 0.0)) - self.ball[1]
+        if age <= HEAD_TRACK_S:
+            return self.ball_pred(now)
+        return np.asarray(self.ball[0], float) if age <= HEAD_RECALL_S else None
+
+    def head_target(self, r, st, now):
+        """(yaw, pitch) rad and a speed cap (None: the fastest) for robot r: track the ball, else scan."""
+        b = self.head_ball(now)
+        if b is not None and st.get("pose"):
+            self.scan_i.pop(r, None)
+            p = st["pose"]
+            R = rot((st.get("imu") or {}).get("roll", 0.0), (st.get("imu") or {}).get("pitch", 0.0), p["yaw"])
+            o = np.array([p["x"], p["y"], st.get("trunk_height", 0.68)])
+            pt = R.T @ (np.array([b[0], b[1], BALL_R]) - o)
+            return look_angles(self.chain, pt, self.head_lo, self.head_hi), None
+        h = st.get("head") or {}
+        cur = np.array([h.get("yaw", 0.0), h.get("pitch", 0.3)], float)
+        i = self.scan_i.get(r)
+        if i is None:
+            i = (int(r) - 1) % len(HEAD_SCAN)
+        wp = np.clip(np.array(HEAD_SCAN[i], float), self.head_lo, self.head_hi)
+        if float(np.abs(cur - wp).max()) < 0.12:
+            i = (i + 1) % len(HEAD_SCAN)
+            wp = np.clip(np.array(HEAD_SCAN[i], float), self.head_lo, self.head_hi)
+        self.scan_i[r] = i
+        return wp, HEAD_SCAN_V
+
+    def head_acts(self, now):
+        """{robot: (angles, speed)} of the head requests to send now (changed by more than HEAD_SEND_RAD)."""
+        out = {}
+        if not self.head_on:
+            return out
+        for r in self.robots:
+            st = now["robots"][r]
+            if st.get("fallen") or st.get("penalized"):
+                self.head_sent.pop(r, None)
+                continue
+            a, sp = self.head_target(r, st, now)
+            last = self.head_sent.get(r)
+            if last is None or float(np.abs(a - last[0]).max()) > HEAD_SEND_RAD or sp != last[1]:
+                out[r] = (a, sp)
+        return out
+
+    def head_mark(self, r, a, sp):
+        self.head_sent[r] = (np.asarray(a, float), sp)
 
     def perceive_overhead(self, obs, now):
         tiles = {t["camera"]: t for t in obs.get("tiles") or []}
@@ -837,13 +1025,49 @@ class Reference:
         self.opps = [(o, t_frame) for o in merged]
         return bool(est)
 
-    def perceive(self, obs, now):
+    def fuse(self, est, t_frame):
+        """The ball from the robots' detections [(ground point, robot position)] of one frame (HEADLOOK 10-31, robust
+        fusion; up to then the plain mean, which a false blob pulled off in 20 % of frames): (1) two or more detections
+        within FUSE_GROUP_M of one of them: that group; (2) else single detections gated against the track (the last
+        estimate carried to the frame by its velocity; radius FUSE_GATE_M + FUSE_GATE_V x its age, the strong kick's
+        speed; a track older than FUSE_REACQUIRE_S gates nothing), the one nearest its robot; (3) weighted by 1 / (FUSE_D0 + d^2), d the robot's distance to its detection (the ground projection's error
+        grows with the range). None: nothing kept (the track goes on predicted). Offline on 7 matches' frames
+        (headlook_1031_data/fusion_eval.py): ball in view, fused within 0.5 m 69 -> 77 %, off 23 -> 10 %."""
+        if not est:
+            return None
+        pts = [(np.asarray(b, float), float(np.hypot(*(np.asarray(b, float) - rp)))) for b, rp in est]
+        if not FUSE_ON:
+            return np.mean([x[0] for x in pts], axis=0)
+        inside = None                                   # the detections within the track's gate (None: no track)
+        if self.ball is not None and t_frame - self.ball[1] <= FUSE_REACQUIRE_S:
+            age = max(t_frame - self.ball[1], 0.0)
+            v = getattr(self, "ball_v", None)
+            pred = self.ball[0] + (v * min(age, BALL_PREDICT_S) if v is not None else 0.0)
+            inside = [x for x in pts if float(np.hypot(*(x[0] - pred))) <= FUSE_GATE_M + FUSE_GATE_V * age]
+        groups = [[y for y in pts if float(np.hypot(*(y[0] - x[0]))) <= FUSE_GROUP_M] for x in pts]
+        best = max(range(len(pts)), key=lambda i: (len(groups[i]), -pts[i][1]))
+        if len(groups[best]) >= 2:                     # two or more robots agree: their group
+            pts = groups[best]
+        elif inside is not None:                       # single detections: those on the track
+            if not inside:
+                return None
+            pts = [min(inside, key=lambda x: x[1])] if len(inside) > 1 else inside
+        else:                                          # no track: the robot nearest its detection
+            pts = [pts[best]]
+        w = np.array([1.0 / (FUSE_D0 + d * d) for _, d in pts])
+        return (np.array([x[0] for x in pts]) * w[:, None]).sum(0) / w.sum()
+
+    def perceive(self, obs, now, lock=None):
+        """One frame: the tiles' detections (off the lock when `lock` is given: the x1 camera thread), then the
+        estimate's update under it."""
         if self.overhead:
             return self.perceive_overhead(obs, now)
         tiles = {t["camera"]: t for t in obs.get("tiles") or []}
         if not obs.get("image_png_b64") or not tiles:
             return False
-        img = image_of(obs)
+        pool = getattr(self, "tile_pool", None)
+        procs = pool is not None and getattr(pool, "procs", False)
+        img = None if procs else image_of(obs)          # worker processes decode the frame themselves
         # soccer-rc-10 (x1, the every-step camera): the frame's own time and the robots' state at that step (the
         # control loop keeps the recent states; the camera saw the world latency_steps before the reply's `now`)
         fr = obs.get("frames") or []
@@ -858,12 +1082,34 @@ class Reference:
             st, t = frame_now["robots"].get(r) or now["robots"][r], tiles.get(f"robot{r}")
             if t is None or st["fallen"] or st["penalized"]:
                 continue
-            jobs.append((r, st, np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])))
-        pool = getattr(self, "tile_pool", None)
-        work = (lambda j: self.perceive_tile(j[1], j[2], prior))
-        res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
-        est = [b for (_, b) in res if b is not None]
+            jobs.append((r, st, (t["y"], t["height"], t["x"], t["width"]) if procs else
+                         np.ascontiguousarray(img[t["y"]:t["y"] + t["height"], t["x"]:t["x"] + t["width"]])))
+        if procs and jobs:
+            png = obs["image_png_b64"]
+            res = list(pool.map(_tile_work, [(png, j[2], j[1], prior) for j in jobs]))
+        else:
+            work = (lambda j: self.perceive_tile(j[1], j[2], prior))
+            res = list(pool.map(work, jobs)) if pool is not None and len(jobs) > 1 else [work(j) for j in jobs]
+        import contextlib
+        with (lock if lock is not None else contextlib.nullcontext()):
+            return self._perceive_apply(now, frame_now, k_f, t_frame, jobs, res)
+
+    def _perceive_apply(self, now, frame_now, k_f, t_frame, jobs, res):
+        est = [(b, np.array([j[1]["pose"]["x"], j[1]["pose"]["y"]], float)) for j, (_, b) in zip(jobs, res)
+               if b is not None]
+        dets = {j[0]: (None if b is None else [round(float(b[0]), 3), round(float(b[1]), 3)]) for j, (_, b) in zip(jobs, res)}
+        fused = self.fuse(est, t_frame)
+        if self.true_ball:                              # diagnosis: the true ball of the frame's step instead
+            tb = next((st_.get("diag_ball") for st_ in frame_now["robots"].values() if st_.get("diag_ball")), None)
+            fused = np.asarray(tb, float) if tb is not None else None
+        est = [] if fused is None else [fused]
         opp = [o for (os_, _) in res for o in os_]
+        if self.diag is not None:
+            self.diag.write(json.dumps({"k": k_f, "t": round(t_frame, 3), "dets": dets,
+                                        "head": {j[0]: [(j[1].get("head") or {}).get("yaw"),
+                                                        (j[1].get("head") or {}).get("pitch")] for j in jobs},
+                                        "est": None if not est else [round(float(x), 3) for x in np.mean(est, axis=0)],
+                                        "n_opp": len(opp)}) + "\n")
         if est:
             b = np.mean(est, axis=0)
             prev = self.ball
@@ -1139,15 +1385,33 @@ class Reference:
             self.unit_t = float(now.get("t_sim", 0.0))
         self.perceive(view.get("observation") or {}, now)
         want = self.decide(now)
+        heads = self.head_acts(now)
         todo = [r for r, cmd in want.items() if cmd["type"] == "kick" or cmd != self.last_cmd.get(r)
                 or now["robots"][r]["command"].get("type") != cmd["type"]]
-        if not todo:
+        if not todo and not heads:
             return None
         order = self.robots[self.rr:] + self.robots[:self.rr]
-        r = next(x for x in order if x in todo)
+        r = next((x for x in order if x in todo), None) or next(x for x in order if x in heads)   # body commands first
         self.rr = (self.robots.index(r) + 1) % len(self.robots)
-        self.last_cmd[r] = want[r]
-        return {**want[r], "entity": r}
+        if r in todo:
+            self.last_cmd[r] = want[r]
+            return self.with_heads([{**want[r], "entity": r}], {r: heads[r]} if r in heads else {})[0]
+        return self.with_heads([], {r: heads[r]})[0]
+
+    def with_heads(self, acts, heads):
+        """The batch with the head requests: a body command of a robot carries its head angles (`head`), a robot without
+        one gets a `look` (one act per robot)."""
+        acts = [dict(a) for a in acts]
+        for a in acts:
+            h = heads.pop(a["entity"], None)
+            if h is not None:
+                a["head"] = [round(float(x), 4) for x in h[0]]
+                self.head_mark(a["entity"], h[0], None)
+        for r, (ang, sp) in heads.items():
+            acts.append({"type": "look", "yaw": round(float(ang[0]), 4), "pitch": round(float(ang[1]), 4),
+                         **({"speed": sp} if sp else {}), "entity": r})
+            self.head_mark(r, ang, sp)
+        return acts
 
     def review(self, reply):
         self.ball = self.own = None
@@ -1169,12 +1433,22 @@ class Reference:
         self.lock = getattr(self, "lock", None) or threading.Lock()
         self.hist = OrderedDict()
         n = max(1, min(len(self.robots), len(os.sched_getaffinity(0)) - 1))
-        self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles") if n > 1 else None
+        self.tile_pool = (tile_processes(self, n) if os.environ.get("REF_TILES", "procs") == "procs" else None) \
+            if n > 1 else None
+        if self.tile_pool is None and n > 1:            # REF_TILES=threads (screening), or no fork: threads
+            self.tile_pool = ThreadPoolExecutor(n, thread_name_prefix="ref-tiles")
         try:
             period = float(((c.call("spec") or {}).get("timing") or {}).get("period_s") or 0.02)
         except Exception:  # noqa: BLE001
             period = 0.02
         self.period, stop, seen = period, threading.Event(), [None]
+        if getattr(self.tile_pool, "procs", False):     # the worker processes end with the loop
+            pool, _set = self.tile_pool, stop.set
+
+            def _stop():
+                _set()
+                pool.shutdown(wait=False, cancel_futures=True)
+            stop.set = _stop
         eye = type(c)(c.base, c.seat)
         self.perceive_s = []                            # the wall time of each frame's perception (diagnostics)
 
@@ -1196,8 +1470,9 @@ class Reference:
                     t0 = _time.monotonic()
                     with self.lock:
                         now = self.localize(now)
-                        if now.get("stoppages") == self.unit:
-                            self.perceive(ob, now)
+                        same = now.get("stoppages") == self.unit
+                    if same:                            # the tiles off the lock: the control thread keeps its steps
+                        self.perceive(ob, now, lock=self.lock)
                     dt = _time.monotonic() - t0
                     self.perceive_s.append(dt)
                     _time.sleep(max(0.0, 0.8 * period - dt))
@@ -1253,12 +1528,14 @@ class Reference:
                         self.ball_v = None
                         self.unit_t = float(now.get("t_sim", 0.0))
                     want = self.decide(now)
+                    heads = self.head_acts(now)
                 todo = [r for r, cmd in want.items() if cmd["type"] == "kick" or cmd != self.last_cmd.get(r)
                         or now["robots"][r]["command"].get("type") != cmd["type"]]
-                if todo:
+                acts = self.with_heads([{**want[r], "entity": r} for r in todo], heads)
+                if acts:
                     for r in todo:
                         self.last_cmd[r] = want[r]
-                    rep = c.act([{**want[r], "entity": r} for r in todo])
+                    rep = c.act(acts)
                     if not rep.get("http_status") and isinstance(rep.get("now"), dict):
                         nxt = rep["now"]
                 text = self.message({"state": now})      # the team formats: pose and ball sighting every 0.2 s
@@ -1358,6 +1635,12 @@ class JointReference(Reference):
     call per control step; images, when the view carries them, are perceived first."""
 
     every_s = 0.02
+    # x1 control: one row per robot per batch, sent as soon as the reply's state is in (LATEACT 11-01, Chi: one row by
+    # default). REF_PLAN=N (screening only): a traj of N rows from the reply's step s on (k0 = s), each from the state
+    # predicted for its step (skill_walk.SkillPlan, HEADLOOK 10-31): a step without a new batch runs the plan's row; with
+    # the camera tiles off the GIL (tile_processes) both arrive on time and play alike at x1 (L1-L3 x 20 on quest14), the
+    # plan costs twice the planning CPU.
+    PLAN_N = 0
     DECIDE_S = 0.04                              # the camera reference's decisions every 0.04 game s (soccer-rc-10, x1:
                                                  # every 2nd control step; 0.1 before)
 
@@ -1373,7 +1656,11 @@ class JointReference(Reference):
         rob = spec.get("robot") or {}
         body = rob.get("body_id", "booster_t1_23dof")
         ranges = (spec.get("joint_level") or {}).get("range_rad")
-        self.walk = {r: skill_walk.SkillWalk(body, ranges) for r in self.robots}
+        obs_head = HEAD_OBS_POSE.get(body) if self.head_on else None    # soccer-rc-11: the head moves
+        self.plan_n = int(os.environ.get("REF_PLAN", str(self.PLAN_N)))   # HEADLOOK 10-31: rows planned per batch
+        cls = skill_walk.SkillPlan if self.plan_n > 0 else skill_walk.SkillWalk
+        self.walk = {r: cls(body, ranges, obs_head=obs_head) for r in self.robots}
+        self.hgoal, self.hoff = {}, {}                  # the head controller: goal (after the slew), offset (I term)
         w0 = next(iter(self.walk.values()), None)     # the toolkit skill's own range (an Engineer spec has no walk)
         if w0 is not None and not rob.get("walk"):
             global WALK_LO, WALK_HI
@@ -1444,8 +1731,11 @@ class JointReference(Reference):
                 self.want.update(self.decide(now))
                 self.keep_clear(now, t)
             out = {}
+            heads = {}
             for r in self.robots:
                 st = rs[r]
+                if self.head_on and not st.get("fallen") and not st.get("penalized"):
+                    heads[r] = self.head_row(r, st, now)
                 w = self.walk[r]
                 if st.get("penalized"):
                     w.reset()
@@ -1482,11 +1772,35 @@ class JointReference(Reference):
                     self.want[r] = None              # one kick per decision
                     self.stats["kicks"] += 1
                 if kk is not None:
-                    out[r] = w.step(st, kk.step(st))
+                    out[r] = self._rows(w, st, kk.step(st), heads.get(r), now)
                     continue
                 v = self.velocity(cmd) if state != "set" else [0.0, 0.0, 0.0]
-                out[r] = w.step(st, v)
+                out[r] = self._rows(w, st, v, heads.get(r), now)
             return out
+
+    def _rows(self, w, st, v, head, now):
+        """One row, or (planning) a list of PLAN_N rows from the state's step on."""
+        if self.plan_n > 0 and now.get("step") is not None:
+            return w.plan(st, v, int(now["step"]), self.plan_n, head=head)
+        return w.step(st, v, head=head)
+
+    HEAD_I, HEAD_OFF_MAX, HEAD_V = 0.02, 0.8, 8.0     # the Engineer's head controller: integral gain per step, offset
+                                                       # bound (rad), the goal's top speed (rad/s); 0.12 oscillated
+                                                       # (pitch sd 0.35 rad walking; 0.02: 0.13, HEADLOOK 10-31)
+
+    def head_row(self, r, st, now):
+        """The head joints' targets of this control step (Engineer): the goal moves toward head_target at most its
+        speed, the target is the goal plus an integral term on the measured angle (the platform PD lets the head sag
+        under its weight: about 0.33 rad on the T1 at the hold)."""
+        q = np.asarray(st["joint_pos"], float)[self.head_idx]
+        des, sp = self.head_target(r, st, now)
+        g = self.hgoal.get(r, q.copy())
+        v = (sp or self.HEAD_V) * 0.02
+        g = g + np.clip(des - g, -v, v)
+        self.hgoal[r] = g
+        off = np.clip(self.hoff.get(r, np.zeros(2)) + self.HEAD_I * (g - q), -self.HEAD_OFF_MAX, self.HEAD_OFF_MAX)
+        self.hoff[r] = off
+        return [float(x) for x in g + off]
 
     def act(self, view):
         with self.lock:
@@ -1503,7 +1817,14 @@ class JointReference(Reference):
         rows = self.rows(now)
         if not rows:
             return None
-        return {"acts": [{"type": "joints", "q": [round(x, 5) for x in q], "entity": r} for r, q in rows.items()]}
+        acts = []
+        for r, q in rows.items():
+            if q and isinstance(q[0], (list, tuple)):   # a plan: rows from the state's step on
+                acts.append({"type": "traj", "k0": int(now["step"]), "q": [[round(x, 5) for x in row] for row in q],
+                             "entity": r})
+            else:
+                acts.append({"type": "joints", "q": [round(x, 5) for x in q], "entity": r})
+        return {"acts": acts}
 
     def play(self, c):
         """The HTTP loop (core/client.py main calls it after start), the pattern the platform recommends at x1 (review
@@ -1546,6 +1867,213 @@ class JointReference(Reference):
                     c.call("say", {"text": text})
         finally:
             stop.set()
+
+
+# ------------------------------------------------------------------------------------------------ the truth reference's plan
+# soccer-rc-10 (Chi 2026-10-30, D4: improve the camera reference, never weaken the levels): the truth reference of the
+# reference check (coach.Coach level "reference": every field robot goes for the ball, the in-walk kick, the goalkeeper on
+# its line) ported from coach.py (plan_robot, Coach.roles, the press time; the branches the reference level takes; its
+# constants as of soccer-rc-9: coach.COACH_LEVELS["reference"], UNSTICK, STEP, SHOT_AIM_Y) and driven by the camera
+# estimates (the ball with its velocity carried over the camera latency, the opponents' jersey blobs) instead of the
+# world's truth. builtin_players runs in the seat (numpy only), so the plan is a copy, not an import of coach.py.
+CP_LV = dict(vmax=0.8, vlat=0.4, wmax=1.0, pos_tol=0.05, yaw_tol=0.08, shoot_m=7.5)
+CP_UNSTICK = dict(stage_m=0.8, window_m=0.15, round_m=0.75, press_s=4.0, rest_s=3.0, back_m=1.0, keeper_m=1.0,
+                  keeper_goal_side_m=0.2)
+CP_STEP = dict(line_m=0.16, lat_tol=0.05, yaw_tol=0.15, approach_v=0.5)
+CP_SHOT_AIM_Y, CP_TURN_TRANS = 0.8, 0.3
+
+
+def cp_go(p, yaw, tgt, others, face=None, vmax=None, avoid=None):
+    """coach.plan_robot's go(): walk to tgt (team frame) with the repulsion from the other robots, -> a walk command."""
+    lv = CP_LV
+    vmax = vmax or lv["vmax"]
+    own = np.array([-HALF_L, 0.0])
+    tgt = np.array([np.clip(tgt[0], -(HALF_L + 0.4), HALF_L + 0.4), np.clip(tgt[1], -(HALF_W + 0.4), HALF_W + 0.4)])
+    if avoid is not None:
+        c, rad, gk = avoid
+        u = tgt - c
+        dd = float(np.hypot(*u))
+        if dd < rad + 0.35:
+            u = u / dd if dd > 1e-6 else (own - c) / max(np.hypot(*(own - c)), 1e-6)
+            tgt = c + (rad + 0.5) * u
+        if gk and tgt[0] > PEN_AREA_L_X() - 0.5 and abs(tgt[1]) < PEN_AREA_W / 2 + 0.5:
+            tgt[0] = PEN_AREA_L_X() - 0.6
+    e = tgt - p
+    dist = float(np.hypot(*e))
+    if face is None:
+        face = math.atan2(e[1], e[0]) if dist > 0.25 else yaw
+    elif dist > 0.8:
+        face = math.atan2(e[1], e[0])
+    v = 1.6 * e
+    for o in others:
+        rel = p - o
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < 0.75:
+            v += 0.8 * (0.75 - dd) / 0.75 * rel / dd * 1.5
+    if avoid is not None:
+        rel = p - avoid[0]
+        dd = float(np.hypot(*rel))
+        if 1e-6 < dd < avoid[1] + 0.6:
+            v += 2.5 * (avoid[1] + 0.6 - dd) * rel / dd
+        if avoid[2] and p[0] > PEN_AREA_L_X() - 0.5 and abs(p[1]) < PEN_AREA_W / 2 + 0.5:
+            v[0] -= 1.5
+    sp = float(np.hypot(*v))
+    if sp > vmax:
+        v *= vmax / sp
+    c, s = math.cos(yaw), math.sin(yaw)
+    vx, vy = c * v[0] + s * v[1], -s * v[0] + c * v[1]
+    err = float(wrap(face - yaw))
+    if abs(err) > 0.9:
+        vx *= CP_TURN_TRANS
+        vy *= CP_TURN_TRANS
+    vx = float(np.clip(vx, -0.5 * vmax, vmax))
+    vy = float(np.clip(vy, -lv["vlat"], lv["vlat"]))
+    wz = float(np.clip(1.8 * err, -lv["wmax"], lv["wmax"]))
+    if abs(vx) < 0.04 and abs(vy) < 0.04 and abs(wz) < 0.06:
+        return dict(type="stand")
+    return dict(type="walk", v=walk_api([vx, vy, wz]))
+
+
+def PEN_AREA_L_X():
+    """The penalty area's front edge (x, team frame) of the opponents' area."""
+    return HALF_L - PEN_AREA_L
+
+
+def cp_plan(me, ball, others, opps, role, ref):
+    """coach.plan_robot for the reference level's roles (striker, keeper, support, idle): me = the robot's state."""
+    lv = CP_LV
+    p, yaw = np.array([me["pose"]["x"], me["pose"]["y"]]), float(me["pose"]["yaw"])
+    goal, own = np.array([HALF_L, 0.0]), np.array([-HALF_L, 0.0])
+    avoid = ref.get("avoid")
+    face_ball = math.atan2(ball[1] - p[1], ball[0] - p[0])
+    allo = list(others) + list(opps)
+    if role == "idle":
+        return dict(type="stand")
+    if role == "keeper":
+        y = float(np.clip(0.45 * ball[1], -GOAL_W / 2 + 0.3, GOAL_W / 2 - 0.3))
+        return cp_go(p, yaw, np.array([-HALF_L + CP_UNSTICK["keeper_m"], y]), allo, face=face_ball, avoid=avoid)
+    if role == "support":
+        tgt = own + 0.42 * (ball - own)
+        tgt[0] = min(tgt[0], -0.6)
+        return cp_go(p, yaw, tgt, allo, face=face_ball, avoid=avoid)
+    aim = goal.copy()
+    if float(np.hypot(*(goal - ball))) < lv["shoot_m"]:      # a shot at the corner farther from the opponents
+        best, gap = goal.copy(), -1.0
+        for y in (CP_SHOT_AIM_Y, -CP_SHOT_AIM_Y):
+            c = np.array([HALF_L, y])
+            v = c - ball
+            n = float(np.hypot(*v))
+            d = min([abs(float(np.cross(v / n, o - ball))) for o in opps if 0 < float(np.dot(o - ball, v)) < n * n]
+                    or [9.0])
+            if d > gap:
+                best, gap = c, d
+        aim = best
+    u = aim - ball
+    u /= max(np.hypot(*u), 1e-6)
+    left = np.array([-u[1], u[0]])
+    rel = p - ball
+    behind, lat = float(np.dot(rel, u)), float(np.dot(rel, left))
+    face = math.atan2(u[1], u[0])
+    if avoid is not None:                                # their free kick: wait outside the region
+        return cp_go(p, yaw, ball + (avoid[1] + 0.5) * (own - ball) / max(np.hypot(*(own - ball)), 1e-6), allo,
+                     face=face_ball, avoid=avoid)
+    opp_d = min([float(np.hypot(*(o - ball))) for o in opps] or [9.0])
+    if ref.get("rest"):                                  # back off out of the stuck radius, on the line
+        return cp_go(p, yaw, ball - CP_UNSTICK["back_m"] * u, allo, face=face)
+    my_d = float(np.hypot(*rel))
+    if opp_d < 0.7 and my_d < 1.4 and behind < -0.2:
+        ref["_act"] = "press"
+        return cp_go(p, yaw, ball - 0.2 * u, allo, face=face)
+    foot_s, ry = ("right", CP_STEP["line_m"]) if lat >= 0 else ("left", -CP_STEP["line_m"])
+    Ps = ball - CP_UNSTICK["stage_m"] * u + ry * left
+    err_y = float(wrap(face - yaw))
+    if -CP_UNSTICK["stage_m"] - CP_UNSTICK["window_m"] < behind < -0.35 and abs(lat - ry) < CP_STEP["lat_tol"] and \
+            abs(err_y) < CP_STEP["yaw_tol"]:
+        power = 1.0 if float(np.hypot(*(goal - ball))) < lv["shoot_m"] else 0.6
+        if ref.get("kickoff_touch"):
+            power = 0.0
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        vy = float(np.clip(1.5 * (ry - lat) * float(-s_ * left[0] + c * left[1]), -lv["vlat"], lv["vlat"]))
+        cmd = dict(type="kick", style="step", power=power,
+                   v=[round(min(lv["vmax"], CP_STEP["approach_v"]), 3), round(vy, 3),
+                      round(float(np.clip(1.8 * err_y, -lv["wmax"], lv["wmax"])), 3)])
+        if foot_s != "right":
+            cmd["foot"] = foot_s
+        return cmd
+    if behind > -0.2:                                    # not behind the ball: go round it
+        side = 1.0 if lat >= 0 else -1.0
+        tgt = ball - CP_UNSTICK["round_m"] * u + side * CP_UNSTICK["round_m"] * left
+        return cp_go(p, yaw, tgt, allo, face=face if np.hypot(*(p - tgt)) < 0.8 else None)
+    return cp_go(p, yaw, Ps, allo, face=face, vmax=min(lv["vmax"], 0.3) if np.hypot(*(Ps - p)) < 0.3 else None)
+
+
+class CoachPlanMixin:
+    """decide(): in open play the truth reference's plan (cp_plan, chase roles) on the camera estimates; every other
+    state (ready, set, penalty kick, shoot-out) and an unknown ball: the camera reference's own decide()."""
+
+    def decide(self, now):
+        ref = now["referee"]
+        pk = ref.get("penalty_kick")
+        if ref.get("state") != "play" or ref.get("shootout") or (pk and not pk.get("striker_touched")) \
+                or self.ball is None:
+            return super().decide(now)
+        age = now["t_sim"] - self.ball[1]
+        rs = now["robots"]
+        mine = {r: np.array([rs[r]["pose"]["x"], rs[r]["pose"]["y"]]) for r in self.robots}
+        near = min(float(np.hypot(*(q - self.ball[0]))) for q in mine.values()) < 0.7
+        if not (age <= BALL_MEMORY_S or (near and age <= BALL_MEMORY_NEAR_S)):
+            return super().decide(now)
+        ball = self.ball_pred(now)
+        opps = [o for (o, t) in self.opps if now["t_sim"] - t < 1.0]
+        k = int(now.get("step") or 0)
+        press = self.__dict__.setdefault("cp_press", {})
+        rest = self.__dict__.setdefault("cp_rest", {})
+        ko, fk = ref.get("kickoff"), ref.get("free_kick")
+        their_ko = bool(ko and not ko.get("ball_in_play") and not ko.get("ours"))
+        avoid = (np.array(ball, float), CENTER_R, fk.get("kind") == "goal_kick") \
+            if fk and not fk.get("ball_in_play") and not fk.get("ours") else None
+        kickoff_touch = bool(ko and ko.get("ours") and float(np.hypot(*ball)) < CENTER_R + 0.2)
+        avail = [r for r in self.robots if not rs[r]["fallen"] and not rs[r]["penalized"]]
+        dist = {r: float(np.hypot(*(mine[r] - ball))) for r in avail}
+        roles = {r: "idle" for r in self.robots}
+        gk = KEEPER if KEEPER in avail and N_TEAM >= 3 else None
+        field = [r for r in avail if r != gk]
+        if gk is not None:
+            roles[gk] = "keeper"
+            if in_own_area(ball) and all(dist[gk] <= dist[r] for r in field) and not their_ko and \
+                    float(mine[gk][0]) < float(ball[0]) - CP_UNSTICK["keeper_goal_side_m"]:
+                roles[gk] = "striker"
+        for r in field:                                  # the chase plan: every field robot goes for the ball
+            roles[r] = "support" if their_ko else "striker"
+        out = {}
+        for r in self.robots:
+            st = rs[r]
+            if st["fallen"] or st["penalized"] or st["command"]["type"] == "kick":
+                continue
+            role = roles[r]
+            if ko and not ko.get("ball_in_play") and (not ko.get("ours") or role != "striker"):
+                role = "idle"
+            others = [mine[o] for o in self.robots if o != r and o in avail]
+            rr = dict(avoid=avoid, kickoff_touch=kickoff_touch, rest=k < rest.get(r, -1))
+            cmd = cp_plan(st, ball, others, opps, role, rr)
+            if rr.get("_act") == "press":                # at most press_s pressing, then rest_s backing off
+                if press.get(r) is None:
+                    press[r] = k
+                elif (k - press[r]) * 0.02 > CP_UNSTICK["press_s"]:
+                    rest[r] = k + int(round(CP_UNSTICK["rest_s"] / 0.02))
+                    press[r] = None
+            else:
+                press[r] = None
+            out[r] = cmd
+        return out
+
+
+class CamCoach(CoachPlanMixin, Reference):
+    """The Athlete camera reference on the truth reference's plan (CoachPlanMixin), over the x1 loop."""
+
+
+class JointCamCoach(CoachPlanMixin, JointReference):
+    """The Engineer reference program on the truth reference's plan (CoachPlanMixin), joint level."""
 
 
 class Stand:

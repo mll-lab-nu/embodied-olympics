@@ -315,9 +315,18 @@ def camera_line(ts, f, ctx) -> str | None:
     """The Engineer's movable camera (10-30): rendered only when the sport names the robot model's camera that its
     robot cameras are (sport.toml [observation] robot_camera, or the format's [formats.<f>] robot_camera), the match
     has cameras, and actuated joints of the seat's robot model move that camera (bodyfacts.camera_joints). The
-    Athlete's skills hold the head: nothing is said there."""
-    if ts["track"] != "engineer" or not (ts.get("sensors") or {}).get("cameras"):
+    Athlete: only when the sport names the skill that aims the robot camera (sport.toml [observation] camera_skill, or
+    the format's) and that skill is available in the match (HEADLOOK 10-31: e.g. a `look` skill); else its skills hold
+    the camera and nothing is said."""
+    if not (ts.get("sensors") or {}).get("cameras"):
         return None
+    if ts["track"] != "engineer":
+        sk = camera_skill(ctx)
+        if not sk:
+            return None
+        whose = "Your robot's" if f["n_robots"] == 1 else "Each robot's"
+        return (f"- {whose} camera turns with the robot's head: the `{sk}` skill aims it (`game spec` gives its "
+                "fields), so you can change the view.")
     js = camera_joints_of(ctx)
     if not js:
         return None
@@ -334,6 +343,15 @@ def robot_camera(ctx) -> str | None:
     d, t = ctx.get("decl") or {}, ctx.get("task") or {}
     own = ((d.get("formats") or {}).get(t.get("format")) or {}).get("robot_camera")
     return own or (d.get("observation") or {}).get("robot_camera")
+
+
+def camera_skill(ctx) -> str | None:
+    """The Athlete skill that aims the robot camera ([observation] / [formats.<f>] camera_skill), when it is among the
+    match's available skills."""
+    d, t = ctx.get("decl") or {}, ctx.get("task") or {}
+    own = ((d.get("formats") or {}).get(t.get("format")) or {}).get("camera_skill")
+    sk = own or (d.get("observation") or {}).get("camera_skill")
+    return sk if sk and sk in skills_on(ctx) else None
 
 
 def camera_joints_of(ctx) -> list[str]:
@@ -525,6 +543,7 @@ def facts(ts: dict, d: dict, t: dict, ctx: dict) -> dict:
         "rulebook": (d.get("rulebook") or {}).get("name"),
         "draw_point": draw_point(ts), "skills_off": skills_off(ctx), "commands": engineer_commands(ctx),
         "camera_joints": camera_joints_of(ctx) if ts["track"] == "engineer" else [],
+        "camera_skill": camera_skill(ctx) if ts["track"] != "engineer" else None,
         "game_call_ms": GAME_CALL_MS or None, "game_loop_rate": GAME_LOOP_RATE or None, "client_doc": CLIENT_DOC,
     }
 

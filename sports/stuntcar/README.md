@@ -1,9 +1,13 @@
 # stuntcar: rocket (cold-gas) stunt car
 
-A simulated 2.3 t stunt car with ten cold-gas nozzles (one 600 L tank of ~430 bar air) jumps parked vehicles off a
-curved kicker in a closed indoor arena and lands; seeded courses (course.py), four formats (bigair, precision,
-slopestyle, standard) and levels 1-4. Design, sources and estimates, realism review and screening: reader doc
-`stuntcar` (review-notes read/docs/stuntcar_design_zh.md) and screening/stuntcar_walkthrough_zh.md.
+A simulated 2.4 t stunt car after Tesla's published Roadster thruster package (ten cold-gas nozzles: four rear bells
+over 80 kN, one down at each corner, two front yaw; COPV tanks of 200 L and 400 L, every run filled to the rated
+690 bar) takes off from the flat floor of a closed indoor arena over a row of parked vehicles and lands. The released
+task is the trick show (`trickopen`, Engineer track, real time x1): the FIS Big Air rule, 2 practice + 3 scored runs,
+the best two scored jumps of different tricks count (judged by novelty), the difficulty measured from the attitude
+trajectory in the air. The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
+slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
+(review-notes read/docs/stuntcar_design_zh.md); release: screening/stuntx1_1101_zh.md.
 
 | file | what |
 |---|---|

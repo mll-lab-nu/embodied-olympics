@@ -381,8 +381,8 @@ def gpu_slice() -> dict:
 
 def machine_problems(ts: dict) -> list[str]:
     """The TaskSpec's `machine` block against itself and seat_resources: the parts add up to the total, the world's
-    split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is a
-    player seat's size and the seat count is the slots' entrant seats."""
+    split adds up to the world, the seats' vCPUs are the seat budget (seat_resources.cpus), the platform seat is at
+    most a player seat's size (its sport's measured size, Chi 11-01) and the seat count is the slots' entrant seats."""
     m = ts.get("machine")
     if not m or m.get("status") == "not_set":      # Chi 10-31: an untuned per-robot team format, left blank
         return [] if not m or ts["seat_resources"]["gpus"] == 0 else ["machine not set: the task gives no GPU"]
@@ -398,8 +398,10 @@ def machine_problems(ts: dict) -> list[str]:
     if m["seats"]["vcpu_each"] != ts["seat_resources"]["cpus"]:
         out.append(f"machine.seats.vcpu_each {m['seats']['vcpu_each']} != seat_resources.cpus "
                    f"{ts['seat_resources']['cpus']}")
-    if m["platform_seat"]["vcpu"] not in (0, m["seats"]["vcpu_each"]):
-        out.append("machine.platform_seat.vcpu: a player seat's size (or 0: none)")
+    if not 0 <= m["platform_seat"]["vcpu"] <= m["seats"]["vcpu_each"]:
+        out.append("machine.platform_seat.vcpu: at most a player seat's size (or 0: none)")
+    if m["platform_seat"]["vcpu"] and not m["platform_seat"].get("basis"):
+        out.append("machine.platform_seat.basis: where the platform seat's size comes from")
     n = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
     if m["seats"]["count"] != n:
         out.append(f"machine.seats.count {m['seats']['count']} != the slots' {n} entrant seats")
