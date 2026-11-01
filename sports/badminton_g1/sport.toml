@@ -10,14 +10,18 @@ name = "badminton_g1"
 title = "Robot badminton (Unitree G1)"
 summary = "robot singles badminton with Unitree G1 humanoids in real time (slowed down), on a small court (the BWF court's lengths x 0.4, the net at its BWF height 1.524 m): each G1 (1.32 m, held to Unitree's motor limits; at the skill layer its legs walk on FALCON's walking policy, at the joint layer nothing is given: every one of its 29 joints is the program's) holds a 0.675 m racket in its right hand and sees only through its two head cameras; a point-mass shuttle with the real shuttle's quadratic drag (terminal speed 6.8 m/s) and no bounce; the racket meets it by a rigid-body impact (restitution 0.52, friction 0.4, the robot's effective mass at the contact: no gain); rally scoring, one game to 11; the players serve (the rally winner serves next): the server tosses the shuttle and hits it below 1.15 m into the diagonal service court; format match: you against the platform's reference G1 (the same body and skill layer, your timing and your camera's information), format duel: two players"
 protocol = "realtime"
-revision = "badminton-g1-3a+core-0.4"  # 3a (Chi 10-30, the Engineer track "nothing given", an experiment): the joint layer's
-                                      # G1 has no walking policy, walking or hold service (plan rows for all 29 joints,
-                                      # saturated at the limits), no lifting within a rally (D10 rule D), one GPU per seat, 2 h of
-                                      # preparation; the skill layer unchanged.
+revision = "badminton-g1-4+core-0.4"   # 4 (G1B1 11-01, the v0.1 release candidate): the Engineer track "nothing given"
+                                      # (Chi 10-30 / 10-31: the joint layer's G1 has no walking policy, walking or hold
+                                      # service, plan rows for all 29 joints saturated at the limits, no lifting within a
+                                      # rally (D10 rule D), one GPU per seat, 2 h of preparation, x1) and the pelvis gyro in
+                                      # the pelvis frame (d999f9b12 / #487: it changes what the Engineer observes); the
+                                      # skill layer unchanged.
                                       # bump on any change that alters play (1: the pilot, 2026-10-13: sports/badminton's
                                       # opponent and its contact law of gain 4; 2: physical impact, peer opponents,
                                       # the duel, both tracks, the new framework; 3 (10-27 takeover): one reference
-                                      # opponent at platform parity, forehand serve spots, the practice player)
+                                      # opponent at platform parity, forehand serve spots, the practice player; 3a
+                                      # (10-30): the Engineer track "nothing given" as an experiment; 3b is #492's
+                                      # Athlete x1 planner, not on main)
 physics = "MuJoCo 3.3.7, 2 ms steps ([timing] physics_dt_s): one model per G1 (bodies/unitree_g1 g1-4: Menagerie's model, Unitree's motor torque-speed curves and URDF limits, the robot library's arbiter and servo, FALCON on the legs at 50 Hz for the skill layer and the platform's robots, every joint the program's at the joint layer (world.JointArbiter), self-collision on), in lockstep; the shuttle a point mass with quadratic drag integrated at 1 ms (two steps per robot step) between them (court.py), its impact with the strings a rigid-body collision against the robot's effective mass (contact.py, rally.py)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -297,10 +301,10 @@ note = "The Engineer image also holds the GPU training kit (/opt/train: PyTorch,
 
 [seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit), both tiers
 twins = [{ name = "your G1 with its racket", model = "/opt/robot/g1_badminton_robot_only.xml", chain = "/opt/robot/g1_badminton_chain.json" }]
-read_first = ["Your program commands all 29 joints of your G1 (legs, waist, arms) with plan rows, in the match and in the practice world. Your task has one GPU (an RTX 4090 class card) with the training kit: the twin, bodies.gpu.rl (PPO on the twin), mjlab. How you prepare and what you build is up to you. Make full use of your resources during the preparation.",
+read_first = ["Your program commands all 29 joints of your G1 (legs, waist, arms) with plan rows, in the match and in the practice world. Your task has one GPU (half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance: see Compute and workspace) with the training kit: the twin, bodies.gpu.rl (PPO on the twin), mjlab. How you prepare and what you build is up to you. Make full use of your resources during the preparation.",
               "The twin's rows command all 29 joints (Unitree's order: legs, waist, arms) exactly as the match executes them: one row per 10 ms, saturated at the joint ranges and at each joint's speed from the previous row (as in the match), your kp / kd up to the simulator's stability bound and feed-forward torques if you send them, the PD at the 2 ms physics step with no gravity compensation, Unitree's torque-speed curves, no action delay. The robot-only CPU simulator with the same chain is bodies.gpu.chain.CpuChain on the match's MuJoCo 3.3.7 (the system python3). With the default gains alone the placed G1 sinks and falls in about 1.5 s; one stiff row (legs kp about 300, kd about 6) holds it up standing still.",
               "The shuttle is not in the twin (in the match it is this sport's own Python physics: /opt/ro/lib/court.py for the flight, /opt/ro/lib/contact.py for the racket impact). The practice world runs the match's own simulator with your robot.",
-              "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py, RTX 4090): open loop (small sines, the robot falls) the pelvis within 0.03 mm and the joints within 1.4e-3 rad over the first second, 1 mm and 0.014 rad by 2 s (its first self-contact at 1.36 s); pelvis held in the air, closed loop the joints within 2e-5 rad up to the first arm-to-body contact (0.54 s); free, closed loop within 1e-6 rad up to 0.5 s; after contacts single trajectories drift apart, statistics agree."]
+              "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py, measured on an RTX 4090): open loop (small sines, the robot falls) the pelvis within 0.03 mm and the joints within 1.4e-3 rad over the first second, 1 mm and 0.014 rad by 2 s (its first self-contact at 1.36 s); pelvis held in the air, closed loop the joints within 2e-5 rad up to the first arm-to-body contact (0.54 s); free, closed loop within 1e-6 rad up to 0.5 s; after contacts single trajectories drift apart, statistics agree."]
 
 [devworld]                             # the practice world (core/practice.py): public practice opponents only (decided 10-21)
 opponents = ["none", "practice_player", "self"]    # none = the shuttle machine (plugin.Machine: a public distribution of feeds to your
@@ -331,23 +335,25 @@ practice_package = "open"              # package 1, the fully open practice (the
 [package]                              # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py", "navigate.py", "waiting.py",
                   "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py", "glsel.py", "camera_lod"]
-public_practice = ["seat", "walker_g1.py", "rl"]   # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain);
-                                       # the platform's walking policy (runtime + weights: skill_code / learned below)
-private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py", "engref.py"]
+public_practice = ["seat"]             # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain)
+private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py", "engref.py", "walker_g1.py", "rl"]
+                                       # engref.py + walker_g1.py + rl/ (its trained walking policy and canned strokes): the
+                                       # platform's Engineer reference, a held-out evaluation opponent (Chi 11-01, D3: not a
+                                       # practice player): in no seat and no practice opponent
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
-learned = ["rl"]                       # the platform's trained G1 walking policy (G1ENG 10-31: rl/g1_walk.npz): weights isolation
-skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py", "walker_g1.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)
+skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)
 
-[capabilities]                         # docs/capabilities_zh.md
-a1 = 2                                 # the shuttle's flight only from the head cameras (rays, a flight fit)
-a2 = 2                                 # high drag, the impact law
-a3 = 2                                 # a walking humanoid's stroke under motor limits (joint layer: all of it is yours)
-a4 = 2                                 # real time: the shuttle does not wait; the act's lead
-b1 = 1                                 # the scoring, service and fault rules
-b2 = 1                                 # placement against a peer that walks to the shuttle
+[capabilities]                         # docs/capabilities_zh.md; aligned with the release card's capability contract
+                                       # (embodied-olympics-site cards/badminton_g1, C1-C7 primary, placement secondary)
+a1 = 2                                 # C1: the shuttle only from the head cameras (the D435i's two imagers, a flight fit), leaning back to keep it in view
+a2 = 2                                 # C2: the flight under the real drag; C4: balance under the swing's reaction
+a3 = 2                                 # C3 getting to the contact point, C4 balance while swinging, C5 contact accuracy, C6 serving (joint layer: all of it is yours)
+a4 = 2                                 # C7: real time (x1 in the Engineer tasks): the shuttle does not wait; perception and planning keep up with the frames
+b1 = 2                                 # C6: legal, hard-to-return serves (the service rules: toss, contact below 1.15 m, the diagonal court)
+b2 = 1                                 # secondary: placement and reading the opponent
 b3 = 0
-physics = ["drag"]
+physics = ["drag", "locomotion", "contact"]   # the shuttle's drag; walking to the shuttle; the racket's impact and balance at contact
 
 [check]
 stage_timeout_s = 36000
@@ -361,7 +367,7 @@ action_level = "high"
 track = "athlete"
 format = "duel"
 action_level = "high"
-[[tasks]]                             # the Engineer standard (Chi 10-30, an experiment): nothing given (the joint layer has no
+[[tasks]]                             # the Engineer standard (Chi 10-30 / 10-31): nothing given (the joint layer has no
 track = "engineer"                    # walking policy, walking / hold service, get-up or stroke planner), one GPU per seat
 format = "match"                      # (framework/task/defaults.toml [seat] gpu_class) with the GPU training kit, 2 h of
 action_level = "low"                  # preparation (the Athlete tasks: [timing] 30 min)
@@ -410,4 +416,10 @@ observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, 
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum.
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = { default = "VCPUMIN" }   # not measured yet (integration round 2, 11-01: the G1 stack predates CFGALIGN)
+min_world_vcpu = { "duel.engineer" = 10, default = "VCPUMIN" }
+                                      # VCPUMIN 10-31 (review-notes/screening/vcpumin_1031_zh.md), measured on the x1
+                                      # Engineer duel (#485 07bfb3707: main's G1 before the implicit PD and the pelvis-frame
+                                      # gyro; L = 2, the Engineer reference on both sides): 10 passed with render K3 P2 LP1 (1 match, close to the
+                                      # line; 8 unstable), 12 recommended (2 of 2 passed); the Engineer match and the
+                                      # Athlete tasks (x20 here; #492's x1 planner is not on main) not measured
+min_render = { "duel.engineer" = { workers = 3, procs = 2, threads = 1 } }
