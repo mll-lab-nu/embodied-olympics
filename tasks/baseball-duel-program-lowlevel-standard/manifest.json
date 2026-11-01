@@ -54,6 +54,7 @@
    "bodies/control/opencontrol.py",
    "bodies/hands",
    "bodies/limits.py",
+   "bodies/realism.py",
    "bodies/selfcollision.py",
    "bodies/sensing.py",
    "bodies/servo.py",

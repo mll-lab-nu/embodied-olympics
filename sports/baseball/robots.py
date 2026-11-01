@@ -45,13 +45,9 @@ SCOOP_REACH = (0.40, 0.30)      # m: crouched, a ball on the ground the glove ta
 CROUCHED_Z = 0.5                # m: a fielder whose pelvis is below this is crouched
 
 
-def walker_policy():
-    """The players' walking policy WALKER as the library's rig makes it (bodies/unitree_g1 falcon.py: its legs only)."""
-    from bodies.unitree_g1.falcon import Falcon
-    return Falcon(B.decl, arm_actor=False)
-
-
-STANCE = [float(x) for x in walker_policy().default]   # the players' walking policy's stance: the legs
+STANCE = [float(x) for x in B.decl["legs"]["stance"]]   # the legs' stance: body.toml [legs] (the vendor's deployment
+                                                        # stance, the walking policy's default too; read from the body,
+                                                        # so the seat's practice code needs no walker file)
 READY = {   # the ready poses by role (the arbiter's 17 waist and arm joints; poses.py): the batter's load, a fielder's
     BATTER: (-0.9, 0.0, 0.0, -0.2786, 0.2545, -0.4462, -0.7655, -1.8572, 0.0609,
              0.7719, -0.5052, -0.2361, 0.3559, -0.2433, -0.0979, -0.5926, 0.108),
