@@ -346,13 +346,13 @@ def test_exploit_safe_state_after_silence():
 
 def test_b9_reference_flies_flat_cases():
     """Robot and mode rule 2 (B9) under open control (gen-2): our reference program (builtin_players.FlatReference,
-    /spec and its INS only) flies sample events of the trick formats through the low level's parser with the match's
+    /spec and its INS only) flies sample events of the flat formats through the low level's parser with the match's
     timing (an act takes effect 3 steps after the state it answers, one in flight, a decision every 5 steps): no
     command is refused, and every event passes its format's success line."""
     import builtin_players as bp
     low = SPORT.action_layer("low")
-    for fmt, level, seed in (("trick", 2, 2), ("trickopen", 2, 2)):   # 11-01: the released trick show; the distance
-        # flight (a preview) keeps its plan of the former car (not retuned for the Tesla-data car: screening/stuntx1_1101)
+    for fmt, level, seed in (("trickopen", 2, 2), ("distanceflight", 3, 1)):   # 11-01: the released trick show and the
+        # distance flight (a preview); trick (no task) keeps the former trick plan
         cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
         m = SPORT.build(cfg)
         spec = SPORT.spec(cfg, "A", m)

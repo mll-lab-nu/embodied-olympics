@@ -21,8 +21,8 @@
              alone and without images, a thrust command at every control step from the state in the last act's reply,
              rolled forward over the measured steps from that state to the effect, held four loop intervals (0.1-0.3
              s); in-process (act): held 0.1 s, rolled forward by /spec action.layer_delay_steps (0 at its level).
-             trickopen (the FIS Big Air rule, 11-01): practice a straight hop and a roll, then scored a right roll, an
-             air 180, then a retry of the one that did not land, else the mirrored roll; trick: practice the same, then
+             trickopen (the FIS Big Air rule, 11-01): practice a straight hop and a roll, then scored a left roll, a
+             yaw 360, then a retry of the one that did not land, else the right roll; trick: practice the same, then
              scored a right roll, a left roll and an air 180 if both landed, else the roll that did not; distanceflight: a creep on the wheels, the rear bells lit late and closed-loop to 15 m/s
              right before the take-off line, a 6 m hop over the row and a powered landing (replica S6). `plan` forces
              one trick (measurement: straight, roll, roll_left, yaw180, roll2, bigjump).
@@ -1281,7 +1281,8 @@ class FlatPilot:
 # ------------------------------------------------------------------------------------------------ the player
 TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, roll (side, turns, duration, start vz),
                # yaw (front-jet seconds), landing law, planned airtime (for the run-up plan)
-    # 11-01 (the 250 kg fill of Tesla's demo, ~167 kg in the flight tank): ballistic hops (BALLISTIC): the corners kick
+    # 11-01 (retuned for the 250 kg fill of Tesla's demo, kept for the final 690 bar fill: less gas per hop, the flips
+    # and double rolls stay within the budget): ballistic hops (BALLISTIC): the corners kick
     # the car up at full thrust (v_up above the speed that reaches H), it coasts and brakes late and hard (v_down 14,
     # decel 12); the former slow hops (v_up 7.3, descent capped at 5.7 m/s, ~1 g of lift for ~3 s) emptied the flight
     # tank before touchdown with 250 kg
@@ -1291,10 +1292,10 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     "yaw180": dict(H=5.0, v_up=13.0, roll=None, yaw=1.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     # roll2 (10-23 sweep, before the 250 kg fill): a lower, slower double roll; not in the event plans
     "roll2": dict(H=7.0, v_up=10.5, roll=("right", 2.0, 2.0, 8.0), yaw=None, land=dict(sink=0.9, v_down=5.7, decel=4.5), t_air=4.0),
-    # 11-01 measurement tricks (the repertoire at 250 kg vs a 690 bar fill; screening/stuntx1_1101_zh.md): not in the
-    # event plans; flip = (side, turns, duration, start vz), tilt = (bank deg, seconds, start vz), yaw_at = (s, start vz)
-    "roll2b": dict(H=8.0, v_up=14.0, roll=("right", 2.0, 2.0, 9.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
-    "yaw360": dict(H=7.0, v_up=13.0, roll=None, yaw=1.6, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # 11-01 tricks of the repertoire study (250 kg vs a 690 bar fill; screening/stuntx1_1101_zh.md, the best variants):
+    # yaw360 flies the trickopen plan, the others are measurement only; flip = (side, turns, duration, start vz), tilt = (bank deg, seconds, start vz), yaw_at = (s, start vz)
+    "roll2b": dict(H=9.0, v_up=14.0, roll=("right", 2.0, 2.0, 9.0), yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "yaw360": dict(H=8.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "roll_yaw": dict(H=6.5, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, yaw_at=(1.0, 6.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
@@ -1340,15 +1341,19 @@ class FlatReference:
         landed = {r.get("trick") for r in results if not r.get("practice") and not r.get("fail") and r.get("points", 0) > 0}
         k = run - practice_runs
         if self.fmt == "trickopen":                 # Chi 11-01 (FIS Big Air): 3 scored runs, the best two different
-            # tricks count (novelty: a left-right mirror is the same trick): a roll, an air 180, then a retry of the one
-            # that did not land, else the mirrored roll (it replaces the roll only if it scores more)
+            # tricks count (novelty: a roll and a yaw rotation are far apart; a left-right mirror is the same trick): a
+            # left roll (it lands softer than the right one with the centre of mass right of the centreline), a yaw 360,
+            # then a retry of the one that did not land, else the right roll (it replaces the left only if it scores
+            # more). The 690 bar fill (11-01, final): the air 180 often does not land at L1 (a short flight)
             if k == 1:
-                return "roll"
+                return "roll_left"
             if k == 2:
-                return "yaw180"
+                return "yaw360"
             if not landed & {"roll_right_1", "roll_left_1"}:
-                return "roll"
-            return "yaw180" if "yaw_right_180" not in landed else "roll_left"
+                return "roll_left"
+            if not any(str(x).startswith(("yaw_right_3", "yaw_right_5", "yaw_left_3", "yaw_left_5")) for x in landed):
+                return "yaw360"
+            return "roll"
         if k == 1:
             return "roll"
         if k == 2:

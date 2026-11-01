@@ -121,7 +121,8 @@ CROSSFEED = {"thrust": ("flight",), "flight": ("thrust",)}
 # 11-01 (Chi: both tanks may feed the rear main nozzles; STUNTX1 proposal A, to be confirmed: both ways): each circuit's
 # regulator draws from its own tank and, through a cross-feed (est. two valves of the supply valves' size, always open),
 # from the other tank, so every nozzle can use all the gas on board. With the rear-bells-only cross-feed and a 250 kg
-# fill the 400 L tank (~167 kg) cannot fly a roll (in-process x1, L1-L3 x 5 seeds: 0/75 rolls landed, both ways 75/75)
+# fill the 400 L tank (~167 kg) cannot fly a roll (in-process x1, L1-L3 x 5 seeds: 0/75 rolls landed, both ways 75/75);
+# Chi chose A, and the 690 bar fill (11-01, final)
 GAS = dict(supply_area=2 * 9.1e-4, xfeed_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
            misalign_deg=2.5, reg_scale=(0.88, 1.08))
 # wind gusts (10-17): an Ornstein-Uhlenbeck gust on the mean wind of a run, per axis, time constant 1.5 s; its 1-sigma
@@ -709,11 +710,11 @@ RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle"
 def conditions(rng, level, fmt=None):
     """A run's conditions (not published): the gas fill and its temperature, head and cross wind, friction, the
     start offset and heading error. Ranges per level (course.LEVEL; the flat formats: course.FLAT_LEVEL, and the fill
-    is course.FILL_KG at the drawn temperature: Chi 11-01, the unveiling's "about 250 kilos")."""
+    is the rated 690 bar at the drawn temperature: course.FILL_BAR, Chi 11-01)."""
     if fmt in C.FLAT_FORMATS:
         p = C.FLAT_LEVEL[level]
         cond = dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
-                    gust=float(p["gust"]), mu=float(rng.uniform(0.7, 1.0)), m_air=C.FILL_KG, fill_bar=None,
+                    gust=float(p["gust"]), mu=float(rng.uniform(0.7, 1.0)), m_air=None, fill_bar=C.FILL_BAR,
                     T_fill=float(rng.uniform(273.0, 303.0)), y0=float(rng.uniform(-0.5, 0.5)),
                     yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
         cond["m_air"] = float(Tanks.from_cond(cond).m0)
@@ -1506,7 +1507,8 @@ class Event:
 
 
 TRICKOPEN_SIGNATURES = 2                  # Chi 11-01 (FIS Big Air: the best two scored jumps of different tricks; was 3)
-SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 35.0}   # trick, distanceflight
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0, "trick": 20.0, "distanceflight": 55.0, "trickopen": 15.0}
+# trickopen (11-01, stuntcar-10, the FIS Big Air rule): the reference in real time x1, L1-L3 x seeds 1-20: 60/60 >= 15   # trick, distanceflight
 # The Judge's record (reward.txt) only: never stated to the entrant as a target (Chi 10-23: the objective is open, score
 # as high as possible); /spec carries the format's objective instead.
 # (gen-2, provisional): from the reference program (builtin_players.FlatReference), trajectory scoring of 10-23 evening,
