@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bacbaf225332b55e5f685e09daf1c650bdb311565e079d0243f230b87281e55e",
+   "digest": "sha256:63a3cde2d75dfc8e53d72028c2da86e7926d7cbdc0ca31dfeee6e1a56569f041",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:3ddf836dcfbe3e47a0eebe991bb6304860761249fba3f57a6611c33a768d392d",
+   "digest": "sha256:068510f093b2da65bcdaee1d37bd47368e21841dfa931f5ffdf18fc7a7d6a7d8",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
@@ -44,11 +44,11 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3ed3f6e6163eebbbaa37c431b6db5b85e13a8969d83663168680ce5368862e54",
+   "digest": "sha256:ddcc102783444d9cfc0c16012545d6b69f59d348f60b258be90f78bfc2800d15",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:ef170b59914f16eea07d1dc6f0ad58bd2aea79675b68996b597059161b2d3a20",
+   "digest": "sha256:0e7d1812c8723fb3ef8cb57aabfa6c45cf1184424170db26a0eca5e9b4c391b8",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
@@ -58,7 +58,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:9231481423b234b1853728ddc34f1ad3dbac07550eca20e05a158415f1cd8e12",
+   "digest": "sha256:16052a7b8c3d5b7a952088dfef1ea5a08bf0e43bcffd684895789db0e521bff2",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:15b3fc39cb26340123a48aafa48e534ab0d0b26d72d7b1b095c82cc76355d9b1",
+   "source": "sha256:4ecdc0c5f3c46a83d8c7aab0ccb6be44695e06108085fe277b5e6502cd5ba388",
    "stale": null
   },
   "resolver": "framework.task.lock",
