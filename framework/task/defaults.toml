@@ -72,8 +72,21 @@ athlete = 16                       # whole L3 cache domain of the official machi
 engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
                                    # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
-                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size; the world
+                                   # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size until its sport
+                                   # declares a measured one ([platform_seat] cpus + measured, Chi 11-01); the world
                                    # container and the machine: core/machine.py
+
+[seat.memory]                      # Chi 11-01 (SEATRES): an Engineer seat's memory, the same for every sport: the
+engineer = "32g"                   # seat's one pool (player + its practice service + its skill container; every
+                                   # Engineer seat has a pool, with or without a sport.toml [pool]). A sport's or a
+                                   # task's [pool] memory may raise it, never lower it (tools/generate.py refuses).
+                                   # Athlete seats have no framework value: the sport's [pool] (16g when it names
+                                   # none), else the player container's own 4g
+
+[seat.pids]                        # Chi 11-01 (SEATRES): the pids limit of an Engineer seat's player container, the
+engineer = 8192                    # same for every sport (raise only, as memory); the practice service and the skill
+                                   # container keep their own (256 / 64). Athlete: the sport's [pool] pids (512 when
+                                   # it names none), else 128
 
 [seat.min_cpus]                    # the minimum stable seat for outside users (SEATCPU, Chi 10-31): informational,
 athlete = 4                        # never the official seat (TaskSpec machine.min_seat, the task README); a sport may

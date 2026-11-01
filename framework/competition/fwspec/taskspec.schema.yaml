@@ -346,9 +346,10 @@ definitions:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑），和选手座位同大小；0 = 没有。"
+        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）。大小按运动实测声明（sport.toml [platform_seat] cpus + measured，最多一个选手座位）；没测过的运动用赛道座位大小。0 = 没有。"
         properties:
           vcpu: {type: integer, minimum: 0}
+          basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
       system:
         type: object
         additionalProperties: false

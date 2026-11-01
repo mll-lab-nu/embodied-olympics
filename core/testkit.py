@@ -51,7 +51,7 @@ Tests (each one result row {name, ok, detail}):
                      and observation age by channel against the seat's L and latencies; FAIL on an advantage
                      (sooner, fresher, or truth) or an unmeasured platform side that sport.toml [[asymmetry]] does not
                      declare for that format, level and track (action timing is never declarable: a side acting sooner
-                     than the seat fails in every gate mode); before core/parity.py GATE's date the other failures are
+                     than the seat fails in every gate mode); while core/parity.py GATE is "warn" the other failures are
                      warnings; handicaps are listed
 
 Time limits (core 0.5.8, TKHANG 11-01): the run has a budget ($RO_TESTKIT_BUDGET_S, which tools/check sets to the
@@ -672,7 +672,7 @@ def t_parity(sport, plugin, decl, seed=3):
     bad_decl = parity.problems(decl)
     if bad_decl:
         out.append(row("parity:declarations", False, bad_decl))
-    mode = parity.gate_mode()                        # core/parity.py GATE: warn (before its date) | fail
+    mode = parity.gate_mode()                        # core/parity.py GATE: warn (since 11-01) | fail
 
     def gated(name, fails, detail, hard=False):
         """A failing row: a failure, or before the gate's date a warning (an action-timing advantage: always a
@@ -680,7 +680,7 @@ def t_parity(sport, plugin, decl, seed=3):
         if not fails:
             return row(name, True, detail)
         if mode == "warn" and not hard:
-            r = row(name, True, f"WARN until the parity gate ({parity.GATE}): " + (detail if isinstance(detail, str)
+            r = row(name, True, f"WARN (the parity gate: {parity.GATE}): " + (detail if isinstance(detail, str)
                                                                                    else json.dumps(detail)[:560]))
             r["warn"] = True
             return r

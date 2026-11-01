@@ -31,7 +31,7 @@ def fly_race(seed, level, policy, max_steps=9000):
         if k % 3 == 0:
             if queue is not None:
                 r.act({x: queue[x] for x in ("throttle", "rates", "duration")})
-            st = r.status()
+            st = r.status(truth=True)
             o = RP.observe(course, st["robot"], st["gates_passed"], st["time_s"], pending)
             a = policy(o)
             queue = RP.command_of(a)

@@ -1,8 +1,10 @@
-"""soccer_ssl's Engineer track (the action level low, lowlevel_api.py; decided 10-21: Engineer first): the low-level
-contract against the robot (bodies/ssl_robot/body.toml) and the plugin (schema, /spec, failure rule), the [[exploits]]
-E13 (no motor skill, the real limits whatever is commanded, a controller that reads only its own robot) and E14 (the
-silence rule), the wheel map, and the Engineer oracle (builtin_players.LowLevel: the reference's moves lowered to
-velocity commands) playing through the plugin's checks.
+"""soccer_ssl's Engineer track (the action level low, lowlevel_api.py; decided 10-21: Engineer first; soccer_ssl-10: the
+SSL simulation protocol's RobotControl): the low-level contract against the robot (bodies/ssl_robot/body.toml) and the
+plugin (schema, /spec, failure rule), the protocol message in both protobuf JSON namings, the command semantics of the
+ER-Force simulator's robot (a RobotCommand is the robot's whole command, an armed kick while kick_speed > 0, the 0.1 s
+command timeout), the [[exploits]] E13 (no motor skill, the real limits whatever is commanded, a controller that reads
+only its own robot) and E14 (the silence rule), and the Engineer oracle (builtin_players.LowLevel: the reference's
+decisions as RobotCommands) playing through the plugin's checks.
 
 Run: python3 sports/soccer_ssl/tests/test_engineer.py [name ...]   (in the sport's image: mujoco, numpy)"""
 
@@ -20,8 +22,6 @@ sys.path.insert(0, HERE)
 import test_plugin as T  # noqa: E402  (the plugin under test, build / act / refused, the division of the run)
 
 import numpy as np  # noqa: E402
-
-from core.sport import Refused, parse_action  # noqa: E402
 
 P, K, F, DECL = T.P, T.K, T.F, T.DECL
 import lowlevel_api as LL  # noqa: E402
@@ -43,83 +43,216 @@ def alone(m, rid, pose):
     w.referee.force("RUNNING", ball=w.ball.pos)
 
 
+def rc(*cmds):
+    """a RobotControl of RobotCommands (lowlevel_api.robot_command)"""
+    return {"robot_commands": list(cmds)}
+
+
+def vel(n, forward, left=0.0, angular=0.0, **kw):
+    return LL.robot_command(n, forward, left, angular, **kw)
+
+
 # ------------------------------------------------------------------------------------------------ the contract
 def test_engineer_contract_matches_the_robot_and_the_plugin():
-    """lowlevel_api.py's limits are body.toml [limits.base], its wheel geometry and timeout body.toml [drive]; its wheel
-    map is the robot's; the low schema IS the contract's; /spec at the low level shows the control contract (not the
-    skills); sport.toml [timing] failure_rule is the contract's silence rule."""
+    """lowlevel_api.py's limits are body.toml [limits.base] / [limits.kicker] / [limits.dribbler], its command timeout
+    body.toml [drive]; the low schema IS the contract's (RobotControl and the robot handler's substitute, nothing of our
+    own); /spec at the low level shows the control contract (not the skills) with the protocol's source; sport.toml
+    [timing] failure_rule is the contract's silence rule."""
     L, D = BODY["limits"]["base"], BODY["drive"]
     assert (LL.VEL_MAX, LL.ACCEL_MAX, LL.JERK_MAX) == (L["speed_m_s"], L["accel_m_s2"], L["jerk_m_s3"])
     assert LL.BRAKE_MAX == L["brake_m_s2"]
     assert (LL.YAW_RATE_MAX, LL.YAW_ACCEL_MAX, LL.YAW_JERK_MAX) == (
         L["yaw_rate_rad_s"], L["yaw_accel_rad_s2"], L["yaw_jerk_rad_s3"])
-    assert LL.HOLD_DEFAULT == D["command_timeout_s"] and LL.HOLD_MIN <= LL.HOLD_DEFAULT <= LL.HOLD_MAX
-    assert list(LL.WHEEL_ORDER) == D["wheel_order"] and list(LL.WHEEL_ANGLES_DEG) == D["wheel_angles_deg"]
-    assert (LL.WHEEL_DISTANCE, LL.WHEEL_RADIUS) == (D["wheel_distance_m"], D["wheel_radius_m"])
-    # every body velocity within the limits has wheel speeds within the request range
-    assert max(abs(x) for x in LL.wheel_speeds(LL.VEL_MAX, 0.0, LL.YAW_RATE_MAX)) <= LL.WHEEL_MAX
-    assert max(abs(x) for x in LL.wheel_speeds(0.0, LL.VEL_MAX, LL.YAW_RATE_MAX)) <= LL.WHEEL_MAX
+    Kk, Dd = BODY["limits"]["kicker"], BODY["limits"]["dribbler"]
+    assert (LL.FLAT_MAX, LL.CHIP_MAX, LL.CHIP_ANGLE_DEG) == (
+        Kk["flat_speed_max_m_s"], Kk["chip_speed_max_m_s"], Kk["chip_angle_deg"])
+    assert LL.RPM_MAX == Dd["speed_max_rpm"]
+    assert LL.COMMAND_TIMEOUT == D["command_timeout_s"] == 0.1          # the ER-Force simulator's timeout
     m, low = build_low()
-    rig = m.w.rigs[("blue", 1)]
-    for vb in ((1.0, 0.0, 0.0), (0.3, -0.7, 2.0), (-2.0, 1.0, -5.0)):
-        assert np.allclose(rig.wheel_speeds(vb), LL.wheel_speeds(*vb), atol=1e-9)
-        assert np.allclose(LL.body_velocity(LL.wheel_speeds(*vb)), vb, atol=1e-9)
+    assert m.w.rigs[("blue", 1)].cmd_timeout == LL.COMMAND_TIMEOUT
     assert P.LOW_SCHEMA == LL.SCHEMA and "move" not in P.LOW_SCHEMA
-    assert set(P.LOW_SCHEMA) == {"vel", "wheels", "kick", "dribble", "substitute", "batch"}
-    assert P.LOW_SCHEMA["kick"] == K.KICK.request_schema()["kick"]
-    assert P.LOW_SCHEMA["batch"]["commands"]["max_items"] == 4 * P.N
+    assert set(P.LOW_SCHEMA) == {"robot_control", "substitute"}
+    assert P.LOW_SCHEMA["robot_control"]["robot_commands"]["max_items"] == LL.SSL_IDS == 16
+    assert set(LL.ROBOT_COMMAND) == set(LL.ROBOT_COMMAND_FIELDS) == {
+        "id", "move_command", "kick_speed", "kick_angle", "dribbler_speed"}
     spec = P.SPORT.spec(m.cfg, "A", m)
     assert spec["action_level"] == "low" and "control_contract" in spec and "skill_contract" not in spec
+    assert spec["control_contract"]["protocol"]["repo"] == "github.com/RoboCup-SSL/ssl-simulation-protocol"
     assert spec["actions"] == DECL["spec_low"]["actions"] and "NO move" in spec["actions"]
+    assert "robot_commands" in spec["act"] and "vel" not in spec["control_contract"]
     json.dumps(spec)
+    # the contract's own example is a valid act
+    assert T.refused(m, low, "A", spec["control_contract"]["robot_control"]["example"]) is None
     hi, _ = T.build("duel")
     assert "skill_contract" in P.SPORT.spec(hi.cfg, "A", hi) and P.SPORT.spec(hi.cfg, "A", hi)["action_level"] == "high"
     assert DECL["timing"]["failure_rule"] == LL.SILENCE
+    assert DECL["actions"]["cli"]["low"] == {"substitute": ["entity", "to"]}
     tasks = [t for t in DECL["tasks"] if t.get("track") == "engineer"]
     assert {t["format"] for t in tasks} == {"match", "duel"} and all(t["action_level"] == "low" for t in tasks)
     assert {t.get("continuity", "fresh") for t in tasks} == {"fresh", "persistent"}
 
 
-# ------------------------------------------------------------------------------------------------ exploits
-def test_exploit_low_level_is_the_firmware_at_the_real_limits():
-    """E13: no motor skill at the low level (a move or a pose is refused), malformed or out-of-range base commands are
-    refused, two base commands for one robot in a batch too; random commands (reversals, spins, wheel speeds) every
-    control step never take the setpoint past the speed, acceleration, jerk, yaw rate or yaw acceleration limits and
-    the measured speed stays within the limit; the base's controller reads only its own robot (a ball and other
-    robots that it never touches do not change its motion)."""
+def test_robot_control_is_the_protocol_message():
+    """the act is a RobotControl in the protobuf JSON mapping: the .proto names (MessageToDict with
+    preserving_proto_field_name) and the lowerCamelCase names (MessageToDict's default) give the same world, field by
+    field mixed too; ids the seat does not command on the field are skipped and named in errors (the simulators skip
+    robots they do not have); anything that is not a RobotControl, our former commands included, is refused (400) and
+    changes nothing."""
+    snake = rc({"id": 1, "move_command": {"local_velocity": {"forward": 1.0, "left": -0.5, "angular": 2.0}},
+                "kick_speed": 3.0, "kick_angle": 0.0, "dribbler_speed": 2500.0},
+               {"id": 4, "move_command": {"local_velocity": {"forward": 0.0, "left": 1.0, "angular": 0.0}}})
+    camel = {"robotCommands": [
+        {"id": 1, "moveCommand": {"localVelocity": {"forward": 1.0, "left": -0.5, "angular": 2.0}},
+         "kickSpeed": 3.0, "kickAngle": 0.0, "dribblerSpeed": 2500.0},
+        {"id": 4, "moveCommand": {"localVelocity": {"forward": 0.0, "left": 1.0, "angular": 0.0}}}]}
+    mixed = {"type": "robot_control", "robot_commands": [
+        {"id": 1, "moveCommand": {"local_velocity": {"forward": 1.0, "left": -0.5, "angular": 2.0}},
+         "kick_speed": 3.0, "dribblerSpeed": 2500.0},
+        {"id": 4, "move_command": {"localVelocity": {"forward": 0, "left": 1, "angular": 0}}}]}
+    digests, replies = [], []
+    for body in (snake, camel, mixed):
+        m, low = build_low()
+        r = T.act(m, low, "A", body)
+        replies.append(r)
+        for _ in range(30):
+            if m.k % 5 == 0:
+                T.act(m, low, "A", body)
+            m.step()
+        digests.append(m.state_digest())
+    assert digests[0] == digests[1] == digests[2]
+    r = replies[0]
+    assert [x["robot"] for x in r["results"]] == [1, 4] and r["errors"] == [], r
+    assert r["results"][0]["kick"] == "ok" and r["results"][0]["dribbler"] == "ok"
+    assert [f["id"] for f in r["feedback"]] == [1, 4] and all("dribbler_ball_contact" in f for f in r["feedback"])
+    # skipped ids: an SSL id this team does not have, a robot off the field; the rest takes effect
+    m, low = build_low()
+    m.w.remove_robot(("blue", 5))
+    r = T.act(m, low, "A", rc(vel(2, 1.0), vel(5, 1.0), vel(13, 1.0)))
+    assert [x["robot"] for x in r["results"]] == [2], r
+    assert sorted((e["id"], e["code"]) for e in r["errors"]) == [(5, "ROBOT_OFF_FIELD"), (13, "UNKNOWN_ROBOT")], r
+    assert T.act(m, low, "A", rc()) == {"results": [], "errors": [], "feedback": []}     # an empty RobotControl
+    # refused, nothing changes
     m, low = build_low()
     d0 = m.state_digest()
-    good = {"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0}
+    good = vel(1, 1.0)
+    lv = good["move_command"]["local_velocity"]
     bad = [
         {"type": "move", "entity": "1", "x": 0.0, "y": 0.0, "theta": 0.0},
-        {**good, "x": 1.0},
-        {**good, "t": 2.0},
-        {**good, "vx": LL.VEL_MAX + 0.1},
-        {**good, "vy": -LL.VEL_MAX - 0.1},
-        {**good, "omega": LL.YAW_RATE_MAX + 0.5},
-        {**good, "vx": float("nan")},
-        {**good, "hold_s": 0.0},
-        {**good, "hold_s": LL.HOLD_MAX + 0.5},
-        {**good, "entity": str(P.N)},
-        {k: v for k, v in good.items() if k != "omega"},
-        {"type": "wheels", "entity": "1", "rad_s": [1.0, 2.0, 3.0]},
-        {"type": "wheels", "entity": "1", "rad_s": [LL.WHEEL_MAX + 1, 0.0, 0.0, 0.0]},
-        {"type": "batch", "commands": [good, {"type": "wheels", "entity": "1", "rad_s": [0, 0, 0, 0]}]},
-        {"type": "batch", "commands": [good, dict(good, vx=0.5)]},
-        {"type": "batch", "commands": [dict(good, entity=str(i % P.N)) for i in range(4 * P.N + 1)]},
+        {"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0},
+        {"type": "wheels", "entity": "1", "rad_s": [1.0, 2.0, 3.0, 4.0]},
+        {"type": "kick", "entity": "1", "speed": 3.0, "mode": "flat", "armed_for": 0.5},
+        {"type": "dribble", "entity": "1", "rpm": 1000},
+        {"type": "batch", "commands": [{"type": "vel", "entity": "1", "vx": 1.0, "vy": 0.0, "omega": 0.0}]},
+        {"type": "robot_control", "robot_commands": [good], "extra": 1},
+        rc(dict(good, move_command={"wheel_velocity": {"front_right": 1, "back_right": 1, "back_left": 1,
+                                                        "front_left": 1}})),
+        rc(dict(good, move_command={"global_velocity": {"x": 1, "y": 0, "angular": 0}})),
+        rc(dict(good, move_command={"local_velocity": {k: v for k, v in lv.items() if k != "angular"}})),
+        rc(dict(good, move_command={"local_velocity": dict(lv, forward=float("nan"))})),
+        rc(dict(good, move_command={"local_velocity": dict(lv, forward="1.0")})),
+        rc(dict(good, move_command={"local_velocity": dict(lv, up=1.0)})),
+        rc(dict(good, kick_speed=-1.0)),
+        rc(dict(good, kick_speed=2.0, kick_angle=90.0)),
+        rc(dict(good, kick_speed=2.0, kick_angle=-5.0)),
+        rc(dict(good, dribbler_speed=-100.0)),
+        rc(dict(good, kick_speed=1.0, kickSpeed=1.0)),
+        rc(dict(good, hold_s=0.5)),
+        rc(dict(good, armed_for=1.0)),
+        rc(good, vel(1, 0.5)),
+        rc({"id": 16}), rc({"id": 1.5}), rc({"id": True}), rc({"id": "1"}), rc({}),
+        {"robot_commands": [good], "robotCommands": [good]},
+        {"robot_commands": good},
+        {"robot_commands": [vel(i % 11, 0.0) for i in range(LL.SSL_IDS + 1)]},
     ]
     for b in bad:
         assert T.refused(m, low, "A", b) == 400, b
     assert m.state_digest() == d0
-    full = {"type": "batch", "commands": [c for i in range(P.N) for c in (
-        dict(good, entity=str(i)), {"type": "kick", "entity": str(i), "speed": 2.0, "armed_for": 0.5},
-        {"type": "dribble", "entity": str(i), "rpm": 1000})]}
+    full = rc(*[vel(i, 1.0, kick_speed=2.0, dribbler_speed=1000.0) for i in range(P.N)])
     assert T.refused(m, low, "A", full) is None
-    r = T.act(m, low, "A", {"type": "vel", "entity": "2", "vx": 3.0, "vy": 3.0, "omega": 0.0})
-    assert r["status"] == "clipped" and r["until"] > 0, r      # |(3, 3)| > 3: held at 3 m/s
+    # a substitution stays the robot handler's own request (not radio)
+    assert T.refused(m, low, "A", {"type": "substitute", "entity": "3", "to": "off"}) is None
 
-    # the limits under random commands every control step
+
+def test_robot_command_is_the_robots_whole_command():
+    """as in the ER-Force simulator (SimRobot::setCommand replaces the command): a field left out is off. A robot
+    driving with its dribbler on and its kicker armed, sent a RobotCommand with only a move, stops its dribbler and
+    is disarmed; one with no move_command brakes to rest; values beyond the limits are held at them (clipped); any
+    kick_angle > 0 is the chip kicker at the robot's fixed angle."""
+    m, low = build_low()
+    rid = ("blue", 2)
+    alone(m, rid, (-3.0, 0.0, 0.0))
+    T.ball(m.w, 5.5, 4.2)
+    r = T.act(m, low, "A", rc(vel(2, 1.0, kick_speed=3.0, dribbler_speed=4000.0)))
+    assert r["results"][0]["kick"] == "ok" and r["results"][0]["dribbler"] == "ok", r
+    for _ in range(5):
+        m.step()
+    st = m.observe("A")["robots"]["2"]
+    assert st["kicker_armed"] is not None and st["dribbler_target_rpm"] == 4000.0, st
+    r = T.act(m, low, "A", rc(vel(2, 1.0)))
+    assert r["results"][0]["kick"] == "off" and r["results"][0]["dribbler"] == "off", r
+    m.step()
+    st = m.observe("A")["robots"]["2"]
+    assert st["kicker_armed"] is None and st["dribbler_target_rpm"] == 0.0, st
+    for _ in range(40):
+        if m.k % 5 == 0:
+            T.act(m, low, "A", rc(vel(2, 1.0)))
+        m.step()
+    assert abs(m.observe("A")["robots"]["2"]["vel_body"][0] - 1.0) < 0.05
+    T.act(m, low, "A", rc({"id": 2}))                        # no move_command: no drive
+    for _ in range(40):
+        if m.k % 5 == 0:
+            T.act(m, low, "A", rc({"id": 2}))
+        m.step()
+    assert math.hypot(*m.w.robot_pose(rid)[1][:2]) < 0.02
+    r = T.act(m, low, "A", rc(vel(2, 4.0, 0.0, 30.0, kick_speed=7.0, kick_angle=30.0, dribbler_speed=20000.0)))
+    x = r["results"][0]
+    assert x["status"] == "clipped" and x["kick"] == "clipped" and x["kick_angle_used"] == LL.CHIP_ANGLE_DEG, x
+    assert x["dribbler"] == "clipped", x
+    m.step()
+    st = m.observe("A")["robots"]["2"]
+    assert st["kicker_armed"]["mode"] == "chip" and st["kicker_armed"]["speed"] == LL.CHIP_MAX, st
+    assert np.allclose(st["base_cmd"]["vel_body"], [LL.VEL_MAX, 0.0, LL.YAW_RATE_MAX]), st["base_cmd"]
+
+
+def test_armed_kick_fires_when_the_ball_reaches_the_beam():
+    """kick_speed > 0 keeps the kicker armed while the robot's command is current (simrobot.cpp: kick_speed > 0,
+    charged, canKickBall): a robot sent its command every 20 ms drives onto a resting ball and kicks it the moment the
+    ball is in its break beam, at the commanded speed; the reply's feedback said dribbler_ball_contact before."""
+    m, low = build_low()
+    rid = ("blue", 2)
+    alone(m, rid, (-2.0, 0.0, 0.0))
+    T.ball(m.w, -1.6, 0.0)
+    kicked, contact = None, False
+    for _ in range(200):
+        if m.k % 2 == 0:
+            r = T.act(m, low, "A", rc(vel(2, 0.8, kick_speed=4.0)))
+            contact = contact or r["feedback"][0]["dribbler_ball_contact"]
+        n = len(m.w.events)
+        m.step()
+        ev = [e for e in m.w.events[n:] if e.get("event") == "kicked"]
+        if ev:
+            kicked = ev[0]
+            break
+    assert kicked is not None and kicked.get("ball"), kicked
+    for _ in range(15):
+        m.step()
+    sp = math.hypot(*m.w.ball.vel[:2])
+    assert 3.4 < sp < 5.2, sp                            # 4 m/s from the plunger plus the robot's 0.8 m/s
+    # kick_speed 0 disarms (a ball rolling back is not kicked again)
+    assert T.act(m, low, "A", rc(vel(2, 0.0)))["results"][0]["kick"] == "off"
+
+
+# ------------------------------------------------------------------------------------------------ exploits
+def test_exploit_low_level_is_the_firmware_at_the_real_limits():
+    """E13: no motor skill at the low level (a move or a pose is refused; test_robot_control_is_the_protocol_message
+    has the other refusals); random local velocities (reversals, spins, beyond the limits) every control step never
+    take the setpoint past the speed, acceleration, jerk, yaw rate or yaw acceleration limits and the measured speed
+    stays within the limit; the base's controller reads only its own robot (a ball and other robots that it never
+    touches do not change its motion)."""
     m, low = build_low(seed=4)
+    assert T.refused(m, low, "A", {"type": "move", "entity": "1", "x": 0.0, "y": 0.0, "theta": 0.0}) == 400
+    r = T.act(m, low, "A", rc(vel(2, 3.0, 3.0, 0.0)))
+    assert r["results"][0]["status"] == "clipped" and r["results"][0]["until"] > 0, r   # |(3, 3)| > 3: held at 3 m/s
     rid = ("blue", 2)
     alone(m, rid, (0.0, 0.0, 0.0))
     T.ball(m.w, 5.5, 4.2)
@@ -130,16 +263,11 @@ def test_exploit_low_level_is_the_firmware_at_the_real_limits():
     jerk = 0.0
     for k in range(600):
         if k % 2 == 0:
-            if rng.random() < 0.3:
-                body = {"type": "wheels", "entity": "2", "rad_s": [float(x) for x in rng.uniform(-LL.WHEEL_MAX,
-                                                                                                LL.WHEEL_MAX, 4)]}
-            else:
-                body = {"type": "vel", "entity": "2", "vx": float(rng.choice([-3.0, 3.0])),
-                        "vy": float(rng.uniform(-3, 3)), "omega": float(rng.choice([-20.0, 0.0, 20.0]))}
-            T.act(m, low, "A", body)
+            T.act(m, low, "A", rc(vel(2, float(rng.choice([-4.0, 3.0])), float(rng.uniform(-4, 4)),
+                                      float(rng.choice([-25.0, 0.0, 20.0])))))
         p, _ = m.w.robot_pose(rid)
         if abs(p[0]) > 4.0 or abs(p[1]) > 3.0:              # keep it in the open field: drive back to the middle
-            T.act(m, low, "A", {"type": "vel", "entity": "2", "vx": 0.0, "vy": 0.0, "omega": 0.0})
+            T.act(m, low, "A", rc(vel(2, 0.0)))
             m.w._reset_robot(rid, (0.0, 0.0, p[2]))
             a_prev = None
         n_ev = len(m.w.events)
@@ -175,8 +303,8 @@ def test_exploit_low_level_is_the_firmware_at_the_real_limits():
             m.w.return_robot(("yellow", 4), other)
         out = []
         for k in range(200):
-            if k % 10 == 0:
-                T.act(m, low, "A", {"type": "vel", "entity": "3", "vx": 1.5, "vy": 0.5 * math.sin(k), "omega": 1.0})
+            if k % 5 == 0:
+                T.act(m, low, "A", rc(vel(3, 1.5, 0.5 * math.sin(k), 1.0)))
             m.step()
             out.append(m.w.robot_pose(("blue", 3))[0])
         return np.array(out)
@@ -187,28 +315,34 @@ def test_exploit_low_level_is_the_firmware_at_the_real_limits():
 
 
 def test_exploit_low_level_silence_stops_the_robot():
-    """E14: a base command holds for its hold_s (default 0.1 s); not renewed, the robot brakes to rest at its limits
-    (event base_timeout, base_cmd lapsed) and stands there; renewing it in time keeps the robot going."""
+    """E14: a robot's RobotCommand holds for the firmware's 0.1 s; not renewed, the robot brakes to rest at its limits
+    (event base_timeout, base_cmd lapsed) and stands there, its dribbler stops and its kicker is disarmed; renewing
+    it in time keeps the robot going."""
     m, low = build_low()
     rid = ("blue", 2)
     alone(m, rid, (-4.0, 0.0, 0.0))
-    r = T.act(m, low, "A", {"type": "vel", "entity": "2", "vx": 2.0, "vy": 0.0, "omega": 0.0})
+    T.ball(m.w, 5.5, 4.2)
+    cmd = rc(vel(2, 2.0, kick_speed=3.0, dribbler_speed=3000.0))
+    r = T.act(m, low, "A", cmd)
     t0 = m.w.data.time
-    assert abs(r["until"] - (t0 + LL.HOLD_DEFAULT)) < 1e-6, r   # the default hold: the firmware's timeout
-    # renewed every 50 ms for 1.5 s: no timeout, the robot reaches 2 m/s
+    assert abs(r["results"][0]["until"] - (t0 + LL.COMMAND_TIMEOUT)) < 1e-6, r   # the firmware's timeout
+    # renewed every 50 ms for 1.5 s: no timeout, the robot reaches 2 m/s, armed, dribbler on
     for k in range(150):
         if k % 5 == 4:
-            T.act(m, low, "A", {"type": "vel", "entity": "2", "vx": 2.0, "vy": 0.0, "omega": 0.0})
+            T.act(m, low, "A", cmd)
         m.step()
     o = m.observe("A")
+    st = o["robots"]["2"]
     assert not [e for e in o["events"] if e.get("kind") == "base_timeout"], o["events"][-3:]
-    assert abs(o["robots"]["2"]["vel_body"][0] - 2.0) < 0.05 and o["robots"]["2"]["base_cmd"]["lapsed"] is False
+    assert abs(st["vel_body"][0] - 2.0) < 0.05 and st["base_cmd"]["lapsed"] is False
+    assert st["kicker_armed"] is not None and st["dribbler_target_rpm"] == 3000.0, st
     # silence: the command lapses 0.1 s after the last one; braking at 5.9 m/s^2 from 2 m/s takes about 0.35 s
     for k in range(10):
         m.step()
     o = m.observe("A")
+    st = o["robots"]["2"]
     assert [e for e in o["events"] if e.get("kind") == "base_timeout"], o["events"][-3:]
-    assert o["robots"]["2"]["base_cmd"]["lapsed"] is True
+    assert st["base_cmd"]["lapsed"] is True and st["kicker_armed"] is None and st["dribbler_target_rpm"] == 0.0, st
     v_at_lapse = math.hypot(*m.w.robot_pose(rid)[1][:2])
     assert v_at_lapse > 1.8, v_at_lapse
     p0 = m.w.robot_pose(rid)[0]
@@ -227,30 +361,22 @@ def test_exploit_low_level_silence_stops_the_robot():
     assert np.allclose(m.w.robot_pose(rid)[0], p1, atol=1e-3)
 
 
-def test_wheels_command_maps_through_the_geometry():
-    """wheels: four speeds that fit a body velocity drive it (no slip); a set that does not fit is followed as the best
-    fitting body velocity, the misfit reported per wheel (slip_rad_s)."""
+def test_unchanged_commands_do_not_flood_the_events():
+    """a team sends every robot's command every frame: a command event is kept only when a robot's result changes,
+    so the referee's events stay in the observation's last 40."""
     m, low = build_low()
-    rid = ("blue", 2)
-    alone(m, rid, (-3.0, 0.0, 0.5))
-    vb = (1.0, 0.5, 2.0)
-    r = T.act(m, low, "A", {"type": "wheels", "entity": "2", "rad_s": [round(x, 6) for x in LL.wheel_speeds(*vb)],
-                            "hold_s": 1.0})
-    assert r["status"] == "ok" and np.allclose(r["vel_body"], vb, atol=1e-3) and max(map(abs, r["slip_rad_s"])) < 1e-2, r
-    for _ in range(80):
+    for _ in range(50):
+        T.act(m, low, "A", rc(*[vel(i, 0.0) for i in range(P.N)]))
         m.step()
-    st = m.observe("A")["robots"]["2"]
-    assert np.allclose(st["vel_body"], vb, atol=0.05), st["vel_body"]
-    r = T.act(m, low, "A", {"type": "wheels", "entity": "2", "rad_s": [40.0, 0.0, 0.0, 0.0]})
-    assert max(map(abs, r["slip_rad_s"])) > 1.0 and np.allclose(r["vel_body"], LL.body_velocity([40.0, 0, 0, 0]),
-                                                                 atol=1e-3), r
+    cmds = [e for e in m.observe("A")["events"] if e.get("kind") == "command"]
+    assert len(cmds) == P.N, cmds[:3]
 
 
 # ------------------------------------------------------------------------------------------------ the oracle
 def test_engineer_oracle_drives_to_a_pose():
     """builtin_players.BaseDriver (the Engineer reference's base controller) brings a robot to a goal pose through the
-    velocity interface alone, as the oracle's loop does (an observation every 8 control steps, its command taking
-    effect 2 steps later): within 2 cm and 0.03 rad, without overshooting the goal by more than 5 cm."""
+    local velocity alone, as the oracle's loop does (an observation every 8 control steps, its command taking effect 2
+    steps later): within 2 cm and 0.03 rad, without overshooting the goal by more than 5 cm."""
     import builtin_players as BP
 
     m, low = build_low()
@@ -268,7 +394,7 @@ def test_engineer_oracle_drives_to_a_pose():
         if k % 8 == 0:
             st = m.observe("A")["robots"]["3"]
             bot = BP.Bot(tuple(st["pose"][:2]), st["pose"][2], tuple(st["vel"][:2]), st["vel"][2])
-            pending = (k + 2, {"type": "vel", "entity": "3", **drv.command(3, bot)})
+            pending = (k + 2, rc({"id": 3, "move_command": {"local_velocity": drv.command(3, bot)}}))
         m.step()
         p, _ = m.w.robot_pose(rid)
         along = ((p[0] + 4.0) * (goal[0] + 4.0) + (p[1] + 2.0) * (goal[1] + 2.0)) / d0
@@ -279,8 +405,9 @@ def test_engineer_oracle_drives_to_a_pose():
 
 
 def test_engineer_oracle_plays_through_the_low_level():
-    """the Engineer oracle (reference_match on the low level: the reference's decisions, its moves lowered by
-    BaseDriver) plays a stretch of a Division A match against L1 with every act accepted by the low level's checks."""
+    """the Engineer oracle (reference_match on the low level: the reference's decisions as RobotCommands, its moves
+    lowered by BaseDriver) plays a stretch of a Division A match against L1 with every act accepted by the low level's
+    checks."""
     out = P.reference_match("match", level=1, seed=3, perception="truth", max_steps=1500, action_level="low")
     acts, refused = out["report"]["refused"][1], out["report"]["refused"][0]
     assert acts > 100 and refused == 0, out

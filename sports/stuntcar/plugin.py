@@ -37,7 +37,9 @@ LOW_SCHEMA = {
                     "doc": "valve openings 0-1 of the 10 nozzles in /spec nozzles order (" + ", ".join(n[0] for n in S.NOZZLES)
                            + "); the valves follow with 20 ms lag + 5 ms dead time"},
         "wheels": {"type": "vector", "len": 4, "min": -S.CAR["T_wheel_max"], "max": S.CAR["T_wheel_max"], "unit": "N m",
-                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward)"},
+                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward); rear-wheel drive: fl and fr have no "
+                          "motor (ignored), rl and rr up to this limit and above their base speed no more than the motor's "
+                          "power (/spec stunt.car motor_power_W)"},
         "brake": {**NUM, "min": 0.0, "max": 1.0, "default": 0.0,
                   "doc": f"friction brakes on all four wheels, 0-1 of {S.CAR['T_brake_max']:.0f} N m per wheel (on top of the motors)"},
         "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s",
@@ -355,9 +357,11 @@ class StuntSport:
                                                   "points = the degree of difficulty measured from the attitude trajectory in the "
                                                   "air (stunt.scoring; flight_content, trick_difficulty) x execution (10 minus the "
                                                   "landing deductions)",
-                                         "trickopen": "up to three scored jumps count, each its points x novelty (min(1, max(0.1, "
-                                                      "d / 0.4)), d = the trajectory distance to the jumps counted before it; the "
-                                                      "selection and order with the highest total count); points per run as in trick",
+                                         "trickopen": "the FIS Big Air rule: the best two scored jumps of different tricks count; "
+                                                      "\"different\" is judged by novelty: the counted pair is the one with the "
+                                                      "highest points(A) + points(B) x novelty(B vs A), novelty = min(1, max(0.1, "
+                                                      "d / 0.4)), d = the trajectory distance between the two (a near-duplicate "
+                                                      "counts 10 %); with one landed jump, its points; points per run as in trick",
                                          "distanceflight": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],

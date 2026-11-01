@@ -306,9 +306,8 @@ def test_exploit_hold_and_spin_loses_the_ball():
     fouls0 = r.fouls["blue"]
 
     def send(vx, vy, omega):
-        T.act(m, low, "A", {"type": "batch", "commands": [
-            {"type": "dribble", "entity": "1", "rpm": 3000},
-            {"type": "vel", "entity": "1", "vx": vx, "vy": vy, "omega": omega}]})
+        T.act(m, low, "A", {"robot_commands": [{"id": 1, "move_command": {"local_velocity": {
+            "forward": vx, "left": vy, "angular": omega}}, "dribbler_speed": 3000}]})
 
     def program():
         """the seat's program: only what the seat observes (its robot's own state, the tracker's ball)."""
