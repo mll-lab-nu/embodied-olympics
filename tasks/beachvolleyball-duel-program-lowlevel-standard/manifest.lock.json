@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:99588d6eb96fcd4b320389cd5538812c6bef6655343b64cd3bbd4085b05a8bdd",
+   "digest": "sha256:99c7a7dddb9687fa8188d785c30845b1d9cff494c2f76e6502f7bf21e8c4fe70",
    "ref": "beachvolleyball-judge@beachvolleyball-19"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f15d02e35265b7bf8aa017b3618d334e31ec24b5618816aa606e1ad8479cd7cf",
+   "digest": "sha256:83304a849b86369217109771be2973e560fa6c87526e1c3f6e552860281e2f42",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:a257abbfb8f530f2f969c2e9d562403a2fe38bc072731f02663e22c2208d6c2a",
+   "digest": "sha256:2760d1fbaa60d61010bfd6163926ad142d5d5defde7c717ecec8174cb5fadcbc",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:93f79cb2b90844f132aaff6e45a039c85f2893df08c1f130d5ce4495ec2b4bb3",
+   "digest": "sha256:81ddc903d3d0006a0646924a935f587c041563541fd89400c5358ba664c7dc01",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:e2de3306b30b3f9d4eb439142fa05957dfbdad6b3c6e37b81d69d132da003104",
+   "digest": "sha256:d6020b96c2455b80c035f8b9b93b89a529fe18be2795cd4d1bf8737bed619365",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:499e9a1a73da826ecc10bc2e594af48b7e8fd179f7db0dbdbd7c01f2a23e3abd",
+   "digest": "sha256:b4a9f6d0242d5c883c75c5652b1389a8045dcb8a37ef35297035ad4b53de1eeb",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:423e143b4961917f202d01d116a4274247c6888e2cec46a0f16771e73555b87a",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:2ef64db957b31bde093c03cbd499c9f372c1b4f09d6973af36ff037a575ad16b",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-19"

@@ -114,6 +114,8 @@ STALL_STEPS = 6000                                           # steps of a world 
 MATE = (2.4 * SCALE, 1.2 * SCALE)                            # D4: the server's partner's spot
 
 
+FEED_UNSEEN = 1000                                           # steps of a seat-mode match nobody observes (a replay):
+                                                             # its feed for the platform seat dropped
 PIN = {"pin_first": True}                                   # MatchConfig params: the seat serves first (first_toss)
 
 
@@ -162,8 +164,23 @@ class Volley(MatchBase):
         self.over = False
         self.waiting = False                                 # a rally ended: frozen until resume()
         self.frozen = 0                                      # steps asked for while frozen (STALL_STEPS)
+        # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): with MatchConfig.platform_seat (the Host's, every
+        # match of the single format) the scripted pair plays as a player seat: its program (scripted.Seat) in a process
+        # of its own plays on its own copy of the match, fed what the world applied (platform_observe: every command
+        # row and resume at its step, L steps late); its commands come back as a seat's acts (apply("scripted", row):
+        # platform_apply); the world gives its robots their legs (setup) and decides nothing for it. Without one (the
+        # tools' matches: b9.py, drill.py, levels.py; an episode recorded before) the pair plays inside the world
         self.scripted = None
-        if self.single and not self.no_opponent:
+        self.seat_mode = self.single and not self.no_opponent and bool(getattr(cfg, "platform_seat", None))
+        self.feed, self.fed_to = [], -1                      # seat mode: what the world applied, not yet observed
+                                                             # (platform_observe); the last boundary given
+        if self.seat_mode:
+            from core import parity
+            tm = parity.seat_timing(cfg, DECL)
+            self.seat_lat = max(1, tm.latency("camera") or 0)   # L: what the pair sees is this late
+            self.seat_lag = self.seat_lat + tm.lead()            # + the act path's lead (r + lead): the first step a
+                                                                 # play made on what it sees can take effect at
+        elif self.single and not self.no_opponent:
             import scripted
             self.scripted = scripted.team(self, [i for i in range(4) if self.team[i] == "scripted"], int(cfg.level or 1))
         self.setup()
@@ -198,6 +215,10 @@ class Volley(MatchBase):
         h = self.half[srv_side]
         if self.scripted:                                    # its robots' legs for this rally (before they are placed)
             self.scripted.prepare()
+        elif self.seat_mode:
+            import scripted
+            scripted.give_legs(self.W, [i for i in range(4) if self.team[i] == "scripted"], self.server,
+                               scripted.tech_of(int(self.cfg.level or 1)))
         for i in range(self.n):                              # (without an opponent: your two robots only)
             hi = self.half[self.team[i]]
             yaw = 0.0 if hi < 0 else math.pi
@@ -228,6 +249,8 @@ class Volley(MatchBase):
                                    "must be recorded again)")
             return []
         self.frozen = 0
+        if self.feed is not None and self.fed_to < 0 and self.k > FEED_UNSEEN:   # (nobody observes it: a replay, a
+            self.feed = None                                                     # tool; the feed kept no longer)
         self.control()
         events = self.W.step()
         self.k += 1
@@ -317,12 +340,49 @@ class Volley(MatchBase):
         self.waiting = True
 
     def resume(self):
+        if self.feed is not None and self.seat_mode:         # (the platform seat's copy resumes there too)
+            self.feed.append((self.k, "resume"))
         if self.waiting and not self.over:
             if self.scored and sum(self.score.values()) % S["switch_every"] == 0:
                 for s in self.half:
                     self.half[s] = -self.half[s]
             self.waiting = False
             self.setup()
+
+    # ------------------------------------------------------------------ the platform seat (core 0.5.6)
+    def platform_seats(self):
+        """The scripted pair plays as a player seat (MatchConfig.platform_seat): scripted.Seat."""
+        return ["scripted"] if self.seat_mode else []
+
+    def platform_observe(self, side, k):
+        """Under the world's lock after step k (and when a rally starts): the pair's observation of step k, L steps
+        late (L: the seat's camera latency): what the world applied at every boundary up to k - L not yet given (each
+        command row of both sides and each resume, in order: (step, "cmd", seat, command) or (step, "resume")) and that
+        boundary ({"to": k - L, "rows": [...]}), or None (nothing new). Its program plays its copy of the match on
+        with them (scripted.Seat): the levels read the ball off it through their eyes, the BOSS the truth and your
+        commands in force (sport.toml [formats.single] boss_text)."""
+        if side != "scripted" or not self.seat_mode or self.feed is None:
+            return None
+        to = int(k) - self.seat_lat
+        n = 0
+        while n < len(self.feed) and self.feed[n][0] <= to:
+            n += 1
+        rows, self.feed = self.feed[:n], self.feed[n:]
+        if not rows and to <= self.fed_to:
+            return None
+        self.fed_to = max(self.fed_to, to)
+        return {"to": to, "rows": rows}
+
+    def platform_apply(self, row) -> dict:
+        """A row of the pair's program takes effect (received as a seat's act, at r + the act path's lead): its commands sent in turn
+        (rows with k0: an early one waits for its step, a late one skips the steps past); a service planned for step
+        k_eff that comes later starts its rows then (the server stands still meanwhile: its toss and stroke only move
+        on, as before core 0.5.6)."""
+        cmds, late = row.get("cmds", []), self.k - int(row.get("k_eff", self.k))
+        if row.get("serve") and late > 0:
+            cmds = [[i, dict(c, k0=c["k0"] + late) if "k0" in c else c] for i, c in cmds]
+        why = [w for i, c in cmds if (w := self.W.command(int(i), c))]
+        return {"effect_step": self.k, **({"late_steps": late} if late > 0 else {}), **({"refused": why} if why else {})}
 
     # ------------------------------------------------------------------ referee
     def phase(self):
@@ -445,8 +505,11 @@ class Volley(MatchBase):
         return low_schema(self.entities(seat), open_control=self.open, walker=PLAYER_WALKER)
 
     def apply(self, seat, cmd):
+        if self.feed is not None and self.seat_mode:         # (the platform seat's copy applies it too)
+            import scripted
+            self.feed.append((self.k, "cmd", seat, scripted.plain(cmd)))
         if seat == "scripted":                               # a platform row: the scripted pair's commands
-            return self.scripted.install(cmd)
+            return self.platform_apply(cmd) if self.seat_mode else self.scripted.install(cmd)
         i = self.robot(seat, cmd["entity"])
         why = self.W.command(i, cmd)
         return {"refused": why} if why else {"effect_step": self.k}
@@ -759,7 +822,12 @@ class VolleySport:
         return Volley(cfg)
 
     def action_layer(self, level):
-        return HighLayer() if level == "high" else PlanLayer()   # fw-v1: the dormant skill-in-the-loop wiring removed
+        return HighLayer() if level == "high" else PlanLayer()
+
+    def platform_program(self, side, cfg):
+        """core 0.5.6: the scripted pair's program (scripted.Seat), built in the platform seat's process."""
+        import scripted
+        return scripted.Seat(self, cfg)   # fw-v1: the dormant skill-in-the-loop wiring removed
 
     def scene(self, cfg):
         from renderers.base import Scene
