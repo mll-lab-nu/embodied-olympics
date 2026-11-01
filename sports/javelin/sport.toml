@@ -179,7 +179,7 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your toolkit is /opt/robot/toolkit.toml: your robot's own models, /opt/robot/robot_only.xml (the robot alone, a site grip where the javelin is held) and /opt/robot/thrower.xml (the robot holding the javelin on flat ground: the match's physics without the scenery and the air), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the walking policy FALCON, the IK library bodies/control/kinematics.py): with it your own simulation of the robot follows a command sequence exactly as the match does. There is no throw skill and no library of throws at this level: you develop throw yourself (game spec skill_contract), and the match is graded as before"
 
 [timing]
-slowdown = 10
+slowdown = 1                         # real time x1 (UPDATE_v0.1 1.2; x10 up to 2026-10-31)
 start_timeout_s = 1800
 failure_rule = "If your program stops sending commands, your robot keeps its last command: a plan holds its last row (the servo keeps the joints at those targets with the plan's gains), a walk velocity stays in force on the walking policy, and before your first plan the robot stays in its stand; the trial's minute runs on, and a trial without a release by then is a failure."
 
@@ -231,8 +231,8 @@ renderer = "mujoco"
 scene = "stadium"                     # the venue the images show (sports/_kit/throwing/scene.py VARIANTS; $RO_THROWS_SCENE
                                       # overrides): the open-air stadium, as real javelin is thrown outdoors, in the wind;
                                       # the throws' indoor hall (Chi, 10-16) changed for the javelin by the user 10-22
-frame_budget_ms = 4000                # one 640 x 360 tile on the CPU (osmesa), while the robot stands ready or on request (three
-                                      # tiles before 2026-10-29)
+frame_budget_ms = 1000                # one 640 x 360 tile of the players' light build (scene.py) on the CPU (osmesa): p50 14 ms,
+                                      # p99 19 ms (LP 3) on a cluster A Xeon Gold 6230R core, PNG level 1 about 10 ms more
 columns = 1                           # the head camera
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so your robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
 robot_cameras = [{ camera = "head_left", name = "head", width = 640, height = 360, mount = { pos_m = [0.0576235, 0.01753, 0.41987], pitch_rad = 0.0, fovy_deg = 42.5 } }]
@@ -244,13 +244,22 @@ robot_cameras = [{ camera = "head_left", name = "head", width = 640, height = 36
                                       # turning its waist or body (the throwing kit's mount, world.mount_cameras)
 venue_cameras = false                 # no venue camera (2026-10-29): the windsocks are read from the head camera; each trial's
                                       # mark or foul is in the reply (last)
-render_threads = 2                    # llvmpipe threads of the seat's render process (LP_NUM_THREADS); one seat renders
-latency_steps = 20                    # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at step c + 20,
-                                      # 200 ms of game time; a later drawing is a render miss): one drawing (3 tiles, osmesa, PNG,
-                                      # render_threads 2) took p50 1.71 s, p99 1.81 s in the official image on 2 cluster A cores (10-22,
-                                      # 200 drawings of a final's ready and moving states; the venue's 2 tiles alone p50 1.20 s, p99
-                                      # 1.25 s; about 0.6 s with 3 tiles on the 7950X), 1.81 s / 0.1 s + 1 = 20 (15 with 2 tiles);
-                                      # to measure again in the full-load calibration. The images show the windsocks and the last landing
+camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): the head camera takes a frame at every 10 ms control step,
+                                      # drawn in the background; observe returns at once the frame taken latency_steps before
+latency_steps = 2                     # L: the frame of step c is delivered at c + 2 (20 ms), the 10 ms control step's L of
+                                      # UPDATE_v0.1 1.2 (badminton's too)
+render_workers = 3                    # frames drawn at once (RO_CAMERA_WORKERS): 100 frames a second at x1, each drawn and
+                                      # encoded in 12-24 ms (the machines below)
+render_procs = 1                      # one tile a frame (RO_CAMERA_PROCS)
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS): 2 halves LP 1's 21 ms, 3 gives no
+                                      # more at p50 (cluster A 6230R); 3 x 2 of the world's 10 drawing vCPU
+png_level = 1                         # zlib level of the images (lossless; UPDATE_v0.1 3)
+
+[observation.camera_lod]              # camera-only simplification (core 0.5.4): the players' images only, never the physics or
+                                      # the spectators' video (with scene.py's light build: dressing camera)
+plane_grid = { ground = 5.0 }         # the ground plane's render grid (0.1 m: 6000 squares a side, clipped by MuJoCo; one
+                                      # tiling grass texture, no change)
+msaa = 0                              # no multisampling (jagged edges)
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
 world = { origin = "where the arc crosses the runway's middle line, on the ground", "+x" = "down the runway, the middle of the landing sector", "+y" = "left", "+z" = "up" }
