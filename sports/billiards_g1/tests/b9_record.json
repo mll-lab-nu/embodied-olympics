@@ -40,7 +40,7 @@
  "clean_share": 0.8579,
  "planned": {
   "turns": 7826,
-  "ok": 6062
+  "ok": 6487
  },
  "infeasible": [
   {
@@ -1418,7 +1418,7 @@
     "clean": true
    },
    "plan": "ok",
-   "eval_s": 13.17,
+   "eval_s": 12.34,
    "shot": {
     "requested": {
      "type": "shoot",
@@ -1531,8 +1531,8 @@
     "target": null,
     "clean": true
    },
-   "plan": "refit: error 4.5 mm, feet 3.2 mm, clearance 6.2 mm",
-   "eval_s": 58.86,
+   "plan": "ok",
+   "eval_s": 69.21,
    "shot": {
     "requested": {
      "type": "shoot",
@@ -1644,7 +1644,7 @@
     "clean": true
    },
    "plan": "ok",
-   "eval_s": 15.24,
+   "eval_s": 15.62,
    "shot": {
     "requested": {
      "type": "shoot",
@@ -1760,7 +1760,7 @@
     "legal_of_first_40": 36,
     "cushion_m": 0.266
    },
-   "eval_s": 79.44,
+   "eval_s": 81.95,
    "shot": {
     "requested": {
      "type": "shoot",
@@ -1788,5 +1788,5 @@
    }
   }
  ],
- "date": "2026-10-28"
+ "date": "2026-11-01"
 }
