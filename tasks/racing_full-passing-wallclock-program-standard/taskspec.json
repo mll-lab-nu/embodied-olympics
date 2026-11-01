@@ -49,7 +49,7 @@
     "workers": 2
    },
    "status": "measured",
-   "vcpu": 8
+   "vcpu": 4
   },
   "platform_seat": {
    "vcpu": 8

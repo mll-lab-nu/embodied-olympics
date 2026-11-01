@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:2cfac519169dbe7b074ab9fc498b9cbc3402f967c7a78fe75c902522917cc93b",
+   "digest": "sha256:2f21cf2854d7c132b99eca95701c234fd7d14a66517d0f212247fd7e4c31d9bd",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-4+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:4551ec6eba5bc7582e27c3c1520e9633e8d789cfe0a0d9e792934069d34e26ed",
+   "digest": "sha256:63f6ed97bab03fe435e19de45d5d8c5e38e8d0fd944f9c3369a3533c5d9203b9",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-4+core-0.5"
   }
@@ -114,7 +114,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-engineer",
  "taskspec": {
-  "digest": "sha256:811675111a26f3a45aca856fdff4c0d12f0ed9565c8fe5f98ae123a15ce7dc57",
+  "digest": "sha256:e489130e84ae1e836193b185cbaad954e869690855e3f69c7760ec79968845cb",
   "path": "taskspec.json"
  }
 }
