@@ -25,7 +25,8 @@ declare -A FILES=(
 # skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
 # moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
 # test_b9_receives_legal_services (beachvolleyball): not a failure, too long for a file's 1200 s: its 100 services take
-# over an hour; tools/check stage 6 runs it ([modes] b9_test), the CI its first 6 (test_b9_first_services_received).
+# over an hour; run it in the sport's image (python3 -m skilleval.runtest /srv/sport/plugin.py <test>; tools/check
+# stage 6 runs [modes] b9_test only for a legacy skill task), the CI its first 6 (test_b9_first_services_received).
 declare -A SKIP=(
   [beachvolleyball:tests/test_beachvolleyball.py]="test_b9_receives_legal_services"
   [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"

@@ -855,8 +855,10 @@ def test_b9_receives_legal_services():
     state) on the real robots receive some of 100 legal services (any depth, side, arc and wind). The 90 % of the rule
     is not asserted: the court the user chose (0.7 x, D7; the user's decision of 10-23: the official rules even where
     the robots stay below 90 %) gives 56 / 100 on task 27's bench (the back half 82 %, the front half 23 %); the
-    release card reports the rate. All 100 take over an hour: tools/check stage 6 runs this test ([modes] b9_test);
-    the CI skips it (tools/ci/runner/sport_tests.sh SKIP) and runs test_b9_first_services_received."""
+    release card reports the rate. All 100 take over an hour: run this test in the sport's image (python3 -m
+    skilleval.runtest /srv/sport/plugin.py test_b9_receives_legal_services; [modes] b9_test: tools/check stage 6 runs
+    it only for a legacy skill task); the CI skips it (tools/ci/runner/sport_tests.sh SKIP) and runs
+    test_b9_first_services_received."""
     rate = b9.run(100)
     print(f"B9 upper-bound receive rate {rate:.2f} of 100 legal services")
     assert rate > 0, rate
