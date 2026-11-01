@@ -695,7 +695,7 @@ class TwinWorld:
         too_high = self.zmax_since_touch > p.goal_height_max
         goal = torch.where(in_goal & ~too_high & ~self.goal_latch, torch.sign(x).long(), torch.zeros_like(self.k))
         self.goal_latch = self.goal_latch | in_goal
-        out = ((x.abs() > p.out_x) | (y.abs() > p.out_y)) & (goal == 0)
+        out = ((x.abs() > p.out_x) | (y.abs() > p.out_y)) & ~in_goal          # a ball in a goal is not out
         self.score[:, 0] += (goal > 0).long()
         self.score[:, 1] += (goal < 0).long()
         self.charge = (self.charge + p.charge_rate * self.dt).clamp_max(1.0)
