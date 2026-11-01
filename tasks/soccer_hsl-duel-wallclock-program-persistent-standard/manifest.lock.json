@@ -43,7 +43,7 @@
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:2024cb060a6c51220f38ac59c4b30dfddf4bafa78080cbbc3329aea4e3eb22b0",
+   "digest": "sha256:32554121c7f88b8358ac444d0678d122ba8eff30e77cb3a86799b6155cabfaf7",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5117d7d2979c09052abdf35949480b765e03aa1509ec1158f5a49f5888ff0bd2",
+   "source": "sha256:7c2d11c47b39cb8a9f85243621108d8c5c94baef4ce5eafe64ed62102a69c6b0",
    "stale": null
   },
   "resolver": "framework.task.lock",
