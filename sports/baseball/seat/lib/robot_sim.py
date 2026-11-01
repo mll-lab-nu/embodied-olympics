@@ -1,20 +1,23 @@
 """Robot-only physics (toolkit: /opt/ro/lib/robot_sim.py): one G1 of a role as this sport mounts it (robot_model.py:
 the batter's bat in both hands, a fielder's glove on the left hand and its throwing hand on the right, the head
-camera's tilt, the self-collision pairs) alone on flat ground, standing in the walking policy's stance with the
-library's rest pose, or with the 29 joints you give it (e.g. those a pitch placed your robot with: the observation's
-robots[R].joints; the legs on the walker or yours), driven by the robot library
-code the match runs (bodies: the rig, FALCON on the legs, OpenArbiter with your gains within the caps and feed-forward
-torques, the servo's motor curves and torque limits) at the match's steps (10 ms control steps of ten 1 ms physics steps, MuJoCo's implicitfast). No field,
+camera's tilt, the self-collision pairs) alone on flat ground, standing in the body's stance (body.toml [legs]) with
+the library's rest pose, or with the 29 joints you give it (e.g. those a pitch placed your robot with: the observation's
+robots[R].joints), its legs yours, held where they stand as the match's placing holds them (the stance gains 1000 /
+20 with the stance's static torques fed forward), driven by the robot library code the match runs (bodies: the rig
+with no walking policy, OpenArbiter with your gains and feed-forward torques, the servo's motor curves and torque
+limits) at the match's steps (10 ms control steps of ten 1 ms physics steps, MuJoCo's implicitfast). No field,
 ball, other robot or umpire: the match's world runs in the simulator, not in your container.
 
     from robot_sim import RobotSim
     sim = RobotSim("batter")                 # or "pitcher", "catcher", "fielder"; at (x, y) facing yaw (default the
                                              # match's place: the batter in its box, the pitcher behind the rubber, the
-                                             # catcher in its box, the first baseman at its station); the legs
-                                             # on the walker (legs="walk") or yours, held where they are ("agent");
-                                             # joints=[29]: placed with these joints, its feet on the ground
-    sim.command(q=Q, walk=None, qd=None, tau=None, kp=None, kd=None)   # as the match's joints action: None or why
-                                             # it was refused (kp / kd within the caps, tau fed forward)
+                                             # catcher in its box, the first baseman at its station); its legs
+                                             # yours, held where they stand (hold=False: at the platform's gains,
+                                             # no torques fed forward); joints=[29]: placed with these joints, its
+                                             # feet on the ground
+    sim.command(q=Q, qd=None, tau=None, kp=None, kd=None)   # as the match's joints action: None or why it was
+                                             # refused (any non-negative kp / kd, tau fed forward; no walk: there is
+                                             # no walking policy)
     sim.plan(groups, Q, QD=None, TAU=None, kp=None, kd=None)   # as the match's plan action (from the next step)
     robot_model.static_leg_torques(role, q)  # a stance's static leg torques (the match's placing feeds them forward)
     sim.step(n)                              # n control steps
@@ -43,6 +46,7 @@ import numpy as np  # noqa: E402
 import field as F  # noqa: E402
 import robot_model as R  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
+from bodies.unitree_g1 import body as G1B  # noqa: E402
 from bodies.unitree_g1.body import STAND_Z  # noqa: E402
 
 ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "catcher": R.CATCHER, "fielder": R.FIELDERS[0]}
@@ -56,7 +60,8 @@ def first_station() -> tuple[float, float, float]:
 
 PLACES = {"batter": F.BATTER_SPOT, "pitcher": F.MOUND, "catcher": F.CATCHER,
           "fielder": first_station()}                 # the match's places (field.py: the seat's /opt/ro/sim/field.py)
-WALKER = "falcon_legs"                               # the match's ([modes.low] walker): FALCON on the legs only
+WALKER = "none"                                      # the match's ([modes.low] walker): no walking policy
+HOLD_KP, HOLD_KD = [1000.0] * 12, [20.0] * 12        # the placing's hold of the legs (the platform's stance gains)
 FOOT_Z = 0.035                                       # m: the soles' sites above the ground when placed with joints
                                                      # (the sites sit 3.5 cm above the soles' contact spheres' bottom)
 SCENE = f"""<mujoco model="g1_alone">
@@ -72,9 +77,45 @@ SCENE = f"""<mujoco model="g1_alone">
 </mujoco>"""
 
 
+class Stance:
+    """No walking policy (the match's [modes.low] walker "none"): the walker's interface with nothing behind it, the
+    legs' stance and PD of body.toml [legs] (the vendor's deployment stance and gains: where an agent's legs start)."""
+
+    def __init__(self, D, **kw):
+        Lg = D["legs"]
+        self.default = np.array(Lg["stance"], float)
+        self.kp, self.kd = np.array(Lg["kp"], float), np.array(Lg["kd"], float)
+
+    def reset(self):
+        pass
+
+    def step(self, *args, **kw):
+        return self.default.copy()
+
+    def wrist_torque(self, kp):
+        return np.zeros(14)
+
+    def state(self):
+        return np.zeros(0)
+
+
+def rig_without_walker(m, prefix: str):
+    """The robot library's rig with no walking policy. G1Rig builds its walker from body.walker_class, and the seat
+    holds no walker's module ([seat.low] policies = []), so Stance stands in for that class while the rig is built
+    (walker "agile": the branch that takes the policy's own kp / kd)."""
+    saved = G1B.walker_class
+    G1B.walker_class = lambda walker: Stance
+    try:
+        rig = R.B.rig(m, prefix, hand=None, walker="agile")
+    finally:
+        G1B.walker_class = saved
+    rig.walker = WALKER
+    return rig
+
+
 class RobotSim:
     def __init__(self, role: str = "batter", x: float | None = None, y: float | None = None, yaw: float | None = None,
-                 walker: str = WALKER, legs: str = "walk", joints=None):
+                 joints=None, hold: bool = True):
         i = self.i = ROLES[role]
         p = self.prefix = R.prefix(i)
         root = ET.fromstring(SCENE)
@@ -84,11 +125,11 @@ class RobotSim:
         self.model = m = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
         contact_bits(m, p)
         self.data = d = mujoco.MjData(m)
-        self.rig = rig = R.B.rig(m, p, hand=None, walker=walker)
+        self.rig = rig = rig_without_walker(m, p)
         self.arb = arb = OpenArbiter(rig, gains="capped", feedforward=True)
         x0, y0, yaw0 = PLACES[role]
         x, y, yaw = x0 if x is None else x, y0 if y is None else y, yaw0 if yaw is None else yaw
-        rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)    # the walking policy's stance, the rest pose
+        rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)    # the body's stance (body.toml [legs]), the rest pose
         if joints is not None:                         # the joints given: the feet put back on the ground
             q = np.asarray(joints, float)
             d.qpos[arb.qadr] = q
@@ -98,7 +139,12 @@ class RobotSim:
             d.qpos[rig.fqadr + 2] -= low - FOOT_Z
         if i == R.BATTER:
             self._arm_bat()
-        arb.reset(d, legs=legs)
+        arb.reset(d, legs="agent")
+        if hold:                                       # as the match places a player's robot: its legs held there
+            q = d.qpos[arb.qadr].copy()
+            tau = R.static_leg_torques(i, q)
+            why = arb.plan(d, ["legs"], [q[:12]], None, [tau], kp=HOLD_KP, kd=HOLD_KD)
+            assert why is None, why
         d.qacc_warmstart[:] = 0.0
         mujoco.mj_forward(m, d)
 
@@ -115,8 +161,8 @@ class RobotSim:
         d.qpos[qa + 3:qa + 7] = q
         d.qvel[va:va + 6] = 0.0
 
-    def command(self, q=None, walk=None, qd=None, tau=None, kp=None, kd=None) -> str | None:
-        return self.arb.command(self.data, q=q, walk=walk, qd=qd, tau=tau, kp=kp, kd=kd)
+    def command(self, q=None, qd=None, tau=None, kp=None, kd=None) -> str | None:
+        return self.arb.command(self.data, q=q, qd=qd, tau=tau, kp=kp, kd=kd)
 
     def plan(self, groups, Q, QD=None, TAU=None, kp=None, kd=None) -> str | None:
         return self.arb.plan(self.data, groups, Q, QD, TAU, kp, kd)

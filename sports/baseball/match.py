@@ -49,7 +49,7 @@ DECL = load(os.path.dirname(os.path.abspath(__file__)))
 BROADCAST = {"name": "broadcast", **{k: v for k, v in DECL["broadcast"]["camera"].items() if k != "name"}}
 LOW = DECL["modes"]["low"]
 OPEN = LOW.get("official", "skill") == "open"   # the low level is open robot control (the user's decision, 2026-10-18)
-assert LOW.get("walker") == R.WALKER, "[modes.low] walker is robots.WALKER (FALCON on the legs)"
+assert LOW.get("walker") == "none", "[modes.low] walker: none (the players are given no walking policy: g1team.OwnLegs)"
 HALF_S = float(DECL["termination"]["max_unit_sim_s"])   # s: a half-inning's time limit, its last result shown (D13)
 CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lookat": [0.2, 0.3, 0.6],
                "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher: the broadcast's
@@ -154,6 +154,7 @@ class Baseball(MatchBase):
         self.open = cfg.action_level == "low" and OPEN       # open robot control: the players' robots
         self.seat_sides = set(sides)                         # the sides a seat plays (single: not the scripted team)
         self.W = World()
+        self.W.team.sense_seed = int(cfg.seed or 0)       # the joint sensing's seed: the match's (bodies/README.md §3.1)
         self.slots: dict = {}                                # the batting side's lineup id -> its offence slot
         self.commander: list = [None] * R.N                  # open control: (side, entity) commanding each robot
         self.usage: dict = {}                                # (side, entity) -> its robots' owner log (walker_usage)
@@ -597,7 +598,7 @@ class Baseball(MatchBase):
     # ------------------------------------------------------------------ actions
     def schema(self, seat):
         import lowcmd
-        return lowcmd.schema(self.entities(seat), self.open)
+        return lowcmd.schema(self.entities(seat), self.open, walker=not self.open)   # a player: no walking policy
 
     def apply(self, seat, cmd):
         return self.do(self.side_of_seat(seat), cmd)

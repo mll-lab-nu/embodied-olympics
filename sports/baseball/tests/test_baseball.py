@@ -640,30 +640,32 @@ def test_bad_actions_are_refused():
 
 
 def test_open_robot_control():
-    """Open robot control ([modes.low] official = "open"): in a low-level match the robots a player's side commands at
-    a pitch are on OpenArbiter (the player's gains within body.toml [lowlevel] caps, feed-forward torques, FALCON on
-    the legs), a peer level's on it too with the platform's runner on the legs (the BOSS's on the plain arbiter:
-    test_opponents.py), the high level's on
-    the plain arbiter with FALCON, set at each placement; the batter, the pitcher and the catcher are placed with
-    their legs the player's, held at the stance with the caps' gains and the static torques fed forward (they stand
-    still); joints passes the command to the arbiter unchanged (gains within the caps and torques taken, gains beyond
-    them refused); a joints without q or walk and the platform's reach are refused; the walker's use is recorded per
-    side and robot over the steps the side commanded it (final_fields walker_usage), not at the high level."""
+    """Open robot control ([modes.low] official = "open"; [seat.low] policies = []): in a low-level match the robots a
+    player's side commands at a pitch are on OwnLegs (the OpenArbiter with no walking policy: the player's gains and
+    feed-forward torques, the legs always the player's), a peer level's on the OpenArbiter with the platform's runner
+    on the legs (the BOSS's on the plain arbiter: test_opponents.py), the high level's on the plain arbiter with
+    FALCON, set at each placement; the batter, the pitcher and the catcher are placed with their legs the player's,
+    held at the stance with the stance gains and the static torques fed forward (they stand still); joints passes the
+    command to the arbiter unchanged (any non-negative gain and torques taken, a negative gain refused); a joints
+    without q, a joints with walk, walk, walk_plan, the legs' release and the platform's reach are refused; the
+    walker's use is recorded per side and robot over the steps the side commanded it (final_fields walker_usage: never
+    the walker), not at the high level."""
     from bodies.control.arbiter import Arbiter
     from bodies.control.opencontrol import OpenArbiter
+    from g1team import OwnLegs
     single = MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, first="A", action_level="low",
                          level=1)
     m = match(single)
     s = m.batter_slot()
     a = m.W.team.arbs[s]
-    assert m.batting() == "A" and type(a) is OpenArbiter and (a.gains_mode, a.feedforward) == ("capped", True)
-    assert a.rig.walker == "falcon_legs" and type(a.rig.policy).__name__ == "Falcon"
+    assert m.batting() == "A" and type(a) is OwnLegs and (a.gains_mode, a.feedforward) == ("capped", True)
     assert all(type(m.W.team.arbs[i]) is OpenArbiter and type(m.W.team.arbs[i].rig.policy).__name__ == "Runner"
                for i in R.DEFENCE)                  # level 1, a peer: the players' arbiter, the runner's legs
-    assert all(type(match(DUEL).W.team.arbs[i]) is OpenArbiter for i in R.DEFENCE)
+    assert all(type(match(DUEL).W.team.arbs[i]) is OwnLegs for i in R.DEFENCE)
     assert all(type(a) is Arbiter and type(a.rig.policy).__name__ == "Falcon" for a in match(HIGH).W.team.arbs)
     layer = SPORT.action_layer("low")
-    assert "joints" in m.schema("A") and "reach" not in m.schema("A")
+    assert "joints" in m.schema("A") and not {"reach", "walk", "walk_plan"} & set(m.schema("A"))
+    assert "walk" not in m.schema("A")["joints"]
     assert {"tau", "kp", "kd"} <= set(m.schema("A")["joints"])
     assert refused(layer, m, "A", {"type": "reach", "entity": "b1", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5})
     assert m.W.command(s, {"type": "reach", "x": 1.0, "y": 0.0, "z": 0.5, "s": 0.5}, m.k).startswith("reach")
@@ -678,19 +680,20 @@ def test_open_robot_control():
     caps = R.HOLD_KP.tolist()
     assert "rejected" in act({"type": "joints", "entity": ent, "q": st["targets"], "kp": -1.0})   # negative: refused
     assert refused(layer, m, "A", {"type": "joints", "entity": ent})
+    assert refused(layer, m, "A", {"type": "walk", "entity": ent, "v": [0.5, 0.0, 0.0]})
+    assert refused(layer, m, "A", {"type": "walk_plan", "entity": ent, "v": [0.5, 0.0, 0.0]})
+    assert refused(layer, m, "A", {"type": "release", "entity": ent, "group": "legs"})
+    assert refused(layer, m, "A", {"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]})
+    assert a.walk(m.W.data, [0.5, 0.0, 0.0]) and st["walker"]["name"] is None
     assert act({"type": "joints", "entity": ent, "q": st["targets"], "kp": caps, "kd": R.HOLD_KD.tolist(),
                 "tau": st["tau_ff"]}) == {"effect_step": m.k}
     for _ in range(20):
         m.step()
     st2 = m.observe("A")["robots"][ent]
     assert st2["owners"]["legs"] == "plan" and abs(st2["z"] - st["z"]) < 0.01
-    assert act({"type": "joints", "entity": ent, "q": st["targets"][12:], "walk": [0.0, 0.0, 0.0]}) == \
-        {"effect_step": m.k}
-    for _ in range(20):
-        m.step()
     u = m.final_fields()["walker_usage"]["A"]
     assert set(u) == {ent}, u
-    assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 20 and u[ent]["switches"] == 1, u
+    assert u[ent]["agent_steps"] == 20 and u[ent]["walker_steps"] == 0 and u[ent]["switches"] == 0, u
     assert "walker_usage" not in match(HIGH).final_fields()
 
 
@@ -1281,15 +1284,29 @@ def test_robot_sim_places_the_feet_on_the_ground():
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     import robot_sim as RS
     import robot_model as RM
-    assert RS.FOOT_Z == 0.035 and RS.WALKER == "falcon_legs"
+    assert RS.FOOT_Z == 0.035 and RS.WALKER == "none"
     q = list(R.STANDS["batter"]["legs"]) + list(R.READY[R.BATTER])
-    sim = RS.RobotSim("batter", joints=q, legs="agent")
+    sim = RS.RobotSim("batter", joints=q, hold=False)
     z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
     tau = RM.static_leg_torques(RM.BATTER, q) + [0.0] * 17
     assert sim.command(q=q, tau=tau, kp=R.HOLD_KP.tolist(), kd=R.HOLD_KD.tolist()) is None
     assert sim.command(q=q, kp=-1.0) is not None                                      # a negative gain: refused
     sim.step(100)
     assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
+
+
+def test_robot_sim_needs_no_walking_policy(monkeypatch):
+    """The seat holds no walker's module ([seat.low] policies = []): robot_sim builds its robot without one (Stance)
+    and the robot stands, held by the placing (the walkers' modules blocked as the seat's missing files)."""
+    sys.path.insert(0, str(HERE / "seat" / "lib"))
+    import robot_sim as RS
+    for mod in ("falcon", "agile", "unitree_walk"):
+        monkeypatch.setitem(sys.modules, f"bodies.unitree_g1.{mod}", None)          # import -> ImportError
+    sim = RS.RobotSim("fielder")
+    assert isinstance(sim.rig.policy, RS.Stance) and sim.rig.walker == "none"
+    z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
+    sim.step(100)
+    assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.01
 
 
 def test_head_camera_is_the_real_g1s():

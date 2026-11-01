@@ -1,6 +1,6 @@
 """The players' control: the robot library's Unitree G1s (robots.py), each driven only through its joint-group arbiter
-(bodies/control/arbiter.py: a walking policy walks the legs, the players' robots.WALKER = FALCON on the legs, the
-scripted team's the platform's runner put in the same rig slot, set_control; every motor torque goes through the
+(bodies/control/arbiter.py: a walking policy walks the legs, robots.WALKER = FALCON on the plain arbiter's legs, the
+scripted team's the platform's runner put in the same rig slot; a low-level player's robot has none: OwnLegs, set_control; every motor torque goes through the
 library's servo, bodies/servo.py). The G1 part of the world (world.py owns one Players); as
 field hockey's g1team.py but for the implements (here the bat and the gloves) and the rows (the whole upper body).
 
@@ -125,6 +125,41 @@ class Gravity:
         return out
 
 
+NO_WALKER = "no walking policy: your program drives the legs (joints with 29 targets)"
+
+
+class OwnLegs(OpenArbiter):
+    """Open robot control with no walking policy (sport.toml [seat.low] policies = []; UPDATE v0.1: the Engineer seat
+    is given nothing): a player's robot's legs are always its own. walk (a command or joints' walk) and the legs'
+    release are refused; no walker runs, not even in the shadow (observe's walker shows none). Placed, its legs are
+    the player's held where they stand (Players.place: the platform's stance gains and static torques)."""
+
+    def reset(self, d, legs="agent"):
+        super().reset(d, legs="agent")
+
+    def walk(self, d, cmd):
+        return NO_WALKER
+
+    def command(self, d, q=None, walk=None, **kw):
+        return NO_WALKER if walk is not None else super().command(d, q=q, **kw)
+
+    def release(self, d, group):
+        return NO_WALKER if group == "legs" else super().release(d, group)
+
+    def _walk_targets(self, d):
+        """No walker: the legs' targets are the agent's (begin_step keeps them)."""
+
+    def observe(self, d) -> dict:
+        out = super().observe(d)
+        out["walker"] = dict(name=None, active=False)
+        return out
+
+    def spec(self) -> dict:
+        out = super().spec()
+        out["walker"] = None
+        return out
+
+
 class Players:
     def __init__(self, model, data, n, walking, low=None, prefixes=None):
         """n players named robots.prefix(i) (or `prefixes`), each on the plain arbiter with FALCON on the legs
@@ -139,6 +174,8 @@ class Players:
         self.walker_on: list = [None] * n                # "stand": FALCON) and the one on the legs (swap)
         self.control = [("plain", None)] * n             # per player: its arbiter and legs (set_control)
         self.open: set = set()                           # the robots under open robot control (set_control)
+        self.sense_seed = 0                              # the joint sensing's seed (bodies/sensing.py, #416): the
+                                                         # match's (Baseball sets it); stream i: by robot, not side
         self.held_plain: set = set()                     # of those, the ones placed held as the platform's are (a
                                                          # peer level's: set_control plain_hold)
         self.owner_logs: list = [[] for _ in range(n)]   # an open robot's owner log before its placements (the
@@ -169,11 +206,11 @@ class Players:
     # ------------------------------------------------------------------ open robot control
     def set_control(self, i, on: bool, legs=None, plain_hold: bool = False):
         """Robot i from its next placement (place) on: under open robot control (on: a low-level player's robot; an
-        OpenArbiter, the player's gains within body.toml [lowlevel] caps and feed-forward torques, FALCON on the legs
-        an optional service) or on the plain arbiter (the high level's, an idle robot's: FALCON on the legs; the
+        OpenArbiter, the player's gains (any non-negative) and feed-forward torques; with no walking policy, OwnLegs:
+        the legs always the player's) or on the plain arbiter (the high level's, an idle robot's: FALCON on the legs; the
         scripted team's: legs = (key, install, walking): install(arb) puts the platform's runner on the legs, walking
         its limits for the navigator). plain_hold (a peer level's robot under open control): placed in a held stance
-        as the plain arbiter's are (stance_hold: the legs held at their angles at the caps). Its rig is kept (its
+        as the plain arbiter's are (stance_hold: the legs held at their angles at the stance gains). Its rig is kept (its
         self-collision record), its owner log so far too (take_log)."""
         (self.held_plain.add if on and plain_hold else self.held_plain.discard)(i)
         key = ("open" if on else "plain", None if legs is None else legs[0])
@@ -186,7 +223,9 @@ class Players:
             rig.policy = Falcon(R.B.decl, arm_actor=False)
             rig.lkp, rig.lkd, rig.residual = rig.policy.kp, rig.policy.kd, False
             rig.leg_targets = rig.policy.default.copy()
-        arb = OpenArbiter(rig, gains="capped", feedforward=True) if on else Arbiter(rig)
+        own = on and legs is None and not plain_hold      # a player's robot: no walking policy (OwnLegs)
+        arb = (OwnLegs if own else OpenArbiter)(rig, gains="capped", feedforward=True, sensing=(self.sense_seed, i)) \
+            if on else Arbiter(rig)                     # capped gains / feed-forward: the joint sensing on (#416)
         self.walkers[i] = self.walker_on[i] = None
         if legs is not None:
             stand = self._walker(arb, self.walking)      # FALCON's, before the runner takes the rig's slot
@@ -259,8 +298,8 @@ class Players:
         a = self.arbs[i]
         r = lambda v, n: [round(float(x), n) for x in v]                                   # noqa: E731
         return {"owners": dict(a.owner),
-                "walker": {"name": a.rig.walker, "active": a.owner["legs"] == "walk",
-                           "targets": r(a.walker_q, 4)},
+                "walker": {"name": None, "active": False} if isinstance(a, OwnLegs) else   # none: a player's
+                          {"name": a.rig.walker, "active": a.owner["legs"] == "walk", "targets": r(a.walker_q, 4)},
                 "gains": {"kp": r(a.kp, 1), "kd": r(a.kd, 2)}, "tau_ff": r(a.ff, 3),
                 "saturated": sorted({j for j, _ in a.saturated})}
 
@@ -287,6 +326,8 @@ class Players:
         self.owner_logs[i] += self._new_log(i)
         arb.reset(d)
         self.log_from[i] = 0
+        if isinstance(arb, OwnLegs):    # no walking policy: its legs held where it stands until its own command
+            self.own_hold(i)
         self.plans[i] = self.pending[i] = self.refused[i] = self.handoff[i] = None
         self.waiting[i] = Waiting()
         self.parked.pop(i, None)
@@ -643,7 +684,7 @@ class Players:
     def stance_hold(self, i, name: str):
         """Robot i, placed in stance robots.STANDS[name] (the batter's, the pitcher's, the catcher's), held there
         until its next command: under open robot control its legs are the player's (owner plan) at the stance's
-        joint targets with the kp / kd caps (body.toml [lowlevel]) and the stance's static leg torques fed forward
+        joint targets with the platform's stance gains (robots.HOLD_KP / HOLD_KD) and the stance's static leg torques fed forward
         (robots.stance_torques: it stands still; a LowCmd held, the player's own commands replace it), its waist and
         arms held by the body at their placed pose; on the plain arbiter (and a peer level's robot: held_plain) its
         legs held at their angles (hold_legs: the stance the platform's pitches, swings and catches were calibrated
@@ -656,6 +697,19 @@ class Players:
         why = arb.plan(self.data, ["legs"], [R.STANDS[name]["legs"]], None, [list(tau)], kp=R.HOLD_KP[L].tolist(),
                        kd=R.HOLD_KD[L].tolist())
         assert why is None, why
+
+    def own_hold(self, i):
+        """A player's robot without a walking policy (OwnLegs), just placed: its legs the player's (owner plan), held at
+        their angles with the platform's stance gains (robots.HOLD_KP / HOLD_KD) and their static torques fed forward
+        (robots.held_torques), so it stands still until its own command replaces it (a LowCmd held)."""
+        arb = self.arbs[i]
+        L = arb.GROUPS["legs"]
+        q = tuple(round(float(x), 4) for x in self.data.qpos[arb.qadr])
+        last = arb.last_plan_step                         # the platform's hold: not one of the player's plans
+        why = arb.plan(self.data, ["legs"], [list(q[:12])], None, [list(R.held_torques(i, q))],
+                       kp=R.HOLD_KP[L].tolist(), kd=R.HOLD_KD[L].tolist())
+        assert why is None, why
+        arb.last_plan_step = last
 
     def release_legs(self, cmd, k0: int | None = None, walker: str | None = None) -> dict:
         """The legs back to the walking policy at control step k0, or once a plan of every group (lower's legs

@@ -5,7 +5,7 @@ and not the reference players (builtin_players.py, lowlevel/reference); it share
 of the sport's modules. It runs in its own container next to a seat's practice service and plays the other side of a
 practice world through the player's interface only: its side's observation (the whitelisted state: the game, its
 robots' bodies, its stations; the camera images: its robots' head cameras, the broadcast and the centre-field camera)
-and /spec; its acts are the low level's commands (plan, walk_plan, walk, joints, drop_bat, batch), as a player's.
+and /spec; its acts are the low level's commands (plan, joints, drop_bat, batch), as a player's (no walking policy).
 No ground truth, no simulator. numpy + Pillow only; its motions are its own joint plans (motions.json, made by fit.py
 offline in the public world).
 
@@ -794,8 +794,8 @@ class LegPolicy:
 
 class RunLegs:
     """The partner's locomotion on its own leg policy (LegPolicy) while a robot runs to a goal; there, the walking
-    service stops it (STOP_S) and then its legs are held where they are at 1000 / 20 (the G1's former gain caps, the
-    platform's own stance gains, robots.HOLD_KP: standing on the walker it sways, and a swaying runner keeps a play alive): go(name, state, x,
+    policy runs a zero command STOP_S and then its legs are held where they are at 1000 / 20 (the platform's own stance
+    gains, robots.HOLD_KP: a swaying runner keeps a play alive; there is no walking policy to stand on): go(name, state, x,
     y, k) -> one act body or None. Its commands: forward at most SPEED, no sideways or backward steps (where the
     policy's power runs over the meter's caps), turns at most 1.2 rad/s."""
     SPEED = 1.5
@@ -814,12 +814,15 @@ class RunLegs:
             legs = self.policy.legs(name, st, v)
             upper = (st.get("targets") or st["joints"])[12:]
             return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
-        if now == "run":                                 # there: the walker stops it
-            self.policy.forget(name)
-            self.state[name] = ("stop", k)
-            return {"type": "walk", "entity": name, "v": [0.0, 0.0, 0.0]}
+        if now == "run":                                 # there: its legs run a zero command STOP_S
+            now = self.state[name] = ("stop", k)
         if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+            self.policy.forget(name)
             return self.hold(name, st)                   # then its legs held still where they are
+        if isinstance(now, tuple):
+            legs = self.policy.legs(name, st, [0.0, 0.0, 0.0])
+            upper = (st.get("targets") or st["joints"])[12:]
+            return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
         return None
 
     def hold(self, name, st) -> dict:
