@@ -5,7 +5,13 @@ beyond any standing throw, so the reference walks in to about 7 m and throws the
 ball's standing state is deterministic: a fixed list of walking commands on the reference's 0.1 s tick, started PLACE_S
 after the placement, ends in the same stance (relative to its start) from any placement, to 1e-4 m and rad; it depends
 only on the phase of the start's tick (0-4 world steps after PLACE_S). So everything is measured offline in the
-world itself (world.World(mode="solo"): the holder alone, the court, the hoop, the world's physics and events):
+world itself (world.World(mode="solo"): the holder alone, the court, the hoop, the world's physics and events).
+low-12: the joint sensors (bodies/sensing.py) are seeded by the match, so a match's walk ends a little elsewhere (6
+seeds of one program: 2.5 x 4.5 cm and 3.8 deg apart, the legs up to 0.009 rad; the start phase moves it more): the
+data are measured on one draw (the solo world's seed 1) and the reference re-aims for the pose it reaches as before;
+--noise-draws K rolls every base throw and every grid point out whole also under K other draws (reseed: the copy's
+sensors only) and marks a grid point unusable if any falls or slips; --val-noise 1 validates each placement in a world
+of its own seed:
 
   program   per bin of the holder's facing error yerr (the bin centre YC, 0.05 rad wide; SIDE +1 / -1: round the
             defender's left / right) the designer walks a detour (pure pursuit, its commands recorded on the tick):
@@ -44,6 +50,8 @@ of 6 processes; the design 4-40 s, the planner's budget 4 min, 10 grids x 30 rol
 validations); `check` of one block (two bases) about 1 min, `design` 4-20 s.
 
     python3 walkin_build.py bin OUTPREFIX YC SIDE [--half 0.025] [--d-end 6.95] [--full all|centre] [--full-s 2.0]
+                                             [--noise-draws K] [--val-noise 1]   (low-12: K extra draws of the joint
+                                             sensors' noise in every full check; validations each with its own noise)
                                              one bin -> OUTPREFIX.npz (arrays) + OUTPREFIX.json (log, validation)
     python3 walkin_build.py pack OUT.txt PREFIX...
                                              the WALKIN_B64 text of these bins, in this order (program i = the i-th);
@@ -106,6 +114,9 @@ PHASES = 5
 JMAX = 6  # ms: the jitter's window (+-3 sd)
 D_END = 6.95  # m: the design's end distance (v3; v2 7.05)
 FULL_S = 2.0  # s: a grid point's full rollout this long after the recovery (v3)
+NOISE_SEEDS = (4243, 5243, 6243, 7243)  # low-12: the extra draws of the joint sensors' noise of the robustness checks
+NOISE_DRAWS = 0  # low-12 (bin --noise-draws K): every base throw and grid point also rolled out whole under K of them
+VAL_NOISE = False  # low-12 (bin --val-noise): each validation placement in a world of its own seed (its own noise)
 
 
 # ------------------------------------------------------------------------------------------------ the world
@@ -134,6 +145,17 @@ def clone(w):
     return wc
 
 
+def reseed(wc, seed):
+    """low-12: the copy's joint sensors drawn from another noise stream (bodies/sensing.py: (seed, the robot's role)):
+    the same physical state, another draw of the sensors' noise (a match's noise is its own: the data must hold
+    under any)."""
+    for a in wc.arbs:
+        sn = getattr(a, "sense", None)
+        if sn is not None:
+            sn.rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([int(seed), sn.stream, 0x5E46])))
+    return wc
+
+
 def state(w):
     st = w.self_state("A1")
     st["t"] = round(w.t(), 3)
@@ -156,9 +178,10 @@ def run_steps(w, n):
     return True
 
 
-def placed(yerr, r0=R0, ang=0.0):
-    """The solo world with the holder placed as a check ball's: r0 m from the ring at angle ang, facing it + yerr."""
-    w = W.World(mode="solo")
+def placed(yerr, r0=R0, ang=0.0, seed=1):
+    """The solo world with the holder placed as a check ball's: r0 m from the ring at angle ang, facing it + yerr (the
+    world's seed sets its joint sensors' noise, low-12)."""
+    w = W.World(seed=int(seed), mode="solo")
     x, y = r0 * math.cos(ang), r0 * math.sin(ang)
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
     w.hand_ball("A1")
@@ -291,9 +314,14 @@ class Planner:
         self.q_start[:12] = np.array(st["joints"]["q"], float)[:12]
         jw = np.exp(-0.5 * (np.arange(-jmax, jmax + 1) / JIT_MS) ** 2)
         self.jw = jw / jw.sum()
+        self.sense_seed = None  # low-12: a seed re-draws the copies' sensor noise (reseed), None: the world's own
+
+    def _copy(self):
+        wc = clone(self.w0)
+        return wc if self.sense_seed is None else reseed(wc, self.sense_seed)
 
     def held(self, x, dl, n_hi):
-        wc = clone(self.w0)
+        wc = self._copy()
         wc.hand_rng = None
         th = bp.Throw(x, waist_yaw=dl)
         cmd = th.command(self.q_start, SPEC, None, GRAV)
@@ -529,7 +557,7 @@ class Planner:
 
     def full(self, o, j=0, extra_s=3.0):
         """A full rollout of plan o with the release offset j ms: (basket, fell, slipped, release event)."""
-        wc = clone(self.w0)
+        wc = self._copy()
         wc.hand_rng = None
         th = bp.Throw(o["x"], waist_yaw=o["dl"])
         cmd = th.command(self.q_start, SPEC, o["n"] + j, GRAV)
@@ -710,7 +738,9 @@ def grid_rollouts(w_end, x0, dl0, n0, dl_grid=DL_GRID, ca_grid=CA_GRID, nw=NW):
     return dict(X=X, P=P, TF=TF, REL=REL, GF=GF, fell=fell, rollouts=pl.rollouts)
 
 
-def full_check(w_end, x, dl, n, js=(0, -2, 2), extra_s=3.0):
+def full_check(w_end, x, dl, n, js=(0, -2, 2), extra_s=3.0, noise=0):
+    """Full rollouts of the throw (x, dl, n) at the release offsets js; with noise > 0 also at offset 0 under that
+    many other draws of the joint sensors' noise (NOISE_SEEDS; low-12: rows with "noise")."""
     pl = Planner(w_end)
     o = dict(x=np.asarray(x, float), dl=float(dl), n=int(n))
     out = []
@@ -718,6 +748,12 @@ def full_check(w_end, x, dl, n, js=(0, -2, 2), extra_s=3.0):
         fr = pl.full(o, j, extra_s=extra_s)
         out.append(dict(j=j, basket=fr["basket"], fell=fr["fell"], slipped=fr["slipped"],
                         at=None if fr["rel"] is None else fr["rel"]["at"]))
+    for s_ in NOISE_SEEDS[:noise]:
+        pl.sense_seed = s_
+        fr = pl.full(o, 0, extra_s=extra_s)
+        out.append(dict(j=0, noise=s_, basket=fr["basket"], fell=fr["fell"], slipped=fr["slipped"],
+                        at=None if fr["rel"] is None else fr["rel"]["at"]))
+    pl.sense_seed = None
     return out
 
 
@@ -795,10 +831,10 @@ def build_grid(wph, ph, o, full_all=True, full_s=FULL_S, log=None, key=""):
         if not np.isfinite(g["X"][i, j, :, 0]).any():
             continue
         k = int(np.nanargmin(np.where(np.isfinite(g["X"][i, j, :, 0]), np.abs(np.arange(2 * NW + 1) - NW), 99)))
-        fc = full_check(wph, x, o["dl"] + DL_GRID[i], o["n"] + k - NW, js=(0,), extra_s=full_s)
+        fc = full_check(wph, x, o["dl"] + DL_GRID[i], o["n"] + k - NW, js=(0,), extra_s=full_s, noise=NOISE_DRAWS)
         if log is not None:
             log[f"{key}_{i}_{j}"] = fc
-        if fc[0]["fell"] or fc[0]["slipped"]:
+        if any(f["fell"] or f["slipped"] for f in fc):  # (low-12: under every noise draw too)
             fell[i, j] = True
     arr = {k: g[k].astype(np.float32) for k in ("X", "P", "TF", "REL", "GF")}
     arr["fell"] = fell
@@ -893,8 +929,8 @@ def build_bin(pre, yc, side, half=0.025, d_end=D_END, full_all=True, full_s=FULL
         if key in seen:
             continue
         seen.add(key)
-        fc = full_check(w, o["x"], o["dl"], o["n"], js=(0,))
-        if not fc[0]["basket"] or fc[0]["fell"] or fc[0]["slipped"]:
+        fc = full_check(w, o["x"], o["dl"], o["n"], js=(0,), noise=NOISE_DRAWS)
+        if any(not f["basket"] or f["fell"] or f["slipped"] for f in fc):  # (low-12: every noise draw too)
             rejected.append(dict(P=o["P"], dl=o["dl"], fc=fc))
             continue
         base.append(o)
@@ -942,8 +978,8 @@ def build_bin(pre, yc, side, half=0.025, d_end=D_END, full_all=True, full_s=FULL
                 if key in used:
                     continue
                 used.add(key)
-                fc = full_check(wph, o["x"], o["dl"], o["n"], js=(0,), extra_s=full_s)
-                if fc[0]["basket"] and not fc[0]["fell"] and not fc[0]["slipped"]:
+                fc = full_check(wph, o["x"], o["dl"], o["n"], js=(0,), extra_s=full_s, noise=NOISE_DRAWS)
+                if all(f["basket"] and not f["fell"] and not f["slipped"] for f in fc):
                     repl.append(o)
                 if len(repl) >= len(poor) or len(used) >= 5:
                     break
@@ -979,7 +1015,7 @@ def validate(prog, yc, half, log, data, n=12):
         r0 = float(rng.uniform(8.4, 8.6))
         ang = float(rng.uniform(-0.6, 0.6))
         ph = int(rng.integers(0, PHASES))
-        wv = placed(yerr, r0, ang)
+        wv = placed(yerr, r0, ang, seed=1 if not VAL_NOISE else 1000 + it)  # (low-12: each its own noise)
         gr = np.random.default_rng([int(abs(yc) * 1000), it, 77])
         wv.hand_rng = {"A": gr, "B": gr}
         wv, _, _ = replay(prog, yerr, ph, r0, ang, w=wv)
@@ -1110,6 +1146,9 @@ def main(argv):
     opt = lambda k, d: type(d)(a[a.index(k) + 1]) if k in a else d  # noqa: E731
     pos = [x for i, x in enumerate(a) if not x.startswith("--") and (i == 0 or not a[i - 1].startswith("--"))]
     full_all = opt("--full", "all") == "all"
+    global NOISE_DRAWS, VAL_NOISE
+    NOISE_DRAWS = min(opt("--noise-draws", 0), len(NOISE_SEEDS))  # low-12: the robustness checks' extra noise draws
+    VAL_NOISE = bool(opt("--val-noise", 0))  # low-12: the validation placements each in a world of its own seed
     if argv[0] == "bin":
         build_bin(pos[0], float(pos[1]), float(pos[2]), opt("--half", 0.025), opt("--d-end", D_END), full_all,
                   opt("--full-s", FULL_S))

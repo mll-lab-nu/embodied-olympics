@@ -148,7 +148,7 @@ scene with its drag (1 ms steps, the robot held rigid), `tests` C1-C3; every con
   planning (E23). Platform parity (core 0.4.7, `core/parity.py`): each player reads the state of its snapshot's step
   and the head-camera frame a seat's camera delivers then (2 steps older, `[observation] latency_steps`, through
   `core.parity.PlatformLink`); its decision step is the snapshot + 3 (`coach.LEAD_STEPS`, its planning budget: a
-  reaction delay of 60 ms) and its commands take effect the seat's D + L = 0 steps after it (`decided_step`,
+  reaction delay of 60 ms) and its commands take effect the seat's L = 0 steps after it (core 0.5.0: no D) (`decided_step`,
   `info_steps`): handicaps only, nothing declared in `[[asymmetry]]`; `[parity] checked = true`. Its decisions
   are timed from the unit's placement (every 5 steps, so that a command takes effect a multiple of 5 steps after the
   referee placed the robots). The levels (low-11, development opponents, "The scripted levels" below): L1 `coarse`,

@@ -37,7 +37,7 @@ url = "https://fiba3x3.com/docs/fiba-3x3-basketball-rules-full-version.pdf"
 [[deviations]]
 id = "D1"
 rule = "Art. 2 (court), the equipment (ball, ring)"
-text = "the court is FIBA's: the 15 x 11 m half court, the 2-point arc 6.75 m, every line, the ring at the official 3.05 m (court.py RIM_Z, the owner's default of 2026-10-26; FIBA mini-basketball's 2.60 m is the one-line switch), the backboard (1.80 x 1.05 m, its lower edge 2.90 m, its front 0.151 m behind the ring), the bracket and the net (0.45 m). Two items deviate, sized by the robot itself (its hand, and its throw with the real limits): (1) the ball is FIBA's 3x3 ball (0.72-0.74 m around, 0.58-0.62 kg: FIBA's 3x3 Equipment appendix, December 2024, 5.7) x 0.6 in size and x 0.6^3 in mass (0.141 m, 0.134 kg) with FIBA's bounce (OBR 2024 Basketball Equipment 2.4: dropped from 1,800 mm it rebounds to 1,035-1,085 mm, to the ball's underside; here 1.07 m, tests C1): the G1's hand, the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, a 5 cm round hard object; unitree.com/Dex3-1), cannot hold the 3x3 ball (0.23 m, 0.58-0.62 kg) in one hand (D18); (2) the ring's inner diameter is 0.34 m, 1.25 x the ring proportioned to that ball (FIBA's 0.45-0.459 m, OBR 2024 Equipment 1.2.1, x 0.6 = 0.27 m); the owner kept it on 2026-10-28 (agent U's layer-C audit, C_AUDIT.md 2.2): with this ball it asks about the same absolute aim as FIBA's ring with FIBA's ball, the ball's centre has +-98 mm at a vertical entry (FIBA's ring and ball: 107-115 mm) and +-49 mm at 45 degrees (41-48 mm), where FIBA's 0.45 m ring with this ball would be 1.35-2.15 times as forgiving. Data (study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6.1, out/grid_capped.txt, out/grid_keycells.json; re-run on this world on 2026-10-26, agent L: its scene, hand mass, hoop, ball physics and basket test): an upper-bound free-standing whole-body thrower (this robot with the Dex3-1's mass, every joint on open control with capped gains and feed-forward, the real joint ranges, speeds and motor curves, self-collision, the 30 N grip of D18, standing 1 s after the release; an underhand throw from a crouch, up to 11.7 m/s) scores at least 90 % under the hand's 2 ms release jitter from 15 of the 16 spots of this court with the 0.34 m ring: on this world's elliptic friction cone (study C's search re-run on it, 4000 evaluations from C's elites) under the ring 0.6 m: 0.96, 0.9 m: 1.00; mid-range 5.33 m: 1.00; the arc 6.8 m: 0.95; the corners 6.65 m: 0.985; the 7.73 m spot fails (0.67); low-10's check-ball holder's spots (6.95 and 7.25 m): 0.95 (low-11 moved the check ball to 8.4-8.6 m, beyond any standing throw: D5); release speeds 6.8-7.0 m/s under the ring, 9.5 m/s from mid-range, 10.5-10.6 m/s from the arc (C's own grid, on MuJoCo's pyramidal cone, gives the same verdict, reproduced here throw by throw: 15/16, the weakest passing spot 0.96, the 7.73 m spot 0.79); with the 0.27 m ring 8 of 16 (C: the arc 0.89); with the 2.60 m ring 16 of 16 (the weakest 0.96; C: 0.95); tests B9 replays the 16 throws through the joint interface at the spots' real headings: 16 made. Conditions: the 30 N grip (an estimate, D18: at 20 N the 3.05 m ring fails from every floor, study C 4.3) and open control with capped gains and feed-forward ([modes.low]; with fixed gains, no feed-forward and FALCON on the legs the 3.05 m ring was not reached, study C 4.3). Low-9 and earlier scaled the floor by 0.375 (partly from FALCON's walking speed, not the robot's ability) and the hoop by 0.6 (the ring at 1.83 m): both gone. These data are of low-10's ball (Cd 0.47, its old contacts) and robot (g1-4, capped gains, exact joint state): layer C's drag (Cd 0.54) asks +1.7-1.9 % of release speed from the arc (about +1 N of grip, agent U); low-12 re-runs the 16 spots on this world (layer C, g1-7: Unitree's armature, no gain caps, the joint sensors): LOW12_GRID"
+text = "the court is FIBA's: the 15 x 11 m half court, the 2-point arc 6.75 m, every line, the ring at the official 3.05 m (court.py RIM_Z, the owner's default of 2026-10-26; FIBA mini-basketball's 2.60 m is the one-line switch), the backboard (1.80 x 1.05 m, its lower edge 2.90 m, its front 0.151 m behind the ring), the bracket and the net (0.45 m). Two items deviate, sized by the robot itself (its hand, and its throw with the real limits): (1) the ball is FIBA's 3x3 ball (0.72-0.74 m around, 0.58-0.62 kg: FIBA's 3x3 Equipment appendix, December 2024, 5.7) x 0.6 in size and x 0.6^3 in mass (0.141 m, 0.134 kg) with FIBA's bounce (OBR 2024 Basketball Equipment 2.4: dropped from 1,800 mm it rebounds to 1,035-1,085 mm, to the ball's underside; here 1.07 m, tests C1): the G1's hand, the Dex3-1 (175 x 88 x 77 mm, three fingers; its largest grasped object 0.5 kg, a 5 cm round hard object; unitree.com/Dex3-1), cannot hold the 3x3 ball (0.23 m, 0.58-0.62 kg) in one hand (D18); (2) the ring's inner diameter is 0.34 m, 1.25 x the ring proportioned to that ball (FIBA's 0.45-0.459 m, OBR 2024 Equipment 1.2.1, x 0.6 = 0.27 m); the owner kept it on 2026-10-28 (agent U's layer-C audit, C_AUDIT.md 2.2): with this ball it asks about the same absolute aim as FIBA's ring with FIBA's ball, the ball's centre has +-98 mm at a vertical entry (FIBA's ring and ball: 107-115 mm) and +-49 mm at 45 degrees (41-48 mm), where FIBA's 0.45 m ring with this ball would be 1.35-2.15 times as forgiving. Data (study C of 2026-10-22/23, COURT_STUDY.md sections 4 and 6.1, out/grid_capped.txt, out/grid_keycells.json; re-run on this world on 2026-10-26, agent L: its scene, hand mass, hoop, ball physics and basket test): an upper-bound free-standing whole-body thrower (this robot with the Dex3-1's mass, every joint on open control with capped gains and feed-forward, the real joint ranges, speeds and motor curves, self-collision, the 30 N grip of D18, standing 1 s after the release; an underhand throw from a crouch, up to 11.7 m/s) scores at least 90 % under the hand's 2 ms release jitter from 15 of the 16 spots of this court with the 0.34 m ring: on this world's elliptic friction cone (study C's search re-run on it, 4000 evaluations from C's elites) under the ring 0.6 m: 0.96, 0.9 m: 1.00; mid-range 5.33 m: 1.00; the arc 6.8 m: 0.95; the corners 6.65 m: 0.985; the 7.73 m spot fails (0.67); low-10's check-ball holder's spots (6.95 and 7.25 m): 0.95 (low-11 moved the check ball to 8.4-8.6 m, beyond any standing throw: D5); release speeds 6.8-7.0 m/s under the ring, 9.5 m/s from mid-range, 10.5-10.6 m/s from the arc (C's own grid, on MuJoCo's pyramidal cone, gives the same verdict, reproduced here throw by throw: 15/16, the weakest passing spot 0.96, the 7.73 m spot 0.79); with the 0.27 m ring 8 of 16 (C: the arc 0.89); with the 2.60 m ring 16 of 16 (the weakest 0.96; C: 0.95); tests B9 replays the 16 throws through the joint interface at the spots' real headings: 16 made. Conditions: the 30 N grip (an estimate, D18: at 20 N the 3.05 m ring fails from every floor, study C 4.3) and open control with capped gains and feed-forward ([modes.low]; with fixed gains, no feed-forward and FALCON on the legs the 3.05 m ring was not reached, study C 4.3). Low-9 and earlier scaled the floor by 0.375 (partly from FALCON's walking speed, not the robot's ability) and the hoop by 0.6 (the ring at 1.83 m): both gone. These data are of low-10's ball (Cd 0.47, its old contacts) and robot (g1-4, capped gains, exact joint state): layer C's drag (Cd 0.54) asks +1.7-1.9 % of release speed from the arc (about +1 N of grip, agent U); low-12 re-ran it on this world (layer C's ball, g1-7: Unitree's armature, the implicit damping, the joint sensors; the former caps as the throw's gains; C's family U re-searched, 8016 evaluations from L's archive, agent BM 2026-10-31): 15 of 16 again, under the ring 0.6 m 0.997, 0.9 m 0.997, mid-range 5.33 m 0.985-0.994, the corners 6.65 m 0.948, the arc 6.8 m 0.948 (0.92 under three other draws of the sensors' noise), the 7.73 m spot fails (0.37); 6.95 m 0.95, 7.25 m 0.89; release speeds 6.9-7.1, 9.6, 10.6, 10.9 and 11.0 m/s, up to 11.86 m/s found (the vendor's lighter arm armature); tests B9 replays these 16 throws (tests/b9_throws.json, world low-12): passes; the 2.60 m switch's throws are not re-checked on low-12"
 affects_result = true
 [[deviations]]
 id = "D2"
@@ -431,7 +431,7 @@ track = "engineer"
 format = "match"
 action_level = "low"
 agent_timeout_s = 14400           # 4 h: the worst case 11520 s (D23: 1800 s preparation + 41 x 120 s reviews + 480 s x 10) + the start
-pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }   # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl)
+pool = { memory = "16g", pids = { player = 4096 } }   # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); low-12: the seat's vCPUs are the Engineer track's 8 (framework/task/defaults.toml [seat.cpus], Chi 10-31; low-11 declared cpus = 6)
 [[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
 track = "engineer"
 id = "basketball3x3-match-program-persistent-standard"
@@ -439,13 +439,13 @@ format = "match"
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+pool = { memory = "16g", pids = { player = 4096 } }
 [[tasks]]                         # the official coach duel: seat A team A, seat B team B
 track = "engineer"
 format = "duel"
 action_level = "low"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+pool = { memory = "16g", pids = { player = 4096 } }
 [[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
 track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
 id = "basketball3x3-duel-program-persistent-standard"   # first side fixed (A): the first check ball goes to the other model
@@ -453,7 +453,7 @@ format = "duel"                   # in leg 2 (test_duel_legs_mirror_when_the_sea
 action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+pool = { memory = "16g", pids = { player = 4096 } }
 # The owner's test matrix (2026-10-28, W7: match against L1 on one seed, {FALCON offered, nothing} x {CPU, GPU}): the
 # coach match at the GPU tier, and both tiers without the walking service. The GPU tier: one GPU (defaults.toml
 # seat.gpu_class) for the player's container (tools/generate.py pool_lines: RCB_POOL_GPU_<SEAT>, default device 0), the
@@ -469,7 +469,7 @@ id = "basketball3x3-match-program-tier-gpu-standard"
 format = "match"
 action_level = "low"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
 [[tasks]]
 track = "engineer"
 id = "basketball3x3-match-program-walker-none-standard"
@@ -477,7 +477,7 @@ format = "match"
 action_level = "low"
 walker = "none"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
+pool = { memory = "16g", pids = { player = 4096 } }
 [[tasks]]
 track = "engineer"
 id = "basketball3x3-match-program-walker-none-tier-gpu-standard"
@@ -485,7 +485,7 @@ format = "match"
 action_level = "low"
 walker = "none"
 agent_timeout_s = 14400
-pool = { cpus = 6, memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
 
 [broadcast]
 every = 5
@@ -507,10 +507,10 @@ physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "cont
 # the seat's timing and information. Each robot's player reads the state of its snapshot's step s (a seat's observation
 # delivered at s: state latency 0) and the head-camera frame a seat's camera delivers at s, the frame of s - 2
 # ([observation] latency_steps; core.parity.PlatformLink.sense); its decision step is s + 3 (coach.LEAD_STEPS, its
-# planning budget: a level's reaction delay) and its commands take effect the seat's D + L = 0 steps after it
-# (decided_step, info_steps on every command; core/acts.ActionQueue holds and measures them). core/testkit t_parity
-# (match L1-L3): action delay = D + L; observation age state 3 (seat 0), camera 5 (seat 2): handicaps only, nothing in
-# its favour, so no [[asymmetry]] is declared.
+# planning budget: a level's reaction delay) and its commands take effect the seat's L = 0 steps after it (core 0.5.0:
+# no D; low-11's D + L was 0 too) (decided_step, info_steps on every command; core/acts.ActionQueue holds and measures
+# them). core/testkit t_parity (match L1-L3): action delay = L; observation age state 3 (seat 0), camera 5 (seat 2):
+# handicaps only, nothing in its favour, so no [[asymmetry]] is declared.
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
 

@@ -255,7 +255,7 @@ class BasketballMatch(MatchBase):
         self.walker, self.walker_from = task_walker(cfg)
         self.walker_refused: dict = {}
         # core 0.4.7 (core/parity.py): the seat's timing the scripted team plays under (MatchConfig.timing, the Host's;
-        # else sport.toml: D + L, the camera latency)
+        # else sport.toml: L, the camera latency; core 0.5.0: no D)
         self.seat_timing = parity.seat_timing(cfg, DECL)
 
     @staticmethod
@@ -405,8 +405,8 @@ class BasketballMatch(MatchBase):
 
     def lead_steps(self) -> int:
         """The steps from a scripted decision's snapshot to its effect: the scripted team's reaction delay
-        (coach.LEAD_STEPS, its planning budget) + the seat's D + L (core/parity.py: its commands take effect D + L
-        after its decision step, as a seat's act after its receipt)."""
+        (coach.LEAD_STEPS, its planning budget) + the seat's L (core 0.5.0: no D; core/parity.py: its commands take
+        effect L after its decision step, as a seat's act after its receipt)."""
         import coach
 
         return int(coach.LEAD_STEPS) + self.seat_timing.lead()

@@ -47,9 +47,9 @@ Platform parity (core 0.4.7, core/parity.py; Chi 10-24: the opponent plays under
                the frames start again, as a seat's camera does; before the first frame of a unit is delivered its
                players decide on the state alone
   action       its decision step is s + LEAD_STEPS (its planning budget: a level's reaction delay of 3 steps, 60 ms,
-               a handicap) and its commands take effect the seat's D + L steps after it (decided_step, info_steps on
-               every command: core/acts.ActionQueue holds and measures them like a seat's acts), i.e. at
-               s + LEAD_STEPS + D + L: never sooner after the state they answer than a seat's act
+               a handicap) and its commands take effect the seat's L steps after it (core 0.5.0: no D; decided_step,
+               info_steps on every command: core/acts.ActionQueue holds and measures them like a seat's acts), i.e. at
+               s + LEAD_STEPS + L: never sooner after the state they answer than a seat's act
   handicaps    a decision every EVERY steps, LEAD_STEPS older information than a seat that answers at once, each robot
                seeing only its own state and camera (a coach seat sees all three robots), and in real time no decision
                before its brain has started (its robots stand meanwhile); core/testkit t_parity lists them; nothing in
@@ -394,7 +394,7 @@ class ScriptedTeam:
         self.link = parity.PlatformLink(self.seat, "opponent")
         self.view_unit, self.drawn = None, True
         self.k0 = 0  # the current unit's first step: decisions every EVERY steps from it, timed so that their
-        # commands take effect a multiple of EVERY steps after the placement (LEAD_STEPS + D + L after the decision)
+        # commands take effect a multiple of EVERY steps after the placement (LEAD_STEPS + L after the decision)
 
     def due(self, match, k, wait):
         """Its commands due at the boundary before step k ([(side, cmd)]), and a new decision when none is in flight.
@@ -453,7 +453,7 @@ class ScriptedTeam:
             self.brain.ready.result()  # (wait: a start that failed raises here)
             k_frame = self.link.step_of("camera") if frame is not None and self.drawn else None
             job = match.platform_snapshot(frame if k_frame is not None else None, k_frame, int(k))
-            # core 0.4.7: decided at k + LEAD_STEPS on the state of k and the frame of k_frame; in effect D + L later
+            # core 0.4.7: decided at k + LEAD_STEPS on the state of k and the frame of k_frame; in effect L later
             decided = int(k) + LEAD_STEPS
             info = {"state": int(k), **({"camera": int(k_frame)} if k_frame is not None else {})}
             self.n_jobs += 1
