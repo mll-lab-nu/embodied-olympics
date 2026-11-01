@@ -1325,7 +1325,9 @@ class Seat:
         self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=m.seat_lag)
         self.live = getattr(cfg, "slowdown", None) is not None
         if self.live:                                    # its planner's processes: the seat's CPUs but this one's and
-            self.team.procs = max(0, int((cfg.platform_seat or {}).get("cpus") or 0) - 2)     # the planner's
+            self.team.procs = max(0, int((cfg.platform_seat or {}).get("cpus") or 0) - 2)     # the planner's; all
+            self.team.pool = planproc.Worker(m.W.xml, m.W.n, self.team.procs)   # started now (the first play's plan
+                                                         # would wait a second for them)
         self.b, self.rows = 0, {}                        # the next boundary to play (the copy at its state); rows by step
 
     def decide(self, job) -> dict:
