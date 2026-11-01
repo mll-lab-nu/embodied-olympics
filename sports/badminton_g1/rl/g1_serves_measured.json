@@ -1,0 +1,1061 @@
+{
+ "schema": "g1serves-measured/1",
+ "serves": [
+  {
+   "right": true,
+   "scale": null,
+   "row": null,
+   "land": [
+    -0.45,
+    1.9
+   ],
+   "hit": {
+    "pos": [
+     0.9746,
+     -1.5407,
+     1.1301
+    ],
+    "v": [
+     -1.9767,
+     4.7589,
+     6.5233
+    ],
+    "k": 189
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=0.45, y=-1.90 in side 1's frame) unreturned"
+  },
+  {
+   "right": true,
+   "scale": 0.8,
+   "row": 60,
+   "land": [
+    2.33,
+    2.25
+   ],
+   "hit": {
+    "pos": [
+     1.0153,
+     -1.713,
+     1.0197
+    ],
+    "v": [
+     1.8866,
+     5.6898,
+     7.1338
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-2.33, y=-2.25 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.8,
+   "row": 61,
+   "land": [
+    1.67,
+    2.62
+   ],
+   "hit": {
+    "pos": [
+     1.0195,
+     -1.6623,
+     1.0636
+    ],
+    "v": [
+     0.9442,
+     6.1707,
+     7.358
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.67, y=-2.62 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.8,
+   "row": 62,
+   "land": [
+    0.92,
+    2.85
+   ],
+   "hit": {
+    "pos": [
+     1.0159,
+     -1.6089,
+     1.1077
+    ],
+    "v": [
+     -0.1396,
+     6.4657,
+     7.4969
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.92, y=-2.85 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.8,
+   "row": 63,
+   "land": [
+    0.11,
+    2.91
+   ],
+   "hit": {
+    "pos": [
+     1.0028,
+     -1.5484,
+     1.1588
+    ],
+    "v": [
+     -1.3048,
+     6.5078,
+     7.4792
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.11, y=-2.91 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.9,
+   "row": 67,
+   "land": [
+    1.93,
+    1.98
+   ],
+   "hit": {
+    "pos": [
+     1.015,
+     -1.6752,
+     1.0117
+    ],
+    "v": [
+     1.2887,
+     5.1367,
+     6.5934
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.93, y=-1.98 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.9,
+   "row": 68,
+   "land": [
+    1.36,
+    2.24
+   ],
+   "hit": {
+    "pos": [
+     1.016,
+     -1.6306,
+     1.0516
+    ],
+    "v": [
+     0.4846,
+     5.4466,
+     6.77
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.36, y=-2.24 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.9,
+   "row": 69,
+   "land": [
+    0.73,
+    2.4
+   ],
+   "hit": {
+    "pos": [
+     1.0108,
+     -1.5847,
+     1.0918
+    ],
+    "v": [
+     -0.3987,
+     5.6085,
+     6.8761
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.73, y=-2.40 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 0.9,
+   "row": 70,
+   "land": [
+    0.06,
+    2.43
+   ],
+   "hit": {
+    "pos": [
+     0.9991,
+     -1.5387,
+     1.132
+    ],
+    "v": [
+     -1.3326,
+     5.6138,
+     6.8926
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.06, y=-2.43 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.0,
+   "row": 75,
+   "land": [
+    1.42,
+    1.77
+   ],
+   "hit": {
+    "pos": [
+     1.0124,
+     -1.6322,
+     1.0245
+    ],
+    "v": [
+     0.5634,
+     4.6876,
+     6.1912
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.42, y=-1.77 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.0,
+   "row": 76,
+   "land": [
+    0.91,
+    1.92
+   ],
+   "hit": {
+    "pos": [
+     1.0094,
+     -1.593,
+     1.0616
+    ],
+    "v": [
+     -0.1391,
+     4.8324,
+     6.3033
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.91, y=-1.92 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.0,
+   "row": 77,
+   "land": [
+    0.36,
+    1.97
+   ],
+   "hit": {
+    "pos": [
+     1.0012,
+     -1.5535,
+     1.0988
+    ],
+    "v": [
+     -0.8783,
+     4.8612,
+     6.3407
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.36, y=-1.97 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.0,
+   "row": 78,
+   "land": [
+    -0.19,
+    1.94
+   ],
+   "hit": {
+    "pos": [
+     0.9879,
+     -1.5147,
+     1.1358
+    ],
+    "v": [
+     -1.6257,
+     4.7734,
+     6.2987
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=0.19, y=-1.94 in side 1's frame) unreturned"
+  },
+  {
+   "right": true,
+   "scale": 1.1,
+   "row": 83,
+   "land": [
+    1.05,
+    1.52
+   ],
+   "hit": {
+    "pos": [
+     1.008,
+     -1.6017,
+     1.038
+    ],
+    "v": [
+     0.0511,
+     4.2329,
+     5.8118
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.05, y=-1.52 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.1,
+   "row": 84,
+   "land": [
+    0.6,
+    1.59
+   ],
+   "hit": {
+    "pos": [
+     1.0024,
+     -1.5672,
+     1.0728
+    ],
+    "v": [
+     -0.5515,
+     4.2882,
+     5.8603
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.60, y=-1.59 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.1,
+   "row": 85,
+   "land": [
+    0.14,
+    1.6
+   ],
+   "hit": {
+    "pos": [
+     0.9926,
+     -1.5331,
+     1.1076
+    ],
+    "v": [
+     -1.1643,
+     4.2539,
+     5.8493
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.14, y=-1.60 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.25,
+   "row": 94,
+   "land": [
+    0.85,
+    1.18
+   ],
+   "hit": {
+    "pos": [
+     1.0033,
+     -1.5844,
+     1.0451
+    ],
+    "v": [
+     -0.207,
+     3.7289,
+     5.267
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.85, y=-1.18 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.25,
+   "row": 95,
+   "land": [
+    0.49,
+    1.2
+   ],
+   "hit": {
+    "pos": [
+     0.9966,
+     -1.5522,
+     1.0819
+    ],
+    "v": [
+     -0.6765,
+     3.7097,
+     5.2576
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.49, y=-1.20 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.25,
+   "row": 96,
+   "land": [
+    0.14,
+    1.18
+   ],
+   "hit": {
+    "pos": [
+     0.987,
+     -1.5241,
+     1.1133
+    ],
+    "v": [
+     -1.1437,
+     3.6453,
+     5.2375
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-0.14, y=-1.18 in side 1's frame)"
+  },
+  {
+   "right": true,
+   "scale": 1.4,
+   "row": 106,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.4,
+   "row": 107,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.4,
+   "row": 108,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.6,
+   "row": 121,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.6,
+   "row": 122,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.6,
+   "row": 123,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.8,
+   "row": 137,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": true,
+   "scale": 1.8,
+   "row": 138,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": null,
+   "row": null,
+   "land": [
+    0.25,
+    1.88
+   ],
+   "hit": {
+    "pos": [
+     -0.0303,
+     -1.6555,
+     1.0224
+    ],
+    "v": [
+     0.3898,
+     4.8626,
+     6.4982
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.25, y=-1.88 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 0.8,
+   "row": 60,
+   "land": [
+    1.29,
+    2.25
+   ],
+   "hit": {
+    "pos": [
+     -0.0207,
+     -1.713,
+     1.0197
+    ],
+    "v": [
+     1.8866,
+     5.6898,
+     7.1338
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=-1.29, y=-2.25 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 0.8,
+   "row": 61,
+   "land": [
+    0.64,
+    2.62
+   ],
+   "hit": {
+    "pos": [
+     -0.0165,
+     -1.6623,
+     1.0636
+    ],
+    "v": [
+     0.9442,
+     6.1707,
+     7.358
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.64, y=-2.62 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 0.8,
+   "row": 62,
+   "land": [
+    -0.12,
+    2.85
+   ],
+   "hit": {
+    "pos": [
+     -0.0201,
+     -1.6089,
+     1.1077
+    ],
+    "v": [
+     -0.1396,
+     6.4657,
+     7.4969
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.12, y=-2.85 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 0.8,
+   "row": 63,
+   "land": [
+    -0.93,
+    2.91
+   ],
+   "hit": {
+    "pos": [
+     -0.0332,
+     -1.5484,
+     1.1588
+    ],
+    "v": [
+     -1.3048,
+     6.5078,
+     7.4792
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.93, y=-2.91 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 0.9,
+   "row": 67,
+   "land": [
+    0.9,
+    1.98
+   ],
+   "hit": {
+    "pos": [
+     -0.021,
+     -1.6752,
+     1.0117
+    ],
+    "v": [
+     1.2887,
+     5.1367,
+     6.5934
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.90, y=-1.98 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 0.9,
+   "row": 68,
+   "land": [
+    0.32,
+    2.24
+   ],
+   "hit": {
+    "pos": [
+     -0.02,
+     -1.6306,
+     1.0516
+    ],
+    "v": [
+     0.4846,
+     5.4466,
+     6.77
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.32, y=-2.24 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 0.9,
+   "row": 69,
+   "land": [
+    -0.31,
+    2.4
+   ],
+   "hit": {
+    "pos": [
+     -0.0252,
+     -1.5847,
+     1.0918
+    ],
+    "v": [
+     -0.3987,
+     5.6085,
+     6.8761
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.31, y=-2.40 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 0.9,
+   "row": 70,
+   "land": [
+    -0.98,
+    2.43
+   ],
+   "hit": {
+    "pos": [
+     -0.0369,
+     -1.5387,
+     1.132
+    ],
+    "v": [
+     -1.3326,
+     5.6138,
+     6.8926
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.98, y=-2.43 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.0,
+   "row": 75,
+   "land": [
+    0.39,
+    1.77
+   ],
+   "hit": {
+    "pos": [
+     -0.0236,
+     -1.6322,
+     1.0245
+    ],
+    "v": [
+     0.5634,
+     4.6876,
+     6.1912
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.39, y=-1.77 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 1.0,
+   "row": 76,
+   "land": [
+    -0.13,
+    1.92
+   ],
+   "hit": {
+    "pos": [
+     -0.0266,
+     -1.593,
+     1.0616
+    ],
+    "v": [
+     -0.1391,
+     4.8324,
+     6.3033
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.13, y=-1.92 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.0,
+   "row": 77,
+   "land": [
+    -0.67,
+    1.97
+   ],
+   "hit": {
+    "pos": [
+     -0.0348,
+     -1.5535,
+     1.0988
+    ],
+    "v": [
+     -0.8783,
+     4.8612,
+     6.3407
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.67, y=-1.97 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.0,
+   "row": 78,
+   "land": [
+    -1.22,
+    1.94
+   ],
+   "hit": {
+    "pos": [
+     -0.0481,
+     -1.5147,
+     1.1358
+    ],
+    "v": [
+     -1.6257,
+     4.7734,
+     6.2987
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=1.22, y=-1.94 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.1,
+   "row": 83,
+   "land": [
+    0.01,
+    1.52
+   ],
+   "hit": {
+    "pos": [
+     -0.028,
+     -1.6017,
+     1.038
+    ],
+    "v": [
+     0.0511,
+     4.2329,
+     5.8118
+    ],
+    "k": 190
+   },
+   "legal": true,
+   "how": "winner: the serve landed in (x=-0.01, y=-1.52 in side 1's frame) unreturned"
+  },
+  {
+   "right": false,
+   "scale": 1.1,
+   "row": 84,
+   "land": [
+    -0.44,
+    1.59
+   ],
+   "hit": {
+    "pos": [
+     -0.0336,
+     -1.5672,
+     1.0728
+    ],
+    "v": [
+     -0.5515,
+     4.2882,
+     5.8603
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.44, y=-1.59 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.1,
+   "row": 85,
+   "land": [
+    -0.9,
+    1.6
+   ],
+   "hit": {
+    "pos": [
+     -0.0434,
+     -1.5331,
+     1.1076
+    ],
+    "v": [
+     -1.1643,
+     4.2539,
+     5.8493
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.90, y=-1.60 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.25,
+   "row": 94,
+   "land": [
+    -0.19,
+    1.18
+   ],
+   "hit": {
+    "pos": [
+     -0.0327,
+     -1.5844,
+     1.0451
+    ],
+    "v": [
+     -0.207,
+     3.7289,
+     5.267
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.19, y=-1.18 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.25,
+   "row": 95,
+   "land": [
+    -0.54,
+    1.2
+   ],
+   "hit": {
+    "pos": [
+     -0.0394,
+     -1.5522,
+     1.0819
+    ],
+    "v": [
+     -0.6765,
+     3.7097,
+     5.2576
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.54, y=-1.20 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.25,
+   "row": 96,
+   "land": [
+    -0.9,
+    1.18
+   ],
+   "hit": {
+    "pos": [
+     -0.049,
+     -1.5241,
+     1.1133
+    ],
+    "v": [
+     -1.1437,
+     3.6453,
+     5.2375
+    ],
+    "k": 190
+   },
+   "legal": false,
+   "how": "serve_fault:out: the serve landed outside the service court (x=0.90, y=-1.18 in side 1's frame)"
+  },
+  {
+   "right": false,
+   "scale": 1.4,
+   "row": 106,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.4,
+   "row": 107,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.4,
+   "row": 108,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.6,
+   "row": 121,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.6,
+   "row": 122,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.6,
+   "row": 123,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.8,
+   "row": 137,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  },
+  {
+   "right": false,
+   "scale": 1.8,
+   "row": 138,
+   "land": null,
+   "hit": null,
+   "legal": false,
+   "how": "serve_fault:missed: the server missed the shuttle (Law 9.1.8)"
+  }
+ ]
+}
