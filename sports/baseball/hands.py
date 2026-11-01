@@ -151,7 +151,7 @@ class Hands:
     def _state(self) -> np.ndarray:
         """The ball's position, linear velocity and spin now (its free joint's)."""
         d = self.d
-        return np.r_[d.qpos[self.qadr:self.qadr + 3], d.qvel[self.vadr:self.vadr + 6]]
+        return np.concatenate((d.qpos[self.qadr:self.qadr + 3], d.qvel[self.vadr:self.vadr + 6]))
 
     def _clear(self, i):
         """Robot i's glove and hands meet the ball no more (i None: every robot's meet it again)."""

@@ -264,8 +264,10 @@ def _batch(arbs) -> dict:
         return out
     objs = [x for a in arbs for x in (a, a.qadr, a.vadr, a.act, a.act.env, a.act.tau_max, a.act._nt[1], a.act.inertia,
                                       a.act.aid, a.act._bias[1], a.sense)]
-    qa = np.stack([a.q_a for a in arbs])
-    return {"arbs": arbs, "acts": acts, "C": _consts(objs, build), "qa": qa,
+    qa, C = np.stack([a.q_a for a in arbs]), _consts(objs, build)
+    quantized = C["quantum"] > 0 if "quantum" in C else None
+    return {"arbs": arbs, "acts": acts, "C": C, "qa": qa, "quantized": quantized,
+            "quantum_div": None if quantized is None else np.where(quantized, C["quantum"], 1.0),
             "dq": np.stack([a.q_b for a in arbs]) - qa, "kd": np.stack([a.kd for a in arbs]),
             "kp": np.stack([a.kp for a in arbs]), "qd_des": np.stack([a.qd_des for a in arbs]),
             "ff": np.stack([a.ff for a in arbs]), "wrist_ff": np.stack([a.wrist_ff for a in arbs]),
@@ -284,7 +286,7 @@ def _apply_batch(B, d, j):
         z = np.stack([a.sense.rng.standard_normal(2 * a.sense.n) for a in arbs])
         qm = q + (C["q_std"] + C["q_std_v"] * np.abs(qd)) * z[:, :n]
         quantum = C["quantum"]
-        q = np.where(quantum > 0, np.round(qm / np.where(quantum > 0, quantum, 1.0)) * quantum, qm)
+        q = np.where(B["quantized"], np.round(qm / B["quantum_div"]) * quantum, qm)
         qd = qd + C["qd_std"] * z[:, n:]
         for r, a in enumerate(arbs):
             a.sense.last = (q[r], qd[r])
@@ -307,12 +309,12 @@ def _apply_batch(B, d, j):
     clipped = (c != t).any(axis=1)
     t = c
     free = t == t_in                                  # (with the inertia set: free.all() or not, the same result)
-    free |= (t * v < 0) & (np.abs(v) * C["inertia"] < C["dt"] * np.abs(t))
+    free |= (t * v < 0) & (a_ * C["inertia"] < C["dt"] * np.abs(t))
     k = np.where(free, kd, 0.0)
-    for r, a in enumerate(acts):
-        a.stats["envelope_clipped"] += int(env[r])
-        a.stats["torque_clipped"] += int(clipped[r])
-        a.tau = t[r]
+    for a, e, c, tr in zip(acts, env.tolist(), clipped.tolist(), t):
+        a.stats["envelope_clipped"] += int(e)
+        a.stats["torque_clipped"] += int(c)
+        a.tau = tr
     acts[0]._bias[0][C["bias"]] = -k.reshape(-1)
     d.ctrl[C["aid"]] = (t + k * v).reshape(-1)
 
@@ -436,6 +438,7 @@ class Players:
                                                          # the step of the next check]
         self.k = 0                                        # the control step (the world advances it)
         self._drive = None                                # drive's gathered inputs for this control step
+        self._frozen = None                               # freeze's: the parked robots, their indices and poses
 
     # ------------------------------------------------------------------ open robot control
     def set_control(self, i, on: bool, legs=None, plain_hold: bool = False):
@@ -565,6 +568,7 @@ class Players:
         self.plans[i] = self.pending[i] = self.refused[i] = self.handoff[i] = None
         self.waiting[i] = Waiting()
         self.parked.pop(i, None)
+        self._frozen = None
         mujoco.mj_kinematics(self.m, d)
 
     def park(self, i, x, y, depth: float):
@@ -578,13 +582,18 @@ class Players:
         d.ctrl[arb.aid] = 0.0
         arb.act.tau = np.zeros_like(arb.act.tau)
         self.parked[i] = (q, d.qpos[q].copy(), v)
+        self._frozen = None
         mujoco.mj_kinematics(self.m, d)
 
     def freeze(self):
         """The parked robots back where they were put, still (after each physics step: gravity moved them by a few
         micrometres)."""
-        d = self.data
-        for q, q0, v in self.parked.values():
+        if self.parked:
+            d = self.data
+            if self._frozen is None:                       # (park and place drop it)
+                vals = list(self.parked.values())
+                self._frozen = tuple(np.concatenate([x[k] for x in vals]) for k in range(3))
+            q, q0, v = self._frozen
             d.qpos[q] = q0
             d.qvel[v] = 0.0
 

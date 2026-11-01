@@ -132,6 +132,11 @@ class World:
         self.power_ring = np.zeros((n, POWER_STEPS))    # the last POWER_STEPS control steps' (power_1s: their mean)
         self.metering = True                            # off in frozen time (stand_still)
         self.ground = m.geom("ground").id
+        self.flag = np.zeros(m.ngeom, np.uint8)         # per geom, what a contact of it may need (step: the checks
+        self.flag[self.ground] |= F_GROUND              # a physics step's contacts need, none for most: feet on the
+        self.flag[self.ball_geom] |= F_BALL             # ground)
+        self.flag[self.kind_nf >= 0] |= F_NOT_FEET
+        self.flag[(self.geom_kind >= 0) & (self.geom_kind < n)] |= F_ROBOT
         self.bits = (m.geom_contype.copy(), m.geom_conaffinity.copy())   # every geom's contact bits (park: off)
         self.robot_geoms = [np.array([g for g in range(m.ngeom) if self.geom_kind[g] == i]) for i in range(n)]
         self.pair_geoms = (m.pair_geom1.copy(), m.pair_geom2.copy())   # the explicit pairs as compiled; a parked
@@ -533,16 +538,21 @@ class World:
             if hit:
                 ev.append(hit)
             g = d.contact.geom[:d.ncon]
-            ev += self._ball_contacts(g)
+            f = self.flag[g]
+            either, both = f[:, 0] | f[:, 1], f[:, 0] & f[:, 1]
+            if (either & F_BALL).any():
+                ev += self._ball_contacts(g)
             ev += self.hands.after_step(n, self.fallen)
             for e in ev:
                 e["n"] = n
                 if e["ev"] == "catch":
                     self.reacher.hold(team, e["robot"], team.k)   # the pocket has the ball: the reach is done
             self.events += ev
-            for pair in self._bumps(g):
-                bumps.setdefault(pair, n)
-            self._ground_support(acc, g)
+            if (both & F_ROBOT).any():                  # two robots' geoms touching
+                for pair in self._bumps(g):
+                    bumps.setdefault(pair, n)
+            if ((either & F_SUPPORT) == F_SUPPORT).any():  # the ground and a part other than the feet or glove
+                self._ground_support(acc, g)
             pw += np.maximum(d.actuator_force[self.p_aid] * d.qvel[self.p_vadr], 0.0).sum(axis=1)   # the applied
             # torque: under the implicit PD (#489) ctrl = tau + kd qd and the actuator's bias takes kd qd off again
             if probe is not None:
@@ -627,3 +637,5 @@ class World:
 
 
 GROUND, FENCE, NET = 100, 101, 102              # geom_kind's field parts (robots are 0..n-1)
+F_GROUND, F_BALL, F_NOT_FEET, F_ROBOT = 1, 2, 4, 8   # World.flag's bits
+F_SUPPORT = F_GROUND | F_NOT_FEET
