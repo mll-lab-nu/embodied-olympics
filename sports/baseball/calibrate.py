@@ -29,6 +29,8 @@
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
     python3 calibrate.py quick [WORKERS] [LEGS]                    # the quick throw's releases (throws_quick.json;
                                                                    # LEGS: runner,falcon)
+    python3 calibrate.py quick-stand [WORKERS] [LEGS] [COUNT]      # the quick throw let go for real at COUNT of its
+                                                                   # safe rows from every stance (falls, power)
     python3 calibrate.py hop [WORKERS]                             # the turf's bounce fitted (throws_quick.json)
     python3 calibrate.py catcher [WORKERS] [sweep|envelope|table]  # the scripted catcher's data (catcher.npz:
                                                                    # catching.py; the sweep after swings.json changes)
@@ -197,10 +199,11 @@ def quick_run(args) -> dict:
     stance k (QUICK_STANCES), the
     ball in its glove held through the motion: per physics step from the motion's row 0 the held ball's state (n,
     speed, elevation, azimuth from the heading at the command (deg), x, y, z from the pelvis then (its frame), the
-    glove's load (its GLOVE_WINDOW mean, N), the spin (rad/s, that frame)), the step the hold was lost, a fall, power."""
+    glove's load (its GLOVE_WINDOW mean, N), the spin (rad/s, that frame)), the step the hold was lost, a fall, power.
+    args (legs, k, n): the ball let go at physics step n as a match's quick throw (QuickThrow's "open": quick-stand)."""
     import hands as H
     import scripted
-    legs, k = args
+    legs, k, *let_go = args
     s = QUICK_STANCES[k]
     w, i = World(2, looks=False), R.PITCHER
     w.set_control(i, True, scripted.runner_legs(3) if legs == "runner" else None,
@@ -223,11 +226,12 @@ def quick_run(args) -> dict:
     arb = team.arbs[i]
     cmd, lead = throwing.quick_command(arb, arb.target()[12:29])
     turn = ((throwing.QUICK or {}).get("releases") or {}).get(legs, {}).get("turn")
-    qt = throwing.QuickThrow("pitcher", cmd, team.k, lead, QUICK_LAST, team.heading(i), None, None, None, turn,
+    qt = throwing.QuickThrow("pitcher", cmd, team.k, lead, let_go[0] if let_go else QUICK_LAST, team.heading(i), None,
+                             None, None, turn,
                              throwing.TRACK)              # the aim as a match's (tracked with the last calibration's
     yaw0, p0 = team.heading(i), np.asarray(team.pos(i), float)   # turn) through the releases' window
     c, sn = math.cos(yaw0), math.sin(yaw0)
-    first = {key: v for key, v in qt.first.items() if key != "open"}
+    first = {key: v for key, v in qt.first.items() if key != "open" or let_go}
     why = w.command(i, first, team.k)
     if why:
         return {"why": why}
@@ -293,6 +297,27 @@ def quick_table(runs: list) -> dict:
                       "peak_w": round(max(r["power_w"][0] for r in runs), 1),
                       "sustained_w": round(max(r["power_w"][1] for r in runs), 1)}
     return out
+
+
+def quick_stand(workers: int, legs: str = "runner", count: int = 5):
+    """The quick throw let go for real (quick_run's n) at `count` physics steps spread over legs' safe rows
+    (throws_quick.json, share at least throwing.QUICK_SHARE), from every stance of QUICK_STANCES: per step the stances
+    that fell or broke the power cap (the rows were measured with the ball held through)."""
+    import multiprocessing as mp
+    T = throwing.QUICK["releases"][legs]
+    ns = [n for n, sh in zip(T["n"], T["share"]) if sh >= throwing.QUICK_SHARE]
+    pick = sorted({ns[int(round(q * (len(ns) - 1)))] for q in np.linspace(0.0, 1.0, count)}) if ns else []
+    jobs = [(legs, k, n) for n in pick for k in range(len(QUICK_STANCES))]
+    with mp.get_context("fork").Pool(workers, maxtasksperchild=4) as pool:
+        runs = pool.map(quick_run, jobs)
+    for n in pick:
+        got = [r for (_, _, m), r in zip(jobs, runs) if m == n]
+        print(legs, "let go at", n, "stances", len(got), "let go there", sum(abs((r.get("lost") or -9) - n) <= 1
+                                                                            for r in got),
+              "fell", [r.get("stance") for r in got if r.get("fell")],
+              "power over", [r.get("stance") for r in got if power_pen(r.get("power_w", [0, 0])) > 0],
+              "refused", [r["why"] for r in got if "why" in r][:2], flush=True)
+    return runs
 
 
 def quick_releases(workers: int, legs=("runner", "falcon")):
@@ -1889,6 +1914,10 @@ if __name__ == "__main__":
     if kind == "quick":                        # quick [WORKERS]: throws_quick.json's releases (quick_releases)
         quick_releases(int(sys.argv[2]) if len(sys.argv) > 2 else 4,       # [WORKERS] [runner,falcon]
                        tuple(sys.argv[3].split(",")) if len(sys.argv) > 3 else ("runner", "falcon"))
+        sys.exit()
+    if kind == "quick-stand":                  # quick-stand [WORKERS] [LEGS] [COUNT]
+        quick_stand(int(sys.argv[2]) if len(sys.argv) > 2 else 4, sys.argv[3] if len(sys.argv) > 3 else "runner",
+                    int(sys.argv[4]) if len(sys.argv) > 4 else 5)
         sys.exit()
     if kind == "catcher":
         import catching
