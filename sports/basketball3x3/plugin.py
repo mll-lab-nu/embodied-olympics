@@ -73,6 +73,20 @@ LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels
 DEFAULT_LEVEL = 2  # MatchConfig.level unset (RO_LEVEL empty): level 2, as soccer_hsl
 PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
+# The live service's request limit (core/http.py: a POST body of at most 64 KiB; larger: HTTP 400 "request too large",
+# nothing done), stated to the players (the owner 2026-10-31; sport.toml [spec] requests says the same): a full command
+# of 300 rows is about 180 kB of JSON (the reference's 270-row throw of q, qd and tau 163 kB, its pick-up 125 kB)
+REQUEST_MAX_BYTES = 65536
+REQUEST_DOC = (
+    "one request (an act, or a batch of acts) is at most 64 KiB of JSON (65,536 bytes; a larger one is refused, HTTP "
+    "400 'request too large', and changes nothing); a joints command or a plan of 300 rows of q, qd and tau for 29 "
+    "joints is about 180 kB, so send a long one in parts: its first rows (and its hand events) as one joints command, "
+    "then, before those rows run out, a joints command with the rows from the control step it takes effect at (the "
+    "rows of a new joints command start at the next control step; the hand events still to come are kept when it "
+    "carries none): the robot runs the same targets as from the one long command. The platform's reference sends its "
+    "270-row throw so: about 90 rows an act, the next part when 40 rows (0.4 s) of the last are left, each timed for "
+    "the world step it takes effect at"
+)
 ROW_LENS = "3 12 14 15 17 26 29"  # a plan's columns: the joints of its groups (legs 12, waist 3, arms 14)
 GRIP_DOC = (
     "optional hand events [[t_s, hand, state], ...]: hand left | right | both, state open | close, t_s after the "
@@ -84,7 +98,7 @@ JOINTS_DOC = (
     "(the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; the last row "
     "stays the target). Targets are saturated at the joint ranges and at the speed limits from the previous step's "
     "target (counted: observation robot.saturated, the match record's saturation), not refused; a malformed command "
-    "is refused and changes nothing"
+    "is refused and changes nothing; " + REQUEST_DOC
 )
 SCHEMA = {
     "joints": {
@@ -904,7 +918,9 @@ class Basketball3x3:
                 '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
                 '{"type": "grip", "left": open|close, "right": open|close}'
                 + ("" if offered else "; in this task walk, a joints command's walk and release legs are refused")
+                + "; " + REQUEST_DOC
             ),
+            "request_max_bytes": REQUEST_MAX_BYTES,
             "simulator": "mujoco 3.3.7; the robot library's Unitree G1 (bodies/unitree_g1 " + W.B.revision + ", 29 "
             "DOF), every motor torque through the library's output stage (Unitree's motor curves, the "
             "URDF effort); every joint through the library's open-control arbiter (bodies/control/opencontrol.py: "
