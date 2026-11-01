@@ -212,7 +212,7 @@ L4_VARIANTS = {
     "4h": dict(L4_BASE, **L4_DEF, tactics=True, support="cover", mix=True),
 }
 COACH_LEVELS.update(L4_VARIANTS)
-L4_CHOICE = "4c"                                 # the official L4 (HSLL4 screen); SOCCER_L4 (screening only) overrides it
+L4_CHOICE = "4d"                                 # the official L4 (HSLL4 screen); SOCCER_L4 (screening only) overrides it
 COACH_LEVELS[4] = dict(COACH_LEVELS[__import__("os").environ.get("SOCCER_L4") or L4_CHOICE])
 # the joint-level RL opponent (rl_joint.py; refused on the full-body world since soccer-rc-9, Chi 10-27) keeps a
 # screening key; it was level 4 up to soccer-rc-11's L4

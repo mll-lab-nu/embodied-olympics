@@ -5,7 +5,7 @@ Robot soccer 3 v 3 under the RoboCup Humanoid Soccer League rules (sport.toml li
 Booster humanoids (world soccer-rc-9: bodies/booster_t1_23dof, the Booster T1 with 23 DoF, by default; bodies/booster_t2
 with SOCCER_BODY), one ball, the HSL M-Field, two halves of 10 game minutes and a penalty shoot-out when level. Formats
 on one world (soccer.World):
-  match   one seat (A) plays the robots of team A against the scripted team B inside the world (levels 1-3)
+  match   one seat (A) plays the robots of team A against the scripted team B inside the world (levels 1-4)
   duel    one seat per team (A, B), each commands its robots
   team    one seat per robot (A1 .. B3; sides A and B); teammates talk only through the core's team channel
   team_match  one seat per robot of team A against the scripted team B inside the world, the levels of `match`
