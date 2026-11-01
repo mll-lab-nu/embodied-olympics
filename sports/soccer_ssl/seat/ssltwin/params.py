@@ -111,8 +111,6 @@ class TwinParams:
     e_ground: float
     e_wall: float
     e_foam: float
-    mu_bounce: float
-    spin_keep: float
     chip_spin: float
     # robot
     robot_r: float
@@ -141,6 +139,17 @@ class TwinParams:
     drive_force: float
     drive_torque: float
     resync_m: float
+    com_x: float
+    mu_hull: float
+    hull_soft: bool
+    hull_k: float
+    hull_b: float
+    hull_d: float
+    hull_stick: float
+    mu_bounce: float
+    spin_keep: float
+    mu_wall: float
+    com_y: float
     physics_dt: float
     # kicker
     flat_max: float
@@ -223,8 +232,6 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         ball_r=B.RADIUS, ball_m=B.MASS, g=B.G, slide_decel=B.SLIDE_DECEL, roll_decel=B.ROLL_DECEL, mu_slide=B.MU_SLIDE,
         e_ground=restitution_from_solref(B.SOLREF), e_wall=restitution_from_solref(B.SOLREF),
         e_foam=restitution_from_solref((-5000.0, -300.0)),   # sim/field.py _walls_and_goals (an inline literal)
-        mu_bounce=B.MU_SLIDE,                         # the bounce's friction impulse (physics: mu (1 + e) v_impact)
-        spin_keep=1.0,                                # the spin kept at a vertical contact (physics default: frictionless)
         chip_spin=0.0,                                # the chip shovel's backspin (rolling-velocity units / horizontal speed)
         robot_r=float(G["radius"]), robot_h=float(G["height"]), front=float(G["front"]),
         cavity_hw=float(G["cavity_half_width"]), x_ball_rest=float(Lg["x_ball_rest"]), beam_x=float(G["beam_x"]),
@@ -241,6 +248,12 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         kp_base=tuple(float(x) for x in Ctl["kp_base"]), kd_base=tuple(float(x) for x in Ctl["kd_base"]),
         drive_force=float(Lb["drive_force_n"]), drive_torque=float(Lb["drive_torque_nm"]),
         resync_m=float(Ctl["resync_m"]), physics_dt=float(Ctl["physics_dt_s"]),
+        com_x=0.0, com_y=0.0,                 # the base CoM offset: calib.json "model" (the official model)
+        hull_soft=False, hull_k=0.0, hull_b=0.0, hull_d=0.0,   # the hull's soft contact: calib.json "model"
+        mu_hull=0.3, hull_stick=2.0 / 7.0,     # hull_stick: calib.json (measured; 2/7 a rigid solid sphere)
+        mu_bounce=float(M["ball"].MU_SLIDE), spin_keep=1.0,   # calib.json (measured on the official bounces)
+                                 # the hull geoms' sliding friction: calib.json "model" (body.py, priority 2)
+        mu_wall=float(M["ball"].MU_SLIDE),     # walls and goals: the ball's own friction decides (priority 1, sim/ball.py)
         flat_max=float(Lk["flat_speed_max_m_s"]), chip_max=float(Lk["chip_speed_max_m_s"]),
         chip_angle=math.radians(float(Lk["chip_angle_deg"])), kick_sigma_rel=float(Lk["speed_sigma_rel"]),
         kick_sigma_dir=math.radians(float(Lk["direction_sigma_deg"])),
@@ -265,6 +278,16 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
                      body_revision=decl["body"]["revision"], kicker_model_calibrated=bool(Km.get("calib_flat_v"))),
     )
     cal = calibration()
+    if cal and cal.get("model"):              # measured in the official model (not fitted): ssltwin.official model
+        mm = cal["model"]
+        p.mass, p.yaw_inertia = float(mm["base_mass"]), float(mm["base_inertia"])
+        p.com_x, p.com_y = float(mm["base_com_x"]), float(mm["base_com_y"])
+        p.mu_hull = float(mm.get("hull_friction", p.mu_hull))
+        if mm.get("hull_solref") and mm["hull_solref"][0] < 0:      # direct stiffness / damping
+            p.hull_soft = True
+            p.hull_k, p.hull_b = -float(mm["hull_solref"][0]), -float(mm["hull_solref"][1])
+            p.hull_d = float(mm["hull_solimp"][1])                   # the impedance beyond solimp's width
+        p.sources["model"] = dict(file=str(CALIB), **{k: mm[k] for k in mm if k != "note"})
     if cal and use_calibration:
         for k, v in cal["values"].items():
             setattr(p, k, type(getattr(p, k))(v))

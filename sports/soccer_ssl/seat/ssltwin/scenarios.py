@@ -77,6 +77,17 @@ def scenarios(x_rest: float):
         (-2.0, 0.0, None, 3.0, 0.0, 0.0), 250, lambda k: [(0.0, 0.0, 0.0, 0.0, 0.0, 5000.0)])
     add("hull_bounce", "a 3 m/s ball hits the back of a robot (hull)", 1, 0, [(0.0, 0.0, 0.0)],
         (-2.0, 0.0, None, 3.0, 0.0, 0.0), 250, lambda k: [(0.0, 0.0, 0.0, 0, 0, 0)])
+    for y0 in (0.04, 0.07):
+        add(f"hull_oblique_{int(y0 * 100)}", f"a 3 m/s ball hits the back of a robot {y0} m off its centre line (the "
+            "friction at an oblique hull contact)", 1, 0, [(0.0, 0.0, 0.0)], (-2.0, y0, None, 3.0, 0.0, 0.0), 120,
+            lambda k: [(0.0, 0.0, 0.0, 0, 0, 0)])
+    for vy in (0.4, 0.8):     # the ball rolls across the path of a robot backing at 2.8 m/s
+        add(f"hull_drive_{int(vy * 10)}", f"a robot backs at 2.8 m/s into a ball rolling across its path at {vy} m/s "
+            "(the friction when a moving robot bats the ball)", 1, 0, [(1.6, 0.0, 0.0)],
+            (0.0, -0.75 * vy, None, 0.0, vy, 0.0), 120, lambda k: [(-2.8, 0.0, 0.0, 0, 0, 0)])
+    for w in (3.0, 8.0):      # a 3 m/s ball into the back of a robot turning on the spot
+        add(f"hull_spin_{int(w)}", f"a 3 m/s ball hits the back of a robot turning at {w} rad/s", 1, 0, [(0.0, 0.0, 0.0)],
+            (-2.0, 0.0, None, 3.0, 0.0, 0.0), 120, lambda k, w=w: [(0.0, 0.0, w, 0, 0, 0)])
     # --- two robots
     add("collision", "head-on at 1.5 m/s each (1v1)", 1, 1, [(-1.0, 0.0, 0.0), (1.0, 0.0, math.pi)], far, 200,
         lambda k: [(1.5, 0.0, 0.0, 0, 0, 0), (1.5, 0.0, 0.0, 0, 0, 0)])

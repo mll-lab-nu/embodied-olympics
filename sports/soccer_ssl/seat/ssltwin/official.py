@@ -163,7 +163,34 @@ def numpy_obs(ow: OfficialWorld, team_idx, ball=None, others=None, half_l=6.0, h
     return np.array(out, float)
 
 
+def base_mass_properties() -> dict:
+    """the official robot base's mass properties as MuJoCo has them (the model body.py builds from body.toml): the
+    mass and centre of mass of the base's subtree in its own frame (yaw 0, at the origin) and the yaw axis' inertia
+    (the mass matrix's yaw diagonal). The twin's base dynamics use these (calib.json "model"; ssltwin.calib --model)."""
+    import numpy as np
+    ow = OfficialWorld(1, 0, kick_noise=False)
+    ow.set_robots([(0.0, 0.0, 0.0)])
+    W = ow.w
+    rig = W.rigs[ow.ids[0]]
+    m, d = W.model, W.data
+    W.mj.mj_forward(m, d)
+    M = np.zeros((m.nv, m.nv))
+    W.mj.mj_fullM(m, M, d.qM)
+    va = [int(v) for v in rig.vadr]
+    root = int(m.jnt_bodyid[[j for j in range(m.njnt) if m.jnt_dofadr[j] == va[2]][0]])
+    com = d.subtree_com[root] - d.xpos[root]
+    hull = [g for g in range(m.ngeom) if m.geom_bodyid[g] == root and "hull_main" in (m.geom(g).name or "")]
+    return dict(base_mass=float(m.body_subtreemass[root]), base_com_x=float(com[0]), base_com_y=float(com[1]),
+                base_inertia=float(M[va[2], va[2]]), hull_friction=float(m.geom_friction[hull[0], 0]),
+                hull_solref=[float(x) for x in m.geom_solref[hull[0]]], hull_solimp=[float(x) for x in m.geom_solimp[hull[0]]],
+                note="sim.world.World's robot: subtree mass and centre of mass (base frame), mass-matrix yaw diagonal")
+
+
 if __name__ == "__main__":  # a smoke check: python3 -m ssltwin.official
+    if sys.argv[1:2] == ["model"]:
+        import json
+        print(json.dumps(base_mass_properties()))
+        sys.exit(0)
     ow = OfficialWorld(1, 0, kick_noise=False)
     ow.set_robots([(0.0, 0.0, 0.0)])
     for k in range(100):

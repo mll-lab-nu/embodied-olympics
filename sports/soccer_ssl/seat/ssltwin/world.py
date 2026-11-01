@@ -115,6 +115,8 @@ class TwinWorld:
         self.last_touch = torch.full((B,), -1, dtype=torch.long, device=self.device)   # robot index
         self.zmax_since_touch = z(B)
         self.goal_latch = torch.zeros(B, dtype=torch.bool, device=self.device)   # the ball is in a goal already
+        self.bwz = z(B)                                          # the ball's spin about the vertical x r
+        self.hull_prev = torch.zeros(B, R, dtype=torch.bool, device=self.device)   # in contact with a hull
         self.pair_contact = torch.zeros(B, R, R, dtype=torch.bool, device=self.device)
         self.crashes = torch.zeros(B, dtype=torch.long, device=self.device)
         self.overspeed = torch.zeros(B, dtype=torch.long, device=self.device)
@@ -192,6 +194,8 @@ class TwinWorld:
             bv[:, : vel.shape[1]] = vel
         self.bp[e], self.bv[e] = bp, bv
         self.bu[e] = bv[:, :2] if roll_vel is None else roll_vel.to(self.device, self.dtype)
+        self.bwz[e] = 0.0
+        self.hull_prev[e] = False
         self.grip[e] = False
         self.last_touch[e] = -1
         self.zmax_since_touch[e] = 0.0
@@ -209,6 +213,21 @@ class TwinWorld:
     def robot_vel_world(self):
         """the bodies' velocity (world frame)"""
         return self.avel
+
+    def _base_acc(self, u, yaw, w):
+        """the base's accelerations under the actuators' generalised forces u (B, R, 3: x, y world, yaw): the official
+        model's planar rigid body (slide x, slide y, hinge yaw at the robot's centre; mass m, its centre of mass c
+        off the yaw axis in the base frame, the yaw diagonal I of the mass matrix; calib.json "model"):
+        M(yaw) qdd = u + m w^2 c_w, M = [[m, 0, -m c_wy], [0, m, m c_wx], [-m c_wy, m c_wx, I]]."""
+        p = self.p
+        m, I = p.mass, p.yaw_inertia
+        cy, sy = torch.cos(yaw), torch.sin(yaw)
+        cwx, cwy = cy * p.com_x - sy * p.com_y, sy * p.com_x + cy * p.com_y
+        px, py = -m * cwy, m * cwx                                  # the coupling column
+        bx = u[..., 0] + m * w * w * cwx
+        by = u[..., 1] + m * w * w * cwy
+        wdd = (u[..., 2] - (px * bx + py * by) / m) / (I - (px * px + py * py) / m)
+        return torch.stack([(bx - px * wdd) / m, (by - py * wdd) / m, wdd], -1)
 
     def vel_body(self):
         """the bodies' velocity in their own frame (forward, left): what a robot's own sensors give (vel_body)"""
@@ -494,23 +513,39 @@ class TwinWorld:
             dpos = self.bp[:, None, :2] - rp
             vpt = vw + torch.stack([-w * dpos[..., 1], w * dpos[..., 0]], -1)
             vn = ((self.bv[:, None, :2] - vpt) * n_w).sum(-1)
-            e = torch.where(on_face & (by.abs() < p.cavity_hw), torch.full_like(vn, p.e_front),
-                            torch.full_like(vn, p.e_hull))
-            hf = hit.to(self.dtype)
-            push = (hf * pen).unsqueeze(-1) * n_w
-            dvn = torch.where(hit & (vn < 0), -(1.0 + e) * vn, torch.zeros_like(vn))
+            cav = on_face & (by.abs() < p.cavity_hw)                # the kicker face in the dribbler opening
+            soft = hit & ~cav if p.hull_soft else torch.zeros_like(hit)
+            rigid = hit & ~soft
+            e = torch.where(cav, torch.full_like(vn, p.e_front), torch.full_like(vn, p.e_hull))
+            # the kicker face (and the hull without its model): an impulse with the measured restitution
+            push = (rigid.to(self.dtype) * pen).unsqueeze(-1) * n_w
+            dvn = torch.where(rigid & (vn < 0), -(1.0 + e) * vn, torch.zeros_like(vn))
+            # the hull: the official contact itself, a spring-damper on the penetration (the hull geoms' direct solref
+            # (-k, -b) scaled by solimp's impedance d: the reference acceleration d (k pen - b v_n)), never pulling;
+            # it lasts ~20 ms, so the normal follows the ball and the robot while they move and turn
+            an = (p.hull_d * (p.hull_k * pen - p.hull_b * vn)).clamp_min(0.0)
+            dvn = dvn + torch.where(soft, an * h, torch.zeros_like(an))
             self.bp[:, :2] = self.bp[:, :2] + push.sum(1)
             self.bv[:, :2] = self.bv[:, :2] + (dvn.unsqueeze(-1) * n_w).sum(1)
-            # the friction at a vertical contact: the tangential speed (mu_bounce (1 + e) |v_n|, calibrated on the
-            # carpet's bounce) and the spin towards the surface (spin_keep, calibrated)
             t_w = torch.stack([-n_w[..., 1], n_w[..., 0]], -1)
             vt = ((self.bv[:, None, :2] - vpt) * t_w).sum(-1)
-            dvt = torch.minimum(p.mu_bounce * (1.0 + e) * (-vn).clamp_min(0.0), vt.abs()) * torch.sign(vt)
-            dvt = torch.where(hit & (vn < 0) & ~(on_face & (by.abs() < p.cavity_hw)), dvt, torch.zeros_like(dvt))
-            self.bv[:, :2] = self.bv[:, :2] - (dvt.unsqueeze(-1) * t_w).sum(1)
+            # friction: Coulomb at the contact point, at most mu_hull (the hull owns the contact) x the normal
+            # impulse; the slip includes the ball's spin about the vertical (bwz = r w_z), which the tangential
+            # impulse spins up (2.5 x per unit mass: a solid sphere)
+            slip = vt - self.bwz.unsqueeze(1)
+            jt = -torch.minimum(p.mu_hull * dvn.clamp_min(0.0), slip.abs() / 3.5) * torch.sign(slip)
+            jt = torch.where(soft, jt, torch.zeros_like(jt))
+            # the rigid part (no hull model): the measured share of the tangential slip
+            dvt_r = -torch.minimum(p.mu_hull * (1.0 + e) * (-vn).clamp_min(0.0), vt.abs() * p.hull_stick) * torch.sign(vt)
+            jt = jt + torch.where(rigid & (vn < 0) & ~cav, dvt_r, torch.zeros_like(dvt_r))
+            self.bv[:, :2] = self.bv[:, :2] + (jt.unsqueeze(-1) * t_w).sum(1)
+            self.bwz = self.bwz - 2.5 * torch.where(soft, jt, torch.zeros_like(jt)).sum(1)
+            # the spin towards the surface (spin_keep, measured on the official bounces): once, as a contact starts
             un = (self.bu.unsqueeze(1) * n_w).sum(-1)
-            cut = torch.where(hit & (vn < 0) & (un < 0), (1.0 - p.spin_keep) * un, torch.zeros_like(un))
+            start = hit & (vn < 0) & ~self.hull_prev
+            cut = torch.where(start & (un < 0), (1.0 - p.spin_keep) * un, torch.zeros_like(un))
             self.bu = self.bu - (cut.unsqueeze(-1) * n_w).sum(1)
+            self.hull_prev = hit
             self.touch |= hit
             anyhit = hit.any(1)
             self.last_touch = torch.where(anyhit, hit.long().argmax(1), self.last_touch)
@@ -578,7 +613,7 @@ class TwinWorld:
 
     # ------------------------------------------------------------------------------------------- step
     STATE = ("rp", "ryaw", "avel", "aw", "gp", "gyaw", "resyncs", "rv", "ra", "rw", "rwd", "on", "cmd_v", "cmd_w", "cmd_kick", "cmd_rpm", "cmd_chip", "armed",
-             "cmd_age", "charge", "grip", "kick_t", "kick_spd", "kick_isch", "bp", "bv", "bu", "t", "k", "score", "last_touch", "zmax_since_touch", "goal_latch",
+             "cmd_age", "charge", "grip", "kick_t", "kick_spd", "kick_isch", "bp", "bv", "bu", "t", "k", "score", "last_touch", "zmax_since_touch", "goal_latch", "bwz", "hull_prev",
              "pair_contact", "crashes", "overspeed", "kicks", "touch")
 
     CMD = ("send", "forward", "left", "angular", "kick_speed", "kick_angle", "dribbler_speed")
@@ -730,7 +765,7 @@ class TwinWorld:
             qd = torch.cat([self.avel, self.aw.unsqueeze(-1)], -1)
             u = self._kp * (qs - q) + self._kd * (qds - qd) + self._M * qdds
             u = torch.maximum(torch.minimum(u, self._umax), -self._umax)
-            qd = qd + u / self._M * hp
+            qd = qd + self._base_acc(u, q[..., 2], qd[..., 2]) * hp
             q = q + qd * hp
             self.rp, self.ryaw = q[..., :2], q[..., 2]
             self.avel, self.aw = qd[..., :2], qd[..., 2]

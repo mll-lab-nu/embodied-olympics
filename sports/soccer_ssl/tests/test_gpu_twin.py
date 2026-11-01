@@ -62,10 +62,13 @@ def test_foam_literal_guard():
 
 def test_calibration_file():
     cal = P.calibration()
-    assert cal is not None and set(cal["values"]) == {"e_ground", "e_wall", "e_hull", "mu_bounce", "chip_spin",
-                                                      "spin_keep"}
+    assert cal is not None and {"e_ground", "e_wall", "e_hull", "mu_bounce", "chip_spin", "spin_keep"} <= \
+        set(cal["values"]) <= {"e_ground", "e_wall", "e_hull", "hull_stick", "mu_bounce", "chip_spin", "spin_keep"}
+    assert set(cal["model"]) >= {"base_mass", "base_com_x", "base_com_y", "base_inertia", "hull_friction", "hull_solref",
+                                 "hull_solimp"}
     assert cal["official"]["body_revision"] == BODY["body"]["revision"], "re-run ssltwin.calib: the robot changed"
     assert all(0.0 <= v <= 1.0 for v in cal["values"].values())
+    assert abs(cal["model"]["base_mass"] - BODY["body"]["mass_kg"]) < 1e-9
 
 
 def test_numpy_policy_and_official_adapter():
