@@ -18,7 +18,8 @@ REPLICAS = []
 BASELINES = ["stand"]
 NECESSITY = ["stand"]
 SENSITIVITY = {"A1": ["a1_coarse4", "a1_coarse16"]}
-VARIANTS = [REFERENCE, REFERENCE_TRUTH, "stand"] + [v for vs in SENSITIVITY.values() for v in vs]
+CONTROLS = ["slow"]                           # the gait at 2.0 m/s (the release card's E2 control for the gait's speed)
+VARIANTS = [REFERENCE, REFERENCE_TRUTH, "stand"] + CONTROLS + [v for vs in SENSITIVITY.values() for v in vs]
 NO_IMAGES = {REFERENCE_TRUTH, "stand"}
 
 

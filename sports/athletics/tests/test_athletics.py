@@ -1,13 +1,17 @@
 """athletics' own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py, after
 the generic suite). Run alone: python3 -m core.testkit tests sports/athletics/plugin.py (in the sport's image).
 Some tests move a robot by setting its state directly: they test the referee's judgement of a position, not a gait."""
+import importlib.util
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
 
-from core.episode import load_plugin
+if importlib.util.find_spec("skilleval") is None:   # a checkout (tools/ci/runner/sport_tests.sh: PYTHONPATH = the repo and
+    sys.path.append(str(Path(__file__).resolve().parents[3] / "framework"))   # the sport): skill_api.py's skilleval
+from core.episode import load_plugin  # noqa: E402
 from core.sport import MatchConfig, Refused
 
 PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")

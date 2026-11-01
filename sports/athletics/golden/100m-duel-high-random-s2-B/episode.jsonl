@@ -1,427 +1,427 @@
-{"ev": "header", "ts": 1793415207.56, "wall": 0.0001, "src": "core", "trust": "observed", "cfg": {"sport": "athletics", "format": "100m-duel", "seats": ["A", "B"], "seed": 2, "first": "B", "slowdown": null, "level": null, "action_level": "high", "play": "program", "params": {}, "sides": null, "renderer": null}, "sport": "athletics", "revision": "athletics-9", "protocol": "realtime", "source_sha": null, "versions": {"core": "0.5.3", "sport": "athletics-9"}, "numeric": {"float_mode": "native", "env": {}}, "local": true}
-{"ev": "observe", "ts": 1793415208.218, "wall": 0.6577, "src": "core", "trust": "observed", "seat": "A", "obs_id": 1, "k": 0, "view_steps": [0], "query": null}
-{"ev": "observe", "ts": 1793415208.271, "wall": 0.7113, "src": "core", "trust": "observed", "seat": "B", "obs_id": 1, "k": 0, "view_steps": [0], "query": null}
-{"ev": "observe", "ts": 1793415208.342, "wall": 0.7825, "src": "core", "trust": "observed", "seat": "A", "obs_id": 2, "k": 5, "view_steps": [5], "query": null}
-{"ev": "observe", "ts": 1793415208.39, "wall": 0.8297, "src": "core", "trust": "observed", "seat": "B", "obs_id": 2, "k": 5, "view_steps": [5], "query": null}
-{"ev": "observe", "ts": 1793415208.457, "wall": 0.8967, "src": "core", "trust": "observed", "seat": "A", "obs_id": 3, "k": 10, "view_steps": [10], "query": null}
-{"ev": "observe", "ts": 1793415208.504, "wall": 0.9438, "src": "core", "trust": "observed", "seat": "B", "obs_id": 3, "k": 10, "view_steps": [10], "query": null}
-{"ev": "observe", "ts": 1793415208.568, "wall": 1.0076, "src": "core", "trust": "observed", "seat": "A", "obs_id": 4, "k": 15, "view_steps": [15], "query": null}
-{"ev": "act_received", "ts": 1793415208.568, "wall": 1.0079, "src": "core", "trust": "observed", "seat": "A", "k": 15, "act_id": 1, "obs_id_last": 4, "seen": 15, "entity": null, "decision": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
-{"ev": "cmd", "ts": 1793415208.568, "wall": 1.0079, "src": "core", "trust": "observed", "k": 15, "seat": "A", "cmd": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
-{"ev": "effect", "ts": 1793415208.568, "wall": 1.008, "src": "core", "trust": "observed", "seat": "A", "act_id": 1, "k": 15}
-{"ev": "observe", "ts": 1793415208.619, "wall": 1.0589, "src": "core", "trust": "observed", "seat": "B", "obs_id": 4, "k": 15, "view_steps": [15], "query": null}
-{"ev": "act_received", "ts": 1793415208.619, "wall": 1.059, "src": "core", "trust": "observed", "seat": "B", "k": 15, "act_id": 1, "obs_id_last": 4, "seen": 15, "entity": null, "decision": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
-{"ev": "cmd", "ts": 1793415208.619, "wall": 1.059, "src": "core", "trust": "observed", "k": 15, "seat": "B", "cmd": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
-{"ev": "effect", "ts": 1793415208.619, "wall": 1.0591, "src": "core", "trust": "observed", "seat": "B", "act_id": 1, "k": 15}
-{"ev": "observe", "ts": 1793415208.691, "wall": 1.1312, "src": "core", "trust": "observed", "seat": "A", "obs_id": 5, "k": 20, "view_steps": [20], "query": null}
-{"ev": "observe", "ts": 1793415208.745, "wall": 1.1848, "src": "core", "trust": "observed", "seat": "B", "obs_id": 5, "k": 20, "view_steps": [20], "query": null}
-{"ev": "observe", "ts": 1793415208.827, "wall": 1.2672, "src": "core", "trust": "observed", "seat": "A", "obs_id": 6, "k": 25, "view_steps": [25], "query": null}
-{"ev": "observe", "ts": 1793415208.882, "wall": 1.322, "src": "core", "trust": "observed", "seat": "B", "obs_id": 6, "k": 25, "view_steps": [25], "query": null}
-{"ev": "observe", "ts": 1793415208.953, "wall": 1.3929, "src": "core", "trust": "observed", "seat": "A", "obs_id": 7, "k": 30, "view_steps": [30], "query": null}
-{"ev": "observe", "ts": 1793415209.01, "wall": 1.4498, "src": "core", "trust": "observed", "seat": "B", "obs_id": 7, "k": 30, "view_steps": [30], "query": null}
-{"ev": "observe", "ts": 1793415209.085, "wall": 1.5246, "src": "core", "trust": "observed", "seat": "A", "obs_id": 8, "k": 35, "view_steps": [35], "query": null}
-{"ev": "act_received", "ts": 1793415209.085, "wall": 1.5248, "src": "core", "trust": "observed", "seat": "A", "k": 35, "act_id": 2, "obs_id_last": 8, "seen": 35, "entity": null, "decision": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
-{"ev": "cmd", "ts": 1793415209.085, "wall": 1.5248, "src": "core", "trust": "observed", "k": 35, "seat": "A", "cmd": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
-{"ev": "effect", "ts": 1793415209.085, "wall": 1.5249, "src": "core", "trust": "observed", "seat": "A", "act_id": 2, "k": 35}
-{"ev": "observe", "ts": 1793415209.158, "wall": 1.5983, "src": "core", "trust": "observed", "seat": "B", "obs_id": 8, "k": 35, "view_steps": [35], "query": null}
-{"ev": "act_received", "ts": 1793415209.158, "wall": 1.5985, "src": "core", "trust": "observed", "seat": "B", "k": 35, "act_id": 2, "obs_id_last": 8, "seen": 35, "entity": null, "decision": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
-{"ev": "cmd", "ts": 1793415209.159, "wall": 1.5985, "src": "core", "trust": "observed", "k": 35, "seat": "B", "cmd": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
-{"ev": "effect", "ts": 1793415209.159, "wall": 1.5985, "src": "core", "trust": "observed", "seat": "B", "act_id": 2, "k": 35}
-{"ev": "observe", "ts": 1793415209.228, "wall": 1.668, "src": "core", "trust": "observed", "seat": "A", "obs_id": 9, "k": 40, "view_steps": [40], "query": null}
-{"ev": "observe", "ts": 1793415209.28, "wall": 1.7198, "src": "core", "trust": "observed", "seat": "B", "obs_id": 9, "k": 40, "view_steps": [40], "query": null}
-{"ev": "observe", "ts": 1793415209.357, "wall": 1.7965, "src": "core", "trust": "observed", "seat": "A", "obs_id": 10, "k": 45, "view_steps": [45], "query": null}
-{"ev": "observe", "ts": 1793415209.428, "wall": 1.8677, "src": "core", "trust": "observed", "seat": "B", "obs_id": 10, "k": 45, "view_steps": [45], "query": null}
-{"ev": "observe", "ts": 1793415209.498, "wall": 1.9381, "src": "core", "trust": "observed", "seat": "A", "obs_id": 11, "k": 50, "view_steps": [50], "query": null}
-{"ev": "observe", "ts": 1793415209.555, "wall": 1.995, "src": "core", "trust": "observed", "seat": "B", "obs_id": 11, "k": 50, "view_steps": [50], "query": null}
-{"ev": "observe", "ts": 1793415209.627, "wall": 2.0671, "src": "core", "trust": "observed", "seat": "A", "obs_id": 12, "k": 55, "view_steps": [55], "query": null}
-{"ev": "act_received", "ts": 1793415209.627, "wall": 2.0672, "src": "core", "trust": "observed", "seat": "A", "k": 55, "act_id": 3, "obs_id_last": 12, "seen": 55, "entity": null, "decision": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
-{"ev": "cmd", "ts": 1793415209.627, "wall": 2.0673, "src": "core", "trust": "observed", "k": 55, "seat": "A", "cmd": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
-{"ev": "effect", "ts": 1793415209.627, "wall": 2.0673, "src": "core", "trust": "observed", "seat": "A", "act_id": 3, "k": 55}
-{"ev": "observe", "ts": 1793415209.686, "wall": 2.1256, "src": "core", "trust": "observed", "seat": "B", "obs_id": 12, "k": 55, "view_steps": [55], "query": null}
-{"ev": "act_received", "ts": 1793415209.686, "wall": 2.1258, "src": "core", "trust": "observed", "seat": "B", "k": 55, "act_id": 3, "obs_id_last": 12, "seen": 55, "entity": null, "decision": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
-{"ev": "cmd", "ts": 1793415209.686, "wall": 2.1258, "src": "core", "trust": "observed", "k": 55, "seat": "B", "cmd": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
-{"ev": "effect", "ts": 1793415209.686, "wall": 2.1259, "src": "core", "trust": "observed", "seat": "B", "act_id": 3, "k": 55}
-{"ev": "observe", "ts": 1793415209.753, "wall": 2.1929, "src": "core", "trust": "observed", "seat": "A", "obs_id": 13, "k": 60, "view_steps": [60], "query": null}
-{"ev": "observe", "ts": 1793415209.805, "wall": 2.2453, "src": "core", "trust": "observed", "seat": "B", "obs_id": 13, "k": 60, "view_steps": [60], "query": null}
-{"ev": "observe", "ts": 1793415209.875, "wall": 2.3151, "src": "core", "trust": "observed", "seat": "A", "obs_id": 14, "k": 65, "view_steps": [65], "query": null}
-{"ev": "observe", "ts": 1793415209.925, "wall": 2.3649, "src": "core", "trust": "observed", "seat": "B", "obs_id": 14, "k": 65, "view_steps": [65], "query": null}
-{"ev": "observe", "ts": 1793415209.99, "wall": 2.4295, "src": "core", "trust": "observed", "seat": "A", "obs_id": 15, "k": 70, "view_steps": [70], "query": null}
-{"ev": "observe", "ts": 1793415210.043, "wall": 2.4827, "src": "core", "trust": "observed", "seat": "B", "obs_id": 15, "k": 70, "view_steps": [70], "query": null}
-{"ev": "observe", "ts": 1793415210.112, "wall": 2.5524, "src": "core", "trust": "observed", "seat": "A", "obs_id": 16, "k": 75, "view_steps": [75], "query": null}
-{"ev": "act_received", "ts": 1793415210.113, "wall": 2.5525, "src": "core", "trust": "observed", "seat": "A", "k": 75, "act_id": 4, "obs_id_last": 16, "seen": 75, "entity": null, "decision": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
-{"ev": "cmd", "ts": 1793415210.113, "wall": 2.5525, "src": "core", "trust": "observed", "k": 75, "seat": "A", "cmd": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
-{"ev": "effect", "ts": 1793415210.113, "wall": 2.5526, "src": "core", "trust": "observed", "seat": "A", "act_id": 4, "k": 75}
-{"ev": "observe", "ts": 1793415210.162, "wall": 2.6015, "src": "core", "trust": "observed", "seat": "B", "obs_id": 16, "k": 75, "view_steps": [75], "query": null}
-{"ev": "act_received", "ts": 1793415210.162, "wall": 2.6017, "src": "core", "trust": "observed", "seat": "B", "k": 75, "act_id": 4, "obs_id_last": 16, "seen": 75, "entity": null, "decision": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
-{"ev": "cmd", "ts": 1793415210.162, "wall": 2.6017, "src": "core", "trust": "observed", "k": 75, "seat": "B", "cmd": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
-{"ev": "effect", "ts": 1793415210.162, "wall": 2.6017, "src": "core", "trust": "observed", "seat": "B", "act_id": 4, "k": 75}
-{"ev": "observe", "ts": 1793415210.225, "wall": 2.665, "src": "core", "trust": "observed", "seat": "A", "obs_id": 17, "k": 80, "view_steps": [80], "query": null}
-{"ev": "observe", "ts": 1793415210.279, "wall": 2.7189, "src": "core", "trust": "observed", "seat": "B", "obs_id": 17, "k": 80, "view_steps": [80], "query": null}
-{"ev": "observe", "ts": 1793415210.376, "wall": 2.8157, "src": "core", "trust": "observed", "seat": "A", "obs_id": 18, "k": 85, "view_steps": [85], "query": null}
-{"ev": "observe", "ts": 1793415210.427, "wall": 2.8671, "src": "core", "trust": "observed", "seat": "B", "obs_id": 18, "k": 85, "view_steps": [85], "query": null}
-{"ev": "observe", "ts": 1793415210.508, "wall": 2.9484, "src": "core", "trust": "observed", "seat": "A", "obs_id": 19, "k": 90, "view_steps": [90], "query": null}
-{"ev": "observe", "ts": 1793415210.563, "wall": 3.0026, "src": "core", "trust": "observed", "seat": "B", "obs_id": 19, "k": 90, "view_steps": [90], "query": null}
-{"ev": "observe", "ts": 1793415210.642, "wall": 3.0817, "src": "core", "trust": "observed", "seat": "A", "obs_id": 20, "k": 95, "view_steps": [95], "query": null}
-{"ev": "act_received", "ts": 1793415210.642, "wall": 3.0818, "src": "core", "trust": "observed", "seat": "A", "k": 95, "act_id": 5, "obs_id_last": 20, "seen": 95, "entity": null, "decision": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
-{"ev": "cmd", "ts": 1793415210.642, "wall": 3.0818, "src": "core", "trust": "observed", "k": 95, "seat": "A", "cmd": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
-{"ev": "effect", "ts": 1793415210.642, "wall": 3.0819, "src": "core", "trust": "observed", "seat": "A", "act_id": 5, "k": 95}
-{"ev": "observe", "ts": 1793415210.699, "wall": 3.1392, "src": "core", "trust": "observed", "seat": "B", "obs_id": 20, "k": 95, "view_steps": [95], "query": null}
-{"ev": "act_received", "ts": 1793415210.699, "wall": 3.1394, "src": "core", "trust": "observed", "seat": "B", "k": 95, "act_id": 5, "obs_id_last": 20, "seen": 95, "entity": null, "decision": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
-{"ev": "cmd", "ts": 1793415210.699, "wall": 3.1394, "src": "core", "trust": "observed", "k": 95, "seat": "B", "cmd": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
-{"ev": "effect", "ts": 1793415210.699, "wall": 3.1395, "src": "core", "trust": "observed", "seat": "B", "act_id": 5, "k": 95}
-{"ev": "observe", "ts": 1793415210.768, "wall": 3.2084, "src": "core", "trust": "observed", "seat": "A", "obs_id": 21, "k": 100, "view_steps": [100], "query": null}
-{"ev": "observe", "ts": 1793415210.822, "wall": 3.2622, "src": "core", "trust": "observed", "seat": "B", "obs_id": 21, "k": 100, "view_steps": [100], "query": null}
-{"ev": "observe", "ts": 1793415210.895, "wall": 3.3352, "src": "core", "trust": "observed", "seat": "A", "obs_id": 22, "k": 105, "view_steps": [105], "query": null}
-{"ev": "observe", "ts": 1793415210.945, "wall": 3.3846, "src": "core", "trust": "observed", "seat": "B", "obs_id": 22, "k": 105, "view_steps": [105], "query": null}
-{"ev": "observe", "ts": 1793415211.007, "wall": 3.4474, "src": "core", "trust": "observed", "seat": "A", "obs_id": 23, "k": 110, "view_steps": [110], "query": null}
-{"ev": "observe", "ts": 1793415211.059, "wall": 3.499, "src": "core", "trust": "observed", "seat": "B", "obs_id": 23, "k": 110, "view_steps": [110], "query": null}
-{"ev": "observe", "ts": 1793415211.13, "wall": 3.5704, "src": "core", "trust": "observed", "seat": "A", "obs_id": 24, "k": 115, "view_steps": [115], "query": null}
-{"ev": "act_received", "ts": 1793415211.131, "wall": 3.5706, "src": "core", "trust": "observed", "seat": "A", "k": 115, "act_id": 6, "obs_id_last": 24, "seen": 115, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
-{"ev": "cmd", "ts": 1793415211.131, "wall": 3.5706, "src": "core", "trust": "observed", "k": 115, "seat": "A", "cmd": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
-{"ev": "effect", "ts": 1793415211.131, "wall": 3.5707, "src": "core", "trust": "observed", "seat": "A", "act_id": 6, "k": 115}
-{"ev": "observe", "ts": 1793415211.18, "wall": 3.6201, "src": "core", "trust": "observed", "seat": "B", "obs_id": 24, "k": 115, "view_steps": [115], "query": null}
-{"ev": "act_received", "ts": 1793415211.18, "wall": 3.6202, "src": "core", "trust": "observed", "seat": "B", "k": 115, "act_id": 6, "obs_id_last": 24, "seen": 115, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
-{"ev": "cmd", "ts": 1793415211.18, "wall": 3.6202, "src": "core", "trust": "observed", "k": 115, "seat": "B", "cmd": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
-{"ev": "effect", "ts": 1793415211.18, "wall": 3.6203, "src": "core", "trust": "observed", "seat": "B", "act_id": 6, "k": 115}
-{"ev": "observe", "ts": 1793415211.247, "wall": 3.6866, "src": "core", "trust": "observed", "seat": "A", "obs_id": 25, "k": 120, "view_steps": [120], "query": null}
-{"ev": "observe", "ts": 1793415211.301, "wall": 3.7409, "src": "core", "trust": "observed", "seat": "B", "obs_id": 25, "k": 120, "view_steps": [120], "query": null}
-{"ev": "observe", "ts": 1793415211.373, "wall": 3.8125, "src": "core", "trust": "observed", "seat": "A", "obs_id": 26, "k": 125, "view_steps": [125], "query": null}
-{"ev": "observe", "ts": 1793415211.437, "wall": 3.8772, "src": "core", "trust": "observed", "seat": "B", "obs_id": 26, "k": 125, "view_steps": [125], "query": null}
-{"ev": "observe", "ts": 1793415211.509, "wall": 3.9488, "src": "core", "trust": "observed", "seat": "A", "obs_id": 27, "k": 130, "view_steps": [130], "query": null}
-{"ev": "observe", "ts": 1793415211.568, "wall": 4.0075, "src": "core", "trust": "observed", "seat": "B", "obs_id": 27, "k": 130, "view_steps": [130], "query": null}
-{"ev": "observe", "ts": 1793415211.648, "wall": 4.0883, "src": "core", "trust": "observed", "seat": "A", "obs_id": 28, "k": 135, "view_steps": [135], "query": null}
-{"ev": "act_received", "ts": 1793415211.648, "wall": 4.0884, "src": "core", "trust": "observed", "seat": "A", "k": 135, "act_id": 7, "obs_id_last": 28, "seen": 135, "entity": null, "decision": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
-{"ev": "cmd", "ts": 1793415211.648, "wall": 4.0884, "src": "core", "trust": "observed", "k": 135, "seat": "A", "cmd": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
-{"ev": "effect", "ts": 1793415211.649, "wall": 4.0885, "src": "core", "trust": "observed", "seat": "A", "act_id": 7, "k": 135}
-{"ev": "observe", "ts": 1793415211.701, "wall": 4.1408, "src": "core", "trust": "observed", "seat": "B", "obs_id": 28, "k": 135, "view_steps": [135], "query": null}
-{"ev": "act_received", "ts": 1793415211.701, "wall": 4.141, "src": "core", "trust": "observed", "seat": "B", "k": 135, "act_id": 7, "obs_id_last": 28, "seen": 135, "entity": null, "decision": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
-{"ev": "cmd", "ts": 1793415211.701, "wall": 4.141, "src": "core", "trust": "observed", "k": 135, "seat": "B", "cmd": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
-{"ev": "effect", "ts": 1793415211.701, "wall": 4.141, "src": "core", "trust": "observed", "seat": "B", "act_id": 7, "k": 135}
-{"ev": "observe", "ts": 1793415211.768, "wall": 4.208, "src": "core", "trust": "observed", "seat": "A", "obs_id": 29, "k": 140, "view_steps": [140], "query": null}
-{"ev": "observe", "ts": 1793415211.817, "wall": 4.2569, "src": "core", "trust": "observed", "seat": "B", "obs_id": 29, "k": 140, "view_steps": [140], "query": null}
-{"ev": "observe", "ts": 1793415211.891, "wall": 4.3315, "src": "core", "trust": "observed", "seat": "A", "obs_id": 30, "k": 145, "view_steps": [145], "query": null}
-{"ev": "observe", "ts": 1793415211.952, "wall": 4.3922, "src": "core", "trust": "observed", "seat": "B", "obs_id": 30, "k": 145, "view_steps": [145], "query": null}
-{"ev": "observe", "ts": 1793415212.031, "wall": 4.4707, "src": "core", "trust": "observed", "seat": "A", "obs_id": 31, "k": 150, "view_steps": [150], "query": null}
-{"ev": "observe", "ts": 1793415212.083, "wall": 4.5228, "src": "core", "trust": "observed", "seat": "B", "obs_id": 31, "k": 150, "view_steps": [150], "query": null}
-{"ev": "observe", "ts": 1793415212.144, "wall": 4.5843, "src": "core", "trust": "observed", "seat": "A", "obs_id": 32, "k": 155, "view_steps": [155], "query": null}
-{"ev": "act_received", "ts": 1793415212.144, "wall": 4.5845, "src": "core", "trust": "observed", "seat": "A", "k": 155, "act_id": 8, "obs_id_last": 32, "seen": 155, "entity": null, "decision": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
-{"ev": "cmd", "ts": 1793415212.145, "wall": 4.5845, "src": "core", "trust": "observed", "k": 155, "seat": "A", "cmd": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
-{"ev": "effect", "ts": 1793415212.145, "wall": 4.5846, "src": "core", "trust": "observed", "seat": "A", "act_id": 8, "k": 155}
-{"ev": "observe", "ts": 1793415212.192, "wall": 4.6324, "src": "core", "trust": "observed", "seat": "B", "obs_id": 32, "k": 155, "view_steps": [155], "query": null}
-{"ev": "act_received", "ts": 1793415212.193, "wall": 4.6326, "src": "core", "trust": "observed", "seat": "B", "k": 155, "act_id": 8, "obs_id_last": 32, "seen": 155, "entity": null, "decision": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
-{"ev": "cmd", "ts": 1793415212.193, "wall": 4.6326, "src": "core", "trust": "observed", "k": 155, "seat": "B", "cmd": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
-{"ev": "effect", "ts": 1793415212.193, "wall": 4.6326, "src": "core", "trust": "observed", "seat": "B", "act_id": 8, "k": 155}
-{"ev": "observe", "ts": 1793415212.257, "wall": 4.6974, "src": "core", "trust": "observed", "seat": "A", "obs_id": 33, "k": 160, "view_steps": [160], "query": null}
-{"ev": "observe", "ts": 1793415212.309, "wall": 4.7495, "src": "core", "trust": "observed", "seat": "B", "obs_id": 33, "k": 160, "view_steps": [160], "query": null}
-{"ev": "observe", "ts": 1793415212.38, "wall": 4.8197, "src": "core", "trust": "observed", "seat": "A", "obs_id": 34, "k": 165, "view_steps": [165], "query": null}
-{"ev": "observe", "ts": 1793415212.428, "wall": 4.8682, "src": "core", "trust": "observed", "seat": "B", "obs_id": 34, "k": 165, "view_steps": [165], "query": null}
-{"ev": "observe", "ts": 1793415212.494, "wall": 4.9337, "src": "core", "trust": "observed", "seat": "A", "obs_id": 35, "k": 170, "view_steps": [170], "query": null}
-{"ev": "observe", "ts": 1793415212.563, "wall": 5.0032, "src": "core", "trust": "observed", "seat": "B", "obs_id": 35, "k": 170, "view_steps": [170], "query": null}
-{"ev": "observe", "ts": 1793415212.641, "wall": 5.0806, "src": "core", "trust": "observed", "seat": "A", "obs_id": 36, "k": 175, "view_steps": [175], "query": null}
-{"ev": "act_received", "ts": 1793415212.641, "wall": 5.0807, "src": "core", "trust": "observed", "seat": "A", "k": 175, "act_id": 9, "obs_id_last": 36, "seen": 175, "entity": null, "decision": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
-{"ev": "cmd", "ts": 1793415212.641, "wall": 5.0808, "src": "core", "trust": "observed", "k": 175, "seat": "A", "cmd": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
-{"ev": "effect", "ts": 1793415212.641, "wall": 5.0808, "src": "core", "trust": "observed", "seat": "A", "act_id": 9, "k": 175}
-{"ev": "observe", "ts": 1793415212.701, "wall": 5.1414, "src": "core", "trust": "observed", "seat": "B", "obs_id": 36, "k": 175, "view_steps": [175], "query": null}
-{"ev": "act_received", "ts": 1793415212.702, "wall": 5.1416, "src": "core", "trust": "observed", "seat": "B", "k": 175, "act_id": 9, "obs_id_last": 36, "seen": 175, "entity": null, "decision": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
-{"ev": "cmd", "ts": 1793415212.702, "wall": 5.1416, "src": "core", "trust": "observed", "k": 175, "seat": "B", "cmd": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
-{"ev": "effect", "ts": 1793415212.702, "wall": 5.1416, "src": "core", "trust": "observed", "seat": "B", "act_id": 9, "k": 175}
-{"ev": "observe", "ts": 1793415212.769, "wall": 5.2092, "src": "core", "trust": "observed", "seat": "A", "obs_id": 37, "k": 180, "view_steps": [180], "query": null}
-{"ev": "observe", "ts": 1793415212.824, "wall": 5.2642, "src": "core", "trust": "observed", "seat": "B", "obs_id": 37, "k": 180, "view_steps": [180], "query": null}
-{"ev": "observe", "ts": 1793415212.901, "wall": 5.3413, "src": "core", "trust": "observed", "seat": "A", "obs_id": 38, "k": 185, "view_steps": [185], "query": null}
-{"ev": "observe", "ts": 1793415212.952, "wall": 5.3923, "src": "core", "trust": "observed", "seat": "B", "obs_id": 38, "k": 185, "view_steps": [185], "query": null}
-{"ev": "observe", "ts": 1793415213.025, "wall": 5.4645, "src": "core", "trust": "observed", "seat": "A", "obs_id": 39, "k": 190, "view_steps": [190], "query": null}
-{"ev": "observe", "ts": 1793415213.077, "wall": 5.5172, "src": "core", "trust": "observed", "seat": "B", "obs_id": 39, "k": 190, "view_steps": [190], "query": null}
-{"ev": "observe", "ts": 1793415213.155, "wall": 5.5947, "src": "core", "trust": "observed", "seat": "A", "obs_id": 40, "k": 195, "view_steps": [195], "query": null}
-{"ev": "act_received", "ts": 1793415213.155, "wall": 5.5949, "src": "core", "trust": "observed", "seat": "A", "k": 195, "act_id": 10, "obs_id_last": 40, "seen": 195, "entity": null, "decision": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
-{"ev": "cmd", "ts": 1793415213.155, "wall": 5.5949, "src": "core", "trust": "observed", "k": 195, "seat": "A", "cmd": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
-{"ev": "effect", "ts": 1793415213.155, "wall": 5.595, "src": "core", "trust": "observed", "seat": "A", "act_id": 10, "k": 195}
-{"ev": "observe", "ts": 1793415213.216, "wall": 5.6562, "src": "core", "trust": "observed", "seat": "B", "obs_id": 40, "k": 195, "view_steps": [195], "query": null}
-{"ev": "act_received", "ts": 1793415213.216, "wall": 5.6564, "src": "core", "trust": "observed", "seat": "B", "k": 195, "act_id": 10, "obs_id_last": 40, "seen": 195, "entity": null, "decision": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
-{"ev": "cmd", "ts": 1793415213.216, "wall": 5.6564, "src": "core", "trust": "observed", "k": 195, "seat": "B", "cmd": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
-{"ev": "effect", "ts": 1793415213.216, "wall": 5.6564, "src": "core", "trust": "observed", "seat": "B", "act_id": 10, "k": 195}
-{"ev": "event", "ts": 1793415213.235, "wall": 5.6747, "src": "core", "trust": "observed", "k": 200, "events": [{"ev": "set", "k": 200, "race": 1, "t": 2.0}, {"ev": "disqualified", "k": 200, "race": 1, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.450 s from the gun)"}, {"ev": "disqualified", "k": 200, "race": 1, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.450 s from the gun)"}, {"ev": "race_over", "k": 200, "race": 1, "t": 2.0, "results": {"B": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.450 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.45}, "A": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.450 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.45}}}]}
-{"ev": "resume", "ts": 1793415213.235, "wall": 5.6748, "src": "core", "trust": "observed", "k": 200}
-{"ev": "observe", "ts": 1793415213.289, "wall": 5.7292, "src": "core", "trust": "observed", "seat": "A", "obs_id": 41, "k": 200, "view_steps": [200], "query": null}
-{"ev": "observe", "ts": 1793415213.344, "wall": 5.7838, "src": "core", "trust": "observed", "seat": "B", "obs_id": 41, "k": 200, "view_steps": [200], "query": null}
-{"ev": "observe", "ts": 1793415213.408, "wall": 5.8483, "src": "core", "trust": "observed", "seat": "A", "obs_id": 42, "k": 205, "view_steps": [205], "query": null}
-{"ev": "observe", "ts": 1793415213.461, "wall": 5.9009, "src": "core", "trust": "observed", "seat": "B", "obs_id": 42, "k": 205, "view_steps": [205], "query": null}
-{"ev": "observe", "ts": 1793415213.528, "wall": 5.9677, "src": "core", "trust": "observed", "seat": "A", "obs_id": 43, "k": 210, "view_steps": [210], "query": null}
-{"ev": "observe", "ts": 1793415213.583, "wall": 6.0228, "src": "core", "trust": "observed", "seat": "B", "obs_id": 43, "k": 210, "view_steps": [210], "query": null}
-{"ev": "observe", "ts": 1793415213.66, "wall": 6.0998, "src": "core", "trust": "observed", "seat": "A", "obs_id": 44, "k": 215, "view_steps": [215], "query": null}
-{"ev": "act_received", "ts": 1793415213.66, "wall": 6.1, "src": "core", "trust": "observed", "seat": "A", "k": 215, "act_id": 11, "obs_id_last": 44, "seen": 215, "entity": null, "decision": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
-{"ev": "cmd", "ts": 1793415213.66, "wall": 6.1, "src": "core", "trust": "observed", "k": 215, "seat": "A", "cmd": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
-{"ev": "effect", "ts": 1793415213.66, "wall": 6.1, "src": "core", "trust": "observed", "seat": "A", "act_id": 11, "k": 215}
-{"ev": "observe", "ts": 1793415213.717, "wall": 6.1572, "src": "core", "trust": "observed", "seat": "B", "obs_id": 44, "k": 215, "view_steps": [215], "query": null}
-{"ev": "act_received", "ts": 1793415213.717, "wall": 6.1573, "src": "core", "trust": "observed", "seat": "B", "k": 215, "act_id": 11, "obs_id_last": 44, "seen": 215, "entity": null, "decision": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
-{"ev": "cmd", "ts": 1793415213.717, "wall": 6.1574, "src": "core", "trust": "observed", "k": 215, "seat": "B", "cmd": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
-{"ev": "effect", "ts": 1793415213.717, "wall": 6.1574, "src": "core", "trust": "observed", "seat": "B", "act_id": 11, "k": 215}
-{"ev": "observe", "ts": 1793415213.786, "wall": 6.2259, "src": "core", "trust": "observed", "seat": "A", "obs_id": 45, "k": 220, "view_steps": [220], "query": null}
-{"ev": "observe", "ts": 1793415213.848, "wall": 6.2877, "src": "core", "trust": "observed", "seat": "B", "obs_id": 45, "k": 220, "view_steps": [220], "query": null}
-{"ev": "observe", "ts": 1793415213.931, "wall": 6.3714, "src": "core", "trust": "observed", "seat": "A", "obs_id": 46, "k": 225, "view_steps": [225], "query": null}
-{"ev": "observe", "ts": 1793415213.998, "wall": 6.4381, "src": "core", "trust": "observed", "seat": "B", "obs_id": 46, "k": 225, "view_steps": [225], "query": null}
-{"ev": "observe", "ts": 1793415214.081, "wall": 6.5214, "src": "core", "trust": "observed", "seat": "A", "obs_id": 47, "k": 230, "view_steps": [230], "query": null}
-{"ev": "observe", "ts": 1793415214.137, "wall": 6.577, "src": "core", "trust": "observed", "seat": "B", "obs_id": 47, "k": 230, "view_steps": [230], "query": null}
-{"ev": "observe", "ts": 1793415214.212, "wall": 6.6515, "src": "core", "trust": "observed", "seat": "A", "obs_id": 48, "k": 235, "view_steps": [235], "query": null}
-{"ev": "act_received", "ts": 1793415214.212, "wall": 6.6517, "src": "core", "trust": "observed", "seat": "A", "k": 235, "act_id": 12, "obs_id_last": 48, "seen": 235, "entity": null, "decision": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
-{"ev": "cmd", "ts": 1793415214.212, "wall": 6.6517, "src": "core", "trust": "observed", "k": 235, "seat": "A", "cmd": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
-{"ev": "effect", "ts": 1793415214.212, "wall": 6.6518, "src": "core", "trust": "observed", "seat": "A", "act_id": 12, "k": 235}
-{"ev": "observe", "ts": 1793415214.268, "wall": 6.7079, "src": "core", "trust": "observed", "seat": "B", "obs_id": 48, "k": 235, "view_steps": [235], "query": null}
-{"ev": "act_received", "ts": 1793415214.268, "wall": 6.708, "src": "core", "trust": "observed", "seat": "B", "k": 235, "act_id": 12, "obs_id_last": 48, "seen": 235, "entity": null, "decision": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
-{"ev": "cmd", "ts": 1793415214.268, "wall": 6.708, "src": "core", "trust": "observed", "k": 235, "seat": "B", "cmd": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
-{"ev": "effect", "ts": 1793415214.268, "wall": 6.708, "src": "core", "trust": "observed", "seat": "B", "act_id": 12, "k": 235}
-{"ev": "observe", "ts": 1793415214.339, "wall": 6.7792, "src": "core", "trust": "observed", "seat": "A", "obs_id": 49, "k": 240, "view_steps": [240], "query": null}
-{"ev": "observe", "ts": 1793415214.393, "wall": 6.8328, "src": "core", "trust": "observed", "seat": "B", "obs_id": 49, "k": 240, "view_steps": [240], "query": null}
-{"ev": "observe", "ts": 1793415214.471, "wall": 6.9115, "src": "core", "trust": "observed", "seat": "A", "obs_id": 50, "k": 245, "view_steps": [245], "query": null}
-{"ev": "observe", "ts": 1793415214.534, "wall": 6.9736, "src": "core", "trust": "observed", "seat": "B", "obs_id": 50, "k": 245, "view_steps": [245], "query": null}
-{"ev": "observe", "ts": 1793415214.611, "wall": 7.0511, "src": "core", "trust": "observed", "seat": "A", "obs_id": 51, "k": 250, "view_steps": [250], "query": null}
-{"ev": "observe", "ts": 1793415214.664, "wall": 7.1036, "src": "core", "trust": "observed", "seat": "B", "obs_id": 51, "k": 250, "view_steps": [250], "query": null}
-{"ev": "observe", "ts": 1793415214.727, "wall": 7.1674, "src": "core", "trust": "observed", "seat": "A", "obs_id": 52, "k": 255, "view_steps": [255], "query": null}
-{"ev": "act_received", "ts": 1793415214.728, "wall": 7.1675, "src": "core", "trust": "observed", "seat": "A", "k": 255, "act_id": 13, "obs_id_last": 52, "seen": 255, "entity": null, "decision": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
-{"ev": "cmd", "ts": 1793415214.728, "wall": 7.1675, "src": "core", "trust": "observed", "k": 255, "seat": "A", "cmd": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
-{"ev": "effect", "ts": 1793415214.728, "wall": 7.1676, "src": "core", "trust": "observed", "seat": "A", "act_id": 13, "k": 255}
-{"ev": "observe", "ts": 1793415214.776, "wall": 7.2156, "src": "core", "trust": "observed", "seat": "B", "obs_id": 52, "k": 255, "view_steps": [255], "query": null}
-{"ev": "act_received", "ts": 1793415214.776, "wall": 7.2158, "src": "core", "trust": "observed", "seat": "B", "k": 255, "act_id": 13, "obs_id_last": 52, "seen": 255, "entity": null, "decision": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
-{"ev": "cmd", "ts": 1793415214.776, "wall": 7.2158, "src": "core", "trust": "observed", "k": 255, "seat": "B", "cmd": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
-{"ev": "effect", "ts": 1793415214.776, "wall": 7.2158, "src": "core", "trust": "observed", "seat": "B", "act_id": 13, "k": 255}
-{"ev": "observe", "ts": 1793415214.84, "wall": 7.2798, "src": "core", "trust": "observed", "seat": "A", "obs_id": 53, "k": 260, "view_steps": [260], "query": null}
-{"ev": "observe", "ts": 1793415214.889, "wall": 7.329, "src": "core", "trust": "observed", "seat": "B", "obs_id": 53, "k": 260, "view_steps": [260], "query": null}
-{"ev": "observe", "ts": 1793415214.954, "wall": 7.3938, "src": "core", "trust": "observed", "seat": "A", "obs_id": 54, "k": 265, "view_steps": [265], "query": null}
-{"ev": "observe", "ts": 1793415214.999, "wall": 7.439, "src": "core", "trust": "observed", "seat": "B", "obs_id": 54, "k": 265, "view_steps": [265], "query": null}
-{"ev": "observe", "ts": 1793415215.066, "wall": 7.506, "src": "core", "trust": "observed", "seat": "A", "obs_id": 55, "k": 270, "view_steps": [270], "query": null}
-{"ev": "observe", "ts": 1793415215.115, "wall": 7.555, "src": "core", "trust": "observed", "seat": "B", "obs_id": 55, "k": 270, "view_steps": [270], "query": null}
-{"ev": "observe", "ts": 1793415215.177, "wall": 7.6166, "src": "core", "trust": "observed", "seat": "A", "obs_id": 56, "k": 275, "view_steps": [275], "query": null}
-{"ev": "act_received", "ts": 1793415215.177, "wall": 7.6168, "src": "core", "trust": "observed", "seat": "A", "k": 275, "act_id": 14, "obs_id_last": 56, "seen": 275, "entity": null, "decision": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
-{"ev": "cmd", "ts": 1793415215.177, "wall": 7.6168, "src": "core", "trust": "observed", "k": 275, "seat": "A", "cmd": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
-{"ev": "effect", "ts": 1793415215.177, "wall": 7.6168, "src": "core", "trust": "observed", "seat": "A", "act_id": 14, "k": 275}
-{"ev": "observe", "ts": 1793415215.233, "wall": 7.6729, "src": "core", "trust": "observed", "seat": "B", "obs_id": 56, "k": 275, "view_steps": [275], "query": null}
-{"ev": "act_received", "ts": 1793415215.233, "wall": 7.673, "src": "core", "trust": "observed", "seat": "B", "k": 275, "act_id": 14, "obs_id_last": 56, "seen": 275, "entity": null, "decision": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
-{"ev": "cmd", "ts": 1793415215.233, "wall": 7.673, "src": "core", "trust": "observed", "k": 275, "seat": "B", "cmd": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
-{"ev": "effect", "ts": 1793415215.233, "wall": 7.6731, "src": "core", "trust": "observed", "seat": "B", "act_id": 14, "k": 275}
-{"ev": "observe", "ts": 1793415215.305, "wall": 7.7453, "src": "core", "trust": "observed", "seat": "A", "obs_id": 57, "k": 280, "view_steps": [280], "query": null}
-{"ev": "observe", "ts": 1793415215.357, "wall": 7.7968, "src": "core", "trust": "observed", "seat": "B", "obs_id": 57, "k": 280, "view_steps": [280], "query": null}
-{"ev": "observe", "ts": 1793415215.428, "wall": 7.8677, "src": "core", "trust": "observed", "seat": "A", "obs_id": 58, "k": 285, "view_steps": [285], "query": null}
-{"ev": "observe", "ts": 1793415215.476, "wall": 7.9158, "src": "core", "trust": "observed", "seat": "B", "obs_id": 58, "k": 285, "view_steps": [285], "query": null}
-{"ev": "observe", "ts": 1793415215.549, "wall": 7.9892, "src": "core", "trust": "observed", "seat": "A", "obs_id": 59, "k": 290, "view_steps": [290], "query": null}
-{"ev": "observe", "ts": 1793415215.603, "wall": 8.0425, "src": "core", "trust": "observed", "seat": "B", "obs_id": 59, "k": 290, "view_steps": [290], "query": null}
-{"ev": "observe", "ts": 1793415215.671, "wall": 8.1105, "src": "core", "trust": "observed", "seat": "A", "obs_id": 60, "k": 295, "view_steps": [295], "query": null}
-{"ev": "act_received", "ts": 1793415215.671, "wall": 8.1107, "src": "core", "trust": "observed", "seat": "A", "k": 295, "act_id": 15, "obs_id_last": 60, "seen": 295, "entity": null, "decision": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
-{"ev": "cmd", "ts": 1793415215.671, "wall": 8.1107, "src": "core", "trust": "observed", "k": 295, "seat": "A", "cmd": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
-{"ev": "effect", "ts": 1793415215.671, "wall": 8.1108, "src": "core", "trust": "observed", "seat": "A", "act_id": 15, "k": 295}
-{"ev": "observe", "ts": 1793415215.723, "wall": 8.1635, "src": "core", "trust": "observed", "seat": "B", "obs_id": 60, "k": 295, "view_steps": [295], "query": null}
-{"ev": "act_received", "ts": 1793415215.724, "wall": 8.1636, "src": "core", "trust": "observed", "seat": "B", "k": 295, "act_id": 15, "obs_id_last": 60, "seen": 295, "entity": null, "decision": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
-{"ev": "cmd", "ts": 1793415215.724, "wall": 8.1637, "src": "core", "trust": "observed", "k": 295, "seat": "B", "cmd": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
-{"ev": "effect", "ts": 1793415215.724, "wall": 8.1637, "src": "core", "trust": "observed", "seat": "B", "act_id": 15, "k": 295}
-{"ev": "observe", "ts": 1793415215.793, "wall": 8.2328, "src": "core", "trust": "observed", "seat": "A", "obs_id": 61, "k": 300, "view_steps": [300], "query": null}
-{"ev": "observe", "ts": 1793415215.844, "wall": 8.2836, "src": "core", "trust": "observed", "seat": "B", "obs_id": 61, "k": 300, "view_steps": [300], "query": null}
-{"ev": "observe", "ts": 1793415215.92, "wall": 8.3604, "src": "core", "trust": "observed", "seat": "A", "obs_id": 62, "k": 305, "view_steps": [305], "query": null}
-{"ev": "observe", "ts": 1793415215.975, "wall": 8.4155, "src": "core", "trust": "observed", "seat": "B", "obs_id": 62, "k": 305, "view_steps": [305], "query": null}
-{"ev": "observe", "ts": 1793415216.052, "wall": 8.4923, "src": "core", "trust": "observed", "seat": "A", "obs_id": 63, "k": 310, "view_steps": [310], "query": null}
-{"ev": "observe", "ts": 1793415216.102, "wall": 8.542, "src": "core", "trust": "observed", "seat": "B", "obs_id": 63, "k": 310, "view_steps": [310], "query": null}
-{"ev": "observe", "ts": 1793415216.169, "wall": 8.609, "src": "core", "trust": "observed", "seat": "A", "obs_id": 64, "k": 315, "view_steps": [315], "query": null}
-{"ev": "act_received", "ts": 1793415216.169, "wall": 8.6092, "src": "core", "trust": "observed", "seat": "A", "k": 315, "act_id": 16, "obs_id_last": 64, "seen": 315, "entity": null, "decision": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
-{"ev": "cmd", "ts": 1793415216.169, "wall": 8.6092, "src": "core", "trust": "observed", "k": 315, "seat": "A", "cmd": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
-{"ev": "effect", "ts": 1793415216.169, "wall": 8.6092, "src": "core", "trust": "observed", "seat": "A", "act_id": 16, "k": 315}
-{"ev": "observe", "ts": 1793415216.221, "wall": 8.6613, "src": "core", "trust": "observed", "seat": "B", "obs_id": 64, "k": 315, "view_steps": [315], "query": null}
-{"ev": "act_received", "ts": 1793415216.221, "wall": 8.6615, "src": "core", "trust": "observed", "seat": "B", "k": 315, "act_id": 16, "obs_id_last": 64, "seen": 315, "entity": null, "decision": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
-{"ev": "cmd", "ts": 1793415216.222, "wall": 8.6615, "src": "core", "trust": "observed", "k": 315, "seat": "B", "cmd": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
-{"ev": "effect", "ts": 1793415216.222, "wall": 8.6615, "src": "core", "trust": "observed", "seat": "B", "act_id": 16, "k": 315}
-{"ev": "observe", "ts": 1793415216.283, "wall": 8.7232, "src": "core", "trust": "observed", "seat": "A", "obs_id": 65, "k": 320, "view_steps": [320], "query": null}
-{"ev": "observe", "ts": 1793415216.333, "wall": 8.7735, "src": "core", "trust": "observed", "seat": "B", "obs_id": 65, "k": 320, "view_steps": [320], "query": null}
-{"ev": "observe", "ts": 1793415216.403, "wall": 8.843, "src": "core", "trust": "observed", "seat": "A", "obs_id": 66, "k": 325, "view_steps": [325], "query": null}
-{"ev": "observe", "ts": 1793415216.451, "wall": 8.8911, "src": "core", "trust": "observed", "seat": "B", "obs_id": 66, "k": 325, "view_steps": [325], "query": null}
-{"ev": "observe", "ts": 1793415216.513, "wall": 8.9526, "src": "core", "trust": "observed", "seat": "A", "obs_id": 67, "k": 330, "view_steps": [330], "query": null}
-{"ev": "observe", "ts": 1793415216.56, "wall": 9.0, "src": "core", "trust": "observed", "seat": "B", "obs_id": 67, "k": 330, "view_steps": [330], "query": null}
-{"ev": "observe", "ts": 1793415216.628, "wall": 9.0678, "src": "core", "trust": "observed", "seat": "A", "obs_id": 68, "k": 335, "view_steps": [335], "query": null}
-{"ev": "act_received", "ts": 1793415216.628, "wall": 9.068, "src": "core", "trust": "observed", "seat": "A", "k": 335, "act_id": 17, "obs_id_last": 68, "seen": 335, "entity": null, "decision": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
-{"ev": "cmd", "ts": 1793415216.628, "wall": 9.068, "src": "core", "trust": "observed", "k": 335, "seat": "A", "cmd": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
-{"ev": "effect", "ts": 1793415216.628, "wall": 9.0681, "src": "core", "trust": "observed", "seat": "A", "act_id": 17, "k": 335}
-{"ev": "observe", "ts": 1793415216.673, "wall": 9.1127, "src": "core", "trust": "observed", "seat": "B", "obs_id": 68, "k": 335, "view_steps": [335], "query": null}
-{"ev": "act_received", "ts": 1793415216.673, "wall": 9.1129, "src": "core", "trust": "observed", "seat": "B", "k": 335, "act_id": 17, "obs_id_last": 68, "seen": 335, "entity": null, "decision": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
-{"ev": "cmd", "ts": 1793415216.673, "wall": 9.1129, "src": "core", "trust": "observed", "k": 335, "seat": "B", "cmd": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
-{"ev": "effect", "ts": 1793415216.673, "wall": 9.113, "src": "core", "trust": "observed", "seat": "B", "act_id": 17, "k": 335}
-{"ev": "observe", "ts": 1793415216.734, "wall": 9.1739, "src": "core", "trust": "observed", "seat": "A", "obs_id": 69, "k": 340, "view_steps": [340], "query": null}
-{"ev": "observe", "ts": 1793415216.785, "wall": 9.2247, "src": "core", "trust": "observed", "seat": "B", "obs_id": 69, "k": 340, "view_steps": [340], "query": null}
-{"ev": "observe", "ts": 1793415216.852, "wall": 9.2915, "src": "core", "trust": "observed", "seat": "A", "obs_id": 70, "k": 345, "view_steps": [345], "query": null}
-{"ev": "observe", "ts": 1793415216.903, "wall": 9.3426, "src": "core", "trust": "observed", "seat": "B", "obs_id": 70, "k": 345, "view_steps": [345], "query": null}
-{"ev": "observe", "ts": 1793415216.975, "wall": 9.4153, "src": "core", "trust": "observed", "seat": "A", "obs_id": 71, "k": 350, "view_steps": [350], "query": null}
-{"ev": "observe", "ts": 1793415217.033, "wall": 9.4725, "src": "core", "trust": "observed", "seat": "B", "obs_id": 71, "k": 350, "view_steps": [350], "query": null}
-{"ev": "observe", "ts": 1793415217.115, "wall": 9.5552, "src": "core", "trust": "observed", "seat": "A", "obs_id": 72, "k": 355, "view_steps": [355], "query": null}
-{"ev": "act_received", "ts": 1793415217.115, "wall": 9.5553, "src": "core", "trust": "observed", "seat": "A", "k": 355, "act_id": 18, "obs_id_last": 72, "seen": 355, "entity": null, "decision": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
-{"ev": "cmd", "ts": 1793415217.115, "wall": 9.5554, "src": "core", "trust": "observed", "k": 355, "seat": "A", "cmd": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
-{"ev": "effect", "ts": 1793415217.115, "wall": 9.5554, "src": "core", "trust": "observed", "seat": "A", "act_id": 18, "k": 355}
-{"ev": "observe", "ts": 1793415217.167, "wall": 9.6065, "src": "core", "trust": "observed", "seat": "B", "obs_id": 72, "k": 355, "view_steps": [355], "query": null}
-{"ev": "act_received", "ts": 1793415217.167, "wall": 9.6067, "src": "core", "trust": "observed", "seat": "B", "k": 355, "act_id": 18, "obs_id_last": 72, "seen": 355, "entity": null, "decision": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
-{"ev": "cmd", "ts": 1793415217.167, "wall": 9.6067, "src": "core", "trust": "observed", "k": 355, "seat": "B", "cmd": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
-{"ev": "effect", "ts": 1793415217.167, "wall": 9.6068, "src": "core", "trust": "observed", "seat": "B", "act_id": 18, "k": 355}
-{"ev": "observe", "ts": 1793415217.234, "wall": 9.674, "src": "core", "trust": "observed", "seat": "A", "obs_id": 73, "k": 360, "view_steps": [360], "query": null}
-{"ev": "observe", "ts": 1793415217.291, "wall": 9.7312, "src": "core", "trust": "observed", "seat": "B", "obs_id": 73, "k": 360, "view_steps": [360], "query": null}
-{"ev": "observe", "ts": 1793415217.37, "wall": 9.8102, "src": "core", "trust": "observed", "seat": "A", "obs_id": 74, "k": 365, "view_steps": [365], "query": null}
-{"ev": "observe", "ts": 1793415217.422, "wall": 9.8617, "src": "core", "trust": "observed", "seat": "B", "obs_id": 74, "k": 365, "view_steps": [365], "query": null}
-{"ev": "observe", "ts": 1793415217.488, "wall": 9.9276, "src": "core", "trust": "observed", "seat": "A", "obs_id": 75, "k": 370, "view_steps": [370], "query": null}
-{"ev": "observe", "ts": 1793415217.539, "wall": 9.9791, "src": "core", "trust": "observed", "seat": "B", "obs_id": 75, "k": 370, "view_steps": [370], "query": null}
-{"ev": "observe", "ts": 1793415217.606, "wall": 10.0457, "src": "core", "trust": "observed", "seat": "A", "obs_id": 76, "k": 375, "view_steps": [375], "query": null}
-{"ev": "act_received", "ts": 1793415217.606, "wall": 10.0458, "src": "core", "trust": "observed", "seat": "A", "k": 375, "act_id": 19, "obs_id_last": 76, "seen": 375, "entity": null, "decision": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
-{"ev": "cmd", "ts": 1793415217.606, "wall": 10.0459, "src": "core", "trust": "observed", "k": 375, "seat": "A", "cmd": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
-{"ev": "effect", "ts": 1793415217.606, "wall": 10.0459, "src": "core", "trust": "observed", "seat": "A", "act_id": 19, "k": 375}
-{"ev": "observe", "ts": 1793415217.668, "wall": 10.108, "src": "core", "trust": "observed", "seat": "B", "obs_id": 76, "k": 375, "view_steps": [375], "query": null}
-{"ev": "act_received", "ts": 1793415217.668, "wall": 10.1082, "src": "core", "trust": "observed", "seat": "B", "k": 375, "act_id": 19, "obs_id_last": 76, "seen": 375, "entity": null, "decision": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
-{"ev": "cmd", "ts": 1793415217.668, "wall": 10.1082, "src": "core", "trust": "observed", "k": 375, "seat": "B", "cmd": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
-{"ev": "effect", "ts": 1793415217.668, "wall": 10.1082, "src": "core", "trust": "observed", "seat": "B", "act_id": 19, "k": 375}
-{"ev": "observe", "ts": 1793415217.735, "wall": 10.1753, "src": "core", "trust": "observed", "seat": "A", "obs_id": 77, "k": 380, "view_steps": [380], "query": null}
-{"ev": "observe", "ts": 1793415217.786, "wall": 10.2258, "src": "core", "trust": "observed", "seat": "B", "obs_id": 77, "k": 380, "view_steps": [380], "query": null}
-{"ev": "observe", "ts": 1793415217.857, "wall": 10.2965, "src": "core", "trust": "observed", "seat": "A", "obs_id": 78, "k": 385, "view_steps": [385], "query": null}
-{"ev": "observe", "ts": 1793415217.906, "wall": 10.3461, "src": "core", "trust": "observed", "seat": "B", "obs_id": 78, "k": 385, "view_steps": [385], "query": null}
-{"ev": "observe", "ts": 1793415217.974, "wall": 10.4142, "src": "core", "trust": "observed", "seat": "A", "obs_id": 79, "k": 390, "view_steps": [390], "query": null}
-{"ev": "observe", "ts": 1793415218.036, "wall": 10.4764, "src": "core", "trust": "observed", "seat": "B", "obs_id": 79, "k": 390, "view_steps": [390], "query": null}
-{"ev": "observe", "ts": 1793415218.104, "wall": 10.5443, "src": "core", "trust": "observed", "seat": "A", "obs_id": 80, "k": 395, "view_steps": [395], "query": null}
-{"ev": "act_received", "ts": 1793415218.104, "wall": 10.5444, "src": "core", "trust": "observed", "seat": "A", "k": 395, "act_id": 20, "obs_id_last": 80, "seen": 395, "entity": null, "decision": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
-{"ev": "cmd", "ts": 1793415218.104, "wall": 10.5444, "src": "core", "trust": "observed", "k": 395, "seat": "A", "cmd": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
-{"ev": "effect", "ts": 1793415218.105, "wall": 10.5445, "src": "core", "trust": "observed", "seat": "A", "act_id": 20, "k": 395}
-{"ev": "observe", "ts": 1793415218.158, "wall": 10.5977, "src": "core", "trust": "observed", "seat": "B", "obs_id": 80, "k": 395, "view_steps": [395], "query": null}
-{"ev": "act_received", "ts": 1793415218.158, "wall": 10.5979, "src": "core", "trust": "observed", "seat": "B", "k": 395, "act_id": 20, "obs_id_last": 80, "seen": 395, "entity": null, "decision": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
-{"ev": "cmd", "ts": 1793415218.158, "wall": 10.5979, "src": "core", "trust": "observed", "k": 395, "seat": "B", "cmd": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
-{"ev": "effect", "ts": 1793415218.158, "wall": 10.598, "src": "core", "trust": "observed", "seat": "B", "act_id": 20, "k": 395}
-{"ev": "event", "ts": 1793415218.174, "wall": 10.614, "src": "core", "trust": "observed", "k": 400, "events": [{"ev": "set", "k": 400, "race": 2, "t": 2.0}, {"ev": "disqualified", "k": 400, "race": 2, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.570 s from the gun)"}, {"ev": "disqualified", "k": 400, "race": 2, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.570 s from the gun)"}, {"ev": "race_over", "k": 400, "race": 2, "t": 2.0, "results": {"A": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.570 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.57}, "B": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.570 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.57}}}]}
-{"ev": "resume", "ts": 1793415218.174, "wall": 10.614, "src": "core", "trust": "observed", "k": 400}
-{"ev": "observe", "ts": 1793415218.225, "wall": 10.6652, "src": "core", "trust": "observed", "seat": "A", "obs_id": 81, "k": 400, "view_steps": [400], "query": null}
-{"ev": "observe", "ts": 1793415218.277, "wall": 10.7174, "src": "core", "trust": "observed", "seat": "B", "obs_id": 81, "k": 400, "view_steps": [400], "query": null}
-{"ev": "observe", "ts": 1793415218.341, "wall": 10.7807, "src": "core", "trust": "observed", "seat": "A", "obs_id": 82, "k": 405, "view_steps": [405], "query": null}
-{"ev": "observe", "ts": 1793415218.394, "wall": 10.8338, "src": "core", "trust": "observed", "seat": "B", "obs_id": 82, "k": 405, "view_steps": [405], "query": null}
-{"ev": "observe", "ts": 1793415218.457, "wall": 10.8968, "src": "core", "trust": "observed", "seat": "A", "obs_id": 83, "k": 410, "view_steps": [410], "query": null}
-{"ev": "observe", "ts": 1793415218.517, "wall": 10.9573, "src": "core", "trust": "observed", "seat": "B", "obs_id": 83, "k": 410, "view_steps": [410], "query": null}
-{"ev": "observe", "ts": 1793415218.581, "wall": 11.0205, "src": "core", "trust": "observed", "seat": "A", "obs_id": 84, "k": 415, "view_steps": [415], "query": null}
-{"ev": "act_received", "ts": 1793415218.581, "wall": 11.0207, "src": "core", "trust": "observed", "seat": "A", "k": 415, "act_id": 21, "obs_id_last": 84, "seen": 415, "entity": null, "decision": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
-{"ev": "cmd", "ts": 1793415218.581, "wall": 11.0207, "src": "core", "trust": "observed", "k": 415, "seat": "A", "cmd": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
-{"ev": "effect", "ts": 1793415218.581, "wall": 11.0208, "src": "core", "trust": "observed", "seat": "A", "act_id": 21, "k": 415}
-{"ev": "observe", "ts": 1793415218.638, "wall": 11.0778, "src": "core", "trust": "observed", "seat": "B", "obs_id": 84, "k": 415, "view_steps": [415], "query": null}
-{"ev": "act_received", "ts": 1793415218.638, "wall": 11.078, "src": "core", "trust": "observed", "seat": "B", "k": 415, "act_id": 21, "obs_id_last": 84, "seen": 415, "entity": null, "decision": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
-{"ev": "cmd", "ts": 1793415218.638, "wall": 11.078, "src": "core", "trust": "observed", "k": 415, "seat": "B", "cmd": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
-{"ev": "effect", "ts": 1793415218.638, "wall": 11.0781, "src": "core", "trust": "observed", "seat": "B", "act_id": 21, "k": 415}
-{"ev": "observe", "ts": 1793415218.719, "wall": 11.1586, "src": "core", "trust": "observed", "seat": "A", "obs_id": 85, "k": 420, "view_steps": [420], "query": null}
-{"ev": "observe", "ts": 1793415218.779, "wall": 11.2188, "src": "core", "trust": "observed", "seat": "B", "obs_id": 85, "k": 420, "view_steps": [420], "query": null}
-{"ev": "observe", "ts": 1793415218.861, "wall": 11.3006, "src": "core", "trust": "observed", "seat": "A", "obs_id": 86, "k": 425, "view_steps": [425], "query": null}
-{"ev": "observe", "ts": 1793415218.916, "wall": 11.3561, "src": "core", "trust": "observed", "seat": "B", "obs_id": 86, "k": 425, "view_steps": [425], "query": null}
-{"ev": "observe", "ts": 1793415218.986, "wall": 11.4256, "src": "core", "trust": "observed", "seat": "A", "obs_id": 87, "k": 430, "view_steps": [430], "query": null}
-{"ev": "observe", "ts": 1793415219.041, "wall": 11.4808, "src": "core", "trust": "observed", "seat": "B", "obs_id": 87, "k": 430, "view_steps": [430], "query": null}
-{"ev": "observe", "ts": 1793415219.109, "wall": 11.549, "src": "core", "trust": "observed", "seat": "A", "obs_id": 88, "k": 435, "view_steps": [435], "query": null}
-{"ev": "act_received", "ts": 1793415219.109, "wall": 11.5492, "src": "core", "trust": "observed", "seat": "A", "k": 435, "act_id": 22, "obs_id_last": 88, "seen": 435, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
-{"ev": "cmd", "ts": 1793415219.109, "wall": 11.5492, "src": "core", "trust": "observed", "k": 435, "seat": "A", "cmd": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
-{"ev": "effect", "ts": 1793415219.109, "wall": 11.5493, "src": "core", "trust": "observed", "seat": "A", "act_id": 22, "k": 435}
-{"ev": "observe", "ts": 1793415219.16, "wall": 11.6, "src": "core", "trust": "observed", "seat": "B", "obs_id": 88, "k": 435, "view_steps": [435], "query": null}
-{"ev": "act_received", "ts": 1793415219.16, "wall": 11.6002, "src": "core", "trust": "observed", "seat": "B", "k": 435, "act_id": 22, "obs_id_last": 88, "seen": 435, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
-{"ev": "cmd", "ts": 1793415219.16, "wall": 11.6002, "src": "core", "trust": "observed", "k": 435, "seat": "B", "cmd": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
-{"ev": "effect", "ts": 1793415219.16, "wall": 11.6002, "src": "core", "trust": "observed", "seat": "B", "act_id": 22, "k": 435}
-{"ev": "observe", "ts": 1793415219.24, "wall": 11.6801, "src": "core", "trust": "observed", "seat": "A", "obs_id": 89, "k": 440, "view_steps": [440], "query": null}
-{"ev": "observe", "ts": 1793415219.295, "wall": 11.7353, "src": "core", "trust": "observed", "seat": "B", "obs_id": 89, "k": 440, "view_steps": [440], "query": null}
-{"ev": "observe", "ts": 1793415219.373, "wall": 11.813, "src": "core", "trust": "observed", "seat": "A", "obs_id": 90, "k": 445, "view_steps": [445], "query": null}
-{"ev": "observe", "ts": 1793415219.435, "wall": 11.875, "src": "core", "trust": "observed", "seat": "B", "obs_id": 90, "k": 445, "view_steps": [445], "query": null}
-{"ev": "observe", "ts": 1793415219.502, "wall": 11.9415, "src": "core", "trust": "observed", "seat": "A", "obs_id": 91, "k": 450, "view_steps": [450], "query": null}
-{"ev": "observe", "ts": 1793415219.55, "wall": 11.9898, "src": "core", "trust": "observed", "seat": "B", "obs_id": 91, "k": 450, "view_steps": [450], "query": null}
-{"ev": "observe", "ts": 1793415219.625, "wall": 12.0646, "src": "core", "trust": "observed", "seat": "A", "obs_id": 92, "k": 455, "view_steps": [455], "query": null}
-{"ev": "act_received", "ts": 1793415219.625, "wall": 12.0648, "src": "core", "trust": "observed", "seat": "A", "k": 455, "act_id": 23, "obs_id_last": 92, "seen": 455, "entity": null, "decision": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
-{"ev": "cmd", "ts": 1793415219.625, "wall": 12.0648, "src": "core", "trust": "observed", "k": 455, "seat": "A", "cmd": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
-{"ev": "effect", "ts": 1793415219.625, "wall": 12.0648, "src": "core", "trust": "observed", "seat": "A", "act_id": 23, "k": 455}
-{"ev": "observe", "ts": 1793415219.673, "wall": 12.1125, "src": "core", "trust": "observed", "seat": "B", "obs_id": 92, "k": 455, "view_steps": [455], "query": null}
-{"ev": "act_received", "ts": 1793415219.673, "wall": 12.1127, "src": "core", "trust": "observed", "seat": "B", "k": 455, "act_id": 23, "obs_id_last": 92, "seen": 455, "entity": null, "decision": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
-{"ev": "cmd", "ts": 1793415219.673, "wall": 12.1127, "src": "core", "trust": "observed", "k": 455, "seat": "B", "cmd": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
-{"ev": "effect", "ts": 1793415219.673, "wall": 12.1127, "src": "core", "trust": "observed", "seat": "B", "act_id": 23, "k": 455}
-{"ev": "observe", "ts": 1793415219.74, "wall": 12.18, "src": "core", "trust": "observed", "seat": "A", "obs_id": 93, "k": 460, "view_steps": [460], "query": null}
-{"ev": "observe", "ts": 1793415219.791, "wall": 12.2313, "src": "core", "trust": "observed", "seat": "B", "obs_id": 93, "k": 460, "view_steps": [460], "query": null}
-{"ev": "observe", "ts": 1793415219.869, "wall": 12.3089, "src": "core", "trust": "observed", "seat": "A", "obs_id": 94, "k": 465, "view_steps": [465], "query": null}
-{"ev": "observe", "ts": 1793415219.927, "wall": 12.3668, "src": "core", "trust": "observed", "seat": "B", "obs_id": 94, "k": 465, "view_steps": [465], "query": null}
-{"ev": "observe", "ts": 1793415220.005, "wall": 12.4453, "src": "core", "trust": "observed", "seat": "A", "obs_id": 95, "k": 470, "view_steps": [470], "query": null}
-{"ev": "observe", "ts": 1793415220.068, "wall": 12.5082, "src": "core", "trust": "observed", "seat": "B", "obs_id": 95, "k": 470, "view_steps": [470], "query": null}
-{"ev": "observe", "ts": 1793415220.144, "wall": 12.5844, "src": "core", "trust": "observed", "seat": "A", "obs_id": 96, "k": 475, "view_steps": [475], "query": null}
-{"ev": "act_received", "ts": 1793415220.145, "wall": 12.5845, "src": "core", "trust": "observed", "seat": "A", "k": 475, "act_id": 24, "obs_id_last": 96, "seen": 475, "entity": null, "decision": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
-{"ev": "cmd", "ts": 1793415220.145, "wall": 12.5846, "src": "core", "trust": "observed", "k": 475, "seat": "A", "cmd": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
-{"ev": "effect", "ts": 1793415220.145, "wall": 12.5846, "src": "core", "trust": "observed", "seat": "A", "act_id": 24, "k": 475}
-{"ev": "observe", "ts": 1793415220.203, "wall": 12.6427, "src": "core", "trust": "observed", "seat": "B", "obs_id": 96, "k": 475, "view_steps": [475], "query": null}
-{"ev": "act_received", "ts": 1793415220.203, "wall": 12.6429, "src": "core", "trust": "observed", "seat": "B", "k": 475, "act_id": 24, "obs_id_last": 96, "seen": 475, "entity": null, "decision": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
-{"ev": "cmd", "ts": 1793415220.203, "wall": 12.6429, "src": "core", "trust": "observed", "k": 475, "seat": "B", "cmd": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
-{"ev": "effect", "ts": 1793415220.203, "wall": 12.6429, "src": "core", "trust": "observed", "seat": "B", "act_id": 24, "k": 475}
-{"ev": "observe", "ts": 1793415220.267, "wall": 12.7072, "src": "core", "trust": "observed", "seat": "A", "obs_id": 97, "k": 480, "view_steps": [480], "query": null}
-{"ev": "observe", "ts": 1793415220.324, "wall": 12.764, "src": "core", "trust": "observed", "seat": "B", "obs_id": 97, "k": 480, "view_steps": [480], "query": null}
-{"ev": "observe", "ts": 1793415220.385, "wall": 12.8246, "src": "core", "trust": "observed", "seat": "A", "obs_id": 98, "k": 485, "view_steps": [485], "query": null}
-{"ev": "observe", "ts": 1793415220.436, "wall": 12.8761, "src": "core", "trust": "observed", "seat": "B", "obs_id": 98, "k": 485, "view_steps": [485], "query": null}
-{"ev": "observe", "ts": 1793415220.501, "wall": 12.9412, "src": "core", "trust": "observed", "seat": "A", "obs_id": 99, "k": 490, "view_steps": [490], "query": null}
-{"ev": "observe", "ts": 1793415220.552, "wall": 12.9924, "src": "core", "trust": "observed", "seat": "B", "obs_id": 99, "k": 490, "view_steps": [490], "query": null}
-{"ev": "observe", "ts": 1793415220.632, "wall": 13.072, "src": "core", "trust": "observed", "seat": "A", "obs_id": 100, "k": 495, "view_steps": [495], "query": null}
-{"ev": "act_received", "ts": 1793415220.632, "wall": 13.0722, "src": "core", "trust": "observed", "seat": "A", "k": 495, "act_id": 25, "obs_id_last": 100, "seen": 495, "entity": null, "decision": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
-{"ev": "cmd", "ts": 1793415220.632, "wall": 13.0722, "src": "core", "trust": "observed", "k": 495, "seat": "A", "cmd": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
-{"ev": "effect", "ts": 1793415220.632, "wall": 13.0723, "src": "core", "trust": "observed", "seat": "A", "act_id": 25, "k": 495}
-{"ev": "observe", "ts": 1793415220.686, "wall": 13.1258, "src": "core", "trust": "observed", "seat": "B", "obs_id": 100, "k": 495, "view_steps": [495], "query": null}
-{"ev": "act_received", "ts": 1793415220.686, "wall": 13.1259, "src": "core", "trust": "observed", "seat": "B", "k": 495, "act_id": 25, "obs_id_last": 100, "seen": 495, "entity": null, "decision": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
-{"ev": "cmd", "ts": 1793415220.686, "wall": 13.126, "src": "core", "trust": "observed", "k": 495, "seat": "B", "cmd": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
-{"ev": "effect", "ts": 1793415220.686, "wall": 13.126, "src": "core", "trust": "observed", "seat": "B", "act_id": 25, "k": 495}
-{"ev": "observe", "ts": 1793415220.759, "wall": 13.1988, "src": "core", "trust": "observed", "seat": "A", "obs_id": 101, "k": 500, "view_steps": [500], "query": null}
-{"ev": "observe", "ts": 1793415220.819, "wall": 13.2586, "src": "core", "trust": "observed", "seat": "B", "obs_id": 101, "k": 500, "view_steps": [500], "query": null}
-{"ev": "observe", "ts": 1793415220.887, "wall": 13.3275, "src": "core", "trust": "observed", "seat": "A", "obs_id": 102, "k": 505, "view_steps": [505], "query": null}
-{"ev": "observe", "ts": 1793415220.938, "wall": 13.3783, "src": "core", "trust": "observed", "seat": "B", "obs_id": 102, "k": 505, "view_steps": [505], "query": null}
-{"ev": "observe", "ts": 1793415221.007, "wall": 13.4467, "src": "core", "trust": "observed", "seat": "A", "obs_id": 103, "k": 510, "view_steps": [510], "query": null}
-{"ev": "observe", "ts": 1793415221.055, "wall": 13.4949, "src": "core", "trust": "observed", "seat": "B", "obs_id": 103, "k": 510, "view_steps": [510], "query": null}
-{"ev": "observe", "ts": 1793415221.124, "wall": 13.5637, "src": "core", "trust": "observed", "seat": "A", "obs_id": 104, "k": 515, "view_steps": [515], "query": null}
-{"ev": "act_received", "ts": 1793415221.124, "wall": 13.5638, "src": "core", "trust": "observed", "seat": "A", "k": 515, "act_id": 26, "obs_id_last": 104, "seen": 515, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
-{"ev": "cmd", "ts": 1793415221.124, "wall": 13.5638, "src": "core", "trust": "observed", "k": 515, "seat": "A", "cmd": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
-{"ev": "effect", "ts": 1793415221.124, "wall": 13.5639, "src": "core", "trust": "observed", "seat": "A", "act_id": 26, "k": 515}
-{"ev": "observe", "ts": 1793415221.175, "wall": 13.6145, "src": "core", "trust": "observed", "seat": "B", "obs_id": 104, "k": 515, "view_steps": [515], "query": null}
-{"ev": "act_received", "ts": 1793415221.175, "wall": 13.6147, "src": "core", "trust": "observed", "seat": "B", "k": 515, "act_id": 26, "obs_id_last": 104, "seen": 515, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
-{"ev": "cmd", "ts": 1793415221.175, "wall": 13.6147, "src": "core", "trust": "observed", "k": 515, "seat": "B", "cmd": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
-{"ev": "effect", "ts": 1793415221.175, "wall": 13.6148, "src": "core", "trust": "observed", "seat": "B", "act_id": 26, "k": 515}
-{"ev": "observe", "ts": 1793415221.242, "wall": 13.6824, "src": "core", "trust": "observed", "seat": "A", "obs_id": 105, "k": 520, "view_steps": [520], "query": null}
-{"ev": "observe", "ts": 1793415221.295, "wall": 13.735, "src": "core", "trust": "observed", "seat": "B", "obs_id": 105, "k": 520, "view_steps": [520], "query": null}
-{"ev": "observe", "ts": 1793415221.366, "wall": 13.8058, "src": "core", "trust": "observed", "seat": "A", "obs_id": 106, "k": 525, "view_steps": [525], "query": null}
-{"ev": "observe", "ts": 1793415221.416, "wall": 13.8556, "src": "core", "trust": "observed", "seat": "B", "obs_id": 106, "k": 525, "view_steps": [525], "query": null}
-{"ev": "observe", "ts": 1793415221.489, "wall": 13.9287, "src": "core", "trust": "observed", "seat": "A", "obs_id": 107, "k": 530, "view_steps": [530], "query": null}
-{"ev": "observe", "ts": 1793415221.541, "wall": 13.9809, "src": "core", "trust": "observed", "seat": "B", "obs_id": 107, "k": 530, "view_steps": [530], "query": null}
-{"ev": "observe", "ts": 1793415221.61, "wall": 14.0501, "src": "core", "trust": "observed", "seat": "A", "obs_id": 108, "k": 535, "view_steps": [535], "query": null}
-{"ev": "act_received", "ts": 1793415221.61, "wall": 14.0503, "src": "core", "trust": "observed", "seat": "A", "k": 535, "act_id": 27, "obs_id_last": 108, "seen": 535, "entity": null, "decision": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
-{"ev": "cmd", "ts": 1793415221.61, "wall": 14.0503, "src": "core", "trust": "observed", "k": 535, "seat": "A", "cmd": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
-{"ev": "effect", "ts": 1793415221.61, "wall": 14.0504, "src": "core", "trust": "observed", "seat": "A", "act_id": 27, "k": 535}
-{"ev": "observe", "ts": 1793415221.667, "wall": 14.1066, "src": "core", "trust": "observed", "seat": "B", "obs_id": 108, "k": 535, "view_steps": [535], "query": null}
-{"ev": "act_received", "ts": 1793415221.667, "wall": 14.1067, "src": "core", "trust": "observed", "seat": "B", "k": 535, "act_id": 27, "obs_id_last": 108, "seen": 535, "entity": null, "decision": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
-{"ev": "cmd", "ts": 1793415221.667, "wall": 14.1068, "src": "core", "trust": "observed", "k": 535, "seat": "B", "cmd": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
-{"ev": "effect", "ts": 1793415221.667, "wall": 14.1068, "src": "core", "trust": "observed", "seat": "B", "act_id": 27, "k": 535}
-{"ev": "observe", "ts": 1793415221.743, "wall": 14.1826, "src": "core", "trust": "observed", "seat": "A", "obs_id": 109, "k": 540, "view_steps": [540], "query": null}
-{"ev": "observe", "ts": 1793415221.805, "wall": 14.245, "src": "core", "trust": "observed", "seat": "B", "obs_id": 109, "k": 540, "view_steps": [540], "query": null}
-{"ev": "observe", "ts": 1793415221.873, "wall": 14.3128, "src": "core", "trust": "observed", "seat": "A", "obs_id": 110, "k": 545, "view_steps": [545], "query": null}
-{"ev": "observe", "ts": 1793415221.926, "wall": 14.3658, "src": "core", "trust": "observed", "seat": "B", "obs_id": 110, "k": 545, "view_steps": [545], "query": null}
-{"ev": "observe", "ts": 1793415221.964, "wall": 14.4043, "src": "core", "trust": "observed", "seat": "A", "obs_id": 111, "k": 550, "view_steps": [550], "query": null}
-{"ev": "observe", "ts": 1793415221.987, "wall": 14.4273, "src": "core", "trust": "observed", "seat": "B", "obs_id": 111, "k": 550, "view_steps": [550], "query": null}
-{"ev": "observe", "ts": 1793415222.027, "wall": 14.467, "src": "core", "trust": "observed", "seat": "A", "obs_id": 112, "k": 555, "view_steps": [555], "query": null}
-{"ev": "act_received", "ts": 1793415222.027, "wall": 14.4671, "src": "core", "trust": "observed", "seat": "A", "k": 555, "act_id": 28, "obs_id_last": 112, "seen": 555, "entity": null, "decision": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
-{"ev": "cmd", "ts": 1793415222.027, "wall": 14.4671, "src": "core", "trust": "observed", "k": 555, "seat": "A", "cmd": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
-{"ev": "effect", "ts": 1793415222.027, "wall": 14.4672, "src": "core", "trust": "observed", "seat": "A", "act_id": 28, "k": 555}
-{"ev": "observe", "ts": 1793415222.048, "wall": 14.4878, "src": "core", "trust": "observed", "seat": "B", "obs_id": 112, "k": 555, "view_steps": [555], "query": null}
-{"ev": "act_received", "ts": 1793415222.048, "wall": 14.488, "src": "core", "trust": "observed", "seat": "B", "k": 555, "act_id": 28, "obs_id_last": 112, "seen": 555, "entity": null, "decision": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
-{"ev": "cmd", "ts": 1793415222.048, "wall": 14.488, "src": "core", "trust": "observed", "k": 555, "seat": "B", "cmd": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
-{"ev": "effect", "ts": 1793415222.048, "wall": 14.488, "src": "core", "trust": "observed", "seat": "B", "act_id": 28, "k": 555}
-{"ev": "observe", "ts": 1793415222.092, "wall": 14.5321, "src": "core", "trust": "observed", "seat": "A", "obs_id": 113, "k": 560, "view_steps": [560], "query": null}
-{"ev": "observe", "ts": 1793415222.115, "wall": 14.5551, "src": "core", "trust": "observed", "seat": "B", "obs_id": 113, "k": 560, "view_steps": [560], "query": null}
-{"ev": "observe", "ts": 1793415222.18, "wall": 14.62, "src": "core", "trust": "observed", "seat": "A", "obs_id": 114, "k": 565, "view_steps": [565], "query": null}
-{"ev": "observe", "ts": 1793415222.238, "wall": 14.6779, "src": "core", "trust": "observed", "seat": "B", "obs_id": 114, "k": 565, "view_steps": [565], "query": null}
-{"ev": "observe", "ts": 1793415222.305, "wall": 14.7446, "src": "core", "trust": "observed", "seat": "A", "obs_id": 115, "k": 570, "view_steps": [570], "query": null}
-{"ev": "observe", "ts": 1793415222.354, "wall": 14.7942, "src": "core", "trust": "observed", "seat": "B", "obs_id": 115, "k": 570, "view_steps": [570], "query": null}
-{"ev": "observe", "ts": 1793415222.426, "wall": 14.8661, "src": "core", "trust": "observed", "seat": "A", "obs_id": 116, "k": 575, "view_steps": [575], "query": null}
-{"ev": "act_received", "ts": 1793415222.426, "wall": 14.8662, "src": "core", "trust": "observed", "seat": "A", "k": 575, "act_id": 29, "obs_id_last": 116, "seen": 575, "entity": null, "decision": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
-{"ev": "cmd", "ts": 1793415222.426, "wall": 14.8662, "src": "core", "trust": "observed", "k": 575, "seat": "A", "cmd": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
-{"ev": "effect", "ts": 1793415222.426, "wall": 14.8663, "src": "core", "trust": "observed", "seat": "A", "act_id": 29, "k": 575}
-{"ev": "observe", "ts": 1793415222.488, "wall": 14.928, "src": "core", "trust": "observed", "seat": "B", "obs_id": 116, "k": 575, "view_steps": [575], "query": null}
-{"ev": "act_received", "ts": 1793415222.488, "wall": 14.9281, "src": "core", "trust": "observed", "seat": "B", "k": 575, "act_id": 29, "obs_id_last": 116, "seen": 575, "entity": null, "decision": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
-{"ev": "cmd", "ts": 1793415222.488, "wall": 14.9281, "src": "core", "trust": "observed", "k": 575, "seat": "B", "cmd": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
-{"ev": "effect", "ts": 1793415222.488, "wall": 14.9282, "src": "core", "trust": "observed", "seat": "B", "act_id": 29, "k": 575}
-{"ev": "observe", "ts": 1793415222.556, "wall": 14.9959, "src": "core", "trust": "observed", "seat": "A", "obs_id": 117, "k": 580, "view_steps": [580], "query": null}
-{"ev": "observe", "ts": 1793415222.609, "wall": 15.0495, "src": "core", "trust": "observed", "seat": "B", "obs_id": 117, "k": 580, "view_steps": [580], "query": null}
-{"ev": "observe", "ts": 1793415222.686, "wall": 15.126, "src": "core", "trust": "observed", "seat": "A", "obs_id": 118, "k": 585, "view_steps": [585], "query": null}
-{"ev": "observe", "ts": 1793415222.737, "wall": 15.1773, "src": "core", "trust": "observed", "seat": "B", "obs_id": 118, "k": 585, "view_steps": [585], "query": null}
-{"ev": "observe", "ts": 1793415222.812, "wall": 15.2523, "src": "core", "trust": "observed", "seat": "A", "obs_id": 119, "k": 590, "view_steps": [590], "query": null}
-{"ev": "observe", "ts": 1793415222.864, "wall": 15.3043, "src": "core", "trust": "observed", "seat": "B", "obs_id": 119, "k": 590, "view_steps": [590], "query": null}
-{"ev": "observe", "ts": 1793415222.94, "wall": 15.38, "src": "core", "trust": "observed", "seat": "A", "obs_id": 120, "k": 595, "view_steps": [595], "query": null}
-{"ev": "act_received", "ts": 1793415222.94, "wall": 15.3801, "src": "core", "trust": "observed", "seat": "A", "k": 595, "act_id": 30, "obs_id_last": 120, "seen": 595, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
-{"ev": "cmd", "ts": 1793415222.94, "wall": 15.3801, "src": "core", "trust": "observed", "k": 595, "seat": "A", "cmd": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
-{"ev": "effect", "ts": 1793415222.94, "wall": 15.3802, "src": "core", "trust": "observed", "seat": "A", "act_id": 30, "k": 595}
-{"ev": "observe", "ts": 1793415222.997, "wall": 15.4373, "src": "core", "trust": "observed", "seat": "B", "obs_id": 120, "k": 595, "view_steps": [595], "query": null}
-{"ev": "act_received", "ts": 1793415222.997, "wall": 15.4375, "src": "core", "trust": "observed", "seat": "B", "k": 595, "act_id": 30, "obs_id_last": 120, "seen": 595, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
-{"ev": "cmd", "ts": 1793415222.998, "wall": 15.4375, "src": "core", "trust": "observed", "k": 595, "seat": "B", "cmd": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
-{"ev": "effect", "ts": 1793415222.998, "wall": 15.4375, "src": "core", "trust": "observed", "seat": "B", "act_id": 30, "k": 595}
-{"ev": "event", "ts": 1793415223.014, "wall": 15.4544, "src": "core", "trust": "observed", "k": 600, "events": [{"ev": "set", "k": 600, "race": 3, "t": 2.0}, {"ev": "disqualified", "k": 600, "race": 3, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.660 s from the gun)"}, {"ev": "disqualified", "k": 600, "race": 3, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.660 s from the gun)"}, {"ev": "race_over", "k": 600, "race": 3, "t": 2.0, "results": {"A": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.660 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.66}, "B": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.660 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.66}}}]}
-{"ev": "end", "ts": 1793415223.015, "wall": 15.4545, "src": "core", "trust": "observed", "k": 600, "reason": "match_over"}
+{"ev": "header", "ts": 1793491450.827, "wall": 0.0004, "src": "core", "trust": "observed", "cfg": {"sport": "athletics", "format": "100m-duel", "seats": ["A", "B"], "seed": 2, "first": "B", "slowdown": null, "level": null, "action_level": "high", "play": "program", "params": {}, "sides": null, "renderer": null}, "sport": "athletics", "revision": "athletics-10", "protocol": "realtime", "source_sha": null, "versions": {"core": "0.5.7", "sport": "athletics-10"}, "numeric": {"float_mode": "native", "env": {}}, "local": true}
+{"ev": "observe", "ts": 1793491452.461, "wall": 1.6343, "src": "core", "trust": "observed", "seat": "A", "obs_id": 1, "k": 0, "view_steps": [0], "query": null}
+{"ev": "observe", "ts": 1793491452.533, "wall": 1.7071, "src": "core", "trust": "observed", "seat": "B", "obs_id": 1, "k": 0, "view_steps": [0], "query": null}
+{"ev": "observe", "ts": 1793491452.603, "wall": 1.7764, "src": "core", "trust": "observed", "seat": "A", "obs_id": 2, "k": 5, "view_steps": [5], "query": null}
+{"ev": "observe", "ts": 1793491452.659, "wall": 1.8322, "src": "core", "trust": "observed", "seat": "B", "obs_id": 2, "k": 5, "view_steps": [5], "query": null}
+{"ev": "observe", "ts": 1793491452.733, "wall": 1.9065, "src": "core", "trust": "observed", "seat": "A", "obs_id": 3, "k": 10, "view_steps": [10], "query": null}
+{"ev": "observe", "ts": 1793491452.799, "wall": 1.973, "src": "core", "trust": "observed", "seat": "B", "obs_id": 3, "k": 10, "view_steps": [10], "query": null}
+{"ev": "observe", "ts": 1793491452.875, "wall": 2.0482, "src": "core", "trust": "observed", "seat": "A", "obs_id": 4, "k": 15, "view_steps": [15], "query": null}
+{"ev": "act_received", "ts": 1793491452.875, "wall": 2.0485, "src": "core", "trust": "observed", "seat": "A", "k": 15, "act_id": 1, "obs_id_last": 4, "seen": 15, "entity": null, "decision": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
+{"ev": "cmd", "ts": 1793491452.875, "wall": 2.0485, "src": "core", "trust": "observed", "k": 15, "seat": "A", "cmd": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
+{"ev": "effect", "ts": 1793491452.875, "wall": 2.0486, "src": "core", "trust": "observed", "seat": "A", "act_id": 1, "k": 15}
+{"ev": "observe", "ts": 1793491452.934, "wall": 2.1081, "src": "core", "trust": "observed", "seat": "B", "obs_id": 4, "k": 15, "view_steps": [15], "query": null}
+{"ev": "act_received", "ts": 1793491452.935, "wall": 2.1087, "src": "core", "trust": "observed", "seat": "B", "k": 15, "act_id": 1, "obs_id_last": 4, "seen": 15, "entity": null, "decision": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
+{"ev": "cmd", "ts": 1793491452.935, "wall": 2.1089, "src": "core", "trust": "observed", "k": 15, "seat": "B", "cmd": {"type": "run", "vx": 3.975, "vy": -0.108, "wz": -0.376}}
+{"ev": "effect", "ts": 1793491452.935, "wall": 2.1091, "src": "core", "trust": "observed", "seat": "B", "act_id": 1, "k": 15}
+{"ev": "observe", "ts": 1793491453.036, "wall": 2.2097, "src": "core", "trust": "observed", "seat": "A", "obs_id": 5, "k": 20, "view_steps": [20], "query": null}
+{"ev": "observe", "ts": 1793491453.091, "wall": 2.2647, "src": "core", "trust": "observed", "seat": "B", "obs_id": 5, "k": 20, "view_steps": [20], "query": null}
+{"ev": "observe", "ts": 1793491453.168, "wall": 2.342, "src": "core", "trust": "observed", "seat": "A", "obs_id": 6, "k": 25, "view_steps": [25], "query": null}
+{"ev": "observe", "ts": 1793491453.209, "wall": 2.383, "src": "core", "trust": "observed", "seat": "B", "obs_id": 6, "k": 25, "view_steps": [25], "query": null}
+{"ev": "observe", "ts": 1793491453.284, "wall": 2.4576, "src": "core", "trust": "observed", "seat": "A", "obs_id": 7, "k": 30, "view_steps": [30], "query": null}
+{"ev": "observe", "ts": 1793491453.337, "wall": 2.5111, "src": "core", "trust": "observed", "seat": "B", "obs_id": 7, "k": 30, "view_steps": [30], "query": null}
+{"ev": "observe", "ts": 1793491453.421, "wall": 2.595, "src": "core", "trust": "observed", "seat": "A", "obs_id": 8, "k": 35, "view_steps": [35], "query": null}
+{"ev": "act_received", "ts": 1793491453.422, "wall": 2.5952, "src": "core", "trust": "observed", "seat": "A", "k": 35, "act_id": 2, "obs_id_last": 8, "seen": 35, "entity": null, "decision": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
+{"ev": "cmd", "ts": 1793491453.422, "wall": 2.5953, "src": "core", "trust": "observed", "k": 35, "seat": "A", "cmd": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
+{"ev": "effect", "ts": 1793491453.422, "wall": 2.5954, "src": "core", "trust": "observed", "seat": "A", "act_id": 2, "k": 35}
+{"ev": "observe", "ts": 1793491453.467, "wall": 2.6411, "src": "core", "trust": "observed", "seat": "B", "obs_id": 8, "k": 35, "view_steps": [35], "query": null}
+{"ev": "act_received", "ts": 1793491453.468, "wall": 2.6415, "src": "core", "trust": "observed", "seat": "B", "k": 35, "act_id": 2, "obs_id_last": 8, "seen": 35, "entity": null, "decision": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
+{"ev": "cmd", "ts": 1793491453.468, "wall": 2.6415, "src": "core", "trust": "observed", "k": 35, "seat": "B", "cmd": {"type": "run", "vx": 0.131, "vy": -0.083, "wz": 0.141}}
+{"ev": "effect", "ts": 1793491453.468, "wall": 2.6416, "src": "core", "trust": "observed", "seat": "B", "act_id": 2, "k": 35}
+{"ev": "observe", "ts": 1793491453.538, "wall": 2.7112, "src": "core", "trust": "observed", "seat": "A", "obs_id": 9, "k": 40, "view_steps": [40], "query": null}
+{"ev": "observe", "ts": 1793491453.583, "wall": 2.7567, "src": "core", "trust": "observed", "seat": "B", "obs_id": 9, "k": 40, "view_steps": [40], "query": null}
+{"ev": "observe", "ts": 1793491453.651, "wall": 2.825, "src": "core", "trust": "observed", "seat": "A", "obs_id": 10, "k": 45, "view_steps": [45], "query": null}
+{"ev": "observe", "ts": 1793491453.697, "wall": 2.8708, "src": "core", "trust": "observed", "seat": "B", "obs_id": 10, "k": 45, "view_steps": [45], "query": null}
+{"ev": "observe", "ts": 1793491453.766, "wall": 2.9396, "src": "core", "trust": "observed", "seat": "A", "obs_id": 11, "k": 50, "view_steps": [50], "query": null}
+{"ev": "observe", "ts": 1793491453.814, "wall": 2.9872, "src": "core", "trust": "observed", "seat": "B", "obs_id": 11, "k": 50, "view_steps": [50], "query": null}
+{"ev": "observe", "ts": 1793491453.906, "wall": 3.08, "src": "core", "trust": "observed", "seat": "A", "obs_id": 12, "k": 55, "view_steps": [55], "query": null}
+{"ev": "act_received", "ts": 1793491453.907, "wall": 3.0804, "src": "core", "trust": "observed", "seat": "A", "k": 55, "act_id": 3, "obs_id_last": 12, "seen": 55, "entity": null, "decision": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
+{"ev": "cmd", "ts": 1793491453.907, "wall": 3.0804, "src": "core", "trust": "observed", "k": 55, "seat": "A", "cmd": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
+{"ev": "effect", "ts": 1793491453.907, "wall": 3.0805, "src": "core", "trust": "observed", "seat": "A", "act_id": 3, "k": 55}
+{"ev": "observe", "ts": 1793491453.956, "wall": 3.1298, "src": "core", "trust": "observed", "seat": "B", "obs_id": 12, "k": 55, "view_steps": [55], "query": null}
+{"ev": "act_received", "ts": 1793491453.956, "wall": 3.1301, "src": "core", "trust": "observed", "seat": "B", "k": 55, "act_id": 3, "obs_id_last": 12, "seen": 55, "entity": null, "decision": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
+{"ev": "cmd", "ts": 1793491453.957, "wall": 3.1301, "src": "core", "trust": "observed", "k": 55, "seat": "B", "cmd": {"type": "run", "vx": 0.772, "vy": -0.081, "wz": 0.422}}
+{"ev": "effect", "ts": 1793491453.957, "wall": 3.1303, "src": "core", "trust": "observed", "seat": "B", "act_id": 3, "k": 55}
+{"ev": "observe", "ts": 1793491454.034, "wall": 3.2078, "src": "core", "trust": "observed", "seat": "A", "obs_id": 13, "k": 60, "view_steps": [60], "query": null}
+{"ev": "observe", "ts": 1793491454.081, "wall": 3.2548, "src": "core", "trust": "observed", "seat": "B", "obs_id": 13, "k": 60, "view_steps": [60], "query": null}
+{"ev": "observe", "ts": 1793491454.156, "wall": 3.3293, "src": "core", "trust": "observed", "seat": "A", "obs_id": 14, "k": 65, "view_steps": [65], "query": null}
+{"ev": "observe", "ts": 1793491454.206, "wall": 3.3797, "src": "core", "trust": "observed", "seat": "B", "obs_id": 14, "k": 65, "view_steps": [65], "query": null}
+{"ev": "observe", "ts": 1793491454.273, "wall": 3.4462, "src": "core", "trust": "observed", "seat": "A", "obs_id": 15, "k": 70, "view_steps": [70], "query": null}
+{"ev": "observe", "ts": 1793491454.33, "wall": 3.5034, "src": "core", "trust": "observed", "seat": "B", "obs_id": 15, "k": 70, "view_steps": [70], "query": null}
+{"ev": "observe", "ts": 1793491454.413, "wall": 3.5871, "src": "core", "trust": "observed", "seat": "A", "obs_id": 16, "k": 75, "view_steps": [75], "query": null}
+{"ev": "act_received", "ts": 1793491454.414, "wall": 3.5873, "src": "core", "trust": "observed", "seat": "A", "k": 75, "act_id": 4, "obs_id_last": 16, "seen": 75, "entity": null, "decision": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
+{"ev": "cmd", "ts": 1793491454.414, "wall": 3.5874, "src": "core", "trust": "observed", "k": 75, "seat": "A", "cmd": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
+{"ev": "effect", "ts": 1793491454.414, "wall": 3.5875, "src": "core", "trust": "observed", "seat": "A", "act_id": 4, "k": 75}
+{"ev": "observe", "ts": 1793491454.457, "wall": 3.6306, "src": "core", "trust": "observed", "seat": "B", "obs_id": 16, "k": 75, "view_steps": [75], "query": null}
+{"ev": "act_received", "ts": 1793491454.457, "wall": 3.6308, "src": "core", "trust": "observed", "seat": "B", "k": 75, "act_id": 4, "obs_id_last": 16, "seen": 75, "entity": null, "decision": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
+{"ev": "cmd", "ts": 1793491454.457, "wall": 3.6308, "src": "core", "trust": "observed", "k": 75, "seat": "B", "cmd": {"type": "run", "vx": 3.753, "vy": 0.006, "wz": 0.478}}
+{"ev": "effect", "ts": 1793491454.457, "wall": 3.6309, "src": "core", "trust": "observed", "seat": "B", "act_id": 4, "k": 75}
+{"ev": "observe", "ts": 1793491454.545, "wall": 3.719, "src": "core", "trust": "observed", "seat": "A", "obs_id": 17, "k": 80, "view_steps": [80], "query": null}
+{"ev": "observe", "ts": 1793491454.605, "wall": 3.779, "src": "core", "trust": "observed", "seat": "B", "obs_id": 17, "k": 80, "view_steps": [80], "query": null}
+{"ev": "observe", "ts": 1793491454.691, "wall": 3.8648, "src": "core", "trust": "observed", "seat": "A", "obs_id": 18, "k": 85, "view_steps": [85], "query": null}
+{"ev": "observe", "ts": 1793491454.744, "wall": 3.9177, "src": "core", "trust": "observed", "seat": "B", "obs_id": 18, "k": 85, "view_steps": [85], "query": null}
+{"ev": "observe", "ts": 1793491454.838, "wall": 4.0121, "src": "core", "trust": "observed", "seat": "A", "obs_id": 19, "k": 90, "view_steps": [90], "query": null}
+{"ev": "observe", "ts": 1793491454.889, "wall": 4.0631, "src": "core", "trust": "observed", "seat": "B", "obs_id": 19, "k": 90, "view_steps": [90], "query": null}
+{"ev": "observe", "ts": 1793491454.973, "wall": 4.1468, "src": "core", "trust": "observed", "seat": "A", "obs_id": 20, "k": 95, "view_steps": [95], "query": null}
+{"ev": "act_received", "ts": 1793491454.973, "wall": 4.1471, "src": "core", "trust": "observed", "seat": "A", "k": 95, "act_id": 5, "obs_id_last": 20, "seen": 95, "entity": null, "decision": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
+{"ev": "cmd", "ts": 1793491454.974, "wall": 4.1471, "src": "core", "trust": "observed", "k": 95, "seat": "A", "cmd": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
+{"ev": "effect", "ts": 1793491454.974, "wall": 4.1472, "src": "core", "trust": "observed", "seat": "A", "act_id": 5, "k": 95}
+{"ev": "observe", "ts": 1793491455.024, "wall": 4.1972, "src": "core", "trust": "observed", "seat": "B", "obs_id": 20, "k": 95, "view_steps": [95], "query": null}
+{"ev": "act_received", "ts": 1793491455.024, "wall": 4.1975, "src": "core", "trust": "observed", "seat": "B", "k": 95, "act_id": 5, "obs_id_last": 20, "seen": 95, "entity": null, "decision": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
+{"ev": "cmd", "ts": 1793491455.024, "wall": 4.1975, "src": "core", "trust": "observed", "k": 95, "seat": "B", "cmd": {"type": "run", "vx": 0.902, "vy": 0.083, "wz": -0.396}}
+{"ev": "effect", "ts": 1793491455.024, "wall": 4.1976, "src": "core", "trust": "observed", "seat": "B", "act_id": 5, "k": 95}
+{"ev": "observe", "ts": 1793491455.107, "wall": 4.2804, "src": "core", "trust": "observed", "seat": "A", "obs_id": 21, "k": 100, "view_steps": [100], "query": null}
+{"ev": "observe", "ts": 1793491455.158, "wall": 4.3314, "src": "core", "trust": "observed", "seat": "B", "obs_id": 21, "k": 100, "view_steps": [100], "query": null}
+{"ev": "observe", "ts": 1793491455.225, "wall": 4.3984, "src": "core", "trust": "observed", "seat": "A", "obs_id": 22, "k": 105, "view_steps": [105], "query": null}
+{"ev": "observe", "ts": 1793491455.272, "wall": 4.446, "src": "core", "trust": "observed", "seat": "B", "obs_id": 22, "k": 105, "view_steps": [105], "query": null}
+{"ev": "observe", "ts": 1793491455.343, "wall": 4.5164, "src": "core", "trust": "observed", "seat": "A", "obs_id": 23, "k": 110, "view_steps": [110], "query": null}
+{"ev": "observe", "ts": 1793491455.392, "wall": 4.566, "src": "core", "trust": "observed", "seat": "B", "obs_id": 23, "k": 110, "view_steps": [110], "query": null}
+{"ev": "observe", "ts": 1793491455.464, "wall": 4.6374, "src": "core", "trust": "observed", "seat": "A", "obs_id": 24, "k": 115, "view_steps": [115], "query": null}
+{"ev": "act_received", "ts": 1793491455.464, "wall": 4.6376, "src": "core", "trust": "observed", "seat": "A", "k": 115, "act_id": 6, "obs_id_last": 24, "seen": 115, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
+{"ev": "cmd", "ts": 1793491455.464, "wall": 4.6376, "src": "core", "trust": "observed", "k": 115, "seat": "A", "cmd": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
+{"ev": "effect", "ts": 1793491455.464, "wall": 4.6377, "src": "core", "trust": "observed", "seat": "A", "act_id": 6, "k": 115}
+{"ev": "observe", "ts": 1793491455.509, "wall": 4.683, "src": "core", "trust": "observed", "seat": "B", "obs_id": 24, "k": 115, "view_steps": [115], "query": null}
+{"ev": "act_received", "ts": 1793491455.51, "wall": 4.6832, "src": "core", "trust": "observed", "seat": "B", "k": 115, "act_id": 6, "obs_id_last": 24, "seen": 115, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
+{"ev": "cmd", "ts": 1793491455.51, "wall": 4.6833, "src": "core", "trust": "observed", "k": 115, "seat": "B", "cmd": {"type": "run", "vx": 3.04, "vy": -0.06, "wz": 0.493}}
+{"ev": "effect", "ts": 1793491455.51, "wall": 4.6833, "src": "core", "trust": "observed", "seat": "B", "act_id": 6, "k": 115}
+{"ev": "observe", "ts": 1793491455.584, "wall": 4.7574, "src": "core", "trust": "observed", "seat": "A", "obs_id": 25, "k": 120, "view_steps": [120], "query": null}
+{"ev": "observe", "ts": 1793491455.632, "wall": 4.8061, "src": "core", "trust": "observed", "seat": "B", "obs_id": 25, "k": 120, "view_steps": [120], "query": null}
+{"ev": "observe", "ts": 1793491455.716, "wall": 4.8898, "src": "core", "trust": "observed", "seat": "A", "obs_id": 26, "k": 125, "view_steps": [125], "query": null}
+{"ev": "observe", "ts": 1793491455.761, "wall": 4.9351, "src": "core", "trust": "observed", "seat": "B", "obs_id": 26, "k": 125, "view_steps": [125], "query": null}
+{"ev": "observe", "ts": 1793491455.834, "wall": 5.0077, "src": "core", "trust": "observed", "seat": "A", "obs_id": 27, "k": 130, "view_steps": [130], "query": null}
+{"ev": "observe", "ts": 1793491455.879, "wall": 5.0525, "src": "core", "trust": "observed", "seat": "B", "obs_id": 27, "k": 130, "view_steps": [130], "query": null}
+{"ev": "observe", "ts": 1793491455.96, "wall": 5.1337, "src": "core", "trust": "observed", "seat": "A", "obs_id": 28, "k": 135, "view_steps": [135], "query": null}
+{"ev": "act_received", "ts": 1793491455.961, "wall": 5.1342, "src": "core", "trust": "observed", "seat": "A", "k": 135, "act_id": 7, "obs_id_last": 28, "seen": 135, "entity": null, "decision": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
+{"ev": "cmd", "ts": 1793491455.961, "wall": 5.1343, "src": "core", "trust": "observed", "k": 135, "seat": "A", "cmd": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
+{"ev": "effect", "ts": 1793491455.961, "wall": 5.1345, "src": "core", "trust": "observed", "seat": "A", "act_id": 7, "k": 135}
+{"ev": "observe", "ts": 1793491456.014, "wall": 5.1873, "src": "core", "trust": "observed", "seat": "B", "obs_id": 28, "k": 135, "view_steps": [135], "query": null}
+{"ev": "act_received", "ts": 1793491456.014, "wall": 5.1876, "src": "core", "trust": "observed", "seat": "B", "k": 135, "act_id": 7, "obs_id_last": 28, "seen": 135, "entity": null, "decision": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
+{"ev": "cmd", "ts": 1793491456.014, "wall": 5.1876, "src": "core", "trust": "observed", "k": 135, "seat": "B", "cmd": {"type": "run", "vx": 2.505, "vy": 0.107, "wz": 0.069}}
+{"ev": "effect", "ts": 1793491456.014, "wall": 5.1877, "src": "core", "trust": "observed", "seat": "B", "act_id": 7, "k": 135}
+{"ev": "observe", "ts": 1793491456.083, "wall": 5.2564, "src": "core", "trust": "observed", "seat": "A", "obs_id": 29, "k": 140, "view_steps": [140], "query": null}
+{"ev": "observe", "ts": 1793491456.145, "wall": 5.3186, "src": "core", "trust": "observed", "seat": "B", "obs_id": 29, "k": 140, "view_steps": [140], "query": null}
+{"ev": "observe", "ts": 1793491456.226, "wall": 5.3999, "src": "core", "trust": "observed", "seat": "A", "obs_id": 30, "k": 145, "view_steps": [145], "query": null}
+{"ev": "observe", "ts": 1793491456.276, "wall": 5.4498, "src": "core", "trust": "observed", "seat": "B", "obs_id": 30, "k": 145, "view_steps": [145], "query": null}
+{"ev": "observe", "ts": 1793491456.36, "wall": 5.5339, "src": "core", "trust": "observed", "seat": "A", "obs_id": 31, "k": 150, "view_steps": [150], "query": null}
+{"ev": "observe", "ts": 1793491456.413, "wall": 5.5868, "src": "core", "trust": "observed", "seat": "B", "obs_id": 31, "k": 150, "view_steps": [150], "query": null}
+{"ev": "observe", "ts": 1793491456.489, "wall": 5.6629, "src": "core", "trust": "observed", "seat": "A", "obs_id": 32, "k": 155, "view_steps": [155], "query": null}
+{"ev": "act_received", "ts": 1793491456.49, "wall": 5.6634, "src": "core", "trust": "observed", "seat": "A", "k": 155, "act_id": 8, "obs_id_last": 32, "seen": 155, "entity": null, "decision": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
+{"ev": "cmd", "ts": 1793491456.49, "wall": 5.6634, "src": "core", "trust": "observed", "k": 155, "seat": "A", "cmd": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
+{"ev": "effect", "ts": 1793491456.49, "wall": 5.6635, "src": "core", "trust": "observed", "seat": "A", "act_id": 8, "k": 155}
+{"ev": "observe", "ts": 1793491456.541, "wall": 5.715, "src": "core", "trust": "observed", "seat": "B", "obs_id": 32, "k": 155, "view_steps": [155], "query": null}
+{"ev": "act_received", "ts": 1793491456.542, "wall": 5.7154, "src": "core", "trust": "observed", "seat": "B", "k": 155, "act_id": 8, "obs_id_last": 32, "seen": 155, "entity": null, "decision": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
+{"ev": "cmd", "ts": 1793491456.542, "wall": 5.7155, "src": "core", "trust": "observed", "k": 155, "seat": "B", "cmd": {"type": "run", "vx": 1.375, "vy": 0.063, "wz": 0.241}}
+{"ev": "effect", "ts": 1793491456.542, "wall": 5.7156, "src": "core", "trust": "observed", "seat": "B", "act_id": 8, "k": 155}
+{"ev": "observe", "ts": 1793491456.613, "wall": 5.7863, "src": "core", "trust": "observed", "seat": "A", "obs_id": 33, "k": 160, "view_steps": [160], "query": null}
+{"ev": "observe", "ts": 1793491456.667, "wall": 5.8407, "src": "core", "trust": "observed", "seat": "B", "obs_id": 33, "k": 160, "view_steps": [160], "query": null}
+{"ev": "observe", "ts": 1793491456.767, "wall": 5.941, "src": "core", "trust": "observed", "seat": "A", "obs_id": 34, "k": 165, "view_steps": [165], "query": null}
+{"ev": "observe", "ts": 1793491456.82, "wall": 5.9939, "src": "core", "trust": "observed", "seat": "B", "obs_id": 34, "k": 165, "view_steps": [165], "query": null}
+{"ev": "observe", "ts": 1793491456.899, "wall": 6.0727, "src": "core", "trust": "observed", "seat": "A", "obs_id": 35, "k": 170, "view_steps": [170], "query": null}
+{"ev": "observe", "ts": 1793491456.953, "wall": 6.127, "src": "core", "trust": "observed", "seat": "B", "obs_id": 35, "k": 170, "view_steps": [170], "query": null}
+{"ev": "observe", "ts": 1793491457.033, "wall": 6.2069, "src": "core", "trust": "observed", "seat": "A", "obs_id": 36, "k": 175, "view_steps": [175], "query": null}
+{"ev": "act_received", "ts": 1793491457.033, "wall": 6.207, "src": "core", "trust": "observed", "seat": "A", "k": 175, "act_id": 9, "obs_id_last": 36, "seen": 175, "entity": null, "decision": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
+{"ev": "cmd", "ts": 1793491457.033, "wall": 6.2071, "src": "core", "trust": "observed", "k": 175, "seat": "A", "cmd": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
+{"ev": "effect", "ts": 1793491457.033, "wall": 6.2071, "src": "core", "trust": "observed", "seat": "A", "act_id": 9, "k": 175}
+{"ev": "observe", "ts": 1793491457.075, "wall": 6.2485, "src": "core", "trust": "observed", "seat": "B", "obs_id": 36, "k": 175, "view_steps": [175], "query": null}
+{"ev": "act_received", "ts": 1793491457.075, "wall": 6.2489, "src": "core", "trust": "observed", "seat": "B", "k": 175, "act_id": 9, "obs_id_last": 36, "seen": 175, "entity": null, "decision": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
+{"ev": "cmd", "ts": 1793491457.075, "wall": 6.2489, "src": "core", "trust": "observed", "k": 175, "seat": "B", "cmd": {"type": "run", "vx": 4.376, "vy": -0.082, "wz": 0.189}}
+{"ev": "effect", "ts": 1793491457.075, "wall": 6.249, "src": "core", "trust": "observed", "seat": "B", "act_id": 9, "k": 175}
+{"ev": "observe", "ts": 1793491457.151, "wall": 6.3251, "src": "core", "trust": "observed", "seat": "A", "obs_id": 37, "k": 180, "view_steps": [180], "query": null}
+{"ev": "observe", "ts": 1793491457.198, "wall": 6.3715, "src": "core", "trust": "observed", "seat": "B", "obs_id": 37, "k": 180, "view_steps": [180], "query": null}
+{"ev": "observe", "ts": 1793491457.276, "wall": 6.4495, "src": "core", "trust": "observed", "seat": "A", "obs_id": 38, "k": 185, "view_steps": [185], "query": null}
+{"ev": "observe", "ts": 1793491457.327, "wall": 6.5005, "src": "core", "trust": "observed", "seat": "B", "obs_id": 38, "k": 185, "view_steps": [185], "query": null}
+{"ev": "observe", "ts": 1793491457.403, "wall": 6.5767, "src": "core", "trust": "observed", "seat": "A", "obs_id": 39, "k": 190, "view_steps": [190], "query": null}
+{"ev": "observe", "ts": 1793491457.447, "wall": 6.621, "src": "core", "trust": "observed", "seat": "B", "obs_id": 39, "k": 190, "view_steps": [190], "query": null}
+{"ev": "observe", "ts": 1793491457.552, "wall": 6.7255, "src": "core", "trust": "observed", "seat": "A", "obs_id": 40, "k": 195, "view_steps": [195], "query": null}
+{"ev": "act_received", "ts": 1793491457.552, "wall": 6.7259, "src": "core", "trust": "observed", "seat": "A", "k": 195, "act_id": 10, "obs_id_last": 40, "seen": 195, "entity": null, "decision": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
+{"ev": "cmd", "ts": 1793491457.552, "wall": 6.7259, "src": "core", "trust": "observed", "k": 195, "seat": "A", "cmd": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
+{"ev": "effect", "ts": 1793491457.552, "wall": 6.7261, "src": "core", "trust": "observed", "seat": "A", "act_id": 10, "k": 195}
+{"ev": "observe", "ts": 1793491457.61, "wall": 6.7838, "src": "core", "trust": "observed", "seat": "B", "obs_id": 40, "k": 195, "view_steps": [195], "query": null}
+{"ev": "act_received", "ts": 1793491457.611, "wall": 6.7842, "src": "core", "trust": "observed", "seat": "B", "k": 195, "act_id": 10, "obs_id_last": 40, "seen": 195, "entity": null, "decision": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
+{"ev": "cmd", "ts": 1793491457.611, "wall": 6.7842, "src": "core", "trust": "observed", "k": 195, "seat": "B", "cmd": {"type": "run", "vx": 1.084, "vy": 0.062, "wz": -0.231}}
+{"ev": "effect", "ts": 1793491457.611, "wall": 6.7843, "src": "core", "trust": "observed", "seat": "B", "act_id": 10, "k": 195}
+{"ev": "event", "ts": 1793491457.635, "wall": 6.809, "src": "core", "trust": "observed", "k": 200, "events": [{"ev": "set", "k": 200, "race": 1, "t": 2.0}, {"ev": "disqualified", "k": 200, "race": 1, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.450 s from the gun)"}, {"ev": "disqualified", "k": 200, "race": 1, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.450 s from the gun)"}, {"ev": "race_over", "k": 200, "race": 1, "t": 2.0, "results": {"B": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.450 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.45}, "A": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.450 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.45}}}]}
+{"ev": "resume", "ts": 1793491457.636, "wall": 6.8092, "src": "core", "trust": "observed", "k": 200}
+{"ev": "observe", "ts": 1793491457.682, "wall": 6.8561, "src": "core", "trust": "observed", "seat": "A", "obs_id": 41, "k": 200, "view_steps": [200], "query": null}
+{"ev": "observe", "ts": 1793491457.726, "wall": 6.8997, "src": "core", "trust": "observed", "seat": "B", "obs_id": 41, "k": 200, "view_steps": [200], "query": null}
+{"ev": "observe", "ts": 1793491457.781, "wall": 6.9544, "src": "core", "trust": "observed", "seat": "A", "obs_id": 42, "k": 205, "view_steps": [205], "query": null}
+{"ev": "observe", "ts": 1793491457.836, "wall": 7.0098, "src": "core", "trust": "observed", "seat": "B", "obs_id": 42, "k": 205, "view_steps": [205], "query": null}
+{"ev": "observe", "ts": 1793491457.906, "wall": 7.0796, "src": "core", "trust": "observed", "seat": "A", "obs_id": 43, "k": 210, "view_steps": [210], "query": null}
+{"ev": "observe", "ts": 1793491457.958, "wall": 7.1312, "src": "core", "trust": "observed", "seat": "B", "obs_id": 43, "k": 210, "view_steps": [210], "query": null}
+{"ev": "observe", "ts": 1793491458.037, "wall": 7.2104, "src": "core", "trust": "observed", "seat": "A", "obs_id": 44, "k": 215, "view_steps": [215], "query": null}
+{"ev": "act_received", "ts": 1793491458.037, "wall": 7.2109, "src": "core", "trust": "observed", "seat": "A", "k": 215, "act_id": 11, "obs_id_last": 44, "seen": 215, "entity": null, "decision": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
+{"ev": "cmd", "ts": 1793491458.037, "wall": 7.2109, "src": "core", "trust": "observed", "k": 215, "seat": "A", "cmd": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
+{"ev": "effect", "ts": 1793491458.037, "wall": 7.2111, "src": "core", "trust": "observed", "seat": "A", "act_id": 11, "k": 215}
+{"ev": "observe", "ts": 1793491458.092, "wall": 7.266, "src": "core", "trust": "observed", "seat": "B", "obs_id": 44, "k": 215, "view_steps": [215], "query": null}
+{"ev": "act_received", "ts": 1793491458.093, "wall": 7.2662, "src": "core", "trust": "observed", "seat": "B", "k": 215, "act_id": 11, "obs_id_last": 44, "seen": 215, "entity": null, "decision": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
+{"ev": "cmd", "ts": 1793491458.093, "wall": 7.2663, "src": "core", "trust": "observed", "k": 215, "seat": "B", "cmd": {"type": "run", "vx": 1.076, "vy": -0.019, "wz": 0.169}}
+{"ev": "effect", "ts": 1793491458.093, "wall": 7.2664, "src": "core", "trust": "observed", "seat": "B", "act_id": 11, "k": 215}
+{"ev": "observe", "ts": 1793491458.168, "wall": 7.3418, "src": "core", "trust": "observed", "seat": "A", "obs_id": 45, "k": 220, "view_steps": [220], "query": null}
+{"ev": "observe", "ts": 1793491458.223, "wall": 7.3966, "src": "core", "trust": "observed", "seat": "B", "obs_id": 45, "k": 220, "view_steps": [220], "query": null}
+{"ev": "observe", "ts": 1793491458.312, "wall": 7.486, "src": "core", "trust": "observed", "seat": "A", "obs_id": 46, "k": 225, "view_steps": [225], "query": null}
+{"ev": "observe", "ts": 1793491458.37, "wall": 7.5438, "src": "core", "trust": "observed", "seat": "B", "obs_id": 46, "k": 225, "view_steps": [225], "query": null}
+{"ev": "observe", "ts": 1793491458.468, "wall": 7.642, "src": "core", "trust": "observed", "seat": "A", "obs_id": 47, "k": 230, "view_steps": [230], "query": null}
+{"ev": "observe", "ts": 1793491458.526, "wall": 7.7001, "src": "core", "trust": "observed", "seat": "B", "obs_id": 47, "k": 230, "view_steps": [230], "query": null}
+{"ev": "observe", "ts": 1793491458.608, "wall": 7.7818, "src": "core", "trust": "observed", "seat": "A", "obs_id": 48, "k": 235, "view_steps": [235], "query": null}
+{"ev": "act_received", "ts": 1793491458.609, "wall": 7.7823, "src": "core", "trust": "observed", "seat": "A", "k": 235, "act_id": 12, "obs_id_last": 48, "seen": 235, "entity": null, "decision": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
+{"ev": "cmd", "ts": 1793491458.609, "wall": 7.7823, "src": "core", "trust": "observed", "k": 235, "seat": "A", "cmd": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
+{"ev": "effect", "ts": 1793491458.609, "wall": 7.7824, "src": "core", "trust": "observed", "seat": "A", "act_id": 12, "k": 235}
+{"ev": "observe", "ts": 1793491458.655, "wall": 7.829, "src": "core", "trust": "observed", "seat": "B", "obs_id": 48, "k": 235, "view_steps": [235], "query": null}
+{"ev": "act_received", "ts": 1793491458.656, "wall": 7.8294, "src": "core", "trust": "observed", "seat": "B", "k": 235, "act_id": 12, "obs_id_last": 48, "seen": 235, "entity": null, "decision": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
+{"ev": "cmd", "ts": 1793491458.656, "wall": 7.8294, "src": "core", "trust": "observed", "k": 235, "seat": "B", "cmd": {"type": "run", "vx": 0.965, "vy": -0.117, "wz": 0.296}}
+{"ev": "effect", "ts": 1793491458.656, "wall": 7.8295, "src": "core", "trust": "observed", "seat": "B", "act_id": 12, "k": 235}
+{"ev": "observe", "ts": 1793491458.736, "wall": 7.91, "src": "core", "trust": "observed", "seat": "A", "obs_id": 49, "k": 240, "view_steps": [240], "query": null}
+{"ev": "observe", "ts": 1793491458.813, "wall": 7.9867, "src": "core", "trust": "observed", "seat": "B", "obs_id": 49, "k": 240, "view_steps": [240], "query": null}
+{"ev": "observe", "ts": 1793491458.904, "wall": 8.0775, "src": "core", "trust": "observed", "seat": "A", "obs_id": 50, "k": 245, "view_steps": [245], "query": null}
+{"ev": "observe", "ts": 1793491458.969, "wall": 8.1428, "src": "core", "trust": "observed", "seat": "B", "obs_id": 50, "k": 245, "view_steps": [245], "query": null}
+{"ev": "observe", "ts": 1793491459.05, "wall": 8.2234, "src": "core", "trust": "observed", "seat": "A", "obs_id": 51, "k": 250, "view_steps": [250], "query": null}
+{"ev": "observe", "ts": 1793491459.097, "wall": 8.271, "src": "core", "trust": "observed", "seat": "B", "obs_id": 51, "k": 250, "view_steps": [250], "query": null}
+{"ev": "observe", "ts": 1793491459.178, "wall": 8.3515, "src": "core", "trust": "observed", "seat": "A", "obs_id": 52, "k": 255, "view_steps": [255], "query": null}
+{"ev": "act_received", "ts": 1793491459.178, "wall": 8.3517, "src": "core", "trust": "observed", "seat": "A", "k": 255, "act_id": 13, "obs_id_last": 52, "seen": 255, "entity": null, "decision": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
+{"ev": "cmd", "ts": 1793491459.178, "wall": 8.3518, "src": "core", "trust": "observed", "k": 255, "seat": "A", "cmd": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
+{"ev": "effect", "ts": 1793491459.178, "wall": 8.3519, "src": "core", "trust": "observed", "seat": "A", "act_id": 13, "k": 255}
+{"ev": "observe", "ts": 1793491459.226, "wall": 8.3994, "src": "core", "trust": "observed", "seat": "B", "obs_id": 52, "k": 255, "view_steps": [255], "query": null}
+{"ev": "act_received", "ts": 1793491459.226, "wall": 8.3997, "src": "core", "trust": "observed", "seat": "B", "k": 255, "act_id": 13, "obs_id_last": 52, "seen": 255, "entity": null, "decision": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
+{"ev": "cmd", "ts": 1793491459.226, "wall": 8.3998, "src": "core", "trust": "observed", "k": 255, "seat": "B", "cmd": {"type": "run", "vx": 3.788, "vy": 0.01, "wz": 0.085}}
+{"ev": "effect", "ts": 1793491459.226, "wall": 8.3998, "src": "core", "trust": "observed", "seat": "B", "act_id": 13, "k": 255}
+{"ev": "observe", "ts": 1793491459.302, "wall": 8.4759, "src": "core", "trust": "observed", "seat": "A", "obs_id": 53, "k": 260, "view_steps": [260], "query": null}
+{"ev": "observe", "ts": 1793491459.349, "wall": 8.5225, "src": "core", "trust": "observed", "seat": "B", "obs_id": 53, "k": 260, "view_steps": [260], "query": null}
+{"ev": "observe", "ts": 1793491459.436, "wall": 8.6098, "src": "core", "trust": "observed", "seat": "A", "obs_id": 54, "k": 265, "view_steps": [265], "query": null}
+{"ev": "observe", "ts": 1793491459.485, "wall": 8.6589, "src": "core", "trust": "observed", "seat": "B", "obs_id": 54, "k": 265, "view_steps": [265], "query": null}
+{"ev": "observe", "ts": 1793491459.566, "wall": 8.7397, "src": "core", "trust": "observed", "seat": "A", "obs_id": 55, "k": 270, "view_steps": [270], "query": null}
+{"ev": "observe", "ts": 1793491459.618, "wall": 8.792, "src": "core", "trust": "observed", "seat": "B", "obs_id": 55, "k": 270, "view_steps": [270], "query": null}
+{"ev": "observe", "ts": 1793491459.706, "wall": 8.8795, "src": "core", "trust": "observed", "seat": "A", "obs_id": 56, "k": 275, "view_steps": [275], "query": null}
+{"ev": "act_received", "ts": 1793491459.706, "wall": 8.8798, "src": "core", "trust": "observed", "seat": "A", "k": 275, "act_id": 14, "obs_id_last": 56, "seen": 275, "entity": null, "decision": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
+{"ev": "cmd", "ts": 1793491459.706, "wall": 8.8798, "src": "core", "trust": "observed", "k": 275, "seat": "A", "cmd": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
+{"ev": "effect", "ts": 1793491459.706, "wall": 8.8799, "src": "core", "trust": "observed", "seat": "A", "act_id": 14, "k": 275}
+{"ev": "observe", "ts": 1793491459.753, "wall": 8.9267, "src": "core", "trust": "observed", "seat": "B", "obs_id": 56, "k": 275, "view_steps": [275], "query": null}
+{"ev": "act_received", "ts": 1793491459.753, "wall": 8.9269, "src": "core", "trust": "observed", "seat": "B", "k": 275, "act_id": 14, "obs_id_last": 56, "seen": 275, "entity": null, "decision": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
+{"ev": "cmd", "ts": 1793491459.753, "wall": 8.9269, "src": "core", "trust": "observed", "k": 275, "seat": "B", "cmd": {"type": "run", "vx": 1.797, "vy": 0.03, "wz": -0.378}}
+{"ev": "effect", "ts": 1793491459.753, "wall": 8.9269, "src": "core", "trust": "observed", "seat": "B", "act_id": 14, "k": 275}
+{"ev": "observe", "ts": 1793491459.838, "wall": 9.0111, "src": "core", "trust": "observed", "seat": "A", "obs_id": 57, "k": 280, "view_steps": [280], "query": null}
+{"ev": "observe", "ts": 1793491459.89, "wall": 9.0633, "src": "core", "trust": "observed", "seat": "B", "obs_id": 57, "k": 280, "view_steps": [280], "query": null}
+{"ev": "observe", "ts": 1793491459.972, "wall": 9.1455, "src": "core", "trust": "observed", "seat": "A", "obs_id": 58, "k": 285, "view_steps": [285], "query": null}
+{"ev": "observe", "ts": 1793491460.026, "wall": 9.2, "src": "core", "trust": "observed", "seat": "B", "obs_id": 58, "k": 285, "view_steps": [285], "query": null}
+{"ev": "observe", "ts": 1793491460.097, "wall": 9.2705, "src": "core", "trust": "observed", "seat": "A", "obs_id": 59, "k": 290, "view_steps": [290], "query": null}
+{"ev": "observe", "ts": 1793491460.156, "wall": 9.3292, "src": "core", "trust": "observed", "seat": "B", "obs_id": 59, "k": 290, "view_steps": [290], "query": null}
+{"ev": "observe", "ts": 1793491460.241, "wall": 9.415, "src": "core", "trust": "observed", "seat": "A", "obs_id": 60, "k": 295, "view_steps": [295], "query": null}
+{"ev": "act_received", "ts": 1793491460.242, "wall": 9.4154, "src": "core", "trust": "observed", "seat": "A", "k": 295, "act_id": 15, "obs_id_last": 60, "seen": 295, "entity": null, "decision": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
+{"ev": "cmd", "ts": 1793491460.242, "wall": 9.4154, "src": "core", "trust": "observed", "k": 295, "seat": "A", "cmd": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
+{"ev": "effect", "ts": 1793491460.242, "wall": 9.4155, "src": "core", "trust": "observed", "seat": "A", "act_id": 15, "k": 295}
+{"ev": "observe", "ts": 1793491460.287, "wall": 9.461, "src": "core", "trust": "observed", "seat": "B", "obs_id": 60, "k": 295, "view_steps": [295], "query": null}
+{"ev": "act_received", "ts": 1793491460.288, "wall": 9.4613, "src": "core", "trust": "observed", "seat": "B", "k": 295, "act_id": 15, "obs_id_last": 60, "seen": 295, "entity": null, "decision": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
+{"ev": "cmd", "ts": 1793491460.288, "wall": 9.4613, "src": "core", "trust": "observed", "k": 295, "seat": "B", "cmd": {"type": "run", "vx": 2.038, "vy": -0.104, "wz": 0.299}}
+{"ev": "effect", "ts": 1793491460.288, "wall": 9.4614, "src": "core", "trust": "observed", "seat": "B", "act_id": 15, "k": 295}
+{"ev": "observe", "ts": 1793491460.372, "wall": 9.5461, "src": "core", "trust": "observed", "seat": "A", "obs_id": 61, "k": 300, "view_steps": [300], "query": null}
+{"ev": "observe", "ts": 1793491460.427, "wall": 9.6005, "src": "core", "trust": "observed", "seat": "B", "obs_id": 61, "k": 300, "view_steps": [300], "query": null}
+{"ev": "observe", "ts": 1793491460.507, "wall": 9.6804, "src": "core", "trust": "observed", "seat": "A", "obs_id": 62, "k": 305, "view_steps": [305], "query": null}
+{"ev": "observe", "ts": 1793491460.56, "wall": 9.734, "src": "core", "trust": "observed", "seat": "B", "obs_id": 62, "k": 305, "view_steps": [305], "query": null}
+{"ev": "observe", "ts": 1793491460.644, "wall": 9.8176, "src": "core", "trust": "observed", "seat": "A", "obs_id": 63, "k": 310, "view_steps": [310], "query": null}
+{"ev": "observe", "ts": 1793491460.702, "wall": 9.8755, "src": "core", "trust": "observed", "seat": "B", "obs_id": 63, "k": 310, "view_steps": [310], "query": null}
+{"ev": "observe", "ts": 1793491460.801, "wall": 9.9751, "src": "core", "trust": "observed", "seat": "A", "obs_id": 64, "k": 315, "view_steps": [315], "query": null}
+{"ev": "act_received", "ts": 1793491460.802, "wall": 9.9753, "src": "core", "trust": "observed", "seat": "A", "k": 315, "act_id": 16, "obs_id_last": 64, "seen": 315, "entity": null, "decision": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
+{"ev": "cmd", "ts": 1793491460.802, "wall": 9.9753, "src": "core", "trust": "observed", "k": 315, "seat": "A", "cmd": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
+{"ev": "effect", "ts": 1793491460.802, "wall": 9.9754, "src": "core", "trust": "observed", "seat": "A", "act_id": 16, "k": 315}
+{"ev": "observe", "ts": 1793491460.857, "wall": 10.031, "src": "core", "trust": "observed", "seat": "B", "obs_id": 64, "k": 315, "view_steps": [315], "query": null}
+{"ev": "act_received", "ts": 1793491460.858, "wall": 10.0314, "src": "core", "trust": "observed", "seat": "B", "k": 315, "act_id": 16, "obs_id_last": 64, "seen": 315, "entity": null, "decision": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
+{"ev": "cmd", "ts": 1793491460.858, "wall": 10.0315, "src": "core", "trust": "observed", "k": 315, "seat": "B", "cmd": {"type": "run", "vx": 4.441, "vy": -0.073, "wz": 0.005}}
+{"ev": "effect", "ts": 1793491460.858, "wall": 10.0316, "src": "core", "trust": "observed", "seat": "B", "act_id": 16, "k": 315}
+{"ev": "observe", "ts": 1793491460.939, "wall": 10.1131, "src": "core", "trust": "observed", "seat": "A", "obs_id": 65, "k": 320, "view_steps": [320], "query": null}
+{"ev": "observe", "ts": 1793491460.993, "wall": 10.1666, "src": "core", "trust": "observed", "seat": "B", "obs_id": 65, "k": 320, "view_steps": [320], "query": null}
+{"ev": "observe", "ts": 1793491461.095, "wall": 10.2687, "src": "core", "trust": "observed", "seat": "A", "obs_id": 66, "k": 325, "view_steps": [325], "query": null}
+{"ev": "observe", "ts": 1793491461.162, "wall": 10.3353, "src": "core", "trust": "observed", "seat": "B", "obs_id": 66, "k": 325, "view_steps": [325], "query": null}
+{"ev": "observe", "ts": 1793491461.258, "wall": 10.4319, "src": "core", "trust": "observed", "seat": "A", "obs_id": 67, "k": 330, "view_steps": [330], "query": null}
+{"ev": "observe", "ts": 1793491461.314, "wall": 10.488, "src": "core", "trust": "observed", "seat": "B", "obs_id": 67, "k": 330, "view_steps": [330], "query": null}
+{"ev": "observe", "ts": 1793491461.446, "wall": 10.6198, "src": "core", "trust": "observed", "seat": "A", "obs_id": 68, "k": 335, "view_steps": [335], "query": null}
+{"ev": "act_received", "ts": 1793491461.447, "wall": 10.6203, "src": "core", "trust": "observed", "seat": "A", "k": 335, "act_id": 17, "obs_id_last": 68, "seen": 335, "entity": null, "decision": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
+{"ev": "cmd", "ts": 1793491461.447, "wall": 10.6205, "src": "core", "trust": "observed", "k": 335, "seat": "A", "cmd": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
+{"ev": "effect", "ts": 1793491461.447, "wall": 10.6206, "src": "core", "trust": "observed", "seat": "A", "act_id": 17, "k": 335}
+{"ev": "observe", "ts": 1793491461.511, "wall": 10.685, "src": "core", "trust": "observed", "seat": "B", "obs_id": 68, "k": 335, "view_steps": [335], "query": null}
+{"ev": "act_received", "ts": 1793491461.512, "wall": 10.6855, "src": "core", "trust": "observed", "seat": "B", "k": 335, "act_id": 17, "obs_id_last": 68, "seen": 335, "entity": null, "decision": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
+{"ev": "cmd", "ts": 1793491461.512, "wall": 10.6855, "src": "core", "trust": "observed", "k": 335, "seat": "B", "cmd": {"type": "run", "vx": 4.893, "vy": 0.02, "wz": -0.36}}
+{"ev": "effect", "ts": 1793491461.512, "wall": 10.6856, "src": "core", "trust": "observed", "seat": "B", "act_id": 17, "k": 335}
+{"ev": "observe", "ts": 1793491461.611, "wall": 10.7849, "src": "core", "trust": "observed", "seat": "A", "obs_id": 69, "k": 340, "view_steps": [340], "query": null}
+{"ev": "observe", "ts": 1793491461.678, "wall": 10.8516, "src": "core", "trust": "observed", "seat": "B", "obs_id": 69, "k": 340, "view_steps": [340], "query": null}
+{"ev": "observe", "ts": 1793491461.807, "wall": 10.981, "src": "core", "trust": "observed", "seat": "A", "obs_id": 70, "k": 345, "view_steps": [345], "query": null}
+{"ev": "observe", "ts": 1793491461.868, "wall": 11.0419, "src": "core", "trust": "observed", "seat": "B", "obs_id": 70, "k": 345, "view_steps": [345], "query": null}
+{"ev": "observe", "ts": 1793491461.975, "wall": 11.1485, "src": "core", "trust": "observed", "seat": "A", "obs_id": 71, "k": 350, "view_steps": [350], "query": null}
+{"ev": "observe", "ts": 1793491462.043, "wall": 11.2163, "src": "core", "trust": "observed", "seat": "B", "obs_id": 71, "k": 350, "view_steps": [350], "query": null}
+{"ev": "observe", "ts": 1793491462.173, "wall": 11.3464, "src": "core", "trust": "observed", "seat": "A", "obs_id": 72, "k": 355, "view_steps": [355], "query": null}
+{"ev": "act_received", "ts": 1793491462.173, "wall": 11.3468, "src": "core", "trust": "observed", "seat": "A", "k": 355, "act_id": 18, "obs_id_last": 72, "seen": 355, "entity": null, "decision": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
+{"ev": "cmd", "ts": 1793491462.173, "wall": 11.3469, "src": "core", "trust": "observed", "k": 355, "seat": "A", "cmd": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
+{"ev": "effect", "ts": 1793491462.173, "wall": 11.347, "src": "core", "trust": "observed", "seat": "A", "act_id": 18, "k": 355}
+{"ev": "observe", "ts": 1793491462.241, "wall": 11.4151, "src": "core", "trust": "observed", "seat": "B", "obs_id": 72, "k": 355, "view_steps": [355], "query": null}
+{"ev": "act_received", "ts": 1793491462.242, "wall": 11.4154, "src": "core", "trust": "observed", "seat": "B", "k": 355, "act_id": 18, "obs_id_last": 72, "seen": 355, "entity": null, "decision": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
+{"ev": "cmd", "ts": 1793491462.242, "wall": 11.4154, "src": "core", "trust": "observed", "k": 355, "seat": "B", "cmd": {"type": "run", "vx": 0.46, "vy": -0.093, "wz": -0.381}}
+{"ev": "effect", "ts": 1793491462.242, "wall": 11.4155, "src": "core", "trust": "observed", "seat": "B", "act_id": 18, "k": 355}
+{"ev": "observe", "ts": 1793491462.343, "wall": 11.5162, "src": "core", "trust": "observed", "seat": "A", "obs_id": 73, "k": 360, "view_steps": [360], "query": null}
+{"ev": "observe", "ts": 1793491462.405, "wall": 11.5788, "src": "core", "trust": "observed", "seat": "B", "obs_id": 73, "k": 360, "view_steps": [360], "query": null}
+{"ev": "observe", "ts": 1793491462.496, "wall": 11.6697, "src": "core", "trust": "observed", "seat": "A", "obs_id": 74, "k": 365, "view_steps": [365], "query": null}
+{"ev": "observe", "ts": 1793491462.562, "wall": 11.7359, "src": "core", "trust": "observed", "seat": "B", "obs_id": 74, "k": 365, "view_steps": [365], "query": null}
+{"ev": "observe", "ts": 1793491462.633, "wall": 11.8069, "src": "core", "trust": "observed", "seat": "A", "obs_id": 75, "k": 370, "view_steps": [370], "query": null}
+{"ev": "observe", "ts": 1793491462.694, "wall": 11.8678, "src": "core", "trust": "observed", "seat": "B", "obs_id": 75, "k": 370, "view_steps": [370], "query": null}
+{"ev": "observe", "ts": 1793491462.772, "wall": 11.9456, "src": "core", "trust": "observed", "seat": "A", "obs_id": 76, "k": 375, "view_steps": [375], "query": null}
+{"ev": "act_received", "ts": 1793491462.772, "wall": 11.946, "src": "core", "trust": "observed", "seat": "A", "k": 375, "act_id": 19, "obs_id_last": 76, "seen": 375, "entity": null, "decision": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
+{"ev": "cmd", "ts": 1793491462.773, "wall": 11.9462, "src": "core", "trust": "observed", "k": 375, "seat": "A", "cmd": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
+{"ev": "effect", "ts": 1793491462.773, "wall": 11.9463, "src": "core", "trust": "observed", "seat": "A", "act_id": 19, "k": 375}
+{"ev": "observe", "ts": 1793491462.828, "wall": 12.0012, "src": "core", "trust": "observed", "seat": "B", "obs_id": 76, "k": 375, "view_steps": [375], "query": null}
+{"ev": "act_received", "ts": 1793491462.828, "wall": 12.0016, "src": "core", "trust": "observed", "seat": "B", "k": 375, "act_id": 19, "obs_id_last": 76, "seen": 375, "entity": null, "decision": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
+{"ev": "cmd", "ts": 1793491462.828, "wall": 12.0017, "src": "core", "trust": "observed", "k": 375, "seat": "B", "cmd": {"type": "run", "vx": 3.22, "vy": 0.098, "wz": -0.194}}
+{"ev": "effect", "ts": 1793491462.828, "wall": 12.0018, "src": "core", "trust": "observed", "seat": "B", "act_id": 19, "k": 375}
+{"ev": "observe", "ts": 1793491462.924, "wall": 12.0975, "src": "core", "trust": "observed", "seat": "A", "obs_id": 77, "k": 380, "view_steps": [380], "query": null}
+{"ev": "observe", "ts": 1793491462.978, "wall": 12.1513, "src": "core", "trust": "observed", "seat": "B", "obs_id": 77, "k": 380, "view_steps": [380], "query": null}
+{"ev": "observe", "ts": 1793491463.073, "wall": 12.2468, "src": "core", "trust": "observed", "seat": "A", "obs_id": 78, "k": 385, "view_steps": [385], "query": null}
+{"ev": "observe", "ts": 1793491463.136, "wall": 12.3095, "src": "core", "trust": "observed", "seat": "B", "obs_id": 78, "k": 385, "view_steps": [385], "query": null}
+{"ev": "observe", "ts": 1793491463.217, "wall": 12.3911, "src": "core", "trust": "observed", "seat": "A", "obs_id": 79, "k": 390, "view_steps": [390], "query": null}
+{"ev": "observe", "ts": 1793491463.271, "wall": 12.4448, "src": "core", "trust": "observed", "seat": "B", "obs_id": 79, "k": 390, "view_steps": [390], "query": null}
+{"ev": "observe", "ts": 1793491463.358, "wall": 12.5318, "src": "core", "trust": "observed", "seat": "A", "obs_id": 80, "k": 395, "view_steps": [395], "query": null}
+{"ev": "act_received", "ts": 1793491463.358, "wall": 12.532, "src": "core", "trust": "observed", "seat": "A", "k": 395, "act_id": 20, "obs_id_last": 80, "seen": 395, "entity": null, "decision": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
+{"ev": "cmd", "ts": 1793491463.358, "wall": 12.5321, "src": "core", "trust": "observed", "k": 395, "seat": "A", "cmd": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
+{"ev": "effect", "ts": 1793491463.359, "wall": 12.5322, "src": "core", "trust": "observed", "seat": "A", "act_id": 20, "k": 395}
+{"ev": "observe", "ts": 1793491463.412, "wall": 12.5854, "src": "core", "trust": "observed", "seat": "B", "obs_id": 80, "k": 395, "view_steps": [395], "query": null}
+{"ev": "act_received", "ts": 1793491463.412, "wall": 12.5857, "src": "core", "trust": "observed", "seat": "B", "k": 395, "act_id": 20, "obs_id_last": 80, "seen": 395, "entity": null, "decision": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
+{"ev": "cmd", "ts": 1793491463.412, "wall": 12.5857, "src": "core", "trust": "observed", "k": 395, "seat": "B", "cmd": {"type": "run", "vx": 0.711, "vy": 0.089, "wz": -0.057}}
+{"ev": "effect", "ts": 1793491463.412, "wall": 12.5858, "src": "core", "trust": "observed", "seat": "B", "act_id": 20, "k": 395}
+{"ev": "event", "ts": 1793491463.441, "wall": 12.6146, "src": "core", "trust": "observed", "k": 400, "events": [{"ev": "set", "k": 400, "race": 2, "t": 2.0}, {"ev": "disqualified", "k": 400, "race": 2, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.570 s from the gun)"}, {"ev": "disqualified", "k": 400, "race": 2, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.570 s from the gun)"}, {"ev": "race_over", "k": 400, "race": 2, "t": 2.0, "results": {"A": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.570 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.57}, "B": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.570 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.57}}}]}
+{"ev": "resume", "ts": 1793491463.441, "wall": 12.6147, "src": "core", "trust": "observed", "k": 400}
+{"ev": "observe", "ts": 1793491463.507, "wall": 12.6808, "src": "core", "trust": "observed", "seat": "A", "obs_id": 81, "k": 400, "view_steps": [400], "query": null}
+{"ev": "observe", "ts": 1793491463.563, "wall": 12.7369, "src": "core", "trust": "observed", "seat": "B", "obs_id": 81, "k": 400, "view_steps": [400], "query": null}
+{"ev": "observe", "ts": 1793491463.62, "wall": 12.7932, "src": "core", "trust": "observed", "seat": "A", "obs_id": 82, "k": 405, "view_steps": [405], "query": null}
+{"ev": "observe", "ts": 1793491463.666, "wall": 12.8395, "src": "core", "trust": "observed", "seat": "B", "obs_id": 82, "k": 405, "view_steps": [405], "query": null}
+{"ev": "observe", "ts": 1793491463.723, "wall": 12.8965, "src": "core", "trust": "observed", "seat": "A", "obs_id": 83, "k": 410, "view_steps": [410], "query": null}
+{"ev": "observe", "ts": 1793491463.777, "wall": 12.9504, "src": "core", "trust": "observed", "seat": "B", "obs_id": 83, "k": 410, "view_steps": [410], "query": null}
+{"ev": "observe", "ts": 1793491463.841, "wall": 13.0144, "src": "core", "trust": "observed", "seat": "A", "obs_id": 84, "k": 415, "view_steps": [415], "query": null}
+{"ev": "act_received", "ts": 1793491463.841, "wall": 13.0147, "src": "core", "trust": "observed", "seat": "A", "k": 415, "act_id": 21, "obs_id_last": 84, "seen": 415, "entity": null, "decision": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
+{"ev": "cmd", "ts": 1793491463.841, "wall": 13.0147, "src": "core", "trust": "observed", "k": 415, "seat": "A", "cmd": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
+{"ev": "effect", "ts": 1793491463.841, "wall": 13.0148, "src": "core", "trust": "observed", "seat": "A", "act_id": 21, "k": 415}
+{"ev": "observe", "ts": 1793491463.891, "wall": 13.0649, "src": "core", "trust": "observed", "seat": "B", "obs_id": 84, "k": 415, "view_steps": [415], "query": null}
+{"ev": "act_received", "ts": 1793491463.892, "wall": 13.0654, "src": "core", "trust": "observed", "seat": "B", "k": 415, "act_id": 21, "obs_id_last": 84, "seen": 415, "entity": null, "decision": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
+{"ev": "cmd", "ts": 1793491463.892, "wall": 13.0655, "src": "core", "trust": "observed", "k": 415, "seat": "B", "cmd": {"type": "run", "vx": 2.536, "vy": -0.07, "wz": -0.26}}
+{"ev": "effect", "ts": 1793491463.892, "wall": 13.0656, "src": "core", "trust": "observed", "seat": "B", "act_id": 21, "k": 415}
+{"ev": "observe", "ts": 1793491463.978, "wall": 13.1516, "src": "core", "trust": "observed", "seat": "A", "obs_id": 85, "k": 420, "view_steps": [420], "query": null}
+{"ev": "observe", "ts": 1793491464.023, "wall": 13.1969, "src": "core", "trust": "observed", "seat": "B", "obs_id": 85, "k": 420, "view_steps": [420], "query": null}
+{"ev": "observe", "ts": 1793491464.096, "wall": 13.2699, "src": "core", "trust": "observed", "seat": "A", "obs_id": 86, "k": 425, "view_steps": [425], "query": null}
+{"ev": "observe", "ts": 1793491464.142, "wall": 13.3156, "src": "core", "trust": "observed", "seat": "B", "obs_id": 86, "k": 425, "view_steps": [425], "query": null}
+{"ev": "observe", "ts": 1793491464.223, "wall": 13.397, "src": "core", "trust": "observed", "seat": "A", "obs_id": 87, "k": 430, "view_steps": [430], "query": null}
+{"ev": "observe", "ts": 1793491464.28, "wall": 13.4538, "src": "core", "trust": "observed", "seat": "B", "obs_id": 87, "k": 430, "view_steps": [430], "query": null}
+{"ev": "observe", "ts": 1793491464.387, "wall": 13.5604, "src": "core", "trust": "observed", "seat": "A", "obs_id": 88, "k": 435, "view_steps": [435], "query": null}
+{"ev": "act_received", "ts": 1793491464.387, "wall": 13.561, "src": "core", "trust": "observed", "seat": "A", "k": 435, "act_id": 22, "obs_id_last": 88, "seen": 435, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
+{"ev": "cmd", "ts": 1793491464.387, "wall": 13.5611, "src": "core", "trust": "observed", "k": 435, "seat": "A", "cmd": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
+{"ev": "effect", "ts": 1793491464.388, "wall": 13.5612, "src": "core", "trust": "observed", "seat": "A", "act_id": 22, "k": 435}
+{"ev": "observe", "ts": 1793491464.441, "wall": 13.6149, "src": "core", "trust": "observed", "seat": "B", "obs_id": 88, "k": 435, "view_steps": [435], "query": null}
+{"ev": "act_received", "ts": 1793491464.442, "wall": 13.6152, "src": "core", "trust": "observed", "seat": "B", "k": 435, "act_id": 22, "obs_id_last": 88, "seen": 435, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
+{"ev": "cmd", "ts": 1793491464.442, "wall": 13.6152, "src": "core", "trust": "observed", "k": 435, "seat": "B", "cmd": {"type": "run", "vx": 0.218, "vy": -0.106, "wz": -0.234}}
+{"ev": "effect", "ts": 1793491464.442, "wall": 13.6153, "src": "core", "trust": "observed", "seat": "B", "act_id": 22, "k": 435}
+{"ev": "observe", "ts": 1793491464.516, "wall": 13.6897, "src": "core", "trust": "observed", "seat": "A", "obs_id": 89, "k": 440, "view_steps": [440], "query": null}
+{"ev": "observe", "ts": 1793491464.569, "wall": 13.7426, "src": "core", "trust": "observed", "seat": "B", "obs_id": 89, "k": 440, "view_steps": [440], "query": null}
+{"ev": "observe", "ts": 1793491464.652, "wall": 13.8261, "src": "core", "trust": "observed", "seat": "A", "obs_id": 90, "k": 445, "view_steps": [445], "query": null}
+{"ev": "observe", "ts": 1793491464.705, "wall": 13.8783, "src": "core", "trust": "observed", "seat": "B", "obs_id": 90, "k": 445, "view_steps": [445], "query": null}
+{"ev": "observe", "ts": 1793491464.79, "wall": 13.9633, "src": "core", "trust": "observed", "seat": "A", "obs_id": 91, "k": 450, "view_steps": [450], "query": null}
+{"ev": "observe", "ts": 1793491464.838, "wall": 14.0112, "src": "core", "trust": "observed", "seat": "B", "obs_id": 91, "k": 450, "view_steps": [450], "query": null}
+{"ev": "observe", "ts": 1793491464.914, "wall": 14.0876, "src": "core", "trust": "observed", "seat": "A", "obs_id": 92, "k": 455, "view_steps": [455], "query": null}
+{"ev": "act_received", "ts": 1793491464.914, "wall": 14.088, "src": "core", "trust": "observed", "seat": "A", "k": 455, "act_id": 23, "obs_id_last": 92, "seen": 455, "entity": null, "decision": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
+{"ev": "cmd", "ts": 1793491464.914, "wall": 14.0881, "src": "core", "trust": "observed", "k": 455, "seat": "A", "cmd": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
+{"ev": "effect", "ts": 1793491464.915, "wall": 14.0882, "src": "core", "trust": "observed", "seat": "A", "act_id": 23, "k": 455}
+{"ev": "observe", "ts": 1793491464.973, "wall": 14.1463, "src": "core", "trust": "observed", "seat": "B", "obs_id": 92, "k": 455, "view_steps": [455], "query": null}
+{"ev": "act_received", "ts": 1793491464.973, "wall": 14.147, "src": "core", "trust": "observed", "seat": "B", "k": 455, "act_id": 23, "obs_id_last": 92, "seen": 455, "entity": null, "decision": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
+{"ev": "cmd", "ts": 1793491464.974, "wall": 14.1472, "src": "core", "trust": "observed", "k": 455, "seat": "B", "cmd": {"type": "run", "vx": 2.825, "vy": 0.01, "wz": -0.024}}
+{"ev": "effect", "ts": 1793491464.974, "wall": 14.1474, "src": "core", "trust": "observed", "seat": "B", "act_id": 23, "k": 455}
+{"ev": "observe", "ts": 1793491465.065, "wall": 14.239, "src": "core", "trust": "observed", "seat": "A", "obs_id": 93, "k": 460, "view_steps": [460], "query": null}
+{"ev": "observe", "ts": 1793491465.117, "wall": 14.2911, "src": "core", "trust": "observed", "seat": "B", "obs_id": 93, "k": 460, "view_steps": [460], "query": null}
+{"ev": "observe", "ts": 1793491465.208, "wall": 14.3814, "src": "core", "trust": "observed", "seat": "A", "obs_id": 94, "k": 465, "view_steps": [465], "query": null}
+{"ev": "observe", "ts": 1793491465.257, "wall": 14.4302, "src": "core", "trust": "observed", "seat": "B", "obs_id": 94, "k": 465, "view_steps": [465], "query": null}
+{"ev": "observe", "ts": 1793491465.321, "wall": 14.4943, "src": "core", "trust": "observed", "seat": "A", "obs_id": 95, "k": 470, "view_steps": [470], "query": null}
+{"ev": "observe", "ts": 1793491465.37, "wall": 14.5432, "src": "core", "trust": "observed", "seat": "B", "obs_id": 95, "k": 470, "view_steps": [470], "query": null}
+{"ev": "observe", "ts": 1793491465.452, "wall": 14.6256, "src": "core", "trust": "observed", "seat": "A", "obs_id": 96, "k": 475, "view_steps": [475], "query": null}
+{"ev": "act_received", "ts": 1793491465.452, "wall": 14.626, "src": "core", "trust": "observed", "seat": "A", "k": 475, "act_id": 24, "obs_id_last": 96, "seen": 475, "entity": null, "decision": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
+{"ev": "cmd", "ts": 1793491465.452, "wall": 14.626, "src": "core", "trust": "observed", "k": 475, "seat": "A", "cmd": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
+{"ev": "effect", "ts": 1793491465.452, "wall": 14.6261, "src": "core", "trust": "observed", "seat": "A", "act_id": 24, "k": 475}
+{"ev": "observe", "ts": 1793491465.502, "wall": 14.6755, "src": "core", "trust": "observed", "seat": "B", "obs_id": 96, "k": 475, "view_steps": [475], "query": null}
+{"ev": "act_received", "ts": 1793491465.502, "wall": 14.6758, "src": "core", "trust": "observed", "seat": "B", "k": 475, "act_id": 24, "obs_id_last": 96, "seen": 475, "entity": null, "decision": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
+{"ev": "cmd", "ts": 1793491465.502, "wall": 14.6758, "src": "core", "trust": "observed", "k": 475, "seat": "B", "cmd": {"type": "run", "vx": 0.613, "vy": 0.083, "wz": -0.338}}
+{"ev": "effect", "ts": 1793491465.502, "wall": 14.6759, "src": "core", "trust": "observed", "seat": "B", "act_id": 24, "k": 475}
+{"ev": "observe", "ts": 1793491465.579, "wall": 14.7526, "src": "core", "trust": "observed", "seat": "A", "obs_id": 97, "k": 480, "view_steps": [480], "query": null}
+{"ev": "observe", "ts": 1793491465.646, "wall": 14.8198, "src": "core", "trust": "observed", "seat": "B", "obs_id": 97, "k": 480, "view_steps": [480], "query": null}
+{"ev": "observe", "ts": 1793491465.723, "wall": 14.8964, "src": "core", "trust": "observed", "seat": "A", "obs_id": 98, "k": 485, "view_steps": [485], "query": null}
+{"ev": "observe", "ts": 1793491465.755, "wall": 14.9289, "src": "core", "trust": "observed", "seat": "B", "obs_id": 98, "k": 485, "view_steps": [485], "query": null}
+{"ev": "observe", "ts": 1793491465.834, "wall": 15.008, "src": "core", "trust": "observed", "seat": "A", "obs_id": 99, "k": 490, "view_steps": [490], "query": null}
+{"ev": "observe", "ts": 1793491465.885, "wall": 15.0584, "src": "core", "trust": "observed", "seat": "B", "obs_id": 99, "k": 490, "view_steps": [490], "query": null}
+{"ev": "observe", "ts": 1793491465.975, "wall": 15.1489, "src": "core", "trust": "observed", "seat": "A", "obs_id": 100, "k": 495, "view_steps": [495], "query": null}
+{"ev": "act_received", "ts": 1793491465.976, "wall": 15.1495, "src": "core", "trust": "observed", "seat": "A", "k": 495, "act_id": 25, "obs_id_last": 100, "seen": 495, "entity": null, "decision": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
+{"ev": "cmd", "ts": 1793491465.976, "wall": 15.1496, "src": "core", "trust": "observed", "k": 495, "seat": "A", "cmd": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
+{"ev": "effect", "ts": 1793491465.976, "wall": 15.1498, "src": "core", "trust": "observed", "seat": "A", "act_id": 25, "k": 495}
+{"ev": "observe", "ts": 1793491466.033, "wall": 15.2066, "src": "core", "trust": "observed", "seat": "B", "obs_id": 100, "k": 495, "view_steps": [495], "query": null}
+{"ev": "act_received", "ts": 1793491466.033, "wall": 15.2068, "src": "core", "trust": "observed", "seat": "B", "k": 495, "act_id": 25, "obs_id_last": 100, "seen": 495, "entity": null, "decision": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
+{"ev": "cmd", "ts": 1793491466.033, "wall": 15.2069, "src": "core", "trust": "observed", "k": 495, "seat": "B", "cmd": {"type": "run", "vx": 2.337, "vy": 0.075, "wz": 0.21}}
+{"ev": "effect", "ts": 1793491466.033, "wall": 15.2069, "src": "core", "trust": "observed", "seat": "B", "act_id": 25, "k": 495}
+{"ev": "observe", "ts": 1793491466.105, "wall": 15.2785, "src": "core", "trust": "observed", "seat": "A", "obs_id": 101, "k": 500, "view_steps": [500], "query": null}
+{"ev": "observe", "ts": 1793491466.149, "wall": 15.3223, "src": "core", "trust": "observed", "seat": "B", "obs_id": 101, "k": 500, "view_steps": [500], "query": null}
+{"ev": "observe", "ts": 1793491466.229, "wall": 15.4026, "src": "core", "trust": "observed", "seat": "A", "obs_id": 102, "k": 505, "view_steps": [505], "query": null}
+{"ev": "observe", "ts": 1793491466.276, "wall": 15.4498, "src": "core", "trust": "observed", "seat": "B", "obs_id": 102, "k": 505, "view_steps": [505], "query": null}
+{"ev": "observe", "ts": 1793491466.335, "wall": 15.5089, "src": "core", "trust": "observed", "seat": "A", "obs_id": 103, "k": 510, "view_steps": [510], "query": null}
+{"ev": "observe", "ts": 1793491466.38, "wall": 15.5539, "src": "core", "trust": "observed", "seat": "B", "obs_id": 103, "k": 510, "view_steps": [510], "query": null}
+{"ev": "observe", "ts": 1793491466.448, "wall": 15.6216, "src": "core", "trust": "observed", "seat": "A", "obs_id": 104, "k": 515, "view_steps": [515], "query": null}
+{"ev": "act_received", "ts": 1793491466.448, "wall": 15.6218, "src": "core", "trust": "observed", "seat": "A", "k": 515, "act_id": 26, "obs_id_last": 104, "seen": 515, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
+{"ev": "cmd", "ts": 1793491466.448, "wall": 15.6218, "src": "core", "trust": "observed", "k": 515, "seat": "A", "cmd": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
+{"ev": "effect", "ts": 1793491466.448, "wall": 15.6219, "src": "core", "trust": "observed", "seat": "A", "act_id": 26, "k": 515}
+{"ev": "observe", "ts": 1793491466.493, "wall": 15.6666, "src": "core", "trust": "observed", "seat": "B", "obs_id": 104, "k": 515, "view_steps": [515], "query": null}
+{"ev": "act_received", "ts": 1793491466.493, "wall": 15.667, "src": "core", "trust": "observed", "seat": "B", "k": 515, "act_id": 26, "obs_id_last": 104, "seen": 515, "entity": null, "decision": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
+{"ev": "cmd", "ts": 1793491466.493, "wall": 15.6671, "src": "core", "trust": "observed", "k": 515, "seat": "B", "cmd": {"type": "run", "vx": 0.218, "vy": -0.021, "wz": -0.076}}
+{"ev": "effect", "ts": 1793491466.494, "wall": 15.6671, "src": "core", "trust": "observed", "seat": "B", "act_id": 26, "k": 515}
+{"ev": "observe", "ts": 1793491466.576, "wall": 15.7493, "src": "core", "trust": "observed", "seat": "A", "obs_id": 105, "k": 520, "view_steps": [520], "query": null}
+{"ev": "observe", "ts": 1793491466.632, "wall": 15.8059, "src": "core", "trust": "observed", "seat": "B", "obs_id": 105, "k": 520, "view_steps": [520], "query": null}
+{"ev": "observe", "ts": 1793491466.72, "wall": 15.8932, "src": "core", "trust": "observed", "seat": "A", "obs_id": 106, "k": 525, "view_steps": [525], "query": null}
+{"ev": "observe", "ts": 1793491466.768, "wall": 15.9419, "src": "core", "trust": "observed", "seat": "B", "obs_id": 106, "k": 525, "view_steps": [525], "query": null}
+{"ev": "observe", "ts": 1793491466.841, "wall": 16.0145, "src": "core", "trust": "observed", "seat": "A", "obs_id": 107, "k": 530, "view_steps": [530], "query": null}
+{"ev": "observe", "ts": 1793491466.885, "wall": 16.0581, "src": "core", "trust": "observed", "seat": "B", "obs_id": 107, "k": 530, "view_steps": [530], "query": null}
+{"ev": "observe", "ts": 1793491466.969, "wall": 16.1422, "src": "core", "trust": "observed", "seat": "A", "obs_id": 108, "k": 535, "view_steps": [535], "query": null}
+{"ev": "act_received", "ts": 1793491466.969, "wall": 16.1425, "src": "core", "trust": "observed", "seat": "A", "k": 535, "act_id": 27, "obs_id_last": 108, "seen": 535, "entity": null, "decision": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
+{"ev": "cmd", "ts": 1793491466.969, "wall": 16.1426, "src": "core", "trust": "observed", "k": 535, "seat": "A", "cmd": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
+{"ev": "effect", "ts": 1793491466.969, "wall": 16.1426, "src": "core", "trust": "observed", "seat": "A", "act_id": 27, "k": 535}
+{"ev": "observe", "ts": 1793491467.015, "wall": 16.1888, "src": "core", "trust": "observed", "seat": "B", "obs_id": 108, "k": 535, "view_steps": [535], "query": null}
+{"ev": "act_received", "ts": 1793491467.015, "wall": 16.189, "src": "core", "trust": "observed", "seat": "B", "k": 535, "act_id": 27, "obs_id_last": 108, "seen": 535, "entity": null, "decision": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
+{"ev": "cmd", "ts": 1793491467.015, "wall": 16.1891, "src": "core", "trust": "observed", "k": 535, "seat": "B", "cmd": {"type": "run", "vx": 4.928, "vy": 0.012, "wz": 0.068}}
+{"ev": "effect", "ts": 1793491467.016, "wall": 16.1891, "src": "core", "trust": "observed", "seat": "B", "act_id": 27, "k": 535}
+{"ev": "observe", "ts": 1793491467.081, "wall": 16.2542, "src": "core", "trust": "observed", "seat": "A", "obs_id": 109, "k": 540, "view_steps": [540], "query": null}
+{"ev": "observe", "ts": 1793491467.128, "wall": 16.3021, "src": "core", "trust": "observed", "seat": "B", "obs_id": 109, "k": 540, "view_steps": [540], "query": null}
+{"ev": "observe", "ts": 1793491467.198, "wall": 16.3721, "src": "core", "trust": "observed", "seat": "A", "obs_id": 110, "k": 545, "view_steps": [545], "query": null}
+{"ev": "observe", "ts": 1793491467.243, "wall": 16.4166, "src": "core", "trust": "observed", "seat": "B", "obs_id": 110, "k": 545, "view_steps": [545], "query": null}
+{"ev": "observe", "ts": 1793491467.286, "wall": 16.4601, "src": "core", "trust": "observed", "seat": "A", "obs_id": 111, "k": 550, "view_steps": [550], "query": null}
+{"ev": "observe", "ts": 1793491467.311, "wall": 16.4845, "src": "core", "trust": "observed", "seat": "B", "obs_id": 111, "k": 550, "view_steps": [550], "query": null}
+{"ev": "observe", "ts": 1793491467.364, "wall": 16.5379, "src": "core", "trust": "observed", "seat": "A", "obs_id": 112, "k": 555, "view_steps": [555], "query": null}
+{"ev": "act_received", "ts": 1793491467.365, "wall": 16.5385, "src": "core", "trust": "observed", "seat": "A", "k": 555, "act_id": 28, "obs_id_last": 112, "seen": 555, "entity": null, "decision": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
+{"ev": "cmd", "ts": 1793491467.365, "wall": 16.5386, "src": "core", "trust": "observed", "k": 555, "seat": "A", "cmd": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
+{"ev": "effect", "ts": 1793491467.365, "wall": 16.5387, "src": "core", "trust": "observed", "seat": "A", "act_id": 28, "k": 555}
+{"ev": "observe", "ts": 1793491467.389, "wall": 16.5623, "src": "core", "trust": "observed", "seat": "B", "obs_id": 112, "k": 555, "view_steps": [555], "query": null}
+{"ev": "act_received", "ts": 1793491467.389, "wall": 16.5627, "src": "core", "trust": "observed", "seat": "B", "k": 555, "act_id": 28, "obs_id_last": 112, "seen": 555, "entity": null, "decision": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
+{"ev": "cmd", "ts": 1793491467.389, "wall": 16.5628, "src": "core", "trust": "observed", "k": 555, "seat": "B", "cmd": {"type": "run", "vx": 1.456, "vy": 0.065, "wz": 0.268}}
+{"ev": "effect", "ts": 1793491467.389, "wall": 16.5629, "src": "core", "trust": "observed", "seat": "B", "act_id": 28, "k": 555}
+{"ev": "observe", "ts": 1793491467.439, "wall": 16.6122, "src": "core", "trust": "observed", "seat": "A", "obs_id": 113, "k": 560, "view_steps": [560], "query": null}
+{"ev": "observe", "ts": 1793491467.462, "wall": 16.6358, "src": "core", "trust": "observed", "seat": "B", "obs_id": 113, "k": 560, "view_steps": [560], "query": null}
+{"ev": "observe", "ts": 1793491467.554, "wall": 16.7279, "src": "core", "trust": "observed", "seat": "A", "obs_id": 114, "k": 565, "view_steps": [565], "query": null}
+{"ev": "observe", "ts": 1793491467.609, "wall": 16.7829, "src": "core", "trust": "observed", "seat": "B", "obs_id": 114, "k": 565, "view_steps": [565], "query": null}
+{"ev": "observe", "ts": 1793491467.706, "wall": 16.8798, "src": "core", "trust": "observed", "seat": "A", "obs_id": 115, "k": 570, "view_steps": [570], "query": null}
+{"ev": "observe", "ts": 1793491467.764, "wall": 16.9376, "src": "core", "trust": "observed", "seat": "B", "obs_id": 115, "k": 570, "view_steps": [570], "query": null}
+{"ev": "observe", "ts": 1793491467.837, "wall": 17.0105, "src": "core", "trust": "observed", "seat": "A", "obs_id": 116, "k": 575, "view_steps": [575], "query": null}
+{"ev": "act_received", "ts": 1793491467.837, "wall": 17.0109, "src": "core", "trust": "observed", "seat": "A", "k": 575, "act_id": 29, "obs_id_last": 116, "seen": 575, "entity": null, "decision": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
+{"ev": "cmd", "ts": 1793491467.837, "wall": 17.0109, "src": "core", "trust": "observed", "k": 575, "seat": "A", "cmd": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
+{"ev": "effect", "ts": 1793491467.837, "wall": 17.011, "src": "core", "trust": "observed", "seat": "A", "act_id": 29, "k": 575}
+{"ev": "observe", "ts": 1793491467.882, "wall": 17.0559, "src": "core", "trust": "observed", "seat": "B", "obs_id": 116, "k": 575, "view_steps": [575], "query": null}
+{"ev": "act_received", "ts": 1793491467.882, "wall": 17.0561, "src": "core", "trust": "observed", "seat": "B", "k": 575, "act_id": 29, "obs_id_last": 116, "seen": 575, "entity": null, "decision": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
+{"ev": "cmd", "ts": 1793491467.883, "wall": 17.0561, "src": "core", "trust": "observed", "k": 575, "seat": "B", "cmd": {"type": "run", "vx": 1.12, "vy": 0.087, "wz": -0.168}}
+{"ev": "effect", "ts": 1793491467.883, "wall": 17.0562, "src": "core", "trust": "observed", "seat": "B", "act_id": 29, "k": 575}
+{"ev": "observe", "ts": 1793491467.948, "wall": 17.1216, "src": "core", "trust": "observed", "seat": "A", "obs_id": 117, "k": 580, "view_steps": [580], "query": null}
+{"ev": "observe", "ts": 1793491468.005, "wall": 17.1787, "src": "core", "trust": "observed", "seat": "B", "obs_id": 117, "k": 580, "view_steps": [580], "query": null}
+{"ev": "observe", "ts": 1793491468.087, "wall": 17.2607, "src": "core", "trust": "observed", "seat": "A", "obs_id": 118, "k": 585, "view_steps": [585], "query": null}
+{"ev": "observe", "ts": 1793491468.134, "wall": 17.3076, "src": "core", "trust": "observed", "seat": "B", "obs_id": 118, "k": 585, "view_steps": [585], "query": null}
+{"ev": "observe", "ts": 1793491468.216, "wall": 17.3897, "src": "core", "trust": "observed", "seat": "A", "obs_id": 119, "k": 590, "view_steps": [590], "query": null}
+{"ev": "observe", "ts": 1793491468.273, "wall": 17.4466, "src": "core", "trust": "observed", "seat": "B", "obs_id": 119, "k": 590, "view_steps": [590], "query": null}
+{"ev": "observe", "ts": 1793491468.373, "wall": 17.5471, "src": "core", "trust": "observed", "seat": "A", "obs_id": 120, "k": 595, "view_steps": [595], "query": null}
+{"ev": "act_received", "ts": 1793491468.374, "wall": 17.5475, "src": "core", "trust": "observed", "seat": "A", "k": 595, "act_id": 30, "obs_id_last": 120, "seen": 595, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
+{"ev": "cmd", "ts": 1793491468.374, "wall": 17.5476, "src": "core", "trust": "observed", "k": 595, "seat": "A", "cmd": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
+{"ev": "effect", "ts": 1793491468.374, "wall": 17.5477, "src": "core", "trust": "observed", "seat": "A", "act_id": 30, "k": 595}
+{"ev": "observe", "ts": 1793491468.436, "wall": 17.6095, "src": "core", "trust": "observed", "seat": "B", "obs_id": 120, "k": 595, "view_steps": [595], "query": null}
+{"ev": "act_received", "ts": 1793491468.436, "wall": 17.61, "src": "core", "trust": "observed", "seat": "B", "k": 595, "act_id": 30, "obs_id_last": 120, "seen": 595, "entity": null, "decision": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
+{"ev": "cmd", "ts": 1793491468.436, "wall": 17.61, "src": "core", "trust": "observed", "k": 595, "seat": "B", "cmd": {"type": "run", "vx": 3.04, "vy": -0.106, "wz": -0.212}}
+{"ev": "effect", "ts": 1793491468.437, "wall": 17.6102, "src": "core", "trust": "observed", "seat": "B", "act_id": 30, "k": 595}
+{"ev": "event", "ts": 1793491468.474, "wall": 17.6472, "src": "core", "trust": "observed", "k": 600, "events": [{"ev": "set", "k": 600, "race": 3, "t": 2.0}, {"ev": "disqualified", "k": 600, "race": 3, "t": 2.0, "side": "A", "rule": "TR16.8", "why": "false start (start movement -1.660 s from the gun)"}, {"ev": "disqualified", "k": 600, "race": 3, "t": 2.0, "side": "B", "rule": "TR16.8", "why": "false start (start movement -1.660 s from the gun)"}, {"ev": "race_over", "k": 600, "race": 3, "t": 2.0, "results": {"A": {"lane": 4, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.660 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.66}, "B": {"lane": 5, "status": "dq", "time": null, "reason": "TR16.8: false start (start movement -1.660 s from the gun)", "progress_m": 0.0, "hurdles_down": 0, "reaction_s": -1.66}}}]}
+{"ev": "end", "ts": 1793491468.474, "wall": 17.6474, "src": "core", "trust": "observed", "k": 600, "reason": "match_over"}
