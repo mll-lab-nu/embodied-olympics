@@ -7,7 +7,9 @@
    "pinned_on": "host-2",
    "recipe": "tools/images/olympiad-billiards-g1",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1",
-   "repo_digests": []
+   "repo_digests": [
+    "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1@sha256:bd7041762bfbd01b3e97d7721c2bbe8b1383869615fb822d0e6bb2326b940fbd"
+   ]
   },
   "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0": {
    "created": "2026-10-02T04:05:01.982751999-05:00",
