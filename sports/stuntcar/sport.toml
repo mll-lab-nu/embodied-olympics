@@ -116,9 +116,10 @@ rule_keys = ["rules", "game_format"]               # the instruction's Rules bul
 opponent = false
 objective = "maximize"                # the instruction states an open objective (score as high as possible, no target to
                                       # stop at; Chi 10-23); the success line below is the Judge's record, never shown as a goal
-success = { score_at_least = 15 }     # the reference (builtin_players.FlatReference.play) in real time x1, the live match
-                                      # service, L1-L3 x seeds 1-20 (11-01, stuntcar-10, 690 bar): 57/60 events >= 15
-                                      # (medians 22.0 / 23.1 / 26.5; ~45 when its yaw 360 lands, ~20 when it does not)
+success = { score_at_least = 19 }     # Chi 11-01 (STEP1, screening/step1_stuntcar_1101_zh.md): 19, above every straight-
+                                      # jump-only anchor event (L1-L3 maxima 13.0 / 16.3 / 18.4; at 15 the anchor reached
+                                      # it in 19/20 L3 events); the reference in real time x1, L1-L3 x seeds 1-20: 17 / 18 /
+                                      # 18 of 20 events >= 19 (STEP1 live set; was 15)
 levels = [1, 2, 3]
 [formats.distanceflight]              # gen-2 Task B: the distance flight on flat ground (Chi 10-24: named honestly, the car
                                       # may fly on its jets as the reference car can; play as the former long jump)
