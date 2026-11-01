@@ -188,8 +188,9 @@ public_practice = []                  # the practice hooks are the plugin's
 private_official = ["opponents", "builtin_players.py", "grade.py"]   # opponents/: the official scripted
                                       # levels; builtin_players.py: the reference (the oracle) and the levels' shared
                                       # behaviour; grade.py: the verifier (diagnose.py never enters a simulator)
-lazy_private = ["plugin.py:opponents", "plugin.py:builtin_players"]   # the scripted team (built only for a match with an
-                                      # opponent level), Sport.players()
+lazy_private = ["plugin.py:opponents", "plugin.py:builtin_players", "plugin.py:sumatra"]   # the scripted team (built
+                                      # only for a match with an opponent level), Sport.players(); level 4's TIGERs
+                                      # Sumatra (opponents/sumatra.py: a held-out evaluation opponent, Chi 11-01)
 transitional_cut = []
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
