@@ -72,7 +72,7 @@ affects_result = true
 [[deviations]]
 id = "D4"
 rule = "7.01 (regulation and extra innings); LL 4.10"
-text = "two innings (Little League Majors: six, LL 4.10): compute and the match's length; a half-inning ends at 3 outs, when the batting side's 4th run of the half counts (the play stops there; runs past it do not count: the run cap also caps a pitcher who walks every batter, E1) after its 28th pitch (rules.py D15: 7 walks, so a pitcher who walks every batter forces in the 4th run and a slow fielding side gains nothing by the clock; the user's decision of 2026-10-31) or at its time limit (rules.py D13): 650 s of the match's time from the placing of its first pitch, the last result's display included (a guard only: 28 pitches at the real pitch timer, 15 s with the bases empty and 18 s with a runner on, take at most about 602 s), when the ball is dead at once and the runners hold where they are (no one is put out; a runner who has crossed the plate scores; the plate appearance under way is abandoned and that batter leads off the side's next half); precedent: youth leagues' game time limits (recreational and travel leagues: no new inning after a set time; here the half-inning ends at once); basis: the match's wall-time bound ([termination]: 1800 + 4 x 120 + 2600 x 1 = 4880 s in real time); home ahead after the top of the second: no bottom half; home taking the lead in the bottom of the second ends the game at once (only the winning run counts, but on a home run over the fence); level after the two innings (no extra innings; MLB: until decided, 7.01(b)): more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of 2026-10-31), then a drawing of lots made from the match seed before the game (not from any rulebook)"
+text = "two innings (Little League Majors: six, LL 4.10): compute and the match's length; a half-inning ends at 3 outs, when the batting side's 4th run of the half counts (the play stops there; runs past it do not count: the run cap also caps a pitcher who walks every batter, E1) after its 28th pitch (rules.py D15: 7 walks, so a pitcher who walks every batter forces in the 4th run and a slow fielding side gains nothing by the clock; the user's decision of 2026-10-31) or at its time limit (rules.py D13): 650 s of the match's time from the placing of its first pitch, the last result's display included (a guard only: 28 pitches at the real pitch timer, 15 s with the bases empty and 18 s with a runner on, take at most about 602 s), when the ball is dead at once and the runners hold where they are (no one is put out; a runner who has crossed the plate scores; the plate appearance under way is abandoned and that batter leads off the side's next half); precedent: youth leagues' game time limits (recreational and travel leagues: no new inning after a set time; here the half-inning ends at once); basis: the match's wall-time bound ([termination]: 7200 + 4 x 120 + 2600 x 1 = 10280 s in real time); home ahead after the top of the second: no bottom half; home taking the lead in the bottom of the second ends the game at once (only the winning run counts, but on a home run over the fence); level after the two innings (no extra innings; MLB: until decided, 7.01(b)): more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of 2026-10-31), then a drawing of lots made from the match seed before the game (not from any rulebook)"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -274,7 +274,7 @@ kd_n_m_s_rad = 8.0                    # every motor's damping gain: tau = -kd qd
 
 [timing]
 slowdown = 1                          # real time (UPDATE v0.1 1.2: every official format at x1); up to g1-10: 5
-start_timeout_s = 1800
+start_timeout_s = 7200               # 2 h of preparation (the Engineer standard, Chi 2026-10-29 / 10-30; the user 10-31); up to g1-10: 1800
 ready_timeout_s = 120                 # each review between half-innings (the user's option C)
 replay_timeout_s = 7200               # the fresh-process replay: a 33k-step match of five G1s took 1052 s on a loaded
                                       # box (the default 600 voided it); nine G1s cost about twice that a step
@@ -284,7 +284,7 @@ replay_timeout_s = 7200               # the fresh-process replay: a 33k-step mat
                                       # half-innings (the units: a review after each), each over at 3 outs, the 4th
                                       # run, its 28th pitch (rules.py D15) or its time limit of 650 s of the match's time
                                       # (rules.py D13, match.HALF_S: a guard, 28 pitches at the real 15 / 18 s pitch
-                                      # timer take at most about 602 s); the wall bound 1800 + 4 x 120 + 2600 x 1 = 4880 s
+                                      # timer take at most about 602 s); the wall bound 7200 + 4 x 120 + 2600 x 1 = 10280 s
                                       # in real time (+ the start barrier's lead); up to g1-10: 286 s at slowdown 5
 max_units = 4
 max_unit_sim_s = 650.0
@@ -443,12 +443,12 @@ skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g
 track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
-agent_timeout_s = 5160     # the safety cap is 5125 s (1.05 x the 4880.2 s wall bound at x1, g1-11); up to g1-10: 8460
+agent_timeout_s = 10830    # the safety cap is 10795 s (1.05 x the 10280.2 s wall bound at x1, 2 h preparation, g1-11); up to g1-10: 8460
 [[tasks]]
 track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
-agent_timeout_s = 5160     # the safety cap is 5125 s (1.05 x the 4880.2 s wall bound at x1, g1-11); up to g1-10: 8460
+agent_timeout_s = 10830    # the safety cap is 10795 s (1.05 x the 10280.2 s wall bound at x1, 2 h preparation, g1-11); up to g1-10: 8460
 # no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
 # with a [[tasks]] track = "athlete", action_level = "high")
 

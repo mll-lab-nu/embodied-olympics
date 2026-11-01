@@ -308,7 +308,7 @@
    "ref": "baseball/duel@baseball-g1-11+core-0.5",
    "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": 4880.2
+  "wall_bound_s": 10280.2
  },
  "timing": {
   "clock_s": null,
@@ -318,13 +318,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 5125.0
+  "wall_cap_s": 10795.0
  },
  "title": "Robot baseball · Duel · Engineer",
  "tools": {
