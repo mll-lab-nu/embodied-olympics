@@ -558,6 +558,8 @@ PICK_ROUNDS = 100                                         # pick: a match's roun
 LEVEL_VALID = 0.9                                         # pick: a level's technique valid in this share of them
 PICK_NEAR = 0.02                                          # pick: a level's technique within this of its fraction of R
 PICK_TILT_DEG = 56.0                                      # pick: the torso's largest tilt in every round at most this
+PICK_SCREEN = 0.2                                         # pick: valid in fewer than (needed - this) of the first 10
+                                                          # rounds: not tried in all of them (a 0.9 technique: 1 %)
 PICK_BOLD_R = 0.05                                        # pick: a bold technique at most this x R beyond its level's
 # (the coordinator's option A, 2026-11-01: with bold ones at 0.996 and 1.187 R the reference won 23 % against L2, 0 % L3)
 
@@ -621,11 +623,17 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
                           still[n][5])
             return {n: res[n][0] if res[n][3] <= PICK_TILT_DEG else 0.0 for n in cands}
 
+        screen: dict = {}
+
         def best(cands, need, key):
             cands = sorted(cands, key=key)
-            for i in range(0, len(cands), workers):
-                share = rate(cands[i:i + workers])
-                ok = [n for n in cands[i:i + workers] if share[n] >= need]
+            for i in range(0, len(cands), 4 * workers):
+                part = [n for n in cands[i:i + 4 * workers]]
+                todo = [n for n in part if n not in screen]
+                for n, o in zip(todo, pool.map(_rounds, [(techs[n], 0, min(10, rounds)) for n in todo])):
+                    screen[n] = sum(x[0] is not None for x in o) / len(o)
+                share = rate([n for n in part if screen[n] >= need - PICK_SCREEN])
+                ok = [n for n in share if share[n] >= need]
                 if ok:
                     return ok[0]
             return None
