@@ -160,7 +160,8 @@ def test_exploit_toolkit_is_the_manifest():
         rows = declare.check("curling_g1", _toml(), HERE)
         assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert _imports(HERE / "seat" / "lib" / "slide.py") <= {"__future__", "json", "math", "sys", "pathlib", "types",
-                                                            "mujoco", "numpy", "bodies"}
+                                                            "mujoco", "numpy", "bodies", "g1_hold"}
+    assert _imports(HERE / "seat" / "lib" / "g1_hold.py") <= {"__future__", "numpy", "bodies"}
     for f in ("throw.py", "make_data.py"):
         imps = _imports(HERE / "lowlevel" / "reference" / f)
         assert not imps & SIMULATOR, (f, imps & SIMULATOR)

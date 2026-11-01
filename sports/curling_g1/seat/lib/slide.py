@@ -59,6 +59,10 @@ if str(LIB_ROOT) not in sys.path:
 from bodies import load_body, servo as SV  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import g1_hold  # noqa: E402  (the seat holds no walking policy: the rig's walker slot holds the slide pose)
+sys.path.pop(0)
+
 K = json.loads((SEAT / "slide.json").read_text())
 BODY = load_body("unitree_g1")
 DECL = BODY.decl
@@ -188,7 +192,8 @@ class Drive(OpenArbiter):
     NO_CONTACTS = SimpleNamespace(ncon=0)
 
     def __init__(self, m, A: Addr):
-        super().__init__(BODY.rig(m, "", arm="right", hand=None), gains="capped", feedforward=True)
+        g1_hold.install(K["leg_targets"])
+        super().__init__(BODY.rig(m, "", arm="right", hand=None, walker=g1_hold.NAME), gains="capped", feedforward=True)
         self.is_robot = A.is_robot
         self.leg_q = np.array(K["leg_targets"], float)
         self.leg_ff = np.array(K["leg_tau_ff_nm"], float)
