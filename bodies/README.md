@@ -225,7 +225,7 @@ CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器�
    ```
 
    `tools/generate.py` 把机器人（不含 `meshes_fine/`、`tools/`）、`hands/`、`limits.py`、`servo.py`、`sources.py`、
-   `assembly.py`、`contacts.py`、`sensing.py`（关节测量，见 3.1 第 5 条）、声明的控制库复制进任务的 `environment/sim/bodies/`，写 `configuration.json`，`task.toml` 记
+   `assembly.py`、声明的控制库复制进任务的 `environment/sim/bodies/`，写 `configuration.json`，`task.toml` 记
    `robot_configuration`。`tools/check` 第 1 阶段检查机器人、附件、控制库都存在，且 `status = "test-use"` 的机器人
    不能用在 `publish = true` 的运动里。
 
