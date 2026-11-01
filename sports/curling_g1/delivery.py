@@ -107,7 +107,7 @@ def _checkout_alias(name: str, path: Path) -> None:
 
 _checkout_alias("kit", _ROOT / "sports" / "_kit")
 _checkout_alias("skilleval", _ROOT / "framework" / "skilleval")
-from bodies import load_body, servo as SV  # noqa: E402
+from bodies import load_body, sensing as SN, servo as SV  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 from bodies.unitree_g1.body import ARM, LEGS, TORSO  # noqa: E402
 from kit import grip  # noqa: E402
@@ -193,8 +193,8 @@ GRIP = (0.0, -0.03, 0.17)                # the grip point in the stone frame (or
 HANDLE_Z, HANDLE_TILT = 0.04, 0.35       # the floating grip's vertical travel (m) and tilt (rad) on the stone
 
 # ---------------------------------------------------------------------------------------------------------- the robot
-KP_LEG = float(LL["kp_max"]["legs"])     # 1000 N m/rad: the legs locked at body.toml [lowlevel]'s gain caps
-KD_LEG = float(LL["kd_max"]["legs"])     # 20 N m s/rad
+KP_LEG = 1000.0                          # N m/rad: the legs locked in the slide pose (the platform's lock; until
+KD_LEG = 20.0                            # curling_g1-11 body.toml [lowlevel]'s leg gain caps, which #417 removed)
 KI_SETTLE = 5000.0                       # N m/(rad s): the settle's integral (the feed-forward; frozen afterwards)
 SETTLE_S = 1.0                           # s at rest in the pose to settle it
 DROP_M = 0.10                            # a fall: the pelvis this much lower than at the push-off,
@@ -463,21 +463,31 @@ class Drive(OpenArbiter):
 
     def __init__(self, m, A: Addr, leg_q, leg_ff):
         super().__init__(BODY.rig(m, "", arm="right", hand=None), gains="capped", feedforward=True)
-        assert list(self.JOINTS) == LOG_JOINTS and KP_LEG <= self.kp_max[0] and KD_LEG <= self.kd_max[0]
+        assert list(self.JOINTS) == LOG_JOINTS and KP_LEG <= self.kp_max[0]
         self.is_robot = A.is_robot
         self.leg_q = np.asarray(leg_q, float).copy()
         self.leg_ff = np.asarray(leg_ff, float).copy()
         self.up_ix = np.r_[self.GROUPS["waist"], self.GROUPS["arms"]]
         self.row_speed = self.speed[self.up_ix]
 
-    def lock(self, d, target) -> None:
+    def lock(self, d, target, key=None) -> None:
         """After the robot is placed: the legs locked at the pose, the waist and arms held at target (17), the
-        monitor afresh."""
+        monitor afresh, the joint sensors' stream restarted (sense_from)."""
+        self.sense_from(key)
         self.reset(d, legs="agent")
         self.plans["legs"] = dict(Q=self.leg_q[None], QD=None, TAU=self.leg_ff[None].copy(), i=0,
                                   kp=np.full(12, KP_LEG), kd=np.full(12, KD_LEG), clip=True, take=False)
         self.q_a[self.up_ix] = self.q_b[self.up_ix] = target
         self.rig.selfcol.reset()
+
+    def sense_from(self, key) -> None:
+        """The joint sensors' stream for one delivery (bodies/sensing.py, body.toml [sensing]: the PD acts on the
+        measured joint state): from the throw's key (a match's throw: Match.sensor_key, the same for the two sides'
+        corresponding throws), else the sensors' seed-0 stream; restarted at every delivery, so a delivery never
+        depends on the ones before it (a keyless one is the seat's rehearsal's, lib/slide.py, bit for bit)."""
+        self.sense.reset()
+        if key is not None:
+            self.sense.rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([*map(int, key), SN.SALT, 1])))
 
     def set_leg_ff(self, ff) -> None:
         """The legs' feed-forward from the next control step (the settle's integral)."""
@@ -751,11 +761,12 @@ def check_push(accel, a_max=ACCEL_MAX, v_max=PUSH_OFF_MAX) -> str | None:
     return None
 
 
-def check_gains(rows, kp, kd, tau, kp_max, kd_max) -> str | None:
+def check_gains(rows, kp, kd, tau) -> str | None:
     """A plan's optional gains and feed-forward torques, as the arbiter takes them (OpenArbiter.command): kp, kd one
-    number or 17, finite, within [0, body.toml [lowlevel] kp_max / kd_max]; tau one row of 17 or one per row, finite
+    number or 17, finite, non-negative (a kp above the simulator's stability bound is clipped to it by the arbiter:
+    #417); tau one row of 17 or one per row, finite
     (saturated at the joints' effort, not refused). None or the reason."""
-    for v, cap, name in ((kp, kp_max, "kp"), (kd, kd_max, "kd")):
+    for v, name in ((kp, "kp"), (kd, "kd")):
         if v is None:
             continue
         try:
@@ -764,8 +775,8 @@ def check_gains(rows, kp, kd, tau, kp_max, kd_max) -> str | None:
             return f"{name} must be one number or 17"
         if a.ndim > 1 or (a.ndim == 1 and len(a) != 17) or not np.all(np.isfinite(a)):
             return f"{name} must be one number or 17 ({', '.join(ROW_JOINTS)})"
-        if (a < 0).any() or (np.broadcast_to(a, (17,)) > cap + 1e-9).any():
-            return f"{name} outside [0, {name}_max] (/spec delivery {name}_max: body.toml [lowlevel])"
+        if (a < 0).any():
+            return f"{name} must be non-negative"
     if tau is not None:
         try:
             a = np.asarray(tau, dtype=float)
@@ -949,7 +960,7 @@ class Delivery:
                 "pose_targets": r(self.pose_row), "lo": r(self.A.lo), "hi": r(self.A.hi),
                 "speed_rad_s": r(rob.row_speed), "effort_nm": r(rob.tau_max[ix]),
                 "kp_default": r(rob.open_kp[ix]), "kd_default": r(rob.open_kd[ix]),
-                "kp_max": r(rob.kp_max[ix]), "kd_max": r(rob.kd_max[ix]),
+                "kp_stability_bound": r(rob.kp_max[ix]),
                 "pd_law": "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at 1 kHz, the targets held over each "
                           "10 ms (half way to the row, then the row), qd_target = the rows' slope (0 after the last "
                           "row); no gravity compensation on the plan's joints (send it as tau); tau saturated at "
@@ -964,7 +975,7 @@ class Delivery:
     def check_plan(self, rows, k0=0, kp=None, kd=None, tau=None) -> str | None:
         rob = self.robot
         return (check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, rob.row_speed)
-                or check_gains(rows, kp, kd, tau, rob.kp_max[rob.up_ix], rob.kd_max[rob.up_ix]))
+                or check_gains(rows, kp, kd, tau))
 
     # -------------------------------------------------------------- the delivery
     def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None,
@@ -1066,7 +1077,7 @@ class Delivery:
         pb = self.push_bodies
         k_push = len(accel) * ROW_STEPS                    # the push's steps
         mujoco.mj_forward(m, d)
-        rob.lock(d, self.pose_row)
+        rob.lock(d, self.pose_row, sensor_key)
         if plan is not None:
             Q, T, k0, kp, kd = plan["Q"], plan["tau"], plan["k0"], plan["kp"], plan["kd"]
         z0 = float(d.xpos[A.pelvis][2])

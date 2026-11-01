@@ -38,6 +38,11 @@ TURN_S, RAMP_S = 0.5, 0.2
 PRE_S, PRE_LEAD = 0.6, 2.0         # the pre-turn: PRE_S long, starting PRE_LEAD before the release (or at the push-off)
 ANGLE_NODE = 5.0
 RELEASE_Y = 8.5                    # m: where we let go (the stone's centre; the platform's skill lets go there too)
+# the plan's gains (waist 3, left arm 7, right arm 7): our choice, the G1's servo gains (the toolkit's
+# bodies/unitree_g1/body.toml [controller]); a plan without gains gets slide.json kp_default / kd_default (Unitree's
+# walking deployment, waist 300, wrists 20), under which the turn tips the robot over in slow slides
+KP = [400.0] * 3 + [300.0, 300.0, 300.0, 300.0, 100.0, 60.0, 60.0] * 2
+KD = [10.0] * 3 + [6.0, 6.0, 6.0, 6.0, 2.0, 1.0, 1.0] * 2
 _DATA = None
 
 
@@ -151,7 +156,7 @@ def command(push_off, angle, start_x, spin, D, k_side=None):
     out = {"type": "deliver", "accel": accel, "angle": angle, "release_s": round(release, 6), "start_x": start_x}
     p = plan(push_off, angle, spin, k, D)
     if p is not None:
-        out["plan"] = {"k0": p[0], "rows": p[1], "tau": p[2]}
+        out["plan"] = {"k0": p[0], "rows": p[1], "tau": p[2], "kp": KP, "kd": KD}
     return out
 
 

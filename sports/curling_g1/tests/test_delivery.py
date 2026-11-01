@@ -220,10 +220,9 @@ def test_bad_requests_are_refused():
            (ok, -1), (ok, 1.5), (ok, True), (ok, D.MAX_K0 + 1),
            ([[10 ** 400, *p[1:]]], 0)]                            # an integer too large for a float (stress test)
     rob = dl().robot
-    kp_max, kd_max = rob.kp_max[rob.up_ix], rob.kd_max[rob.up_ix]
+    kp_max = rob.kp_max[rob.up_ix]                                   # the simulator's stability bound (#417)
     bad = [(rows, k0, {}) for rows, k0 in bad] + [
-        (ok, 0, dict(kp=float(kp_max.max()) + 1.0)), (ok, 0, dict(kp=list(kp_max * 1.01))), (ok, 0, dict(kp=-1.0)),
-        (ok, 0, dict(kd=float(kd_max.max()) + 1.0)), (ok, 0, dict(kp=[1.0] * 16)), (ok, 0, dict(kd=math.nan)),
+        (ok, 0, dict(kp=-1.0)), (ok, 0, dict(kp=[1.0] * 16)), (ok, 0, dict(kd=math.nan)), (ok, 0, dict(kd=-1.0)),
         (ok, 0, dict(tau=[0.0] * 16)), (ok, 0, dict(tau=[[0.0] * 17] * 2)),
         (ok, 0, dict(tau=[[math.inf] + [0.0] * 16]))]
     for rows, k0, kw in bad:
@@ -236,6 +235,7 @@ def test_bad_requests_are_refused():
             pass
     assert dl().check_plan(ok, 0) is None and dl().check_plan([list(p)] * D.MAX_ROWS, D.MAX_K0) is None
     assert dl().check_plan(ok, 0, kp=list(kp_max), kd=0.0, tau=[[1e6] * 17]) is None   # tau saturates, not refused
+    assert dl().check_plan(ok, 0, kp=list(kp_max * 2.0), kd=1e6) is None   # above the bound: clipped, not refused
     for accel in ([], [D.ACCEL_MAX + 0.01], [-0.01], [D.ACCEL_MAX] * 19, [1.0] * (D.PUSH_ROWS + 1), [math.nan], "9"):
         assert D.check_push(accel), accel                                # the action ranges (19 x 9.1 x 0.02 > 3.45)
     assert D.check_push(D.push_rows(D.PUSH_OFF_MAX)) is None and D.check_push([0.0]) is None

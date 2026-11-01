@@ -111,10 +111,10 @@ LOW_SCHEMA = {"deliver": {
                         "rows": {"type": "rows", "len": len(DV.ROW_JOINTS), "max_rows": DV.MAX_ROWS, "unit": "rad",
                                  "doc": ROWS_DOC},
                         "kp": {"type": "number or 17 numbers", "optional": True, "unit": "N m/rad",
-                               "doc": "the plan's position gains, within /spec delivery kp_max (body.toml [lowlevel]); "
-                                      "absent: kp_default (the platform's [controller] gains)"},
+                               "doc": "the plan's position gains, any non-negative values (above /spec delivery "
+                                      "kp_stability_bound clipped to it); absent: kp_default"},
                         "kd": {"type": "number or 17 numbers", "optional": True, "unit": "N m s/rad",
-                               "doc": "the plan's velocity gains, within /spec delivery kd_max; absent: kd_default"},
+                               "doc": "the plan's velocity gains, any non-negative values; absent: kd_default"},
                         "tau": {"type": "rows", "len": len(DV.ROW_JOINTS), "optional": True, "unit": "N m",
                                 "doc": "feed-forward torques: one row of 17 for every row, or one per row; saturated at "
                                        "/spec delivery effort_nm (the gravity torques of a row: the rehearsal's "

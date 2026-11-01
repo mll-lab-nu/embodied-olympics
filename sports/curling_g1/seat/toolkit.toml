@@ -21,12 +21,12 @@ optional = true                              # every tool but the deliver interf
 [[tools]]
 name = "deliver_interface"
 kind = "interface"
-api = ["act deliver {accel, angle, release_s[, start_x][, plan: {k0, rows[, kp][, kd][, tau]}]}: one delivery of the stone. accel: the push, 1..32 accelerations (m/s^2, one per 20 ms from t = 0), each 0..9.1 m/s^2 (elite curlers' mean push-off acceleration: Bi et al. 2026, Sci Rep 16:32423, Table 1), their speed sum(accel) x 0.02 s at most 3.45 m/s: robot and stone start at rest and the push accelerates every body of both alike along the delivery angle (a uniform force; the leg drive out of the hack is not simulated, the hand carries no load); angle -5..5 deg from +y (+ = right): robot and stone start turned about the hack point by it; release_s 0..30 s after the push's start: when the hand lets go (the first 1 ms step at or after it); start_x -0.05..0.05 m: both moved this far along the hack; plan: the upper body's joint targets (17: waist yaw, roll, pitch, left arm 7, right arm 7, slide.json row_joints), one row per 20 ms from step k0 (1..300 rows; absent: the pose's targets held by the body, no handle turn), the plan's gains kp, kd (one number or 17, within body.toml [lowlevel] kp_max / kd_max; absent: the platform's [controller] gains) and feed-forward torques tau (N m, one row of 17 or one per row; saturated at the effort)",
+api = ["act deliver {accel, angle, release_s[, start_x][, plan: {k0, rows[, kp][, kd][, tau]}]}: one delivery of the stone. accel: the push, 1..32 accelerations (m/s^2, one per 20 ms from t = 0), each 0..9.1 m/s^2 (elite curlers' mean push-off acceleration: Bi et al. 2026, Sci Rep 16:32423, Table 1), their speed sum(accel) x 0.02 s at most 3.45 m/s: robot and stone start at rest and the push accelerates every body of both alike along the delivery angle (a uniform force; the leg drive out of the hack is not simulated, the hand carries no load); angle -5..5 deg from +y (+ = right): robot and stone start turned about the hack point by it; release_s 0..30 s after the push's start: when the hand lets go (the first 1 ms step at or after it); start_x -0.05..0.05 m: both moved this far along the hack; plan: the upper body's joint targets (17: waist yaw, roll, pitch, left arm 7, right arm 7, slide.json row_joints), one row per 20 ms from step k0 (1..300 rows; absent: the pose's targets held by the body, no handle turn), the plan's gains kp, kd (one number or 17, finite, >= 0, a kp above the simulator's stability bound clipped to it: /spec delivery kp_stability_bound; absent: the platform's [controller] gains) and feed-forward torques tau (N m, one row of 17 or one per row; saturated at the effort)",
        "the release: the grip opens at release_s, which must come before the stone's front edge (centre y + 0.145 m) reaches the near hog line y = 10.059 m (WCF R5(e); lib/slide.py hog_s gives that time by the declared slide); the stone's state there (x, y, speed, direction, its yaw rate) starts its path on the sheet; spin rule: |yaw rate| >= 0.5 rad/s at the release is a spin (ccw: +), the ice model then curls it (its rate pi/2 rad/s), else no curl; the plan goes on after the release: moving the hand off the handle is yours (slide.json lift_table is the platform skill's lift)",
        "faults (the stone is removed from play): the robot falls before the release (pelvis 0.10 m lower, the torso 15 deg off in roll or pitch, or a robot body other than the slider soles and the palm pad on the ice), the stone reaches the near hog line still held, the stone stops still held, or the robot touches the moving stone in the 1 s after the release (a burned stone, WCF R9(a)(I))",
        "observe: the original's (score, the throws heard, no coordinates) and the robot's sensors of your last delivery every 20 ms (joints, joint_speeds, pelvis_quat in the delivery frame, pelvis_gyro; with Gaussian sensor noise, slide.json sensor_noise_1sigma) up to sensors_until_s: your release_s, or for a release too late when the stone's front edge is sensors_cut_m short of the near hog line by the declared slide from the COMMANDED push (lib/slide.py cut_s), plus its fell / fault / self-collisions; never the stone's or the pelvis's linear velocity"]
 rate = "one row per 20 ms: the arbiter gets the targets half way to the row, then the row (10 ms each, held over the step), the rows' slope as the velocity target"
-checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 20 ms, the first row from the pose's targets (bodies/servo.py check_row through the sport's delivery.check_plan)", "1..300 rows of 17 finite numbers, an integer k0 0..1000", "kp, kd one number or 17 within [0, kp_max / kd_max]; tau one row of 17 or one per row, finite (saturated at the effort, not refused)", "accel 1..32 rows each 0..9.1 m/s^2, sum(accel) x 0.02 s <= 3.45 m/s; angle, release_s and start_x within their ranges"]
+checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 20 ms, the first row from the pose's targets (bodies/servo.py check_row through the sport's delivery.check_plan)", "1..300 rows of 17 finite numbers, an integer k0 0..1000", "kp, kd one number or 17, finite, >= 0 (a kp above the simulator's stability bound, /spec delivery kp_stability_bound, is clipped to it: #417); tau one row of 17 or one per row, finite (saturated at the effort, not refused)", "accel 1..32 rows each 0..9.1 m/s^2, sum(accel) x 0.02 s <= 3.45 m/s; angle, release_s and start_x within their ranges"]
 servo = "every 1 ms every joint's motor torque comes from the robot library's open control (bodies/control/opencontrol.py OpenArbiter, gains=capped, feedforward=True): tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff through bodies/servo.py Actuators (the motor curves, the URDF effort); the plan's joints get no gravity compensation (send it as tau: lib/slide.py gravity_tau); before the plan and without one the body holds the pose's targets with its servo gains and gravity compensation; the legs are locked at the pose: kp 1000 (q_pose - q) - kd 20 qd + a constant feed-forward (slide.json)"
 license = "MIT (the repository's: LICENSE at the repository root)"
 
@@ -35,7 +35,7 @@ name = "delivery_model"
 kind = "model"
 file = "/opt/robot/delivery.xml"
 source = "seat/delivery.xml"                 # lowlevel/seat.py: the simulator's delivery model (delivery.model_xml)
-sha256 = "614e82caa3bca05ed1da365a85e024892ac80a8e29c7c56aee0e8a52ddf2669b"
+sha256 = "10f029e9f4afd6a44d1959c4e5db740846bac4e9f25ea5614801a28f8563ecb7"
 api = ["MJCF of the delivery's world: the ice (frictionless contacts, condim 1: the friction is the ice law of lib/slide.py), the library's G1 with a palm pad in its left hand, the stone (19.96 kg, a running band of 12 spheres) with its floating grip (a vertical slide and two tilt hinges: the hand holds it horizontally and in yaw), the hold (weld `hold`, eq_active 0 lets go); the stone solid to the robot (while held the handle ignores the holding hand's link; slide.json contacts); keyframe `start`: robot and stone settled in the hack at rest (delivery angle 0, start_x 0); 1 ms steps; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 frame = "the curling frame: the hack is the origin, +y down the sheet, +x right, the ice at z = 0"
 license = "BSD-3-Clause for the G1 (MuJoCo Menagerie unitree_g1: bodies/unitree_g1/LICENSE); the ice, the stone, the pads and the hold MIT (the repository's)"
@@ -45,7 +45,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/robot/robot_only.xml"
 source = "seat/robot_only.xml"               # lowlevel/seat.py: the library's floating G1 + a site grip
-sha256 = "e44a981cbc297830f3b3b9befc0143823c80b3caa289fe9496d5a263419cda12"
+sha256 = "ea9a42ec7aacdf6abc519f281240c7fa6a07ee9c325c39ea4f128fa3956abe78"
 api = ["MJCF of the robot alone (the library's floating-base G1, no hand; its 29 joints in /spec robot.joints order; a site grip where the right hand holds the stone's handle, the hold's relpose): the IK library's model; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 license = "BSD-3-Clause for the G1 (MuJoCo Menagerie unitree_g1: bodies/unitree_g1/LICENSE); the grip site MIT (the repository's)"
 
@@ -54,7 +54,7 @@ name = "delivery_numbers"
 kind = "data"
 file = "/opt/robot/slide.json"
 source = "seat/slide.json"                   # lowlevel/seat.py
-sha256 = "4b797f7e2200b3ac5686ea5865f2ea18fdac8899beca356402d8b5525a980404"
+sha256 = "d2244ce2e348650e4caab4c1665a6d85009d678a691e3b2603336a6091051043"
 api = ["the delivery's numbers beside delivery.xml: the pose's targets (17), the locked legs' targets, gains and feed-forward torques, the hold's relpose, the platform skill's lift after the release (lift_table), the push's limits, the near hog line and the stone's radius, the fall rule, the ice law's constants (mu of the slider soles, the palm pad and the stone's band; v_eps), the row interface's limits"]
 license = "MIT (the repository's: LICENSE at the repository root)"
 
@@ -63,7 +63,7 @@ name = "rehearsal"
 kind = "library"
 file = "/opt/robot/lib/slide.py"
 source = "seat/lib/slide.py"
-sha256 = "29bd73fcd0842b43711f593dbcca3a0ae9f39664ed6f173840ff0992145f5917"
+sha256 = "29ff44a7abd96196bcb28a8ec1eb07f61b419dd42a8c7ad96255aabe42105c25"
 version = "curling_g1-low-4"
 module = "slide"
 needs = ["numpy", "mujoco==3.3.7"]
@@ -89,7 +89,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
+sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
 version = "g1-4"
 api = ["load_body('unitree_g1'): mount, rig (the leg output stage, the self-collision record)"]
 license = "MIT (the repository's: LICENSE at the repository root)"
@@ -99,7 +99,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+sha256 = "6ee2e51a0517bfaf14e378e71941aa130e2bce803bea3ee5bbd3a9067ea59743"
 api = ["the G1's declaration: limits with sources, motor curves, gain caps, the controller's gains"]
 license = "MIT (the repository's; the numbers from Unitree's SDK and URDF, each with its source in the file)"
 
@@ -132,31 +132,33 @@ api = ["the meshes of the standard level (the match's)"]
 license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1, from Unitree's g1_description: bodies/unitree_g1/LICENSE)"
 
 [[tools]]
-name = "g1_policy_motion_npz"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/motion.npz"
-source = "../../bodies/unitree_g1/policy/motion.npz"
-sha256 = "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
-api = ["the walking policy's weights: the rig loads them (the delivery never walks)"]
-license = "BSD-3-Clause (Unitree's unitree_rl_gym walking policy: bodies/unitree_g1/policy/LICENSE.unitree_rl_gym)"
-
-[[tools]]
-name = "g1_policy_license_unitree_rl_gym"
-kind = "data"
-file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-source = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
-sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
-api = ["the walking policy's licence"]
-license = "BSD-3-Clause (the walking policy's licence itself)"
-
-[[tools]]
 name = "robot_library_init"
 kind = "library"
 file = "/opt/robot/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
+sha256 = "1d14ddf35f383b3cea6493cd15bb3567c45bfbfb8f92a412b84d432fc18b2906"
 version = "g1-4"
 api = ["load_body(name), assemble(...): the robot library's entry"]
+license = "MIT (the repository's: LICENSE at the repository root)"
+
+[[tools]]
+name = "realism"
+kind = "library"
+file = "/opt/robot/bodies/realism.py"
+source = "../../bodies/realism.py"
+sha256 = "da4abac98489e7a25891237e2efbfde0584b039b9a6680bb98af2d3bce3fe3df"
+version = "g1-5"
+api = ["the body-realism rule A + B + C (the G1's body.py writes the vendor armature with it)"]
+license = "MIT (the repository's: LICENSE at the repository root)"
+
+[[tools]]
+name = "sensing"
+kind = "library"
+file = "/opt/robot/bodies/sensing.py"
+source = "../../bodies/sensing.py"
+sha256 = "bc9a1f66cb89e89018a5bda510d01b79948078e06300c6aade543417792acde8"
+version = "g1-5"
+api = ["the joint sensing (body.toml [sensing]): the measured joint state the arbiter's PD acts on"]
 license = "MIT (the repository's: LICENSE at the repository root)"
 
 [[tools]]
@@ -164,7 +166,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
+sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
 version = "g1-4"
 api = ["the one servo path of the robot library: Servo (setpoints, feed-forward, gains), Actuators (the motors' torque-speed curves and peak torques), check_row (a plan row's ranges and speed limits); every motor torque of the delivery goes through it"]
 license = "MIT (the repository's: LICENSE at the repository root)"
@@ -174,7 +176,7 @@ name = "selfcollision"
 kind = "library"
 file = "/opt/robot/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "92634c19d3e7cb005f79b7ffe5af9a119bda1538a4ceab1cd32927029277c7c2"
+sha256 = "cd55cae28ffd4c68cd7686771538c73ad3de5d1e54f60a6642cc0728fcfc4344"
 version = "g1-4"
 api = ["the robot's self-collision (body.py imports it): its contact pairs from body.toml [self_collision] and the record of the contacts (Monitor)"]
 license = "MIT (the repository's: LICENSE at the repository root)"
@@ -204,7 +206,7 @@ name = "assembly"
 kind = "library"
 file = "/opt/robot/bodies/assembly.py"
 source = "../../bodies/assembly.py"
-sha256 = "2b72a2866a282aead0dc2e77024d52d4a576871110114715d5b56a73f53f4f07"
+sha256 = "e078cb49c05d9787532306292e8cee5e0ff28fd3d3c1b5361874dc95f5fd1fe2"
 version = "g1-4"
 api = ["the assembled configuration's version hash (robot + hand + controllers)"]
 license = "MIT (the repository's: LICENSE at the repository root)"
@@ -233,7 +235,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
+sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
 version = "g1-4"
 api = ["the robot library's joint-group arbiter (owners, plans, holds, the PD law, the output stage): OpenArbiter's base"]
 license = "MIT (the repository's: LICENSE at the repository root)"
@@ -243,7 +245,7 @@ name = "open_control"
 kind = "controller"
 file = "/opt/robot/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "2907528088986fefafe127654c8d3ea60cdc4e3e000b89cd12cf3563f5a5d283"
+sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='capped', feedforward=True): the delivery's drive (lib/slide.py Drive); command(d, q, qd, tau, kp, kd): targets saturated at the ranges and speed limits, tau at the effort, kp / kd within body.toml [lowlevel] caps; spec(): the interface's numbers"]
 license = "MIT (the repository's: LICENSE at the repository root)"

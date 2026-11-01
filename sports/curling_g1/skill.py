@@ -183,7 +183,9 @@ def side_k(side: dict, spin: str, push_off: float) -> float:
 
 def plan_command(dl, push_off: float, angle: float, start_x: float, spin: str, kside: float) -> dict:
     """The deliver command of a push (push_rows of push_off: ACCEL_MAX, the last row less), delivery angle, start
-    offset and the standard turn for spin with its gravity feed-forward (gravity_tau), released at the planned release
+    offset and the standard turn for spin with its gravity feed-forward (gravity_tau) at the platform skill's own
+    gains (the body's servo gains, [controller]: a command without gains gets [lowlevel.default], Unitree's lower
+    deployment gains, since g1-6; the skill keeps its own, UPDATE_v0.1 1.3), released at the planned release
     (rounded to DIGITS decimals; the turn and the release are timed from the rounded values, as the delivery sees
     them)."""
     push_off, angle, start_x = (round(float(v), DIGITS) for v in (push_off, angle, start_x))
@@ -191,7 +193,16 @@ def plan_command(dl, push_off: float, angle: float, start_x: float, spin: str, k
     k0, rows = turn_rows(dl, accel, angle, spin, kside)
     return {"type": "deliver", "accel": accel, "angle": angle,
             "release_s": round(dl.planned_release_s(accel, angle), DIGITS), "start_x": start_x,
-            "plan": {"k0": k0, "rows": rows, "tau": dl.gravity_tau(rows)}}
+            "plan": {"k0": k0, "rows": rows, "tau": dl.gravity_tau(rows), "kp": skill_kp(dl), "kd": skill_kd(dl)}}
+
+
+def skill_kp(dl) -> list:
+    """The skill's position gains on the plan's 17 joints: the body's servo gains (the hold's)."""
+    return [float(v) for v in dl.robot.servo_kp[dl.robot.up_ix]]
+
+
+def skill_kd(dl) -> list:
+    return [float(v) for v in dl.robot.servo_kd[dl.robot.up_ix]]
 
 
 # ---------------------------------------------------------------------------------------------------------- the skill

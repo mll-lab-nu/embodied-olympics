@@ -128,8 +128,8 @@ def gravity(R, D):
 
 def run(R, cmd, after_s=0.0):
     p = cmd.get("plan") or {}
-    return R.run(cmd["accel"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"], tau=p.get("tau"),
-                 release_s=cmd["release_s"], after_s=after_s)
+    return R.run(cmd["accel"], cmd["angle"], p.get("rows"), p.get("k0", 0), cmd["start_x"], kp=p.get("kp"),
+                 kd=p.get("kd"), tau=p.get("tau"), release_s=cmd["release_s"], after_s=after_s)
 
 
 def side_gains(R, D):

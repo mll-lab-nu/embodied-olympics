@@ -553,7 +553,6 @@ def test_exploit_bad_plans_are_refused():
     layer = SPORT.action_layer("low")
     d0 = m.state_digest()
     go = {"type": "deliver", "accel": [9.1] * 13 + [3.7], "angle": 1.0, "release_s": 3.0}
-    kp_max = float(dl.robot.kp_max[dl.robot.up_ix].max())
     plans = [{"k0": 0, "rows": []}, {"k0": 0, "rows": [pose] * (DV.MAX_ROWS + 1)}, {"k0": 0, "rows": [pose[:16]]},
              {"k0": 0, "rows": [pose[:16] + [float("nan")]]}, {"k0": 0, "rows": [out]}, {"k0": 0, "rows": [fast]},
              {"k0": 0, "rows": [pose, fast]}, {"k0": -1, "rows": [pose]}, {"k0": 1.5, "rows": [pose]},
@@ -561,7 +560,7 @@ def test_exploit_bad_plans_are_refused():
              {"k0": 0, "rows": [pose], "k1": 0}, {"k0": 0}, "x", [1, 2], {"k0": 0, "rows": "x"},
              {"k0": 0, "rows": [[1, 2]]}, {"k0": 0, "rows": [[True] * 17]},
              {"k0": 0, "rows": [[10 ** 400] + pose[1:]]},                  # too large for a float (stress test)
-             {"k0": 0, "rows": [pose], "kp": kp_max + 1.0}, {"k0": 0, "rows": [pose], "kp": -1.0},
+             {"k0": 0, "rows": [pose], "kp": -1.0},
              {"k0": 0, "rows": [pose], "kp": [1.0] * 16}, {"k0": 0, "rows": [pose], "kp": "1"},
              {"k0": 0, "rows": [pose], "kd": True}, {"k0": 0, "rows": [pose], "kd": [float("nan")] * 17},
              {"k0": 0, "rows": [pose], "tau": [[0.0] * 16]}, {"k0": 0, "rows": [pose], "tau": [[0.0] * 17] * 2},

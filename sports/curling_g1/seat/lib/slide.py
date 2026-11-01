@@ -195,6 +195,10 @@ class Drive(OpenArbiter):
         self.row_speed = self.speed[self.up_ix]
 
     def lock(self, d, target) -> None:
+        """The legs locked at the pose, the waist and arms held at target (17), the monitor afresh, the joint
+        sensors' seed-0 stream restarted (bodies/sensing.py: a match's throw draws its own stream; every delivery
+        restarts it, so a rehearsal never depends on the ones before it)."""
+        self.sense.reset()
         self.reset(d, legs="agent")
         self.plans["legs"] = dict(Q=self.leg_q[None], QD=None, TAU=self.leg_ff[None].copy(), i=0,
                                   kp=np.full(12, float(K["kp_leg"])), kd=np.full(12, float(K["kd_leg"])), clip=True,
@@ -253,11 +257,12 @@ def check_push(accel, a_max=float(K["push_accel_max_m_s2"]), v_max=float(K["push
     return None
 
 
-def check_gains(rows, kp, kd, tau, kp_max, kd_max) -> str | None:
+def check_gains(rows, kp, kd, tau) -> str | None:
     """The plan's optional gains and feed-forward torques (the match refuses them otherwise): kp, kd one number or
-    17, finite, within [0, kp_max / kd_max]; tau one row of 17 or one per row, finite (saturated at the effort, not
+    17, finite, non-negative (a kp above the simulator's stability bound is clipped to it by the arbiter, as the
+    real LowCmd takes any gain); tau one row of 17 or one per row, finite (saturated at the effort, not
     refused). None or the reason."""
-    for v, cap, name in ((kp, kp_max, "kp"), (kd, kd_max, "kd")):
+    for v, name in ((kp, "kp"), (kd, "kd")):
         if v is None:
             continue
         try:
@@ -266,8 +271,8 @@ def check_gains(rows, kp, kd, tau, kp_max, kd_max) -> str | None:
             return f"{name} must be one number or 17"
         if a.ndim > 1 or (a.ndim == 1 and len(a) != 17) or not np.all(np.isfinite(a)):
             return f"{name} must be one number or 17 ({', '.join(ROW_JOINTS)})"
-        if (a < 0).any() or (np.broadcast_to(a, (17,)) > cap + 1e-9).any():
-            return f"{name} outside [0, {name}_max] (/spec delivery {name}_max: body.toml [lowlevel])"
+        if (a < 0).any():
+            return f"{name} must be non-negative"
     if tau is not None:
         try:
             a = np.asarray(tau, dtype=float)
@@ -394,7 +399,7 @@ class Rehearsal:
     def check_plan(self, rows, k0=0, kp=None, kd=None, tau=None) -> str | None:
         rob = self.drive
         return (check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, rob.row_speed)
-                or check_gains(rows, kp, kd, tau, rob.kp_max[rob.up_ix], rob.kd_max[rob.up_ix]))
+                or check_gains(rows, kp, kd, tau))
 
     def run(self, accel, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *, kp=None, kd=None, tau=None,
             release_s: float, log_s: float = math.inf, after_s: float | None = None) -> dict:
