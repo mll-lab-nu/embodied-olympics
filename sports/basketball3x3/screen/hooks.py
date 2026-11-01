@@ -34,7 +34,9 @@ capability sensitivity (weak, strong)
   A4 time and delay  a4_w, a4_s   the hand's opening latency under-compensated: the open event 2 / 5 ms late
   B1 rules           b1_w, b1_s   travelling ignored / clearing ignored (shoots without clearing: no points)
   B2 strategy        b2_w, b2_s   no press (the defence keeps its spots, no chase) / no defence (stands still)
-  B3 team play       b3_w, b3_s   no taker after the other team scores / no roles (every robot plays robot 1's spots)
+  B3 team play       b3_w, b3_s   no taker after the other team scores (no effect since the 16 check balls: a basket
+                                  ends the check ball, nobody takes the ball) / no roles (every robot plays robot 1's
+                                  spots)
 """
 from __future__ import annotations
 
@@ -298,7 +300,7 @@ def augment_view(view, m, seat, player):
 
 
 def wants_images(player, m, seat):
-    return type(player) in (BP.Reference, BP.CoachReference)
+    return type(player) in (BP.Reference, BP.RobotReference, BP.CoachReference)  # (a robot seat's: RobotReference)
 
 
 def summary(result, players):
@@ -318,7 +320,12 @@ def summary(result, players):
         stops[k] = stops.get(k, 0) + 1
     w = _MATCH[-1].w if _MATCH else None
     ev = [e["ev"] for e in w.events] if w is not None else []
-    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A",
+    # a level score is a draw here, whether the coin toss (the last resort, D2) decided it or the fixture allowed a
+    # draw (core 0.5.2 draw_after): neither side won
+    ff = result.get("final_fields") or {}
+    level = bool(ff.get("level_score")) or result.get("decided_by") in ("coin_toss", "draw")
+    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A" and not level,
+            "draw": level,
             **{k: [tot(k, "A"), tot(k, "B")] for k in keys}, "stops": stops,
             "handed": ev.count("handed"), "dribbles": ev.count("dribble"), "steal_ev": ev.count("steal"),
             **(_check_shots(w) if w is not None else {})}
@@ -326,15 +333,16 @@ def summary(result, players):
 
 def _check_shots(w):
     """The check balls and their shots (D5): a check-ball shot is the holder's first release, a shot, before any other
-    possession, steal or stoppage; made when it is the holder's basket within 3 s. Per team [attempts, made, the mean
-    release time after the placement (s)]."""
+    possession, steal or stoppage; made when it is the holder's basket within 3 s (a basket ends the check ball, D2: its
+    event comes in the step of the stoppage, the next check ball's start). Per team [attempts, made, the mean release
+    time after the placement (s)]."""
     starts = sorted([(e["k"], e["team"]) for e in w.events if e["ev"] == "tipoff"]
                     + [(e["k"], e["restart"]) for e in w.events if e["ev"] == "stoppage"])
     ks = [k for k, _ in starts] + [10 ** 9]
     shot = {"A": [0, 0, []], "B": [0, 0, []]}
     for i, (k0, team) in enumerate(starts):
         holder = w.team_robots[team][0]
-        ev = [e for e in w.events if k0 <= e["k"] < ks[i + 1]]
+        ev = [e for e in w.events if k0 <= e["k"] <= ks[i + 1]]
         rel = next((e for e in ev if e["ev"] == "release" and e.get("robot") == holder), None)
         other = next((e for e in ev if e["ev"] in ("possession", "steal", "stoppage") and e["k"] > k0), None)
         if rel is None or rel.get("kind") != "shoot" or (other is not None and other["k"] < rel["k"]):

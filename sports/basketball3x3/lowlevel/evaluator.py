@@ -336,7 +336,10 @@ def competition_match(skill, seed: int, fresh=_another, **play) -> dict:
     sc = res["scores"]
     return {
         "seed": seed,
-        "success": int(bool(res["finished"]) and res["winner"] == "A"),
+        # a level score (decided by the coin toss, D2's last resort, or a draw where the fixture allows one) is no
+        # success
+        "success": int(bool(res["finished"]) and res["winner"] == "A"
+                       and res.get("decided_by") not in ("coin_toss", "draw")),
         "points": sc.get("A", 0),
         "points_against": sc.get("B", 0),
         "finished": int(bool(res["finished"])),

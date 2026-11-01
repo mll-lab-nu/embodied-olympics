@@ -92,6 +92,10 @@
     1.0
    ]
   },
+  "draws": {
+   "after": "points",
+   "allowed_by": "fixture"
+  },
   "hook": "judge",
   "points": null,
   "result": "winner"
@@ -244,8 +248,8 @@
   "max_unit_sim_s": 480,
   "max_units": 41,
   "rule": {
-   "ref": "basketball3x3/team@basketball3x3-low-11+core-0.2",
-   "text": "The winner: more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed; a match that reaches 480 s of world time ends there (D23): more points wins, if level the coin toss; there are no draws."
+   "ref": "basketball3x3/team@basketball3x3-low-12+core-0.5.7",
+   "text": "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0."
   },
   "wall_bound_s": 11520.2
  },
@@ -269,7 +273,7 @@
  "tools": {
   "list_ref": "toolkit",
   "policies": [
-   "falcon_lowerbody"
+   "falcon"
   ],
   "tier": "toolkit"
  },

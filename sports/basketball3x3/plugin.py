@@ -19,9 +19,11 @@ The four groups of contract ②:
                plan {groups, q, qd, tau, kp, kd, grip} (rows of joint targets, refused beyond the real limits) |
                release {group} | grip {left, right}; a coach seat's act names its robot ("entity": "1" | "2" | "3";
                one act in flight per robot, batches)
-  referee      phase(): a stoppage (violation, foul, held ball, end of regulation) is a unit end reviewed by every
-               seat (one per side in the coach formats; the platform side has none), the first 40 only (D23);
-               resume() = World.resume() (the check ball); tiebreaks(): points -> overtime -> coin toss
+  referee      the game is 16 check balls in turn (D2, the owner 2026-10-31); phase(): a stoppage (a made basket, a
+               violation, a foul, a held ball) ends a check ball and is a unit end reviewed by every seat (one per side
+               in the coach formats; the platform side has none), the first 40 only (D23); resume() = World.resume()
+               (the next check ball); tiebreaks(): points -> the seeded coin toss (a level score: sport.toml
+               [tiebreaks]); draw_after = "points" (core 0.5.2): a level score is a draw where the fixture allows one
   observation  observe(): the own robot's state (a coach seat: its three robots', "robots"), the referee's information,
                the team's events of the current unit; no ball or other robot coordinates; cameras(): each own robot's
                head camera (the G1's D435i colour stand-in; a coach seat: three tiles head1, head2, head3)
@@ -71,6 +73,20 @@ LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels
 DEFAULT_LEVEL = 2  # MatchConfig.level unset (RO_LEVEL empty): level 2, as soccer_hsl
 PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
+# The live service's request limit (core/http.py: a POST body of at most 64 KiB; larger: HTTP 400 "request too large",
+# nothing done), stated to the players (the owner 2026-10-31; sport.toml [spec] requests says the same): a full command
+# of 300 rows is about 180 kB of JSON (the reference's 270-row throw of q, qd and tau 163 kB, its pick-up 125 kB)
+REQUEST_MAX_BYTES = 65536
+REQUEST_DOC = (
+    "one request (an act, or a batch of acts) is at most 64 KiB of JSON (65,536 bytes; a larger one is refused, HTTP "
+    "400 'request too large', and changes nothing); a joints command or a plan of 300 rows of q, qd and tau for 29 "
+    "joints is about 180 kB, so send a long one in parts: its first rows (and its hand events) as one joints command, "
+    "then, before those rows run out, a joints command with the rows from the control step it takes effect at (the "
+    "rows of a new joints command start at the next control step; the hand events still to come are kept when it "
+    "carries none): the robot runs the same targets as from the one long command. The platform's reference sends its "
+    "270-row throw so: about 90 rows an act, the next part when 40 rows (0.4 s) of the last are left, each timed for "
+    "the world step it takes effect at"
+)
 ROW_LENS = "3 12 14 15 17 26 29"  # a plan's columns: the joints of its groups (legs 12, waist 3, arms 14)
 GRIP_DOC = (
     "optional hand events [[t_s, hand, state], ...]: hand left | right | both, state open | close, t_s after the "
@@ -82,7 +98,7 @@ JOINTS_DOC = (
     "(the legs keep their owner), one row or up to 300 rows (one per 10 ms control step from the next; the last row "
     "stays the target). Targets are saturated at the joint ranges and at the speed limits from the previous step's "
     "target (counted: observation robot.saturated, the match record's saturation), not refused; a malformed command "
-    "is refused and changes nothing"
+    "is refused and changes nothing; " + REQUEST_DOC
 )
 SCHEMA = {
     "joints": {
@@ -238,7 +254,10 @@ class BasketballMatch(MatchBase):
         self.cfg = cfg
         first = str(cfg.first or "A")[:1]
         self.first = first if first in W.TEAMS else "A"
-        self.w = W.World(seed=int(cfg.seed), first=self.first, stream=lambda name: stream(cfg, name))
+        # core 0.5.2: a fixture that allows a draw (MatchConfig.draws = sport.toml [tiebreaks] draw_after, "points"): a
+        # level score at the end is a draw (the world's end_reason "draw", no winner, no coin)
+        self.w = W.World(seed=int(cfg.seed), first=self.first, stream=lambda name: stream(cfg, name),
+                         draws=bool(getattr(cfg, "draws", None)))
         self.dt = W.CONTROL_DT
         self.forfeited = None
         self._kin, self._kin_lock = None, threading.Lock()
@@ -484,23 +503,41 @@ class BasketballMatch(MatchBase):
         return {self.side_of_team(t): self.w.score[t] for t in W.TEAMS}
 
     def tiebreaks(self):
-        """The world's winner rule, named: more points (in regulation, the score limit, or at the world-time cap of
-        D23) -> overtime (the first to score 2 points, or more points when its time runs out) -> the seeded coin toss
-        (the last resort: overtime level, or the cap reached level)."""
+        """The world's winner rule, named (sport.toml [tiebreaks] order): more points when the game ends (after its
+        16th check ball, D2, or at the world-time cap, D23) -> the seeded fair coin toss, the last resort for a level
+        score (also 0 : 0; the world's end_reason "coin_toss", final_fields level_score: analyses and the screening
+        count it as a draw). "points" returns None on a level score and sport.toml [tiebreaks] draw_after = "points"
+        (core 0.5.2, the owner 2026-10-31): in a fixture that allows a draw (MatchConfig.draws; the world's draws) the
+        core ends such a match as a draw (core/outcome.decide never asks the coin; the world tosses none: end_reason
+        "draw", winner None)."""
 
-        def by(*hows):
-            return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows else None
+        def points(m):
+            w = m.w
+            if not w.done or w.score["A"] == w.score["B"]:
+                return None
+            return m.side_of_team(max(W.TEAMS, key=lambda t: w.score[t]))
 
         return [
-            ("points", by("regulation", "score_limit", "time_cap")),
-            ("overtime", by("overtime")),
+            ("points", points),
             ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done else None),
         ]
+
+    def level_end(self):
+        """The record of a game that ended level (None otherwise): the score, when (after the 16th check ball,
+        "check_balls", or at the world-time cap, "time_cap"), what decided the result (draw: the fixture allows one;
+        coin_toss: the last resort, with its winner). Analyses count such a game as level, never as a win."""
+        w = self.w
+        if not w.done or w.end_reason not in ("coin_toss", "draw"):
+            return None
+        end = w.stops[-1] if w.stops and w.stops[-1].get("kind") == "end" else {}
+        return {"score": {self.side_of_team(t): w.score[t] for t in W.TEAMS}, "after": end.get("after"),
+                "result": w.end_reason,
+                "coin_toss_winner": self.side_of_team(w.winner) if w.end_reason == "coin_toss" else None}
 
     def ranking(self):
         if not self.w.done:
             return None
-        win = self.w.winner
+        win = self.w.winner  # (None: a draw, the seats in their order)
         return [s for s in self.cfg.seats if s[0] == win] + [s for s in self.cfg.seats if s[0] != win]
 
     # ---------------------------------------------------------------- observation
@@ -571,14 +608,17 @@ class BasketballMatch(MatchBase):
                 "kind": st["kind"],
                 "why": st.get("why"),
                 "score": {"us": st["score"][team], "them": st["score"][W.OTHER[team]]},
-                "ball_to": "us" if st["restart"] == team else "them",
+                "ball_to": "us" if st["restart"] == team else "them",  # the next check ball's team (D2)
+                "replay": bool(st.get("replay")),  # a foul on the team of this check ball: it is played again
+                "check_ball": st.get("check_ball"),  # the next one's number (of 16)
+                **({"penalty_points": st["penalty"]} if st.get("penalty") else {}),
                 **({"robot": self.rname(team, st["robot"])} if st.get("robot") else {}),
             }
         if w.done:
             out["result"] = {
                 "score": {"us": w.score[team], "them": w.score[W.OTHER[team]]},
-                "winner": "us" if w.winner == team else "them",
-                "how": w.end_reason,
+                "winner": None if w.winner is None else "us" if w.winner == team else "them",  # None: a draw
+                "how": w.end_reason,  # check_balls, time_cap; a level score: coin_toss, or draw (a fixture with draws)
             }
         return out
 
@@ -617,7 +657,7 @@ class BasketballMatch(MatchBase):
         return {
             "q": [round(float(x), 5) for x in w.d.qpos],
             "score": dict(w.score),
-            "period": w.period,
+            "check_ball": f"{min(w.played + 1, W.GAME_UNITS)}/{W.GAME_UNITS}",
             "clock": round(w.clock(), 2),
             "shot_clock": round(w.shot_clock(), 2),
         }
@@ -626,9 +666,16 @@ class BasketballMatch(MatchBase):
         w = self.w
         out = {
             "first": w.first,
-            "game_s": w.game_s,
+            "check_balls": {"played": w.played, "of": W.GAME_UNITS, "replays": w.replays},  # D2
             "score": dict(w.score),
+            # check_balls (all 16 played), time_cap (D23); a level score: coin_toss, or draw (a fixture with draws)
             "end_reason": w.end_reason,
+            # a level score at the end: a draw for analyses and the screening (neither side won), whether the seeded
+            # coin toss (the last resort) decided the result or the fixture allowed a draw (core 0.5.2 draw_after)
+            "level_score": w.end_reason in ("coin_toss", "draw"),
+            "level_end": self.level_end(),
+            "team_fouls": dict(w.team_fouls),  # D6: from the 7th each foul gives the fouled team a point
+            "penalty_points": dict(w.penalty_points),
             "summary": w.summary(),
             "world_revision": REVISION,
             "format": self.cfg.format,
@@ -894,7 +941,9 @@ class Basketball3x3:
                 '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
                 '{"type": "grip", "left": open|close, "right": open|close}'
                 + ("" if offered else "; in this task walk, a joints command's walk and release legs are refused")
+                + "; " + REQUEST_DOC
             ),
+            "request_max_bytes": REQUEST_MAX_BYTES,
             "simulator": "mujoco 3.3.7; the robot library's Unitree G1 (bodies/unitree_g1 " + W.B.revision + ", 29 "
             "DOF), every motor torque through the library's output stage (Unitree's motor curves, the "
             "URDF effort); every joint through the library's open-control arbiter (bodies/control/opencontrol.py: "
@@ -904,14 +953,18 @@ class Basketball3x3:
             "open_control": {**open_control_spec(m), "walker_offered": offered, "walker_rule": walker},
             "match": {
                 "players_per_team": 3,
-                "game_s": w.game_s,
-                "win_score": w.win_score,
+                "check_balls": W.GAME_UNITS,  # D2: the game, 8 for each team in turn, the first team's first
+                "check_balls_per_team": W.GAME_UNITS // 2,
+                "end": f"after the {W.GAME_UNITS}th check ball: more points wins; a level score (also 0 : 0) is a "
+                "draw where this fixture allows one (result.draws), otherwise the seeded fair coin toss decides it "
+                "(the last resort); a match that reaches world_time_cap_s first ends there by the same rule",
+                "team_foul_penalty_from": W.TEAM_FOUL_PENALTY,  # D6: from a team's 7th foul each gives a point
+                "team_foul_penalty_points": W.PENALTY_POINTS,
                 "shot_clock_s": W.SHOT_CLOCK_S,
                 "check_ball_live_s": W.CHECK["live_s"],
-                "overtime": {"target_points": W.OT_TARGET, "max_s": W.OT_MAX_S},
                 "reviewed_stoppages_max": W.MAX_REVIEWED_STOPS,  # D23: every later stoppage restarts at once
-                "world_time_cap_s": W.TIME_CAP_S,  # D23: the match ends here (points, then the coin toss)
-                "first_possession": "us" if m.first == team else "them",
+                "world_time_cap_s": W.TIME_CAP_S,  # D23: the match ends here (points, then a draw or the coin toss)
+                "first_possession": "us" if m.first == team else "them",  # the first check ball
                 "opponent": opp,
                 "world_step_s": W.CONTROL_DT,
             },
@@ -973,14 +1026,23 @@ class Basketball3x3:
                 "two_point": "a field goal counts 2 when the shooter's pelvis is outside the arc at the release",
                 "clear": "after the defence gains the ball, it must be taken out beyond the arc (the holder's "
                 "pelvis) before a basket counts",
-                "after_a_basket": "play goes on (FIBA Art. 9.1): the ball drops through the net, the other team takes "
-                "it under the ring and clears it beyond the arc; the scoring team may not take it inside the no-charge "
-                "semicircle; the shot clock starts when the other team holds the ball"
-                + (f"; not taken within {W.TAKE_S:g} s: the referee hands it to that team's robot nearest the ring"
-                   if W.TAKE_S is not None else f"; nobody holds it for {W.LOOSE_S:g} s: a held ball, the check "
-                   "ball of the team that was to take it (D11, low-11)"),
+                "check_balls": f"the game is {W.GAME_UNITS} check balls, {W.GAME_UNITS // 2} for each team in turn (the "
+                "first: first_possession): each starts with its team's check ball and ends at a made basket (by either "
+                "team) or at a stoppage (a violation, the shot clock's included, out of bounds, a held ball, a foul); "
+                "the next one is the other team's, whoever caused the end; a foul by the other team on the team whose "
+                "check ball it is (or a double foul while that team had the ball) replays it, not counted; within a "
+                "check ball play is live: a steal or a defensive rebound plays on, and its basket counts (once "
+                "cleared) and ends the check ball (D2)",
+                "after_a_basket": "the check ball ends at once: nobody takes the ball under the ring, and the next "
+                "check ball is placed (D2, D5)",
+                "fouls": f"pushing (D6): a robot that falls within {W.PUSH_WINDOW_S} s of a contact with an opponent "
+                f"that moves towards it faster than it moves towards the opponent by more than {W.PUSH_MIN_V} m/s; the "
+                "ball's holder whenever the opponent moved towards it (faster than "
+                f"{W.PUSH_MOVING_V} m/s, a standing robot's sway is below it; at a contact or at the fall), whatever "
+                f"its speed; team fouls: from a team's {W.TEAM_FOUL_PENALTY}th foul of the game each of its fouls also "
+                f"gives the fouled team {W.PENALTY_POINTS} point (a double foul: none)",
                 "from_below": "a ball that rises up through the ring has entered the basket from below (FIBA OBR Art. "
-                "31): never a basket; a violation, the ball to the team that did not touch it last",
+                "31): never a basket; a violation (the end of the check ball)",
                 "dribble": f"walking with the ball is dribbling (your robot's dribble: held, dribbling, ended): a "
                 f"holder that walks (its walking command non-zero) or whose pelvis gets {W.DRIBBLE_START_M} m from "
                 f"where it took the ball is dribbling until for {W.DRIBBLE_STOP_S} s it has not walked and its pelvis "
@@ -991,8 +1053,7 @@ class Basketball3x3:
                 "low-10)",
                 "loose_ball_s": W.LOOSE_S,
                 "held_ball": f"nobody holds the ball for loose_ball_s, or it rests on the ring, the bracket or the "
-                f"board for {W.LODGED_S:g} s: the check ball of the team that did not have the last possession; a ball "
-                "nobody took after a made basket: the check ball of the team that was to take it (D11, low-11)",
+                f"board for {W.LODGED_S:g} s: a held ball, the end of the check ball (D11)",
                 "fall": f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s",
                 "hand": "D18 (sport.toml): the Dex3-1 stand-in, with the Dex3-1's 0.71 kg in each hand (the wrist-yaw "
                 "link with the hand: 0.795 kg; /spec robot); a closed hand takes a ball whose centre comes "

@@ -17,8 +17,8 @@ their other robots do; none of them plays by contact:
                  state predicted to the step they take effect (its own reaction delay compensated), low-10's audited
                  aim corrections and its own turn programs for the table's throws (Level3)
 
-A level that stands after the other team scores never takes the ball under the ring: the held ball (D11, low-11)
-makes it its check ball. Every level plays on the placement's clock (OnTime: it decides for the step its commands
+Nobody takes the ball after a basket: a made basket ends the check ball (D2, the owner 2026-10-31: 16 check balls in
+turn), so L3's take under the ring and L1 / L2 standing there change nothing. Every level plays on the placement's clock (OnTime: it decides for the step its commands
 take effect, PLACE_S counted from the referee's placement on the placement's decision grid, ScriptedTeam), so its
 walk-in programs start at phase 0 of their data. low-10's levels (L1 narrow: the table's throw from where it was
 placed; L2 shooter: the table's throws with the turn programs; L3 the reference team) had no shot from low-11's check
@@ -134,8 +134,7 @@ class ShootNow(OnTime):
     """L1 / L2: the holder of a check ball walks in and shoots (the reference's walk-in programs and throws:
     builtin_players walkin_*), never clearing and never walking with the ball otherwise (a ball it holds anywhere else:
     the reference's shot from where it stands, at most MAX_TURNS turns, no step); the others stand where they are
-    (no defence, no pick-up, no chase: after the other team scores nobody takes the ball, and the held ball, D11, makes
-    it this team's check ball). L2: the reference's walk-in shot (the program with the best planned P for the stance
+    (no defence, no pick-up, no chase; after a basket the check ball ends, D2). L2: the reference's walk-in shot (the program with the best planned P for the stance
     it will reach, then the plan for the stance reached under the 2 ms jitter). L1 (coarse): the program of its
     facing's bin (the nearest bin centre) and that program's nominal throw (coarse_throw: solved for the bin's centre
     facing and 8.5 m, never re-aimed for where the placement put the ring: up to 0.025 rad of facing, i.e. about

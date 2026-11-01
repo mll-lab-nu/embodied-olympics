@@ -59,7 +59,9 @@
    "bodies/control/opencontrol.py",
    "bodies/hands",
    "bodies/limits.py",
+   "bodies/realism.py",
    "bodies/selfcollision.py",
+   "bodies/sensing.py",
    "bodies/servo.py",
    "bodies/sources.py",
    "bodies/unitree_g1/LICENSE",
@@ -67,6 +69,7 @@
    "bodies/unitree_g1/body.py",
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/falcon.py",
+   "bodies/unitree_g1/falcon.toml",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/model.xml",
    "bodies/unitree_g1/policy/LICENSE.falcon",
@@ -145,28 +148,33 @@
     "decl": "bodies/policies.toml",
     "files": [
      {
-      "path": "sports/basketball3x3/seat/lib/falcon_policy.py",
+      "path": "bodies/unitree_g1/falcon.py",
       "role": "code",
-      "sha256": "7e742bca570fcd4a2df8fa456e34ad8169399b6c0b19c6da4b3b2c68c5b19dbe"
+      "sha256": "ee34d8be4c7222cb88ea3996bb155f96b4e2f3eba2e36529dfcf3ee191e17fa6"
      },
      {
-      "path": "sports/basketball3x3/seat/lib/falcon_g1_29dof.npz",
+      "path": "bodies/unitree_g1/falcon.toml",
+      "role": "params",
+      "sha256": "b0ac7bd18c932eefb7273a31c4bce5600eafbdd93a697053cdc5ff8e74191b00"
+     },
+     {
+      "path": "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
       "role": "weights",
-      "sha256": "f6ef24211ea092013f21f2404634535200b929d696ee436a647d9c438fe244d6"
+      "sha256": "b9e97b9a4d35fc4be1bbba801890246fec659677b78e8b1ce86559e4391af8de"
      },
      {
-      "path": "sports/basketball3x3/seat/lib/LICENSE.FALCON",
+      "path": "bodies/unitree_g1/policy/LICENSE.falcon",
       "role": "licence",
       "sha256": "c99b024ae87f7e792cc9ba179c73043b1ce2ced4705cca7e899f7bb14036ddb3"
      }
     ],
-    "id": "falcon_lowerbody",
+    "id": "falcon",
     "source": {
      "commit": "a967a6d8494f57777cf8d266a644ac8e45833301",
-     "file": "sim2real/models/falcon/g1_29dof.onnx (the lower-body actor only)",
+     "file": "sim2real/models/falcon/g1_29dof.onnx (weights unchanged, tools/export_falcon.py)",
      "kind": "release",
      "licence": "MIT",
-     "note": "a sport-local port kept with basketball3x3 (seat/lib/falcon_policy.py, the same file its simulator runs); a candidate to merge into bodies/unitree_g1/falcon.py",
+     "ref": "bodies/unitree_g1/body.toml S8",
      "repo": "https://github.com/LeCAR-Lab/FALCON"
     }
    }

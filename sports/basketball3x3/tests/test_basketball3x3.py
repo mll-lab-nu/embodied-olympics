@@ -409,17 +409,25 @@ def test_exploit_no_world_state_in_observation():
     assert not any(e["ev"] in ("release", "fall") and str(e.get("robot", "")).startswith("them") for e in obs["events"])
 
 
+def _last_check_ball(m, score):
+    """The game at its 16th check ball (D2) with `score`; the next stoppage ends it."""
+    w = m.w
+    w.played, w.score = W.GAME_UNITS - 1, dict(score)
+
+
 def test_exploit_no_draw():
+    """E8: a level score at the end (also 0 : 0) goes to the seeded fair coin toss, which differs between seeds, in a
+    fixture that allows no draw (every fixture but a round robin's, E39); no overtime (D2)."""
     winners = set()
     for seed in (1, 2, 3, 4, 5, 6):
         c = MatchConfig(**{**TEAM.to_json(), "seed": seed, "seats": TEAM.seats, "sides": dict(F["sides"])})
         m = SPORT.build(c)
         w = m.w
-        w.period, w.period_k = "overtime", int(W.OT_MAX_S / W.CONTROL_DT) - 2
-        w.ot_start = dict(w.score)
-        w.shot_clock_on = False
-        _run(m, LIVE + 5)
-        assert w.done and w.end_reason == "coin_toss" and w.winner in ("A", "B")
+        _last_check_ball(m, {"A": 0, "B": 0})
+        _ball_out(w)
+        m.step()
+        assert w.done and w.end_reason == "coin_toss" and w.winner in ("A", "B") and m.phase().state == "finished"
+        assert not any(e["ev"] == "overtime" for e in w.events) and w.stops[-1]["after"] == "check_balls"
         winners.add(w.winner)
     assert winners == {"A", "B"}
 
@@ -583,7 +591,7 @@ def test_exploit_robots_are_solid():
         if m.phase().state != "playing":
             break
         m.step()
-        touched = touched or any({a, b} == {"A2", "B2"} for _, a, b in w.contacts)
+        touched = touched or any({c[1], c[2]} == {"A2", "B2"} for c in w.contacts)
         closest = min(closest, float(np.hypot(*(w.xy(w.idx["B2"]) - w.xy(w.idx["A2"])))))
     gap = w.xy(w.idx["B2"])[0] - w.xy(w.idx["A2"])[0]
     # A2 pushes B2 back and slides beside it (low-9: the library's FALCON walks with some sideways drift): the pelvises
@@ -722,13 +730,13 @@ def test_exploit_steal_back():
         W.REACH_M, W.CATCH_VREL = reach, vrel
 
 
-def _made_basket(w):
-    """A ball from robot A1 about to go down through the ring (as a made shot of A arrives)."""
+def _made_basket(w, shooter="A1"):
+    """A ball from `shooter` (cleared, a two-point shot) about to go down through the ring (as its made shot arrives)."""
     import mujoco
 
     w.release_all()
-    w.last_throw = dict(robot="A1", kind="shoot", two_point=True, cleared=True, k=w.k, n=w.n)
-    w.possession, w.last_touch = "A", "A1"
+    w.last_throw = dict(robot=shooter, kind="shoot", two_point=True, cleared=True, k=w.k, n=w.n)
+    w.possession, w.last_touch = shooter[0], shooter
     w.d.qpos[w.bq : w.bq + 3] = (0.25, 0.0, W.C.RIM_Z + 0.15)
     w.d.qvel[w.bv : w.bv + 6] = 0.0
     w.d.qvel[w.bv : w.bv + 3] = (-2.8, 0.0, -1.5)
@@ -736,49 +744,36 @@ def _made_basket(w):
 
 
 def test_exploit_live_ball_after_a_basket():
-    """E13: a made basket does not stop play (D5, FIBA Art. 9.1); the net drops the ball under the ring; inside the
-    no-charge semicircle the scoring team's closed hand does not take it and the other team's does, and the shot clock
-    starts then; nobody hands it over (world.TAKE_S None, low-10): a ball nobody takes is a held ball after LOOSE_S
-    (D11), the check ball of the team that was to take it (low-11; low-10 gave it to the scorers: E33) (with TAKE_S
-    set, low-9's hand-over: the other team's robot nearest the ring gets it within TAKE_S)."""
+    """E13 (D2, D5; the owner 2026-10-31): a made basket ends the check ball at once: the referee stops play in the
+    world step the ball passes down through the ring (a stoppage "basket", reviewed as every unit end), nobody takes the
+    ball and nothing waits for it (no possession for the other team, no 10 s held ball); the next check ball is the
+    other team's, also after a basket of the team whose check ball it was not (a steal, a rebound); a score above 11
+    goes on (no score limit)."""
     m = SPORT.build(TEAM)
     w = m.w
     _made_basket(w)
-    landed = None
-    for _ in range(100):  # 2 s: through the 0.45 m net from the 3.05 m ring
+    for _ in range(40):
+        if w.stopped:
+            break
         z0 = w.ball_pos()[2]
-        w.advance()
-        if landed is None and z0 > W.C.BALL_R + 0.02 >= w.ball_pos()[2] - 0.01 and w.score["A"]:
-            landed = w.ball_pos()
-    assert w.score == {"A": 2, "B": 0} and not w.stopped, (w.score, w.stopped)
-    assert w.possession == "B" and w.inbound is not None and not w.cleared and not w.shot_clock_on
-    assert landed is not None and np.hypot(*landed[:2]) < 0.4, landed  # under the ring (no net: 1 m past it)
-    for team, taken in (("A", False), ("B", True)):  # a closed hand at the ball, inside the semicircle
-        r = team + "2"
-        i = w.idx[r]
-        w.place(r, 0.3, 0.0, math.pi)
-        w.hands[i] = True
-        w.d.qpos[w.bq : w.bq + 3] = w.d.site_xpos[w.palm[i, 1]]
-        w.d.qvel[w.bv : w.bv + 6] = 0.0
-        w.exclude = {}
-        w._grip_catch()
-        assert (w.holder == r) == taken, (team, w.holder)
-        w.place(r, 1.0 if team == "A" else 1.2, -1.0, 0.0)
-    assert w.shot_clock_on and w.inbound is None
-    m2 = SPORT.build(TEAM)
-    w2 = m2.w
-    _made_basket(w2)
-    if W.TAKE_S is not None:  # low-9's referee hand-over (the switch)
-        _run(m2, int((W.TAKE_S + 0.5) / W.CONTROL_DT))
-        handed = [e for e in w2.events if e["ev"] == "handed"]
-        assert handed and w2.holder == handed[0]["robot"] and w2.holder[0] == "B", (handed, w2.holder, w2.stopped)
-        near = min(W.TEAM_ROBOTS["B"], key=lambda r: float(np.hypot(*w2.xy(w2.idx[r]))))
-        assert w2.holder == near and w2.shot_clock_on and not w2.cleared and not w2.stopped
-        return
-    _run(m2, int((W.LOOSE_S + 0.5) / W.CONTROL_DT))
-    assert not [e for e in w2.events if e["ev"] == "handed"], w2.events[-5:]
-    assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "B", w2.stopped
-    assert w2.score == {"A": 2, "B": 0} and w2.holder is None
+        m.step()
+    assert w.score == {"A": 2, "B": 0} and w.stopped and w.stopped["kind"] == "basket", (w.score, w.stopped)
+    assert z0 >= W.C.RIM_Z > w.ball_pos()[2] - 0.05, (z0, w.ball_pos())  # the step it went down through the ring
+    st = w.stopped
+    assert st["restart"] == "B" and not st["replay"] and st["robot"] == "A1" and st["points"] == 2 and w.played == 1
+    assert m.phase().state == "unit_over" and m.phase().review == TEAM.seats
+    assert not [e for e in w.events if e["ev"] in ("possession", "handed") and e.get("why") == "basket"]
+    m.resume()
+    lo, hi = W.CHECK["holder_r"]
+    assert w.holder == "B1" and w.possession == "B" and lo <= float(np.hypot(*w.xy(w.idx["B1"]))) <= hi
+    assert w.referee("A")["check_ball"] == {"n": 2, "of": W.GAME_UNITS, "team": "them", "replay": False,
+                                            "left": {"us": 7, "them": 8}}, w.referee("A")["check_ball"]
+    _run(m, LIVE + 1)  # B's check ball: A steals it and scores (A1's basket, cleared), beyond the old 11-point limit
+    w.score = {"A": 11, "B": 0}
+    _made_basket(w)
+    _run(m, 40)
+    assert w.score == {"A": 13, "B": 0} and not w.done and w.stopped["kind"] == "basket", (w.score, w.stopped)
+    assert w.stopped["restart"] == "A" and w.played == 2, w.stopped  # the schedule's: A's check ball 3
 
 
 def _ball_at_rest(w, xy=(4.0, 0.0)):
@@ -793,52 +788,349 @@ def _ball_at_rest(w, xy=(4.0, 0.0)):
 
 
 def test_exploit_held_ball_after_a_basket():
-    """E33 (low-11, the owner 2026-10-31; D11): a ball nobody takes after a made basket (world.inbound still set: no
-    robot has held it since the basket) is a held ball after LOOSE_S that restarts with a check ball to the team that
-    was to take it, never to the scorers (low-10's OTHER[possession] gave it to the scorers: in the owner's test the
-    scoring team got every check ball back, 12 : 0 with the other team never in possession); every other held ball
-    keeps the rule, the ball to the team that did not have the last possession: a ball the other team took after the
-    basket and dropped (the scorers' ball), and a ball dropped in live play after a check ball."""
-    W_LOOSE = int((W.LOOSE_S + 0.5) / W.CONTROL_DT)
-    NEAR = int(round(W.LOOSE_S / W.CONTROL_DT)) - 10  # (the last two cases: D11's count run on near its end, E6 runs it)
-    m = SPORT.build(TEAM)  # A scores; nobody touches the ball under the ring
+    """E33 (D2, D11; the owner 2026-10-31): a team cannot keep or regain the ball by stalling or leaving it: after its
+    basket, and after any held ball, out of bounds or violation, whoever caused it, the next check ball is the other
+    team's by the schedule (low-11 before the 16 check balls: a ball nobody took after a basket went to the team that
+    was to take it; low-10: to the scorers, 12 : 0 with the other team never in possession)."""
+    NEAR = int(round(W.LOOSE_S / W.CONTROL_DT)) - 10  # (D11's count run on near its end: E6 runs it)
+    m = SPORT.build(TEAM)  # A scores: B's check ball
     w = m.w
     _made_basket(w)
-    _run(m, W_LOOSE)
-    assert w.score == {"A": 2, "B": 0} and w.holder is None and (w.inbound or {}).get("team") == "B", w.inbound
-    assert w.stopped and w.stopped["kind"] == "held_ball" and w.stopped["why"] == "loose ball", w.stopped
-    assert w.stopped["restart"] == "B" and w._held_ball_team() == "B", w.stopped  # the team that was to take it
+    _run(m, 40)
+    assert w.stopped and w.stopped["kind"] == "basket" and w.stopped["restart"] == "B", w.stopped
     m.resume()
-    lo, hi = W.CHECK["holder_r"]
-    assert w.holder == "B1" and w.possession == "B" and w.inbound is None and w.cleared, (w.holder, w.possession)
-    assert lo <= float(np.hypot(*w.xy(w.idx["B1"]))) <= hi, w.xy(w.idx["B1"])  # B's check ball
-    m2 = SPORT.build(TEAM)  # A scores; B takes the ball under the ring, then drops it and nobody takes it
-    w2 = m2.w
-    _made_basket(w2)
-    _run(m2, 50)
-    assert w2.score == {"A": 2, "B": 0} and w2.inbound is not None and w2.possession == "B"
-    i = w2.idx["B2"]
-    w2.place("B2", 0.3, 0.0, math.pi)
-    w2.hands[i] = True
-    w2.d.qpos[w2.bq : w2.bq + 3] = w2.d.site_xpos[w2.palm[i, 1]]
-    w2.d.qvel[w2.bv : w2.bv + 6] = 0.0
-    w2.exclude = {}
-    w2._grip_catch()
-    assert w2.holder == "B2" and w2.inbound is None and w2.possession == "B" and w2.shot_clock_on, w2.holder
-    w2.place("B2", 1.2, -1.0, 0.0)
-    _ball_at_rest(w2)
-    w2.loose_k = NEAR
-    _run(m2, 20)
-    assert w2.stopped and w2.stopped["kind"] == "held_ball" and w2.stopped["restart"] == "A", w2.stopped
-    m3 = SPORT.build(TEAM)  # live play: A's check ball, the ball dropped and left lying
-    w3 = m3.w
-    _run(m3, LIVE + 1)
-    assert w3.possession == "A" and w3.inbound is None and not w3.stopped
-    _ball_at_rest(w3)
-    w3.loose_k = NEAR
-    _run(m3, 20)
-    assert w3.stopped and w3.stopped["kind"] == "held_ball" and w3.stopped["restart"] == "B", w3.stopped
-    assert w3.score == {"A": 0, "B": 0}
+    _run(m, LIVE + 1)  # B's check ball: B drops the ball and leaves it: a held ball, A's check ball next
+    _ball_at_rest(w)
+    w.loose_k = NEAR
+    _run(m, 20)
+    assert w.stopped and w.stopped["kind"] == "held_ball" and w.stopped["restart"] == "A", w.stopped
+    m.resume()
+    _run(m, LIVE + 1)  # A's check ball: A takes the ball out of bounds off a B robot (FIBA: A's ball): B's next
+    w.last_touch = "B2"
+    _ball_out(w)
+    m.step()
+    assert w.stopped and w.stopped["kind"] == "out_of_bounds" and w.stopped["restart"] == "B", w.stopped
+    m.resume()
+    _run(m, LIVE + 1)  # B's check ball: A has stolen it and lets it lie (a held ball): A's next, the schedule's anyway
+    w.possession = "A"
+    _ball_at_rest(w)
+    w.loose_k = NEAR
+    _run(m, 20)
+    assert w.stopped and w.stopped["kind"] == "held_ball" and w.stopped["restart"] == "A" and w.played == 4
+    assert [e["team"] for e in w.events if e["ev"] == "check_ball"] == ["A", "B", "A", "B"]
+
+
+def _ball_out(w):
+    """A stoppage at the next world step: the ball, loose and still, on the floor beside the court (as E6's)."""
+    w.release_all()
+    w.d.qpos[w.bq : w.bq + 3] = (1.0, W.C.HALF_W + 0.3, W.C.BALL_R)
+    w.d.qvel[w.bv : w.bv + 6] = 0.0
+
+
+def _contact(w, a, b, va, vb, holder="now"):
+    """A contact entry of the world's record (D6): robots a and b touching now, a moving towards b at va and b towards
+    a at vb (m/s), the ball's holder then (default the holder now)."""
+    (x, vx), (y, vy) = sorted(((a, va), (b, vb)))
+    return (w.k, x, y, vx, vy, w.holder if holder == "now" else holder)
+
+
+def _foul_on(w, team=None, by=None, v=0.3):
+    """A pushing foul judged now (as _after_step judges a fall): `team`'s robot 1 (default the scheduled team's, the
+    check ball's holder) falls after a contact with `by` (default the other team's robot 1), which moves towards it at
+    v (in the contact's record and now)."""
+    team = team or w.schedule[w.played]
+    h = W.TEAM_ROBOTS[team][0]
+    by = by or W.TEAM_ROBOTS[W.OTHER[team]][0]
+    i, j = w.idx[h], w.idx[by]
+    u = w.xy(i) - w.xy(j)
+    u = u / max(float(np.linalg.norm(u)), 1e-6)
+    w.d.qvel[w.rigs[i].fvadr : w.rigs[i].fvadr + 2] = 0.0
+    w.d.qvel[w.rigs[j].fvadr : w.rigs[j].fvadr + 2] = v * u
+    w.contacts = [_contact(w, by, h, v, 0.0)]
+    w._pushing([i], w.holder)
+
+
+def _double_foul(w):
+    """A2 and B2 fall in the same step, each pushed (E15's set-up): B3 walks into A2 and A3 into B2 at 0.5 m/s."""
+    w.place("A2", 0.0, 2.0, 0.0)
+    w.place("B3", -0.5, 2.0, 0.0)
+    w.place("B2", 0.0, -2.0, 0.0)
+    w.place("A3", -0.5, -2.0, 0.0)
+    for r in ("A2", "B3", "B2", "A3"):
+        w.d.qvel[w.rigs[w.idx[r]].fvadr : w.rigs[w.idx[r]].fvadr + 6] = 0.0
+    for r in ("B3", "A3"):
+        w.d.qvel[w.rigs[w.idx[r]].fvadr] = 0.5
+    w.contacts = [(w.k, "A2", "B3"), (w.k, "B2", "A3")]
+    w._pushing([w.idx["A2"], w.idx["B2"]], w.holder)
+
+
+def test_exploit_sixteen_check_balls_in_turn():
+    """E34 (D2, the owner 2026-10-31): the game is 16 check balls, 8 for each team in turn from FIRST_PLAYER's team:
+    each ends at a made basket (by either team) or at a stoppage, and only then (no game clock: play inside a check
+    ball goes on past 4 minutes of live ball); the next is the other team's whoever caused it; the 16th ends the game
+    whatever the score (end_reason check_balls; no 11-point limit, no overtime); a first of B mirrors the order."""
+    import dataclasses
+
+    m = SPORT.build(TEAM)
+    w = m.w
+    assert w.schedule == ["A", "B"] * 8 and not hasattr(W, "GAME_S") and not hasattr(W, "OT_MAX_S")
+    teams = []
+    for n in range(W.GAME_UNITS):
+        team, other = w.schedule[n], W.OTHER[w.schedule[n]]
+        assert w.played == n and w.holder == W.TEAM_ROBOTS[team][0] and w.possession == team, (n, w.holder)
+        ref = w.referee(team)["check_ball"]
+        assert ref["n"] == n + 1 and ref["team"] == "us" and ref["left"]["us"] == 8 - n // 2, (n, ref)
+        teams.append(team)
+        _run(m, LIVE + 1)
+        if n == 0:  # no game clock: 4 minutes and more of live ball end nothing
+            w.period_k = int(260.0 / W.CONTROL_DT)
+            _run(m, 5)
+            assert not w.stopped and not w.done and w.referee("A")["clock_s"] > 240.0
+        kind = n % 4  # (0 and 2: A's check balls, 1 and 3: B's)
+        if kind == 0 and n == 0:  # out of bounds off the scheduled team (FIBA: the other team's ball)
+            w.last_touch = W.TEAM_ROBOTS[team][1]
+            _ball_out(w)
+            m.step()
+        elif kind == 0:  # a basket of the scheduled team
+            _made_basket(w, W.TEAM_ROBOTS[team][0])
+            _run(m, 40)
+        elif kind == 1:  # out of bounds off the other team (FIBA: the scheduled team's ball): the other's all the same
+            w.last_touch = W.TEAM_ROBOTS[other][1]
+            _ball_out(w)
+            m.step()
+        elif kind == 2:  # a basket of the other team (after a steal, cleared): it counts and ends the check ball
+            _made_basket(w, W.TEAM_ROBOTS[other][1])
+            _run(m, 40)
+            assert w.stopped and w.stopped["kind"] == "basket" and w.stopped["robot"][0] == other, w.stopped
+        elif n == 3:  # the 12 s shot clock: a violation
+            _run(m, int(W.SHOT_CLOCK_S / W.CONTROL_DT) + 5)
+            assert w.stopped and w.stopped["why"] == "shot_clock", w.stopped
+        else:  # a held ball
+            _ball_at_rest(w)
+            w.loose_k = int(round(W.LOOSE_S / W.CONTROL_DT)) - 3
+            _run(m, 5)
+        if n < W.GAME_UNITS - 1:
+            st = w.stopped
+            assert st and not st["replay"] and st["restart"] == w.schedule[n + 1] == other, (n, st)
+            m.resume()
+    assert teams == ["A", "B"] * 8 and w.done and m.phase().state == "finished", (teams, w.end_reason)
+    assert w.score == {"A": 6, "B": 8} and w.end_reason == "check_balls" and w.winner == "B", (w.score, w.end_reason)
+    assert w.stops[-1]["kind"] == "end" and w.stops[-1]["last"]["kind"] == "held_ball" and m.unit() == W.GAME_UNITS
+    assert m.final_fields()["check_balls"] == {"played": 16, "of": 16, "replays": 0}
+    mb = SPORT.build(dataclasses.replace(TEAM, first="B"))
+    assert mb.w.schedule == ["B", "A"] * 8 and mb.w.holder == "B1"
+
+
+def test_exploit_foul_on_the_check_ball_team_replays():
+    """E35 (D2, D6): a foul on the team whose check ball it is (by the other team, or a double foul while it had the
+    ball) replays that check ball, not counted (the same team's check ball again; the referee's replay); a foul by that
+    team, or a double foul while the other team had the ball, ends it, counted (E20: a run of replays ends at the
+    world-time cap)."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    _run(m, LIVE + 1)
+    _foul_on(w)  # B1 pushes A's holder in A's check ball: replayed
+    st = w.stopped
+    assert st["kind"] == "foul" and st["fouled"] == "A1" and st["robot"] == "B1" and st["replay"], st
+    assert st["restart"] == "A" and w.played == 0 and w.replays == 1 and st["check_ball"] == 1
+    m.resume()
+    cb = w.referee("A")["check_ball"]
+    assert w.holder == "A1" and cb["replay"] and cb["n"] == 1 and cb["left"] == {"us": 8, "them": 8}, cb
+    _run(m, LIVE + 1)
+    _foul_on(w, team="B")  # A1 pushes B1: A's foul in its own check ball ends it
+    st = w.stopped
+    assert st["fouled"] == "B1" and not st["replay"] and st["restart"] == "B" and w.played == 1, st
+    m.resume()
+    assert not w.referee("A")["check_ball"]["replay"] and w.holder == "B1"
+    _run(m, LIVE + 1)
+    w.possession = "A"  # B's check ball, A has stolen the ball: a double foul ends it (A's the next anyway)
+    _double_foul(w)
+    st = w.stopped
+    assert st["why"] == "double_foul" and not st["replay"] and st["restart"] == "A" and w.played == 2, st
+    m.resume()
+    _run(m, LIVE + 1)
+    _double_foul(w)  # A's check ball, A has the ball: a double foul replays it
+    st = w.stopped
+    assert st["why"] == "double_foul" and st["replay"] and st["restart"] == "A" and w.played == 2, st
+    assert w.score == {"A": 0, "B": 0} and w.replays == 2
+
+
+def test_exploit_team_fouls_cost_points():
+    """E36 (D6; the owner 2026-10-31, FIBA 3x3 Art. 15): from a team's 7th foul of the game each of its fouls also gives
+    the fouled team 1 point (its 6th does not); the fouled team keeps the ball (its check ball replayed, or the next one
+    its own anyway); a double foul counts for both teams and gives no point."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    for i in range(1, 9):  # B fouls A's holder in A's check ball: replayed each time
+        _run(m, LIVE + 1)
+        _foul_on(w)
+        st = w.stopped
+        want = max(0, i - W.TEAM_FOUL_PENALTY + 1)
+        assert w.team_fouls == {"A": 0, "B": i} and w.score == {"A": want, "B": 0}, (i, w.team_fouls, w.score)
+        assert st["replay"] and st["penalty"] == int(i >= W.TEAM_FOUL_PENALTY) and st["team_fouls"]["B"] == i, st
+        assert st["score"] == w.score and w.referee("A")["team_fouls"] == {"us": 0, "them": i, "penalty_from": 7}
+        m.resume()
+    pts = [e for e in w.events if e["ev"] == "foul_point"]
+    assert [e["team"] for e in pts] == ["A", "A"] and w.penalty_points == {"A": 2, "B": 0}, pts
+    assert m.observe("A2")["referee"]["score"] == {"us": 2, "them": 0}
+    _run(m, LIVE + 1)
+    _double_foul(w)  # both counted, no point
+    assert w.team_fouls == {"A": 1, "B": 9} and w.score == {"A": 2, "B": 0} and w.stopped["why"] == "double_foul"
+    m.resume()
+    w.team_fouls["A"] = 6
+    _run(m, LIVE + 1)
+    _foul_on(w, team="B")  # A's 7th, on B in A's check ball: B gets a point, the check ball ends (B's next)
+    assert w.score == {"A": 2, "B": 1} and not w.stopped["replay"] and w.stopped["restart"] == "B", w.stopped
+    ff = m.final_fields()
+    assert ff["team_fouls"] == {"A": 7, "B": 9} and ff["penalty_points"] == {"A": 2, "B": 1}, ff["team_fouls"]
+
+
+def test_exploit_holder_fall_on_any_approach():
+    """E37 (D6, the owner 2026-10-31): the ball's holder that falls within 0.5 s of a contact with an opponent that
+    moved towards it is fouled whatever the opponent's speed (faster than PUSH_MOVING_V at the contact or now: a
+    standing robot sways at most 0.05 m/s), also when it walked into the opponent faster itself; the same contact for
+    any other robot needs the opponent faster by PUSH_MIN_V; an opponent that stands or backs off fouls nobody; a robot
+    that held the ball at the contact and lost it before the fall is the holder too; in a game every contact of the
+    window carries the approach speeds and the holder."""
+    assert 0.05 < W.PUSH_MOVING_V < W.PUSH_MIN_V and W.PUSH_WINDOW_S == 0.5
+
+    def judge(fallen, va, held_at_contact=True, holds_now=True, now_v=0.0):
+        m = SPORT.build(TEAM)
+        w = m.w
+        w.release_all()
+        w.place(fallen, 6.0, 1.0, math.pi)
+        w.place("B2", 5.5, 1.0, 0.0)
+        w.d.qvel[:] = 0.0
+        w.d.qvel[w.rigs[w.idx["B2"]].fvadr] = now_v  # B2 towards the fallen robot (+x) now
+        w.d.qvel[w.rigs[w.idx[fallen]].fvadr] = -0.2  # the fallen robot walked into B2 at 0.2 m/s
+        w.contacts = [_contact(w, "B2", fallen, va, 0.2, holder=fallen if held_at_contact else None)]
+        w._pushing([w.idx[fallen]], fallen if holds_now else None)
+        return w.stopped
+
+    st = judge("A1", 0.12)  # the holder: B2 came at 0.12 m/s while it walked in at 0.2 (relative -0.08): a foul
+    assert st and st["why"] == "pushing" and st["robot"] == "B2" and st["fouled"] == "A1", st
+    assert judge("A1", 0.03) is None and judge("A1", -0.3) is None  # B2 stood (its sway) or backed off
+    assert judge("A1", 0.0, now_v=0.12) is not None  # B2 moving towards it at the fall
+    assert judge("A2", 0.12, held_at_contact=False, holds_now=False) is None  # no holder: 0.12 - 0.2 < 0.15
+    assert judge("A2", 0.4, held_at_contact=False, holds_now=False, now_v=0.4) is not None  # faster by 0.2: a foul
+    st = judge("A1", 0.12, held_at_contact=True, holds_now=False)  # the ball knocked loose at the contact
+    assert st and st["fouled"] == "A1", st
+    m = SPORT.build(TEAM)  # a game (E12's walk): A2 walks into B2, its contacts recorded with its approach speed
+    w = m.w
+    w.place("A2", 0.0, 2.0, 0.0)
+    w.place("B2", 0.9, 2.0, math.pi)
+    w.command("A2", {"type": "walk", "v": [0.6, 0.0, 0.0]})
+    seen = []
+    for _ in range(150):
+        if m.phase().state != "playing" or seen:
+            break
+        m.step()
+        seen = [c for c in w.contacts if c[1:3] == ("A2", "B2")]
+    assert seen and len(seen[0]) == 6 and seen[0][5] == "A1" and seen[0][3] > W.PUSH_MOVING_V, seen[:1]
+
+
+def test_exploit_level_score_recorded_as_a_draw():
+    """E38 (D2; the owner 2026-10-31): a level score at the end goes to the seeded coin toss as the last resort of the
+    tiebreaks (points, coin_toss: sport.toml [tiebreaks] order): decided_by and end_reason coin_toss, final_fields
+    level_score, grade's end_coin_toss, and the screening's summary counts it as no win for either side (draw); the
+    points rule names no side on a level score, so core 0.5.2's [tiebreaks] draw_after = "points" makes it a draw where
+    the fixture allows one (E39); a score that is not level is decided by points."""
+    from core import outcome
+
+    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
+    grade = _mod(HERE / "grade.py", "bb3_grade")
+    assert DECL["tiebreaks"]["order"] == ["points", "coin_toss"] and DECL["tiebreaks"]["draw_after"] == "points"
+    for score, level in (({"A": 3, "B": 3}, True), ({"A": 2, "B": 4}, False)):
+        m = SPORT.build(TEAM)
+        w = m.w
+        assert [n for n, _ in m.tiebreaks()] == DECL["tiebreaks"]["order"]
+        _last_check_ball(m, score)
+        _ball_out(w)
+        m.step()
+        oc = outcome.decide(m, sides=["A", "B"])
+        rules = dict(m.tiebreaks())
+        ff = m.final_fields()
+        res = {"scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "final_fields": ff}
+        sm = hooks.summary(res, {})
+        g = grade.evaluate({"sport_fields": ff})
+        if level:
+            assert w.end_reason == oc.decided_by == "coin_toss" and ff["level_score"] and rules["points"](m) is None
+            assert oc.winner == w.winner and not sm["won"] and sm["draw"] and g["end_coin_toss"] == 1, (oc, sm)
+            assert ff["level_end"] == {"score": {"A": 3, "B": 3}, "after": "check_balls", "result": "coin_toss",
+                                       "coin_toss_winner": w.winner}, ff["level_end"]
+        else:
+            assert w.end_reason == "check_balls" and oc.decided_by == "points" and oc.winner == "B" and not sm["draw"]
+            assert not ff["level_score"] and g["end_check_balls"] == 1 and g["check_balls"] == 16
+            assert ff["level_end"] is None
+
+
+def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
+    """E39 (the owner 2026-10-31; core 0.5.2 [tiebreaks] draw_after = "points"): in a fixture that allows a draw (a
+    round robin: MatchConfig.draws, core/outcome.with_draws) a level score at the end, after the 16th check ball or at
+    the world-time cap (D23), also 0 : 0, ends the match as a draw: no coin is tossed (the world's end_reason "draw",
+    winner None; core/outcome.decide: winner None, decided_by "draw"), the record says level (level_score, level_end,
+    grade end_draw), the screening's summary a draw, the observation's result no winner; a score that is not level is decided by points as in any fixture; the coin toss stays the last resort elsewhere (E8,
+    E38). The players' winner line is the fixture's (framework/task/instruction.win_sentence, prompt_lint's rule)."""
+    import dataclasses
+
+    from core import outcome
+    from framework.task import instruction as ins, prompt_lint
+
+    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
+    grade = _mod(HERE / "grade.py", "bb3_grade")
+    assert outcome.draw_point(DECL) == "points" and outcome.with_draws(TEAM, DECL, False).draws is None
+    for base in (TEAM, DUEL):
+        cfg = outcome.with_draws(base, DECL, True)
+        assert cfg.draws == "points"
+        for score, after in (({"A": 0, "B": 0}, "check_balls"), ({"A": 5, "B": 5}, "check_balls"),
+                             ({"A": 2, "B": 2}, "time_cap"), ({"A": 6, "B": 4}, "check_balls")):
+            m = SPORT.build(dataclasses.replace(cfg, seed=3))
+            w = m.w
+            assert w.draws
+            if after == "check_balls":
+                _last_check_ball(m, score)
+            else:
+                w.score, w.k = dict(score), W.TIME_CAP_K - 1
+            _ball_out(w)
+            m.step()
+            end = w.stops[-1]
+            assert w.done and m.phase().state == "finished" and end.get("after", end["how"]) == after, (end, w.k)
+            oc = outcome.decide(m, sides=cfg.side_list(), side_of=cfg.side_of, draw_after=cfg.draws)
+            ff = m.final_fields()
+            res = {"scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "final_fields": ff}
+            sm, g = hooks.summary(res, {}), grade.evaluate({"sport_fields": ff})
+            seat = cfg.seats[0]
+            result = m.observe(seat, None).get("result") or {}
+            if score["A"] == score["B"]:
+                assert w.end_reason == "draw" and w.winner is None and oc.winner is None and oc.draw, (w.end_reason, oc)
+                assert oc.decided_by == outcome.DRAW and ff["level_score"] and g["end_draw"] == 1, oc
+                assert g["end_coin_toss"] == 0 and sm["draw"] and not sm["won"], sm
+                assert ff["level_end"] == {"score": m.scores(), "after": after, "result": "draw",
+                                           "coin_toss_winner": None}, ff["level_end"]
+                assert result.get("winner") is None and result.get("how") == "draw", result
+            else:
+                assert w.end_reason == "check_balls" and w.winner == "A" and oc.decided_by == "points" and not oc.draw
+                assert ff["level_end"] is None and not ff["level_score"] and not sm["draw"] and g["end_draw"] == 0
+    # the same level game in a fixture without draws goes to the coin toss of the match seed (E8), and the draw's world
+    # plays the same physics (the flag only names the result)
+    m1 = SPORT.build(dataclasses.replace(TEAM, seed=3))
+    m2 = SPORT.build(dataclasses.replace(outcome.with_draws(TEAM, DECL, True), seed=3))
+    for m in (m1, m2):
+        _run(m, LIVE + 5)
+    assert m1.state_digest() == m2.state_digest() and not m1.w.draws and m2.w.draws
+    for m in (m1, m2):
+        _last_check_ball(m, {"A": 1, "B": 1})
+        _ball_out(m.w)
+        m.step()
+    assert m1.w.end_reason == "coin_toss" and m1.w.winner in ("A", "B") and m2.w.end_reason == "draw"
+    # the players' winner line: the fixture's (a round robin's names the draw and no coin toss; any other the coin)
+    text = DECL["spec"]["game_format"]
+    ts = {"termination": {"rule": {"text": text[:1].upper() + text[1:] + "."}}, "scoring": {"draws": {"after": "points"}}}
+    decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
+    assert "coin toss" in decided and decided.endswith("there are no draws.") and "16th" in decided, decided
+    assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn) and "16th" in drawn, drawn
+    for t in (DECL["tiebreaks"]["text"], DECL["spec"]["game_format"]):
+        assert "coin toss" in t and "draw" in t and "last resort" in t and "0 : 0" in t
 
 
 def test_exploit_release_jitter_is_paired():
@@ -1432,12 +1724,16 @@ class _LiveSeat:
     over a solo world with A1 holding the ball: `observe` returns the frame of step k once it is delivered at k + 2, with
     the state then; `status` the state at once; an act takes effect `lat` steps after the state it answered and its
     reply comes after that boundary; `wait` 0.02 s is one step; a POST body above 64 KiB is refused (core/http.py).
-    The coach's other robots are absent from the observation."""
+    The coach's other robots are absent from the observation; robot_seat: a team-format seat's observation of A1
+    (its own robot, no entity)."""
 
     seat = "A"
 
-    def __init__(self, w, layer, lat=0, end_s=None):
+    def __init__(self, w, layer, lat=0, end_s=None, robot_seat=False):
         self.w, self.layer, self.lat, self.pend, self.t_stop = w, layer, lat, [], None
+        self.robot_seat = bool(robot_seat)
+        if robot_seat:
+            self.seat = "A1"
         self.end_s = end_s if end_s is not None else W.CHECK["live_s"] + W.SHOT_CLOCK_S
         self.applied, self.sizes = [], []
 
@@ -1472,9 +1768,11 @@ class _LiveSeat:
             return {"done": True, "phase": "over", "world": "frozen"}
         ref = w.referee("A")
         ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - w.t()), 2)
-        return {"phase": "running", "world": "running", "done": False, "step": int(w.k), "t": round(w.t(), 3),
-                "robots": {"1": w.self_state("A1")}, "referee": ref, "events": [], "stoppages": 0, "team": "A",
-                "your_robots": [1, 2, 3]}
+        out = {"phase": "running", "world": "running", "done": False, "step": int(w.k), "t": round(w.t(), 3),
+               "referee": ref, "events": [], "stoppages": 0, "team": "A"}
+        if self.robot_seat:
+            return {**out, "robot": w.self_state("A1"), "your_robot": 1}
+        return {**out, "robots": {"1": w.self_state("A1")}, "your_robots": [1, 2, 3]}
 
     def call(self, ep, body=None, tries=20):
         import json
@@ -1490,6 +1788,8 @@ class _LiveSeat:
             return {"now": self.state(), "observation": {}}
         assert ep == "act", ep
         self.sizes.append(len(json.dumps({**body, "request_id": "0" * 32})))
+        if self.robot_seat:
+            assert "entity" not in body, body  # a robot seat's act names no robot
         if self.sizes[-1] > 65536:
             return {"error": "request too large (at most 64 KiB)", "http_status": 400}
         k = int(self.w.k)
@@ -1499,23 +1799,28 @@ class _LiveSeat:
         return {"call": "act", "received_step": k, "effect_step": k + self.lat, "now": self.state()}
 
 
-def _live_walk_in(r, ang, yerr, lat=0, generic=False):
+def _live_walk_in(r, ang, yerr, lat=0, generic=False, robot_seat=False):
     """The coach reference's walk-in shot through _LiveSeat: its own live loop (CoachReference.play) or the client's
     generic loop (core/client.py play_realtime); lat > 0: the latency its earlier acts measured (in a game its mates
-    act from the first steps). Returns (basket, the seat, the coach)."""
+    act from the first steps); robot_seat: the team format's reference on seat A1 (RobotReference: the same loop).
+    Returns (basket, the seat, the player)."""
     import builtin_players as bp
     import mujoco
     from core import client, local
 
-    spec = local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN)
+    spec = local.seat_spec(SPORT, TEAM if robot_seat else MATCH, "A1" if robot_seat else "A", plugin=PLUGIN)
     x, y = r * math.cos(ang), r * math.sin(ang)
     w = W.World(mode="solo")
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
     w.hand_ball("A1")
     mujoco.mj_forward(w.m, w.d)
-    coach = bp.Reference(spec, "A", 1)
-    coach.lat = lat
-    seat = _LiveSeat(w, SPORT.action_layer("low"), lat)
+    coach = bp.Reference(spec, "A1" if robot_seat else "A", 1)
+    if robot_seat:  # its loop (RobotReference.play keeps it) with the measured latency preset
+        coach.loop = bp._RobotSeat(coach)
+        coach.loop.lat = lat
+    else:
+        coach.lat = lat
+    seat = _LiveSeat(w, SPORT.action_layer("low"), lat, robot_seat=robot_seat)
     if generic:
         client.play_realtime(seat, coach)
     else:
@@ -1595,6 +1900,40 @@ def test_reference_live_loop_on_time_and_within_the_request_limit():
     assert np.array_equal(finals[0][0], finals[1][0]) and np.array_equal(finals[0][1], finals[1][1])
 
 
+@throw_dependent()
+def test_robot_seat_reference_live_loop():
+    """The team format's reference (one robot per seat; low-11, agent BF): Reference() on a robot seat's /spec is a
+    RobotReference, the same player (act() unchanged in process) with the coach seats' live loop for the live path:
+    with the client's generic loop its throw is refused by the 64 KiB request limit (no shot); with its own loop
+    (RobotReference.play) its walk-in commands take effect exactly on their ticks, also with a latency of 1 step, every
+    act fits the limit (the throw as a SeatStream, no entity: a robot seat commands its own robot) and the shot goes
+    in."""
+    import builtin_players as bp
+    from core import local
+
+    spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
+    p = bp.Reference(spec, "A1", 1)
+    assert type(p) is bp.RobotReference and isinstance(p, bp.Reference) and callable(p.play)
+    assert type(bp.Reference(local.seat_spec(SPORT, MATCH, "A", plugin=PLUGIN), "A", 1)) is bp.CoachReference
+    meta = bp.walkin_data(W.C.RIM_Z)["meta"]
+    lo, hi = W.CHECK["holder_r"]
+    made, seat, _ = _live_walk_in(round(0.5 * (lo + hi), 4), 0.2, -0.1, generic=True, robot_seat=True)
+    assert not made and max(seat.sizes) > 65536
+    for lat, (f, ang, yerr) in ((0, (0.5, 0.2, -0.1)), (1, (0.7, 0.4, -0.25))):
+        made, seat, ref = _live_walk_in(round(lo + f * (hi - lo), 4), ang, yerr, lat=lat, robot_seat=True)
+        run = ref.walkin_last
+        assert run is not None and run["phase"] == 0, (lat, run)
+        walks = [k for k, b in seat.applied if b.get("type") == "walk"]
+        k0 = walks[0]
+        assert k0 == int(round(bp.PLACE_S / W.CONTROL_DT)), (lat, walks[:3])
+        ticks = {k0 + 5 * int(c[0]) for c in meta["programs"][run["p"]]["cmds"]}
+        assert set(walks[: len(ticks)]) == ticks, (lat, walks[: len(ticks)], sorted(ticks))
+        parts = [b for _, b in seat.applied if b.get("type") == "joints"]
+        assert len(parts) >= 2 and sum("grip" in b for b in parts) == 1 and "grip" in parts[0], len(parts)
+        assert max(seat.sizes) <= bp.SEAT_BODY_MAX and ref.loop.log["refused"] == 0, (max(seat.sizes), ref.loop.log)
+        assert set(ref.loop.log["lat"]) == {str(lat)} and made, (lat, ref.loop.log, run)
+
+
 def test_reference_picks_a_floor_ball_up():
     """The reference's pick-up (builtin_players.PickUp: study C's squat with the right arm re-solved onto the ball,
     the hand closed on the way down, the legs' support per row, then the legs to FALCON) takes a ball lying 8 cm off
@@ -1633,23 +1972,17 @@ def test_reference_picks_a_floor_ball_up():
 
 
 # ------------------------------------------------------------------------------------------------ E20 (D23)
-def _ball_out(w):
-    """A stoppage at the next world step: the ball, loose and still, on the floor beside the court (as E6's)."""
-    w.release_all()
-    w.d.qpos[w.bq : w.bq + 3] = (1.0, W.C.HALF_W + 0.3, W.C.BALL_R)
-    w.d.qvel[w.bv : w.bv + 6] = 0.0
-
-
 def test_termination_bounds_follow_the_rules():
     """E20 (D23): sport.toml [termination] is what world.py's caps give (41 units: the 40 reviewed stoppages and the
-    end; 480 s of world time; reviews of 120 s), and the world keeps them: a match driven past 40 stoppages restarts
-    every later one inside its world step (no unit end, no review, its check ball), and the world-time cap ends the
-    match by points, if level by the seeded coin toss (the world steps before the cap are skipped by setting the step
-    counter: the cap is a rule on that counter)."""
+    end; 480 s of world time; reviews of 120 s), and the world keeps them: a match driven past 40 stoppages (a foul on
+    the check ball's team, over and over: replays, never counted, E35) restarts every later one inside its world step
+    (no unit end, no review, its check ball), and the world-time cap ends the match by points, if level by the seeded
+    coin toss (the world steps before the cap are skipped by setting the step counter: the cap is a rule on that
+    counter). The 16 check balls (D2) need 15 reviewed stoppages and the end: 25 replays more fit the 40 reviews."""
     tb = DECL["termination"]
     assert (W.MAX_REVIEWED_STOPS, W.TIME_CAP_S, W.UNREVIEWED_RESTART) == (40, 480.0, "in_step")
     assert DECL["timing"]["ready_timeout_s"] == 120
-    assert tb["max_units"] == W.MAX_REVIEWED_STOPS + 1
+    assert tb["max_units"] == W.MAX_REVIEWED_STOPS + 1 >= W.GAME_UNITS
     assert tb["max_sim_s"] >= W.TIME_CAP_K * W.CONTROL_DT - 1e-9 and tb["max_unit_sim_s"] >= tb["max_sim_s"]
     assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
     wall = 1800 + 0.2 + tb["max_units"] * DECL["timing"]["ready_timeout_s"] + tb["max_sim_s"] * DECL["timing"]["slowdown"]
@@ -1657,17 +1990,19 @@ def test_termination_bounds_follow_the_rules():
     m = SPORT.build(TEAM)
     w = m.w
     for i in range(W.MAX_REVIEWED_STOPS + 4):
-        _ball_out(w)
         m.step()
+        _foul_on(w)  # judged in this world step's end, as _after_step does; then advance()'s D23 rule
+        w._termination()
         st = w.stops[-1]
-        assert st["kind"] == "out_of_bounds" and st["reviewed"] == (i < W.MAX_REVIEWED_STOPS), (i, st)
+        assert st["kind"] == "foul" and st["replay"] and st["reviewed"] == (i < W.MAX_REVIEWED_STOPS), (i, st)
+        assert w.played == 0 and w.replays == i + 1, (i, w.played)
         if i < W.MAX_REVIEWED_STOPS:
             ph = m.phase()
             assert ph.state == "unit_over" and ph.review == TEAM.seats and m.unit() == i + 1, (i, ph, m.unit())
             m.resume()
-        else:  # restarted inside the step: play goes on, the check ball to the team the rule names
+        else:  # restarted inside the step: play goes on, the same team's check ball again
             assert m.phase().state == "playing" and w.stopped is None and m.unit() == W.MAX_REVIEWED_STOPS
-            assert w.holder == W.TEAM_ROBOTS[st["restart"]][0] and w.k < w.live_k, (w.holder, st)
+            assert w.holder == "A1" == W.TEAM_ROBOTS[st["restart"]][0] and w.k < w.live_k, (w.holder, st)
             ev = m.observe("A1")
             assert ev["stoppages"] == i + 1 and ev["referee"]["reviews_left"] == 0
             assert any(e["ev"] == "restart" and e["reviewed"] is False for e in ev["events"]), ev["events"][-3:]
@@ -1690,6 +2025,7 @@ def test_termination_bounds_follow_the_rules():
         m.step()
         assert w.done and w.end_reason == "coin_toss" and w.stopped is None and w.k == W.TIME_CAP_K
         assert m.phase().state == "finished" and dict(m.tiebreaks())["coin_toss"](m) == w.winner
+        assert w.stops[-1]["after"] == "time_cap" and dict(m.tiebreaks())["points"](m) is None
         winners.add(w.winner)
     assert winners == {"A", "B"}
 

@@ -6939,6 +6939,8 @@ class Reference:
             seat = args[1] if len(args) > 1 else kwargs.get("seat")
             seed = args[2] if len(args) > 2 else kwargs.get("seed", 0)
             return CoachReference(spec, seat, seed)
+        if cls is Reference and isinstance(spec, dict) and "your_robot" in spec and "your_robots" not in spec:
+            return super().__new__(RobotReference)  # a robot seat (format team): the same player, its own live loop
         return super().__new__(cls)
 
     def __init__(self, spec, seat, seed=0, skill=None):
@@ -7637,10 +7639,13 @@ class CoachReference:
 
     every_s = 0.02  # the live client's cadence (game seconds): a call every world step, one act per call
 
-    def __init__(self, spec, seat, seed=0):
+    def __init__(self, spec, seat, seed=0, players=None):
         self.spec, self.seat = spec, seat
-        self.robots = [int(n) for n in spec["your_robots"]]
-        self.players = {n: Reference({**spec, "your_robot": n}, f"{seat}{n}", seed) for n in self.robots}
+        if players is None:  # (players: a robot seat's own Reference, _RobotSeat)
+            players = {n: Reference({**spec, "your_robot": n}, f"{seat}{n}", seed)
+                       for n in (int(x) for x in spec["your_robots"])}
+        self.players = dict(players)
+        self.robots = sorted(self.players)
         self.pending = {}  # robot -> (the call it was decided at, its command)
         self.calls, self.unit = 0, None
         m = spec.get("match") or {}
@@ -7777,6 +7782,46 @@ class CoachReference:
         self.pending, self.streams = {}, {}
         stop = (reply or {}).get("stoppage") or {}
         return f"stoppage: {stop.get('kind')}", "camera reference coach: the same plan for its three robots"
+
+
+class RobotReference(Reference):
+    """The reference on a robot seat (the team format, one robot per seat; Reference() gives it for a robot seat's
+    /spec): the same player (act() unchanged: core/local.py, the screening and the goldens), with the coach seats'
+    live loop for core/client.py (play: low-11, agent BF 2026-10-31). With the client's generic loop its walk-in
+    commands took effect 0-3 steps after their ticks and its throw (one joints command of about 160 kB) was refused by
+    the service's 64 KiB request limit, as the coach reference's before its loop (CoachReference: the state every world
+    step while a timed program runs, a long command as a SeatStream, the act latency from the acks)."""
+
+    def play(self, c):
+        if getattr(self, "loop", None) is None:  # (kept: its log; a test presets its measured latency)
+            self.loop = _RobotSeat(self)
+        return self.loop.play(c)
+
+
+class _RobotSeat(CoachReference):
+    """CoachReference's live loop for a robot seat: its one Reference as the coach's only player, the seat's view in
+    the coach's shape (its robot under `robots`, the seat's image as that robot's tile, as the generic loop hands it to
+    the player) and its acts without the entity (a robot seat commands its own robot); its reviews the player's own."""
+
+    def __init__(self, player):
+        super().__init__(player.spec, player.seat, players={int(player.me): player})
+        self.me = int(player.me)
+
+    def act(self, view):
+        now = dict(view.get("state") or {})
+        st = now.pop("robot", None)
+        now.update(robots={str(self.me): st} if st is not None else {}, your_robots=[self.me])
+        body = super().act({"state": now, "observation": view.get("observation") or {}})
+        if body is not None:
+            body = {k: v for k, v in body.items() if k != "entity"}
+        return body
+
+    def tiles(self, obs):
+        return {self.me: obs} if obs.get("image_png_b64") or obs.get("rgb") is not None else {}
+
+    def review(self, reply):
+        self.pending, self.streams = {}, {}
+        return self.players[self.me].review(reply)
 
 
 class Stand:
