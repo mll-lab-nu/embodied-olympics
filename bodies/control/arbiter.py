@@ -19,8 +19,9 @@ from the body: its LEGS, TORSO and ARM); the kick skill only where the body has 
 Joint groups and owners. The joints in the body's order: legs (left 6, right 6), waist / torso (the G1's
 yaw, roll, pitch; the H1-2's one torso yaw), arms (left 7, right 7): 29 on the G1, 27 on the H1-2. Each group has exactly one owner at every control step:
   walk      the walking policy (legs only; 50 Hz, its own PD gains)
-  plan      the agent's plan (rows of targets, optional velocities and feed-forward torques, the agent's gains within
-            [lowlevel] kp_max / kd_max); each row is held for its 10 ms step (zero-order hold, as Unitree's LowCmd:
+  plan      the agent's plan (rows of targets, optional velocities and feed-forward torques, the agent's gains: any
+            non-negative kp / kd, as Unitree's LowCmd; without them the legs run at the walking policy's gains, the
+            waist and arms at [lowlevel.default]); each row is held for its 10 ms step (zero-order hold, as LowCmd:
             tau = kp (q_row - q) + kd (qd_row - qd) + tau_row, qd_row = 0 unless given); when the rows run out the
             group holds the last row (event plan_exhausted)
   skill     a platform skill (the kick; legs)
@@ -50,15 +51,21 @@ path as FALCON (it reads all 29 joints' measured state; it ignores the arm and w
 the first 5 s). A handover blends to its stance and re-initialises it (term histories, last action).
 
 Parameters (user decisions 2026-10-08, D3 / D4; body.toml [lowlevel]): one plan per 20 ms, rows held for their 10 ms
-step (zero-order hold), at most 300 rows, gain caps (estimates); the kick skill hands the legs back without a blend,
-a plan after a 0.3 s blend; a handover not confirmed stable within 2 s releases the agent's walking command (logged),
-it is not refused. A sport's action layer uses this for any mix of groups: e.g. table tennis on a legged robot keeps
+step (zero-order hold), at most 300 rows; the gains: any non-negative kp / kd (#417 option 4': the real LowCmd takes
+any), clipped only at the simulator's numerical-stability bound (bodies/gainbound.py, [lowlevel.stability]: the PD's
+damping is integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators), stable for any kd; its stiffness
+is explicit at the 1 ms step, kp_max = 4 I / h^2 per joint; a plan's kp above it is clipped to it and reported, event
+gain_clipped, gain_clipping()); the kick skill hands the legs back without a blend, a plan after a 0.3 s blend; a
+handover not confirmed stable within 2 s releases the agent's walking command (logged), it is not refused.
+Joint sensing (Arbiter(rig, sensing=seed), bodies/sensing.py): the PD, the walking policy and observe() read the
+joints as the encoders report them (quantum, velocity noise); off (the exact state) unless a seed is given. A sport's action layer uses this for any mix of groups: e.g. table tennis on a legged robot keeps
 the legs on the walking policy (walk) while the agent plans the waist and the arms (plan(d, ["waist", "arms"], Q)).
 
 Limits kept in every mode (B0): plan rows inside the joint ranges and the joints' speed limits (row to row, and the
 first row against where the group is now: the continuity check); walking commands clipped to Unitree's deployment
-joystick range and rate-limited ([limits.walk]); every motor torque through bodies/servo.py's output stage: its
-torque-speed curve where the body declares [motors] (Unitree's actuator model; the G1) and the URDF effort.
+joystick range and rate-limited where the body declares a rate ([limits.walk] command_accel; the G1 none); every
+motor torque through bodies/servo.py's output stage: its torque-speed curve where the body declares [motors] (Unitree's
+actuator model; the G1) and the URDF effort.
 """
 from __future__ import annotations
 
@@ -89,7 +96,7 @@ def layout(body):
 
 
 class Arbiter:
-    def __init__(self, rig):
+    def __init__(self, rig, sensing=None):
         import mujoco as mj
         if rig.fixed_base:
             raise ValueError("the arbiter needs a floating-base legged robot (with legs)")
@@ -114,15 +121,27 @@ class Arbiter:
         self.dt, self.substeps = rig.dt, rig.substeps
         keys = [self.bm.short(j) for j in JOINTS]
         self.act = SV.Actuators(m, self.aid, self.vadr, self.tau_max, self.dt / self.substeps,
-                                envelope=SV.unitree_envelope(D, keys))
+                                envelope=SV.unitree_envelope(D, keys), implicit=SV.implicit_damping(D))
         self._env = self.act.env
+        # the joint sensors (bodies/sensing.py, body.toml [sensing]): None = the exact state; a seed (or (seed, stream))
+        # = the PD, the walking policy and observe() all read the measured joint state
+        self.sense = None
+        if sensing is not None:              # imported only when used: a seat toolkit may ship arbiter.py without it
+            from .. import sensing as SN
+            self.sense = SN.make(D, keys, sensing)
         LL = D["lowlevel"]
         self.max_rows = int(LL["max_rows"])
         self.min_plan = int(LL["min_plan_interval_steps"])          # one plan per 20 ms (D3, 2026-10-08)
-        self.kp_max = np.zeros(n)
-        self.kd_max = np.zeros(n)
-        for g, ix in G.items():
-            self.kp_max[ix], self.kd_max[ix] = LL["kp_max"][g], LL["kd_max"][g]
+        # the simulator's numerical-stability bound on the gains (bodies/gainbound.py, body.toml [lowlevel.stability]):
+        # the damping is integrated implicitly ([controller] pd_damping, bodies/servo.py Actuators), stable for any kd;
+        # the stiffness is explicit at the physics step h: kp_max = 4 I / h^2 (I: the joint's lowest effective inertia).
+        # Not a realism value: the real LowCmd takes any gain
+        S = LL["stability"]
+        I = np.array([float(S["inertia_kg_m2"][k]) for k in keys])
+        h = self.dt / self.substeps
+        self.act.inertia = I.copy()          # the implicit stage's braking test (bodies/servo.py Actuators)
+        self.kp_max = 4.0 * I / (h * h)
+        self.kd_max = np.full(n, np.inf) if self.act.implicit else 2.0 * I / h   # explicit: gainbound.bounds
         H = LL["handover"]
         self.H = H
         self.stand_kp = np.array(H["stand_kp"] * 2, float)
@@ -132,10 +151,15 @@ class Arbiter:
         self.residual = walker == "falcon"              # FALCON's wrist residual (AGILE has none)
         self.walk_kp, self.walk_kd = rig.lkp, rig.lkd       # the walking policy's PD ([walk], [walk.falcon], ...)
         self.cmd_max = np.array(L["walk"]["command_max"], float)
-        self.cmd_step = np.array(L["walk"]["command_accel"], float) * self.dt
+        self.cmd_step = SV.walk_rate(L["walk"]) * self.dt     # inf: no rate limit (none declared)
         C = D["controller"]
         self.servo_kp = np.r_[np.zeros(nl), C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]]
         self.servo_kd = np.r_[np.zeros(nl), C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]]
+        # a plan's gains when it carries none: the legs the walking policy's, the waist and arms the body's default
+        # ([lowlevel.default]: the vendor's walking deployment), else (none declared) the hold servo's
+        Df = LL.get("default")
+        self.default_kp = np.r_[np.zeros(nl), Df["waist_kp"], Df["arm_kp"], Df["arm_kp"]] if Df else self.servo_kp
+        self.default_kd = np.r_[np.zeros(nl), Df["waist_kd"], Df["arm_kd"], Df["arm_kd"]] if Df else self.servo_kd
         # the rest pose (waist, both arms) in this order: the rig's upper-body targets at its rest u, by joint name
         up = dict(zip(rig.joints[rig.o:], rig.joint_targets(rig.rest)[rig.o:]))
         self.rest = np.r_[rig.policy.default, [up.get(j, 0.0) for j in JOINTS[nl:]]].astype(float)
@@ -179,10 +203,13 @@ class Arbiter:
         self.owner_log = []              # per control step: (legs, waist, arms) owner codes
         self.events = []                 # (step, group, what, detail)
         self.last_plan_step = -10 ** 9
+        self.gain_clips = np.zeros((2, self.n), dtype=np.int64)   # plans / commands whose kp (0) / kd (1) were clipped
 
     def reset(self, d):
         """After the robot was placed standing (rig.place): the legs to a fresh walking policy, the rest held."""
         self.reset_state()
+        if self.sense is not None:
+            self.sense.clear()                   # the stream goes on (seeded once, at construction)
         self.rig.policy.reset()
         self.q_a[:] = self.q_b[:] = np.r_[self.rig.policy.default, d.qpos[self.qadr[12:]]]
         self.events.append((0, "legs", "walk_init", ""))
@@ -196,10 +223,17 @@ class Arbiter:
             self.owner[group] = owner
 
     def q(self, d):
-        return d.qpos[self.qadr].copy()
+        return self.measured(d)[0]
 
     def qd(self, d):
-        return d.qvel[self.vadr].copy()
+        return self.measured(d)[1]
+
+    def measured(self, d):
+        """The joints' (q, qd) as the sensors reported them at the latest 1 ms PD step (bodies/sensing.py; no new
+        draw), or the exact state when sensing is off (or before the first step)."""
+        if self.sense is not None and self.sense.last is not None:
+            return self.sense.last[0].copy(), self.sense.last[1].copy()
+        return d.qpos[self.qadr].copy(), d.qvel[self.vadr].copy()
 
     def target(self):
         """The commanded targets at the end of the current step (what a new plan's first row must continue)."""
@@ -319,8 +353,8 @@ class Arbiter:
             gi = self.GROUPS[g]
             self.plans[g] = dict(Q=Q[:, sel], QD=None if QD is None else QD[:, sel],
                                  TAU=None if TAU is None else TAU[:, sel], i=0,
-                                 kp=kpv[sel] if kpv is not None else (self.walk_kp if g == "legs" else self.servo_kp[gi]),
-                                 kd=kdv[sel] if kdv is not None else (self.walk_kd if g == "legs" else self.servo_kd[gi]))
+                                 kp=kpv[sel] if kpv is not None else (self.walk_kp if g == "legs" else self.default_kp[gi]),
+                                 kd=kdv[sel] if kdv is not None else (self.walk_kd if g == "legs" else self.default_kd[gi]))
             if g in take:
                 self.q_b[gi] = d.qpos[self.qadr[gi]]      # the interpolation starts where the joints are
             self._set_owner(g, "plan", "plan accepted")
@@ -328,14 +362,35 @@ class Arbiter:
         return None
 
     def _gains(self, v, ix, cap, name):
+        """A plan's kp or kd per joint: refused when malformed or negative; above the simulator's stability bound
+        (kp_max / kd_max) clipped to it and reported (clip_gains)."""
         if v is None:
             return None
         a = np.broadcast_to(np.asarray(v, float), (len(ix),)).copy() if np.ndim(v) <= 1 else None
         if a is None or not np.all(np.isfinite(a)):
             return f"{name} must be a number or one per joint"
-        if (a < 0).any() or (a > cap[ix] + 1e-9).any():
-            return f"{name} outside [0, {name}_max] (body.toml [lowlevel])"
-        return a
+        if (a < 0).any():
+            return f"{name} must be >= 0"
+        return self.clip_gains(a, ix, name)
+
+    def clip_gains(self, a, ix, name):
+        """Gains a (joints ix) clipped at the simulator's numerical-stability bound (kp_max / kd_max, bodies/
+        gainbound.py), each clip counted per joint (gain_clipping()) and an event gain_clipped per group."""
+        cap = (self.kp_max if name == "kp" else self.kd_max)[ix]
+        over = a > cap * (1.0 + 1e-9)
+        if not over.any():
+            return a
+        self.gain_clips[0 if name == "kp" else 1, ix[over]] += 1
+        for g, gi in self.GROUPS.items():
+            sel = over & np.isin(ix, gi)
+            if sel.any():
+                self._event(g, "gain_clipped", ", ".join(f"{self.JOINTS[j]} {name} {x:g} -> {c:g}" for j, x, c in
+                                                         zip(ix[sel], a[sel], cap[sel])))
+        return np.where(over, cap, a)
+
+    def gain_clipping(self) -> dict:
+        """Per joint, how many plans / commands had their kp / kd clipped at the stability bound (the match record)."""
+        return {k: {self.JOINTS[j]: int(c[j]) for j in np.flatnonzero(c)} for k, c in zip(("kp", "kd"), self.gain_clips)}
 
     # ------------------------------------------------------------------ the handover to the walking policy
     def _start_handover(self, d, why):
@@ -438,11 +493,17 @@ class Arbiter:
             if self.whole_body:                 # all 29 joints, this step's arm targets and waist yaw (falcon.py;
                                                 # agile.py reads the joints only)
                 G = self.GROUPS
-                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                jq, jqd = self.measured(d) if self.sense is not None else (d.qpos[self.qadr], d.qvel[self.vadr])
+                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], jq, jqd,
                                     self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])[:12]
             else:
-                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[rig.lqadr], d.qvel[rig.lvadr],
-                                    self.cmd, self.k_walk * self.dt)
+                if self.sense is not None:      # the policy's leg joints, measured (the rig's leg order)
+                    mq, mqd = self.measured(d)
+                    li = self._rig_legs()
+                    jq, jqd = mq[li], mqd[li]
+                else:
+                    jq, jqd = d.qpos[rig.lqadr], d.qvel[rig.lvadr]
+                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], jq, jqd, self.cmd, self.k_walk * self.dt)
             self.q_b[L] = t
         self.q_a[L] = self.q_b[L]
         self.qd_des[L] = 0.0
@@ -507,21 +568,30 @@ class Arbiter:
         lim = np.where(np.asarray(tau) * qd > 0, along, against)
         return np.clip(tau, -lim, lim)
 
+    def _rig_legs(self):
+        if not hasattr(self, "_li"):
+            pos = {int(a): i for i, a in enumerate(self.qadr)}
+            self._li = np.array([pos[int(a)] for a in self.rig.lqadr], int)
+        return self._li
+
     def apply(self, d, j):
         q, qd = d.qpos[self.qadr], d.qvel[self.vadr]
+        if self.sense is not None:                         # the PD on the measured joint state (bodies/sensing.py)
+            q, qd = self.sense.measure(q, qd)
         s = j / self.substeps
         q_des = self.q_a + (self.q_b - self.q_a) * s
         tau = self.kp * (q_des - q) + self.kd * (self.qd_des - qd) + self.ff + self.wrist_ff
         tau = tau + np.where(self.bias_mask, d.qfrc_bias[self.vadr], 0.0)
         self.act.env = self._env if self.use_envelope else None
-        self.act.write(d, tau)
+        self.act.write(d, tau, self.kd)                    # kd: the damping, implicit where the body says so
 
     # ------------------------------------------------------------------ the record
     def memory(self):
         """The arbiter's state for a state hash: the walking policy's memory, the owners, the command and the targets,
         gains and feed-forward torques in force (FALCON's wrist residual included)."""
-        return np.r_[self.rig.memory(), [CODE[self.owner[g]] for g in self.GROUPS], self.cmd, self.cmd_req, self.q_a,
-                     self.q_b, self.qd_des, self.kp, self.kd, self.ff, self.wrist_ff, self.step_i, self.k_walk]
+        out = np.r_[self.rig.memory(), [CODE[self.owner[g]] for g in self.GROUPS], self.cmd, self.cmd_req, self.q_a,
+                    self.q_b, self.qd_des, self.kp, self.kd, self.ff, self.wrist_ff, self.step_i, self.k_walk]
+        return out if self.sense is None else np.r_[out, self.sense.memory()]
 
     def switches(self):
         """Changes of the legs' controlling source (handover counted with the source it hands to)."""

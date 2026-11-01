@@ -1,32 +1,32 @@
-"""soccer_hsl: humanoid soccer on the RoboCup HSL Rule Book 2026 (revision soccer-rc-1; a copy of sports/soccer, the
-2 v 2 sport soccer-2v2-11, changed to the HSL rules: README). The RoboOlympics v0.2 sport (docs/framework_zh.md §4.2), wrapping the unchanged legacy simulator.
+"""soccer_hsl: humanoid soccer on the RoboCup HSL Rule Book 2026 (a copy of sports/soccer, the 2 v 2 sport
+soccer-2v2-11, changed to the HSL rules: README). The Embodied Olympics v0.2 sport (docs/framework_zh.md §4.2).
 
-Robot soccer 2 v 2 under the RoboCup Humanoid Soccer League rules (sport.toml lists the deviations): four Booster T1
-lower bodies on the released walking policy, one ball, a boarded 10 x 7 m pitch, two halves of 2.5 game minutes and a
-penalty shoot-out when level. Three formats on one world (soccer.World):
-  match   one seat (A) plays both robots of team A against the scripted team B inside the world (levels 1-3; 2 and 3
-          official, 1 a warm-up)
-  duel    format A: one seat per team (A, B), each commands its two robots
-  team    format B: one seat per robot (A1, A2 against B1, B2; sides A and B); teammates talk only through the core's
-          team channel (sport.toml [team_channel])
-  team_match  one seat per robot of team A (A1, A2; one side A) against the scripted team B inside the world, the
-          levels of `match`; the two seats talk only through the team channel
+Robot soccer 3 v 3 under the RoboCup Humanoid Soccer League rules (sport.toml lists the deviations): six full official
+Booster humanoids (world soccer-rc-9: bodies/booster_t1_23dof, the Booster T1 with 23 DoF, by default; bodies/booster_t2
+with SOCCER_BODY), one ball, the HSL M-Field, two halves of 10 game minutes and a penalty shoot-out when level. Formats
+on one world (soccer.World):
+  match   one seat (A) plays the robots of team A against the scripted team B inside the world (levels 1-3)
+  duel    one seat per team (A, B), each commands its robots
+  team    one seat per robot (A1 .. B3; sides A and B); teammates talk only through the core's team channel
+  team_match  one seat per robot of team A against the scripted team B inside the world, the levels of `match`
 
-The simulator: soccer.py (world, walking policy batch, kick skill, referee, the scripted coach; since soccer-2v2-4 the
-real T1's leg limits of bodies/booster_t1 and the swing kick of swing_kick.py), soccer_scene.py (the MuJoCo scene, the
-head camera) and models/ (the walking policy). The four groups of contract ②:
+The simulator: soccer.py (world, skill layer, referee; the scripted coach is coach.py), skills.py (the Athlete track's
+learned skills: rl/skills/<body>/*.npz), soccer_scene.py (the MuJoCo scene, the head cameras; the robots from the robot
+library's body entries, bodies/vendor_body.py). The four groups of contract ②:
   world        SoccerMatch.step() = World.advance() (one 20 ms control step); state_digest() = World.state_sha() (qpos,
                qvel, time, step, score)
-  actions      low level only: walk [vx, vy, wz] | stand | kick power aim style, per robot = per entity ("1", "2": the robot's
-               number in its team); one act in flight per (seat, robot); applied at the next control step, replacing
-               the robot's command under way (World.command); a penalized or fallen robot's command is refused
+  actions      Athlete (high): walk [vx, vy, wz] | stand | kick power speed aim style, per robot = per entity ("1",
+               "2", ...: the robot's number in its team), executed by the skill layer; Engineer (low): rows of joint
+               targets for every joint of the body; one act in flight per (seat, robot); applied at the next control
+               step, replacing the robot's command under way (World.command); a penalized robot's command is refused,
+               and at the high level a fallen one's (its skill layer is getting it up)
   referee      phase(): a stoppage (goal, half time, dropped ball, each shoot-out kick, ...) is a unit end reviewed by
                every seat; resume() = World.resume(); tiebreaks(): goals -> shoot-out -> sudden death -> coin toss,
                the legacy winner rule split into named steps (the world decides, the core reads it)
   observation  observe(): own robots' state (team frame), the referee's information, the referee events of the
-               current unit, no ball or opponent coordinates; cameras(): one head camera per own robot (its pose from
-               the robot's current trunk pose, or from the last frame before the stoppage during a review), drawn by
-               the task's renderer from scene() (soccer_scene's MJCF + the T1 meshes) and render_state() (qpos)
+               current unit, no ball or opponent coordinates; cameras(): one head camera per own robot (on its head
+               link, from the robot's current pose, or from the last frame before the stoppage during a review), drawn
+               by the task's renderer from scene() (soccer_scene's MJCF + the body's meshes) and render_state() (qpos)
 """
 from __future__ import annotations
 
@@ -75,60 +75,66 @@ from core import parity  # noqa: E402  (core 0.4.7: the scripted team under the 
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 OPP = "opponent"                        # the scripted team's side in the `match` format
-PRIVATE_EVENTS = ("pass", "fall", "get_up", "kick_cancelled", "kick_late")
+PRIVATE_EVENTS = ("pass", "fall", "get_up", "get_up_attempt", "get_up_failed", "kick_cancelled", "kick_late",
+                  "receive_over", "dribble_lost")
 VEC = {"type": "vector", "len": 3, "min": -1.0, "max": 1.0, "digits": 4}
+_WLO, _WHI = S.WALK_LO, S.WALK_HI
+WALK_DOC = ("body-frame velocity command [vx forward, vy left, wz counter-clockwise], each in [-1, 1], scaled per axis "
+            "onto the walking skill's range: a positive component times (%g m/s, %g m/s, %g rad/s), a negative one "
+            "times (%g m/s, %g m/s, %g rad/s) (v = [1, 0, 0] runs forward at %g m/s)" % (
+                _WHI[0], _WHI[1], _WHI[2], -_WLO[0], -_WLO[1], -_WLO[2], _WHI[0]))
 SCHEMA = {
-    "walk": {"v": {**VEC, "unit": "[m/s, m/s, rad/s]",
-                   "doc": "body-frame velocity command [vx forward, vy left, wz counter-clockwise], each in [-1, 1]"}},
+    "walk": {"v": {**VEC, "unit": "[-1, 1] x the walking skill's range", "doc": WALK_DOC}},
     "stand": {},
+    "receive": {},
+    "dribble": {"v": {"type": "vector", "len": 2, "min": -S.DRIBBLE_V[1], "max": S.DRIBBLE_V[1], "digits": 3,
+                      "default": None, "unit": "m/s",
+                      "doc": "the ball's requested velocity [vx ahead, vy left] in the robot's own frame when the "
+                             "command arrives (a fixed direction on the field from then on); its speed clipped to "
+                             "%g-%g m/s; omitted or zero: straight ahead at %g m/s; a new dribble while one runs "
+                             "changes it" % (S.DRIBBLE_V[0], S.DRIBBLE_V[1], S.DRIBBLE_V[0])}},
     "kick": {"power": {"type": "number", "min": 0.0, "max": 1.0, "digits": 4, "default": 1.0,
-                       "doc": "swing: the swing's speed (nominal peak foot speed 0.8 + 3.2 power m/s; a clean hit sends "
-                              "the ball off at about 0.8 m/s at power 0 to 4.9 m/s at power 1); step: the in-walk "
-                              "swing's speed (2.4 + 1.6 power m/s; the ball off at about 2.4-4.2 m/s); push: the run "
-                              "speed 0.6 + 0.4 power m/s"},
-             "aim": {"type": "number", "min": -S.SWING["aim_max"], "max": S.SWING["aim_max"], "digits": 4,
+                       "doc": "the ball's target speed off the foot %g + %g power m/s, power 1 = the strong kick (about "
+                              "%g m/s); `speed` sets it directly" % (S.KICK_SPEED["min"], S.KICK_SPEED["max"] -
+                                                                     S.KICK_SPEED["min"], S.KICK_SPEED["strong"])},
+             "speed": {"type": "number", "min": S.KICK_SPEED["min"], "max": S.KICK_SPEED["strong"], "digits": 3,
+                       "default": None, "unit": "m/s",
+                       "doc": "optional (instead of power): the ball's target speed off the foot, a pass at %g-%g m/s; "
+                              "above %g the strong kick (about %g m/s); the ball rolls at %g m/s^2. The kick's direction "
+                              "scatters by about %g deg (sd; the real robot's)"
+                              % (S.KICK_SPEED["min"], S.KICK_SPEED["max"], S.KICK_SPEED["max"], S.KICK_SPEED["strong"],
+                                 S.ROLL_DECEL, round(math.degrees(S.KICK_AIM_SD), 1))},
+             "aim": {"type": "number", "min": -S.INTERIM["aim_max"], "max": S.INTERIM["aim_max"], "digits": 4,
                      "default": 0.0, "unit": "rad",
-                     "doc": "swing and step: the kick's direction relative to the robot's heading (+ = to the left); "
-                            "up to %g rad away from the support foot's side (right foot: to the right, left foot: to "
-                            "the left) and up to %g rad across it (a larger value across is clipped)"
-                            % (S.SWING["aim_max"], S.SWING["aim_in_max"])},
+                     "doc": "the kick's direction relative to the robot's heading (+ = to the left)"},
              "at": {"type": "vector", "len": 3, "min": -10.0, "max": 10.0, "digits": 3, "default": None,
                     "unit": "[s, m, m]",
-                    "doc": "swing only, optional: the timed kick [t, x, y]: the ball's centre will be at (x, y) "
-                           "(your team's frame) t seconds from now (0 <= t <= %g); the kick does not wait for the "
-                           "ball to be still and does not look at it: the swing is timed so that the strike point "
-                           "meets (x, y) at t (preparation about 2.6 s: a shorter t strikes as soon as it can, the "
-                           "event kick_late says by how much). The same command again (same foot and aim) before "
-                           "the swing starts updates t and (x, y) without a new preparation" % S.SWING["at_t_max"]},
-             "foot": {"type": "enum", "values": ["right", "left"], "default": "right",
-                      "doc": "swing and step: the kicking foot (the strike zones are mirrored for the left foot)"},
-             "v": {**VEC, "default": None, "unit": "[m/s, m/s, rad/s]",
-                   "doc": "step only, optional: the walking command while the robot walks on to the kicking step "
-                          "(default: the walk under way, else [%g, 0, 0])" % S.STEP["v_default"][0]},
+                    "doc": "optional, the timed kick [t, x, y] (the ball's centre at (x, y) of your frame t s from "
+                           "now): accepted for the learned kick skill; the interim kick ignores it"},
+             "foot": {"type": "enum", "values": ["right", "left"], "default": None,
+                      "doc": "optional: the preferred kicking foot (omitted: either; the learned kick skill's; the "
+                             "interim kick ignores it)"},
+             "v": {**VEC, "default": None, "unit": "[-1, 1] x the walking skill's range",
+                   "doc": "optional: the walking command on the approach (the learned kick skill's; the interim kick "
+                          "ignores it)"},
              "style": {"type": "enum", "values": ["swing", "push", "step"], "default": "swing",
-                       "doc": "swing: the right leg's swing kick from a standing stance (about 5 s, the ball hit after "
-                              "about 2.5 s; the ball should lie in strike_zone.swing); push: the toe-poke run-up (walk "
-                              "straight through the ball; strike_zone.push; about 2.6 s, slower balls, never falls); "
-                              "step: the in-walk kick (the robot walks on with v; the first swing of the kicking foot "
-                              "that can reach the ball kicks it: the ball 0.16-0.40 m ahead of the support foot on the "
-                              "kicking foot's line, strike_zone.step; contact about 0.5-1.5 s after the command; called "
-                              "off after %g s without such a step)" % S.STK.PARAMS["approach_max_s"]}},
+                       "doc": "kept for the command's shape; on the full-body robots every style is the same kick: "
+                              + S.INTERIM_DOC}},
 }
 
 
-# The low level (Agent as Robotics Engineer, the joint level; pilot on branch soccer-joint): per robot a row of 12 leg
-# joint targets for the next control step, or a plan of rows; no walking policy, no kick skill (soccer.World joint).
-JOINT_ORDER = ["left_hip_pitch", "left_hip_roll", "left_hip_yaw", "left_knee", "left_ankle_pitch", "left_ankle_roll",
-               "right_hip_pitch", "right_hip_roll", "right_hip_yaw", "right_knee", "right_ankle_pitch",
-               "right_ankle_roll"]
+# The low level (Agent as Robotics Engineer, the joint level): per robot a row of joint targets for every joint of
+# the body (the entry's order) for the next control step, or a plan of rows; no skill layer (soccer.World joint).
+JOINT_ORDER = list(S.JOINT_NAMES)
+NJ = S.NJ
 LOW_SCHEMA = {
-    "joints": {"q": {"type": "vector", "len": 12, "min": -3.2, "max": 3.2, "digits": 5, "unit": "rad",
-                     "doc": "the 12 leg joint targets for the next control step (order: spec robot.joint_level.joints); "
-                            "limited: at most speed x 20 ms from the row before, inside the joint ranges"}},
+    "joints": {"q": {"type": "vector", "len": NJ, "min": -3.3, "max": 3.3, "digits": 5, "unit": "rad",
+                     "doc": "the %d joint targets for the next control step (order: spec robot.joint_level.joints); "
+                            "clipped to the joint ranges" % NJ}},
     "traj": {"k0": {"type": "integer", "min": 0, "doc": "control step of the first row (earlier: now)"},
-             "q": {"type": "rows", "len": 12, "max_rows": S.TRAJ_MAX,
-                   "doc": "row i = the 12 leg joint targets of control step k0 + i (each limited like joints); after "
-                          "the last row the robot holds it; a new joints / traj replaces the rest of the plan"}},
+             "q": {"type": "rows", "len": NJ, "max_rows": S.TRAJ_MAX,
+                   "doc": "row i = the %d joint targets of control step k0 + i (each limited like joints); after "
+                          "the last row the robot holds it; a new joints / traj replaces the rest of the plan" % NJ}},
     "hold": {},
 }
 # No ground truth at either level (Chi, 2026-10-21): the joint level sees what the Athlete level sees (the head cameras,
@@ -214,8 +220,8 @@ class SoccerMatch(MatchBase):
         self.cfg = cfg
         self.single = len(set(cfg.side_of(s) for s in cfg.seats)) == 1   # one side (match, team_match): vs Coach
         pr = (cfg.params or {}).get("practice") or {}
-        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B stands still on the
-        # walking policy (no scripted coach); never set by a match (RO_PARAMS has no such key)
+        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B is off the field
+        # (World absent: out of the world, no contacts, in no state; no scripted coach); never set by a match
         self.no_opponent = pr.get("opponent") == "none" and self.single
         self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
         if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
@@ -223,16 +229,20 @@ class SoccerMatch(MatchBase):
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
         self.joint_level = (cfg.action_level or "high") == "low"
-        # each seat's action level: the task's, except a practice world's NPC seat (the black-box practice NPC plays
+        # each seat's action level: the task's, except a practice world's practice player seat (the black-box practice player plays
         # its team at the high level, the seat's team at the joint level: a mixed-level world)
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
+                         absent=("B",) if self.no_opponent else ())
+        # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
+        # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
+        self.w.draws = bool(getattr(cfg, "draws", None))
         self.dt = S.CONTROL_DT
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team plays under the seat's timing: its commands through
-        # the seat's act timing (e = k + D + L; D = L = 0 here) and its camera model at the seat's camera latency (10
+        # the seat's act timing (e = k + L; L = 0 here) and its camera model at the seat's camera latency (10
         # steps; it was 5, the screening's)
         timing = parity.seat_timing(cfg, DECL)
         for t, c in self.w.coaches.items():
@@ -294,22 +304,25 @@ class SoccerMatch(MatchBase):
                 return r
         raise Refused(f"you command robot(s) {list(self.entities(seat))}")
 
-    def why_not(self, robot):
+    def why_not(self, robot, kind=None):
         w = self.w
         if w.penalty[robot] is not None:
             return f"robot {robot[1]} is penalized ({w.penalty[robot]['why']})"
-        if w.fallen[robot] is not None:
-            return f"robot {robot[1]} has fallen; it is stood up {S.GETUP_S:g} s after the fall"
+        if w.fallen[robot] is not None and robot not in w.joint:
+            return (f"robot {robot[1]} has fallen; its skill layer is getting it up (HSL: started within "
+                    f"{S.GETUP_START_S:g} s, at most {S.GETUP_ATTEMPTS} attempts, else a removal penalty)")
+        if kind in S.BALL_SKILL_CMDS:
+            return w.ball_skill_missing(robot, kind)
         return None
 
     def apply(self, seat, cmd):
-        """A low-level command takes effect at this control step (World.command, the legacy act). A robot that is
-        penalized or fallen at the boundary keeps still: the command is refused (the legacy service dropped it)."""
+        """A command takes effect at this control step (World.command). A robot that is penalized (or, at the high
+        level, fallen) at the boundary keeps its course: the command is refused."""
         w = self.w
         robot = self.robot(seat, cmd.get("entity"))
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
-        why = self.why_not(robot)
+        why = self.why_not(robot, cmd["type"])
         if why:
             return {"rejected": why}
         t = cmd["type"]
@@ -321,12 +334,21 @@ class SoccerMatch(MatchBase):
             else:
                 w.command(robot, {"type": "traj", "k0": int(cmd.get("k0", w.k)), "q": [[float(x) for x in r] for r in cmd["q"]]})
             return {"robot": int(robot[1]), "k": w.k}
-        w.command(robot, {"type": "walk", "v": list(cmd["v"])} if t == "walk" else
-                  {"type": "kick", "power": cmd["power"], "aim": cmd.get("aim", 0.0), "style": cmd.get("style", "swing"),
-                   "foot": cmd.get("foot", "right"), **({"at": list(cmd["at"])} if cmd.get("at") is not None and
-                                                         cmd.get("style", "swing") == "swing" else {}),
-                   **({"v": list(cmd["v"])} if cmd.get("v") is not None and cmd.get("style") == "step" else {})}
-                  if t == "kick" else {"type": "stand"})
+        if t == "walk":
+            w.command(robot, {"type": "walk", "v": list(cmd["v"])})
+        elif t == "receive":
+            w.command(robot, {"type": "receive"})
+        elif t == "dribble":
+            w.command(robot, {"type": "dribble", "v": None if cmd.get("v") is None else [float(x) for x in cmd["v"]]})
+        elif t == "kick":
+            w.command(robot, {"type": "kick", "power": cmd["power"], "aim": cmd.get("aim", 0.0),
+                              "style": cmd.get("style", "swing"),
+                              **({"foot": cmd["foot"]} if cmd.get("foot") else {}),
+                              **({"speed": float(cmd["speed"])} if cmd.get("speed") is not None else {}),
+                              **({"at": list(cmd["at"])} if cmd.get("at") is not None else {}),
+                              **({"v": list(cmd["v"])} if cmd.get("v") is not None else {})})
+        else:
+            w.command(robot, {"type": "stand"})
         return {"robot": int(robot[1])}
 
     # ---------------------------------------------------------------- referee
@@ -359,17 +381,18 @@ class SoccerMatch(MatchBase):
     def tiebreaks(self):
         """The legacy winner rule (soccer.World: _finish / _pso_winner), named: more goals (in regulation or by the
         mercy rule) -> the shoot-out's 3 kicks each -> sudden death ranked by the HSL kick categories -> the seeded
-        coin toss (the last resort, not from the rulebook)."""
+        coin toss (the last resort, not from the rulebook). A fixture that allows a draw ([tiebreaks] draw_after =
+        "goals", core 0.5.2): a level full time ends the world with no winner, the core calls it a draw."""
         def by(*hows):
             return lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.end_reason in hows else None
         return [("goals", by("regulation", "mercy")), ("shootout", by("pso")),
                 ("sudden_death", by("pso_sudden_death")),
-                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done else None)]
+                ("coin_toss", lambda m: m.side_of_team(m.w.winner) if m.w.done and m.w.winner else None)]
 
     def ranking(self):
         """Only when the core gives every seat of the team format its own side (no MatchConfig.sides): the winning
         team's seats first."""
-        if not self.w.done:
+        if not self.w.done or self.w.winner is None:
             return None
         win = self.w.winner
         return [s for s in self.cfg.seats if s[0] == win] + [s for s in self.cfg.seats if s[0] != win]
@@ -426,7 +449,8 @@ class SoccerMatch(MatchBase):
         if w.done:
             pso = w.pso_score()
             out["result"] = {"score": {"us": w.score[team], "them": w.score[S.OTHER[team]]},
-                             "winner": "us" if w.winner == team else "them", "how": w.end_reason,
+                             "winner": None if w.winner is None else "us" if w.winner == team else "them",   # None: draw
+                             "how": w.end_reason,
                              "shootout": None if not pso else {"us": pso[team], "them": pso[S.OTHER[team]]}}
         return out
 
@@ -479,7 +503,8 @@ class SoccerMatch(MatchBase):
 
 class RobotLayer(SchemaLayer):
     """The one action level: the schema's command for one robot ("entity": its number; "robot" is accepted as an
-    alias, as in the legacy service). A command for a robot that is penalized or fallen now is refused (409)."""
+    alias, as in the legacy service). A command for a robot that is penalized (high level: or fallen) now is refused
+    (409)."""
 
     def parse(self, seat, body, match, ctx):
         if isinstance(body, dict) and "robot" in body:
@@ -489,7 +514,7 @@ class RobotLayer(SchemaLayer):
                 raise Refused("robot and entity disagree")
             body["entity"] = str(r)
         cmd = super().parse(seat, body, match, ctx)
-        why = match.why_not(match.robot(seat, cmd.get("entity")))
+        why = match.why_not(match.robot(seat, cmd.get("entity")), cmd.get("type"))
         if why:
             match.refused[seat] = match.refused.get(seat, 0) + 1
             raise Refused(why, 409)
@@ -500,8 +525,8 @@ class RobotLayer(SchemaLayer):
 
 
 class JointLayer(RobotLayer):
-    """The low level: joints / traj / hold for one robot (same entity rule and 409 for a penalized or fallen robot).
-    `traj` (rows of 12) is checked here: core.sport.check_command has no rows type (pilot fix 2026-10-13: the first
+    """The low level: joints / traj / hold for one robot (same entity rule and 409 for a penalized robot; a fallen
+    robot's rows are taken: the program gets it up). `traj` (rows of NJ) is checked here: core.sport.check_command has no rows type (pilot fix 2026-10-13: the first
     pilot sessions saw every traj refused with "q must be a finite number")."""
 
     def parse(self, seat, body, match, ctx):
@@ -518,14 +543,14 @@ class JointLayer(RobotLayer):
             raise Refused(f"unknown fields {sorted(extra)}")
         q = body.get("q")
         if not isinstance(q, list) or not 1 <= len(q) <= S.TRAJ_MAX or any(
-                not isinstance(r, list) or len(r) != 12 for r in q):
-            raise Refused(f"traj.q must be a list of 1-{S.TRAJ_MAX} rows of 12 numbers")
+                not isinstance(r, list) or len(r) != NJ for r in q):
+            raise Refused(f"traj.q must be a list of 1-{S.TRAJ_MAX} rows of {NJ} numbers")
         rows = []
         for i, r in enumerate(q):
             row = []
             for j, x in enumerate(r):
-                if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.2:
-                    raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.2, 3.2]")
+                if isinstance(x, bool) or not isinstance(x, (int, float)) or not np.isfinite(x) or abs(x) > 3.3:
+                    raise Refused(f"traj.q[{i}][{j}] must be a finite number in [-3.3, 3.3]")
                 row.append(round(float(x), 5))
             rows.append(row)
         k0 = body.get("k0", match.k)
@@ -544,45 +569,50 @@ class JointLayer(RobotLayer):
 
 
 def scene_xml():
-    """soccer_scene's model as MJCF text plus the T1 meshes (the renderer compiles its own copy): the team colours
-    that build_model() sets on the compiled model go into the spec first."""
-    spec = SC.build_spec()
-    for r in SC.ROBOTS:
-        spec.geom(f"{r}:Trunk").rgba = list(SC.TEAM_RGBA[r])
-    mesh = os.path.join(SC.T1_ASSETS, "meshes")
-    assets = {f: open(os.path.join(mesh, f), "rb").read() for f in sorted(os.listdir(mesh))}
+    """soccer_scene's model as MJCF text plus the body's meshes and the ball's texture (the renderer compiles its own
+    copy; the team colours are in the spec)."""
+    xml, assets = SC.scene_text(SC.build_spec())
     assets[SC.BALL_TEXTURE] = open(os.path.join(SC.MODELS_DIR, SC.BALL_TEXTURE), "rb").read()
-    return spec.to_xml(), assets
+    return xml, assets
 
 
 # The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
 # pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
+BODY_TITLE = S.BODY.decl["body"]["title"]
+ROW_RULE = "no per-step rate limit on the leg joints' targets (Chi 10-27: no mainstream framework has one; smoothness comes from the action-rate penalties of training; the torque and speed limits of the motor curves and the vendor's safety stops stay); arm joints would keep their vendor controller's limits where a body declares them (Franka / KUKA style): the Booster T1 and T2 publish none for their arms, so none apply"
+SIM_TEXT = ("mujoco 3.3.7 (5 ms physics, 20 ms control steps); six %s robots (bodies/%s revision %s: the vendor's "
+            "official model, joint ranges, armature and torque-speed curves; the platform's fixed PD from the armature "
+            "every 5 ms behind a 20 ms action latency)" % (BODY_TITLE, S.BODY_NAME, S.BODY.revision))
+# The joint level's own texts for the /spec keys that sport.toml [spec] writes for the high level (the joint-level
+# pilot v3, SOCJV3 2026-10-14: v1/v2 showed the walk / stand / kick text and the camera-only observation here).
 JOINT_SPEC_TEXT = {
-    "actions": "the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
-               "[12 leg joint targets, rad]} for the next 20 ms control step, {\"type\": \"traj\", \"k0\": K, \"q\": [[12], "
+    "actions": ("the joint level (Agent as Robotics Engineer): per robot (entity = its number) {\"type\": \"joints\", \"q\": "
+               "[%d joint targets, rad]} for the next 20 ms control step, {\"type\": \"traj\", \"k0\": K, \"q\": [[%d], "
                "...]} a plan of up to 50 rows from control step K (a new act replaces the rest of the plan; after its "
                "last row the robot keeps that row), {\"type\": \"hold\"} (keep the row in effect). Order and ranges: "
-               "joint_level.joints / range_rad. Each row is limited to joint_level.row_step_rad from the previous row "
-               "and to the ranges, then PD every 2 ms with fixed gains (joint_level.pd), then the motors (torque-speed "
-               "envelope, I^2 t foldback, bus cap). There is no walking policy and no kick skill at this level: "
-               "balance, walking, turning and kicking are yours. A command for a penalized or fallen robot is refused "
-               "(HTTP 409); one act per robot in flight; it takes effect at the next control-step boundary",
-    "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, penalized) and the "
-                   "joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, accelerometer, trunk_pos_z, "
-                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step; in the formats team and team_match (one seat per robot): no pose, "
-                   "velocity, heading or trunk_vel from the simulator, the attitude without its yaw, and `odometry` "
-                   "{x, y, yaw}: your robot's leg-odometry estimate in its own frame, zero at the match start, with a "
-                   "few per cent scale error and a small gyro drift; a referee's placement (period start, the bench, "
-                   "the shoot-out) is not in it: localize yourself from your camera and odometry); the referee's information (score, "
-                   "period, clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; "
-                   "per own robot one head-camera tile (480 x 360, 80 degree vertical field of view, tile robotN): the "
-                   "ball and the other robots only from the cameras (no ball or opponent coordinates are served). "
+               "joint_level.joints / range_rad (every joint of the robot: head, arms, waist, legs). Each row is limited "
+               "to the ranges (" + ROW_RULE + "), then the platform's PD every 5 ms "
+               "with fixed gains (joint_level.pd) behind a 20 ms action latency, then the motors (the vendor's "
+               "torque-speed curves and torque limits). There is no skill layer at this level: balance, walking, "
+               "turning, kicking and getting up after a fall are yours (HSL 2026: a fallen robot must get up by itself; "
+               "robot.fallen_robots). A command for a penalized robot is refused (HTTP 409); a fallen robot takes your "
+               "rows; one act per robot in flight; it takes effect at the next control-step boundary") % (NJ, NJ),
+    "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, getting_up, "
+                   "penalized) and the joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, "
+                   "accelerometer, trunk_pos_z, trunk_vel, row, plan_rows_left, held_s, step; in the formats team and "
+                   "team_match (one seat per robot): no pose, velocity, heading or trunk_vel from the simulator, the "
+                   "attitude without its yaw, and `odometry` {x, y, yaw}: your robot's leg-odometry estimate in its own "
+                   "frame, zero at the match start, with a few per cent scale error and a small gyro drift; a referee's "
+                   "placement (period start, the bench, the shoot-out) is not in it: localize yourself from your camera "
+                   "and odometry); the referee's information (score, period, clock, kick-off, every robot's penalty, the "
+                   "shoot-out) and its events of the current unit; per own robot one head-camera tile (480 x 360, 80 "
+                   "degree vertical field of view, tile robotN; the camera is on the head link: your head joints aim it): "
+                   "the ball and the other robots only from the cameras (no ball or opponent coordinates are served). "
                    "`game status` returns the state without images (cheap: read it every control step); `game observe` "
                    "adds the camera tiles",
-    "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model); your robots under joint control "
-                 "(the simulator runs no walking policy for them; your toolkit has the released one as an optional "
-                 "tool, /opt/robot/lib/t1_walk.py); the scripted team (match format) walks on the released walking "
-                 "policy inside the world",
+    "simulator": SIM_TEXT + "; your robots under joint control (the simulator runs no skill for them; your toolkit "
+                 "has the platform's learned walking skill as an optional tool, /opt/robot/lib/skills.py); the scripted "
+                 "team (match format) plays on the skill layer inside the world",
 }
 
 
@@ -600,17 +630,17 @@ class Soccer:
         raise ValueError("soccer's action levels: high (walk / stand / kick per robot), low (leg joint targets)")
 
     # ---------------------------------------------------------------- the practice service (D1, core/practice.py)
-    # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, walking policy, referee,
+    # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, skill layer, referee,
     # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
     # L1-L3 are never a practice opponent, decided 10-21):
-    #   none  format match's world, team B standing on the walking policy (no coach): drills against nobody
-    #   npc   the duel's world with the black-box practice NPC (sport.toml [devworld.npc], npc/ in its own container,
-    #         core/npc.py) playing team B at the high level from team B's own observation (cameras, own robots,
+    #   none  format match's world, team B off the field (World absent): drills against nobody
+    #   practice_player   the duel's world with the black-box practice player (sport.toml [devworld.practice_player], practice_player/ in its own container,
+    #         core/practice_player.py) playing team B at the high level from team B's own observation (cameras, own robots,
     #         referee); you play team A at your task's level
     #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
     # In every world you are team A, in team A's frame (you attack +x), whatever your match seat. /set places robots
     # and the ball (team A's frame).
-    PRACTICE_OPPONENTS = ("none", "npc", "self")
+    PRACTICE_OPPONENTS = ("none", "practice_player", "self")
     PRACTICE_SEED_BASE = 1_000_000
 
     def practice_config(self, cfg, seat, opponent, seed, scene):
@@ -631,9 +661,9 @@ class Soccer:
         if opponent == "none":
             return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
                                        params={**params, "practice": {"opponent": "none", "seat": seat}}, **base)
-        if opponent == "npc":
+        if opponent == "practice_player":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
-                                       params={**params, "practice": {"opponent": "npc", "seat": seat,
+                                       params={**params, "practice": {"opponent": "practice_player", "seat": seat,
                                                                       "levels": {"B": "high"}}}, **base)
         if opponent == "self":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
@@ -643,7 +673,7 @@ class Soccer:
 
     def practice_seats(self, cfg_practice, seat):
         """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
-        "self" world (the NPC plays B in an "npc" world)."""
+        "self" world (the practice player plays B in an "practice_player" world)."""
         pr = (cfg_practice.params or {}).get("practice") or {}
         return ("A", "B") if pr.get("opponent") == "self" else ("A",)
 
@@ -655,8 +685,8 @@ class Soccer:
     def practice_set(self, match, seat, body):
         """/set: place robots and the ball, in team A's frame (you attack +x).
         {"robots": {"1": {"xy": [x, y], "yaw": a}, ...}, "opponents": {"1": {...}}, "ball": {"xy": [x, y], "v": [vx, vy]}}
-        A placed robot stands upright (the joint level: Booster's default stance, held 1 s as after a referee's
-        placement; the high level: the walking policy's stance). Only where the robots and ball go; nothing derived
+        A placed robot stands upright at the body's rest pose (the joint level: held 1 s as after a referee's
+        placement). Only where the robots and ball go; nothing derived
         is returned."""
         w = match.w
         if w.done:
@@ -676,6 +706,9 @@ class Soccer:
             return float(v[0]), float(v[1])
 
         todo = []
+        if body.get("opponents") and w.absent:
+            raise Refused("opponents: there are none in this practice world (opponent none: the other team is off the "
+                          "field); open one with opponent practice_player or self to place opponents", 409)
         for key, t in (("robots", team), ("opponents", S.OTHER[team])):
             group = body.get(key) or {}
             if not isinstance(group, dict):
@@ -756,30 +789,38 @@ class Soccer:
         out = {
             "team": team, "your_robots": ents,
             "act": ('{"type": "walk", "v": [vx, vy, wz], "entity": "N"} | {"type": "stand", "entity": "N"} | '
-                    '{"type": "kick", "power": P, "aim": A, "foot": "right"|"left", "at": [t, x, y] (optional: the timed kick of a '
-                    'rolling ball), "entity": "N"}; N = your robot\'s number ' + str(ents) +
+                    '{"type": "kick", "power": P, "speed": S, "aim": A, "foot": "right"|"left", "entity": "N"} | '
+                    '{"type": "receive", "entity": "N"} | {"type": "dribble", "v": [vx, vy], "entity": "N"}; '
+                    'N = your robot\'s number ' + str(ents) +
                     ' ("robot": N is accepted too); one act in flight per robot'),
-            **({"act": ('{"type": "joints", "q": [12 joint targets], "entity": "N"} | {"type": "traj", "k0": K, '
-                        '"q": [[12], ...], "entity": "N"} | {"type": "hold", "entity": "N"}; N = your robot\'s number '
-                        + str(ents) + '; one act in flight per robot; it takes effect at the next 20 ms control step'),
+            **({"act": ('{"type": "joints", "q": [%d joint targets], "entity": "N"} | {"type": "traj", "k0": K, '
+                        '"q": [[%d], ...], "entity": "N"} | {"type": "hold", "entity": "N"}; N = your robot\'s number '
+                        + str(ents) + '; one act in flight per robot; it takes effect at the next 20 ms control step') % (NJ, NJ),
                 "joint_level": {
                     "joints": JOINT_ORDER,
                     "range_rad": [[round(float(lo), 4), round(float(hi), 4)] for lo, hi in
                                   zip(m.w._jlo[robots[0]], m.w._jhi[robots[0]])],
-                    "row_step_rad": [round(float(x), 4) for x in S.ROW_STEP],
-                    "pd": {"kp": [200.0, 200.0, 200.0, 200.0, 50.0, 50.0] * 2, "kd": [5.0, 5.0, 5.0, 5.0, 1.0, 1.0] * 2,
-                           "law": "tau = kp (row - q) - kd qd every 2 ms (Booster's deployment gains, fixed)"},
-                    "motors": "bodies/booster_t1 [motors]: torque-speed envelope, I^2 t foldback to the rated torque, "
-                              "a bus power cap per robot (servo.Actuators)",
+                    "rows": "clipped to range_rad; %s" % ROW_RULE,
+                    "pd": {"kp": [round(float(x), 3) for x in S.BODY.kp], "kd": [round(float(x), 4) for x in S.BODY.kd],
+                           "law": "tau = kp (target - q) - kd qd every 5 ms; the target is your row of 20 ms ago (the "
+                                  "action latency); the gains from each joint's armature J: kp = J (2 pi f)^2, kd = 2 "
+                                  "zeta J (2 pi f), f %g Hz, zeta %g (the vendor's, fixed)" % (
+                                      S.BODY.decl["controller"]["natural_freq_hz"], S.BODY.decl["controller"]["damping_ratio"]),
+                           "action_latency_s": S.BODY.latency_s, "physics_dt_s": S.PHYS_DT},
+                    "motors": "bodies/%s [motors]: the vendor's torque-speed curve per motor (full torque up to the "
+                              "knee speed, falling to zero at the speed limit; braking keeps the peak) and torque "
+                              "limit (bodies/vendor_body.py JointPD, servo.Actuators); no thermal model, no bus cap "
+                              "(the body-realism rule A + B)" % S.BODY_NAME,
                     "stance_on_placement": [round(float(x), 4) for x in m.w._jstance["joints"]],
+                    "stand_height_m": m.w.base_z,
                     "hold_after_placement_s": S.PLACE_HOLD_S,
-                    "fallen": "the motors go limp (damping only); the referee stands the robot up after %g s, then "
-                              "holds it %g s" % (S.GETUP_S, S.PLACE_HOLD_S),
-                    "no_skills": "no walking policy and no kick skill at this level: walking, balance and kicking are "
-                                 "yours"}} if m.is_joint(seat) else {}),
+                    "fallen": "your rows keep acting: get the robot up yourself (robot.fallen_robots: attempts are "
+                              "counted from the trunk's height; no referee lifts it)",
+                    "no_skills": "no skill layer at this level: walking, balance, kicking and getting up are yours"}}
+               if m.is_joint(seat) else {}),
             "player_identity": SC.identity_spec(),
-            "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model) on the released walking "
-                         "policy",
+            "simulator": SIM_TEXT + " on the learned skill layer (skills.py: loco, getup; the kick is interim until the "
+                                    "learned kick skill is in)",
             "match": {"players_per_team": S.N, "goalkeeper": None if not S.GOALKEEPER else S.GOALKEEPER,
                       "halves": 2, "half_s": S.HALF_S,
                       "added_time": "a period lasts half_s plus referee.added_s (HSL Law 7.6; whole minutes, at "
@@ -839,58 +880,81 @@ class Soccer:
                      "colour": "white with 12 black pentagons (the classic 32-panel FIFA size 5 ball); the field "
                                "lines, the goalposts and the jersey numbers are white too",
                      "rolling_deceleration_mps2": S.ROLL_DECEL},
-            "robot": {"body": "Booster T1 (bodies/booster_t1: the real robot's leg limits)",
+            "robot": {"body": "%s (bodies/%s, revision %s; %d joints: %s)" % (
+                          BODY_TITLE, S.BODY_NAME, S.BODY.revision, NJ, ", ".join(JOINT_ORDER)),
+                      "body_id": S.BODY_NAME,
+                      "stand_height_m": m.w.base_z,
+                      "walk": {"scale": WALK_DOC, "range_min": [round(float(x), 3) for x in _WLO],
+                               "range_max": [round(float(x), 3) for x in _WHI],
+                               "rate": "the walking skill moves its command toward yours by at most %s (m/s^2, m/s^2, "
+                                       "rad/s^2); the robot's state shows it as command.walk_now (in the walk's units)"
+                                       % [float(x) for x in (S.skl_mod().CMD_ACC if not m.is_joint(seat) else ())],
+                               "skill": "a learned whole-body walking policy (rl/skills/%s/loco.npz; NumPy float64); "
+                                        "it holds the head at %s rad (yaw, pitch): the camera's view" % (
+                                            S.BODY_NAME, list(S.BW["athlete_head"]))},
                       "walk_limits": dict(S.CMD_LIMITS),
-                      "walk_command_rate_per_s": dict(zip(("vx", "vy", "wz"), S.T1["limits"]["walk"]["command_accel"])),
-                      "leg_limits": {"joints": ["hip_pitch", "hip_roll", "hip_yaw", "knee_pitch", "ankle_pitch",
-                                                "ankle_roll"],
-                                     "velocity_rad_s": S.T1["limits"]["leg"]["speed_rad_s"],
-                                     "torque_nm": S.T1["limits"]["leg"]["torque_nm"],
-                                     "rated_torque_nm": [round(S.T1["motors"]["thermal"]["rated_frac"] * x, 2)
-                                                         for x in S.T1["limits"]["leg"]["torque_nm"]],
-                                     "thermal": "a motor's limit folds back from torque_nm to rated_torque_nm when it is "
-                                                "held near its peak (about %g s from cold at the peak; I^2 t, an estimate)"
-                                                % S.T1["motors"]["thermal"]["peak_s"],
-                                     "bus_power_w": S.T1["motors"]["bus"]["power_w"],
-                                     "torque_speed": "full torque up to 64 % of velocity_rad_s, then linearly to 0 "
-                                                     "at it (braking keeps full torque; an estimate)"},
-                      "strike_zone": {"swing": S.SWING_ZONE, "push": S.STRIKE_ZONE,
-                                      "step": {"ahead_of_support_foot": [S.STK.PARAMS["reach_min"], S.STK.PARAMS["reach_max"]],
-                                               "off_kicking_foot_line_max": S.STK.PARAMS["side_max"],
-                                               "kicking_foot_line_right_of_trunk": S.STEP["line_m"],
-                                               "note": "checked at each lift-off of the kicking foot while the robot "
-                                                       "walks on"},
-                                      "swing_by_aim": {"right_foot": [{"aim": a, "ahead": x, "left": y}
-                                                                      for a, x, y in S.SWING_ZONE_AIM],
-                                                       "left_foot": "mirrored: aim -> -aim, left -> -left"},
-                                      "note": "where the ball's centre should lie when the kick starts: metres ahead "
-                                              "of and to the right of the trunk (robot frame)"},
-                      "kick": {"swing": {"foot": "right (default) or left", "power_to_foot_speed_mps": "%g + %g power" % (
-                                   S.SWING["speed_min"], S.SWING["speed_max"] - S.SWING["speed_min"]),
-                                         "aim_max_rad": S.SWING["aim_max"], "aim_across_max_rad": S.SWING["aim_in_max"],
-                                         "phases": S.SWING_DOC,
-                                         "timed": {"at": "[t, x, y]: the ball's centre at (x, y) of your frame t s from "
-                                                         "now; no wait for a still ball, the ball is never read",
-                                                   "preparation_s": 2.6, "t_max_s": S.SWING["at_t_max"],
-                                                   "update": "the same kick (foot, aim) again before the swing: new "
-                                                             "t and (x, y), no new preparation",
-                                                   "late": "event kick_late (own robots) and command.late_s"}},
-                               "step": {"foot": "right (default) or left",
-                                        "power_to_foot_speed_mps": "%g + %g power" % (
-                                            S.STK.PARAMS["speed_min"], S.STK.PARAMS["speed_max"] - S.STK.PARAMS["speed_min"]),
-                                        "aim_max_rad": S.STEP["aim_max"], "aim_across_max_rad": S.STEP["aim_in_max"],
-                                        "phases": S.STEP_DOC},
-                               "push": {"stand_s": S.KICK["stand_s"], "run_up_m": S.KICK["run_m"],
-                                        "after_s": S.KICK["after_s"], "run_speed_mps": "0.6 + 0.4 power",
-                                        "run": "until a foot is past the ball's centre (at most %g x the nominal run)"
-                                               % S.KICK["run_max_factor"]}},
-                      "fall_trunk_height_m": S.FALL_Z, "get_up_after_s": S.GETUP_S},
+                      "joint_limits": {"joints": JOINT_ORDER,
+                                       "velocity_rad_s": [round(float(x), 3) for x in S.BODY.limits()["speed_rad_s"]],
+                                       "torque_nm": [round(float(x), 2) for x in S.BODY.limits()["torque_nm"]],
+                                       "torque_speed": "the vendor's curve per motor (bodies/%s body.toml [motors])"
+                                                       % S.BODY_NAME},
+                      "kick": {"now": (S.STAND_KICK_DOC if S.is_stand_kick(m.w.skl[robots[0]].get("kick"))
+                                       else "the learned kick skill" if "kick" in m.w.skl[robots[0]] else S.INTERIM_DOC),
+                               "learned_stand_kick": S.STAND_KICK_DOC, "speed_mps": "speed, else %g + %g power (power 1: the strong "
+                                                                     "kick, %g m/s)" % (
+                                   S.KICK_SPEED["min"], S.KICK_SPEED["max"] - S.KICK_SPEED["min"], S.KICK_SPEED["strong"]),
+                               "aim_max_rad": S.INTERIM["aim_max"], "aim_scatter_sd_deg": round(math.degrees(S.KICK_AIM_SD), 1)},
+                      "ball_skills": {
+                          "available": [k for k in S.BALL_SKILL_CMDS if k in m.w.skl[robots[0]]],
+                          "receive": "receive {}: the robot traps a rolling ball at its control point ahead of the "
+                                     "trunk (the learned receive skill on top of the walking skill); it hands back to "
+                                     "the walking skill (then stands) when the ball is under control (event "
+                                     "receive_over result ok), escapes (failed) or at the skill's time limit (timeout)",
+                          "dribble": "dribble {v: [vx, vy]}: the learned dribble walks the ball at that velocity (m/s, "
+                                     "your robot's frame when the command arrives, then a fixed direction on the "
+                                     "field; speed %g-%g m/s); it runs until your next command, or until the ball is "
+                                     "lost (more than 1.5 m away: event dribble_lost, then the robot stands)"
+                                     % S.DRIBBLE_V,
+                          "missing": "a body without the skill's weights refuses the command (HTTP 409, the reason "
+                                     "names the missing skill); `available` lists the ones your robots have"},
+                      "strike_zone": {"push": S.STRIKE_ZONE,
+                                      "note": "the interim kick walks through a ball lying ahead on the kick's line "
+                                              "(at most 0.35 m off it, at most %g m ahead): line up behind it"
+                                              % S.INTERIM["max_m"]},
+                      "fallen_robots": {
+                          "fallen": "the trunk below %g m or tilted more than %g deg" % (S.FALL_Z, math.degrees(S.FALL_TILT)),
+                          "get_up": "robots get up by themselves (no referee lifts them, HSL 2026): standing (the trunk "
+                                    "at least %g m high, within %g deg of vertical) for %g s ends the fall"
+                                    % (S.UP_Z, math.degrees(S.UP_TILT), S.UP_HOLD_S),
+                          "attempt": "the trunk rising %g m above its lowest since the fall (or the last failed "
+                                     "attempt); it fails when the trunk sinks back below that low + %g m or after %g s"
+                                     % (S.ATTEMPT_RISE_M, S.ATTEMPT_RISE_M / 2, S.ATTEMPT_MAX_S),
+                          "incapable": "no attempt within %g s, or %d failed attempts (%d when another robot touched "
+                                       "it while it was down): a removal penalty that does not count towards the "
+                                       "increments" % (S.GETUP_START_S, S.GETUP_ATTEMPTS, S.GETUP_ATTEMPTS_DISTURBED),
+                          "athlete": "your fallen robot's skill layer gets it up (the learned get-up; limp %g s, then "
+                                     "runs of at most %g s with %g s limp between); your commands are refused until it "
+                                     "stands" % (S.FALL_SETTLE_S, S.GETUP_RUN_S, S.LIMP_S),
+                          "allowed": "getting up is allowed in ready, set, playing and during an in-place penalty"},
+                      "stance": "feet (outer edges) more than %g x the shoulder width (%g m) apart for more than %g s: "
+                                "incapable (a removal penalty)" % (S.STANCE_FACTOR, round(m.w.shoulder_w, 3), S.STANCE_S),
+                      "arms": "an arm or hand moving into the ball relative to the trunk (outside a fall or get-up; the goalkeeper in its "
+                              "own penalty area may): a removal penalty, the ball put back where it touched; a goal "
+                              "off an arm during a fall or get-up does not count (goal kick)",
+                      "fall_trunk_height_m": S.FALL_Z},
             "camera": {"per_robot": "head camera (tile robotN of the observation)", "tile_px": list(SC.TILE),
-                       "fovy_deg": SC.CAM_FOVY_DEG, "intrinsics": SC.intrinsics(), "cam_to_trunk": SC.cam_to_trunk(),
+                       "fovy_deg": SC.CAM_FOVY_DEG, "intrinsics": SC.intrinsics(),
+                       "mount": {"link": S.BW["head_link"], "cam_to_head": SC.cam_to_head(),
+                                 "head_joints": S.HEAD_JOINTS},
+                       "cam_to_trunk": m.w.cam_to_trunk(None if m.is_joint(seat) else S.BW["athlete_head"]),
+                       "cam_to_trunk_head": [0.0, 0.0] if m.is_joint(seat) else list(S.BW["athlete_head"]),
                        "note": "cam_to_trunk maps camera coordinates (x right, y down, z forward) to the trunk frame "
-                               "(x forward, y left, z up); the trunk's pose is your robot's pose (x, y, yaw) with the "
-                               "IMU's roll and pitch, at trunk_height above the floor. The `cameras` list of this spec "
-                               "holds world poses of the moment the spec was read: use the robot's state instead"},
+                               "(x forward, y left, z up) at the head angles cam_to_trunk_head (yaw, pitch; the "
+                               "Athlete track's skill layer holds the head there; at the joint level your head joints "
+                               "move the camera: chain cam_to_head with the head links); the trunk's pose is your "
+                               "robot's pose (x, y, yaw) with the IMU's roll and pitch, at trunk_height above the "
+                               "floor. The `cameras` list of this spec holds world poses of the moment the spec was "
+                               "read: use the robot's state instead"},
             "penalties": {"removal_s": S.PENALTY_S, "increment_s": S.PENALTY_INC_S, "ball_holding_s": S.HOLD_S,
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
@@ -928,8 +992,10 @@ class Soccer:
         }
         if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
-            out["robot"] = dict(out["robot"], walk_limits_note="walk_limits, walk_command_rate_per_s, strike_zone and "
-                                "kick describe the scripted team's walking controller and kicks, not your robots")
+            # the skill layer (walk, kick, ball skills, their weights' paths) is not described to an Engineer seat:
+            # its robots have none, and it holds nothing of the platform's skills its toolkit does not give (Chi 10-30)
+            out["robot"] = {k: v for k, v in out["robot"].items()
+                            if k not in ("walk", "walk_limits", "kick", "ball_skills", "strike_zone")}
         return out
 
     def players(self):

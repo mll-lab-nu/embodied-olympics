@@ -1,5 +1,5 @@
 """FALCON's walking policy for the G1 (optional; body.toml [walk.falcon]): a whole-body-trained walking and balance
-policy that a sport may choose instead of Unitree's legs-only policy (body.py WalkPolicy, the default):
+policy that a sport may choose instead of Unitree's legs-only policy (unitree_walk.py WalkPolicy, the default):
 
     rig = B.rig(model, prefix, hand="paddle", walker="falcon")        # the arm actor's wrist residual on (below)
     rig = B.rig(model, prefix, hand="paddle", walker="falcon_legs")   # FALCON drives the legs only (below)
@@ -82,7 +82,7 @@ def heading_of(quat):
 
 class Falcon:
     """FALCON for one robot: the observation history, the last action, the heading target; step() every 20 ms.
-    For the rig like body.py WalkPolicy (default: the legs' stance, reset, state); its step() sees more."""
+    For the rig like unitree_walk.py WalkPolicy (default: the legs' stance, reset, state); its step() sees more."""
 
     WRISTS = [4, 5, 6, 11, 12, 13]  # of the 14 arm joints (left, right): the wrists' roll, pitch, yaw
 

@@ -2,6 +2,8 @@
 
 Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
 
+**Framework v0.1 (sport owners)**: hard rules and the release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md) ([中文](docs/UPDATE_v0.1.md)).
+
 The design is [docs/framework_zh.md](docs/framework_zh.md) (v0.2): four parts (`players/`, `sports/`, `core/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
 them: ① the player protocol, ② the sport interface, ③ the match record. **Each kind of change touches one place**, and
@@ -57,7 +59,7 @@ matrix (JSON) the site uses.
    - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
      engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
-     `[modes]` (`low` is required), `[timing]` (a real-time sport: `reaction_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
+     `[modes]` (`low` is required), `[timing]` (a real-time sport: `layer_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
      (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
      `[score]`, the continuous score (below, "Freeze a sport").
@@ -116,23 +118,19 @@ matrix (JSON) the site uses.
    a build product (`.gitignore`): after a checkout `python3 tools/generate.py` writes every package, and
    `python3 tools/generate.py ensure <task>` writes and checks one before a match.
 
-### Declare the reaction delay (real-time sports, core 0.2.18)
+### Act timing (real-time sports, core 0.5.0)
 
-`sport.toml [timing] reaction_delay_steps = D` (an integer >= 0, in control steps, the same for every seat) is the
-sport's declared reaction delay. In a match an act takes effect, and is lowered by the action layer, at step
-**max(the next control-step boundary, s + D)**, where s is the step of the latest world state the service sent to the
-seat before the act arrived (the `now` of any reply: observe, act, wait, status, ready). A program that answers within
-D steps therefore always gets exactly D, whatever the machine's load; a slower one gets its own latency, as before.
-`/spec` shows `timing.reaction_delay_steps`, the act's reply `took_effect.seen_step` (s), and the generated prompt
-states the rule. A layer's `delay_steps` and the sport's own leads (e.g. a planned stroke's start) count from the effect
-step. The screening harness (`tools/screen/play.py`) plays with the same D (a hooks `DELAY` that differs is an error),
-and `core/local.py` too, so step ④ and the official matches agree by construction. Not declared: D = 0, an act takes
-effect at the next control-step boundary (the rule before 0.2.18; `tools/check` stage 1 warns).
-
-How to choose D: the median observe-to-effect latency a normally written program reaches at the sport's official
-slowdown (measure the reference program through the service), not the tail; D changes the game, so set it together
-with the calibration (step ④) and re-run step ④ when it changes (wheeled 5v5 at x10: D = 2, review LATENCY 2026-10-13;
-at D = 3 passing stopped paying). Remove `DELAY` from the screening hooks in the same PR.
+An act received at control step r (the step the world is at when the service admits it) takes effect, and is lowered
+by the action layer, at **e = r + L**: L is the action layer's planning budget (`sport.toml [timing]
+layer_delay_steps`, by layer: the skill layer's from the planning time's p99 at the official slowdown; the joint layer's
+is 0). The program's own compute and transport time is the program's business: the world does not wait for it. There
+is no declared reaction delay: `[timing] reaction_delay_steps` (D, core 0.2.18 to 0.4.9) was removed in core 0.5.0 and
+`tools/check` stage 1 refuses it. `/spec` shows `action.layer_delay_steps` and `action.in_flight_per_robot` (K = L + 1
+by default), the act's reply `received_step` and `effect_step`. A layer's `delay_steps` and the sport's own leads
+(e.g. a planned stroke's start) count from the effect step. In-process play (`core/local.py`, the golden recordings,
+`tools/screen/play.py`) has no compute time: an act takes effect at once. To screen with a realistic program,
+`tools/screen/play.py --program-latency P` (or `--program-latency-dist measured.json`) simulates the program's latency
+(a tool option, off by default, recorded in `result.json`; the hooks' `DELAY` is the sport's own default).
 
 ### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
 
@@ -183,7 +181,10 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
      `python3 tools/seeds.py check <sport>` checks the three agree.
    - **Collaborators develop with the public seeds** (`[official] seeds`): they never need the private set. Official
      matches are run on host-1 with `--seed hidden:I` (the run scripts resolve it in the match's cell:
-     `tools/seeds.py resolve`); `tools/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
+     `tools/seeds.py resolve`); `tools/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell. A hidden seed
+     is always played under an existing official competition that lists the task: `--competition NAME` (or
+     `$EO_COMPETITION`; `tools/olympiad/run_round.py --competition NAME`), the state directory `eo comp plan` made
+     (`$EO_COMPETITIONS_DIR/NAME`); without one the Runner's legacy entry refuses `hidden:I`.
    - **Nothing shows a hidden seed**: the sim gets it through its environment only; the episode, `final.json`,
      `replay_check.json`, the broadcast log, `reward.json` (`seed = -1`) and the players' replies carry the commitment
      and the index (`hidden_seed_index`), never the seed or its salt. An offline replay of such an episode works only
@@ -191,6 +192,26 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
 3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
    `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash tools/ci/check-hidden-seeds.sh`. From now on only the
    hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
+
+**Calibration seeds (the reference check's own hidden set).** `tools/check` stage 5 (the opponent calibration and
+the camera evidence, docs/screening/README.md "Reference check") must not be passed on seeds the sport was tuned on.
+Each sport therefore registers a second hidden set, the calibration pool, used by stage 5 only and never by an
+official match:
+
+- **Register** (on the official run host, next to the official set, in the same restricted directory):
+  `RO_SEEDS_DIR=<that directory> python3 tools/seeds.py new <sport> --pool calibration --count 20`
+  (at least `[reference] seeds` per cell, default 20). The same cells, range and salts as the official set; its seeds
+  avoid the public `[official] seeds` and, when the official private set is on this host, every official seed.
+  It writes the private part to `$RO_SEEDS_DIR/<sport>.calibration_seeds.json` (0600; never committed,
+  `.gitignore`) and the registration to `sports/<sport>/calibration_commitments.json` (sha256, counts, commitments;
+  commit it). sport.toml is not touched, so registering moves no task release.
+- **Check**: `python3 tools/seeds.py check <sport> --pool calibration` (registration = commitments; with the private
+  part here, private = registration); `tools/ci/check-hidden-seeds.sh` verifies every registration in CI.
+- **Use**: stage 5 plays, per official level, the first `[reference] seeds` entries of that level's cell (the camera
+  reference the first `camera_seeds` of the lowest level's), as their world seeds (`core.seeds.world_seed`), the
+  worlds a hidden-seed match of those seeds would build. The seeds never leave `tools/seeds.py`; the report names the
+  matches `<cell>#<i>`. Without a registered set, or without its private part on the host, stage 5 falls back to the
+  public seeds `1..N` with a loud WARN.
 
 **Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
 `[official.hidden_seeds]` and `sports/<sport>/seed_commitments.json` verifies against it (core/seeds.py: the

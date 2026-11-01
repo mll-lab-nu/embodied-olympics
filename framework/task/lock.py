@@ -1,7 +1,8 @@
 """The source manifest (eo-task-manifest/1, manifest.json) and the lock file (eo-task-lock/1, manifest.lock.json) of a
 Task (fw_pattern_1020.md 3.8: "源 manifest 和解析后的 manifest 分开"; fwspec task-manifest / task-lock schemas).
 
-The source manifest names the sources (the sport, its bodies, the core, the renderers) and what is built from them;
+The source manifest names the sources (the sport, its bodies, the core, the renderers; an Engineer Task's preset platform
+policies, sources.policies: bodies/policies.toml, Chi 10-31) and what is built from them;
 the resolver locks every artifact that can change the evaluation to a content digest, computed from the files of the
 generated package (so the same sources always give the same lock), the official image by its pinned digest
 (framework/task/images.py) and the private resources by their commitments (the hidden seed set of tools/frozen.py).
@@ -85,8 +86,10 @@ def components(task: Path) -> dict:
     }
     if (ctx / "seat_files").is_dir():
         out["toolkit"] = canon.digest_files(_tree(task, [f"{crel}/seat_files"]))
-    if (task / "environment" / "practice_npc").is_dir():   # the black-box practice NPC's container mount (10-21)
-        out["practice_npc"] = canon.digest_files(_tree(task, ["environment/practice_npc"]))
+    if (task / "environment" / "practice_world").is_dir():    # the sidecar's full practice tree (weights isolation)
+        out["practice_world"] = canon.digest_files(_tree(task, ["environment/practice_world"]))
+    if (task / "environment" / "practice_player").is_dir():   # the black-box practice player's container mount (10-21)
+        out["practice_player"] = canon.digest_files(_tree(task, ["environment/practice_player"]))
     return out
 
 
@@ -123,6 +126,8 @@ def manifest(ctx: dict, ts: dict) -> dict:
                "renderer": {"name": "renderers", "decl": "renderers/__init__.py"}}
     if ctx.get("uses_kit"):
         sources["kit"] = [{"name": "kit", "decl": "sports/_kit/"}]
+    if ctx.get("policy_records") is not None:     # an Engineer Task: its preset platform policies ([] = none given)
+        sources["policies"] = [dict(r) for r in ctx["policy_records"]]
     arts = {"official_runtime": {"build": f"{recipe}/Dockerfile" if recipe else img,
                                  "includes": ["host_runtime", "world_plugin", "world_decl", "robot_assets", "renderer"]},
             "seat_runtime": {"build": "tools/generate.py (the seat Dockerfile)",
@@ -173,8 +178,11 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
     }
     if "toolkit" in comp:
         arts["toolkit"] = {"ref": f"{sport}-toolkit@{rev}", "digest": comp["toolkit"], "in": "seat_runtime"}
-    if "practice_npc" in comp:                       # in the official image, never in the seat
-        arts["practice_npc"] = {"ref": f"{sport}-practice-npc@{rev}", "digest": comp["practice_npc"],
+    if "practice_world" in comp:                        # the sidecar's practice world: every learned weight, never the seat
+        arts["practice_world"] = {"ref": f"{sport}-practice-world@{rev}", "digest": comp["practice_world"],
+                                  "in": "official_runtime"}
+    if "practice_player" in comp:                       # in the official image, never in the seat
+        arts["practice_player"] = {"ref": f"{sport}-practice-player@{rev}", "digest": comp["practice_player"],
                                 "in": "official_runtime"}
     private = {}
     sp = seed_pool(d, ts["seeds"]["cell"])

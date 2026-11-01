@@ -1,6 +1,7 @@
 """The shared [reference] match hook of tools/check stage 5 (docs/screening/README.md "Reference check"): one match of
-the reference against the scripted opponent, played by tools/screen/play.py, the loop of the step-4 screening (an
-action takes effect D control steps after the observation it answers, lowered at that step; one action in flight).
+the reference against the scripted opponent, played by tools/screen/play.py, the loop of the step-4 screening
+(core/local.py's loop, optionally with a simulated program latency P: an action takes effect P control steps after
+the observation it answers, lowered at that step; one action in flight).
 
 A sport declares the hook in a file of its screening directory (not part of a task's simulator, tools/sportlib.py
 NOT_IN_SIM), e.g. sports/<sport>/screen/reference.py:
@@ -30,10 +31,9 @@ What a sport chooses (everything else is the step-4 loop):
                 hooks' summary() (won, report) and play.py's scores (seat A's side against the others, when numbers)
   delay, every, action_level, opts, max_steps
                 play.py's options (defaults: the hooks' DELAY / ACTION_LEVEL; else delay 0, every 5, the high action
-                level when the sport has one, else its first). The effect delay follows play.py's rule (core 0.2.18):
-                a sport that declares sport.toml [timing] reaction_delay_steps plays with it, and a `delay` that
-                differs is an error (play.py --sport-delay, like the hooks' DELAY); `delay` only counts for a sport
-                that declares none
+                level when the sport has one, else its first). `delay` is the simulated program latency P in control
+                steps (play.py --sport-delay: it stands in for the hooks' DELAY; 0 = off); no sport.toml declaration
+                is read (the declared reaction delay was removed in core 0.5.0)
 
 Levels and seeds come from sport.toml ([formats.<f>] / [official] levels, [reference] seeds / camera_seeds): tools/check
 calls the hook once per (perception, level, seed).

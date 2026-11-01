@@ -10,17 +10,17 @@
 # user's decision: engineer mode = open robot control): the low level's official task is open control - the player's
 # program sends the acro commands at any time (since fw-v1, 10-19, the simulator runs no player code: no on-board
 # controller) and the fly contract is an optional diagnostic. The high level and the world are unchanged.
-# Revision 9 (2026-10-21, the lead's decisions for the release): the match's opponent is a peer pilot (npc.PeerPilot:
-# the camera reference with the player's observation, action level and reaction delay, levels by pace; L3 flies
+# Revision 9 (2026-10-21, the lead's decisions for the release): the match's opponent is a peer pilot (opponent_pilot.PeerPilot:
+# the camera reference with the player's observation, action level and act timing, levels by pace; L3 flies
 # with knowledge of the true course; D11); the low level's failsafe disarms a drone with no acro command in force for
 # 1.5 s; [safe_action], [termination] and the camera latency declared; practice worlds for the duel and the match with
-# the black-box practice partner (npc/).
+# the black-box practice player (practice_player/).
 # Revision 10 (2026-10-22, the sport owner's decisions: each sport trains its own RL opponents; the re-ladder): format
 # match L1 = the revision-9 L1 (level-1 circuit), L2 = the revision-9 L3 (the reference with the true course, level-3
 # circuit), L3 = a racing policy trained with reinforcement learning in a vectorised copy of this world (Swift's
 # method; rl_pilot.py, weights rl/rl_pilot_v1.npz, an official opponent resource) on the level-3 circuit, acting
 # through the engineer interface with the player's timing, reading the true world state (declared in D11); the
-# revision-9 L2 is retired (npc.RETIRED_PEERS, screening only); match/L3 got a new hidden seed set.
+# revision-9 L2 is retired (opponent_pilot.RETIRED_PEERS, screening only); match/L3 got a new hidden seed set.
 
 [sport]
 name = "drone"
@@ -93,7 +93,7 @@ affects_result = false
 [[deviations]]
 id = "D11"
 rule = "C.6 (no scripted opponents in F9U)"
-text = "format match: the opponent is run by the platform (seat opponent, yellow LEDs), at one of three levels (revision 10, the sport owner's re-ladder of 2026-10-22); L1 and L2 are the platform's camera reference program (revision 9: peers of the player), which acts through the player's interface at the task's action level (low: acro commands, high: fly commands through the platform's velocity controller) with the player's reaction delay (each decision takes effect 3 control steps after the state it answers, a decision at most every 3 steps), plans in a process of its own, flies gate 1 in its start slot's half of the opening (gate 1 is exact from game spec start, for every pilot) and keeps clear of the drones it sees ahead with wide margins (it does not see drones behind or beside it, as you do not); L1 flies the level-1 circuit, sees only what a player sees (its own drone's observation fields and its FPV image as a player's observe delivers it: the frame taken 2 control steps before its decision, drawn by the task's renderer 30 ms late; no course or drone position), maps the circuit from its camera on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most 5 m/s, leaving the start line 10 s late; L2 flies the level-3 circuit at the reference's own pace (at most 25 m/s, 0.5 s late) with one declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping it, and still sees the other drone only through its camera; L3 flies the level-3 circuit and is a racing policy trained with reinforcement learning in a vectorised copy of this simulator (PPO on progress toward the next gate, the Swift drone-racing method; npc.PEER[3], rl_pilot.py): it acts through the engineer interface at either action level (acro commands, throttle and body rates within the flight controller's limits, 0.05 s each), one decision every 3 control steps taking effect 3 steps after the state it answers, from a process of its own (its commands recorded), and leaves the start line at once; its declared asymmetries: it reads the true world state instead of a camera (its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity, with which it passes and keeps clear of it)"
+text = "format match: the opponent is run by the platform (seat opponent, yellow LEDs), at one of three levels (revision 10, the sport owner's re-ladder of 2026-10-22); L1 and L2 are the platform's camera reference program (revision 9: peers of the player), which acts through the player's interface at the task's action level (low: acro commands, high: fly commands through the platform's velocity controller) with the player's act timing (each decision takes effect when its plan is done, as your act does when it arrives: its planning time is its own latency; a decision at most every 3 steps), plans in a process of its own, flies gate 1 in its start slot's half of the opening (gate 1 is exact from game spec start, for every pilot) and keeps clear of the drones it sees ahead with wide margins (it does not see drones behind or beside it, as you do not); L1 flies the level-1 circuit, sees only what a player sees (its own drone's observation fields and its FPV image as a player's observe delivers it: the frame taken 2 control steps before its decision, drawn by the task's renderer 30 ms late; no course or drone position), maps the circuit from its camera on lap 1 and flies a racing line at 0.3 x the reference's cornering pace, at most 5 m/s, leaving the start line 10 s late; L2 flies the level-3 circuit at the reference's own pace (at most 25 m/s, 0.5 s late) with one declared asymmetry: it knows the true course (gates, panels, each heat's shutter timing) instead of mapping it, and still sees the other drone only through its camera; L3 flies the level-3 circuit and is a racing policy trained with reinforcement learning in a vectorised copy of this simulator (PPO on progress toward the next gate, the Swift drone-racing method; opponent_pilot.PEER[3], rl_pilot.py): it acts through the engineer interface at either action level (acro commands, throttle and body rates within the flight controller's limits, 0.05 s each), one decision every 3 control steps taking effect when its plan is done (its own latency, as yours), from a process of its own (its commands recorded), and leaves the start line at once; its declared asymmetries: it reads the true world state instead of a camera (its own drone's state, the true course with each heat's shutter timing, and the other drone's true position and velocity, with which it passes and keeps clear of it)"
 affects_result = true
 
 [formats.racing]                      # the qualifying stage, flown alone
@@ -107,7 +107,7 @@ first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot i
 [formats.race]                        # four drones, four heats, start slots rotated, F9U C.6.5.3 points; level 2
 seats = ["A", "B", "C", "D"]
 first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost slot in heat 1; one slot further each heat
-[formats.match]                       # against the peer pilot (seat "opponent", D11; npc.PeerPilot); success = winning the event
+[formats.match]                       # against the peer pilot (seat "opponent", D11; opponent_pilot.PeerPilot); success = winning the event
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the opponent's level (RCB_LEVEL; default 1): L1 flies the level-1 circuit, L2 and L3 the level-3 circuit (plugin.MATCH_COURSE)
@@ -165,6 +165,7 @@ reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the c
 raw_rule = "never: under open control acro commands are accepted at any time (framework/skilleval/inloop.py)"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
 files = { "/opt/drone/toolkit.toml" = "seat/toolkit.toml", "/opt/drone/lib/quad_model.py" = "seat/lib/quad_model.py", "/opt/drone/fly_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{\"type\": \"acro\", \"throttle\": ..., \"rates\": [p, q, r], \"duration\": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers)"
 
@@ -172,7 +173,6 @@ note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's 
 slowdown = 10                         # RCB_SLOWDOWN default (the racing task; the duel task: 20)
 layer_delay_steps = 0                 # L (decision 3): the fly layer plans nothing (FlyLayer.lower installs the velocity target at once,
                                       # its controller ticks in the world); the low level has no layer delay either
-reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
 prepare_timeout_s = 1800              # D2 (pilots 10-18, N9)
@@ -208,7 +208,6 @@ on_exit = "park"
 text = "If your program stops sending acro commands, the last one runs to the end of its duration (at most 1 s), then the sticks are centred (body rates 0, the throttle stays) and 1.5 s later the flight controller's failsafe disarms the motors: the flight ends (reason failsafe), as Betaflight's failsafe stage 2 (drop). A side that leaves an event that goes on (format race) has its drone disarmed and taken off the course."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat and its practice service
-cpus = 6
 memory = "16g"
 
 [actions.cli]                         # the `game` shortcuts per action level (anything else: game act JSON)
@@ -235,22 +234,20 @@ render_threads = 2                    # llvmpipe threads per render process (LP_
                                       # pids_limit 256 ("can't start new thread": the seats' requests were dropped; step 5, 10-17)
 
 [devworld]                            # D1 development world (core/practice.py; pilot 2026-10-18: the racing tasks; 10-21: the duel and the match)
-opponents = ["none", "npc", "self"]   # none = a solo time trial; npc = the practice partner (the black-box practice NPC, [devworld.npc]) in the duel's world; self = the duel's world with both drones yours. The official opponent (the match's scripted pilot, any level) is never offered (decided 10-21)
-opponents_by_format = { racing = ["none"], duel = ["none", "npc", "self"], match = ["none", "npc"] }   # per task (format race: none; it stays a preview)
+opponents = ["none", "practice_player", "self"]   # none = a solo time trial; practice_player = the practice player ([devworld.practice_player]) in the duel's world; self = the duel's world with both drones yours. The official opponent (the match's scripted pilot, any level) is never offered (decided 10-21)
+opponents_by_format = { racing = ["none"], duel = ["none", "practice_player", "self"], match = ["none", "practice_player"] }   # per task (format race: none; it stays a preview)
 set = "place your drone hovering (or flying along the gate's axis) before any gate of any lap of the practice circuit, or at a pose inside the safety line, and choose the crossing it flies next (/set {gate, lap, back_m, speed} or {pos, yaw, vel, crossing}; battery \"full\" recharges it; back_m: 1.0-10.0 m before the gate)"
 max_worlds = 4
 formats = ["racing", "duel", "match"]
-note = "Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {\"level\": 1-3} picks the generator's level (default: the task's). Opponent none: the match's racing event alone (3 rounds; each crash or finish starts the next round, then open a new world). Opponent npc (formats duel and match): the duel's shared world (heats until two wins, at most 5; mid-air collisions, fault calls, warnings and restarts as in the duel) with you on your drone (format match: drone A) and the practice partner on the other: a player program of its own in its own container (not the official opponent at any level; camera-only, it flies the high level's fly commands at up to 6 m/s; about as strong as the match's level 1 by the reference's yardstick: the reference beats it in 9 of 10 duels as it beats level 1 in 9 of 10 high-level matches; it seldom completes the 3 laps alone), scene {\"first\": \"you\" | \"opponent\"} picks who starts from the left slot in heat 1; you see the duel seat's observation fields. Opponent self (format duel): the duel's world with both drones yours (acts {\"A\": [...], \"B\": [...]}). A practice world runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act. Practice never counts."
+note = "Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {\"level\": 1-3} picks the generator's level (default: the task's). Opponent none: the match's racing event alone (3 rounds; each crash or finish starts the next round, then open a new world). Opponent pp (formats duel and match): the duel's shared world (heats until two wins, at most 5; mid-air collisions, fault calls, warnings and restarts as in the duel) with you on your drone (format match: drone A) and the practice player on the other: a player program of its own in its own container (not the official opponent at any level; camera-only, it flies the high level's fly commands at up to 6 m/s; about as strong as the match's level 1 by the reference's yardstick: the reference beats it in 9 of 10 duels as it beats level 1 in 9 of 10 high-level matches; it seldom completes the 3 laps alone), scene {\"first\": \"you\" | \"opponent\"} picks who starts from the left slot in heat 1; you see the duel seat's observation fields. Opponent self (format duel): the duel's world with both drones yours (acts {\"A\": [...], \"B\": [...]}). A practice world runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); every act takes effect as in the match. Practice never counts."
 
-[devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
-name = "npc"                          # its practice opponent name (/new {opponent: npc})
-official = false                      # none of the official opponent's levels (npc.py ScriptedPilot, L1-L3) and not the reference player (builtin_players.py); framework/task/practice.py refuses an NPC that is official or holds an official file
-dir = "npc"                           # sports/drone/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+[devworld.practice_player]             # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/drone/practice_player/ (never in the sim, the seat image or the practice tree)
+official = false                      # none of the official opponent's levels (opponent_pilot.py ScriptedPilot, L1-L3) and not the reference player (builtin_players.py); framework/task/practice.py refuses a practice player that is official or holds an official file
 player = "partner:Partner"            # module:class with core/local.py's player interface (Partner(spec, seat, seed).act(view))
 level = "high"                        # its action level: its acts go through the high level's layer (fly), whatever the task's level
 every = 10                            # it observes every 10 control steps (0.1 s, the reference's cadence) when it has no act in flight
-resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>])
-strength = "screen/npc_hooks.py"      # how its strength is measured (tools/screen/play.py, D = 3); 10-22 (cluster A, docs/screening/drone.md
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_player[_<seat>])
+strength = "screen/practice_player_hooks.py"      # how its strength is measured (tools/screen/play.py, measured at the former reaction delay D = 3); 10-22 (cluster A, docs/screening/drone.md
                                       # 12.2): duels against the reference 4 won of 40 (seats swapped); alone (racing L1 / L2, 10 seeds x 3
                                       # rounds) 1 of 60 rounds finished, median 4 / 5 gates
 
@@ -265,10 +262,10 @@ practice_package = "open"             # package 1, the fully open practice (the 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "race.py", "flyskill.py", "looks.py"]
 public_practice = ["seat", "lowlevel/cases/public.jsonl"]
-private_official = ["builtin_players.py", "npc.py", "rl_pilot.py", "rl", "grade.py", "drill.py", "drill_trial.json", "lowlevel/evaluator.py",
+private_official = ["builtin_players.py", "opponent_pilot.py", "rl_pilot.py", "rl", "grade.py", "drill.py", "drill_trial.json", "lowlevel/evaluator.py",
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
-                    "lowlevel/cases/hidden.jsonl.gz"]   # npc.py: the peer pilot of format match (it imports builtin_players); rl_pilot.py + rl/: L3's policy and weights
-lazy_private = ["plugin.py:npc", "plugin.py:drill", "plugin.py:builtin_players"]   # the peer pilot (format match only), the training-ground drill (RCB_DRILL), Sport.players()
+                    "lowlevel/cases/hidden.jsonl.gz"]   # opponent_pilot.py: the peer pilot of format match (it imports builtin_players); rl_pilot.py + rl/: L3's policy and weights
+lazy_private = ["plugin.py:opponent_pilot", "plugin.py:drill", "plugin.py:builtin_players"]   # the peer pilot (format match only), the training-ground drill (RCB_DRILL), Sport.players()
 transitional_cut = []
 
 [spec]                                # the rules (also /spec); the geometry, vehicle and limits come from race.py (/spec)
@@ -386,7 +383,7 @@ text = "the match's opponent is a peer: its planning process gets only its own d
 test = "test_peer_pilot_sees_what_a_player_sees"
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
-match = "screen.reference:match"      # the shared hook (tools/screen/reference_hook.py): the step-4 loop (play.py, hooks.py; D = 3, high level)
+match = "screen.reference:match"      # the shared hook (tools/screen/reference_hook.py): the step-4 loop (play.py, hooks.py; high level; no simulated program latency since core 0.5.0, was D = 3)
 seeds = 20                            # per level (1, 2, 3)
 camera_seeds = 10                     # the camera reference's matches at the lowest level
 
@@ -477,9 +474,9 @@ b2 = 2                                # racecraft in one airspace: passing, keep
 b3 = 0
 physics = ["inertia_latency", "wind", "drag"]
 
-# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the peer pilot's decisions take effect D + L = 3 control
-# steps after the state they answer and its FPV image is the one a player's observe delivers (camera_latency_steps
-# = 2 before the decision); every remaining difference in its favour is declared here (core/testkit t_parity).
+# Platform parity (core 0.4.7, core/parity.py; Chi 10-24): the peer pilot's decisions take effect when its plan is
+# done + L, as a player's acts at their receipt + L (core 0.5.0, Chi 10-29: its planning time is its own program
+# latency) and its FPV image is the one a player's observe delivers (camera_latency_steps = 2 before the decision); every remaining difference in its favour is declared here (core/testkit t_parity).
 [[asymmetry]]
 id = "DP1"
 what = "observation"
@@ -498,3 +495,13 @@ text = "the RL racing policy reads the true world state instead of a camera: its
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+                                      # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
+                                      # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
+                                      # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
+                                      # Informational, never the official setting: the official world container is the
+                                      # platform's one cap for every sport (core/machine.py, 12 vCPU)
+min_world_vcpu = { racing = 4, duel = 4, match = 4, race = 6 }   # VCPUMIN 10-31, measured on the x1 FPV world
+                                      # (#488 38b8574d3, numquads 2); racing / duel / match: 4 is the fewest tested
+min_render = { racing = { workers = 2, procs = 1, threads = 1 }, duel = { workers = 2, procs = 1, threads = 1 }, match = { workers = 2, procs = 1, threads = 1 }, race = { workers = 2, procs = 1, threads = 1 } }

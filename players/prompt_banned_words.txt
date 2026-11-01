@@ -1,0 +1,13 @@
+# Words a seat instruction never contains (framework/task/prompt_lint.py; the unified instruction of 10-30): model,
+# vendor and harness names beyond those players.toml already names (its harnesses and model ids are added to these),
+# and the practice opponent's internal name. One word per line; matching ignores case.
+gemini
+sonnet
+haiku
+opencode
+openhands
+aider
+cursor
+harbor
+terminus
+npc

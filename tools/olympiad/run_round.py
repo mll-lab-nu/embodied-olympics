@@ -4,6 +4,7 @@
     python3 tools/olympiad/run_round.py <round 1|2|3> [--sport tabletennis] [--results DIR] [--dry] [--missing]
                                           [--lanes opus,fable,astra,luna] [--slowdown S] [--kind duel] [--level L]
                                           [--players opus,fable,astra,luna] [--action-level high|low]
+                                          [--competition NAME]
 
 The plan comes from the sport's declarations (plan.py: sports/<sport>/sport.toml [[tasks]], [formats], [official],
 [timing], and the generated tasks/<id>/, whose verifier decides which seeds are official). Round r uses, for every
@@ -31,6 +32,9 @@ under runs/<fixture>/run-<n>/; each trial also keeps its MatchRun record (jobs/<
 per finished match in <results>/<sport>-round<r>.jsonl (outside the repository: PROTOCOL D3), with the fixture and its
 Runs. --missing runs only the matches without a valid result in that file yet. A match whose model calls were refused
 with HTTP 429 to the end (its reruns used up) is played again as a new fixture after 30 minutes, at most 16 times.
+A sport with a registered hidden seed set plays hidden:I seeds: those are official fixtures, so the round needs
+--competition NAME (or $EO_COMPETITION), an existing official competition that lists the tasks (framework/run/legacy.py
+refuses a hidden seed under any other).
 Needs HARBOR (the multi-seat Harbor) in the environment or on PATH.
 """
 import argparse
@@ -300,6 +304,9 @@ def main():
                     help="the cars of a multi-car race, one player per seat in order (default --players)")
     ap.add_argument("--skip-no-quota", action="store_true",
                     help="skip matches whose Claude player has no quota now instead of waiting (use with --missing passes)")
+    ap.add_argument("--competition", default=os.environ.get("EO_COMPETITION") or None,
+                    help="the official competition (eo comp state) the hidden-seed matches of a frozen sport are "
+                         "played under; required when the plan has hidden:I seeds (framework/run/legacy.py)")
     a = ap.parse_args()
     global SKIP_NO_QUOTA
     SKIP_NO_QUOTA = a.skip_no_quota
@@ -322,6 +329,11 @@ def main():
                 if (r.get("reward") or {}).get("valid_trial") == 1:
                     done.add(key(r))
         ms = [m for m in ms if key(m) not in done]
+    if any(str(m["seed"]).startswith("hidden:") for m in ms) and not a.dry:
+        if not a.competition:
+            ap.error("the plan plays hidden seeds (hidden:I): name the official competition with --competition NAME "
+                     "(or $EO_COMPETITION); an official fixture is never made under a made-up competition")
+        os.environ["EO_COMPETITION"] = a.competition    # the run scripts' Runner entry (framework/run/legacy.py)
     if a.dry:
         for m in ms:
             print(m["lane"], " ".join(m["cmd"]))
