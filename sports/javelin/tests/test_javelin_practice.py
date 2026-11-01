@@ -74,6 +74,11 @@ def _pp_env(player):
     taskspec.reset()
 
 
+_STAND_INS = type(sys)("javelin_practice_stand_ins")   # _Idle under a module name core/practice_player.py imports
+_STAND_INS._Idle = _Idle                              # (this file may be loaded under any name: the CI runner's,
+sys.modules[_STAND_INS.__name__] = _STAND_INS         # pytest's, core/testkit's), so its calls are this _Idle's
+
+
 def _pp_off():
     os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
     taskspec.reset()
@@ -122,7 +127,7 @@ def test_practice_player_acts_only_through_its_seat():
     """The practice player drives seat B of the final of two; the player's acts on B's trial are refused; a final of two
     is decided by the tiebreaks."""
     _Idle.calls = []
-    _pp_env("test_javelin_practice:_Idle")
+    _pp_env("javelin_practice_stand_ins:_Idle")
     try:
         w = practice.PracticeWorld(PLUGIN, SINGLE, "A", "practice_player", 3, first="opponent")
         try:
