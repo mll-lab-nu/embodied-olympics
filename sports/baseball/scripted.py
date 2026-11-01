@@ -15,8 +15,9 @@ they did worst half the time.
 Catching: once the release's scatter has turned the pitch, the catcher's glove to the pitch's true flight
 (catching.py: the point in the air its IK table reaches in the crouch, clear of the platform's swing at the pitch,
 nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); judged, it stands up out of its crouch.
-Legs: the platform's runner (runner_legs: by level, RUNNER); it stops with one foot ahead, so before a scoop a
-staggered fielder squares its stance (skills square: FALCON stands it, then the runner again).
+Legs: the platform's runner (runner_legs: one for every level, RUNNER_LEGS's caps), each move at its level's speed
+(RUNNER); it stops with one foot ahead, so before a scoop a staggered fielder squares its stance (skills square:
+FALCON stands it, then the runner again).
 Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
 strike (errors in time and height by level), then runs through first base; a pitch out of the zone that would meet its
 body it bails from (skills bail: BODY_Y, BODY_Z).
@@ -98,9 +99,13 @@ RUNNER_POLICY = "runner.runner"                 # the official opponent's runnin
                                                 # and CAP (runner/runner.py: v2, beach volleyball's iteration 4000, a
                                                 # pelvis height command; the coordinator's switch of 2026-10-23)
 RUNNER = {1: (1.0, 0.5, 1.0), 2: (1.5, 0.7, 1.5), 3: (2.0, 0.9, 2.0), 4: (2.5, 1.0, 2.3)}
-# the legs by level (the user's decision 2026-10-22): the platform's runner at these caps, forward and sideways (m/s),
-# turning (rad/s), each within the policy's validated envelope (runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0,
-# turn 1.57 rad/s: L3's and L4's turn 1.57); level 4 the BOSS's (Boss)
+# the running speeds by level (the user's decision 2026-10-22): forward and sideways (m/s), turning (rad/s); level 4
+# the BOSS's (Boss). Levels differ only in their decisions (UPDATE v0.1 section 2; the coordinator's 10-31): every
+# level's legs are the same platform runner (runner_legs: RUNNER_LEGS's caps, within the policy's validated envelope
+# runner.CAP: v2 forward 3.0, back 1.2, sideways 1.0, turn 1.57 rad/s) and a level's program moves its robots at its
+# forward speed (move: the walk_plan goal's speed, the navigator's top); the sideways and turning entries are no
+# longer a level's (a goal carries one speed: the runner's caps bound them)
+RUNNER_LEGS = 4                                 # the level whose caps the platform runner has for every level
 RUNNER_ACCEL = (5.0, 5.0, 10.0)                 # the runner's command rate limit (vx, vy, wz per s: v2's runner.ACCEL)
 RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it (navigate.py: speeding up, slowing
                                                 # down, sideways; beach volleyball's navcal.py fit of v2)
@@ -113,9 +118,10 @@ R_OF = POS_ROBOT
 ROLE_OF = R.POSITIONS
 
 
-def runner_caps(level: int) -> tuple:
+def runner_caps(level: int = RUNNER_LEGS) -> tuple:
     """The runner's command caps at `level` (forward, backward, sideways m/s, turn rad/s): RUNNER's within the policy's
-    validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap)."""
+    validated envelope (runner.CAP; backwards at most 1.5 m/s and the forward cap); default: the platform runner's
+    for every level (RUNNER_LEGS)."""
     import importlib
     f, side, turn = RUNNER[level]
     cap = (f, min(f, 1.5), side, turn)
@@ -123,11 +129,11 @@ def runner_caps(level: int) -> tuple:
     return cap if env is None else tuple(min(a, b) for a, b in zip(cap, env))
 
 
-def runner_legs(level: int) -> tuple:
-    """The scripted team's legs at `level` for g1team.Players.set_control: (key, install, walking): install(arb) puts
-    the platform's runner on the arbiter's legs with the level's caps (runner_caps), walking its limits for the
-    navigator."""
-    cap = runner_caps(level)
+def runner_legs(level: int | None = None) -> tuple:
+    """The scripted team's legs for g1team.Players.set_control: (key, install, walking): install(arb) puts the
+    platform's runner on the arbiter's legs with its caps (runner_caps: every level's, RUNNER_LEGS; a tool may ask
+    for a level's own), walking its limits for the navigator."""
+    cap = runner_caps(RUNNER_LEGS if level is None else level)
     f, _, side, turn = cap
     walking = {"vx_max_m_s": f, "vy_max_m_s": side, "wz_max_rad_s": turn, "accel_m_s2": 4.0, "vy_gain": 0.93,
                "min_speed_m_s": 0.3, "min_turn_rad_s": min(0.9, turn), "heading_gain_1_s": 3.0, "lag": RUNNER_LAG}
@@ -136,7 +142,7 @@ def runner_legs(level: int) -> tuple:
         import importlib
         mod = importlib.import_module(RUNNER_POLICY)
         mod.install(arb, mod.Runner(), cap=cap, accel=RUNNER_ACCEL)
-    return f"{RUNNER_POLICY}-L{level}", install, walking
+    return f"{RUNNER_POLICY}-{'platform' if level is None else f'L{level}'}", install, walking
 
 
 def warm(open_control: bool = False):
@@ -217,7 +223,7 @@ class Team:
         self.link = match.link_for(side)        # core 0.4.7 (core/parity.py): its commands at the seat's timing (submit)
         for ch, how in self.SEES.items():
             self.link.model(ch, how)
-        self.legs = runner_legs(level)          # its robots' legs (match.hand_over)
+        self.legs = runner_legs()               # its robots' legs (match.hand_over): every level's runner
         self.rng = stream(match.cfg, f"scripted/{side}")
         self.geo = fielding.geometry()
         self.chase_geo = dict(self.geo, walk=runner_caps(level)[0], turn_s=self.geo["turn_s"] + RACE_LAG_S)
@@ -2005,12 +2011,12 @@ class PeerTeam(Team):
       commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
                 at once (D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward
                 torques); its glove's reach its own (fielding.Reacher's IK in its program, each solution a plan through
-                that interface). Exceptions (the user's decisions of 2026-10-22): its legs on the platform's runner at
-                its level's caps (RUNNER), FALCON squaring the runner's stop before a scoop (a release naming the
+                that interface). Exceptions (the user's decisions of 2026-10-22): its legs on the platform's runner
+                (every level's, runner_legs), FALCON squaring the runner's stop before a scoop (a release naming the
                 walker), and its batter, pitcher and catcher placed held as the platform's are (match.hand_over
                 plain_hold: the stance its motions were calibrated in).
-    The levels differ in sight (SIGHT), the looks of a pitch before its swing or catch (NEED) and Team's tactics and
-    execution (LEVELS, RUNNER).
+    The levels differ only in their decisions: sight (SIGHT), the looks of a pitch before its swing or catch (NEED) and
+    Team's tactics and execution (LEVELS; the speed of its moves, RUNNER).
     """
     OPEN = True
     THROW_SEEN = 2 * LOOK                       # (its first looks of a throw still fit the ball's way in the hand)
@@ -2192,7 +2198,7 @@ class Boss(Team):
       execution  its release scatter (D9) drawn from its stream and cancelled (do: exact): its pitches at level 3's
                  speeds, each exactly on its spot, and level 3's memory of the batters (LEVELS[4] learn); its batter
                  without timing or height error, swinging at every strike it reads and at no ball (LEVELS[4]);
-      legs       the platform's runner at RUNNER[4] (2.5 m/s forward, 1.0 sideways, 2.3 rad/s);
+      legs       its moves at RUNNER[4]'s 2.5 m/s on the platform's runner (every level's; its caps RUNNER_LEGS's);
       skills     the platform's (its glove's reach by the platform's IK, FALCON squaring), unchecked by the players'
                  interface, on the same open-control arbiter as yours (OPEN; placed held as the platform's are).
     Its physics are the levels': the same G1 model, limits and servo, the power audit; no GPU-trained part yet.

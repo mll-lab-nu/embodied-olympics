@@ -17,7 +17,7 @@ Under open robot control (a low-level match, sport.toml [modes.low] official = "
 commands at a pitch are on the library's OpenArbiter (set at each placing: the player's gains within the caps,
 feed-forward torques, FALCON on the legs); the official opponent's (format single: scripted.make, levels 1-3 the peers
 on the same OpenArbiter, 4 the BOSS on the plain arbiter) with the platform's runner on the legs
-(scripted.runner_legs: its level's speed caps), every other robot on the plain arbiter with FALCON; whether the
+(scripted.runner_legs: one for every level; a level's speed is its program's), every other robot on the plain arbiter with FALCON; whether the
 players used the walking policy is recorded per side and robot (final.json walker_usage, not scored).
 """
 from __future__ import annotations
@@ -311,7 +311,7 @@ class Baseball(MatchBase):
         """Before a pitch's placing, each robot's control (g1team.Players.set_control): the robots a player's side
         commands now at the low level under open control (its five fielders, or its lineup members on the field) and
         a peer level's (scripted.PeerTeam: placed held as the platform's, plain_hold) on the OpenArbiter, the official
-        opponent's with the platform's runner on the legs at its level's caps (the BOSS's on the plain arbiter), the
+        opponent's with the platform's runner on the legs (every level's: scripted.runner_legs), the
         others (the high level's, the parked) on the plain arbiter with FALCON."""
         for i in range(R.N):
             ent = self.entity_of(i)
