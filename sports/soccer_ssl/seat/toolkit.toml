@@ -56,7 +56,9 @@ source = "bodies/ssl_robot/body.toml ([limits.base], [limits.kicker], [limits.dr
 enforced_by = "lowlevel_api.py (values beyond the limits are held at them) and the robot's firmware in the simulator (bodies/servo.py PlanarBase, the kicker and dribbler models)"
 
 [forbidden]
-skills = ["move, kick, dribble: the Athlete track's skill layer (skill_api.py, plugin.SkillLayer) - not given at the low level"]
+skills = ["move: the Athlete track's move skill (skill_api.py, plugin.SkillLayer: pose targets executed for you) - not given at the low level",
+          "kick: the Athlete track's kick skill (aimed kicks executed for you)",
+          "dribble: the Athlete track's dribble skill"]
 modules = ["builtin_players.py", "grade.py", "opponents"]   # the reference players, the verifier, the scripted levels: never in the seat image
 develop = "nothing prescribed (open robot control): the player's program drives every robot with RobotControl messages however it likes"
 
