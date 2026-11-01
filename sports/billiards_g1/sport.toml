@@ -353,8 +353,7 @@ id = "E13"
 text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level and never the BOSS: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
 test = "test_exploit_practice_world_public_only"
 
-[pool]                                # one pool per seat for the seat and its practice service (as sports/curling)
-memory = "16g"
+[pool]                                # one pool per seat for the seat and its practice service (as sports/curling); memory and pids: the framework's (#533)
 gpus = 1                              # UPDATE v0.1 1.1: a humanoid Engineer seat gets half an RTX PRO 6000 (the seat's
                                       # vCPUs are the track's budget, framework/task/defaults.toml [seat.cpus])
 
