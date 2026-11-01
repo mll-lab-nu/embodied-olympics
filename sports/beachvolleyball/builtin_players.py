@@ -2074,11 +2074,6 @@ ROWS = 16                           # rows per joints command (one per control s
 DECIDE_EVERY = 5                    # control steps between two of the reference's decisions (local play: its act; the
                                     # live service: its camera thread's thinks, at most one per DECIDE_EVERY steps: a think
                                     # at every frame took the interpreter from the control thread, 11-20 ms of every 10)
-PLAN_LEAD = 15                      # live service: a two-hand service's rows go to the platform as one arm plan from k0 =
-                                    # the control thread's latest step + the act's delay + this (the camera thread makes
-                                    # it, the control thread sends it at its next act), run there step by step whatever
-                                    # the acts' timing (as joints rows each command started 1-3 steps late or early at
-                                    # random: a palm at 11 m/s 11-33 cm off, half the x1 services missed)
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
 
@@ -2203,8 +2198,8 @@ class OpenReference(Reference):
         self.placed = None                                           # (score, situation) seen: a new placement
         self.decided, self.turn = None, 0                            # local play: the last decision's step; whose
         self.delay = LOCAL_DELAY                                     # steps from a state to its command's effect
-        self.live, self.k_live, self.sends = False, None, {}         # live service (play): the control thread's
-                                                                     # latest step; robot -> its service plan act
+        self.live, self.sends = False, {}                            # live service (play): robot -> its service
+                                                                     # plan (live_plan)
 
     # ------------------------------------------------------------------ the decisions
     def robot(self, st, e) -> dict:
@@ -2259,13 +2254,11 @@ class OpenReference(Reference):
                 if body:
                     self.plan(st, e, body, k + 1)
             elif item["type"] == "plan":                   # a two-hand service's rows (serve_two)
-                k0 = k + 1
-                if self.live and self.k_live is not None:  # (live: to the platform as one plan, from a step ahead)
-                    k0 = max(k0, self.k_live + self.delay + PLAN_LEAD)
-                    self.sends[e] = dict(item, k0=k0)
-                self.plan(st, e, item, k0)
+                if self.live:                              # (live: to the platform as one plan: live_plan; into
+                    self.sends[e] = dict(item, k1=k + 1)   # Arms once it is taken, begin)
+                else:
+                    self.plan(st, e, item, k + 1)
                 if self.aimed:
-                    self.aimed = (*self.aimed[:2], self.aimed[2] + (k0 - k - 1) / RATE)
                     self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
         self.rewalk_all(st, k)
 
@@ -2352,26 +2345,52 @@ class OpenReference(Reference):
         return cmd
 
     def live_plan(self, st, e, k):
-        """Live service, robot e at the state st (step k): its service's plan act the first time (sends), False while
-        the plan runs on the platform (a joints command would replace it: waiting.py), None otherwise (its joints
-        command as usual; also once the platform's arm targets left the plan's rows: refused or replaced, the same rows
-        go on from Arms as joints)."""
+        """Live service, robot e at the state st (step k): the two-hand service's rows (sends, from serve_two) as one
+        arm plan act without k0 the first time: the platform runs them all from the step it takes it, whatever the
+        act's delay (as joints rows each command started 1-3 steps late or early at random, a palm at 11 m/s 11-33 cm
+        off: half the x1 services missed; a plan with k0 that came late lost its first rows). False while the plan
+        runs (a joints command would replace it); None otherwise: its joints command as usual (also once the
+        platform's arm targets left the plan's rows: then the same rows go on from Arms as joints)."""
         p = self.sends.get(e)
         if p is None:
             return None
         if "sent" not in p:
             p["sent"] = k
-            return {x: p[x] for x in ("type", "entity", "groups", "q", "qd", "kp", "kd", "k0") if x in p}
+            return {x: p[x] for x in ("type", "entity", "groups", "q", "qd", "kp", "kd") if x in p}
+        if "k0" not in p:
+            return False
         j = k - p["k0"]
         if j >= len(p["q"]):
             self.sends.pop(e, None)
             return None
         if j >= 2 and np.abs(np.asarray(p["q"][j - 2:j + 2]) - st["robots"][e]["arm_targets"]).max(axis=1).min() > 0.02:
-            import sys as _sys
-            print(f"service plan of {e} not followed at row {j}: joints from here", file=_sys.stderr, flush=True)
-            self.sends.pop(e, None)
+            self.unplanned(st, e, k, f"not followed at row {j}")
             return None
         return False
+
+    def begin(self, st, e, k0):
+        """Robot e's service rows from step k0 (row 0 then) in our copy (Arms), the contact's time and the brace
+        moved to match."""
+        p = self.sends.get(e)
+        if p is None:
+            return
+        shift, p["k0"] = k0 - p.get("k0", p["k1"]), k0
+        self.plan(st, e, p, k0)
+        if self.aimed:
+            self.aimed = (*self.aimed[:2], self.aimed[2] + shift / RATE)
+            self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
+
+    def unplanned(self, st, e, k, why):
+        """Robot e's service plan refused or left by the platform: its rows as joints from step k + 1, from the row
+        nearest where its arms' targets are."""
+        import sys as _sys
+        p = self.sends.get(e)
+        if p is None:
+            return
+        i = int(np.argmin(np.abs(np.asarray(p["q"]) - st["robots"][e]["arm_targets"]).max(axis=1)))
+        print(f"service plan of {e} {why}: joints from row {i}", file=_sys.stderr, flush=True)
+        self.begin(st, e, k + 1 - i)
+        self.sends.pop(e, None)
 
     def act(self, view):
         """Local play (a call every control step): the decisions every DECIDE_EVERY steps, then one robot's command,
@@ -2413,7 +2432,7 @@ class OpenReference(Reference):
             period = 0.01
         stop, eye = threading.Event(), type(c)(c.base, c.seat)
         self.think_s, delays = [], []                  # diagnostics: the wall time of each think; the act's delays
-        self.live, plans = True, []                    # plans: the service plan acts sent (their k0 - the send step)
+        self.live, plans = True, []                    # plans: each service plan's first row's step - its send step
 
         def see():
             seen = None
@@ -2470,23 +2489,28 @@ class OpenReference(Reference):
                 if self.placement(now):
                     self.legs, self.arms, self.sends = {}, {}, {}
                 k = int(round(now["time_s"] * RATE))
-                self.k_live, first, acts = k, k + self.delay, []
+                first, acts = k + self.delay, []
                 for e in sorted(now["robots"]):
                     a = self.live_plan(now, e, k)
                     if a is None:
                         a = self.command(now, e, k, first)
-                    elif a:
-                        plans.append(a["k0"] - k)
                     if a:
                         acts.append(a)
                 if not acts:
                     continue
                 rep = c.act(acts)
                 sent.append(k)
-                for r in rep.get("results") or []:     # (a service plan refused at once: its rows as joints)
-                    if r.get("error") and r.get("entity") in self.sends:
-                        print(f"service plan of {r['entity']} refused: {r['error']}", file=_sys.stderr, flush=True)
-                        self.sends.pop(r["entity"], None)
+                res = {r.get("entity"): r for r in rep.get("results") or []}
+                for e in [a["entity"] for a in acts if a["type"] == "plan" and a["entity"] in self.sends]:
+                    r = res.get(e) or {}
+                    why = (r.get("took_effect") or {}).get("refused") or r.get("error")
+                    if why:                            # (refused: its rows as joints)
+                        self.unplanned(now, e, k, f"refused ({str(why)[:120]})")
+                    elif r.get("effect_step") is not None:     # (taken: its row 0 at the step it took effect)
+                        self.begin(now, e, int(r["effect_step"]))
+                        plans.append(self.sends[e]["k0"] - k)
+                    else:                              # (the batch not taken: sent again)
+                        self.sends[e].pop("sent", None)
                 got = rep.get("now") if not rep.get("http_status") else None
                 if isinstance(got, dict) and got.get("time_s") is not None:
                     delays.append(int(round(got["time_s"] * RATE)) - k)
@@ -2504,7 +2528,7 @@ class OpenReference(Reference):
                                          round(float(np.percentile(th_ms, 99)), 1), round(float(th_ms.max()), 1)],
                 "delay_steps_p50_p90": [float(np.percentile(delays or [0], 50)),
                                         float(np.percentile(delays or [0], 90))],
-                "service_plans_lead_steps": plans}}), file=_sys.stderr, flush=True)
+                "service_plans_start_steps": plans}}), file=_sys.stderr, flush=True)
 
 
 class Random:
