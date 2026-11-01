@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import json
 import math
 import os
 import tomllib
@@ -282,7 +283,12 @@ class SSLMatch(MatchBase):
         self.first_team = TEAM_OF.get(first, "blue")
         self.perception = "vision"  # SSL-Vision's detections (the archived previews had camera images / onboard)
         self.gc = GCState()
+        # SSLX1 (10-31): in a real-time world SSL-Vision's frames are drawn in a process of their own (sim/vision.py
+        # VisionProc: the same packets, off the world thread); RCB_SSL_VISION_PROC=0 draws them here
+        self.vproc = (VIS.VisionProc() if self.perception == "vision" and cfg.slowdown is not None
+                      and os.environ.get("RCB_SSL_VISION_PROC", "1") != "0" else None)
         self.w = W.World(
+            vision_proc=self.vproc,
             ssl_vision=self.perception == "vision",
             seed=int(cfg.seed),
             first_kickoff=self.first_team,
@@ -304,7 +310,7 @@ class SSLMatch(MatchBase):
         # same realism as the player, from their own noise stream (one per level; the physics never depends on it)
         self.opp_vision = None
         if self.opp is not None and self.perception == "vision":
-            self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"))
+            self.opp_vision = VIS.Vision(stream(cfg, f"vision:opponent:L{self.level}"), proc=self.vproc)
             self.opp_vision.capture(self.w)
         self.opp_refused = 0
         # core 0.4.7 (Chi 10-24, core/parity.py): the scripted team's commands go through the seat's act timing: decided
@@ -315,6 +321,8 @@ class SSLMatch(MatchBase):
         if self.opp is not None:
             self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
             self.link.model("state", "SSL-Vision packets (its own noise stream) + its own robots' sensors + the referee")
+        self._mut = 0  # bumped by every change of the match between steps (observe's cache)
+        self._obs_cache = {} if cfg.slowdown is not None else None   # real-time worlds (a test may poke the world)
         self.stopped = None  # the unit end now under review
         self.stops: list = []
         self.unit_ev0 = 0  # first event of the current unit
@@ -346,6 +354,7 @@ class SSLMatch(MatchBase):
     # ------------------------------------------------------------------------------------------ world
     def step(self):
         w = self.w
+        self._mut += 1
         if self.opp is not None and w.referee.stage != "POST_GAME":
             ch = "state" if self.opp_vision is not None else "truth"
             view = self.link.sense(ch, w.k, self.opponent_view() if self.opp_vision is not None
@@ -394,16 +403,21 @@ class SSLMatch(MatchBase):
         velocity, break beam: their own sensors, S14), the referee (team frame) and SSL-Vision's packets of the last
         0.1 s (its own noise stream); no ball or opponent coordinates."""
         w = self.w
-        tv = w.truth_view("yellow")
+        tv = w.truth_view("yellow", them=False)
         us = {}
         for n, r in tv["us"].items():
             rig = w.rigs[("yellow", int(n))]
-            st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
-            us[n] = dict(r, ball_in_beam=bool(st.get("ball_in_beam", False)))
+            if r.get("on_field") and hasattr(rig, "ball_in_beam"):     # the beam only (rig.state() has it too)
+                beam = rig.ball_in_beam()
+            else:
+                st = rig.state() if (r.get("on_field") and hasattr(rig, "state")) else {}
+                beam = bool(st.get("ball_in_beam", False))
+            us[n] = dict(r, ball_in_beam=beam)
         return {"t": tv["t"], "step": w.k, "team": "yellow", "sign": w.sign("yellow"), "us": us,
                 "referee": tv["referee"], "vision": self.opp_vision.packets(w.k, 10)}
 
     def execute(self, team, cmd) -> dict:
+        self._mut += 1
         if cmd["type"] == "batch":
             return {"results": [self.execute(team, c) for c in cmd["commands"]]}
         args = {k: v for k, v in cmd.items() if k not in ("type", "entity")}
@@ -458,6 +472,7 @@ class SSLMatch(MatchBase):
         return Phase(PLAYING)
 
     def resume(self):
+        self._mut += 1
         self.stopped = None
         self.unit_ev0 = len(self.w.events)
 
@@ -465,6 +480,7 @@ class SSLMatch(MatchBase):
         return len(self.stops)
 
     def forfeit(self, seat, why):
+        self._mut += 1
         self.forfeited = (seat, why)
         return False
 
@@ -538,7 +554,27 @@ class SSLMatch(MatchBase):
         return out
 
     def observe(self, seat, query=None):
-        return self.observe_vision(seat, query)
+        """observe_vision, built once per seat and world state (SSLX1 10-31: a 100 Hz program's observe and its act's
+        reply `now` see the same step; each build reads the world under the service's lock): the cache holds while
+        nothing changed the match (the step, a command, a resume, a forfeit, a practice /set: _obs_key); in a
+        real-time world only (cfg.slowdown), where nothing else changes it"""
+        if self._obs_cache is None:
+            return self.observe_vision(seat, query)
+        try:
+            key = self._obs_key(query)
+        except (TypeError, ValueError):
+            return self.observe_vision(seat, query)
+        hit = self._obs_cache.get(seat)
+        if hit is not None and hit[0] == key:
+            return dict(hit[1])
+        out = self.observe_vision(seat, query)
+        self._obs_cache[seat] = (key, out)
+        return dict(out)
+
+    def _obs_key(self, query):
+        w = self.w
+        return (w.k, float(w.data.time), self._mut, len(w.events), self.n_ev, self.unit_ev0, self.stopped is None,
+                w.referee.stage, None if query is None else json.dumps(query, sort_keys=True))
 
     def observe_vision(self, seat, query=None):
         """The main observation of Division A (soccer_ssl-3, Chi 10-22): what a real SSL team receives. `vision`: the
@@ -1019,6 +1055,7 @@ class SSLSport:
 
         if not isinstance(body, dict):
             raise Refused("set takes a JSON object")
+        m._mut += 1                                  # observe's cache
         team = m.team_of_seat(seat)
         s = m.w.sign(team)
         lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R

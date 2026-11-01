@@ -214,12 +214,12 @@ max_sim_s = 3600                      # game time: halves end by 1500 / 3000 s, 
 goal_reviews = 8                      # plugin.GOAL_REVIEWS: later goals are not reviewed
 
 [timing]
-slowdown = 5                          # soccer_ssl-2 (11 v 11; soccer_ssl-1: 10): measured in-process, a control step of the
-                                      # world with the scripted team costs ~7 ms mean (40 ms max), one 4-tile observation
-                                      # ~100 ms (2 llvmpipe threads), the camera reference's decision ~45 ms: at x5 a
-                                      # control step is 50 ms of wall time; worst case (S18, [termination]) 1800 + 10 x 300
-                                      # + 3600 x 5 = 22800 s; a typical match 1600-2200 s of game time = 2.2-3.1 h at x5
-                                      # (x10: 4.4-6.1 h)
+slowdown = 1                          # real time (SSLX1 10-31; soccer_ssl-2 to -9a: x5): the world's control step on one
+                                      # core of an EPYC 7V13 costs ~3-4 ms mean in a duel and ~5 ms with the scripted team
+                                      # (the 22 robots' setpoints in one vectorised step, SSL-Vision drawn in a process of
+                                      # its own, the observation built once per step; review-notes/screening/
+                                      # sslx1_1031_zh.md), inside the 10 ms step; worst case (S18, [termination]) 1800 +
+                                      # 10 x 300 + 3600 = 8400 s; a typical match 1600-2200 s of game time = 27-37 min
 start_timeout_s = 1800
 ready_timeout_s = 300                 # every review (soccer_ssl-1: 600; the cost of 11 v 11, S15: at most 10 reviews)
 replay_timeout_s = 7200               # the fresh-process replay of a whole match: 11 v 11, ~150k control steps with the scripted team (~7-25 min of CPU; the 10-21 smoke on a loaded host timed out at 1800 s)

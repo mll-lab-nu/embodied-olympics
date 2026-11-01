@@ -46,6 +46,7 @@ seed; nothing here touches the physics.
 from __future__ import annotations
 
 import math
+import os
 from collections import deque
 
 import numpy as np
@@ -174,9 +175,14 @@ def _ray_hits_robot(px, py, pz, dx, dy, dz, S):
 
 class Vision:
     """The shared vision system of one match: frames from the world (World.step calls capture() every control step),
-    delivered packets for the players (packets(k)), the geometry (geometry()), the tracker (tracked(k))."""
+    delivered packets for the players (packets(k)), the geometry (geometry()), the tracker (tracked(k)).
 
-    def __init__(self, rng, realism=None, delay_steps=DELAY_STEPS, frame_dt=FRAME_DT):
+    proc (a VisionProc, SSLX1 10-31): the frames are drawn in that process (this object's noise stream moves there),
+    off the world thread; a frame is delivered DELAY_STEPS after its capture, so its packets are back long before a
+    reader needs them (packets / tracked wait for them if not). The same code on the same inputs with the same stream:
+    the packets are those drawn here, bit for bit (tests/test_vision.py)."""
+
+    def __init__(self, rng, realism=None, delay_steps=DELAY_STEPS, frame_dt=FRAME_DT, proc=None):
         self.rng = rng
         self.R = dict(REALISM, **(realism or {}))
         self.delay = int(delay_steps)
@@ -189,6 +195,20 @@ class Vision:
         self.trk = _Tracker()
         self.trk_k = -1
         self.shape = None                                   # the robots' solid (robot_shape), from the world's body
+        self.proc, self.sid = proc, None
+        self.pending = 0                                    # frames still being drawn in proc
+
+    def __getstate__(self):
+        """what drawing frames needs (the stream's generator, settings, calibration, frame numbers, the robots' solid)
+        and the frames: a copy (copy.deepcopy, VisionProc's process) draws the same packets; never the process"""
+        if self.proc is not None:
+            self._resolve(self.frames[-1][0] if self.frames else -1)
+        st = dict(self.__dict__)
+        st.update(proc=None, sid=None, pending=0, frames=deque(self.frames))
+        return st
+
+    def __setstate__(self, st):
+        self.__dict__.update(st)
 
     # ------------------------------------------------------------------------------------------- capture
     def capture(self, w):
@@ -200,18 +220,35 @@ class Vision:
             return
         while self.next_tick * self.frame_dt <= t + 1e-9:
             self.next_tick += 1
-        rob = []
-        for rid in w.ids:
-            if not w.on_field[rid]:
-                continue                                    # taken off the field: no robot on the carpet
-            p, _ = w.robot_pose(rid)
-            rob.append((rid[0], rid[1], p[0], p[1], p[2]))
+        poses = w.robot_poses() if hasattr(w, "robot_poses") else {rid: w.robot_pose(rid)[0] for rid in w.ids}
+        rob = [(rid[0], rid[1], *poses[rid]) for rid in w.ids if w.on_field[rid]]   # off the field: not on the carpet
         bx, by, bz = (float(v) for v in w.ball.pos[:3])
-        packets = [self._frame(i, t, rob, (bx, by, bz)) for i in range(len(self.cams))]
-        self.frames.append((w.k, packets))
+        if self.proc is not None:
+            if self.sid is None:
+                self.proc.add(self)
+            self.proc.submit(self, w.k, t, rob, (bx, by, bz))
+            self.frames.append((w.k, None))                 # drawn in proc (_resolve)
+            self.pending += 1
+        else:
+            self.frames.append((w.k, self._draw(t, rob, (bx, by, bz))))
         horizon = w.k - self.delay - 100                    # keep 1 s of delivered frames
         while self.frames and self.frames[0][0] < horizon:
+            if self.frames[0][1] is None:
+                self._resolve(self.frames[0][0])
             self.frames.popleft()
+
+    def _draw(self, t, rob, b):
+        return [self._frame(i, t, rob, b) for i in range(len(self.cams))]
+
+    def _resolve(self, k):
+        """the packets of every frame captured by step k that proc still draws (waits for them)"""
+        if not self.pending:
+            return
+        todo = [i for i, (kc, pk) in enumerate(self.frames) if pk is None and kc <= k]
+        for i in todo:
+            kc = self.frames[i][0]
+            self.frames[i] = (kc, self.proc.result(self, kc))
+            self.pending -= 1
 
     def _sees(self, i, x, y):
         """ER-Force checkCameraID: Manhattan distance to the camera centre within 2 x overlap of the nearest one."""
@@ -323,6 +360,7 @@ class Vision:
     def packets(self, k, window_steps=10):
         """the SSL_WrapperPackets delivered in the last `window_steps` control steps up to step k (delivery = capture
         + DELAY_STEPS), oldest first."""
+        self._resolve(k - self.delay)
         out = []
         for kc, pk in self.frames:
             kd = kc + self.delay
@@ -340,6 +378,7 @@ class Vision:
 
     def tracked(self, k, sign_note=None):
         """the tracker's TrackedFrame after every frame delivered up to step k (incremental; deterministic)."""
+        self._resolve(k - self.delay)
         for kc, pk in self.frames:
             if kc <= self.trk_k or kc + self.delay > k:
                 continue
@@ -368,6 +407,136 @@ class Vision:
                           "derived_camera_world_ty": _mm(cy), "derived_camera_world_tz": _mm(cz),
                           "pixel_image_width": IMAGE_PX[0], "pixel_image_height": IMAGE_PX[1]})
         return {"field": field, "calib": calib}
+
+
+class VisionProc:
+    """A process that draws the SSL-Vision frames of one match's Vision streams (sim/vision_proc.py; SSLX1 10-31: up to
+    ~1 ms per stream and frame, two streams in a match with the scripted team, off the world thread). A stream's noise
+    generator and settings move into the process when it first captures (Vision.__getstate__); a frame's inputs (the
+    robots on the carpet, the ball) go there at its capture, and its packets come back with the generator's state and
+    the frame numbers after it, so if the process fails the frames it still owes are drawn here, in order, from the
+    last state it returned: the packets never depend on where they were drawn. A process of its own (python -m
+    sim.vision_proc, cwd the sport's directory), not a multiprocessing child: a spawned child re-imports the caller's
+    main script. It ends when the match process closes the connection."""
+
+    WAIT_S = 30.0                        # a frame not back after this long: the process counts as failed
+
+    def __init__(self):
+        import socket
+        import subprocess
+        import sys
+        import threading
+        from multiprocessing.connection import Connection
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the sport's directory (sim/ in it)
+        a, b = socket.socketpair()
+        self.p = subprocess.Popen([sys.executable, "-m", "sim.vision_proc", str(b.fileno())], pass_fds=[b.fileno()],
+                                  cwd=here)
+        b.close()
+        self.conn = Connection(a.detach())
+        self.streams: list = []
+        self.owed: dict = {}                 # (sid, k) -> the frame's inputs, until its packets are back
+        self.got: dict = {}                  # (sid, k) -> packets
+        self.cv = threading.Condition()      # an RLock: _fail may run from result()
+        self.dead = False
+        self.drawn_here = 0                  # frames drawn in this process after a failure
+        threading.Thread(target=self._recv, daemon=True).start()
+
+    def __deepcopy__(self, memo):            # a copy of the match (core/diagnose.py fork) draws its frames itself
+        return None
+
+    def add(self, v):
+        with self.cv:
+            v.sid = len(self.streams)
+            self.streams.append(v)
+            self._send(("new", v.sid, v.__getstate__()))
+
+    def submit(self, v, k, t, rob, b):
+        with self.cv:
+            if self.dead:
+                self.got[(v.sid, k)] = v._draw(t, rob, b)
+                self.drawn_here += 1
+                return
+            self.owed[(v.sid, k)] = (t, rob, b)
+        self._send(("cap", v.sid, k, t, rob, b))             # the capturing thread only (never under cv)
+
+    def _send(self, msg):
+        try:
+            self.conn.send(msg)
+        except (OSError, EOFError, ValueError):
+            self._fail()
+
+    def _recv(self):
+        while True:
+            try:
+                sid, k, packets, state, frame_no = self.conn.recv()
+            except (OSError, EOFError, ValueError, TypeError):
+                self._fail()
+                return
+            with self.cv:
+                if self.dead:
+                    return
+                v = self.streams[sid]
+                v.rng.bit_generator.state = state   # the stream after this frame: where a fallback starts
+                v.frame_no = list(frame_no)
+                self.owed.pop((sid, k), None)
+                self.got[(sid, k)] = packets
+                self.cv.notify_all()
+
+    def _fail(self):
+        """the process is gone: the frames it still owed are drawn here, in capture order per stream"""
+        with self.cv:
+            if self.dead:
+                return
+            self.dead = True
+            for (sid, k) in sorted(self.owed, key=lambda key: (key[1], key[0])):
+                t, rob, b = self.owed[(sid, k)]
+                self.got[(sid, k)] = self.streams[sid]._draw(t, rob, b)
+                self.drawn_here += 1
+            self.owed.clear()
+            self.cv.notify_all()
+        try:
+            self.p.kill()
+        except OSError:
+            pass
+
+    def result(self, v, k):
+        """the packets of stream v's frame captured at step k (waits for the process)"""
+        import time
+        with self.cv:
+            end = time.monotonic() + self.WAIT_S
+            while (v.sid, k) not in self.got:
+                self.cv.wait(0.5)
+                if (v.sid, k) not in self.got and (self.p.poll() is not None or time.monotonic() > end):
+                    self._fail()
+            return self.got.pop((v.sid, k))
+
+    def close(self):
+        try:
+            self.conn.send(None)
+        except (OSError, ValueError):
+            pass
+
+
+def serve(conn):
+    """sim/vision_proc.py's loop: ("new", sid, state) adds a stream, ("cap", sid, k, t, rob, b) draws a frame and
+    answers (sid, k, packets, the generator's state, the frame numbers); None or a closed connection ends it."""
+    vs = {}
+    while True:
+        try:
+            msg = conn.recv()
+        except (EOFError, OSError):
+            return
+        if msg is None:
+            return
+        if msg[0] == "new":
+            v = Vision.__new__(Vision)
+            v.__setstate__(msg[2])
+            vs[msg[1]] = v
+            continue
+        _, sid, k, t, rob, b = msg
+        v = vs[sid]
+        packets = v._draw(t, rob, b)
+        conn.send((sid, k, packets, v.rng.bit_generator.state, v.frame_no))
 
 
 class _Tracker:
