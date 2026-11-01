@@ -118,6 +118,11 @@ PUSH_PRE_K = int(round(PUSH_PRE_S / CONTROL_DT))
 PUSH_SETTLE_S = 0.5  # a robot's motion within this of the referee placing it (a check ball, a get-up: FALCON settling
 # the placed robot, up to 0.17 m/s over 0.1 s; the check ball is not live yet) is no approach
 PUSH_SETTLE_K = int(round(PUSH_SETTLE_S / CONTROL_DT))
+PUSH_FALLEN = 0.0  # a fallen robot's approach at every impact while it lies (World.fallen: limp on the floor, its
+# player's commands refused, until the referee stands it up GETUP_S later): its motion is the floor's and the other
+# robots' doing, never its approach (agent BJ 2026-11-01: in the a8c0fec77 baselines L1's B1, lying limp 1.3 s after
+# its own slip and fall, was called for pushing reflex's A1, which tripped over it: A1's kick on its knee set the limp
+# body rolling, 0.27 m/s towards A1 over the 0.1 s before A1's next touch 21 steps later, an impact measured anew)
 # The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
 # these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
 # freeze the world for a review; every later one restarts at once (its game rules still apply: the check ball, the
@@ -1307,13 +1312,16 @@ class World:
         """(ra's approach to rb, rb's to ra) before this world step's contact (D6): each pelvis's mean horizontal
         velocity along the line between them (at the step's start) over the PUSH_PRE_S before the step, from the robots'
         tracks; a robot's motion within PUSH_SETTLE_S of its placement by the referee does not count (0 if no time
-        is left)."""
+        is left), nor a fallen robot's (0: lying limp until the referee stands it up, PUSH_FALLEN)."""
         tr = {r: self.track[r] for r in (ra, rb)}
         here = {r: (tr[r][-1][1] if tr[r] else self.xy(self.idx[r])) for r in (ra, rb)}
         dvec = here[rb] - here[ra]
         nn = dvec / max(float(np.linalg.norm(dvec)), 1e-6)
         out = []
         for r, u in ((ra, nn), (rb, -nn)):
+            if self.fallen[r] is not None:  # a fallen robot comes towards nobody
+                out.append(PUSH_FALLEN)
+                continue
             pts = [(k, xy) for k, xy in tr[r] if k >= self.placed_k[r] + PUSH_SETTLE_K]
             if len(pts) < 2:
                 out.append(0.0)

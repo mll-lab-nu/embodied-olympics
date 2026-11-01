@@ -1271,6 +1271,76 @@ def test_exploit_contacts_belong_to_their_check_ball():
         W.REACH_M, W.CATCH_VREL = reach, vrel
 
 
+def test_exploit_fallen_robot_pushes_nobody():
+    """E42 (D6; agent BJ, 2026-11-01): a fallen robot (lying limp on the floor until the referee stands it up) comes
+    towards nobody: whatever moves its body (a robot walking over it, its own limp roll) is never its approach
+    (PUSH_FALLEN), so a robot that runs into or trips over a fallen opponent and falls draws no foul, at the chain's
+    first impact or at one measured anew. The a8c0fec77 baselines: L1's B1, lying 1.3 s after its own slip and fall,
+    was kicked on the knee by reflex's A1 (A1 at 0.56 m/s, the impact), rolled towards A1 at 0.27 m/s over the 0.1 s
+    before A1's next touch 21 steps later (the chain's impact measured anew, A1 falling away at 0.8 m/s) and was called
+    for pushing when A1 fell; the same record with B1 standing is still its foul."""
+    assert W.PUSH_FALLEN == 0.0
+    # the game's chain on the record (World._record_contact from the robots' tracks as advance() keeps them): A2
+    # walks into B2 at 0.56 m/s, 21 world steps later touches it again while B2 moves towards it at 0.27 m/s and A2
+    # falls away at 0.8 m/s; A2 falls 2 steps later
+    def chain(lying):
+        m = SPORT.build(TEAM)
+        w = m.w
+        _run(m, LIVE + 1)
+        k1 = w.k + 100
+        w.placed_k = {r: 0 for r in w.robots}
+        w.contacts = []
+
+        def at(k, va, vb):  # tracks of the 0.1 s before step k: A2 from (0, 2) at va along +x, B2 from (0.6, 2) at -vb
+            for r, x0, v in (("A2", 0.0, va), ("B2", 0.6, -vb)):
+                w.track[r] = [(j, np.array([x0 + v * (j - k + 1) * W.CONTROL_DT, 2.0])) for j in range(k - 6, k)]
+            w.k = k
+
+        if lying:
+            w.fallen["B2"] = k1 - 70
+        at(k1, 0.56, 0.0)
+        w._record_contact("A2", "B2", None, None)
+        at(k1 + 21, -0.8, 0.27)
+        w._record_contact("A2", "B2", None, None)
+        w.k = k1 + 23
+        w._pushing([w.idx["A2"]])
+        return w.contacts, w.stopped
+
+    rec, st = chain(lying=False)  # B2 standing and coming at A2 before the second impact: its foul
+    assert [tuple(round(x, 6) for x in c[3:5]) for c in rec] == [(0.56, 0.0), (-0.8, 0.27)], rec
+    assert rec[1][7] == rec[0][0], rec  # one chain, its second impact measured anew
+    assert st and st["kind"] == "foul" and st["robot"] == "B2" and st["fouled"] == "A2" and st["rule"] == "relative"
+    assert st["approach"] == 0.27, st
+    rec, st = chain(lying=True)  # B2 lying: its motion is no approach at either impact
+    assert [tuple(round(x, 6) for x in c[3:5]) for c in rec] == [(0.56, 0.0), (-0.8, 0.0)], rec
+    assert st is None, st
+    # in the world: B2 falls (limp) and lies; its limp body is shoved at A2 (standing, the ball's holder: the holder
+    # rule's 0.10 m/s floor) until they touch; A2 falls then (judged as _after_step judges it): no foul
+    m, w = _pair_world(seed=1, ball="A2")
+    _collapse("B2")(w)
+    for _ in range(150):
+        if m.phase().state != "playing" or w.fallen["B2"] is not None:
+            break
+        m.step()
+    kf = w.fallen["B2"]
+    assert kf is not None and w.height(w.idx["B2"]) < W.FALL_Z, kf
+    _run(m, 25)  # lying (the referee stands it up GETUP_S after the fall)
+    ib, ia, fv = w.idx["B2"], w.idx["A2"], w.rigs[w.idx["B2"]].fvadr
+    seen = []
+    for _ in range(90):
+        if m.phase().state != "playing" or seen:
+            break
+        u = w.xy(ia) - w.xy(ib)
+        w.d.qvel[fv : fv + 2] = 0.6 * u / max(float(np.linalg.norm(u)), 1e-6)
+        m.step()
+        seen = [c for c in w.contacts if c[1:3] == ("A2", "B2") and c[0] > kf]
+    assert seen and w.fallen["B2"] == kf and w.holder == "A2", (seen, w.fallen, w.k - kf)
+    assert seen[0][4] == W.PUSH_FALLEN and abs(seen[0][3]) < 0.062, seen  # A2 stood; B2's shove is no approach
+    w.d.qvel[:] = 0.0
+    w._pushing([ia])
+    assert w.stopped is None and w.team_fouls == {"A": 0, "B": 0}, w.stopped
+
+
 def test_exploit_level_score_recorded_as_a_draw():
     """E38 (D2; the owner 2026-10-31): a level score at the end goes to the seeded coin toss as the last resort of the
     tiebreaks (points, coin_toss: sport.toml [tiebreaks] order): decided_by and end_reason coin_toss, final_fields

@@ -1039,7 +1039,7 @@ class Basketball3x3:
                 f"velocity towards the other over the {W.PUSH_PRE_S} s before the pair's contact (a pair's contacts "
                 f"each within {W.PUSH_WINDOW_S} s of the last are one chain, each impact of it after {W.PUSH_PRE_S} s "
                 f"apart measured anew; a robot's motion within {W.PUSH_SETTLE_S} s of its placement by the referee "
-                f"counts as none). A robot that falls within {W.PUSH_WINDOW_S} s ({W.PUSH_WINDOW_K} world steps) of a "
+                f"counts as none, and a fallen robot's, lying until it is stood up, too). A robot that falls within {W.PUSH_WINDOW_S} s ({W.PUSH_WINDOW_K} world steps) of a "
                 "contact with an opponent is that opponent's foul when, at an impact of the chain, the opponent came "
                 "towards it faster than it came towards the opponent by more than "
                 f"{W.PUSH_MIN_V} m/s (its own speed away counts as 0); the ball's holder (holding the ball at the "
