@@ -712,7 +712,7 @@ def release(e: dict, stance: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the sport
 class ThrowSport:
-    protocol, workers = "realtime", ()
+    protocol, workers = "realtime", ("render",)      # the players' images in camera worker processes (core CAMERA_KIND)
 
     def __init__(self, here: str, ev, decl: dict):
         obs = decl.get("observation") or {}
