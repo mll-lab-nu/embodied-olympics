@@ -21,18 +21,19 @@ grip events (a plan's or a joints command's `grip` list, 1 ms resolution), the b
 mj_step, the made-basket test, contacts, catches (a closed hand reaching a slow enough ball) and slips (the ball pulled
 out of a hand by more than the hand's grip force). After the step: falls, the referee.
 
-The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): field goals 1 point inside the arc, 2 outside
-(the shooter's pelvis at the release); a ball that rises up through the ring has entered the basket from below (FIBA
-OBR Art. 31, interference): a violation, never a basket; after a made basket play goes on (FIBA Art. 9.1, the live
-ball): the ball drops through the net and the other team takes it under the ring (the scoring team may not play for
-it inside the no-charge semicircle; TAKE_S: the low-9 referee's hand-over, off by default); the ball cleared beyond
-the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a dribbled ball can be
-stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing fouls; held ball (a
-ball on the floor is live: a robot may pick it up, D22 dropped in low-10; a ball nobody took after a made basket: the
-check ball of the team that was to take it, low-11); game time, the winning score, overtime. A stoppage freezes the
-world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23); play resumes with a check
-ball at the top of the arc (the holder 8.4-8.6 m from the ring, low-11). The world ends at TIME_CAP_S of world time
-(D23).
+The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): the game is GAME_UNITS check balls, one team's
+and the other's in turn (the owner 2026-10-31, D2): each starts with the scheduled team's check ball at the top of the
+arc (the holder 8.4-8.6 m from the ring, low-11) and ends at a made basket (by either team) or at any stoppage, and the
+next one is the other team's whoever caused it; a foul on the scheduled team (its ball by the foul rule) replays it,
+not counted (D6); the GAME_UNITS-th ends the game: more points wins, if level the seeded coin toss. Within a check ball
+play is live: field goals 1 point inside the arc, 2 outside (the shooter's pelvis at the release); a ball that rises up
+through the ring has entered the basket from below (FIBA OBR Art. 31, interference): a violation, never a basket; the
+ball cleared beyond the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a
+dribbled ball can be stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing
+fouls (the ball's holder: any approach, D6), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul also gives the
+fouled team PENALTY_POINTS); held ball (a ball on the floor is live: a robot may pick it up, D22 dropped in low-10). A
+stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23). The
+world ends at TIME_CAP_S of world time (D23) if the check balls have not ended it.
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
@@ -65,8 +66,16 @@ ARB_STEPS = 2  # arbiter control steps (10 ms) per world step
 CONTROL_DT = 0.02
 MODES = {"3v3": ROBOTS, "solo": ("A1",)}
 
-GAME_S, WIN_SCORE = 240.0, 11  # FIBA 3x3: 10 minutes or 21 points; here 4 minutes or 11 points (D2)
-OT_TARGET, OT_MAX_S = 2, 120.0  # overtime: the first team to score 2 points wins
+GAME_UNITS = 16  # the game (D2, the owner 2026-10-31): 16 check balls, one team's and the other's in turn from
+# FIRST_PLAYER's team (8 each), each ended by a made basket or a stoppage; a foul on the scheduled team replays it (not
+# counted); the 16th ends the game: more points wins, if level the seeded coin toss. FIBA 3x3: 10 minutes or 21 points,
+# overtime; low-10 / low-11 played 4 minutes or 11 points with overtime and FIBA's possessions (after a basket the
+# other team took the ball under the ring), where each team's walk-in success and the first possession decided (with
+# both teams at 96 % the first team won 82 %; the camera reference coach against L3 won 5 of 10 with the first check
+# ball, 2 of 10 without). No game clock bound: TIME_CAP_S (D23) is the only one, and 16 check balls fit it
+TEAM_FOUL_PENALTY, PENALTY_POINTS = 7, 1  # team fouls (FIBA 3x3 Art. 15: from a team's 7th foul two free throws):
+# from its 7th foul of the game each of its fouls also gives the fouled team 1 point (the owner 2026-10-31; the
+# fouled team keeps the ball: its check ball replayed, or the next one is its own anyway); a double foul gives none
 SHOT_CLOCK_S = 12.0  # FIBA 3x3 Art. 7 (low-10: D3, 24 s, dropped; study C 5: a clear-and-shoot possession on the
 # official floor takes 8.5-10.5 s at the G1's 2 m/s, Unitree)
 FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20)
@@ -79,13 +88,17 @@ DRIBBLE_STOP_S, DRIBBLE_STOP_M = 0.5, 0.05  # ... until for this long it has not
 STEAL_FREE_S = 1.0  # D19: a ball taken by a steal cannot be stolen back for this long (screening step 4: pressing
 # teams otherwise traded a dribbled ball back and forth, up to 99 steals in a game)
 LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball (D11; a ball on the floor is live and may be picked up:
-# study C 5, a joint-level squat takes it off the floor in about 2.9 s); the team it restarts with: _held_ball_team
+# study C 5, a joint-level squat takes it off the floor in about 2.9 s): it ends the check ball
 LODGED_S, LODGED_Z = 2.0, C.RIM_Z - 0.8  # a ball resting this high (on the ring, the bracket or the board) for 2 s
-TAKE_S = None  # after a made basket the other team takes the ball under the ring (FIBA Art. 9.1); a number: the
-# referee hands it to that team's standing robot nearest the ring after this many seconds (low-9's D5, 4.0: the G1 was
-# then held unable to take a ball off the floor; study C 5 found the squat pick-up, so low-10 plays FIBA's live ball and
-# a ball nobody takes is a held ball after LOOSE_S, D11, low-11: the check ball of the team that was to take it)
-PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
+# (After a made basket the check ball ends: nobody takes the ball under the ring. low-10 / low-11 played FIBA Art.
+# 9.1's live ball there, the other team took it and cleared it, a ball nobody took a held ball after LOOSE_S; low-9's
+# referee handed it over after TAKE_S = 4 s. Both gone with the 16 check balls, the owner 2026-10-31.)
+PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15  # D6: a robot that falls within the window of a contact with an opponent that
+# moved towards it faster than it moved towards the opponent by PUSH_MIN_V was pushed ...
+PUSH_MOVING_V = 0.10  # ... and the ball's holder whenever the opponent moved towards it (the owner 2026-10-31: at any
+# speed, the relative speed no longer matters): faster than this at a contact of the window or at the fall, a floor
+# above a standing robot's sway (FALCON standing after a placement: pelvis speed p99 0.031, at most 0.052 m/s; BF,
+# 18,000 robot steps) and below any walk (FALCON steps from 0.2 m/s)
 # The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
 # these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
 # freeze the world for a review; every later one restarts at once (its game rules still apply: the check ball, the
@@ -424,7 +437,6 @@ class World:
         self.robots = MODES[mode]
         self.team_robots = {t: tuple(r for r in self.robots if r[0] == t) for t in TEAMS}
         self.game = mode == "3v3"
-        self.game_s, self.win_score = GAME_S, WIN_SCORE
         if stream is None:
             from core.rng import stream as _s
 
@@ -470,8 +482,14 @@ class World:
     def reset(self):
         self.k = 0  # world steps
         self.n = 0  # physics steps
-        self.period, self.period_k = "regulation", 0
+        self.period_k = 0  # the game clock: the live ball's time (no bound: the game is GAME_UNITS check balls)
         self.score = {"A": 0, "B": 0}
+        # the check balls (D2): the schedule (FIRST_PLAYER's team first, then in turn), how many have counted, how many
+        # were replayed (a foul on the scheduled team: D6), whether the one under way replays one
+        self.schedule = [self.first if i % 2 == 0 else OTHER[self.first] for i in range(GAME_UNITS)]
+        self.played, self.replays, self.replaying = 0, 0, False
+        self.team_fouls = {"A": 0, "B": 0}  # D6: every called foul; from TEAM_FOUL_PENALTY each one costs a point
+        self.penalty_points = {"A": 0, "B": 0}  # the points a team got from the other's team fouls
         self.acts, self.events, self.stops = [], [], []
         self.reviewed, self.units = 0, 0  # stoppages reviewed so far (D23); units ended (the reviewed ones + the end)
         self.stopped, self.done, self.winner, self.end_reason = None, False, None, None
@@ -494,7 +512,6 @@ class World:
         self.loose_k = self.lodged_k = 0
         self.in_net = False  # the ball went down through the ring and is still in the net
         self.from_below = False  # the solo world: the ball rose up through the ring (its next way down is no basket)
-        self.inbound = None  # after a made basket: the team that takes the ball under the ring, until it does
         # the hand's opening jitter (D18): one stream per team, the first team's "1" and the other's "2", so the two
         # matches of a pair swap them; off outside a game (the skill and feasibility tests are deterministic)
         self.hand_rng = {t: self.stream(f"hand{1 if t == self.first else 2}") for t in TEAMS} if self.game else None
@@ -522,7 +539,6 @@ class World:
             )
             for r in self.robots
         }
-        self.ot_start = None
         mujoco.mj_resetData(self.m, self.d)
         self.arbs = [None] * len(self.robots)
         self.owner_logs = [[] for _ in self.robots]  # each robot's owner log before each placement (the arbiter's
@@ -556,11 +572,12 @@ class World:
         self.fallen[name] = None
 
     def _check_ball(self, team, why):
-        """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
-        a seeded spot behind the arc (CHECK holder_r: 8.4-8.6 m from the ring, beyond a standing throw's reach: the
-        holder walks in to shoot, low-11; within 0.6 rad of the top, facing the ring +- 0.35 rad), its mates on the
-        wings behind the arc; the defence in front (its robot 1 1.1 m in front of the holder); positions jittered by
-        the seed. The ball is live CHECK live_s after the placement."""
+        """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5), the start of each of the game's
+        GAME_UNITS units (D2: `team` the schedule's, or the same team's again when a foul on it replays its unit):
+        `team`'s robot 1 holds the ball on a seeded spot behind the arc (CHECK holder_r: 8.4-8.6 m from the ring, beyond
+        a standing throw's reach: the holder walks in to shoot, low-11; within 0.6 rad of the top, facing the ring +-
+        0.35 rad), its mates on the wings behind the arc; the defence in front (its robot 1 1.1 m in front of the
+        holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]
         o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]
@@ -581,7 +598,8 @@ class World:
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         self.last_throw, self.last_touch = None, o[0]
         self.loose_k = self.lodged_k = 0
-        self.inbound, self.in_net, self.from_below = None, False, False
+        self.in_net, self.from_below = False, False
+        self.event("check_ball", team=team, n=self.played + 1, of=GAME_UNITS, replay=self.replaying, why=why)
         mujoco.mj_forward(self.m, self.d)
 
     def hand_ball(self, name):
@@ -648,9 +666,6 @@ class World:
             self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         if self.possession != name[0]:
             self._new_possession(name[0], name)
-        if self.inbound is not None:  # the ball taken after a made basket: the shot clock starts
-            self.inbound = None
-            self.shot_clock_k, self.shot_clock_on = 0, True
         if not same or self.hold_xy is None:  # a new hold: it may dribble (D19)
             self.hold_xy = self.xy(i)
             self.hold_state, self.hold_hist = "held", []
@@ -782,12 +797,10 @@ class World:
         bv = d.qvel[self.bv : self.bv + 3]
         best = None
         vel = np.zeros(6)
-        # after a made basket the scoring team may not play for the ball inside the no-charge semicircle (Art. 9.1)
-        barred = self.inbound is not None and math.hypot(bp[0], bp[1]) < C.NOCHARGE_R
         for i, name in enumerate(self.robots):
             if not self.hands[i].any() or self.fallen[name] is not None or self.exclude.get(name, -1) >= self.k:
                 continue
-            if (barred and name[0] != self.inbound["team"]) or (steal and name[0] == self.holder[0]):
+            if steal and name[0] == self.holder[0]:
                 continue
             for h in (0, 1):
                 if not self.hands[i, h]:
@@ -994,8 +1007,9 @@ class World:
 
     def _termination(self):
         """D23 after every world step of a game: a stoppage beyond MAX_REVIEWED_STOPS restarts at once (its check ball,
-        to the team its rule names; UNREVIEWED_RESTART "in_step"), and at TIME_CAP_K world steps the match ends: more
-        points wins, if level the seeded coin toss (a stoppage of this very step is moot)."""
+        the schedule's; UNREVIEWED_RESTART "in_step"), and at TIME_CAP_K world steps the match ends if the check balls
+        have not ended it (_game_over: more points wins, if level the seeded coin toss; a stoppage of this very step is
+        moot)."""
         if not self.game or self.done:
             return
         st = self.stopped
@@ -1004,11 +1018,7 @@ class World:
             self.resume()
         if self.k >= TIME_CAP_K:
             self.stopped = None
-            a, b = self.score["A"], self.score["B"]
-            if a != b:
-                self._finish("time_cap", winner="A" if a > b else "B")
-            else:
-                self._finish("coin_toss", winner="A" if self.stream("coin_toss").uniform() < 0.5 else "B")
+            self._game_over("time_cap")
 
     def _grip_events(self):
         n = self.n
@@ -1098,18 +1108,9 @@ class World:
             self.stats[shooter]["fgm"] += 1
             self.stats[shooter]["two_pm"] += int(lt["two_point"])
         self.event("basket", robot=shooter, team=team, points=pts, score=dict(self.score), shot=lt["kind"])
-        if self.period == "overtime":
-            if self.score[team] - self.ot_start[team] >= OT_TARGET:
-                self._finish("overtime", winner=team)
-                return
-        elif self.score[team] >= self.win_score:
-            self._finish("score_limit", winner=team)
-            return
-        # FIBA Art. 9.1, the live ball: play goes on; the other team takes the ball under the ring and clears it
-        o = OTHER[team]
-        self.possession, self.cleared, self.inbound = o, False, dict(team=o, k=self.k)
-        self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, False, False
-        self.event("possession", team=o, robot=None, cleared=False, why="basket")
+        # a made basket ends the check ball (D2, D5; the owner 2026-10-31): nobody takes the ball under the ring, the
+        # next check ball is the schedule's (FIBA Art. 9.1 would give the other team the ball there: `restart`)
+        self._stop("basket", restart=OTHER[team], why="made basket", robot=shooter, team=team, points=pts)
 
     def _from_below(self):
         """The ball rose up through the ring (_basket_test): FIBA OBR Art. 31, a ball that enters the basket from
@@ -1123,8 +1124,9 @@ class World:
         self._stop("violation", restart=team, why="from_below", robot=who)
 
     def _after_step(self, touched):
-        # falls and get-ups (every mode); the falls of one step are judged together (_pushing)
-        fell = []
+        # falls and get-ups (every mode); the falls of one step are judged together (_pushing), the ball's holder as
+        # the step left it (a robot that falls drops the ball)
+        fell, holder = [], self.holder
         for i, name in enumerate(self.robots):
             if self.fallen[name] is None and (self.height(i) < FALL_Z or i in self.floor_hits):
                 self._fall(i)
@@ -1140,15 +1142,15 @@ class World:
                 mujoco.mj_forward(self.m, self.d)
                 self.event("get_up", robot=name)
         if fell and self.game:
-            self._pushing(fell)
-            if self.stopped:
+            self._pushing(fell, holder)
+            if self.stopped or self.done:
                 return
         if self.holder is None and self.excl and self.k >= self.excl[1]:
             self._set_ball_contacts(None)
             self.excl = None
         if not self.game:
             return
-        robots_touched = set()
+        robots_touched, pairs = set(), set()
         for g1, g2 in touched:
             for a, b in ((g1, g2), (g2, g1)):
                 if a == self.bg:
@@ -1167,7 +1169,9 @@ class World:
                             return self._out_of_bounds("floor")
             ra, rb = self.geom_robot.get(g1), self.geom_robot.get(g2)
             if ra and rb and ra != rb:
-                self.contacts.append((self.k, ra, rb))
+                pairs.add((min(ra, rb), max(ra, rb)))
+        for ra, rb in sorted(pairs):  # one contact a pair a step (D6): the approach speeds and the ball's holder then
+            self.contacts.append((self.k, ra, rb, *self._approach(ra, rb), self.holder))
         for r in sorted(robots_touched):
             if self.exclude.get(r, -1) >= self.k:
                 continue
@@ -1208,61 +1212,38 @@ class World:
             self.loose_k = 0
         else:
             self.loose_k += 1
-            if self.inbound is not None and TAKE_S is not None and (self.k - self.inbound["k"]) * CONTROL_DT >= TAKE_S:
-                self._hand_inbound()
-            elif self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball (D11)
-                return self._stop("held_ball", restart=self._held_ball_team(), why="loose ball")
+            if self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball (D11): it ends the check ball
+                return self._stop("held_ball", restart=self._defence(), why="loose ball")
         if self.holder is None and bp[2] > LODGED_Z and np.linalg.norm(bv) < 0.05:
             self.lodged_k += 1
             if self.lodged_k * CONTROL_DT >= LODGED_S:
-                return self._stop("held_ball", restart=self._held_ball_team(), why="ball lodged")
+                return self._stop("held_ball", restart=self._defence(), why="ball lodged")
         else:
             self.lodged_k = 0
         if self.shot_clock_on and self.possession is not None and self.k > self.live_k:
             self.shot_clock_k += 1
             if self.shot_clock() <= 0:
                 return self._stop("violation", restart=OTHER[self.possession], why="shot_clock")
-        if self.period == "regulation" and self.clock() >= self.game_s:
-            if self.score["A"] != self.score["B"]:
-                return self._finish("regulation", winner=max(TEAMS, key=lambda t: self.score[t]))
-            return self._stop("end_of_regulation", restart=OTHER[self.first])
-        if self.period == "overtime" and self.clock() >= OT_MAX_S:
-            a = self.score["A"] - self.ot_start["A"]
-            b = self.score["B"] - self.ot_start["B"]
-            if a != b:
-                return self._finish("overtime", winner="A" if a > b else "B")
-            coin = "A" if self.stream("coin_toss").uniform() < 0.5 else "B"
-            return self._finish("coin_toss", winner=coin)
 
-    def _held_ball_team(self):
-        """The team a held ball (D11: loose for LOOSE_S, or lodged for LODGED_S) restarts with: the defence's ball
-        (FIBA 3x3 Art. 12), the team that did not have the last possession; but a ball nobody took after a made basket
-        (self.inbound still set: _attach clears it when any robot takes the ball, a check ball when play restarts, so
-        no robot has held the ball since the basket) goes to the team that was to take it, inbound["team"] (low-11,
-        the owner 2026-10-31: under low-10's OTHER[possession] the scorers got it, so a team that never fetched the
-        ball under the ring never had a possession: 12 : 0 in the owner's test). The clearing rule and the shot clock
-        after a basket stay FIBA's."""
-        if self.inbound is not None:
-            return self.inbound["team"]
+    def _approach(self, ra, rb):
+        """(ra's velocity towards rb, rb's towards ra): their pelvises' horizontal velocities along the line between
+        them (D6)."""
+        i, j = self.idx[ra], self.idx[rb]
+        dvec = self.xy(j) - self.xy(i)
+        nn = dvec / max(float(np.linalg.norm(dvec)), 1e-6)
+        va = float(self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
+        vb = float(-self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
+        return va, vb
+
+    def _defence(self):
+        """FIBA 3x3 Art. 12's team for a held ball (the defence: the team that did not have the last possession); the
+        next check ball is the schedule's whatever it is (D2, _stop)."""
         return OTHER[self.possession] if self.possession else self.first
 
     def _walking(self, i):
         """Robot i walks by the walker (D19's dribble): FALCON has the legs and its command makes it step (a robot
         walking by its own joint commands dribbles by the pelvis's displacement, DRIBBLE_START_M)."""
         return self.arbs[i].stepping()
-
-    def _hand_inbound(self):
-        """TAKE_S set (low-9's D5; off by default): after a made basket nobody took the ball within TAKE_S: the
-        referee hands it to the taking team's standing robot nearest the ring, where that robot stands; the shot clock
-        starts."""
-        team = self.inbound["team"]
-        cand = [r for r in self.team_robots[team] if self.fallen[r] is None]
-        if not cand:
-            return  # until one stands up (LOOSE_S is the backstop)
-        r = min(cand, key=lambda r: float(np.hypot(*self.xy(self.idx[r]))))
-        self.release_all()
-        self.hand_ball(r)
-        self.event("handed", robot=r, team=team)
 
     def _fall(self, i):
         name = self.robots[i]
@@ -1275,34 +1256,61 @@ class World:
         self.arbs[i].limp(self.d)
         self.event("fall", robot=name)
 
-    def _pushing(self, fell):
-        """The robots that fell in this step, judged together (no robot goes first): a robot was pushed when an
-        opponent in contact within the window moved towards it faster (by PUSH_MIN_V); per team the hardest push is
-        its foul. One team fouled: the ball to the fouled team; both: a double foul, the ball stays with the team in
-        possession."""
+    def _pushing(self, fell, holder=None):
+        """The robots that fell in this step, judged together (no robot goes first; D6): a robot was pushed when an
+        opponent in contact within the window moves towards it faster than it moves towards the opponent by
+        PUSH_MIN_V (their velocities now); the ball's holder (`holder`: the one at the start of the step's judging, or
+        the robot holding it at the contact) also whenever the opponent moved towards it faster than PUSH_MOVING_V,
+        at that contact or now, whatever its own speed (the owner 2026-10-31). Per team the hardest push is its foul
+        (team fouls: from a team's TEAM_FOUL_PENALTY-th, each of its fouls also gives the fouled team PENALTY_POINTS).
+        One team fouled: the ball to the fouled team (its check ball replayed, or the next one its own anyway: _stop);
+        both: a double foul (no points), the ball stays with the team in possession."""
+        holder = self.holder if holder is None else holder
         fouls = {}  # the fouling team -> (speed, pusher, fallen robot)
         for i in fell:
             name = self.robots[i]
-            foes = {b for k, a, b in self.contacts if a == name and b[0] != name[0]}
-            foes |= {a for k, a, b in self.contacts if b == name and a[0] != name[0]}
+            foes = {}  # an opponent in contact within the window -> its fastest approach while `name` held the ball
+            for c in self.contacts:
+                a, b = c[1], c[2]
+                if name not in (a, b) or (b if a == name else a)[0] == name[0]:
+                    continue
+                f = b if a == name else a
+                v = foes.setdefault(f, None)
+                if len(c) > 5 and (name == holder or c[5] == name):  # (k, a, b, a's approach, b's, the holder then)
+                    va = float(c[4] if a == name else c[3])
+                    foes[f] = va if v is None else max(v, va)
+                elif name == holder and v is None:
+                    foes[f] = -math.inf
             for f in sorted(foes):
                 j = self.idx[f]
                 dvec = self.xy(i) - self.xy(j)
                 nn = dvec / max(np.linalg.norm(dvec), 1e-6)
                 vf = float(self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
                 vv = float(-self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
-                if vf - vv > PUSH_MIN_V and (f[0] not in fouls or vf - vv > fouls[f[0]][0]):
-                    fouls[f[0]] = (vf - vv, f, name)
+                hard = vf - vv if vf - vv > PUSH_MIN_V else None
+                if foes[f] is not None and max(foes[f], vf) > PUSH_MOVING_V:  # the ball's holder: any approach
+                    hard = max(hard if hard is not None else -math.inf, foes[f], vf)
+                if hard is not None and (f[0] not in fouls or hard > fouls[f[0]][0]):
+                    fouls[f[0]] = (hard, f, name)
         if not fouls:
             return
-        for _, f, _ in fouls.values():
+        for t, (_, f, _) in fouls.items():
             self.stats[f]["fouls"] += 1
+            self.team_fouls[t] += 1
+        tf = dict(self.team_fouls)
         if len(fouls) == 2:
             keep = self.possession or self.first
-            self._stop("foul", restart=keep, why="double_foul", robots=sorted(f for _, f, _ in fouls.values()))
+            self._stop("foul", restart=keep, why="double_foul", robots=sorted(f for _, f, _ in fouls.values()),
+                       team_fouls=tf)
             return
         _, f, name = next(iter(fouls.values()))
-        self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name)
+        pts = PENALTY_POINTS if self.team_fouls[f[0]] >= TEAM_FOUL_PENALTY else 0
+        if pts:  # team fouls (FIBA 3x3 Art. 15): from the 7th, a point to the fouled team
+            self.score[name[0]] += pts
+            self.penalty_points[name[0]] += pts
+            self.event("foul_point", team=name[0], points=pts, robot=f, team_fouls=self.team_fouls[f[0]],
+                       score=dict(self.score))
+        self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name, team_fouls=tf, penalty=pts)
 
     def _out_of_bounds(self, why):
         last = self.last_touch
@@ -1312,14 +1320,27 @@ class World:
         self._stop("out_of_bounds", restart=team, why=why, robot=last)
 
     def _stop(self, kind, restart, **info):
-        """A stoppage: the first MAX_REVIEWED_STOPS freeze the world for a review (a unit end), every later one is
-        restarted at once (D23: _termination)."""
+        """A stoppage (a made basket included) ends the check ball under way (D2, the owner 2026-10-31). `restart` is
+        the team FIBA's rule gives the ball to; it decides only a foul's: a foul whose ball goes to the scheduled team
+        (the other team fouled it; a double foul while it had the ball) replays its check ball, not counted; any other
+        stoppage counts it, and the next check ball is the schedule's, whoever caused the stoppage (the record's
+        restart); the GAME_UNITS-th counted one ends the game (_game_over). The first MAX_REVIEWED_STOPS freeze the
+        world for a review (a unit end), every later one is restarted at once (D23: _termination)."""
         self.release_all()
+        replay = kind == "foul" and restart == self.schedule[self.played]
+        if not replay:
+            self.played += 1
+            if self.played >= GAME_UNITS:  # the last check ball: the end of the game (no review, no restart)
+                return self._game_over("check_balls", last=dict(kind=kind, **info))
+        self.replays += int(replay)
+        self.replaying = replay
+        nxt = self.schedule[self.played]
         reviewed = self.reviewed < MAX_REVIEWED_STOPS
         unit = reviewed or UNREVIEWED_RESTART == "unit"
         self.reviewed += int(reviewed)
         self.units += int(unit)
-        self.stopped = dict(kind=kind, restart=restart, score=dict(self.score), k=self.k, reviewed=reviewed, **info)
+        self.stopped = dict(kind=kind, restart=nxt, score=dict(self.score), k=self.k, reviewed=reviewed,
+                            replay=replay, check_ball=self.played + 1, **info)
         self.stops.append(dict(self.stopped, unit=unit))
         self.event("stoppage", **{k: v for k, v in self.stopped.items() if k != "k"})
 
@@ -1327,20 +1348,29 @@ class World:
         """The stoppages that ended a unit (the reviewed ones; UNREVIEWED_RESTART "unit": every one) and the end."""
         return [s for s in self.stops if s.get("unit", True)]
 
-    def _finish(self, how, winner):
+    def _game_over(self, after, last=None):
+        """The end of the game (D2): after the GAME_UNITS-th check ball ("check_balls"), or at the world-time cap (D23,
+        "time_cap"): more points wins; a level score (also 0 : 0) goes to the seeded fair coin toss, the last resort
+        (end_reason "coin_toss": the record's level_score, which analyses and the screening count as a draw)."""
+        a, b = self.score["A"], self.score["B"]
+        if a != b:
+            return self._finish(after, winner="A" if a > b else "B", last=last)
+        coin = "A" if self.stream("coin_toss").uniform() < 0.5 else "B"
+        return self._finish("coin_toss", winner=coin, after=after, last=last)
+
+    def _finish(self, how, winner, **info):
         self.release_all()
         self.done, self.winner, self.end_reason = True, winner, how
         self.units += 1
-        self.stops.append(dict(kind="end", how=how, winner=winner, score=dict(self.score), k=self.k, unit=True))
-        self.event("end", how=how, winner=winner, score=dict(self.score))
+        info = {k: v for k, v in info.items() if v is not None}
+        self.stops.append(dict(kind="end", how=how, winner=winner, score=dict(self.score), k=self.k, unit=True,
+                               check_balls=self.played, **info))
+        self.event("end", how=how, winner=winner, score=dict(self.score), check_balls=self.played,
+                   **({"after": info["after"]} if "after" in info else {}))
 
     def resume(self):
         st = self.stopped
         self.stopped = None
-        if st["kind"] == "end_of_regulation":
-            self.period, self.period_k = "overtime", 0
-            self.ot_start = dict(self.score)
-            self.event("overtime")
         self._check_ball(st["restart"], st["kind"])
 
     # ------------------------------------------------------------------ digests and reports
@@ -1367,6 +1397,9 @@ class World:
             winner=self.winner,
             end_reason=self.end_reason,
             steps=self.k,
+            check_balls=dict(played=self.played, of=GAME_UNITS, replays=self.replays, first=self.first),
+            team_fouls=dict(self.team_fouls),
+            penalty_points=dict(self.penalty_points),
             stops=self.stops,
             stats=self.stats,
             owners={r: self.arbs[i].events[-20:] for i, r in enumerate(self.robots)},
@@ -1446,21 +1479,23 @@ class World:
             if not lt or lt["robot"][0] != team
             else {k: v for k, v in lt.items() if k not in ("robot", "k", "n")} | {"robot": int(lt["robot"][1])}
         )
+        n = min(self.played, GAME_UNITS - 1)
+        rest = self.schedule[n:]
         return dict(
             score=dict(us=self.score[team], them=self.score[o]),
-            period=self.period,
-            clock_s=round(self.clock(), 2),
-            game_s=self.game_s if self.period == "regulation" else OT_MAX_S,
+            clock_s=round(self.clock(), 2),  # the live ball's time so far (informational: no bound, D2)
             shot_clock_s=round(self.shot_clock(), 2),
             live_in_s=round(max(0, self.live_k - self.k) * CONTROL_DT, 2),
             possession=None if self.possession is None else ("us" if self.possession == team else "them"),
             cleared=self.cleared if self.possession == team else None,
-            win_score=self.win_score,
-            overtime=None
-            if self.ot_start is None
-            else dict(
-                target=OT_TARGET, us=self.score[team] - self.ot_start[team], them=self.score[o] - self.ot_start[o]
+            check_ball=dict(  # D2: the game is GAME_UNITS check balls in turn; this one, and how many are left
+                n=n + 1,
+                of=GAME_UNITS,
+                team="us" if self.schedule[n] == team else "them",
+                replay=self.replaying,
+                left=dict(us=rest.count(team), them=rest.count(o)),
             ),
+            team_fouls=dict(us=self.team_fouls[team], them=self.team_fouls[o], penalty_from=TEAM_FOUL_PENALTY),
             last_release=last,
             reviews_left=max(0, MAX_REVIEWED_STOPS - self.reviewed),  # D23: later stoppages restart at once
             world_time_left_s=round(max(0, TIME_CAP_K - self.k) * CONTROL_DT, 2),  # D23: the match ends at 0

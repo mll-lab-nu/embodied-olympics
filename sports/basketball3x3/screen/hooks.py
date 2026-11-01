@@ -34,7 +34,9 @@ capability sensitivity (weak, strong)
   A4 time and delay  a4_w, a4_s   the hand's opening latency under-compensated: the open event 2 / 5 ms late
   B1 rules           b1_w, b1_s   travelling ignored / clearing ignored (shoots without clearing: no points)
   B2 strategy        b2_w, b2_s   no press (the defence keeps its spots, no chase) / no defence (stands still)
-  B3 team play       b3_w, b3_s   no taker after the other team scores / no roles (every robot plays robot 1's spots)
+  B3 team play       b3_w, b3_s   no taker after the other team scores (no effect since the 16 check balls: a basket
+                                  ends the check ball, nobody takes the ball) / no roles (every robot plays robot 1's
+                                  spots)
 """
 from __future__ import annotations
 
@@ -318,7 +320,10 @@ def summary(result, players):
         stops[k] = stops.get(k, 0) + 1
     w = _MATCH[-1].w if _MATCH else None
     ev = [e["ev"] for e in w.events] if w is not None else []
-    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A",
+    # a level score decided by the coin toss (the last resort, D2) is a draw here: neither side won
+    level = bool((result.get("final_fields") or {}).get("level_score")) or result.get("decided_by") == "coin_toss"
+    return {"point_share": a / (a + b) if a + b else 0.5, "won": result.get("winner") == "A" and not level,
+            "draw": level,
             **{k: [tot(k, "A"), tot(k, "B")] for k in keys}, "stops": stops,
             "handed": ev.count("handed"), "dribbles": ev.count("dribble"), "steal_ev": ev.count("steal"),
             **(_check_shots(w) if w is not None else {})}
