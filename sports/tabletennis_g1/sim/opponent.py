@@ -17,12 +17,12 @@ perceives and how it decides, never its robot or controller:
 
   level   perception                          first plan   plans   aim (depth, off the centre)    choice
   1       camera, 2.0 cm error                0.34 s       4       0.95 m, 0.05 m; 6 central aims  best
-  2       camera, 0.6 cm error                0.26 s       8       0.75 m, 0.40 m away; 15 aims    mixed (3 %, one draw a ball)
+  2       camera, 0.6 cm error                0.26 s       12      0.75 m, 0.40 m away; 15 aims    mixed (3 %, one draw a ball)
   3       TRUTH as the cameras would show it  0.14 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           (2 steps old, 0.6 cm / 5 cm/s error) + the true spin (declared asymmetry TP1)
   4 BOSS  TRUTH now: position, velocity,      0.10 s       10      0.80 m, 0.45 m away; 15 aims    mixed (3 %, one draw a ball)
           spin, no error (declared asymmetry TP2)
-  (levels 2-4 re-plan every 0.05-0.06 s while the contact is more than 0.12 s away and correct the arc after its
+  (level 2 re-plans every 0.03 s, levels 3-4 every 0.05 s, while the contact is more than 0.12 s away and correct the arc after its
   bounce; the truth levels roll the state out in the venue's own ball model sim/ballmodel.py; every level's commands
   take effect at the seat's L after their decision step)
 
@@ -89,8 +89,11 @@ LEVELS = {
     # alone won 9/20 matches; screen/hooks.py astra_serve; screening report §6.1)
     1: dict(noise=0.020, react=0.34, refine=False, aim_y=0.95, aim_x=0.05, serves=("mid",), vp_max=1.4,
             planner="cap", max_plans=4, replan_s=0.06, post=False, aims=None, vys=None),
+    # level 2, g1tt-10 (decision only): re-plans every 0.03 s, up to 12 plans (was 0.06 s, 8): with the 60 ms planning
+    # budget (PLAN_STEPS) the truth reference's point share against it rose from 0.57 (g1tt-7) to 0.74; with the
+    # faster re-plan 0.68 (20 seeds; the planner pool PLANNER_PROCS keeps it within the budget)
     2: dict(noise=0.006, react=0.26, refine=True, aim_y=0.75, aim_x=0.40, serves=("mid", "wide_fh"), vp_max=1.4,
-            planner="cap", max_plans=8, replan_s=0.06, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
+            planner="cap", max_plans=12, replan_s=0.03, post=True, aims=None, vys=None, mix=0.03, serve_mix=True),
     # level 3: a declared asymmetry (sport.toml [[asymmetry]] TP1): the ball's true state as the cameras would show it
     # (truth_lag = the camera latency, 2 steps; position error 0.6 cm, velocity error 5 cm/s per axis) with its true
     # spin, which no camera shows, rolled out in the venue's ball model
@@ -314,18 +317,26 @@ class _Planner:
                 fut.set_exception(e)
 
 
+PLANNER_PROCS = 3                   # g1tt-10: planner processes (round robin) on the platform seat's own CPUs, so a
+                                    # re-plan every 30 ms fits under a plan's ~35-55 ms (the seat has 8 CPUs; a player
+                                    # may plan in parallel too). Where a plan runs never changes the match (PLAN_STEPS)
+_NEXT = 0
+
+
 def _submit(job):
-    """Plan a decision in the planner's process (one per simulator; in line, same result, if none can start)."""
-    global _PLANNER
+    """Plan a decision in a planner process (PLANNER_PROCS per simulator, round robin; in line, same result, if none
+    can start)."""
+    global _PLANNER, _NEXT
     clean = {k: v for k, v in job.items() if k != "fut"}
     if _PLANNER is None:
         try:
-            _PLANNER = _Planner()
+            _PLANNER = [_Planner() for _ in range(PLANNER_PROCS)]
         except Exception:  # noqa: BLE001
             _PLANNER = False
     if _PLANNER is False:
         return _Done(_timed(clean))
-    return _PLANNER.submit(clean)
+    _NEXT = (_NEXT + 1) % len(_PLANNER)
+    return _PLANNER[_NEXT].submit(clean)
 
 
 
@@ -398,7 +409,7 @@ class Program:
         self.side, self.level = side, int(level)
         self.lv = dict(LEVELS[self.level], **(lv or {}))
         self.cam_lat, self.lead = int(cam_lat), int(lead)
-        self.plan_steps = PLAN_STEPS if plan_steps is None else int(plan_steps)
+        self.plan_steps = int(self.lv.get("plan_steps", PLAN_STEPS)) if plan_steps is None else int(plan_steps)
         self.threaded = bool(threaded)
         self.S = SK.Striker(STRIKER)
         self.rng = np.random.default_rng([int(seed), 4242, self.level])
@@ -531,7 +542,7 @@ class Program:
             if self.plans >= lv.get("max_plans", 1):
                 return
             if self.plans > 0 and (t - self.last_plan_t < lv.get("replan_s", 0.06) or
-                                   (self.strike_k is not None and self.strike_k * DT - t < 0.12)):
+                                   (self.strike_k is not None and self.strike_k * DT - t < lv.get("replan_cut", 0.12))):
                 return
             if self.ball_serve:
                 if self.other_bounce_t is None:
