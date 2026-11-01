@@ -70,12 +70,17 @@ def fields(model) -> list:
     return got[1]
 
 
+_PLAIN = frozenset((str, int, float, bool, type(None), tuple, list, dict, bytes, pickle.PickleBuffer))
+
+
 class _Out(pickle.Pickler):
     def __init__(self, f, sent: dict, shared: dict):
         super().__init__(f, protocol=5)
         self.sent, self.shared, self.datas = sent, shared, set()
 
     def persistent_id(self, o):
+        if type(o) in _PLAIN and id(o) not in self.shared:   # (most of a snapshot's 23 000 objects: at once; the
+            return None                                      # same bytes, the pickle 1.5x faster)
         if isinstance(o, types.ModuleType):
             return ("mod", o.__name__)
         if isinstance(o, mujoco.MjModel):

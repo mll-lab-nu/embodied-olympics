@@ -812,7 +812,7 @@ def hit_hint(match, i, cmd, why: str) -> dict:
 
 
 class VolleySport:
-    name, protocol, revision, source_dirs, workers = "beachvolleyball", "realtime", REVISION, [HERE], ()
+    name, protocol, revision, source_dirs, workers = "beachvolleyball", "realtime", REVISION, [HERE], ("render",)
 
     def build(self, cfg):
         drill = os.environ.get("RCB_DRILL")               # a training-ground drill (drill.py), never a match
