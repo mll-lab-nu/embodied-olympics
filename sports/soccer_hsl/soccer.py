@@ -2919,4 +2919,4 @@ class World:
 # ---------------------------------------------------------------------------------------------- the scripted levels
 # The scripted coach (the official fixed opponent L1-L3 and the truth reference) is coach.py (private_official, split
 # 2026-10-21); the world only knows which levels exist (plugin.py validates RCB_LEVEL against them).
-SCRIPTED_LEVELS = (1, 2, 3)
+SCRIPTED_LEVELS = (1, 2, 3, 4)            # L4: HSLL4 11-01 (coach.py "level 4 (HSLL4)")

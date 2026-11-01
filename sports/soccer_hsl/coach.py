@@ -123,10 +123,10 @@ def _nat_levels():
 
 
 _nat_levels()
-# level 4 (L-RL, not official; RCB_LEVEL=4): the RL-trained opponent of rl_opponent.py (a fixed-weight policy that
-# chooses skills per robot); levels 1-3 unchanged
-# level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with
-# PPO on the joint level's GPU world, under a team plan): its team is under joint control like the agent's
+# level 4: the tactical scripted team of HSLL4 (below, "level 4 (HSLL4)"); the joint-level RL opponent of rl_joint.py
+# (our own walking policy trained with PPO on the joint level's GPU world, under a team plan; its team under joint
+# control like the agent's) keeps the screening key "rlj" (RL_LEVELS) and stays refused on the full-body world
+#
 # screening only (the ability-demand test, review-notes/opponent_capability_design_zh.md §10; never an official
 # level): the truth reference with one ability switched off. Physical: kicks at 0.6 power with a random aim error (sd
 # 0.2 rad), a 0.3 s reaction delay, walking at 0.7 of its speed. Competitive: no shooting decisions (every kick in open
@@ -188,10 +188,37 @@ COACH_LEVELS["2ckw"] = dict(COACH_LEVELS["2kw"], style="chase")
 COACH_LEVELS["ref_mix"] = dict(COACH_LEVELS["reference"], mix=True)
 COACH_LEVELS["ref_pass"] = dict(COACH_LEVELS["reference"], style="positional", **{"pass": "onetouch"})
 COACH_LEVELS["3d"] = dict(COACH_LEVELS[3], dribble=True)
-RL_LEVELS = {4: ("joint", "v3")}             # soccer_hsl: the joint-level RL opponent (rl_joint.py; draft, not an
-                                             # official level: sport.toml levels stay 1-3); RLJ_VERSION overrides the weights
+# ------------------------------------------------------------------------------------------------ level 4 (HSLL4)
+# L4 (Chi 11-01, HSLL4; review doc hsll4): the strongest scripted team, above L3, for the Engineer prep-time ladder's
+# long cells (an Opus 2 h program beat L3 7:0 in PREPTIME). A fair, declared practice / evaluation opponent like L1-L3:
+# the same bodies, the same gait and kick (the scripted teams' nat gait under NatSwitch, the learned kick), the same
+# walking caps as L3 (vmax 0.8, vlat 0.4, wmax 1.0), the same camera model (CamView at the players' camera latency), the
+# same platform seat (core 0.5.6); only its DECISIONS and TACTICS differ: L3's decisions as they were before the nat
+# gait's recalibration (NAT_DECISIONS: 2 s reaction delay, a decision every 0.5 s) and RoboCup-style team play
+# (TacticalCoach below): a time-to-ball striker, a goalkeeper on the ball-goal line, the goal-side "wait" tackle on a
+# carrier (_KW), a press that holds while the carrier moves and the keeper's rush on a carried ball near its goal.
+# Screening keys "4a".."4h" are the candidates of the HSLL4 screen (screen/ladder.py); COACH_LEVELS[4] is the chosen one.
+L4_BASE = dict(COACH_LEVELS["ref"], style="chase", step=True, obs="camera", delay_s=0.15, l4=True)   # L3 before
+                                                                                                    # NAT_DECISIONS
+L4_DEF = dict(_KW, press_moving=True, keeper_rush=True)                                    # the defending switches
+L4_VARIANTS = {
+    "4a": dict(L4_BASE),                                         # decisions only (L3's pre-recalibration decisions)
+    "4b": dict(L4_BASE, **L4_DEF),                               # + the defending switches
+    "4c": dict(L4_BASE, **L4_DEF, tactics=True),                 # + TacticalCoach (striker, keeper, press on the camera ball)
+    "4d": dict(L4_BASE, **L4_DEF, tactics=True, mix=True),       # + carry while the lane is free, shoot near / blocked
+    "4e": dict(L4_BASE, **L4_DEF, tactics=True, every=5, delay_s=0.1),   # decisions at 10 Hz
+    "4f": dict(L4_BASE, **L4_DEF, tactics=True, support="cover"),        # + the second field robot covers / blocks
+    "4g": dict(L4_BASE, **L4_DEF, tactics=True, delay_s=0.0),           # no reaction delay beyond the camera's
+    "4h": dict(L4_BASE, **L4_DEF, tactics=True, support="cover", mix=True),
+}
+COACH_LEVELS.update(L4_VARIANTS)
+L4_CHOICE = "4c"                                 # the official L4 (HSLL4 screen); SOCCER_L4 (screening only) overrides it
+COACH_LEVELS[4] = dict(COACH_LEVELS[__import__("os").environ.get("SOCCER_L4") or L4_CHOICE])
+# the joint-level RL opponent (rl_joint.py; refused on the full-body world since soccer-rc-9, Chi 10-27) keeps a
+# screening key; it was level 4 up to soccer-rc-11's L4
+RL_LEVELS = {"rlj": ("joint", "v3")}         # RLJ_VERSION overrides the weights
 if __import__("os").environ.get("RLJ_VERSION"):
-    RL_LEVELS[4] = ("joint", __import__("os").environ["RLJ_VERSION"])
+    RL_LEVELS["rlj"] = ("joint", __import__("os").environ["RLJ_VERSION"])
 for _k, (_kind, _ver) in RL_LEVELS.items():
     COACH_LEVELS[_k] = dict(COACH_LEVELS["reference"], rl=_ver, rl_kind=_kind)
 
@@ -204,10 +231,12 @@ def make_coach(team, level):
             # world soccer-rc-9: L4's gait (rl/joint: 12 leg joints of the sai-mujoco T1 lower body, Booster's
             # deployment PD at 2 ms) cannot drive the full-body robots; Chi 10-27: no L4 on soccer-rc-9 (one qualified
             # reference opponent per event instead of per-sport levels)
-            raise ValueError("level 4 (rl_joint.py, the 12-joint lower-body gait) does not exist on the full-body "
-                             "world soccer-rc-9 (bodies/" + __import__("soccer").BODY_NAME + ")")
+            raise ValueError("the joint-level RL opponent (rl_joint.py, the 12-joint lower-body gait) does not exist "
+                             "on the full-body world soccer-rc-9 (bodies/" + __import__("soccer").BODY_NAME + ")")
         import rl_opponent
         return rl_opponent.RLCoach(team, version=ver)
+    if COACH_LEVELS[level].get("l4"):
+        return TacticalCoach(team, level)
     return Coach(team, level)
 COACH_STYLES = ("positional", "chase", "defensive")   # 5 v 5 team plans (the single-player opponent: positional)
 STAND_X = HALF_L - 0.3 if BOARDS else PLAY_X - 0.6  # where the scripted players may walk (the border strip too)
@@ -399,6 +428,22 @@ def plan_robot(lv, me, mine, ball, ball_v, robots, role, ref, team):
         return go(ball - 1.5 * u0, face=face_ball)
     if role == "receive":                                # a pass is on its way to this robot: the planned spot
         return go(np.asarray(ref["spot"], float), face=float(ref["face"]), vmax=ref.get("vmax"))
+    if role == "keeper_arc":                             # L4 (TacticalCoach): on the ball-goal line, keeper_m out
+        c0 = np.array([-HALF_L, 0.0])
+        u0 = ball - c0
+        n0 = float(np.hypot(*u0))
+        u0 = u0 / n0 if n0 > 1e-6 else np.array([1.0, 0.0])
+        tgt = c0 + min(UNSTICK["keeper_m"], 0.35 * n0) * u0
+        tgt[0] = max(tgt[0], -HALF_L + 0.35)
+        tgt[1] = float(np.clip(tgt[1], -GOAL_W / 2 + 0.25, GOAL_W / 2 - 0.25))
+        return go(tgt, face=face_ball)
+    if role == "cover":                                  # L4 (TacticalCoach): a teammate has the ball: the rebound
+        g0 = np.array([HALF_L, 0.0]) - ball              # spot 1.6 m ahead of it on the line to the goal, 1 m to the
+        g0 = g0 / max(float(np.hypot(*g0)), 1e-6)        # side of the field's middle
+        sd = np.array([-g0[1], g0[0]])
+        if float(np.dot(sd, -ball)) < 0:
+            sd = -sd
+        return go(ball + 1.6 * g0 + 1.0 * sd, face=face_ball)
     if role == "support":
         b = ball
         tgt = own + 0.42 * (b - own)
@@ -1451,6 +1496,86 @@ class Coach:
                                  X=[round(float(x), 3) for x in pl["X"]], v0=round(float(pl["v0"]), 3),
                                  setplay=bool(pl.get("setplay"))))
             self.plan = None
+
+
+class TacticalCoach(Coach):
+    """L4 (HSLL4, module text "level 4 (HSLL4)"): Coach with RoboCup-style team play, on the same observation (CamView)
+    and the same commands. Every L4 key: the press that holds while the carrier moves the ball (press_moving) measures
+    the ball the team's cameras give (Coach._plan reads the true ball there, a screening prototype's shortcut). With
+    `tactics`: the striker is the field robot that reaches the ball first (distance at the walking cap, the turn to face
+    it at the turning cap, going round a ball it is in front of), switched only when another is 0.5 s quicker; the
+    goalkeeper stands on the line from its goal's centre to the ball (keeper_arc); `support` "cover": while the striker
+    has the ball the second field robot waits at the rebound spot ahead of it (cover), while an opponent has it the
+    second one stands goal-side in the carrier's lane (block); a loose ball: both go for it (chase)."""
+
+    SWITCH_S = 0.5
+
+    def reset(self):
+        super().reset()
+        self.press_ball = {}
+
+    def _ttb(self, st, ball):
+        p, yaw = np.asarray(st["xy"], float), float(st["yaw"])
+        e = ball - p
+        t = float(np.hypot(*e)) / self.lv["vmax"] + abs(float(_wrap(math.atan2(e[1], e[0]) - yaw))) / self.lv["wmax"]
+        g = np.array([HALF_L, 0.0]) - ball
+        g = g / max(float(np.hypot(*g)), 1e-6)
+        if float(np.dot(p - ball, g)) > -0.2:            # in front of the ball: it has to go round it first
+            t += 1.5 / self.lv["vmax"]
+        return t
+
+    def roles(self, w, tr):
+        out = super().roles(w, tr)
+        if not self.lv.get("tactics") or any(v.startswith("pso_") for v in out.values()):
+            return out
+        team = self.team
+        mine = TEAM_ROBOTS[team]
+        gk = mine[GOALKEEPER - 1] if GOALKEEPER else None
+        if gk is not None and out.get(gk) == "keeper":
+            out[gk] = "keeper_arc"
+        their_ko = bool(w.ko and not w.ko["in_play"] and w.ko["team"] != team)
+        rs = tr["robots"]
+        field = [r for r in mine if r != gk and not rs[r]["bench"] and not rs[r]["fallen"]]
+        if not field or their_ko:
+            return out
+        ball = np.asarray(tr["ball"], float)
+        t = {r: self._ttb(rs[r], ball) for r in field}
+        s = self._l4_striker if getattr(self, "_l4_striker", None) in field else None
+        best = min(field, key=lambda r: (t[r], r))
+        if s is None or t[best] + self.SWITCH_S < t[s]:
+            s = best
+        self._l4_striker = s
+        if self.lv.get("support") == "cover" and len(field) >= 2:
+            d_s = float(np.hypot(*(np.asarray(rs[s]["xy"], float) - ball)))
+            d_op = min([float(np.hypot(*(np.asarray(rs[o]["xy"], float) - ball))) for o in ROBOTS
+                        if o[0] != team and not rs[o]["bench"] and not rs[o]["fallen"]] or [9.0])
+            for r in field:
+                if r == s or out.get(r) != "striker":
+                    continue
+                if d_s < 0.8 and d_s + 0.3 < d_op:
+                    out[r] = "cover"
+                elif d_op < 0.8 and d_op + 0.2 < d_s:
+                    out[r] = "block"
+        return out
+
+    def _plan(self, w, r, *args):
+        """Coach._plan with the press timed on the camera ball (args: lv, me, mine, ball, ball_v, robots, role, ref)."""
+        ref = dict(args[-1], rest=w.k < self.rest_until[r])
+        cmd = plan_robot(*args[:-1], ref, self.team)
+        if ref.get("_act") == "press":
+            bn = np.asarray(args[3], float)
+            if self.lv.get("press_moving") and self.press_k[r] is not None:
+                b0 = self.press_ball.get(r)
+                if b0 is not None and float(np.hypot(*(bn - b0))) > 0.3:
+                    self.press_k[r], self.press_ball[r] = w.k, bn
+            if self.press_k[r] is None:
+                self.press_k[r], self.press_ball[r] = w.k, bn
+            elif (w.k - self.press_k[r]) * CONTROL_DT > UNSTICK["press_s"]:
+                self.rest_until[r] = w.k + int(round(UNSTICK["rest_s"] / CONTROL_DT))
+                self.press_k[r] = None
+        else:
+            self.press_k[r] = None
+        return cmd
 
 
 # ---------------------------------------------------------------------------------------------- the platform seat
