@@ -805,7 +805,7 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     P = np.array(P)
     j = int(np.argmax(P[:, 0] >= 12.0))
     c = throwing._cross(throwing._flights(p[None], v[None], np.array(spin)[None]), 12.0)[0]
-    assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * 0.001) < 0.03, (c, j, P[j])
+    assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * scene.H) < 0.03, (c, j, P[j])
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.set_control(R.PITCHER, True, scripted.runner_legs(3), plain_hold=True)
