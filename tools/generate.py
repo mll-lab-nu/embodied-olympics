@@ -386,10 +386,16 @@ def task_id(d, t) -> str:
 
 def task_decl(d, t) -> dict:
     """The sport's declaration as one [[tasks]] entry sees it: the entry's own `timing` table over [timing] (e.g. one
-    track's longer preparation); the declaration itself when the entry has none."""
-    if not t.get("timing"):
+    track's longer preparation) and its own `observation` table over [observation] (e.g. one track's every-step camera
+    at x1: camera_model, latency_steps, render_workers ...); the declaration itself when the entry has neither."""
+    if not t.get("timing") and not t.get("observation"):
         return d
-    return {**d, "timing": {**(d.get("timing") or {}), **t["timing"]}}
+    out = dict(d)
+    if t.get("timing"):
+        out["timing"] = {**(d.get("timing") or {}), **t["timing"]}
+    if t.get("observation"):
+        out["observation"] = {**(d.get("observation") or {}), **t["observation"]}
+    return out
 
 
 def tasks_of(sport: str) -> list[tuple[str, dict]]:
@@ -526,7 +532,8 @@ def readme_machine(d, t) -> str:
     return (f"## Compute\nOfficial machine (vCPU = one hardware thread): {machine_line(m).split(';')[0]}{gpu}. The world "
             f"container is the platform's one cap ({w['vcpu']} vCPU: physics + referee {w['physics_referee']}, "
             f"rendering {w['render']}, plan workers {w['plan']}).\nMinimum stable world (informational, for running "
-            f"outside the official setting): {low}.\n")
+            f"outside the official setting): {low}. Minimum stable seat (informational): {m['min_seat']['vcpu']} vCPU."
+            f"\n")
 
 
 def readme(d, t, tid) -> str:
@@ -637,10 +644,12 @@ def sim_env(d, t) -> dict:
               if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
            **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
               if d.get("observation", {}).get("png_level") is not None else {}),
-           **({"RO_PLATFORM_CPUS": f"last:{platform_seat_cpus(d, t)}"}             # core 0.5.6: the platform
-              if platform_seat_cpus(d, t) else {}),                                  # seat's own CPUs
+           **({"RO_PLATFORM_CPUS": platform_cpuset(d, t)}                         # core 0.5.6: the platform
+              if platform_seat_cpus(d, t) else {}),                                  # seat's own L3 domain
            **({"RO_PLAN_WORKERS": str(plan_layout(d, t)[0]), "RO_PLAN_CPUS": str(plan_layout(d, t)[1])}
-              if plan_layout(d, t)[0] else {})}                                      # core 0.5.6: plan workers'
+              if plan_layout(d, t)[0] else {}),                                      # core 0.5.6: plan workers'
+           **({"RO_WORLD_CPU": "first"}                                             # core 0.5.10: the world thread
+              if d.get("observation", {}).get("world_cpu") else {})}                 # on its own CPU
 
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
@@ -1678,36 +1687,89 @@ def pool(d, t) -> dict | None:
             "pids": {r: int(pids[r]) for r in roles}, "roles": roles}
 
 
+def cpu_layout(d, t) -> dict | None:
+    """The compose default cpusets on the official machine (framework/task/defaults.toml [machine.layout], Chi 10-31):
+    {"world", "platform" (None without a platform seat), "seats": {seat: cpus}} with every player seat and the
+    platform seat a whole L3 domain of its own and the world on core 0's domain; None when the task needs more
+    domains than the machine has (no default: the allocator must run)."""
+    lay = task_defaults.get("machine.layout")
+    cm = core_machine()
+    parse = core_workers_cpu_list
+    if len(parse(lay["world"])) != cm.WORLD_VCPU or any(len(parse(x)) != cm.VCPU_PER_L3_DOMAIN for x in lay["domains"]):
+        raise ValueError("framework/task/defaults.toml [machine.layout] does not match core/machine.py (world "
+                         f"{cm.WORLD_VCPU}, domains of {cm.VCPU_PER_L3_DOMAIN})")
+    seats = d["formats"][t["format"]]["seats"]
+    plat = int(platform_seat_cpus(d, t) or 0)
+    if seat_cpus(d, t) != cm.VCPU_PER_L3_DOMAIN or (plat and plat != cm.VCPU_PER_L3_DOMAIN):
+        return None
+    need = len(seats) + (1 if plat else 0)
+    if need > len(lay["domains"]):
+        return None
+    doms = list(lay["domains"])
+    return {"world": lay["world"], "platform": doms[len(seats)] if plat else None,
+            "seats": {s: doms[i] for i, s in enumerate(seats)}}
+
+
+def core_workers_cpu_list(spec: str) -> list[int]:
+    """A CPU list ("1-6,25-30") as numbers."""
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
+def cpuset_var(name: str, default: str | None, n: int) -> str:
+    """A compose cpuset value: the allocator's ${NAME}, else the official layout's default, else a stop (compose
+    refuses to start: no default fits the official machine)."""
+    if default is None:
+        return f"${{{name}:?{n} vCPU: no default cpuset fits the official machine, run tools/pool_alloc.py}}"
+    return f"${{{name}:-{default}}}"
+
+
+def sim_cpuset(d, t) -> str:
+    """The world's container's cpuset: the world's CPUs plus the platform seat's own domain (RCB_SIM_CPUS)."""
+    lay = cpu_layout(d, t)
+    default = None if lay is None else (lay["world"] + ("," + lay["platform"] if lay["platform"] else ""))
+    return cpuset_var("RCB_SIM_CPUS", default, sim_cpus(d, t))
+
+
+def platform_cpuset(d, t) -> str | None:
+    """RO_PLATFORM_CPUS: the platform seat's own L3 domain inside the world's container (RCB_PLATFORM_CPUS from the
+    allocator), None without a platform seat."""
+    n = platform_seat_cpus(d, t)
+    if not n:
+        return None
+    lay = cpu_layout(d, t)
+    return cpuset_var("RCB_PLATFORM_CPUS", None if lay is None else lay["platform"], int(n))
+
+
 def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
     per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
-    its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
+    its cpuset, so that no seat's load lands on the simulator's CPUs.
 
-    Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
-    then the seats in order, `cpus` each; the runner overrides them per trial (tools/pool_alloc.py). A task without a
-    pool keeps its per-container limits and is pinned the same way: each seat's containers to the seat's one cpuset of
-    the player's `cpus`, the sim to its own."""
+    Default cpusets (no allocator) follow the official machine's layout (cpu_layout: the world on core 0's L3 domain,
+    every player seat and the platform seat a whole domain of its own); a task that needs more domains has none and
+    compose stops. The runner overrides them per trial (tools/pool_alloc.py, the same layout from the host's sysfs L3
+    domains). A task without a pool keeps its per-container limits and is pinned the same way."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d, t)
+    lay = cpu_layout(d, t)
 
-    def span(a: int, n: int) -> str:
-        return f"{a}-{a + n - 1}" if n > 1 else str(a)
+    def seat_set(s: str) -> str:
+        return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
 
-    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        if role == "sim":                          # 10-20): HarborBackend runs the compose as it is, so without these
-            return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']   # lines its seats ran unpinned
-        n = next((int(float(x.split(":", 1)[1])) for x in default if x.strip().startswith("cpus:")), seat_cpus(d, t))
-        return [*default, f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + seats.index(seat) * n, n)}}}"']
     if role == "sim":
-        return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
+        return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
+    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
+        return [*default, f'    cpuset: "{seat_set(seat)}"']   # 10-20: HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
-    i = seats.index(seat)
     m = p["memory_mib"][role]
     mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
     lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
-             f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + i * p["cpus"], p["cpus"])}}}"',   # shared limit
+             f'    cpuset: "{seat_set(seat)}"',               # shared limit
              f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
              f"    pids_limit: {p['pids'][role]}"]
     if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
@@ -1787,7 +1849,7 @@ def min_world(d, t) -> dict:
     if not isinstance(m, dict) or "min_world_vcpu" not in m:
         raise ValueError(f"{name}: sport.toml [machine] min_world_vcpu is missing (Chi 10-31: every sport declares its "
                          f"minimum stable world vCPU; {MIN_WORLD_PLACEHOLDER!r} until it is measured)")
-    unknown = set(m) - {"min_world_vcpu", "min_render"}
+    unknown = set(m) - {"min_world_vcpu", "min_render", "min_seat_vcpu"}
     if unknown:
         raise ValueError(f"{name}: [machine]: unknown keys {sorted(unknown)} (the world's size is the platform's cap)")
     v = _by_task(m["min_world_vcpu"], d, t)
@@ -1807,6 +1869,23 @@ def min_world(d, t) -> dict:
     return {"vcpu": v, "render": r, "status": "measured"}
 
 
+def min_seat(d, t) -> dict:
+    """The task's declared minimum stable seat (Chi 10-31, SEATCPU; informational, for outside users, never the
+    official seat): sport.toml [machine] min_seat_vcpu ("<format>.<track>", "<track>" or default in a table), else
+    framework/task/defaults.toml [seat.min_cpus] for the track. {"vcpu", "source"}."""
+    tr = track(d, t)
+    v = (d.get("machine") or {}).get("min_seat_vcpu")
+    if isinstance(v, dict):
+        v = v.get(f"{t['format']}.{tr}", v.get(tr, v.get("default")))
+    src = "sport"
+    if v is None:
+        v, src = task_defaults.get(f"seat.min_cpus.{tr}"), "platform"
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= seat_cpus(d, t):
+        raise ValueError(f"{d['sport']['name']}: min_seat_vcpu for {t['format']} / {tr} is {v!r}: a whole number of "
+                         f"vCPUs from 1 to the official seat {seat_cpus(d, t)}")
+    return {"vcpu": int(v), "source": src}
+
+
 def machine(d, t) -> dict:
     """The match machine's vCPUs (one vCPU = one hardware thread), each part on its own (Chi 10-31, one cap for every
     sport, core/machine.py): the player seats (seat_cpus each: the track's budget), the world container (WORLD_VCPU,
@@ -1822,7 +1901,8 @@ def machine(d, t) -> dict:
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
-         "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t)},
+         "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
+                   "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
          "world": {"vcpu": int(cm.WORLD_VCPU), "physics_referee": split["physics_referee"], "render": split["render"],
                    "plan": split["plan"], "plan_workers_per_seat": pw, "plan_vcpu_per_seat": split["plan_per_seat"]},
          "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0)},
@@ -1830,9 +1910,10 @@ def machine(d, t) -> dict:
          "practice_players": {"count": len(seats) if pp else 0,
                               "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
          "machine_vcpu": int(cm.MACHINE_VCPU),
-         "min_world": min_world(d, t)}
+         "min_world": min_world(d, t), "min_seat": min_seat(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
-    m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
+    m["fits"] = cm.fits([m["seats"]["vcpu_each"]] * len(seats), m["platform_seat"]["vcpu"],
+                        m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
     return {"status": "set", **m}
 
 
@@ -1865,7 +1946,7 @@ def machine_line(m: dict) -> str:
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
-            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}")
+            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
 def _task_obs(d, t, key):
@@ -2131,6 +2212,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     spec = taskspec(d, t, tid)
     v1 = task_v1(d, t, tid)                        # the Task's TaskSpec v1 (taskspec.json at the task's root)
     runtime = v1["ts"] if RUNTIME_TASKSPEC == "eo-taskspec/1" else spec
+    if runtime is spec and t.get("observation"):   # core 0.5.5: a [[tasks]] entry's own cameras (e.g. one track's
+        spec["sensors"] = v1["ts"]["sensors"]      # every-step camera at x1) reach the world: ro-taskspec/1 sensors
     sha = write_taskspec(out, runtime)             # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1

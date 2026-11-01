@@ -3,8 +3,8 @@
 # a file and reports each failure) of the sports a change can affect, for the sports listed below, each file in its
 # own container: the sport's simulator image (tools/sportlib.py image(): the
 # pinned digest), the checkout read-only at /w, no network, 4 CPUs, the sport's docker limits (tools/docker_limits.py),
-# at most SPORT_TEST_TIMEOUT seconds (default 1200). Containers are named eo-stest-[$RO_CI_TAG-]... (golden_cleanup.sh
-# removes a job's own).
+# at most SPORT_TEST_TIMEOUT seconds (default 1200; the container's own timeout, the client's 60 s more). Containers
+# are named eo-stest-[$RO_CI_TAG-]... (golden_cleanup.sh removes a job's own).
 #     tools/ci/runner/sport_tests.sh [--only a,b]
 # Until 10-31 no CI job ran these files: tools/check stage 2 runs only the [[exploits]] tests, and only by hand. Two
 # soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
@@ -36,6 +36,15 @@ while [ $# -gt 0 ]; do
 done
 tag="${RO_CI_TAG:+$RO_CI_TAG-}"
 fail=0 n=0
+# The client's `timeout` alone leaves the container running when this script is killed (TKHANG 11-01: two tools/check
+# containers ran on 22 h / 36 h after their parent was gone): the test also runs under the container's own `timeout`
+# (+ 60 s), and the current container is removed on exit, SIGTERM or SIGINT.
+limit="${SPORT_TEST_TIMEOUT:-1200}"
+name=""
+cleanup() { if [ -n "$name" ]; then docker rm -f "$name" >/dev/null 2>&1; fi; name=""; }
+trap 'cleanup' EXIT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 130' INT
 for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
   [ -n "$only" ] && [[ "$only" != *",$s,"* ]] && continue
   img="$("$py" -c 'import sys; sys.path.insert(0, "tools"); import sportlib; print(sportlib.image(sys.argv[1]))' "$s")" || {
@@ -52,16 +61,16 @@ for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
     n=$((n + 1))
     name="eo-stest-${tag}${s}-$(basename "$f" .py)-$$"
     echo "::group::sport tests $s $f"
-    if timeout -k 30 "${SPORT_TEST_TIMEOUT:-1200}" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
+    if timeout -k 30 "$((limit + 60))" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
         --user "$(id -u):$(id -g)" -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
         -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH="/w:/w/sports/$s$simpath" -v "$PWD:/w:ro" "${sim[@]}" \
         -w "/w/sports/$s" "$img" \
-        python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}"; then
+        timeout -k 30 "$limit" python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}"; then
       echo "::endgroup::"
     else
       echo "::endgroup::"; echo "::error::FAILED: sports/$s/$f"; fail=1
-      docker rm -f "$name" >/dev/null 2>&1 || true
     fi
+    cleanup
   done
 done
 echo "sport tests: $n file(s), $([ $fail = 0 ] && echo all passed || echo FAILURES)"

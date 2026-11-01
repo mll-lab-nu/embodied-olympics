@@ -23,9 +23,12 @@ PA = _pool_alloc()
 NoRoom = PA.NoRoom
 
 
-def reserve(key: str, seats: dict, world_cpus: int, gpu_seats=(), smt_share: bool = False) -> dict:
-    """{"RCB_SIM_CPUS", "RCB_POOL_CPUS_<seat>", "RCB_POOL_GPU_<seat>"} for the Run `key`; raises NoRoom."""
-    return PA.allocate(key, {s: int(n) for s, n in seats.items()}, int(world_cpus), list(gpu_seats), smt_share)
+def reserve(key: str, seats: dict, world_cpus: int, gpu_seats=(), smt_share: bool = False, platform: int = 0) -> dict:
+    """{"RCB_SIM_CPUS", "RCB_PLATFORM_CPUS", "RCB_POOL_CPUS_<seat>", "RCB_POOL_GPU_<seat>"} for the Run `key`;
+    world_cpus = the world's container (with the platform seat's `platform` CPUs, each group whole cores of one L3
+    domain when one holds it); raises NoRoom."""
+    return PA.allocate(key, {s: int(n) for s, n in seats.items()}, int(world_cpus) - int(platform), list(gpu_seats),
+                       smt_share, platform=int(platform))
 
 
 def release(key: str) -> bool:
