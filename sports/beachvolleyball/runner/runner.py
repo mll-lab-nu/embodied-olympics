@@ -40,7 +40,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 WEIGHTS = HERE / "runner_g1.npz"
 N_LEG, N_JOINT = 12, 29
-# The platform's use (world.py World.give: the scripted pair, the upper-bound receivers; never a player's robot): the
+# The platform's use (world.py World.give: the scripted pair, the upper-bound receivers; never given to a player's
+# robot: the reference player, a player program, brings its own copy: [modes.low] oracle_files, in its process): the
 # command cap (forward, backward, sideways m/s, turn rad/s; no fall in 80 x 20 s of random commands inside it with the
 # arms moving at random and 5 N s palm impulses: README) and its rate limit (vx, vy, wz per s); the navigator's model
 # of the runner (navigate.py: its walking table and lags), calibrated in the match's world by navcal.py (README)
