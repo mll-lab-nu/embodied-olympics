@@ -34,11 +34,11 @@
    "ref": "athletics-110mh-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:903428ab9d336f9ec48e0e813b3fd3bfd662ea025511ac5e92322eb57ef689f0",
+   "digest": "sha256:bce298deb57b75d67c9b3e8266ceb463b6fb28bf2b43c3a9f5ea5ac5e2e45da6",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:41783aa5aa35eb4115363aec1f186bee5403f21e834f7cface9d8ad8e1becdba",
+   "digest": "sha256:d87bdbf108111a43b8e46e309b82cb7cd7614a690ca14961180421dba3363f24",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },

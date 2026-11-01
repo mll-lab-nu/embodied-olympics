@@ -34,11 +34,11 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b9ef18721c840d573e6c6d80e65e9580c812f9bc658340403ae828b33798d82a",
+   "digest": "sha256:d75810c87a9e00a25c1fc618432508c7daecf45f5172c7220014dd696c8452ba",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:3b26539b9c1ccb34024e216912a2b65092f5e1d0775f284c9686062b226d54b2",
+   "digest": "sha256:0c42f5edd1d7f3abdb1cf0c85e54b0244d011f4fb4b186b5cae2d33584f6a0e0",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },

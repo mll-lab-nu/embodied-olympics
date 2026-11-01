@@ -34,11 +34,11 @@
    "ref": "athletics-110mh-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:99ab47f80641e1365789d3d9b99e68ba4d92368ee933b520aaa8b0e23bce2307",
+   "digest": "sha256:8dc604453b3788af3542bec38b95bf88f38ae9e1f13fd188a8900e098983c99c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:3b26539b9c1ccb34024e216912a2b65092f5e1d0775f284c9686062b226d54b2",
+   "digest": "sha256:0c42f5edd1d7f3abdb1cf0c85e54b0244d011f4fb4b186b5cae2d33584f6a0e0",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },

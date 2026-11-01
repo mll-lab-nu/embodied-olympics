@@ -34,11 +34,11 @@
    "ref": "athletics-100m-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2d923a825c6933528a2d0153ed9af994a8d84941ff21a5006e7da3c2d2755666",
+   "digest": "sha256:7ef36bebbb3e4850f73e4137e2cbc5e59e4248dedfdd836c8c9a8d3d1b5acd02",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:41783aa5aa35eb4115363aec1f186bee5403f21e834f7cface9d8ad8e1becdba",
+   "digest": "sha256:d87bdbf108111a43b8e46e309b82cb7cd7614a690ca14961180421dba3363f24",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
