@@ -242,8 +242,9 @@ renderer = "mujoco"
 scene = "stadium"                     # the venue the images show (sports/_kit/throwing/scene.py VARIANTS; $RO_THROWS_SCENE
                                       # overrides): the open-air stadium, as real javelin is thrown outdoors, in the wind;
                                       # the throws' indoor hall (Chi, 10-16) changed for the javelin by the user 10-22
-frame_budget_ms = 1000                # one 640 x 360 tile of the players' light build (scene.py) on the CPU (osmesa): p50 14 ms,
-                                      # p99 19 ms (LP 3) on a cluster A Xeon Gold 6230R core, PNG level 1 about 10 ms more
+frame_budget_ms = 1000                # one 640 x 360 tile of the players' light build (scene.py) on the CPU (osmesa), drawn and
+                                      # encoded (PNG 0) in an x1 final: p50 14 ms, p99 18-24 ms on cluster A Xeon Platinum 8592+;
+                                      # p50 21 ms, p99 26-49 ms on cluster A Xeon Gold 6230R (11-01)
 columns = 1                           # the head camera
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so your robot looks elsewhere by turning its waist, leaning its trunk or turning its body"
 robot_cameras = [{ camera = "head_left", name = "head", width = 640, height = 360, mount = { pos_m = [0.0576235, 0.01753, 0.41987], pitch_rad = 0.0, fovy_deg = 42.5 } }]
@@ -260,11 +261,15 @@ camera_model = "stream"               # core 0.5.4 (UPDATE_v0.1 1.2): the head c
 latency_steps = 2                     # L: the frame of step c is delivered at c + 2 (20 ms), the 10 ms control step's L of
                                       # UPDATE_v0.1 1.2 (badminton's too)
 render_workers = 3                    # frames drawn at once (RO_CAMERA_WORKERS): 100 frames a second at x1, each drawn and
-                                      # encoded in 12-24 ms (the machines below)
+                                      # encoded in 14-24 ms (frame_budget_ms; above 30 ms 3 workers fall behind and every
+                                      # frame is late: PNG 1 on the 6230R)
 render_procs = 1                      # one tile a frame (RO_CAMERA_PROCS)
 render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS): 2 halves LP 1's 21 ms, 3 gives no
                                       # more at p50 (cluster A 6230R); 3 x 2 of the world's 10 drawing vCPU
-png_level = 1                         # zlib level of the images (lossless; UPDATE_v0.1 3)
+png_level = 0                         # zlib level of the images (lossless; UPDATE_v0.1 3): 0, measured (11-01, x1 finals on
+                                      # cluster A): level 1 adds 8-10 ms a frame (23 against 14 ms p50 on the 8592+), which puts
+                                      # the frame past L = 2 (20 ms): late observations 1.5 % at 8 vCPU with level 1, 0.5 %
+                                      # with level 0 (both lossless; level 0 stores the pixels uncompressed)
 
 [observation.camera_lod]              # camera-only simplification (core 0.5.4): the players' images only, never the physics or
                                       # the spectators' video (with scene.py's light build: dressing camera)
@@ -472,4 +477,12 @@ skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+min_world_vcpu = 6                    # VCPUMIN 11-01 (dev/pingyue-jv-rt), x1 single finals at level 2, the reference player,
+                                      # PNG 0, each on its own NUMA-local CPUs of a cluster A node; NOT on EPYC Turin (not
+                                      # measured there). cluster A Xeon Platinum 8592+: late observations 0.51 % at 12, 8 and 6
+                                      # vCPU (2 of ~390), 0.80 % at 4; world lag p99 <= 0.2 ms, late_acts 0 at every size.
+                                      # cluster A Xeon Gold 6230R (two runs): 4.3-11 % at 6, 2.1-15 % at 8, 65 % at 4 (frames of
+                                      # 21 ms p50: past L = 2); world lag p99 4-8 ms. Neither machine meets the 0.05 % of UPDATE_v0.1 3; the
+                                      # rest is the frames drawn past 20 ms (p99) and each final's first frames (the camera
+                                      # workers warm up at the player's first trial: core init_streams)
+min_render = { workers = 3, procs = 1, threads = 2 }
