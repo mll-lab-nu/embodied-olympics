@@ -297,12 +297,13 @@ slowdown = 1                          # real time (UPDATE_v0.1 1.2, Chi 10-31: x
 layer_delay_steps = { joint = 0 }     # the planning budget L (core 0.4.1): the joint layer (the Engineer tasks) plans
                                       # nothing, its commands go to the arbiter at the next step; the skill layer's is
                                       # measured when an Athlete task comes back
-start_timeout_s = 1800
+start_timeout_s = 7200               # 2 h of preparation (the Engineer standard, Chi 10-30; the user 10-31); up to revision 18: 1800
 ready_timeout_s = 25                  # each debrief (after every rally): game ready within it, else the side forfeits (D13;
                                       # the user's decision of 10-23, was 300 s)
 replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
                                       # took 980 s on a loaded host (the default 600 s voided it)
-prepare_timeout_s = 1800              # D2 (pilots 10-18, N9): first ready within 30 min of the task start, the same moment for every seat
+prepare_timeout_s = 7200              # D2: first ready within 2 h of the task start, the same moment for every seat (the user 10-31;
+                                      # up to revision 18: 30 min)
 failure_rule = "If your program stops sending commands, each robot keeps its last command: a finished joint plan or joints command holds its last row; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
 
 [termination]                         # finite bounds (decided 10-21, FWSPEC-1 option A; framework/task/spec.py), from the rules
@@ -310,8 +311,8 @@ failure_rule = "If your program stops sending commands, each robot keeps its las
                                       # point at 16-all (D1), so at most 17 + 16 = 33 points, one rally each (one service, D10);
                                       # a rally ends by its 15 s cap from the whistle (D6; the 5 s service clock runs inside it);
                                       # game time stands still in each debrief (D13). Worst case at x1 (the TaskSpec's
-                                      # wall_bound_s): 1800 s preparation + 33 x 25 s debriefs + 495.66 s x 1 = 3121 s (0.9 h; the
-                                      # safety cap, +5 %: 3277 s)
+                                      # wall_bound_s): 7200 s preparation + 33 x 25 s debriefs + 495.66 s x 1 = 8521 s (2.4 h; the
+                                      # safety cap, +5 %: 8947 s; [[tasks]] agent_timeout_s 9000 covers it)
 max_units = 33                        # rallies, each a unit with its debrief (the last ends the match without one: the wall
                                       # bound, which counts every unit's review window, overstates by one 25 s window)
 max_unit_sim_s = 15.02                # a rally: its 15 s cap and the step that ends it (two control steps of rounding)
@@ -565,10 +566,12 @@ episodes = "golden"
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
+agent_timeout_s = 9000                # >= the safety cap 8947 s (2 h preparation; the match timeout: 9000 - 7200 = 1800 s)
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
+agent_timeout_s = 9000
 
 [broadcast]
 # a television camera at the side, over the near boards: the court wide, the far stand and the sea behind, a serve's
