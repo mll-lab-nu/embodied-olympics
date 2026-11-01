@@ -147,20 +147,15 @@
  "seat_resources": {
   "cpus": 16,
   "disk": "20GiB",
-  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
-  "gpu_slice": {
-   "equivalent": "about 1.1 × an RTX 4090",
-   "memory": "48GB",
-   "mig_profile": "2g.48gb+gfx",
-   "model": "NVIDIA RTX PRO 6000 Blackwell"
-  },
-  "gpus": 1,
-  "memory": "16GiB",
+  "gpu_class": null,
+  "gpu_slice": null,
+  "gpus": 0,
+  "memory": "4GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 1024,
+  "pids": 128,
   "pool": "shared_per_seat"
  },
  "seeds": {
