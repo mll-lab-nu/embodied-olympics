@@ -197,6 +197,13 @@ formats = ["single"]
 levels = [4]
 text = "the BOSS (boss.py) knows the true ball and wind with no noise or latency, your robots' true state (where they stand, how they move) and your commands in force (joint rows, walking commands): it plays the world on with them, so it starts for your service once your server's arm plan is in force, before the toss, and sees where a hit under way sends the ball before it is hit; its navigator steps around every robot by its true position"
 
+[platform_seat]                       # core 0.5.6 (v0.1 1.4, Chi 10-31: core/platform_seat.py): the scripted pair (L1-L3,
+formats = ["single"]                  # the BOSS) plays as a player seat: its program (scripted.Seat) in a process of its
+                                      # own on the seat budget of the task's track (cpus: the default), on its own copy of
+                                      # the match fed what the world applied, L steps late (plugin platform_observe); its
+                                      # commands received like the player's acts (r = the step the world is at when they
+                                      # arrive, in effect at r + L) and recorded as command rows of side "scripted"
+
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
 

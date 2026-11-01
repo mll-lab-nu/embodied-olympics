@@ -15,7 +15,7 @@ else the pass, whose partner blocks it back over when no stroke is in time; tact
 the ball (plan.block_plan), planned a step a play (receive: a cheap first plan right after the ball is seen, then each
 play one walk's preview and the arm aimed on it, the arm planned again on the trunk at the contact near the end; each
 play's cost bounded, the latest plan in force; the upper bound plans its own way, block_best). Before the other side's
-service their receivers walk to READY (L3 and the BOSS nearer the net: READY_NEAR); a peer plays a flight once its
+service their receivers walk to READY (L3 and the BOSS staggered: READY_STAGGER); a peer plays a flight once its
 reading is steady (STEADY). They serve with two hands, as players do (a recipe of serves.json: servefit.py): the server
 turns to aim it, then its left palm tosses the ball (aimed by the toss's previews on the world's copy) while its right
 arm winds up and strikes it near the
@@ -119,7 +119,7 @@ LEVELS = {1: {"react": 100, "aim_m": 3.0, "touches": 1, "eyes": 4.0, "serve_x": 
           3: {"react": 15, "aim_m": 0.6, "touches": 2, "eyes": 0.25, "serve_x": (1.5 * SCALE, 5.6 * SCALE),
               "serve_y": 2.3 * SCALE, "serve_aim_m": 0.6, "serve_high": -HIGH, "target": True, "legs": "runner",
               "families": ("mid", "short", "deep"), "serves": "serves_fast.json", "swing": SWING, "rise": SWING_RISE,
-              "ready": READY_NEAR, **RX}}
+              "ready": READY_STAGGER, **RX}}
                                                        # serves: the level's service table (default serves.json; L3
                                                        # and the BOSS: the flat, fast ones, servefit.py --fast; recipes;
                                                        # L3 no apex wish: -HIGH)
@@ -206,10 +206,13 @@ ROLLBACK = ("wait", "serving", "seen", "aimed", "serve_err", "served_to", "plann
 
 
 class Team:
-    def __init__(self, match, robots, level, lead=PLAN_LEAD, tech=None):
+    def __init__(self, match, robots, level, lead=PLAN_LEAD, tech=None, lag=None):
         self.m, self.robots, self.tech = match, robots, tech or LEVELS[level]
         self.lead = lead                                # 0: every play at once on the world itself
-        self.planning = False                           # the Host asks for the pair's commands (due): it plans. A
+        self.lag = lag                                  # a platform seat's (Seat): the steps from the state it sees to
+                                                        # the first its commands can take effect at (2 L); None: in the
+                                                        # world (the tools' pair)
+        self.planning = lag is not None                 # the Host asks for the pair's commands (due): it plans. A
         self.job, self.ready, self.done = None, [], -1  # replay never does (the rows carry the commands): the play
         self.n_jobs, self.pool, self.outbox, self.defer = 0, None, None, False   # being planned; rows due; the step
         self.passed = None                              # the gate a play off the thread passed at its snapshot
@@ -222,7 +225,8 @@ class Team:
         self.g = stream(match.cfg, f"scripted/{level}")
         ball = match.W.spec["ball"] | {"air_density_kg_m3": match.W.spec["air_density_kg_m3"]}
         if self.tech.get("eyes"):                       # a peer: its sight (peer.Eyes), the windsocks, then flights
-            self.eyes = peer.Eyes(self.tech["eyes"], stream(match.cfg, f"eyes/{level}"), LATENCY)
+            self.eyes = peer.Eyes(self.tech["eyes"], stream(match.cfg, f"eyes/{level}"),
+                                  LATENCY if lag is None else 0)   # (a seat's world: L steps late already)
             self.winds, self.wind_seen = [self.eyes.socks(match.W.wind)], -1
             self.flight = Flight(ball, self.winds[0])
         else:                                           # the truth (read_m, wind_m_s off it)
@@ -236,11 +240,7 @@ class Team:
     def prepare(self):
         """Before a rally's placement (Volley.setup; a robot's policy starts fresh there): each robot's legs, the level's
         (World.give), the server's SERVE_LEGS."""
-        W = self.m.W
-        for i in self.robots:
-            want = SERVE_LEGS if i == self.m.server else self.tech.get("legs")
-            if want and W.walkers[i] != want:
-                W.give(i, want)
+        give_legs(self.m.W, self.robots, self.m.server, self.tech)
 
     def new_rally(self):
         self.watch(over=True)
@@ -297,7 +297,8 @@ class Team:
         """The play of step k + lead planned in the pair's process (planproc) from the match now (Ahead: its world
         pickled here, under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
         m = self.m
-        lead = SERVE_LEAD if gate == "serve" else RX_LEAD if gate == "receive" and self.lead else self.lead
+        lead = (SERVE_LEAD if gate == "serve" else RX_LEAD if gate == "receive" and self.lead else self.lead) + \
+            (self.lag or 0)
         self.n_jobs += 1
         if self.pool is None:
             self.pool = planproc.Worker(m.W.xml, m.W.n)
@@ -334,6 +335,11 @@ class Team:
         """A row takes effect (the Host's apply at its boundary; a replay's recorded row): its commands sent in turn;
         live, a planned play's memory becomes the pair's (its step's play done)."""
         why = [w for i, c in row.get("cmds", []) if (w := self.m.W.command(int(i), c))]
+        self.adopt(row)
+        return {"effect_step": self.m.k, **({"refused": why} if why else {})}
+
+    def adopt(self, row):
+        """A row of ours took effect: the play planned for it done, its memory the pair's."""
         j = self.job
         if j is not None and j.get("row") is not None and row.get("job") == j["id"]:
             self.__dict__.update({k: v for k, v in j["state"].items() if k != "eyes"})   # (its looks: the world's)
@@ -343,7 +349,22 @@ class Team:
             if row.get("late_steps"):
                 self.timing["late"] += 1
                 self.timing["late_steps"].append(row["late_steps"])
-        return {"effect_step": self.m.k, **({"refused": why} if why else {})}
+
+    def take(self, b: int, live: bool) -> list:
+        """(A platform seat, Seat.) The rows to send after the play of boundary b: the plays made at once, then the
+        play planned in the pair's process once it is done (live: as soon as it is; without a wall clock at the
+        boundary where a reply still takes effect at its step, k_eff - lag, waited for there: the match a function of
+        its inputs). The serve row says so (Volley.platform_apply: a late service starts its rows then)."""
+        out = [{k: v for k, v in r.items() if k not in ("decided_step", "info_steps")} for _, r in self.ready]
+        self.ready = []
+        j = self.job
+        if j is not None and "row" not in j and (j["fut"].done() if live else b >= j["k_eff"] - self.lag):
+            state, cmds, plan_s = j["fut"].result()            # (the planner's error raised here)
+            self.timing["serve_s" if j["serve"] else "plan_s"].append(plan_s)
+            j["state"], j["row"] = state, {"type": "scripted", "job": j["id"], "cmds": cmds, "k_eff": j["k_eff"],
+                                           "plan_s": round(plan_s, 3), **({"serve": True} if j["serve"] else {})}
+            out.append(j["row"])
+        return out
 
     def timing_report(self) -> dict:
         """Its planning against its budgets (measurement only): plays planned off the world thread and made on it, the
@@ -1002,7 +1023,7 @@ class Team:
             self.serving = s = dict(plan, step="ready", at=s["at"], tried=s["tried"])
             return
         if s["step"] == "ready":                                  # its rows from SERVE_AT (planned SERVE_LEAD before)
-            if not self.gate("serve", m.k >= s["at"] - SERVE_LEAD):
+            if not self.gate("serve", m.k >= s["at"] - SERVE_LEAD - (self.lag or 0)):
                 return
             self.plans("serve")
             todo = [x[0] for x in self.serve_recipes(i, s["target"], s["h"], s["apex"]) if x[0] not in s["tried"]]
@@ -1020,7 +1041,8 @@ class Team:
             if best is not None and (best[0] == 0 or late) and self.together(i, best[1]):
                 s["step"], self.aimed = "served", (s["h"], s["aim"])
                 return
-            self.serving = {"step": "settle", "until": m.k, "at": m.k + SERVE_LEAD, "tried": s["tried"]}
+            self.serving = {"step": "settle", "until": m.k, "at": m.k + SERVE_LEAD + (self.lag or 0),
+                            "tried": s["tried"]}
 
     def serve_plan(self, i, tried=()):
         """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and its
@@ -1252,6 +1274,86 @@ def team(match, robots, level, **kw) -> Team:
         import boss
         return boss.Boss(match, robots, level, **kw)
     return Team(match, robots, level, **kw)
+
+
+def tech_of(level: int) -> dict:
+    """A level's tech (LEVELS; the BOSS's: boss.TECH)."""
+    if level == BOSS:
+        import boss
+        return boss.TECH
+    return LEVELS[level]
+
+
+def give_legs(W, robots, server, tech):
+    """Before a rally's placement (a robot's policy starts fresh there): the pair's legs, the level's (World.give),
+    the server's SERVE_LEGS. A rule of the world (Volley.setup gives them when the pair plays as a platform seat)."""
+    for i in robots:
+        want = SERVE_LEGS if i == server else tech.get("legs")
+        if want and W.walkers[i] != want:
+            W.give(i, want)
+
+
+class Seat:
+    """The scripted pair as a platform seat (core 0.5.6, core/platform_seat.py; v0.1 1.4, Chi 10-31): its program, in a
+    process of its own on the seat's CPUs (Sport.platform_program). It plays as it played inside the world (Team: the
+    same plays, the same planner process for the plays that plan, planproc), on its own copy of the match: the match
+    built from the same configuration and played on with exactly what the world applied (Volley.platform_observe:
+    every command row of both sides and every resume, at its step), L steps late (L: the seat's camera latency,
+    [observation] latency_steps): at the observation of step k its copy has played boundary k - L (the rows of it
+    applied, the pair's play made on it) and no more. Its commands come back as a seat's acts do: received at r, in
+    effect at r + L (core/acts.py platform_receive), so a play made at boundary b takes effect at b + 2 L at the
+    earliest (Team.lag); a play that plans is planned that far ahead plus its planning budget (PLAN_LEAD, RX_LEAD,
+    SERVE_LEAD), its rows with their steps (k0: early ones wait, late ones skip the steps past; a late service
+    starts its rows then: Volley.platform_apply).
+
+    What the pair reads is what it read in the world: a level (1-3) its own robots and the ball through its eyes
+    (peer.Eyes: the true ball with the fitted noise; no further latency: its copy is L steps late), the BOSS the copy
+    itself (the truth, your robots and your commands in force). Without a wall clock (core/local.py, the golden
+    recordings) a planned play is waited for at the last boundary where it still takes effect at its step: the
+    match is a function of its inputs; live (MatchConfig.slowdown set) it is sent as soon as it is planned. The copy
+    must stay the world: a boundary out of step (a step it cannot play) is a technical failure, never a guess."""
+
+    def __init__(self, sport, cfg):
+        self.m = m = sport.build(cfg)                    # (seat mode: no pair inside it; its feed off)
+        m.feed = None
+        self.L = int(m.seat_lat)
+        self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=2 * self.L)
+        self.live = getattr(cfg, "slowdown", None) is not None
+        self.b, self.rows = 0, {}                        # the next boundary to play (the copy at its state); rows by step
+
+    def decide(self, job) -> dict:
+        obs = job["obs"]
+        for row in obs["rows"]:
+            if row[0] < self.b:
+                raise RuntimeError(f"a row of step {row[0]} came after the copy played it (at {self.b})")
+            self.rows.setdefault(int(row[0]), []).append(row[1:])
+        out = []
+        while self.b <= obs["to"] and not self.m.over:
+            out += self.boundary(self.b)
+            self.m.step()
+            self.b += 1
+        if self.live and not self.m.over:
+            out += self.team.take(self.b - 1, True)
+        return {"commands": out, "info_steps": {"truth": int(obs["to"])}} if out else {"commands": []}
+
+    def boundary(self, b: int) -> list:
+        """Boundary b of the copy: the rows the world applied there, in order (the pair's own: its plan adopted), then
+        the pair's play (as Volley.control made it before the world's step) and the rows to send."""
+        m, T = self.m, self.team
+        for e in self.rows.pop(b, ()):
+            if e[0] == "resume":
+                r = m.rally
+                m.resume()
+                if m.rally is not r:                     # (a new rally: Volley.setup)
+                    T.new_rally()
+            else:
+                m.apply(e[1], e[2])
+                if e[1] == "scripted":
+                    T.adopt(e[2])
+        if m.k != b or m.waiting:
+            raise RuntimeError(f"the copy left the world at boundary {b} (its step {m.k}, waiting {m.waiting})")
+        T.act()
+        return T.take(b, self.live)
 
 
 def think(cls, pair_lead, saved, ahead, lead, gate=None):

@@ -61,7 +61,7 @@ def reference_match(format="single", level=1, seed=1, perception="truth", action
     m = built[-1]
     return {"won": r["winner"] == "A", "scores": [m.score["A"], m.score["scripted"]],
             "report": {"legal returns": [count["returns"], count["hits"]], **services(m)}, "rallies": rallies(m),
-            "receives": receives(m), "timing": m.scripted.timing_report()}
+            "receives": receives(m), "timing": m.scripted.timing_report() if m.scripted else r.get("platform_seat")}
 
 
 def tallied(m):
