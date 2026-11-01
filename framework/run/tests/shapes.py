@@ -71,7 +71,9 @@ def duel() -> str:
                 and (tv.hidden_cells or tv.seed_cell)):
             return False
         tv = _packaged(tv)
-        return bool(tv.pool) and {"practice_a", "practice_b"} <= _services(tv)
+        svc = _services(tv)                 # the practice sidecars and nothing else per seat: a task with practice
+        return bool(tv.pool) and {"practice_a", "practice_b"} <= svc and \
+            not any(x.startswith("practice_player") for x in svc)   # players (their own containers and networks) has more
     return _pick("EO_TEST_DUEL", ok)
 
 

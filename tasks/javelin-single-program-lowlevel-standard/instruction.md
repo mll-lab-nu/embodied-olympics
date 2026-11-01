@@ -84,7 +84,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's MuJoCo 3.3.7 (sports/javelin/tests/test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.25 s, the first self-contact at 0.54 s) the joints within 1.3e-5 rad and the pelvis within 2 micrometres open loop, 4e-7 rad with the pelvis held in the air, 7e-7 rad closed loop. Over the whole 4 s, where the robot falls on both sides alike (the pelvis drops 0.70 m on both), the joints within 0.05 rad and the pelvis within 6 mm. After impacts single trajectories drift apart; statistics agree.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
 - Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
 - Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.

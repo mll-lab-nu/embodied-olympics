@@ -42,6 +42,10 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
    "render": {
     "procs": 1,
@@ -52,7 +56,7 @@
    "vcpu": 6
   },
   "platform_seat": {
-   "vcpu": 8
+   "vcpu": 16
   },
   "practice_players": {
    "count": 1,
@@ -60,13 +64,14 @@
   },
   "seats": {
    "count": 1,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 47,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -136,7 +141,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
