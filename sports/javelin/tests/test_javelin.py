@@ -145,14 +145,18 @@ def test_exploit_no_wind_or_positions_in_observation():
 
 
 def test_exploit_images_only_on_own_turn():
-    """The camera images are served only during the player's own trial: while its robot stands ready, on request once
-    it moves, never while the world is frozen for the review (no watching the scripted robots' throws)."""
+    """The camera images are served only during the player's own trial: at every step with javelin's camera model
+    "stream" (a request model: while its robot stands ready, on request once it moves), never while the world is
+    frozen for the review (no watching the scripted robots' throws)."""
     m = SPORT.build(SINGLE)
     seat = on_turn(m)
-    assert m.cameras(seat)
+    assert m.stream and m.cameras(seat)
     m.apply(seat, LOW.parse(seat, PLAN, m, {}))
-    m.step()                                                            # moving: images on request only
+    m.step()                                                            # moving: the stream's frame of every step
+    assert m.cameras(seat)
+    m.stream = False                                                    # the request model: images on request only
     assert not m.cameras(seat) and m.cameras(seat, {"images": True})
+    m.stream = True
     while m.phase().state == PLAYING:
         m.step()
     assert not m.cameras(seat) and not m.cameras(seat, {"images": True})

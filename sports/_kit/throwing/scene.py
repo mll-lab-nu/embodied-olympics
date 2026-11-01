@@ -18,16 +18,24 @@ the peg's colours). Where the cameras and the poles stand is a LAYOUT per kind o
 dressing(venue, variant, event) gives the asset XML (textures, materials, meshes), the worldbody XML, the texture
 files and the touch-up of the model (world.world_xml calls it on the finished model: the robot's and the implement's
 materials, the javelin's grip, the variant's headlight and haze; visual only); world.world_xml puts them in the model.
-Mocap bodies, in order: the windsocks, then the peg."""
+Mocap bodies, in order: the windsocks, then the peg.
+
+The players' images (dressing(camera=True): Sport.scene, which the players' camera draws every control step on the
+CPU) take a lighter build of the same venue (UPDATE_v0.1 §3): the untextured boxes and cylinders (the markings, the
+painted digits, the lamps, the posts, the trusses) merged into one mesh per look (one drawing call each instead of
+about 600), the robot's 25k meshes (the robot library's players' level of detail), no shadows; the multisampling and
+the ground's grid are the sport's camera_lod (sport.toml). The physics world (World: dressing without camera) and the
+spectators' video (crew) take the venue as it is."""
 from __future__ import annotations
 
 import math
 import os
 import random
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from kit import wind as windmod
-from kit.throwing import textures
+from kit.throwing import robot as R, textures
 
 WHITE, CONCRETE = "0.96 0.96 0.96 1", "0.62 0.62 0.6 1"
 POLE_H = 4.0
@@ -37,6 +45,9 @@ APRON_M = 0.8                         # an open one on an apron this far beyond 
 CAGE_R, CAGE_MOUTH, NET_M = 3.0, 7.0, 0.25  # the cage: its netting this far behind the circle's centre and to the
                                             # sides, its mouth (6 m wide) this far in front (TR 35.4); its cords
                                             # this far apart
+
+CAMERA_LOD = "25k"      # the robot's meshes in the players' images (bodies/unitree_g1 body.toml [body] meshes)
+CYL_SIDES = 24          # a merged cylinder's sides (the players' images)
 
 DEPTH = 0.1             # markings on the ground are slabs reaching this far below it (thin ones shadow themselves)
 # the stadium (World Athletics' standard 400 m track): the infield's middle, half the straight, the inner radius,
@@ -142,12 +153,13 @@ def title(event: str) -> str:
 
 
 def dressing(venue, variant: str | None = None, event: str = "", default: str | None = None,
-             marks: tuple = (), crew: bool = False) -> tuple:
+             marks: tuple = (), crew: bool = False, camera: bool = False) -> tuple:
     """(asset XML, worldbody XML, texture files, touch-up) of everything the venue looks like, in the scene `variant`
     (variant_of: an argument, else $RO_THROWS_SCENE, else the sport's `default`, else DEFAULT), the boards showing
     `event`'s name (title()). For spectators only (never the players' images: Sport.spectator_scene, showcase renders):
     `crew` draws the competition's people and gear in the open stadium (_crew), `marks` (lines of text: a recorded
-    match's marks) go on the video boards (a texture cannot follow a match)."""
+    match's marks) go on the video boards (a texture cannot follow a match). `camera`: the players' images' lighter
+    build (the module's doc: merged markings, the robot's 25k meshes, no shadows; never the physics world's)."""
     v = variant_of(variant, default)
     body = LIGHTS[v] + [_track(), _bowl(v), _boards(v), _scoreboards(v), _hall() if v == "arena" else _skyline()]
     body += [_infield(venue), _cage(venue), _sector(venue), _markers(venue), _windsocks(venue), _peg()]
@@ -156,7 +168,66 @@ def dressing(venue, variant: str | None = None, event: str = "", default: str | 
     files = {**textures.files(v, title(event)), **textures.distances(_distances(venue))}
     if marks:
         files["venue_score.png"] = textures.scoreboard(title(event) or " ", tuple(marks))
-    return _assets(v, len(_distances(venue))), "\n    ".join(b for b in body if b), files, lambda root: _touch_up(root, v)
+    assets, body = _assets(v, len(_distances(venue))), "\n    ".join(b for b in body if b)
+    if camera:
+        merged, body = _merged(assets, body)
+        assets += merged
+    return assets, body, files, lambda root: _touch_up(root, v, camera)
+
+
+def _merged(assets: str, body: str) -> tuple[str, str]:
+    """The players' images' build (dressing(camera=True)): the venue's untextured, opaque, visual-only boxes and
+    cylinders, those of one look (material, colour) in one mesh, the rest of `body` as it is. The pieces' poses and
+    sizes as MuJoCo reads them (a model of their own, compiled); boxes exact, cylinders CYL_SIDES-sided. Returns (the
+    meshes' asset XML, the new worldbody XML)."""
+    import mujoco
+    import numpy as np
+    mats = {m.get("name"): m for m in ET.fromstring(f"<a>{assets}</a>").iter("material")}
+
+    def opaque(g):
+        rgba = g.get("rgba") or (mats[g.get("material")].get("rgba") if g.get("material") else None) or "1 1 1 1"
+        return float(rgba.split()[3]) >= 1.0
+    root = ET.fromstring(f"<w>{body}</w>")
+    pieces = [g for g in root if g.tag == "geom" and g.get("type") in ("box", "cylinder")
+              and g.get("contype") == "0" and g.get("conaffinity") == "0" and g.get("group") is None
+              and not (g.get("material") and mats[g.get("material")].get("texture")) and opaque(g)]
+    if not pieces:
+        return "", body
+    bare = "".join(ET.tostring(ET.Element("geom", {k: v for k, v in g.attrib.items() if k not in ("material", "rgba")}),
+                               encoding="unicode") for g in pieces)
+    m = mujoco.MjModel.from_xml_string(f'<mujoco><compiler angle="radian"/><worldbody>{bare}</worldbody></mujoco>')
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    looks: dict = {}                                       # (material, rgba) -> (vertices, faces)
+    for i, g in enumerate(pieces):
+        p, Rm, (a, b, c) = d.geom_xpos[i], d.geom_xmat[i].reshape(3, 3), m.geom_size[i]
+        if g.get("type") == "box":
+            loc = np.array([[sx * a, sy * b, sz * c] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)])
+            tri = [(0, 2, 3), (0, 3, 1), (4, 5, 7), (4, 7, 6), (0, 1, 5), (0, 5, 4),     # -x, +x, -y
+                   (2, 6, 7), (2, 7, 3), (0, 4, 6), (0, 6, 2), (1, 3, 7), (1, 7, 5)]     # +y, -z, +z
+        else:                                              # radius a, half length b along the geom's z
+            ang = 2 * math.pi * np.arange(CYL_SIDES) / CYL_SIDES
+            ring = np.c_[a * np.cos(ang), a * np.sin(ang)]
+            loc = np.r_[np.c_[ring, -b * np.ones(CYL_SIDES)], np.c_[ring, b * np.ones(CYL_SIDES)], [[0, 0, -b], [0, 0, b]]]
+            n, lo, hi = CYL_SIDES, 2 * CYL_SIDES, 2 * CYL_SIDES + 1
+            tri = [t for k in range(n) for t in ((k, (k + 1) % n, n + (k + 1) % n), (k, n + (k + 1) % n, n + k),
+                                                  (lo, (k + 1) % n, k), (hi, n + k, n + (k + 1) % n))]
+        tri = [t if np.cross(loc[t[1]] - loc[t[0]], loc[t[2]] - loc[t[0]]) @ (loc[list(t)].mean(0)) > 0
+               else (t[0], t[2], t[1]) for t in tri]          # each face outwards (a piece is convex about its centre)
+        verts, faces = looks.setdefault((g.get("material"), g.get("rgba")), ([], []))
+        base = sum(len(v) for v in verts)
+        verts.append(p + loc @ Rm.T)
+        faces += [(base + x, base + y, base + z) for x, y, z in tri]
+        root.remove(g)
+    asset, geoms = [], []
+    for k, ((mat, rgba), (verts, faces)) in enumerate(looks.items()):
+        v = " ".join(f"{x:.4f}" for x in np.concatenate(verts).ravel())
+        f = " ".join(str(x) for t in faces for x in t)
+        asset.append(f'<mesh name="venue_merged{k}" vertex="{v}" face="{f}"/>')
+        look = (f' material="{mat}"' if mat else "") + (f' rgba="{rgba}"' if rgba else "")
+        geoms.append(f'<geom type="mesh" mesh="venue_merged{k}"{look} {VIS}/>')
+    rest = [ET.tostring(e, encoding="unicode") for e in root]
+    return "".join(asset), "\n    ".join(geoms + rest)
 
 
 def _assets(variant: str, boards: int) -> str:
@@ -710,11 +781,19 @@ GRIP_M = 0.15                          # the javelin's cord grip over its centre
 BAND_M = 0.45                          # a red band on the shaft ahead of the grip (paint: a visual geom)
 
 
-def _touch_up(root: ET.Element, variant: str) -> None:
+def _touch_up(root: ET.Element, variant: str, camera: bool = False) -> None:
     """The finished model's look (visual only): the robot's materials (ROBOT_LOOK), the javelin's metal head, its
     shaft and tail, a cord grip and a painted band (visual geoms without mass or contacts: they are not in the body's
     collision bounds, smaller than its geoms' bounding spheres), the variant's headlight, far plane, haze and shadow
-    box."""
+    box; `camera` (the players' images): the robot's CAMERA_LOD meshes, no light casting shadows."""
+    if camera:
+        lods = R.BODY.decl["body"]["meshes"]
+        for m in root.iter("mesh"):
+            f = Path(m.get("file") or "")
+            if f.parent.name == lods["standard"] and (f.parent.parent / lods[CAMERA_LOD] / f.name).is_file():
+                m.set("file", str(f.parent.parent / lods[CAMERA_LOD] / f.name))
+        for li in root.iter("light"):
+            li.set("castshadow", "false")
     for m in root.iter("material"):
         m.attrib.update(ROBOT_LOOK.get(m.get("name"), {}))
     imp = next((b for b in root.iter("body") if b.get("name") == "implement"), None)

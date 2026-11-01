@@ -71,6 +71,7 @@ ALONE = "alone"                   # cfg.params key: a practice final of the play
 
 class Throws(MatchBase):
     dt = 1.0 / RATE_HZ
+    stream = False                                    # ThrowSport.build: the task's camera model is "stream"
 
     def __init__(self, ev, cfg):
         self.ev, self.cfg, self.k = ev, cfg, 0
@@ -385,8 +386,9 @@ class Throws(MatchBase):
         """The athlete on turn: its two views (unless the event leaves them out: ThrowEvent.venue_cameras) and its
         robot's own cameras, if the event declares any (ThrowEvent.robot_cameras), where the robot is now: while its
         robot stands ready (to read the wind), on request once it moves (query {"images": true}: a program reading the
-        sensors every step needs no images)."""
-        wanted = not self.W.moving or (query or {}).get("images")
+        sensors every step needs no images); at every step when the task's camera model is "stream" (core/stream.py:
+        the head camera's frame of every control step, UPDATE_v0.1 1.2)."""
+        wanted = self.stream or not self.W.moving or (query or {}).get("images")
         if not (self.on_turn(seat) and wanted):
             return []
         return venue_cameras(self.ev) + [robot_camera(self.W, c) for c in self.ev.robot_cameras]
@@ -712,7 +714,7 @@ def release(e: dict, stance: dict) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the sport
 class ThrowSport:
-    protocol, workers = "realtime", ()
+    protocol, workers = "realtime", ("render",)      # the players' images in camera worker processes (core CAMERA_KIND)
 
     def __init__(self, here: str, ev, decl: dict):
         obs = decl.get("observation") or {}
@@ -720,6 +722,7 @@ class ThrowSport:
                                  robot_cameras=tuple(obs.get("robot_cameras", ev.robot_cameras)),   # robot's cameras
                                  venue_cameras=bool(obs.get("venue_cameras", ev.venue_cameras)))
         self.ev, self.here, self.decl = ev, here, decl
+        self.stream = obs.get("camera_model") == "stream"   # a frame at every step (core/stream.py), moving or not
         self.name, self.revision = decl["sport"]["name"], decl["sport"]["revision"]
         self.source_dirs = [here, KIT]
         self._inloop: dict = {}
@@ -731,6 +734,7 @@ class ThrowSport:
         if m.field is not None:
             m.attach(fieldproc.Ahead(os.path.join(self.here, "plugin.py"), int(cfg.level or 1), m.who, m.scripted,
                                      m.winds, m.jitters, m.lead))
+        m.stream = self.stream
         return m
 
     def platform_program(self, side: str, cfg):
@@ -763,8 +767,10 @@ class ThrowSport:
         return local.seat_spec(self, cfg, "A", plugin=os.path.join(self.here, "plugin.py"))
 
     def scene(self, cfg, crew: bool = False):
+        """The players' images' scene (the venue's lighter build: scene.dressing camera), or with `crew` the
+        spectators' (spectator_scene)."""
         from renderers.base import Scene
-        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew)
+        d = scene.dressing(self.ev.venue, event=self.ev.name, default=self.ev.scene, crew=crew, camera=not crew)
         return Scene(xml=world_xml(self.ev, d), assets=dict(d[2]))
 
     def spectator_scene(self, cfg):

@@ -43,9 +43,13 @@
   "fits": true,
   "machine_vcpu": 48,
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 3
+   },
+   "status": "measured",
+   "vcpu": 6
   },
   "platform_seat": {
    "vcpu": 8
@@ -165,11 +169,12 @@
     "height": 360,
     "history": 1,
     "id": "head",
-    "latency_steps": 20,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 640
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -244,7 +249,7 @@
    "ref": "javelin/single@javelin-22",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
-  "wall_bound_s": 58080.2
+  "wall_bound_s": 25248.2
  },
  "timing": {
   "clock_s": null,
@@ -253,14 +258,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 7200.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 60985.0
+  "wall_cap_s": 26511.0
  },
  "title": "Javelin throw · Fixed opponent · Engineer",
  "tools": {
