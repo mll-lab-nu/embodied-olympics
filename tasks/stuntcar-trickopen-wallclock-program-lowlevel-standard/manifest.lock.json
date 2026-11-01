@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8240f244d58bf26fd4a803d3919ba98ba1349a35f93d00f33ae9e53fe5b91fe8",
+   "digest": "sha256:037bb98e3d647f217bde799d45e4cc759a1108dbac031c0e7e62c02958ff28f1",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-10+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:cf4e17816aae3f0c211d265434cb5e4bb06d174b84a3d2b04cc9235d79d6a39d",
+   "digest": "sha256:1f770a61e9df815df001563476b9082c83a4d21daabdb9bcf4432513b707ede2",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-10+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:22aa09a8245e3475bd1c984fe97867a98e485bec03a273e02ba2e8a5ac08ad6d",
+   "digest": "sha256:6effee17e1247706a2777f1e65e5a40418e8ae35dcb011da8d1e509966b827ad",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c6acbf7664a51581e461f64c33ac6084cacbb78a6879ce26ae55120b217acb00",
+   "digest": "sha256:4e87a0bd55528c264f8b6de46f8caf675c205ae30897ec73804e8d303b653dfb",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "stuntcar-toolkit@stuntcar-10+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:49779f4508a07ba62beb855e4d28eba2056ecd1ba537546f25018bf555173103",
+   "digest": "sha256:e27bf99d890367327067d9cbb6ba350502403c34b6415d196b7f90cfde962c6e",
    "in": "official_runtime",
    "ref": "stuntcar-world-decl@stuntcar-10+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:5a7870562f78331ad0b78d9e1c290b85bbf06b7605d1b02fb2c34d8158e43f54",
+   "digest": "sha256:97e059a2634510571ccb695acaab369398556b8d37d12409c5fb2099350bb88f",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-10+core-0.4"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c83db16a1e0d424d31c5a7bec73ee44936d2874ce9e44cc0d1bc62a47974e434",
+   "source": "sha256:85596e320885a2ba598a64fdb37f3b68e5fd94826ca6ac6ac04ea0b3fe0d3104",
    "stale": null
   },
   "resolver": "framework.task.lock",
