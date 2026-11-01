@@ -8,8 +8,9 @@ with the bat, the pitcher on the rubber with a new ball, the catcher in its box,
 stations; the pitch timer running) -> the pitch and its play (referee.Umpire reports every event to the rules engine,
 whose decisions park the robots that are out or scored and drop the bat of a batter who runs) -> time (the umpire's,
 or a dead ball shown DEAD_S) -> the next pitch, or (the half over) a review between half-innings, the sides changing
-roles. A half-inning also ends at its time limit (HALF_S of the match's time from its first pitch's placing, the last
-result's display included: rules.py D13, sport.toml [termination] max_unit_sim_s). The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
+roles. A half-inning also ends after its 28th pitch (rules.py D15) or at its time limit (HALF_S of the match's time from
+its first pitch's placing, the last result's display included: rules.py D13, sport.toml [termination] max_unit_sim_s).
+A robot over the power cap commits a foul (referee.Umpire._power, rules.py D16). The fielding side sets its fielders' stations (align): from the next pitch on its first, short and centre
 are placed there (D8, D11), the default stations otherwise. Fallen robots are stood up GETUP_S later where they are,
 their motors damped meanwhile (world.py, D15: every robot's, or with sport.toml [falls] damping "opponents" the
 official opponent's only: set at each placing).

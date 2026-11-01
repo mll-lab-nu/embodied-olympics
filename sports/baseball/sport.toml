@@ -7,7 +7,10 @@ name = "baseball"
 title = "Robot baseball"
 summary = "baseball by Unitree G1 humanoids, five a side, on a diamond scaled to the robot (bases 10 m apart, the pitcher 6.5 m from the plate) under Little League Majors rules over MLB's: the fielding side's pitcher, catcher, first baseman, shortstop and centre fielder (youth gloves on the left hands, a Dex3-1 throwing hand) against the batting side's lineup of five (the batter with a youth bat; the runners on the bases are real robots: force, tag, tag-up, overrunning first, the infield fly, the dropped third strike), the umpire automatic; two innings, a half-inning over at 3 outs, the 4th run or 286 s of match time, then more hits, then a lot; you play the batting and the fielding side in turn, seeing only your robots' head cameras and the broadcast's two cameras (behind the backstop and behind the pitcher); at the high level the platform pitches, swings, fields and throws for you, at the low level you drive every joint of your robots yourself (open robot control: your gains and feed-forward torques; there is no walking policy: your program walks and runs the legs too)"
 protocol = "realtime"
-revision = "baseball-g1-10+core-0.4"  # bump on any change that alters play (plugin.REVISION; g1-10, 2026-10-31, the
+revision = "baseball-g1-11+core-0.5"  # bump on any change that alters play (plugin.REVISION; g1-11, 2026-11-01: main
+                                      # v0.1 (x1, stream camera, no walking policy, the joint sensing, the implicit PD), the
+                                      # half-inning's 28-pitch cap and 650 s limit, a tie to fewer walks, the power-cap
+                                      # fouls (rules.py D15, D16, D3; the user's decisions of 2026-10-31); g1-10, 2026-10-31, the
                                       # user's decision: the platform's batters (the reference, the peers, the BOSS)
                                       # bail (skills bail) from a pitch out of the zone that would meet their body;
                                       # g1-9, 2026-10-31, the user's decision: delay of game (D10) from the 4th in a
@@ -69,7 +72,7 @@ affects_result = true
 [[deviations]]
 id = "D4"
 rule = "7.01 (regulation and extra innings); LL 4.10"
-text = "two innings (Little League Majors: six, LL 4.10): compute and the match's length; a half-inning ends at 3 outs, when the batting side's 4th run of the half counts (the play stops there; runs past it do not count: the run cap also caps a pitcher who walks every batter, E1) or at its time limit (rules.py D13): 286 s of the match's time from the placing of its first pitch, the last result's display included, when the ball is dead at once and the runners hold where they are (no one is put out; a runner who has crossed the plate scores; the plate appearance under way is abandoned and that batter leads off the side's next half); precedent: youth leagues' game time limits (recreational and travel leagues: no new inning after a set time; here the half-inning ends at once); basis: the match's wall-time bound ([termination]: 1800 + 4 x 120 + 1144 x 5 = 8000 s at slowdown 5; the user's option of 2026-10-22), to be recomputed from the measured half-innings once the base path is final; home ahead after the top of the second: no bottom half; home taking the lead in the bottom of the second ends the game at once (only the winning run counts, but on a home run over the fence); level after the two innings (no extra innings; MLB: until decided, 7.01(b)): more hits wins, then a drawing of lots made from the match seed before the game (not from any rulebook)"
+text = "two innings (Little League Majors: six, LL 4.10): compute and the match's length; a half-inning ends at 3 outs, when the batting side's 4th run of the half counts (the play stops there; runs past it do not count: the run cap also caps a pitcher who walks every batter, E1) after its 28th pitch (rules.py D15: 7 walks, so a pitcher who walks every batter forces in the 4th run and a slow fielding side gains nothing by the clock; the user's decision of 2026-10-31) or at its time limit (rules.py D13): 650 s of the match's time from the placing of its first pitch, the last result's display included (a guard only: 28 pitches at the real pitch timer, 15 s with the bases empty and 18 s with a runner on, take at most about 602 s), when the ball is dead at once and the runners hold where they are (no one is put out; a runner who has crossed the plate scores; the plate appearance under way is abandoned and that batter leads off the side's next half); precedent: youth leagues' game time limits (recreational and travel leagues: no new inning after a set time; here the half-inning ends at once); basis: the match's wall-time bound ([termination]: 1800 + 4 x 120 + 2600 x 1 = 4880 s in real time); home ahead after the top of the second: no bottom half; home taking the lead in the bottom of the second ends the game at once (only the winning run counts, but on a home run over the fence); level after the two innings (no extra innings; MLB: until decided, 7.01(b)): more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of 2026-10-31), then a drawing of lots made from the match seed before the game (not from any rulebook)"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -144,6 +147,18 @@ affects_result = true
 id = "D18"
 rule = "5.05(b)(2), 5.06(c)(1) (a pitch touching the batter)"
 text = "a pitch touching the batter is dead. Swung at, or in the strike zone (where its flight, extended past the touch, crosses the plate's middle plane), it is a strike; else a hit by pitch (the batter to first) only if the batter tried to avoid it: its trunk moved at least 0.05 m away from the pitch's line between the release and the touch (the rule leaves this to the umpire); if not, a ball"
+affects_result = true
+
+[[deviations]]
+id = "D19"
+rule = "5.09(e), 5.07(c) (a half-inning ends at 3 outs; the pitch timer)"
+text = "a half-inning also ends when the play of its 28th pitch ends (rules.py D15; the user's decision of 2026-10-31): 7 walks, so a pitcher who walks every batter still forces in the run cap's 4th run (D1) and running out the real pitch timer (15 s with the bases empty, 18 s with a runner on) gains nothing; the plate appearance under way is abandoned and that batter leads off the side's next half. The time limit (650 s, D13) only guards the match's length"
+affects_result = true
+
+[[deviations]]
+id = "D20"
+rule = "new: the G1's power (robots.py POWER_PEAK_W 2.7 kW over 10 ms, POWER_SUSTAINED_W 1.0 kW over 1 s: what its battery can give, task 36)"
+text = "a robot over the power cap commits a foul, judged as the pitcher's illegal acts (rules.py D16; the user's decision of 2026-10-31; every side alike, the official opponent's levels and the BOSS too): the fielding side's before the pitch is judged makes the pitch a ball and moves each runner one base (6.02(a) Penalty), after it (in a play) the ball is dead and each runner, the batter-runner too, takes one base past the last it touched; the batter's (or a batter-runner still holding its bat while its batted ball is in the air) makes the pitch a strike (with two strikes a strikeout) and the ball dead, even if the bat met it; a runner's is an out. The power is the sum over the robot's 29 joints of the positive mechanical power (applied torque times joint speed), metered every 1 ms (final.json power, umpire's log)"
 affects_result = true
 
 [formats.single]                      # you play one side against the official opponent (levels 1-4) inside the world
@@ -267,12 +282,13 @@ replay_timeout_s = 7200               # the fresh-process replay: a 33k-step mat
 [termination]                         # the finite bounds (framework/task/spec.py termination_bounds, wall_bound;
                                       # the user's option C, 2026-10-22): two innings, no extra innings, so at most 4
                                       # half-innings (the units: a review after each), each over at 3 outs, the 4th
-                                      # run or its time limit of 286 s of the match's time (rules.py D13, match.HALF_S); the
-                                      # wall bound 1800 + 4 x 120 + 1144 x 5 = 8000 s (+ the start barrier's lead);
-                                      # to be recomputed from measured half-innings once the base path is final
+                                      # run, its 28th pitch (rules.py D15) or its time limit of 650 s of the match's time
+                                      # (rules.py D13, match.HALF_S: a guard, 28 pitches at the real 15 / 18 s pitch
+                                      # timer take at most about 602 s); the wall bound 1800 + 4 x 120 + 2600 x 1 = 4880 s
+                                      # in real time (+ the start barrier's lead); up to g1-10: 286 s at slowdown 5
 max_units = 4
-max_unit_sim_s = 286.0
-max_sim_s = 1144.0
+max_unit_sim_s = 650.0
+max_sim_s = 2600.0
 
 [safe_action]                         # eo-taskspec/1 action.safe_action: what a side's robots do while its program sends
                                       # nothing (or after it died), and after the side left; the low level only (the
@@ -302,20 +318,20 @@ cameras ="every player sees the head camera of each of its G1s on the field, as 
 [spec]                                # the rule constants: /spec shows them
 field = "frame: metres; origin on the ground at home plate's back point, +x from home towards second base (centre field), +y towards third base, z up, headings counter-clockwise from +x; bases 10.0 m apart: first (7.071, -6.802), second (14.142, 0), third (7.071, 6.802); the pitcher's plate's front edge at x = 6.5 (the pitcher placed at x = 6.75); the plate 0.432 m wide, its middle (the strike zone's plane) at x = 0.2155; the right-handed batter's box y 0.368 to 1.587; the catcher's box x -2.654 to -0.699, |y| <= 0.546 (the catcher placed crouched at x = -0.55, y = -0.45); foul lines y = +-x; the fence 1 m high at 33.3 m; the backstop net at x = -5.0 (6 m wide); the infield: the diamond and 1 m round it"
 zone = "the strike zone: |y| <= 0.216 + the ball's radius 0.0368, 0.356 <= z <= 0.706 (+- the radius), where the ball crosses x = 0.2155"
-match = "two innings, no extra innings; a half-inning ends at 3 outs, at the 4th run or at its time limit (286 s of the match's time from its first pitch's placing: the ball dead at once, the runners holding where they are); still level: more hits, then the lot; the side that bats first (FIRST_PLAYER) is the visitors; Little League Majors rules over OBR 2026 (rules.py: the dropped third strike, force and tag, tag-up and appeal, overtaking, overrunning first, the infield fly, LL 7.13: no leaving a base before the pitch reaches the batter)"
+match = "two innings, no extra innings; a half-inning ends at 3 outs, at the 4th run, after its 28th pitch or at its time limit (650 s of the match's time from its first pitch's placing: the ball dead at once, the runners holding where they are); still level: more hits, then fewer walks issued, then the lot; a robot over the power cap commits a foul (the fielding side: a ball and a base to every runner; the batter: a strike, the ball dead; a runner: out); the side that bats first (FIRST_PLAYER) is the visitors; Little League Majors rules over OBR 2026 (rules.py: the dropped third strike, force and tag, tag-up and appeal, overtaking, overrunning first, the infield fly, LL 7.13: no leaving a base before the pitch reaches the batter)"
 opponent = "format single: the official opponent, a five-G1 team built into the world at one of the levels 1-4 (each match's is in game spec): levels 1-3 are peers (D13): they see the ball as the camera reference sees it through the broadcast and centre-field cameras (L3 with the reference's measured error, L2 1.8 times and L1 3 times as much), read the referee's information and their own robots, never yours, and send every command through your low-level interface onto the same open-control arbiter; their legs are the platform's runner (L1 1.0, L2 1.5, L3 2.0 m/s); from level to level they pitch faster, nearer the zone's edges and more precisely, time and place their swings better and choose them better, and run the bases harder; level 4, the BOSS (D14), is privileged: the true state, your commands as they take effect, no release scatter of its own, a batter without error, the runner at 2.5 m/s"
 robots = "Unitree G1 (1.32 m): the fielding side commands pitcher, catcher, first, short and centre (a youth glove on the left hand: the ball caught and scooped in it; the Dex3-1 on the right: the pitcher's ball, and a fielder's from its glove to throw), the batting side its lineup b1-b5 while each is on the field (the batter with a youth bat in both hands, dropped when it runs; up to three runners on the bases; a lineup member out, scored or not up is off the field: its commands refused); you have no walking policy: your program moves the legs (the scripted team's runner: by level, up to 2.0 m/s); the batter, the pitcher and the catcher stand at the pitch with their legs held where they were placed (at the low level yours, held at the stance with the platform's stance gains and its static torques fed forward: /spec open_control placing), the fielders and the runners held the same way where they stand; at the low level you drive every joint (your gains, feed-forward torques: /spec open_control); every robot knows its own exact pose (observation robots; D16: localisation is not what this match tests)"
 power = "every G1's power is metered (all G1 sports, the user's decision 2026-10-22; estimates, _local/g1-power-cap.md): the sum over its 29 joints of the positive mechanical power max(tau qd, 0), from the servo's torques and the joints' speeds each 1 ms; its mean over a 10 ms control step at most 2.7 kW (peak), its 1 s moving mean at most 1.0 kW (sustained); recorded per side and robot (final.json power: peak_w, sustained_w, the parts over a cap) and as power events; audited, not enforced in this release"
 observation = "the referee's information (game: inning, half, who bats, outs, count, the bases by lineup name, the batter, the runners (base, on a base, forced, must retouch), the runs and the hits, the rules' phase (pitch / live / dead) and the stage (ready / pitch / play / dead / over), the pitch timer, the latest decisions with their rules), your robots' bodies on the field (robots: pose, joints, what they hold, fallen) and, fielding, your stations; images: each of your robots' head camera on the field (the real G1's D435i colour camera, 424 x 240, fixed on the trunk and level on it; a G1 has no neck: the batter's faces the plate) and the broadcast's two cameras (960 x 540 behind the backstop: the diamond; 640 x 360 behind the pitcher: the pitch); no ball coordinates"
 
 [tiebreaks]
-order = ["runs", "hits", "lot"]
-text = "more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game"
+order = ["runs", "hits", "walks", "lot"]
+text = "more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game"
 last_resort_in_prompt = true
 
 [[exploits]]
 id = "E1"
-text = "a pitcher who walks every batter concedes at most 4 runs a half-inning (the run cap, rules.py D1), so walking is never a free way out"
+text = "a pitcher who walks every batter concedes at most 4 runs a half-inning (the run cap, rules.py D1) and the 28-pitch cap (rules.py D15) leaves room for exactly the 7 walks that force in the 4th run, so neither walking nor stalling is a free way out"
 test = "test_exploit_walks_are_capped"
 [[exploits]]
 id = "E2"
@@ -426,12 +442,12 @@ lazy_private = ["plugin.py:builtin_players", "plugin.py:skills", "match.py:scrip
 track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
-agent_timeout_s = 8460     # the safety cap is 8401 s (1.05 x the 8000.2 s wall bound); 8460 pending Chi's confirmation (question 16)
+agent_timeout_s = 5160     # the safety cap is 5125 s (1.05 x the 4880.2 s wall bound at x1, g1-11); up to g1-10: 8460
 [[tasks]]
 track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
-agent_timeout_s = 8460     # the safety cap is 8401 s (1.05 x the 8000.2 s wall bound); 8460 pending Chi's confirmation (question 16)
+agent_timeout_s = 5160     # the safety cap is 5125 s (1.05 x the 4880.2 s wall bound at x1, g1-11); up to g1-10: 8460
 # no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
 # with a [[tasks]] track = "athlete", action_level = "high")
 
