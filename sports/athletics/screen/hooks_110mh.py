@@ -18,7 +18,8 @@ REPLICAS = []
 BASELINES = ["stand"]
 NECESSITY = ["stand"]
 SENSITIVITY = {"A1": ["a1_coarse4", "a1_coarse16"]}
-CONTROLS = ["slow"]                           # the gait at 2.0 m/s (the release card's E2 control for the gait's speed)
+CONTROLS = ["slow", "flat_skill"]             # the release card's E2 controls: the gait at 2.0 m/s; the 100 m skill
+                                              # (lowlevel/reference: no hurdle input) over the hurdles at the same speed
 VARIANTS = [REFERENCE, REFERENCE_TRUTH, "stand"] + CONTROLS + [v for vs in SENSITIVITY.values() for v in vs]
 NO_IMAGES = {REFERENCE_TRUTH, "stand"}
 
@@ -26,7 +27,9 @@ NO_IMAGES = {REFERENCE_TRUTH, "stand"}
 def make_player(variant, spec, seat, seed, delay, opts):
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant}")
-    p = _make(variant, spec, seat, seed, delay, opts)
+    p = _make("reference" if variant == "flat_skill" else variant, spec, seat, seed, delay, opts)
+    if variant == "flat_skill":                   # no hurdle skill and no hurdle sighting; the hurdles' speed kept
+        p.variant, p.hurdles, p.skill_name = variant, False, "reference"
     p.act_every = EVERY
     return p
 
