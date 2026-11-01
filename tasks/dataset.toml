@@ -307,35 +307,35 @@ digest = "sha256:d33d7a7c99ae2337fcc5018b99932252c319e5edb37e4e1e07b0d6abc9007c6
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:36f84fbb704c952b2ec838be497f0fe9da8093e5dffb3517f9528b3fa2813b9c"
+digest = "sha256:52bdcb5c6df22db9051e657f160e1946999e240e8af86b18232923175ac4d802"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:9f559db540bbe7bedb9f45710d0b95291a77c0a17616b7f1d4a855d000c7b4a6"
+digest = "sha256:9f7f3e3b3e4ad75c2a115227afd20f13264419284dd4cfd593ff4cacad21b3cc"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-persistent-standard"
-digest = "sha256:c5215e939dcb3cd820ed47df3b4243fe5b1a7d2ab3d93b66f57195997159f79d"
+digest = "sha256:f8f534f83cc2bad87021dccc3a60cca88fd2573e9bd310fb677b4cacdf0ccef5"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
-digest = "sha256:cf1e1269e89d070cf878745feea74a45df540c40f18c6db5bd70bcd96e044860"
+digest = "sha256:5dad195621aad8aedc9511e9c023cd041d4719e796ba503b537ac25b0c96e345"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-lowlevel-persistent-standard"
-digest = "sha256:14d9e08c9bc8cd0f772bd06d2e93b64fdea4855801131249b5f6550d5520817b"
+digest = "sha256:8df4b9b2909e4f8b73dfd4dea1a2454def57c3fc5a2159893dc8b1a36d5e5908"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-lowlevel-standard"
-digest = "sha256:ee3c844ca36413cba8430f88736ac4b05facaf3997d5b69eca2d27714ebaa4c0"
+digest = "sha256:ceecd00df732883f23832d29dad9e428e1b74c38ab3094b6485cdbfa40bbf965"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-persistent-standard"
-digest = "sha256:c6ad4a4ed54efa747cb1ef88f0ee8757c4ff1aaae7aa1497da14e6e8c663edbb"
+digest = "sha256:e796e290927c80be44794b15a29ed6b3dd5d574466341e12d1fb7e0dbaab1dcf"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
-digest = "sha256:e0a4a26871aa19134e39879058b42b0bf833d7c907262378c0aba0f3b1ab026c"
+digest = "sha256:0182070bcee137d56c4ada2248f79cde73058c79c8cb5b19115d29e6c32b3189"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard"
@@ -375,5 +375,5 @@ digest = "sha256:6b7dad5001c2fb22406606f8719f2d2483be915375aea6f096b3cfe369f9c37
 
 [[tasks]]
 name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-standard"
-digest = "sha256:9bec788c7e694fc6d0b091a762b5b50001af482f247b1b9e4d2591ba52f87a28"
+digest = "sha256:25c520f65d44713e656ab7150e23cd1add14c05433a3a42fbf706938cb968e3c"
 

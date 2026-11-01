@@ -48,7 +48,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:ad72c990e4b903d0080a338c019925ad2089df90b5cc35f3c14c2cae152611e2",
+   "digest": "sha256:bd86ae2df91f5eedf5bdcc0a5c7d3c7df5bd73e53b1f089d09188565787eea91",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -118,8 +118,8 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:355447ac6daeb3484b9dc2578844a4fb21331647c0e41fb994f768d459324196",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:92bd7895add21836befa06ec844740d6d61e991561fa71c8927b70b51f39060e",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-10a"
