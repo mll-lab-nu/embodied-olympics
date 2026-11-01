@@ -102,7 +102,7 @@ def test_exploit_out_of_range_commands_refused():
         refused(layer, m, "A", b)
     assert layer.parse("B", dict(robot=2, type="kick", power=0.5), m, {}) == {"type": "kick", "power": 0.5, "speed": None,
                                                                              "aim": 0.0, "at": None, "foot": None, "v": None,
-                                                                             "style": "swing", "entity": "2"}
+                                                                             "style": "swing", "head": None, "entity": "2"}
     assert layer.parse("B", dict(robot=2, type="kick", style="step", v=[0.4, 0.0, 0.1]), m, {})["v"] == [0.4, 0.0, 0.1]
     assert layer.parse("B", dict(robot=2, type="kick", at=[2.5, -1.0, 0.25]), m, {})["at"] == [2.5, -1.0, 0.25]
     assert layer.parse("B", dict(robot=2, type="kick", foot="left"), m, {})["foot"] == "left"
@@ -2137,6 +2137,157 @@ def test_stand_kick_approach():
         run_steps(w, 100)
         shas.append(w.state_sha())
     assert shas[0] == shas[1]
+
+
+def test_head_chain_and_look():
+    """soccer-rc-11 (HEADLOOK 10-31): the head camera's chain (game spec camera.head_chain, the state's cam_to_trunk)
+    is MuJoCo's camera pose at any head angles; look_angles puts a point at the image centre; builtin_players has the
+    same functions (the seat imports no simulator)."""
+    import builtin_players as bp
+    w = world()
+    for y, p in ((0.0, 0.0), (0.0, 0.3), (0.7, -0.2), (-1.0, 0.8), (0.3, 0.35)):
+        a, b = np.array(w.cam_to_trunk([y, p])), S.chain_cam_to_trunk(w.head_chain, y, p)
+        assert np.abs(a - b).max() < 1e-5, (y, p, np.abs(a - b).max())
+        assert np.abs(b - bp.chain_cam_to_trunk(w.head_chain, y, p)).max() < 1e-12
+    for pt in ((2.0, 0.0, -0.5), (1.0, 1.0, -0.6), (5.0, -2.0, -0.57), (0.9, 0.2, -0.57)):
+        a = S.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)
+        assert np.abs(a - bp.look_angles(w.head_chain, np.array(pt), w.head_lo, w.head_hi)).max() < 1e-12
+        T = S.chain_cam_to_trunk(w.head_chain, *a)
+        d = T[:3, :3].T @ (np.array(pt) - T[:3, 3])
+        if np.all((a > w.head_lo + 1e-6) & (a < w.head_hi - 1e-6)):
+            assert d[2] > 0 and abs(d[0] / d[2]) < 1e-3 and abs(d[1] / d[2]) < 1e-3, (pt, a, d)
+
+
+def test_look_command_moves_the_head():
+    """soccer-rc-11: `look` sets the head's request (angles, a field point, back to the hold) and leaves the body's
+    command alone; a body command's `head` sets angles too; the goal moves at most speed x 20 ms per step; the skill
+    layer holds the head at its goal against its weight (up to soccer-rc-10 the T1's pitch sagged to ~0.64 at a 0.30
+    target); the state reports the angles, the goal and cam_to_trunk at the angles; the Engineer spec has no
+    robot.head; a world without the diagnosis switch serves no true ball."""
+    S.READY_S, ready = 1e9, S.READY_S
+    try:
+        w = S.World(seed=3, absent=[r for r in S.ROBOTS if r != "A2"])
+    finally:
+        S.READY_S = ready
+    r = w.rob["A2"]
+    w.place("A2", 0.0, 0.0, 0.0)
+    run_steps(w, 100)
+    q = w.d.qpos[r.jq[r.head]]
+    assert abs(q[1] - S.HEAD_HOLD[1]) < 0.06 and abs(q[0]) < 0.06, q          # held where asked
+    w.command("A2", {"type": "walk", "v": [0.2, 0.0, 0.0]})
+    w.command("A2", {"type": "look", "yaw": 0.8, "pitch": 0.7, "speed": 1.0})
+    assert w.prog["A2"]["type"] == "walk"                                      # the body's command goes on
+    g0 = w.head_goal["A2"].copy()
+    run_steps(w, 1)
+    assert np.all(np.abs(w.head_goal["A2"] - g0) <= 1.0 * S.CONTROL_DT + 1e-9)
+    run_steps(w, 100)
+    st = w.self_state("A2")
+    assert st["head"]["goal"] == [0.8, 0.7] and st["head"]["look"] == "angles", st["head"]
+    assert abs(st["head"]["yaw"] - 0.8) < 0.2 and abs(st["head"]["pitch"] - 0.7) < 0.2, st["head"]   # walking: the soft head PD
+    C = S.chain_cam_to_trunk(w.head_chain, st["head"]["yaw"], st["head"]["pitch"])
+    assert np.abs(np.array(st["head"]["cam_to_trunk"]) - C).max() < 1e-5
+    assert "diag_ball" not in st
+    w.command("A2", {"type": "look", "pitch": 2.5})                           # clipped; the yaw request kept
+    assert w.look["A2"]["q"][0] == 0.8 and w.look["A2"]["q"][1] == w.head_hi[1]
+    w.command("A2", {"type": "stand", "head": [-0.5, 0.2]})
+    assert w.prog["A2"]["type"] == "stand" and list(w.look["A2"]["q"]) == [-0.5, 0.2]
+    w.command("A2", {"type": "look", "at": [1.0, 0.0]})                       # a field point ahead
+    run_steps(w, 60)
+    st = w.self_state("A2")
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, r.quat(w.d))
+    C = np.array(st["head"]["cam_to_trunk"])
+    pc = C[:3, :3].T @ (R.reshape(3, 3).T @ (w.look["A2"]["p"] - w.d.qpos[r.rq:r.rq + 3]) - C[:3, 3])
+    assert st["head"]["look"] == "at" and st["head"]["pitch"] > 0.5, st["head"]
+    assert pc[2] > 0 and abs(pc[0] / pc[2]) < 0.2 and abs(pc[1] / pc[2]) < 0.2, pc   # the point near the image centre
+    w.command("A2", {"type": "look"})                                          # back to the hold
+    run_steps(w, 60)
+    assert w.look["A2"] is None and np.allclose(w.head_goal["A2"], S.HEAD_HOLD)
+    m = P.SPORT.build(dataclasses.replace(cfg("duel"), action_level="low"))
+    assert "head" not in P.SPORT.spec(m.cfg, "A", m)["robot"]
+    m = P.SPORT.build(cfg("duel"))
+    sp = P.SPORT.spec(m.cfg, "A", m)
+    assert sp["robot"]["head"]["range_rad"] == [[round(float(a), 4), round(float(b), 4)]
+                                               for a, b in zip(m.w.head_lo, m.w.head_hi)]
+    assert sp["robot"]["head"]["speed_max_rad_s"] == [round(x, 2) for x in S.HEAD_SPEED_MAX]
+    assert set(sp["camera"]["head_chain"]) == {"T_trunk_yaw", "yaw_axis", "T_yaw_pitch", "pitch_axis", "T_pitch_cam"}
+    lay = P.SPORT.action_layer("high")
+    cmd = lay.parse("A", {"type": "look", "yaw": 0.3, "entity": "2"}, m, {})
+    assert m.apply("A", cmd)["robot"] == 2 and m.w.look["A2"]["mode"] == "angles"
+    cmd = lay.parse("A", {"type": "walk", "v": [0.1, 0, 0], "head": [0.1, 0.5], "entity": "3"}, m, {})
+    m.apply("A", cmd)
+    assert list(m.w.look["A3"]["q"]) == [0.1, 0.5] and m.w.prog["A3"]["type"] == "walk"
+
+
+def test_engineer_plan_and_robust_fusion():
+    """HEADLOOK 10-31: skill_walk.SkillPlan's first row is SkillWalk.step's on the same state, its later rows come from
+    predicted states, and its policy state rolls back to the step of the next state; Reference.fuse drops a detection
+    far from the ball track or from the other robots' and weights the rest by range."""
+    import builtin_players as bp
+    import skill_walk as SW
+    w = world()
+    st = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+    ranges = [[float(a), float(b)] for a, b in zip(w._jlo["A2"], w._jhi["A2"])]
+    a, b = SW.SkillWalk(S.BODY_NAME, ranges), SW.SkillPlan(S.BODY_NAME, ranges)
+    rows = b.plan(st, [0.2, 0.0, 0.0], 100, 4)
+    assert len(rows) == 4 and np.allclose(rows[0], a.step(st, [0.2, 0.0, 0.0]))
+    after_100 = b.snaps[100]
+    b.plan(st, [0.2, 0.0, 0.0], 101, 4)                      # the next state is step 101: back to the policy after row 100
+    c = SW.SkillPlan(S.BODY_NAME, ranges)
+    c._load(after_100)
+    assert np.allclose(b.snaps[101][0], (c.step(st, [0.2, 0.0, 0.0]), c.loco.act)[1])
+    wj = world(joint=("A",))                                  # a late plan (k0 past) acts from its row for this step
+    base = np.array(wj.rest_q, float)
+    rows = [list(base + 0.01 * i) for i in range(4)]
+    wj.command("A2", {"type": "traj", "k0": wj.k - 2, "q": rows})
+    assert np.allclose(wj._joint_targets("A2"), np.clip(rows[2], wj._jlo["A2"], wj._jhi["A2"]))
+    p = SW.predict_state(dict(st, gyro=[0.0, 0.0, 1.0]), 0.1)
+    assert abs(np.linalg.norm(p["trunk_quat"]) - 1.0) < 1e-9
+    r = bp.Reference.__new__(bp.Reference)
+    r.ball, r.ball_v = (np.array([1.0, 0.0]), 10.0), np.zeros(2)
+    near, far = np.array([1.1, 0.0]), np.array([4.0, 2.0])
+    got = r.fuse([(near, np.array([0.0, 0.0])), (far, np.array([3.0, 2.0]))], 10.1)
+    assert np.allclose(got, near)                             # the far blob is off the track
+    r.ball = None
+    got = r.fuse([(np.array([1.0, 0.0]), np.array([0.5, 0.0])), (np.array([1.3, 0.0]), np.array([5.0, 0.0])),
+                  (np.array([6.0, 3.0]), np.array([6.0, 2.0]))], 0.0)
+    assert 1.0 <= got[0] < 1.05 and abs(got[1]) < 1e-9      # the odd one out dropped, the near robot weighted most
+
+
+def test_reference_tiles_in_worker_processes():
+    """LATEACT 11-01: the x1 camera thread hands each robot's tile to a forked worker process (builtin_players.
+    tile_processes): the worker decodes the frame, cuts its tile and returns what perceive_tile returns in the
+    player's own process (the GIL of the seat process stays with the control thread)."""
+    import base64
+    import io
+    from PIL import Image
+    import builtin_players as bp
+    m = P.SPORT.build(cfg("match"))
+    ref = bp.Reference(P.SPORT.spec(m.cfg, "A", m), "A")
+    st = world().self_state("A2")
+    K = ref.K
+    W, H = int(round(2 * K[0][2])), int(round(2 * K[1][2]))
+    img = np.zeros((H, 3 * W, 3), np.uint8)
+    img[:] = (40, 120, 40)                                    # turf
+    yy, xx = np.mgrid[0:H, 0:3 * W]
+    for cx, cy, r in ((W + W // 2, int(0.8 * H), 14), (W // 3, int(0.7 * H), 9)):
+        disc = (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r
+        img[disc] = (235, 235, 235)                           # a white ball with dark patches
+        img[disc & ((xx + yy) % 7 == 0)] = (20, 20, 20)
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, format="PNG")
+    png = base64.b64encode(buf.getvalue()).decode()
+    pool = bp.tile_processes(ref, 2)
+    assert pool is not None and pool.procs
+    try:
+        for i in range(3):
+            rect = (0, H, i * W, W)
+            here = ref.perceive_tile(st, np.ascontiguousarray(img[:, i * W:(i + 1) * W]), None)
+            there = list(pool.map(bp._tile_work, [(png, rect, st, None)]))[0]
+            assert len(here[0]) == len(there[0]) and all(np.allclose(a, b) for a, b in zip(here[0], there[0]))
+            assert (here[1] is None) == (there[1] is None) and (here[1] is None or np.allclose(here[1], there[1]))
+    finally:
+        pool.shutdown()
 
 
 def test_engineer_worlds_need_no_skill_code():

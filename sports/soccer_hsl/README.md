@@ -43,6 +43,34 @@ same field; the tasks are 3 v 3. Four tasks:
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
 
+## The head moves (soccer-rc-11, Chi 2026-10-31, review doc headlook)
+
+Real HSL robots move their heads all the time; up to soccer-rc-10 the Athlete track's skill layer held the head at
+(yaw 0, pitch 0.30 rad) and the camera could not see a ball near the feet.
+
+- **Command** (`plugin.SCHEMA`): `look` {yaw, pitch (rad; one alone keeps the other), or at [x, y] (m, the robot's
+  frame now; then a fixed field point at the ball centre's height that the head keeps at the image centre), speed
+  (rad/s)}; `{"type": "look"}` alone returns to the hold. Only the head moves; the body's command goes on. Every body
+  command (walk, stand, kick, receive, dribble) takes `head` [yaw, pitch] too, since a batch carries one act per robot.
+- **Limits**: the model's joint ranges (T1 yaw +-1.309, pitch -0.35 .. 0.96; T2 yaw +-1.10, pitch -0.314 .. 0.401),
+  the head motor's speed limit as the top speed (T1 DM4310 41.89 rad/s, T2 B4522-35 18.5 rad/s), its torque limit and
+  curve in the motor model.
+- **Holding the head** (`soccer.World._head_targets`): the PD target is the goal plus the head's gravity and bias
+  torque over kp. The platform PD's soft head gains (T1 kp 1.14 N m/rad from the armature) let the T1's head sag from
+  the 0.30 target to about 0.64 rad up to soccer-rc-10, so cam_to_trunk was 19 degrees off the real camera.
+- **The learned skills** (walking, kick, receive, dribble) read the head joints at the angles they were trained with
+  (`soccer_scene.BODY_WORLD` skill_head_obs: T1 (0, 0.64), T2 (0, 0.325); zero speed): the policy saw the sagging head
+  in training; read at 0.30 the T1's walking falls within seconds, read as it moves 19-20 of 20 two-minute runs fall.
+  With the trained reading, `screen/head_walk.py` finds no measurable change in falls or walking error for any head
+  pattern (review doc headlook).
+- **Observation**: every robot's state has `head` {yaw, pitch, goal, look, cam_to_trunk at those angles}; game spec
+  `camera.head_chain` gives cam_to_trunk for any angles; the Engineer spec's cam_to_trunk is at (0, 0).
+- **Scripted levels** L1-L3 (nat gait) keep their own head (their camera model needs none).
+- **Camera references** (`builtin_players.Reference`, `JointReference`, so CamCoach / JointCamCoach and the oracles):
+  track the team's ball estimate with the head (down at it near the feet), scan without one; per-frame cam_to_trunk
+  from the frame step's state. Screening switches: REF_HEAD=hold, REF_CAM=hold, REF_DIAG_LOG, REF_TRUE_BALL with the
+  world's SOCCER_DIAG_TRUE_BALL=1 (`screen/perception_diag.py`), SOCCER_HEAD_FF=off, SOCCER_HEAD_OBS=actual.
+
 ## The full robots and HSL 2026's fallen-robot rules (soccer-rc-9, Chi 2026-10-27)
 
 Chi's decision "match real HSL completely". World soccer-rc-9:

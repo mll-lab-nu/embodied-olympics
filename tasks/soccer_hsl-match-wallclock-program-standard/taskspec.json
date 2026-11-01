@@ -56,7 +56,7 @@
    "vcpu": 6
   },
   "platform_seat": {
-   "vcpu": 0
+   "vcpu": 16
   },
   "practice_players": {
    "count": 0,
@@ -71,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 30,
+  "total_vcpu": 46,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -287,7 +287,7 @@
   "max_unit_sim_s": 951,
   "max_units": 53,
   "rule": {
-   "ref": "soccer_hsl/match@soccer-rc-10+core-0.2",
+   "ref": "soccer_hsl/match@soccer-rc-11+core-0.2",
    "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 11381.2
