@@ -30,9 +30,16 @@ turns (series.py), and each trial of a player is a unit of play in which its rob
                robot (joints, limits, MJCF), the cameras (a robot camera: its mount on its link, it moves with it).
 Formats: single = the player + 7 scripted athletes (field.py, its levels; a boss level: the sport's own BOSS,
 ThrowEvent.boss; success = winning the final), duel and multi = players only (multi ranks every side).
+Platform seat (core 0.5.6, core/platform_seat.py; sport.toml [platform_seat], MatchConfig.platform_seat set): the
+scripted athletes' trials are units of the match like the player's, thrown in the match's world in real time: their
+program (fieldseat.FieldProgram, in a process of its own) observes the trial on turn (Throws.platform_observe: its bib,
+round, the public standings; a BOSS also the truth it is allowed, field.py) with a seat's latency, and its stance and
+plan come back through the act path (Throws.apply(FIELD, ...)), recorded and replayed as command rows. No review
+follows a scripted athlete's trial. Without a platform seat (an event that declares none) they throw at once in a world
+of their own (fieldproc), as before core 0.5.6.
 Practice (core/practice.py, sport.toml [devworld]; ThrowSport.practice_config): no official opponent ever enters it.
 Opponent none = the player's final alone (cfg.params alone = true: one seat, no scripted athlete; its marks, no
-winner); the sport's practice NPC ([devworld.npc]) = a final of two seats, the player's and the NPC's (the players-only
+winner); the sport's practice player ([devworld.practice_player]) = a final of two seats, the player's and the practice player's (the players-only
 path). Without `alone` a single format is the official final, unchanged.
 """
 from __future__ import annotations
@@ -73,10 +80,13 @@ class Throws(MatchBase):
         self.power_log: dict = {}                     # side -> its trials' power (the match record, not the digest)
         sides = cfg.side_list()
         self.single = len(sides) == 1 and not (cfg.params or {}).get(ALONE)    # alone: practice, no field
+        self.seated = self.single and bool(getattr(cfg, "platform_seat", None))  # the field plays as a platform seat
+        self.field = None
         if self.single:
             me = int(stream(cfg, "draw").integers(1, fieldmod.SIZE + 1))
             self.who = {b: sides[0] if b == me else FIELD for b in range(1, fieldmod.SIZE + 1)}
-            self.field = fieldmod.Field(ev, int(cfg.level or 1))
+            if not self.seated:                       # thrown here (or in fieldproc); seated: in its program
+                self.field = fieldmod.Field(ev, int(cfg.level or 1))
         else:
             first = cfg.first if cfg.first in sides else sides[0]
             i = sides.index(first)
@@ -91,8 +101,13 @@ class Throws(MatchBase):
                                           -3 * ev.jitter_s, 3 * ev.jitter_s)) for n in r] for b in self.who}
         self.trials: list[dict] = []
         self.sent: dict = {}                          # bib -> the commands its robot took in its last trial (World.sent)
-        self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) if self.scripted else None     # the scripted athletes' world
-        self.lead = parity.seat_timing(cfg).lead()    # the seat's D + L: no scripted athlete's plan starts sooner
+        self.F = World(ev, scene.dressing(ev.venue, event=ev.name, default=ev.scene)) \
+            if self.scripted and not self.seated else None     # the scripted athletes' world (not seated)
+        timing = parity.seat_timing(cfg)
+        self.lead = timing.lead()                     # the seat's L: no scripted athlete's plan starts sooner
+        self.state_lag = timing.latency("state")      # seated: the field sees the state as a seat does, this late
+        self.ring: dict = {}                          # seated: control step -> what the field saw then
+        self.note: dict = {}                          # seated: unit -> what the field's program says it threw
         if self.F is not None:
             self.F.react = self.lead
         self.far = None                               # the field's process's measured BOSS timing (platform_report)
@@ -107,7 +122,10 @@ class Throws(MatchBase):
     # ------------------------------------------------------------------ world
     def field_turns(self):
         """The scripted athletes' trials until a player is on turn (or the series ends), recorded in order: the ones
-        thrown in the thread of later(), else thrown now."""
+        thrown in the thread of later(), else thrown now. Seated: none here (each is a unit of its own)."""
+        if self.seated:
+            self.current = self.series.next()
+            return
         if self.pending is None:
             done = self.field_throws(copy.deepcopy(self.series))
         else:
@@ -128,7 +146,7 @@ class Throws(MatchBase):
         """Core 0.4.7 (core/parity.py): a BOSS's measured timing, as the field's side (Field.parity, here and in the
         field's process). A level without a BOSS reports none: its scripted athletes observe nothing and their
         open-loop throws have nothing to time (the sport declares them unmeasured)."""
-        if self.field is None or self.field.boss is None:
+        if self.field is None or self.field.boss is None:   # seated: measured by the core (the act path)
             return {}
         st = parity.ParityStats()
         st.merge(self.field.parity)
@@ -180,7 +198,8 @@ class Throws(MatchBase):
         return behind_in(self.series if series is None else series, bib)
 
     def begin(self):
-        """The player on turn: its robot stands ready and the trial's clock starts."""
+        """The athlete on turn (a player; seated, a scripted athlete too): its robot stands ready and the trial's clock
+        starts."""
         if self.current is not None:
             self.W.begin(start(READY[self.ev.venue.kind]), *self.conditions(*self.current))
             self.begin_ahead()
@@ -197,8 +216,10 @@ class Throws(MatchBase):
         self.k += 1
         if not end:
             return []
-        rec = self.record(self.current, self.W.out)
+        rec = self.record(self.current, self.W.out, self.note.pop(self.unit(), None))
         self.waiting, self.thrown = True, self.current
+        if self.seated:
+            return [{"kind": "trial", **public(rec)}]
         if any(len(self.series.marks[b]) < self.ev.rounds for b in self.bib.values()):
             self.later()                              # thrown during the review, recorded at resume()
         else:
@@ -237,6 +258,33 @@ class Throws(MatchBase):
     def on_turn(self, seat) -> bool:
         return self.current is not None and not self.waiting and self.who[self.current[1]] == self.cfg.side_of(seat)
 
+    # ------------------------------------------------------------------ the field as a platform seat (seated)
+    def platform_seats(self) -> list:
+        return [FIELD] if self.seated else []
+
+    def platform_observe(self, side: str, k: int):
+        """What the field's program sees at step k: the step state_lag before (as a seat sees the state), and only
+        while a scripted athlete is on turn standing ready (its trial's unit, round, bib, its place in the field, and
+        whether it is behind the leader: public; a BOSS also the truth field.py lets it read). None otherwise."""
+        self.ring[k] = self.field_view(k)
+        for old in [x for x in self.ring if x < k - self.state_lag]:
+            del self.ring[old]
+        return self.ring.get(k - self.state_lag)
+
+    def field_view(self, k: int) -> dict | None:
+        if self.current is None or self.waiting or self.who[self.current[1]] != FIELD or self.W.moving:
+            return None
+        rnd, bib = self.current
+        out = {"k_seen": int(k), "unit": self.unit(), "round": rnd, "bib": bib, "i": self.scripted.index(bib),
+               "behind": rnd >= fieldmod.BOLD_FROM and self.behind(bib)}
+        if self.ev.levels[str(int(self.cfg.level or 1))].get("boss"):     # a BOSS's truth (D11; parity TP2)
+            player = next(iter(self.bib.values()))
+            wind, jitter = self.conditions(rnd, bib)
+            out["truth"] = {"wind": [float(x) for x in wind], "jitter_s": float(jitter),
+                            "rival": {"best": self.series.best(player), "trials": len(self.series.marks[player]),
+                                      "sent": self.sent.get(player), "jitter_s": self.jitters[player][rnd - 1]}}
+        return out
+
     def state_digest(self):
         return sha_json({"who": self.who, "marks": self.series.marks, "trials": self.trials, "k": self.k,
                          "q": [round(float(x), 6) for x in self.W.data.qpos],
@@ -250,6 +298,8 @@ class Throws(MatchBase):
             return {"noop": True}
         if not self.on_turn(seat):                    # checked again here, under the world's lock
             return {"rejected": "it is not your trial"}
+        if seat == FIELD and cmd.get("note"):         # seated: what the field's program threw (bold, the BOSS's
+            self.note[self.unit()] = dict(cmd["note"])   # choice), for the trial's record
         stance = cmd if cmd["type"] == "stance" else cmd.get("stance")   # a high-level throw brings its own
         if stance:
             if self.W.moving:
@@ -668,12 +718,18 @@ class ThrowSport:
         self._inloop: dict = {}
 
     def build(self, cfg):
-        """The match; a single final's scripted athletes throw in their own process (fieldproc)."""
+        """The match; a single final's scripted athletes throw in their own process (fieldproc), unless they play as a
+        platform seat (seated: fieldseat, through the act path)."""
         m = self.match(self.ev, cfg)
         if m.field is not None:
             m.attach(fieldproc.Ahead(os.path.join(self.here, "plugin.py"), int(cfg.level or 1), m.who, m.scripted,
                                      m.winds, m.jitters, m.lead))
         return m
+
+    def platform_program(self, side: str, cfg):
+        """Core 0.5.6: the scripted athletes' program (in the platform seat's process)."""
+        from kit.throwing.fieldseat import FieldProgram
+        return FieldProgram(self.ev, cfg)
 
     def action_layer(self, level):
         return HighLayer(self.ev) if level == "high" else (self.inloop_layer() or PlanLayer(self.ev))
@@ -712,25 +768,25 @@ class ThrowSport:
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         """A practice world's cfg (core/practice.py hook; sport.toml [devworld]); no scripted athlete in either, so an
         official opponent never enters practice. none: the player's final alone (cfg.params alone); the sport's practice
-        NPC ([devworld.npc] name): a final of two seats, yours and the NPC's ("B", or "A" if yours is B), you bib 1
+        player ([devworld.practice_player]): a final of two seats, yours and the practice player's ("B", or "A" if yours is B), you bib 1
         unless first = "opponent". No scene. core/practice.py sets the seed (1 000 000 + S)."""
-        npc = (self.decl.get("devworld") or {}).get("npc")
-        npc = npc.get("name", "npc") if isinstance(npc, dict) else None
+        pp = (self.decl.get("devworld") or {}).get("practice_player")
+        pp = "practice_player" if isinstance(pp, dict) else None
         if scene:
-            raise Refused("scene: this sport takes none (first: you | opponent, with the practice partner)")
+            raise Refused("scene: this sport takes none (first: you | opponent, with the practice player)")
         params = {k: v for k, v in (cfg.params or {}).items() if k != ALONE}
         base = dict(sides=None, level=None, platform=None)            # no platform side (the field) in practice
         if opponent == "none":
             if first not in (None, "you"):
                 raise Refused("first: with opponent none you throw alone")
             return dataclasses.replace(cfg, seats=(seat,), first=seat, params={**params, ALONE: True}, **base)
-        if npc is not None and opponent == npc:
+        if pp is not None and opponent == pp:
             if first not in (None, "you", "opponent"):
                 raise Refused("first must be you or opponent (who throws first in rounds 1-3)")
             other = "A" if seat == "B" else "B"
             return dataclasses.replace(cfg, format="duel", seats=(seat, other), first=other if first == "opponent"
                                        else seat, params=params, **base)
-        raise Refused(f"opponent must be none{' or ' + npc if npc else ''}: an official opponent never enters practice")
+        raise Refused(f"opponent must be none{' or ' + pp if pp else ''}: an official opponent never enters practice")
 
     def spec(self, cfg, seat, match):
         """The structured part of /spec: the cameras (pose and intrinsics), the windsocks' mouths, the robot (joints,

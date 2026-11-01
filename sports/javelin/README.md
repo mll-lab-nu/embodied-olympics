@@ -12,7 +12,7 @@ nor falls (D1, the fall rule of our five sports: more than 82 N of the ground's 
 0.1 s, the torso tilted more than 60 deg, or the pelvis below 0.45 m). The mark is measured from where the tip lands to the arc, rounded down
 to the centimetre. Where to stand and whether to run up is the athlete's choice. The wind changes every
 round and is read off two windsocks. Six rounds (rounds 4-6 in the reverse ranking), best mark wins, ties by the next
-best marks. Single: you and 7 scripted robots (level 1-3; from round 4 one that does not lead throws its level's bolder technique; level 4 is the BOSS, privileged: deviation D11), success = winning the final; the continuous score (`[score]`, reward `continuous_score`) is your best mark / the reference's mark in still air (`[spec] reference_m`). The robot collides with itself and with the implement (the robot library's self-collision; the hand holding it excepted). Its whole-body power is audited, not enforced (`[spec] power`: each trial's peak 10 ms and sustained 1 s positive mechanical power in final.json `power`); our own robots (the scripted levels, the BOSS, the reference, the practice partner) keep under the cap, 2.7 kW peak and 1.0 kW sustained.
+best marks. Single: you and 7 scripted robots (level 1-3; from round 4 one that does not lead throws its level's bolder technique; level 4 is the BOSS, privileged: deviation D11), success = winning the final; the continuous score (`[score]`, reward `continuous_score`) is your best mark / the reference's mark in still air (`[spec] reference_m`). The robot collides with itself and with the implement (the robot library's self-collision; the hand holding it excepted). Its whole-body power is audited, not enforced (`[spec] power`: each trial's peak 10 ms and sustained 1 s positive mechanical power in final.json `power`); our own robots (the scripted levels, the BOSS, the reference, the practice player) keep under the cap, 2.7 kW peak and 1.0 kW sustained.
 
 **Actions.** Real time (1/10 speed), on your trial. Low level: `game stance` (where the robot stands ready: x, y on the runway,
 facing), then plans of joint targets for all 29 joints (one row per 10 ms, as often as you like; your program reads
@@ -21,7 +21,7 @@ the joint encoders and the pelvis IMU between them) with the release time. High 
 its MJCF; the player's container has MuJoCo for it.
 
 **Practice** (`[devworld]`; the Engineer task: `game practice` and the sandbox `/opt/practice` in the seat). Opponent
-`none`: your final alone (no scripted robot); opponent `npc`: a final of two with the practice partner (`npc/`). The
+`none`: your final alone (no scripted robot); opponent `practice_player`: a final of two with the practice player (`practice_player/`). The
 scripted robots never enter practice (the kit's `practice_config`), and the practice trees hold only the public files
 (`[package]`): no techniques, library of throws or BOSS data. The Athlete task has no practice world (its planner needs
 the library).
@@ -36,8 +36,8 @@ the library).
 | `builtin_players.py` | built-in players | `Reference` (throws `standing`, turning its stance by its measured release heading), `Random` |
 | `grade.py` | reward fields | best mark, valid trials and rank per seat |
 | `seat/robot_only.xml` | the low seat | the robot's own model for the player's container (`python3 -m kit.throwing.seat sports/javelin/plugin.py`) |
-| `npc/` | practice partner | the black-box practice NPC (`[devworld.npc]`): `partner.py` (reads the wind off the windsocks, picks its far or safe technique, aims by its measured release heading, sends stance and plans) and `technique.json` (its own two techniques); only its own container mounts it |
-| `screen/npc.py` | practice partner | `make`: its techniques from its own optimizer searches (then `pick`); `strength`: its record against the scripted levels |
+| `practice_player/` | practice player | the black-box practice player (`[devworld.practice_player]`): `partner.py` (reads the wind off the windsocks, picks its far or safe technique, aims by its measured release heading, sends stance and plans) and `technique.json` (its own two techniques); only its own container mounts it |
+| `screen/practice_player.py` | practice player | `make`: its techniques from its own optimizer searches (then `pick`); `strength`: its record against the scripted levels |
 | `tests/test_javelin.py` | exploit list | one test per `[[exploits]]` entry (`tests/test_javelin_practice.py`: the practice worlds and the partner) |
 | `golden/` | golden replays | recorded matches (`tools/golden.py record`) |
 
