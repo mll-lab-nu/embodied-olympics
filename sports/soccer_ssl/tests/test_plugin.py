@@ -525,13 +525,17 @@ def test_stop_resumes_with_a_robot_stuck_near_the_defense_area():
     ref.force("RUNNING", ball=w.ball.pos)
     ref.stop(("FORCE_START", None), (0.0, 0.0))
     t0, left = w.data.time, None
-    for _ in range(2000):
+    for _ in range(3000):
         w.rigs[rid].set_base_target(zone_x, 0.0, 0.0)  # the team keeps driving it back into the zone
         w.step()
         if ref.state != "STOP":
             left = w.data.time - t0
             break
-    assert left is not None and left <= R.PLACE_DELAY_S + R.STOP_MAX_S + 0.5, left
+    limit = R.PLACE_DELAY_S + R.STOP_MAX_S + 0.5
+    cards = [e for e in ref.events if e["type"] == "YELLOW_CARD"]
+    if cards:  # (soccer_ssl-10, GC readyToContinueFromStop: the stop also waits for the card's robot to leave, <= 10 s)
+        limit = max(limit, cards[-1]["t"] - t0 + R.CARD_REMOVE_S + R.PREP_S + 0.5)
+    assert left is not None and left <= limit, (left, limit)
     ev = [e["type"] for e in ref.events]
     assert "ROBOT_MOVED_BY_HANDLER" in ev, ev
     assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= 6, ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")
