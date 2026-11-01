@@ -27,9 +27,11 @@ def evaluate(d):
     score = f.get("score") or {}
     stats = summ.get("stats") or {}
     cb = f.get("check_balls") or {}
+    after = (f.get("level_end") or {}).get("after")  # a level game's end: after the 16th check ball, or at the cap
     out = {
-        "end_check_balls": int(f.get("end_reason") == "check_balls"),  # all 16 check balls played (D2)
-        "end_time_cap": int(f.get("end_reason") == "time_cap"),  # the world-time cap (D23)
+        # when the game ended, whatever decided it: all 16 check balls played (D2), or the world-time cap (D23)
+        "end_check_balls": int(f.get("end_reason") == "check_balls" or after == "check_balls"),
+        "end_time_cap": int(f.get("end_reason") == "time_cap" or after == "time_cap"),
         "end_coin_toss": int(f.get("end_reason") == "coin_toss"),  # a level score: a draw for the analyses
         "end_draw": int(f.get("end_reason") == "draw"),  # a level score in a fixture that allows draws (core 0.5.2)
         "check_balls": int(cb.get("played") or 0),

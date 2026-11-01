@@ -31,10 +31,11 @@ shooter's pelvis at the release); a ball that rises up through the ring has ente
 Art. 31, interference): a violation, never a basket; the
 ball cleared beyond the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a
 dribbled ball can be stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing
-fouls (the ball's holder: any approach, D6), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul also gives the
-fouled team PENALTY_POINTS); held ball (a ball on the floor is live: a robot may pick it up, D22 dropped in low-10). A
-stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once, D23). The
-world ends at TIME_CAP_S of world time (D23) if the check balls have not ended it.
+fouls (D6: a fall within 0.5 s of a contact, judged on the approaches before the impact; the ball's holder on any
+approach above PUSH_MOVING_V), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul, that one included, also gives
+the fouled team PENALTY_POINTS); held ball (a ball on the floor is live: a robot may pick it up, D22 dropped in
+low-10). A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once,
+D23). The world ends at TIME_CAP_S of world time (D23) if the check balls have not ended it.
 The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
@@ -96,11 +97,27 @@ LODGED_S, LODGED_Z = 2.0, C.RIM_Z - 0.8  # a ball resting this high (on the ring
 # 9.1's live ball there, the other team took it and cleared it, a ball nobody took a held ball after LOOSE_S; low-9's
 # referee handed it over after TAKE_S = 4 s. Both gone with the 16 check balls, the owner 2026-10-31.)
 PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15  # D6: a robot that falls within the window of a contact with an opponent that
-# moved towards it faster than it moved towards the opponent by PUSH_MIN_V was pushed ...
-PUSH_MOVING_V = 0.10  # ... and the ball's holder whenever the opponent moved towards it (the owner 2026-10-31: at any
-# speed, the relative speed no longer matters): faster than this at a contact of the window or at the fall, a floor
-# above a standing robot's sway (FALCON standing after a placement: pelvis speed p99 0.031, at most 0.052 m/s; BF,
-# 18,000 robot steps) and below any walk (FALCON steps from 0.2 m/s)
+# came towards it faster than it came towards the opponent by PUSH_MIN_V (its own speed away counts as 0) was pushed
+PUSH_WINDOW_K = int(round(PUSH_WINDOW_S / CONTROL_DT))  # ... the window in world steps: a contact at most 25 steps
+# before the fall's step (agent BR 2026-11-01: it was 27, 0.54 s)
+PUSH_MOVING_V = 0.10  # ... and the ball's holder whenever the opponent came towards it (the owner 2026-10-31: whatever
+# its speed, the relative speed no longer matters) faster than this, at a contact while it held the ball: a floor
+# above a standing robot's sway and below FALCON's slowest walk (agent BX 2026-11-01, low-12, the pre-contact measure
+# below: a robot standing on FALCON 0.5-1 s after a placement at most 0.062 m/s, later at most 0.032; a standing
+# robot walked into by the holder at 0.6-1.0 m/s at most 0.054 before any of its contacts; FALCON walking at 0.2 m/s
+# into a standing robot 0.107-0.181, at 0.3 m/s 0.23-0.26)
+PUSH_PRE_S = 0.1  # D6 (agent BR's review, 2026-11-01): the approaches are measured before the impact: each robot's mean
+# pelvis velocity along the line to the other over the 0.1 s before the pair's contact (the pair out of contact for
+# that long; a contact within 0.1 s of the pair's last one is the same impact). At the fall (low-10 to low-11's
+# measure) a robot that walked into a standing opponent and fell away from it had the opponent "faster by" its own
+# speed away (on low-12 called in 11 of 12 such falls, agent BX), and a standing robot's balance reaction to being
+# walked into crossed PUSH_MOVING_V after the impact (BR, low-11: 0.125-0.191 m/s at the contacts; low-12: 0.105-0.146
+# at the fall). Over 0.1 s a standing robot sways at most 0.062 m/s; over 0.2 s a 0.2 m/s walk measured 0.065; one
+# 20 ms step alone takes a single step's jolt (the settle after a placement: 0.26 against 0.17 over 0.1 s)
+PUSH_PRE_K = int(round(PUSH_PRE_S / CONTROL_DT))
+PUSH_SETTLE_S = 0.5  # a robot's motion within this of the referee placing it (a check ball, a get-up: FALCON settling
+# the placed robot, up to 0.17 m/s over 0.1 s; the check ball is not live yet) is no approach
+PUSH_SETTLE_K = int(round(PUSH_SETTLE_S / CONTROL_DT))
 # The termination rule (D23, the owner 2026-10-22: a finite evaluation bound; sport.toml [termination] is derived from
 # these, tests/test_basketball3x3.py test_termination_bounds_follow_the_rules): at most MAX_REVIEWED_STOPS stoppages
 # freeze the world for a review; every later one restarts at once (its game rules still apply: the check ball, the
@@ -532,7 +549,12 @@ class World:
         # the hand's opening jitter (D18): one stream per team, the first team's "1" and the other's "2", so the two
         # matches of a pair swap them; off outside a game (the skill and feasibility tests are deterministic)
         self.hand_rng = {t: self.stream(f"hand{1 if t == self.first else 2}") for t in TEAMS} if self.game else None
+        # D6: the robot-robot contacts of the check ball's live chains (_record_contact): (k, a, b, a's approach, b's
+        # approach, the holder at the start of the world step, at its end, the step of the chain's first contact); a
+        # chain = a pair's contacts each within PUSH_WINDOW_S of the last; the approaches are its impact's
         self.contacts = []
+        self.track = {r: [] for r in self.robots}  # each pelvis's xy at the last PUSH_PRE_K + 1 world-step boundaries
+        self.placed_k = {r: 0 for r in self.robots}  # the world step of each robot's last placement by the referee
         self.review_hist = []
         self.refusals = {r: 0 for r in self.robots}
         self.stats = {
@@ -588,6 +610,9 @@ class World:
         self.hands[i] = False
         self.grip_events[name] = []
         self.fallen[name] = None
+        # D6: a placed robot starts afresh: no contact before the placement, its track from here (PUSH_SETTLE_S)
+        self.contacts = [c for c in self.contacts if name not in (c[1], c[2])]
+        self.track[name], self.placed_k[name] = [], self.k
 
     def _check_ball(self, team, why):
         """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5), the start of each of the game's
@@ -611,6 +636,9 @@ class World:
             self.place(r, x, y, face)
         self.release_all()
         self.hand_ball(o[0])
+        # nothing of the check ball before carries over (agent BR 2026-11-01): the contacts (D6: a fall is judged on
+        # this check ball's only) and the steal protection (D19: it guards a stolen ball, not the check ball's)
+        self.contacts, self.steal_free_k = [], 0
         self.live_k = self.k + int(round(CHECK["live_s"] / CONTROL_DT))
         self.possession, self.cleared = team, True
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
@@ -977,6 +1005,9 @@ class World:
         touched = set()
         floor_hit = set()
         xy0 = [self.xy(i) for i in range(nr)]
+        holder0 = self.holder  # D6: the ball's holder at the step's start (a contact's holder: at its start or end)
+        for i, r in enumerate(self.robots):  # D6: the pelvises at the step's start, for the approaches before a contact
+            self.track[r] = (self.track[r] + [(self.k, xy0[i])])[-(PUSH_PRE_K + 1):]
         bg, fl = self.bg, self.floor
         sub = B.substeps
         for i in range(nr):
@@ -1030,7 +1061,7 @@ class World:
         if self.k > self.live_k:  # the game clock runs while the ball is live
             self.period_k += 1
         if not (self.stopped or self.done):
-            self._after_step(touched)
+            self._after_step(touched, holder0)
         self._termination()
         self.snap()
 
@@ -1152,10 +1183,23 @@ class World:
         team = OTHER[who[0]] if who else (OTHER[self.possession] if self.possession else self.first)
         self._stop("violation", restart=team, why="from_below", robot=who)
 
-    def _after_step(self, touched):
-        # falls and get-ups (every mode); the falls of one step are judged together (_pushing), the ball's holder as
-        # the step left it (a robot that falls drops the ball)
-        fell, holder = [], self.holder
+    def _after_step(self, touched, holder0=None):
+        # the robot-robot contacts of the step (a game), recorded before its falls are judged (D6: a contact in the
+        # fall's own step counts), each pair once with the ball's holder at the step's start and at its end
+        if self.game:
+            pairs = set()
+            for g1, g2 in touched:
+                ra, rb = self.geom_robot.get(g1), self.geom_robot.get(g2)
+                if ra and rb and ra != rb:
+                    pairs.add((min(ra, rb), max(ra, rb)))
+            for ra, rb in sorted(pairs):
+                self._record_contact(ra, rb, holder0, self.holder)
+            last = {}  # a chain is kept while its last contact is within the window (PUSH_WINDOW_K)
+            for c in self.contacts:
+                last[(c[1], c[2], c[7])] = c[0]
+            self.contacts = [c for c in self.contacts if last[(c[1], c[2], c[7])] >= self.k - PUSH_WINDOW_K]
+        # falls and get-ups (every mode); the falls of one step are judged together (_pushing)
+        fell = []
         for i, name in enumerate(self.robots):
             if self.fallen[name] is None and (self.height(i) < FALL_Z or i in self.floor_hits):
                 self._fall(i)
@@ -1171,13 +1215,13 @@ class World:
                 mujoco.mj_forward(self.m, self.d)
                 self.event("get_up", robot=name)
         if fell and self.game:
-            self._pushing(fell, holder)
+            self._pushing(fell)
             if self.stopped or self.done:
                 return
         self._set_ball_contacts()  # a release window may have ended with this step
         if not self.game:
             return
-        robots_touched, pairs = set(), set()
+        robots_touched = set()
         for g1, g2 in touched:
             for a, b in ((g1, g2), (g2, g1)):
                 if a == self.bg:
@@ -1194,11 +1238,6 @@ class World:
                         bp = self.ball_pos()
                         if not C.in_court(bp[0], bp[1]):
                             return self._out_of_bounds("floor")
-            ra, rb = self.geom_robot.get(g1), self.geom_robot.get(g2)
-            if ra and rb and ra != rb:
-                pairs.add((min(ra, rb), max(ra, rb)))
-        for ra, rb in sorted(pairs):  # one contact a pair a step (D6): the approach speeds and the ball's holder then
-            self.contacts.append((self.k, ra, rb, *self._approach(ra, rb), self.holder))
         for r in sorted(robots_touched):
             if self.exclude.get(r, -1) >= self.k:
                 continue
@@ -1207,8 +1246,6 @@ class World:
                 self.stats[r]["blocks"] += 1
                 self.event("blocked", robot=r)
             self.last_touch = r
-        k0 = self.k - int(PUSH_WINDOW_S / CONTROL_DT) - 1
-        self.contacts = [c for c in self.contacts if c[0] >= k0]
         bp, bv = self.ball_pos(), self.ball_vel()
         if self.holder is None and not C.in_court(bp[0], bp[1], -0.3) and bp[2] < 0.5:
             return self._out_of_bounds("left the court")
@@ -1252,15 +1289,38 @@ class World:
             if self.shot_clock() <= 0:
                 return self._stop("violation", restart=OTHER[self.possession], why="shot_clock")
 
-    def _approach(self, ra, rb):
-        """(ra's velocity towards rb, rb's towards ra): their pelvises' horizontal velocities along the line between
-        them (D6)."""
-        i, j = self.idx[ra], self.idx[rb]
-        dvec = self.xy(j) - self.xy(i)
+    def _record_contact(self, a, b, h0, h1):
+        """Robots a and b (a < b) touch in this world step (D6): one record a pair a step, with the ball's holder at the
+        step's start (h0) and at its end (h1: a ball knocked loose in the step still makes its robot the holder at the
+        contact). A contact within PUSH_WINDOW_S of the pair's last one continues its chain, within PUSH_PRE_S its
+        impact (the approaches of the impact); otherwise the approaches are measured anew (_approach_before)."""
+        last = next((c for c in reversed(self.contacts) if c[1] == a and c[2] == b), None)
+        if last is not None and self.k - last[0] <= PUSH_WINDOW_K:
+            chain = last[7]
+            va, vb = (last[3], last[4]) if self.k - last[0] <= PUSH_PRE_K else self._approach_before(a, b)
+        else:
+            chain = self.k
+            va, vb = self._approach_before(a, b)
+        self.contacts.append((self.k, a, b, va, vb, h0, h1, chain))
+
+    def _approach_before(self, ra, rb):
+        """(ra's approach to rb, rb's to ra) before this world step's contact (D6): each pelvis's mean horizontal
+        velocity along the line between them (at the step's start) over the PUSH_PRE_S before the step, from the robots'
+        tracks; a robot's motion within PUSH_SETTLE_S of its placement by the referee does not count (0 if no time
+        is left)."""
+        tr = {r: self.track[r] for r in (ra, rb)}
+        here = {r: (tr[r][-1][1] if tr[r] else self.xy(self.idx[r])) for r in (ra, rb)}
+        dvec = here[rb] - here[ra]
         nn = dvec / max(float(np.linalg.norm(dvec)), 1e-6)
-        va = float(self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
-        vb = float(-self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
-        return va, vb
+        out = []
+        for r, u in ((ra, nn), (rb, -nn)):
+            pts = [(k, xy) for k, xy in tr[r] if k >= self.placed_k[r] + PUSH_SETTLE_K]
+            if len(pts) < 2:
+                out.append(0.0)
+                continue
+            (k0, p0), (k1, p1) = pts[0], pts[-1]
+            out.append(float((p1 - p0) @ u) / ((k1 - k0) * CONTROL_DT))
+        return out[0], out[1]
 
     def _defence(self):
         """FIBA 3x3 Art. 12's team for a held ball (the defence: the team that did not have the last possession); the
@@ -1283,61 +1343,63 @@ class World:
         self.arbs[i].limp(self.d)
         self.event("fall", robot=name)
 
-    def _pushing(self, fell, holder=None):
-        """The robots that fell in this step, judged together (no robot goes first; D6): a robot was pushed when an
-        opponent in contact within the window moves towards it faster than it moves towards the opponent by
-        PUSH_MIN_V (their velocities now); the ball's holder (`holder`: the one at the start of the step's judging, or
-        the robot holding it at the contact) also whenever the opponent moved towards it faster than PUSH_MOVING_V,
-        at that contact or now, whatever its own speed (the owner 2026-10-31). Per team the hardest push is its foul
-        (team fouls: from a team's TEAM_FOUL_PENALTY-th, each of its fouls also gives the fouled team PENALTY_POINTS).
-        One team fouled: the ball to the fouled team (its check ball replayed, or the next one its own anyway: _stop);
-        both: a double foul (no points), the ball stays with the team in possession."""
-        holder = self.holder if holder is None else holder
-        fouls = {}  # the fouling team -> (speed, pusher, fallen robot)
+    def _pushing(self, fell):
+        """The robots that fell in this step, judged together (no robot goes first; D6) on their contacts with an
+        opponent whose chain reaches into the window (its last contact at most PUSH_WINDOW_K world steps before the
+        fall's step; the chain's earlier impacts count too), each impact's approaches as measured before it
+        (_approach_before): a robot was pushed when, at one of the impacts, the opponent came towards it faster than
+        it came towards the opponent by more than PUSH_MIN_V (its own speed away counts as 0: a robot's retreat never
+        makes the opponent culpable); the ball's holder also when the opponent came towards it faster than
+        PUSH_MOVING_V at a contact while it held the ball (at the start or the end of that contact's world step),
+        whatever its own speed (the owner 2026-10-31). Per team the hardest push is its foul (team fouls: from a team's
+        TEAM_FOUL_PENALTY-th, each of its fouls, that one included, also gives the fouled team PENALTY_POINTS). One
+        team fouled: the ball to the fouled team (its check ball replayed, or the next one its own anyway: _stop);
+        both: a double foul (both counted, no points), the ball stays with the team in possession."""
+        fouls = {}  # the fouling team -> (speed, pusher, fallen robot, rule)
+        k0 = self.k - PUSH_WINDOW_K
         for i in fell:
             name = self.robots[i]
-            foes = {}  # an opponent in contact within the window -> its fastest approach while `name` held the ball
+            chains = {}  # (opponent, the chain's first step) -> its contacts
             for c in self.contacts:
-                a, b = c[1], c[2]
-                if name not in (a, b) or (b if a == name else a)[0] == name[0]:
+                if name not in (c[1], c[2]):
                     continue
-                f = b if a == name else a
-                v = foes.setdefault(f, None)
-                if len(c) > 5 and (name == holder or c[5] == name):  # (k, a, b, a's approach, b's, the holder then)
-                    va = float(c[4] if a == name else c[3])
-                    foes[f] = va if v is None else max(v, va)
-                elif name == holder and v is None:
-                    foes[f] = -math.inf
-            for f in sorted(foes):
-                j = self.idx[f]
-                dvec = self.xy(i) - self.xy(j)
-                nn = dvec / max(np.linalg.norm(dvec), 1e-6)
-                vf = float(self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
-                vv = float(-self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
-                hard = vf - vv if vf - vv > PUSH_MIN_V else None
-                if foes[f] is not None and max(foes[f], vf) > PUSH_MOVING_V:  # the ball's holder: any approach
-                    hard = max(hard if hard is not None else -math.inf, foes[f], vf)
-                if hard is not None and (f[0] not in fouls or hard > fouls[f[0]][0]):
-                    fouls[f[0]] = (hard, f, name)
+                f = c[2] if c[1] == name else c[1]
+                if f[0] != name[0]:
+                    chains.setdefault((f, c[7]), []).append(c)
+            for (f, _), cs in sorted(chains.items()):
+                if max(c[0] for c in cs) < k0:
+                    continue
+                # per contact: (the opponent's approach to `name`, name's to the opponent, name held the ball then)
+                vs = [((c[4], c[3]) if c[1] == name else (c[3], c[4])) + (name in (c[5], c[6]),) for c in cs]
+                held = [vf for vf, _, h in vs if h]
+                rel = max(vf - max(0.0, vv) for vf, vv, _ in vs)
+                hard = None
+                if held and max(held) > PUSH_MOVING_V:
+                    hard = (max(held), "holder")
+                if rel > PUSH_MIN_V and (hard is None or rel > hard[0]):
+                    hard = (rel, "relative")
+                if hard is not None and (f[0] not in fouls or hard[0] > fouls[f[0]][0]):
+                    fouls[f[0]] = (hard[0], f, name, hard[1])
         if not fouls:
             return
-        for t, (_, f, _) in fouls.items():
+        for t, (_, f, _, _) in fouls.items():
             self.stats[f]["fouls"] += 1
             self.team_fouls[t] += 1
         tf = dict(self.team_fouls)
         if len(fouls) == 2:
             keep = self.possession or self.first
-            self._stop("foul", restart=keep, why="double_foul", robots=sorted(f for _, f, _ in fouls.values()),
+            self._stop("foul", restart=keep, why="double_foul", robots=sorted(f for _, f, _, _ in fouls.values()),
                        team_fouls=tf)
             return
-        _, f, name = next(iter(fouls.values()))
+        v, f, name, rule = next(iter(fouls.values()))
         pts = PENALTY_POINTS if self.team_fouls[f[0]] >= TEAM_FOUL_PENALTY else 0
         if pts:  # team fouls (FIBA 3x3 Art. 15): from the 7th, a point to the fouled team
             self.score[name[0]] += pts
             self.penalty_points[name[0]] += pts
             self.event("foul_point", team=name[0], points=pts, robot=f, team_fouls=self.team_fouls[f[0]],
                        score=dict(self.score))
-        self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name, team_fouls=tf, penalty=pts)
+        self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name, team_fouls=tf, penalty=pts, rule=rule,
+                   approach=round(float(v), 3))
 
     def _out_of_bounds(self, why):
         last = self.last_touch

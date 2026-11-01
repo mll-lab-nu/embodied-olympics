@@ -316,8 +316,10 @@ def summary(result, players):
     keys = ("fga", "fgm", "two_pm", "steals", "turnovers", "fouls", "falls", "catches", "passes", "rebounds")
     stops: dict = {}
     for x in su.get("stops") or []:
-        k = f'{x.get("kind")}:{x.get("why", "")}'
-        stops[k] = stops.get(k, 0) + 1
+        for y in (x, x.get("last") if x.get("kind") == "end" else None):  # (the 16th check ball's own stoppage
+            if y:                                                         # is the end's `last`, D2)
+                k = f'{y.get("kind")}:{y.get("why", "")}'
+                stops[k] = stops.get(k, 0) + 1
     w = _MATCH[-1].w if _MATCH else None
     ev = [e["ev"] for e in w.events] if w is not None else []
     # a level score is a draw here, whether the coin toss (the last resort, D2) decided it or the fixture allowed a
