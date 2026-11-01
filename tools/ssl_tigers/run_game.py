@@ -135,8 +135,8 @@ def package(tid: str, out: str) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--format", choices=("match", "duel"), default="match")
-    ap.add_argument("--A", default="sumatra", help="sumatra | reference")
-    ap.add_argument("--B", default=None, help="duel: sumatra | reference")
+    ap.add_argument("--A", default="sumatra", help="sumatra | reference | team:NAME (builtin_players.make)")
+    ap.add_argument("--B", default=None, help="duel: sumatra | reference | team:NAME")
     ap.add_argument("--level", type=int, default=2)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
@@ -208,6 +208,9 @@ def main():
             elif who == "reference":
                 P.start(f"seat_{s}", [sys.executable, "oracle_play.py"], cwd=os.path.join(pkg, "solution"),
                         env=dict(senv, RO_PLAYER_SEED=str(a.seed)))
+            elif who.startswith("team:"):            # a built-in team by name (team_seat.py), e.g. team:shootonly
+                P.start(f"seat_{s}", [sys.executable, "-c", "import ro_client; ro_client.main(['team_seat:factory'])"],
+                        cwd=HERE, env=dict(senv, TEAM_NAME=who[5:], RO_PLAYER_SEED=str(a.seed)))
             else:
                 raise SystemExit(f"unknown player {who!r}")
         final = {}
