@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "athletics-100m-practice-athlete/66bacda54039",
+  "class": "athletics-100m-practice-athlete/2d5d68c35431",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:dc5382a68464e20cc65a3df1c9e3eb89932a43a8840574ce0d73f599d3f312bd",
-  "lock": "sha256:7fa2657ed2a58dee049a08204b12802e8214d3da579993bc6b684c87f44928ee",
+  "lock": "sha256:bef8ebfa6800eb6efcd6f9737b24f0d95a1227e4993cc4236797c9b7b7cf5e6e",
   "taskspec": "sha256:fda7446b2d78fa2c69b158024cc0f45642d055e4dbc8a39cd2fa4bafe06b8305"
  },
- "release": "sha256:66bacda540394801dfb48757b1f6f6bc885aed3b151ae08bd3b603f8b7d67f20",
+ "release": "sha256:2d5d68c35431c2a44ccdc86abcf55b01b2ce600713dc65a9cf72eb6759b540d9",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:c1292577e07c5437c02c7e0e241a4f880eee1cb7fab48189120cf49f3f292453",
+   "digest": "sha256:d62ae0618fede5f2be1ecca034ab4719f31254372e14dfa314867b5747ef600f",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:25a543b4382a8576e7bf7ce4f1b61e79b632e5422099ffca5ff735266bbdc295",
+   "digest": "sha256:59df6f9b1a59e88419d3a074c6829f3f9180b5238a305a127e7d9c97466aa039",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }

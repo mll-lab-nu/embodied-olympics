@@ -43,12 +43,12 @@
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:39b0b06dec78fb1f214edda6e291c7eeb4b0aa4eab200914ee8b7f7abf6c1eb1",
+   "digest": "sha256:184c20cc33081b27f30bf744a388e615b10266194c2d2bcc983cf2f5e78f4c3d",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:25a543b4382a8576e7bf7ce4f1b61e79b632e5422099ffca5ff735266bbdc295",
+   "digest": "sha256:59df6f9b1a59e88419d3a074c6829f3f9180b5238a305a127e7d9c97466aa039",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -123,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-110mh-engineer",
  "taskspec": {
-  "digest": "sha256:806812e4c18a7529fef31d782f806c8cc309e57140c8c530eda50b9572f5d42e",
+  "digest": "sha256:ee554f57b71b5b5c076508d45585035422558ee9544841d082c591de4d70b167",
   "path": "taskspec.json"
  }
 }
