@@ -189,6 +189,8 @@ notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's or
 [timing]
 slowdown = 10
 start_timeout_s = 7200                # the preparation: 2 hours (the user, 2026-10-31: the official default)
+video_timeout_s = 1800                # the spectator video: a final is 48 trials (~1940 frames at x10); CPU (OSMesa) rendering in
+                                      # the match container took over the 300 s default on a loaded host (11-01 dry run)
 failure_rule = "If your program stops sending commands, your robot keeps its last command: a plan holds its last row (the servo keeps the joints at those targets with the plan's gains), and before your first plan the robot stays in its stand; the trial's minute runs on, and a trial without a release by then is a failure."
 
 [termination]                         # the finite bounds of a final (framework/task/spec.py termination_bounds; decision 1 A)
