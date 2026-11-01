@@ -4,22 +4,37 @@
 # hidden thrust errors, CG shift with the air used, INS + GNSS observation; 10 nozzles in the official layout (10-17): 4 rear main bells, 4 at the wheel corners (down), 2 front yaw.
 # gen-2 (10-22): two flat-ground formats for the release, Engineer track first: `trickopen` (Task A, the trick show: open,
 # measured scoring, the full formula in the rules; official since 10-23, `trick` stays in the code with no Task) and
-# `distanceflight` (Task B); both state an open objective (score as high as possible, no target; Chi 10-23); every run one fill at the rated 690 bar; friction brakes with ABS; the safe
-# state = valves closed + brakes on. PROVISIONAL (decided overnight for Chi, to be confirmed): A main + B second Task,
-# flat take-off only, 690 bar, landing roll failure > 30 deg (5-30 deg deducts), pitch failure > 15 deg, the measured
-# difficulty formula (stunt.SCORE / trick_difficulty). The ramp formats (bigair, precision, slopestyle, standard) stay
-# in the code with no Task (their reference planner predates the 10-nozzle hardware).
+# `distanceflight` (Task B); both state an open objective (score as high as possible, no target; Chi 10-23); every run filled to the rated 690 bar (Chi 11-01, final); friction brakes with ABS; the safe
+# state = valves closed + brakes on. OFFICIAL since 11-01 (Chi; provisional 10-21 to 10-31): the trick show main and the
+# distance flight secondary, flat take-off only, every run filled to the rated 690 bar (Chi 11-01, final: the official tank
+# rating; the unveiling's demo used about 250 kg, a full fill keeps the trick space), landing roll failure > 30 deg (5-30 deg
+# deducts), pitch failure > 15 deg, the measured difficulty formula (stunt.SCORE / trick_difficulty). The ramp formats
+# (bigair, precision, slopestyle, standard) stay in the code with no Task (their reference planner predates the
+# 10-nozzle hardware).
+# Revision 10 (11-01, STUNTX1; Chi): the first release is the trick show only (trickopen, Engineer track, real time x1);
+# the trick show follows the FIS Big Air rule: 2 practice + 3 scored runs, the best two scored jumps of different tricks
+# count, "different" judged by novelty (the pair with the highest points(A) + points(B) x novelty(B vs A); was 2 + 5,
+# three counted); the reference program flies by the network path at every control step (FlatReference.play: no
+# images, its state rolled forward over the measured steps to the effect); every format but trickopen is a preview
+# (no official seeds), the distance flight has no task in this release; the act timing text follows core 0.5 (L = 0).
+# The car after Tesla's published data (Chi 11-01; stunt.py CAR / TANKS / GAS, screening/stuntx1_1101_zh.md section 2):
+# wheelbase 2.825 m, rear-wheel drive (one motor per rear wheel, 5,880 N m at the wheel, 500 kW each), the 400 L tank
+# in the passenger seat (the centre of mass ~8 cm right of the centreline), a cross-feed lets both tanks feed every
+# nozzle (Chi's option A), nitrogen, every run filled to the rated 690 bar (~321-333 kg; Chi 11-01, final; a 250 kg fill
+# as in the unveiling's demo was tried: the flips no longer land), fan power 80 kW; 0-60 mph from rest 0.59 s with the fan (0.55-0.63; Tesla: under 0.59 s), 0.70 s without;
+# corner / yaw thrust and the dry mass kept.
 
 [sport]
 name = "stuntcar"
 title = "Rocket stunt car"
-summary = "fly a simulated cold-gas thruster stunt car (2.4 t, 10 nozzles fed by two tanks, 200 L + 400 L filled to 690 bar before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trickopen (gen-2, Task A): the trick show, 2 practice + 5 scored runs, three jumps count, each its points x novelty (the trajectory distance to the others), points = difficulty measured from the attitude trajectory in the air (any rotation, reversals, axis changes, combinations, held attitudes; a little for airtime and height; the row) x execution (landing quality), the full formula published, score as high as possible; trick (no Task): 3 scored runs, two jumps count; distanceflight (gen-2, Task B): take off from the flat floor and fly on the jets; the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
+summary = "fly a simulated cold-gas thruster stunt car (after Tesla's published Roadster thruster package: 2.35 t, rear-wheel drive, 10 nozzles fed by two COPV tanks of 200 L and 400 L rated 690 bar, filled to the rated 690 bar of nitrogen before every run) off the flat floor over parked vehicles and land it, in a closed indoor arena; seeded courses; format trickopen (gen-2, Task A): the trick show after the FIS Big Air rule, 2 practice + 3 scored runs, the best two scored jumps of different tricks count (different judged by novelty: the pair with the highest points(A) + points(B) x novelty(B vs A), the trajectory distance between them), points = difficulty measured from the attitude trajectory in the air (any rotation, reversals, axis changes, combinations, held attitudes; a little for airtime and height; the row) x execution (landing quality), the full formula published, score as high as possible; trick (no Task): 3 scored runs, two jumps count; distanceflight (gen-2, Task B): take off from the flat floor and fly on the jets; the distance from the take-off line to the first touchdown, clean landings only, the best of 3 scored runs; ramp formats kept without tasks: bigair: 2 practice + 3 scored runs, the best run plus the best run of another trick; precision: land on a seeded pad (1 practice + 3 scored, best two); slopestyle: two jumps on one tank (1 practice + 2 scored); standard: one run, success = a clean landing of the level's trick; high level: the platform's skills (drive, boost, attitude, roll, land, line, main, cut); low level: the valves and wheel motors"
 protocol = "realtime"
-revision = "stuntcar-9+core-0.4"    # bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
+revision = "stuntcar-10+core-0.4"   # stuntcar-10 (11-01): the FIS Big Air trick show (2 + 3 runs, two count), the reference over the network at every step, x1; bump on any change that alters play (stunt.py, course.py, skills.py, the rules, the observation)
 physics = "mujoco (CPU, 1 kHz: a sprung chassis on four suspended driven wheels; cold-gas thrusters from a polytropic tank through supply-limited valves and isentropic nozzles; aerodynamic drag in a seeded wind)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = false                       # in development (screening steps 1-4)
+publish = true                        # 11-01 (Chi): the first release is the trick show only (trickopen, Engineer); every
+                                      # other format is a preview without a task
 category = "robotics-sports-arena"
 
 [rulebook]
@@ -50,7 +65,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "-"
-text = "a machine, not an athlete: a simulated car with estimated parameters (no real vehicle's data), flown by a program; the venue is a closed indoor arena"
+text = "a machine, not an athlete: a simulated car whose parameters follow the data Tesla published for its 2026 Roadster with the thruster package (unveiling 2026-10-15, Tesla's interviews of 2026-10-16): 10 cold-gas nozzles (4 rear bells over 80 kN, one down at each corner, 2 front yaw), COPV tanks of 200 L (trunk) and 400 L (passenger seat) rated 10,000 psi, both feeding every nozzle, nitrogen, every run filled to the rated 690 bar (the unveiling's demo used about 250 kg), wheelbase 2.825 m, 2 m wide, rear-wheel drive (two motors, ratio 8.4, over 1,400 N m), four 20 kW fans; every quantity Tesla has not published is estimated (the 2.1 t dry mass, the corner and yaw thrust, the regulator and valves, the tyres, the suspension, the brakes, the tank positions in detail); no real vehicle's measurements; flown by a program; the venue is a closed indoor arena"
 affects_result = false
 
 [[deviations]]
@@ -61,7 +76,7 @@ affects_result = true
 [[deviations]]
 id = "D7"
 rule = "Vehicle stunt practice: the driver chooses the fill and refills between attempts"
-text = "every run is filled to the rated 690 bar (10,000 psi; ~333 kg of air) at a drawn temperature (273-303 K), for every entrant; the refill takes no time"
+text = "every jump filled to the rated 690 bar (10,000 psi, official tank rating; ~321-333 kg of nitrogen at a drawn temperature of 273-303 K); the unveiling demo used about 250 kg; we fill fully to keep the trick space (front / back flips), for every entrant; the refill takes no time"
 affects_result = true
 [[deviations]]
 id = "D8"
@@ -82,51 +97,60 @@ affects_result = false
 [[deviations]]
 id = "D11"
 rule = "Big Air: the best two runs of different tricks"
-text = "format trickopen (gen-2, Task A): 2 practice + 5 scored runs; up to three scored jumps count, each its points x novelty against the ones counted before (a near-duplicate scores 10 %); the full scoring formula is stated in the rules; the objective is open (score as high as possible, no target), the reference program's scores are given as context only"
+text = "format trickopen (gen-2, Task A; Chi 11-01): the FIS ICR Big Air rule (2 practice runs, 3 scored runs, the best two scored jumps of different tricks count); with no trick list, different is judged by novelty: the counted pair is the one with the highest points(A) + points(B) x novelty(B vs A) (a near-duplicate counts 10 %); the full scoring formula is stated in the rules; the objective is open (score as high as possible, no target), the reference program's scores are given as context only"
 affects_result = true
 
 [formats.trick]                       # gen-2 trick show on flat ground, best + another signature (no Task since 10-23:
 seats = ["A"]                         # trickopen is Task A)
+preview = true                        # 11-01: not in the release (no official seeds)
 rule_keys = ["rules", "game_format"]               # the instruction's Rules bullets: this format's own [spec] texts
 opponent = false
 objective = "maximize"                # the instruction states an open objective, never the success line (Chi 10-23)
-success = { score_at_least = 20 }     # the reference (builtin_players.FlatReference), L1-L3 x seeds 1-20: 58/60 events
-                                      # >= 20 (medians 35.1 / 27.4 / 28.1; trajectory scoring of 10-23 evening)
+success = { score_at_least = 20 }     # preview (no task): the reference, in-process L1-L3 x seeds 1-8 (11-01 car, 690 bar):
+                                      # 12/24 events >= 20 (medians 17.2 / 23.5 / 23.9; its plan is the former trick plan)
 levels = [1, 2, 3]
-[formats.trickopen]                   # gen-2 Task A (official 10-23): the trick show on flat ground, the full rules stated,
-seats = ["A"]                         # 2 practice + 5 scored runs, the best runs of three different signatures count
+[formats.trickopen]                   # gen-2 Task A (official 10-23): the trick show on flat ground, the full rules stated;
+seats = ["A"]                         # Chi 11-01, the FIS Big Air rule: 2 practice + 3 scored runs, the best two scored
+                                      # jumps of different tricks count ("different" judged by novelty)
 rule_keys = ["rules", "game_format"]               # the instruction's Rules bullets: this format's own [spec] texts
 opponent = false
 objective = "maximize"                # the instruction states an open objective (score as high as possible, no target to
                                       # stop at; Chi 10-23); the success line below is the Judge's record, never shown as a goal
-success = { score_at_least = 35 }     # the reference (builtin_players.FlatReference): 58/60 events >= 35 at L1-L3, seeds
-                                      # 1-20 (medians 46.7 / 41.6 / 45.2; trajectory scoring of 10-23 evening)
+success = { score_at_least = 15 }     # the reference (builtin_players.FlatReference.play) in real time x1, the live match
+                                      # service, L1-L3 x seeds 1-20 (11-01, stuntcar-10, 690 bar): 57/60 events >= 15
+                                      # (medians 22.0 / 23.1 / 26.5; ~45 when its yaw 360 lands, ~20 when it does not)
 levels = [1, 2, 3]
 [formats.distanceflight]              # gen-2 Task B: the distance flight on flat ground (Chi 10-24: named honestly, the car
                                       # may fly on its jets as the reference car can; play as the former long jump)
 seats = ["A"]
+preview = true                        # 11-01 (Chi): not in the first release (no task, no official seeds)
 rule_keys = ["distanceflight_rules", "distanceflight_format"]   # the instruction's Rules bullets: this format's own [spec] texts
 opponent = false
 objective = "maximize"                # open objective in the instruction (Chi 10-23); the success line is the Judge's record
-success = { score_at_least = 55 }     # metres; the reference 24/24 events at L1-L3, seeds 1-8 (median 70.2 / 76.1 / 70.2 m)
+success = { score_at_least = 55 }     # metres; the reference in-process, L1-L3 x seeds 1-8 (11-01 car, 690 bar): 24/24 events
+                                      # >= 55 (medians 83.6 / 81.4 / 81.4 m)
 levels = [1, 2, 3]
 [formats.bigair]
 seats = ["A"]
+preview = true                        # ramp formats: no Task
 opponent = false
 success = { score_at_least = 25 }     # step 4: two different tricks landed (e.g. a straight and a roll); a fixed program lands one straight (~15)
 levels = [1, 2, 3, 4]
 [formats.precision]
 seats = ["A"]
+preview = true                        # ramp formats: no Task
 opponent = false
 success = { score_at_least = 15 }
 levels = [1, 2, 3, 4]
 [formats.slopestyle]
 seats = ["A"]
+preview = true                        # ramp formats: no Task
 opponent = false
 success = { score_at_least = 15 }
 levels = [1, 2, 3, 4]
 [formats.standard]
 seats = ["A"]
+preview = true                        # ramp formats: no Task
 opponent = false
 success = { score_at_least = 1 }      # scores() = 1 for a clean landing of the level's trick (levels 3-4: a full roll)
 levels = [1, 2, 3, 4]
@@ -148,8 +172,8 @@ max_unit_sim_s = 30.0
 max_units = 5                         # 2 practice + 3 scored runs (each a review stop)
 max_sim_s = 150.0
 [termination.trickopen]
-max_units = 7                         # 2 practice + 5 scored runs
-max_sim_s = 210.0
+max_units = 5                         # 2 practice + 3 scored runs (Chi 11-01, FIS Big Air; was 2 + 5)
+max_sim_s = 150.0
 [termination.distanceflight]
 max_units = 4                         # 1 practice + 3 scored runs
 max_sim_s = 120.0
@@ -168,9 +192,9 @@ implementation = "skills.py:Platform" # our implementation (run by plugin.SkillL
 official = "open"                     # the official engineer task: thrust commands through /act at any time; the skill
                                       # contract below is an optional diagnostic of the ramp formats (legacy cases)
 oracle_class = "builtin_players:FlatReference"  # the open task's oracle: our reference program (numpy only, /spec + INS)
-open_note = "Latency: a thrust command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, the INS estimate is 10 ms old, and your program's own loop adds its time; the car does not wait. Our reference program decides every 30-60 ms, rolls its state forward by 30 ms and holds each command 0.1 s."
+open_note = "Latency: a thrust command takes effect at the first control-step boundary after the service receives it (/spec action: L = 0); the INS estimate is 10 ms old, and your program's own loop (status or observe, compute, act over the network) adds its time; the car does not wait. Our reference program flies by the network path alone and asks for no image: a thrust command at every control step from the state in the last act's reply, rolled forward over the measured steps from that state to the effect, each held four loop intervals (0.1-0.3 s)."
 implements = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]
-machine = "the cold-gas stunt car: 10 valves (rear main 4, corner lift 4, front yaw 2) on two air tanks, 4 wheel motors, front steering; limits = the thrust schema (no library robot)"
+machine = "the cold-gas stunt car: 10 valves (rear main 4, corner lift 4, front yaw 2) on two nitrogen tanks, 2 rear wheel motors, front steering; limits = the thrust schema (no library robot)"
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["thrust_interface", "car_model", "game_spec"]
@@ -197,7 +221,9 @@ policies = []                         # the Engineer seat's preset platform poli
 files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.py" = "seat/lib/stunt_lib.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]
-slowdown = 10
+slowdown = 1                          # 11-01 (Chi: x1 if the reference reaches its line): real time; the reference's x1
+                                      # total equals its x5 / x10 total on paired seeds (30 events each, mean difference
+                                      # +0.28 / +0.56 points at 690 bar; screening/stuntx1_1101_zh.md section 4)
 failure_rule = "If your program stops sending commands, the last command runs to the end of its duration (at most 1 s); then the safe state holds: every valve closed, the motors off, the brakes full on (a car in the air falls and lands on its wheels or not); the run ends by its rules (at the latest at 30 s)."
 start_timeout_s = 1800
 ready_timeout_s = 300
@@ -217,17 +243,17 @@ columns = 1
 
 [spec]
 rules = "Trick formats (trick, trickopen): each run is one jump off the flat floor (a hop under 0.3 s or 0.5 m does not count) over the parked row into the 8 m corridor, scoring D x E; D is measured from the car's attitude trajectory in the air, with no axis labels and no trick list: any manoeuvre the car can fly counts (rolls, flips, spins, reversals, combinations, held attitudes, anything new). D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H; the body rate splits into rotation segments (|w| >= 0.5 rad/s, axis within 60 deg of the segment's mean) and only segments of 90 deg or more count; turns = their rotation / 360 deg (at most 6); a reversal or an axis change = a counted segment over 135 or 45-135 deg from the one before (at most 4 each). Combo turns = turns x mix (0 about a body axis, 1 about the body diagonal); holds = 0.3 per s (up to 1.5 s each) x (1 + tilt / 90 deg) for each stretch of 0.5 s or more within 3 deg while tilted 20 deg or more, at most 1.2; A = 0.1 per s of airtime above 2 s (at most 0.2); H = 0.1 per m of CG rise above 4 m (at most 0.3); row = 0.1 per vehicle beyond two, + 0.3 over a truck. E = 10 minus (peak load - 3.5 g) / 0.5 g, minus the sink above 1.5 m/s, minus 0.1 per deg of landing attitude above 5 deg, minus 1 if four wheels touch later than 0.3 s, minus 1 for a wheel lift within 2 s, minus the lateral deviation above 0.5 m; a run scores 0 if the body touches anything, a vehicle is not cleared, landing roll exceeds 30 deg or pitch 15 deg, or the car tips over or leaves the corridor."
-game_format = "Diversity is rewarded: the counted jumps (trickopen 3 of the 5 scored runs, trick 2) each score points x novelty, novelty = min(1, max(0.1, d / 0.4)), d = the trajectory distance (0-1) to the jumps counted before it (the rotation-axis profile along the rotation, and the attitude of the longest hold); a left-right mirror or 2 vs 3 rolls the same way are near-duplicates (d ~ 0); the best selection and order count. Objective (trick formats): score as high as possible; maximize your total score; there is no target to stop at. For context only (not a target): our reference program (20 seeds per level) totals about 47 / 42 / 45 in trickopen and 35 / 27 / 28 in trick at levels 1 / 2 / 3, flying a single roll, an air 180 and a straight hop."
-real_time = "this sport is real time: `game wait DT` lets the world run DT game seconds; `game ready` is due after each run; one act in flight at a time (a new act replaces one not yet in effect); an act takes effect 30 ms after the state it answers"
+game_format = "The format follows the FIS Big Air rule: 2 practice runs (not scored), then 3 scored runs; the event's result is the best two scored jumps of different tricks, and different is judged by novelty: of the scored jumps, the pair (A, B) with the highest points(A) + points(B) x novelty(B vs A) counts, novelty = min(1, max(0.1, d / 0.4)), d = the trajectory distance (0-1) between the two jumps (the rotation-axis profile along the rotation, and the attitude of the longest hold); a left-right mirror or 2 vs 3 rolls the same way are near-duplicates (d ~ 0: the second counts 10 %); with only one landed jump, its points count. Objective (trick formats): score as high as possible; maximize your total score; there is no target to stop at. For context only (not a target): our reference program (20 seeds per level, real time) totals about 22 / 23 / 27 at levels 1 / 2 / 3 (about 45 when both its tricks land), flying a single roll and a yaw 360."
+real_time = "this sport is real time: `game wait DT` lets the world run DT game seconds; `game ready` is due after each run; one act in flight at a time (a new act replaces one not yet in effect); an act takes effect at the first control-step boundary after the service receives it (/spec action: L = 0); the world does not wait for your program, so the time your loop takes to answer what it observed is your own latency"
 trick = "format trick (gen-2): 2 practice + 3 scored runs on one seeded flat course (start at x = -18 m, a row of parked vehicles 6-8 m beyond x = 0: L1 2-3 cars, L2 4-5 cars and vans, L3 a 3.5-4.5 m truck with 0-2 sedans; a landing deck from 2.5 m past the row); one jump per run: lift off the flat floor, clear every vehicle and land in the 8 m corridor; each run is filled to 690 bar"
 distanceflight_rules = "Distance flight (format distanceflight): take off from the flat floor and fly on the jets until the first touchdown; every nozzle may be used at any time, on the ground and in the air (the rear main bells, the corner-down jets and the front yaw jets), as on the reference car, and the run's one fill of air is what limits the flight. Each event is 1 practice + 3 scored runs on one seeded flat course: start at x = -40 m, a painted take-off line at x = 0 (leave the floor before it), a row of parked vehicles 24-30 m beyond it (L1 2-3 cars, L2 4-5 cars and vans, L3 a truck with 0-2 sedans), a landing deck to the stop line at x = 170 m; every run is filled to the rated 690 bar. A run's score is its distance in metres: the x of the car's centre of mass at the first touchdown minus the take-off line; the event's score is the best scored run; there is no difficulty, execution or novelty term in this format. A run scores 0 if the car lifts off past the line, touches a vehicle, does not clear the row, lands with a sink above 3 m/s, a roll above 30 deg or a pitch above 15 deg, tips over, leaves the 8 m corridor or does not stop before the stop line."
-distanceflight_format = "Objective (distance flight): fly as far as possible; maximize the distance; there is no target to stop at. For context only (not a target): our reference program's best distance is about 70 / 76 / 70 m at levels 1 / 2 / 3."
+distanceflight_format = "Objective (distance flight): fly as far as possible; maximize the distance; there is no target to stop at. For context only (not a target): our reference program's best distance is about 84 / 81 / 81 m at levels 1 / 2 / 3."
 distanceflight = "format distanceflight (gen-2): 1 practice + 3 scored runs; start at x = -40 m, a painted take-off line at x = 0 (you must leave the floor before it), a row of parked vehicles 24-30 m beyond it (L1 2-3 cars, L2 4-5, L3 a truck with 0-2 sedans), a landing deck to the stop line at x = 170 m; the distance = the touchdown x of the car's centre of mass minus the line; a clean landing and a stop before the stop line or it scores 0; each run is filled to 690 bar"
-event = "an event is a sequence of runs on one seeded course; practice runs are not scored; the world freezes after each run for your review; the next run starts from rest on the run-up with new conditions (air fill by level: L1 230-250, L2 210-250, L3 175-215, L4 150-190 kg; its temperature; head and cross wind with gusts; friction; a small start offset and heading error: drawn per run, not published); each nozzle's thrust bias (6 %) and direction error (<= 2.5 deg) and the car's regulator set point (88-108 bar) are fixed for the event and not published: practice runs are how you measure them"
-car = "a two-door car (2.1 t dry + the air), wheelbase 2.75 m, track 1.70 m, wheels 0.352 m, motor torque <= 2500 N m per wheel, friction brakes <= 3000 N m per wheel with ABS (gen-2), front steering <= 0.35 rad, suspension 80 kN/m with 0.15 m bump travel; two air tanks (200 L for the rear bells ahead of the rear axle, 400 L for the flight nozzles behind the seats; the centre of mass moves forward as the air is used); the full model with every parameter: /spec stunt.car, stunt.nozzles, stunt.gas"
-nozzles = "10 cold-gas nozzles: four rear main bells (two left, two right, 21 kN each: over 80 kN), four downward at the wheel corners (19.5 kN each, est. from the launch telemetry: lift, roll by left-right, pitch by front-rear), two at the front corners exhausting sideways outward (4 kN each: yaw, with a side push); thrusts at a nominal 100 bar regulator; two circuits: the 200 L tank feeds the rear bells, the 400 L tank the corner and yaw nozzles, each through its own supply valves (~184 kg/s at a full tank, less as it empties) and regulator; nozzle valves lag 20 ms + 5 ms dead time; thrust noise 5 %"
+event = "an event is a sequence of runs on one seeded course; practice runs are not scored; the world freezes after each run for your review; the next run starts from rest on the run-up with new conditions (the gas: in the flat formats (trick, trickopen, distanceflight) every jump is filled to the rated 690 bar (10,000 psi, official tank rating; ~321-333 kg of nitrogen); the unveiling demo used about 250 kg; we fill fully to keep the trick space (front / back flips); in the ramp formats the fill is drawn by level, L1 230-250, L2 210-250, L3 175-215, L4 150-190 kg; the fill's temperature 273-303 K; head and cross wind with gusts; friction; a small start offset and heading error: drawn per run, not published); each nozzle's thrust bias (6 %) and direction error (<= 2.5 deg) and the car's regulator set point (88-108 bar) are fixed for the event and not published: practice runs are how you measure them"
+car = "a two-seat car built after Tesla's published Roadster thruster package (2.1 t dry + the gas; est. where Tesla published nothing), wheelbase 2.825 m (Tesla), track 1.70 m, wheels 0.352 m, rear-wheel drive (Tesla: two rear motors, ratio 8.4, over 1,400 N m: one motor per rear wheel, <= 5880 N m at the wheel and 500 kW each; the front wheels have no motor), friction brakes <= 3000 N m per wheel with ABS, front steering <= 0.35 rad, suspension 80 kN/m with 0.15 m bump travel; two COPV tanks (Tesla: 200 L in the trunk for the rear bells, 400 L in the passenger seat for the flight nozzles; a cross-feed lets both tanks feed every nozzle): the centre of mass sits right of the centreline (/spec stunt.car cg_full_body) and moves as the gas is used; the full model with every parameter: /spec stunt.car, stunt.nozzles, stunt.gas"
+nozzles = "10 cold-gas nozzles (Tesla: '10 nozzles', 'one in each corner and then two at the front to yaw'; the gas nitrogen): four rear main bells (two left, two right, 21 kN each: over 80 kN), four downward at the wheel corners (19.5 kN each, est. from the launch telemetry: lift, roll by left-right, pitch by front-rear), two at the front corners exhausting sideways outward (4 kN each: yaw, with a side push); thrusts at a nominal 100 bar regulator; two circuits, each with its own regulator: the 200 L tank feeds the rear bells, the 400 L tank the corner and yaw nozzles, each through its own supply valves (~184 kg/s at a full tank, less as it empties), and a cross-feed of the same size between the two circuits (11-01: both tanks feed every nozzle, the rear bells and the flight nozzles alike); nozzle valves lag 20 ms + 5 ms dead time; thrust noise 5 %"
 skills = "high level: drive {speed} (on the ground the platform steers to the line), boost {duration}, attitude {roll_deg, pitch_deg}, roll {turns, duration}, land {sink, decel}, line {y, on} (in the air: banks the lift towards y and holds the heading with the front yaw nozzles), main {duration}, cut {}; every nozzle skill also takes throttle (0-1: the most the platform may open the nozzles for it, default 1) and air_kg (the air it may use, 0 = no budget: the skill stops when it has used it); the observation's skill_air shows the air each skill used in this run and in the past runs; a run's result shows the air per nozzle group"
-trick_scoring = "format trick and trickopen (gen-2, Chi 10-23 evening): points = D x E; D is measured from the attitude trajectory in the air (the true attitude and body rates every control step), with no axis labels and no trick list; the body rate splits into rotation segments (a segment runs while |w| >= 0.5 rad/s and the rate's direction stays within 60 deg of the segment's mean axis; a pause over 0.3 s ends it) and only segments of at least 90 deg count (wobble and corrections earn nothing). D = 1.0 + row + 0.8 x turns (the counted segments' integral of |w| / 360 deg, at most 6) + 0.4 x reversals (consecutive counted segments more than 135 deg apart, at most 4) + 0.3 x axis changes (45-135 deg apart, at most 4) + 0.5 x combo turns (turns x (1 - max |axis_i|) / (1 - 1/sqrt 3), at most 6) + holds (each stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least 20 deg from level: 0.3 per s up to 1.5 s x (1 + tilt / 90 deg); at most 1.2 in all) + A (0.1 per s of airtime above 2 s, at most 0.2) + H (0.1 per m of CG rise above 4 m, at most 0.3); row = 0.1 per vehicle beyond two + 0.3 over a truck. E = 10 minus: (peak load - 3.5 g) / 0.5 g, sink above 1.5 m/s per m/s, 0.1 per degree of attitude above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m. Fail (0): any contact but the tyres on the floor, a vehicle not cleared, landing roll beyond 30 deg or pitch beyond 15 deg, a tip-over, leaving the corridor. The event's total: the counted jumps (trickopen: 3, trick: 2) each score points x novelty, novelty = min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; d = 0.75 x the mean over 16 samples along the counted rotation of |axis_a - axis_b| / 2 (1 when only one of the two rotates) + 0.25 x |g_a - g_b| / 2 for gravity's direction in the body during the longest hold (1 when only one holds); a left-right mirror counts as the same jump (the smaller distance); the selection and order with the highest total count"
+trick_scoring = "format trick and trickopen (gen-2, Chi 10-23 evening): points = D x E; D is measured from the attitude trajectory in the air (the true attitude and body rates every control step), with no axis labels and no trick list; the body rate splits into rotation segments (a segment runs while |w| >= 0.5 rad/s and the rate's direction stays within 60 deg of the segment's mean axis; a pause over 0.3 s ends it) and only segments of at least 90 deg count (wobble and corrections earn nothing). D = 1.0 + row + 0.8 x turns (the counted segments' integral of |w| / 360 deg, at most 6) + 0.4 x reversals (consecutive counted segments more than 135 deg apart, at most 4) + 0.3 x axis changes (45-135 deg apart, at most 4) + 0.5 x combo turns (turns x (1 - max |axis_i|) / (1 - 1/sqrt 3), at most 6) + holds (each stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least 20 deg from level: 0.3 per s up to 1.5 s x (1 + tilt / 90 deg); at most 1.2 in all) + A (0.1 per s of airtime above 2 s, at most 0.2) + H (0.1 per m of CG rise above 4 m, at most 0.3); row = 0.1 per vehicle beyond two + 0.3 over a truck. E = 10 minus: (peak load - 3.5 g) / 0.5 g, sink above 1.5 m/s per m/s, 0.1 per degree of attitude above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m. Fail (0): any contact but the tyres on the floor, a vehicle not cleared, landing roll beyond 30 deg or pitch beyond 15 deg, a tip-over, leaving the corridor. The event's total (the FIS Big Air rule, 11-01): the best two scored jumps of different tricks: the pair (A, B) with the highest points(A) + points(B) x novelty(B vs A), novelty = min(1, max(0.1, d / 0.4)) with d the trajectory distance between the two (one landed jump: its points); d = 0.75 x the mean over 16 samples along the counted rotation of |axis_a - axis_b| / 2 (1 when only one of the two rotates) + 0.25 x |g_a - g_b| / 2 for gravity's direction in the body during the longest hold (1 when only one holds); a left-right mirror counts as the same jump (the smaller distance)"
 ramp_scoring = "ramp formats (bigair, precision, slopestyle, standard; the flat formats: trick_scoring, distanceflight): a jump scores degree of difficulty x execution: DD = 1.0 + 0.1 per vehicle beyond two + 0.3 over a semi-trailer + 0.6 per full roll (precision: 1.0 + 0.3 per level above 1); execution = 10 minus: (peak load - 3.5 g) / 0.5 g, sink normal to the surface above 1.5 m/s, 0.1 per degree of tilt to the surface above 5 deg, 1 if four wheels are down later than 0.3 s, 1 for a wheel lift within 2 s, the lateral deviation above 0.5 m (precision: 1.5 per metre of pad miss above 0.5 m); a failed jump (contact with anything but the riding surfaces, not clear of the row, outside the zone or pad, tilted beyond 15 deg pitch or 30 deg roll to the surface (gen-2: was 10 deg), peak load > 6 g) scores 0; leaving the 8 m corridor ends the run"
 observation = "your car's INS + GNSS estimate 10 ms late (position, velocity, attitude quaternion, body rates; noise 2 cm, 5 cm/s, 0.2 deg, 0.3 deg/s), wheel speeds, which tyres touch, both tank pressures (1 bar noise), the air in each tank and in all, both manifold pressures, the command in force, the referee's results; a chase camera behind the car; the course is public (/spec stunt.course)"
 world = { "+x" = "along the run-up and the jumps", "+y" = "left", "+z" = "up", units = "SI" }
@@ -299,6 +325,10 @@ check = ["random"]
 seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "eb19c7aae79b42141843a1337c1b362ab2b08e681d06b98b6ce9175f8d47b4c1"
+counts = { "trickopen/L1" = 20, "trickopen/L2" = 20, "trickopen/L3" = 20 }
+
 [devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat
 opponents = ["none"]                  # solo events: no opponent, no practice player
 set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
@@ -340,11 +370,8 @@ track = "engineer"                    # gen-2 Task A (official 10-23): the trick
 id = "stuntcar-trickopen-wallclock-program-lowlevel-standard"
 format = "trickopen"
 action_level = "low"
-[[tasks]]
-track = "engineer"                    # gen-2 Task B: the distance flight, open robot control
-id = "stuntcar-distanceflight-wallclock-program-lowlevel-standard"
-format = "distanceflight"
-action_level = "low"
+# gen-2 Task B (the distance flight, stuntcar-distanceflight-wallclock-program-lowlevel-standard) has no task in the
+# first release (Chi 11-01: the trick show only); its format stays playable as a preview
 
 [check]
 stage_timeout_s = 28800
@@ -371,4 +398,7 @@ physics = ["ballistics", "wind", "drag", "inertia_latency", "contact"]
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = "VCPUMIN"            # not measured yet (a number or a table: {format = n, "format.track" = n})
+min_world_vcpu = { trickopen = 4 }    # 11-01 (STUNTX1, AMD EPYC 7V13, x1, 690 bar): the reference plus an observer drawing
+                                      # a chase image every 0.1 s: valid matches, identical replays and no late act at 1, 2
+                                      # and 4 world vCPU; world lag p99 19-30 / 12-13 / 16 ms, an image in 240-250 / 100-110
+                                      # / 60-80 ms (p50); 4 is the declared minimum (the reference alone at 4: p99 <= 14 ms)

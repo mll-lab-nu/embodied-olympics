@@ -71,6 +71,7 @@ class Platform:
         self.r = car["r_wheel"]
         self.h_rest = car["h_cg"]
         self.Tw = car["T_wheel_max"]
+        self.drv = np.array(car.get("driven", (1, 1, 1, 1)), float) * (4.0 / max(sum(car.get("driven", (1, 1, 1, 1))), 1))   # rear-wheel drive (11-01): the four-wheel torque on the driven wheels
         noz = spec["nozzles"]
         self.F = np.array([n["thrust_100bar_N"] for n in noz])
         pos = np.array([n["pos"] for n in noz])
@@ -196,7 +197,7 @@ class Platform:
             psi_d = float(np.clip(0.08 * (self.line_y - y) - 0.5 * vy / vx, -0.08, 0.08))
             steer = float(np.clip(1.2 * (psi_d - psi_g) - 0.1 * float(om[2]), -0.1, 0.1))
         if not air and not boosting:
-            return u, wheels, steer
+            return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer
         # attitude
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
         bank = 0.0
@@ -258,7 +259,7 @@ class Platform:
                     if arm * tz > 0:
                         u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
-        return u, wheels, steer
+        return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer
 
     # ------------------------------------------------------------------ air per skill
     def _remember(self, u, owner):

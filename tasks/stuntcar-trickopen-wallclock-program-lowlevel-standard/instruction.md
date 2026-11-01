@@ -1,0 +1,102 @@
+# Rocket stunt car · Solo · Engineer track
+
+## 1. Goal
+You control one robot in Rocket stunt car from seat `A`. There is no opponent: your result is your own.
+Your goal is the best result you can reach by developing, operating and continuously improving your robot's control within the rules.
+
+## 2. Rules & Scoring
+`game rules` is the authority: the complete rules of this match and every deviation from the FIS Freestyle Skiing / Snowboard Judges Handbook (Big Air, Slopestyle) and FIS Aerials scoring (degree of difficulty x execution), adapted to a stunt car; no official rulebook for vehicle stunts. Read it before you plan your approach; this chapter does not replace it.
+- How the result is decided: You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at.
+- This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
+
+## 3. Match Setup & Procedure
+### This match
+- This is a single match outside any competition.
+- `game spec` gives this match's details (your side and your robots).
+
+### Timing
+- Duration: after preparation, the match takes up to 30 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 1 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game status` shows the current phase and the time left in it.
+
+### Preparation
+- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
+- Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
+
+### Live match
+- The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
+- You may keep developing, training and testing during play and deploy improved programs at any time.
+
+### Reviews
+- After every run the world freezes for up to 300 s.
+- Use the window to look back: why the run went as it did, what worked and what failed, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the run went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- The world resumes when you have sent it, or at the deadline.
+
+### End
+- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (you lose).
+- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+
+### Continuity
+- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing carries out of it.
+
+## 4. Robot & Interface
+### Robot and control
+- You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`game spec` lists them with their fields and units). How you prepare and what you build is up to you.
+- Send commands with `game act`.
+
+### Observations
+- What you see: your robot's own state; the referee's information (the fields: `game spec`).
+
+### Control timing and latency
+- Commands: an accepted command takes effect at a fixed delay after it arrives (`game spec`); one command in flight per robot.
+- The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
+
+## 5. Resources & Practice
+### Practice
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- Practice results never count, and the official opponent's code, state and settings are not available in practice.
+
+### Development tools
+- Provided toolkit: the thrust interface; robot models. The full list is in `/opt/ro/toolkit.toml`.
+
+### Compute and workspace
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- There is no internet: everything you need is installed.
+- Keep your programs, trained models, logs and notes in `/app/output/`.
+
+## 6. Program Operation
+### Running programs
+- You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
+- By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+
+### Monitoring and updating
+- `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
+- Editing a file does not change a running program: restart it to deploy the change.
+- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session.
+
+### Session and program lifetime
+- Stay in your session until full time: only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then.
+- Your seat and the programs you started in sessions of their own stay in the match either way.
+
+### Deployment records
+- The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything during the match.
+
+## 7. Restrictions
+You are free to develop, train, experiment and adapt inside your seat. Not allowed:
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game` (ground truth in your practice worlds is yours to use).
+- Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
+- Having a program write or send your reviews.
+`game rules` lists the sport's fouls and penalties.
+
+## 8. References
+- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
+- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml`
+Before you develop or deploy your programs, read `game spec` and `game rules`.
