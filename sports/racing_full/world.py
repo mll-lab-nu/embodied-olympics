@@ -161,9 +161,47 @@ def grid_pose(tr, seat):
     return rl.xy[j], float(rl.psi[j])
 
 
+# ---------------------------------------------------------------------------------------------------- the defender
+class Defender:
+    """The scripted defender's program (passing; level 1-4 = PACE[level] of the reference speed plan). racing-full-4:
+    it runs as a platform seat (plugin.RacingFull.platform_program, a process of its own with a player seat's CPUs;
+    core/platform_seat.py), fed World.defender_view() of every step in order; the same class decides inside the world
+    when there is no platform seat. Stateful (the tracker's index, its traction control and ABS); a new unit (run or
+    attempt) starts it afresh. The levels differ only in this decision: the share of the reference pace it drives
+    at; the car, its physics and its view are the same at every level."""
+
+    def __init__(self, tr, level):
+        rl = tr.raceline()
+        v, a, _ = D.speed_profile(rl, C.PARAMS, f_lat=REF_F, f_brake=REF_F)
+        f = PACE.get(int(level), 1.0)
+        self.rl, self.v, self.a = rl, v * f, a * f ** 2
+        self.unit = None
+        self.drv = None
+
+    def reset(self):
+        self.drv = D.RefDriver(self.rl, self.v, self.a)
+
+    def decide(self, view, unit=None):
+        """view = World.defender_view(k) -> a drive command {throttle, brake, steer, gear}: its racing line at its
+        pace, braking to keep its distance to a car ahead in its lane (your car, seen view_lag steps late)."""
+        if self.drv is None or unit != self.unit:
+            self.unit = unit
+            self.reset()
+        cmd = self.drv.act(view['x'], view['y'], view['yaw'], view['v'], view['rpm'], view['gear'], view['wheel_v'],
+                           view['yaw_rate'])
+        att = view.get('att')
+        if att is not None:                            # keep its distance to a car ahead in its lane (never blocks)
+            gap = att['prog_m'] - view['prog_m']
+            if 0 < gap < 45 and abs(att['lat_m'] - view['lat_m']) < 3.0:
+                v_keep = max(0.0, att['v_m_s'] + 0.5 * (gap - 18.0))
+                if view['v'] > v_keep:
+                    cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (view['v'] - v_keep)))
+        return {k: (int(cmd[k]) if k == 'gear' else float(cmd[k])) for k in ('throttle', 'brake', 'steer', 'gear')}
+
+
 # ---------------------------------------------------------------------------------------------------- world
 class World:
-    def __init__(self, seed=1, fmt='time_trial', level=1):
+    def __init__(self, seed=1, fmt='time_trial', level=1, seat_mode=False, view_lag=0):
         self.seed, self.fmt, self.level = int(seed), fmt, int(level)
         self.passing = fmt == 'passing'
         self.seats = SEATS if self.passing else ('A',)
@@ -184,6 +222,12 @@ class World:
         self.results, self.k, self.unit_k = [], 0, 0
         self.done, self.awaiting_review = False, False
         self.commands = {'A': dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)}
+        # racing-full-4 (core 0.5.6, framework v0.1 rule 1.4): the defender as a platform seat. seat_mode: its program
+        # (Defender, in a process of its own) decides from defender_view() and its commands come back through the
+        # core's act path (set_command('B', ...)); step() decides nothing for it. Without it (an old episode, a
+        # screening run) the defender is decided inside the step from the same view, as before
+        self.seat_mode = bool(seat_mode) and self.passing
+        self.view_lag = max(0, int(view_lag))          # the steps the defender sees your car late (the camera's L)
         self.start_unit()
 
     # ------------------------------------------------------------------ units
@@ -197,7 +241,10 @@ class World:
         mujoco.mj_forward(m, d)
         self.unit_k = 0
         self.commands['A'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
-        self.defender = D.RefDriver(self.tr.raceline(), self.def_v, self.def_a) if self.passing else None
+        if self.passing:
+            self.commands['B'] = dict(throttle=0.0, brake=1.0, steer=0.0, gear=1)
+        self.defender = (Defender(self.tr, self.level) if self.passing and not self.seat_mode else None)
+        self.att_ring = {}                             # k -> your car as the defender sees it (view_lag steps late)
         self.def_queue = []
         if getattr(self, 'platform_link', None) is not None:
             self.platform_link.clear('unit_over')
@@ -238,8 +285,29 @@ class World:
         return (prog - s0) % self.tr.length < L
 
     # ------------------------------------------------------------------ step
-    def set_command(self, cmd):
-        self.commands['A'] = dict(cmd)
+    def set_command(self, cmd, seat='A'):
+        self.commands[seat] = dict(cmd)
+
+    def defender_view(self, k):
+        """What the defender's program sees at step k: its own car's true state now (as your GNSS/INS fix, without
+        noise) and your car's place on the track view_lag steps before (as a camera would show it, L late; declared
+        RFP1): plain data. Called once per step (after step k-1 = the state step k starts from)."""
+        d, B = self.data, self.cars['B']
+        A = self.cars['A']
+        R = d.xmat[B.bid].reshape(3, 3)
+        self.att_ring[int(k)] = (float(self.st['A']['prog']), float(self.st['A']['lat']),
+                                 float(np.linalg.norm(d.qvel[A.vadr:A.vadr + 2])))
+        for old in [x for x in self.att_ring if x < k - self.view_lag - 4]:
+            del self.att_ring[old]
+        k_seen = max([x for x in self.att_ring if x <= k - self.view_lag] or [None], key=lambda x: -1 if x is None else x)
+        att = None
+        if k_seen is not None:
+            pa, la, va = self.att_ring[k_seen]
+            att = dict(k=k_seen, prog_m=pa, lat_m=la, v_m_s=va)
+        return dict(k=int(k), x=float(d.xpos[B.bid, 0]), y=float(d.xpos[B.bid, 1]), yaw=math.atan2(R[1, 0], R[0, 0]),
+                    v=float(np.linalg.norm(d.qvel[B.vadr:B.vadr + 2])), rpm=float(B.rpm), gear=int(B.gear),
+                    wheel_v=[float(x) for x in B.omega * B.p['r_wheel']], yaw_rate=float(d.qvel[B.vadr + 5]),
+                    prog_m=float(self.st['B']['prog']), lat_m=float(self.st['B']['lat']), att=att)
 
     def step(self):
         """One 10 ms control step; returns the referee events of the step."""
@@ -253,26 +321,19 @@ class World:
         else:
             c = self.commands['A']; A.command(c['throttle'], c['brake'], c['steer'], c['gear'])
         if self.passing:
-            B = self.cars['B']; dv = self.defender
-            gap = self.st['A']['prog'] - self.st['B']['prog']
-            vA = float(np.linalg.norm(d.qvel[A.vadr:A.vadr + 2]))
-            R = d.xmat[B.bid].reshape(3, 3)
-            vB = float(np.linalg.norm(d.qvel[B.vadr:B.vadr + 2]))
-            cmd = dv.act(d.xpos[B.bid, 0], d.xpos[B.bid, 1], math.atan2(R[1, 0], R[0, 0]), vB, B.rpm, B.gear,
-                         B.omega * B.p['r_wheel'], float(d.qvel[B.vadr + 5]))
-            if 0 < gap < 45 and abs(self.st['A']['lat'] - self.st['B']['lat']) < 3.0:     # keep its distance
-                v_keep = max(0.0, vA + 0.5 * (gap - 18.0))
-                if vB > v_keep:
-                    cmd = dict(cmd, throttle=0.0, brake=min(1.0, 0.25 * (vB - v_keep)))
-            link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
-            if link is None:
-                self.def_queue.append(cmd)
-                if len(self.def_queue) > 1:
-                    q = self.def_queue.pop(0); B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
-            else:                                      # decided now, in effect at k + L (L = 0), as the attacker's
-                link.submit(self.k, [cmd], {'truth': self.k})   # its true state and the attacker's (no seat channel)
-                for q in link.due(self.k):
-                    B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
+            B = self.cars['B']
+            if self.defender is not None:              # inside the world (no platform seat): the same program, same view
+                link = getattr(self, 'platform_link', None)   # core 0.4.7 (core/parity.py): the seat's act timing
+                cmd = self.defender.decide(self.defender_view(self.k), self.unit)
+                if link is None:
+                    self.def_queue.append(cmd)
+                    if len(self.def_queue) > 1:
+                        self.commands['B'] = self.def_queue.pop(0)
+                else:                                  # decided now, in effect at k + L (L = 0), as the attacker's
+                    link.submit(self.k, [cmd], {'truth': self.k - self.view_lag})
+                    for q in link.due(self.k):
+                        self.commands['B'] = dict(q)
+            q = self.commands['B']; B.command(q['throttle'], q['brake'], q['steer'], q['gear'])
             self._slipstream()
         for _ in range(NSUB):
             for c in self.cars.values():

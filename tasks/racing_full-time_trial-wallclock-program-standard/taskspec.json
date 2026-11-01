@@ -157,11 +157,12 @@
     "height": 270,
     "history": 1,
     "id": "front",
-    "latency_steps": 1,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -210,10 +211,10 @@
   "max_unit_sim_s": 250,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/time_trial@racing-full-3.2+core-0.5",
+   "ref": "racing_full/time_trial@racing-full-4+core-0.5",
    "text": "You play alone; your objective is to score as high as possible: maximize your total score; there is no target to stop at."
   },
-  "wall_bound_s": 7400.2
+  "wall_bound_s": 2900.2
  },
  "timing": {
   "clock_s": null,
@@ -222,14 +223,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7771.0
+  "wall_cap_s": 3046.0
  },
  "title": "Full-size autonomous racing · Solo · Engineer",
  "tools": {

@@ -48,7 +48,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 0
+   "vcpu": 8
   },
   "practice_players": {
    "count": 0,
@@ -62,7 +62,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 22,
+  "total_vcpu": 30,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -157,11 +157,12 @@
     "height": 270,
     "history": 1,
     "id": "front",
-    "latency_steps": 1,
+    "latency_steps": 2,
     "rate_hz": 100.0,
     "width": 480
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -233,10 +234,10 @@
   "max_unit_sim_s": 380,
   "max_units": 2,
   "rule": {
-   "ref": "racing_full/passing@racing-full-3.2+core-0.5",
+   "ref": "racing_full/passing@racing-full-4+core-0.5",
    "text": "Passing: you, the attacker, win with a complete pass (or an attempt the defender loses by its fault); otherwise the defender wins, so every passing match has a winner."
   },
-  "wall_bound_s": 10000.2
+  "wall_bound_s": 3160.2
  },
  "timing": {
   "clock_s": null,
@@ -245,14 +246,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 10501.0
+  "wall_cap_s": 3319.0
  },
  "title": "Full-size autonomous racing · Fixed opponent · Engineer",
  "tools": {

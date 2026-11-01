@@ -93,17 +93,37 @@ class RacingFullMatch(MatchBase):
         self.cfg = cfg
         self.seats = ("A",)
         self.config = config_of(cfg)
-        self.w = WD.World(**self.config)
+        timing = parity.seat_timing(cfg, DECL)
+        # racing-full-4 (core 0.5.6, framework v0.1 rule 1.4): with MatchConfig.platform_seat the defender plays as a
+        # player seat: its program (WD.Defender) in a process of its own, its view after every step (platform_observe:
+        # its own car now, yours as the camera shows it, L steps late), its commands received like your acts
+        self.seat_mode = self.config["fmt"] == "passing" and bool(getattr(cfg, "platform_seat", None))
+        self.w = WD.World(**self.config, seat_mode=self.seat_mode, view_lag=int(timing.camera or 0))
         self.dt = WD.DT
-        # core 0.4.7 (Chi 10-24, core/parity.py): the defender's commands take effect L steps after the state it
-        # answers, as the attacker's (core 0.5.0: no reaction delay D, so L = 0: at once; before: 3, then 1 step)
-        if self.w.passing:
-            self.w.platform_link = parity.PlatformLink(parity.seat_timing(cfg, DECL), "B")
+        # core 0.4.7 (Chi 10-24, core/parity.py): without a platform seat the defender decides inside the world and its
+        # commands take effect L steps after the state it answers, as the attacker's (core 0.5.0: L = 0)
+        if self.w.passing and not self.seat_mode:
+            self.w.platform_link = parity.PlatformLink(timing, "B")
 
     def platform_report(self):
-        """core 0.4.7: the defender's measured timing (core/parity.py)."""
+        """core 0.4.7: the defender's measured timing (core/parity.py) when it decides inside the world; as a platform
+        seat the core's queue measures it."""
         link = getattr(self.w, "platform_link", None)
         return {"B": link.report()} if link is not None else {}
+
+    def platform_seats(self):
+        """core 0.5.6: the defender plays as a player seat (passing, MatchConfig.platform_seat)."""
+        return [OPP] if self.seat_mode else []
+
+    def platform_observe(self, side, k):
+        """core 0.5.6, under the lock after step k: the defender's view of step k (WD.World.defender_view: plain data),
+        with the steps of the information it answers (its own state now; your car L steps late, the declared RFP1)."""
+        w = self.w
+        if side != OPP or not self.seat_mode or w.done or w.awaiting_review:
+            return None
+        view = w.defender_view(int(k))
+        att = view.get("att")
+        return {"view": view, "info_steps": {"state": int(k), "truth": int(att["k"] if att else k)}}
 
     @property
     def k(self):
@@ -124,6 +144,11 @@ class RacingFullMatch(MatchBase):
         w = self.w
         if w.done or w.awaiting_review:
             return {"rejected": "the world is frozen"}
+        if seat == OPP:                    # core 0.5.6: the defender's command (its platform seat, received by the core)
+            if not self.seat_mode:
+                return {"rejected": "no platform seat in this match"}
+            w.set_command({k: cmd[k] for k in ("throttle", "brake", "steer", "gear")}, "B")
+            return {}
         if cmd["type"] == "none":
             g = int(w.commands["A"]["gear"])
             w.set_command(dict(throttle=0.0, brake=1.0, steer=0.0, gear=g))
@@ -237,6 +262,19 @@ class DriveLayer(LowLayer):
         return cmd
 
 
+class DefenderSeat:
+    """core 0.5.6 (core/platform_seat.py): the defender's program in its platform seat's process: WD.Defender of the
+    match's level, fed every view of the match in order (a new unit starts it afresh)."""
+
+    def __init__(self, cfg):
+        c = config_of(cfg)
+        self.d = WD.Defender(WD.T.circuit(c["seed"]), c["level"])
+
+    def decide(self, job):
+        obs = job["obs"]
+        return {"commands": [self.d.decide(obs["view"], job.get("unit"))], "info_steps": obs.get("info_steps")}
+
+
 class RacingFull:
     name = "racing_full"
     protocol = "realtime"
@@ -246,6 +284,10 @@ class RacingFull:
 
     def build(self, cfg):
         return RacingFullMatch(cfg)
+
+    def platform_program(self, side, cfg):
+        """core 0.5.6: the defender's program (DefenderSeat), built in the platform seat's process."""
+        return DefenderSeat(cfg)
 
     def action_layer(self, level):
         return DriveLayer()
