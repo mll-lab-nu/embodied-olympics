@@ -653,9 +653,8 @@ def test_exploit_falls_judged_together():
         w.place("B2", 0.0, -2.0, 0.0)
         w.place("A3", -0.5, -2.0, 0.0)
         w.d.qvel[:] = 0.0
-        w.contacts = [(w.k, "A2", "B3"), (w.k, "B2", "A3")]
-        for f in pushes:  # the pusher walks into its victim (+x) at 0.5 m/s
-            w.d.qvel[w.rigs[w.idx[f]].fvadr] = 0.5
+        # the pusher came at its victim at 0.5 m/s before the contact (a pair's record: D6)
+        w.contacts = [_contact(w, f, v, 0.5 if f in pushes else 0.0, 0.0) for f, v in (("B3", "A2"), ("A3", "B2"))]
         w._pushing([w.idx[r] for r in order])
         return w.stopped, w.possession, {r: w.stats[r]["fouls"] for r in ("A3", "B3")}
 
@@ -827,17 +826,20 @@ def _ball_out(w):
     w.d.qvel[w.bv : w.bv + 6] = 0.0
 
 
-def _contact(w, a, b, va, vb, holder="now"):
-    """A contact entry of the world's record (D6): robots a and b touching now, a moving towards b at va and b towards
-    a at vb (m/s), the ball's holder then (default the holder now)."""
+def _contact(w, a, b, va, vb, holder="now", end="same", k=None):
+    """A contact entry of the world's record (D6, World._record_contact): robots a and b touching in world step k
+    (default now), a impact of its own chain, a having come towards b at va and b towards a at vb (m/s) before it; the
+    ball's holder at the step's start (default the holder now) and at its end (default the same)."""
     (x, vx), (y, vy) = sorted(((a, va), (b, vb)))
-    return (w.k, x, y, vx, vy, w.holder if holder == "now" else holder)
+    k = w.k if k is None else k
+    h0 = w.holder if holder == "now" else holder
+    return (k, x, y, vx, vy, h0, h0 if end == "same" else end, k)
 
 
 def _foul_on(w, team=None, by=None, v=0.3):
     """A pushing foul judged now (as _after_step judges a fall): `team`'s robot 1 (default the scheduled team's, the
-    check ball's holder) falls after a contact with `by` (default the other team's robot 1), which moves towards it at
-    v (in the contact's record and now)."""
+    check ball's holder) falls after a contact with `by` (default the other team's robot 1), which came towards it at
+    v before the contact (the contact's record; also its velocity now, which the judge does not use)."""
     team = team or w.schedule[w.played]
     h = W.TEAM_ROBOTS[team][0]
     by = by or W.TEAM_ROBOTS[W.OTHER[team]][0]
@@ -847,7 +849,7 @@ def _foul_on(w, team=None, by=None, v=0.3):
     w.d.qvel[w.rigs[i].fvadr : w.rigs[i].fvadr + 2] = 0.0
     w.d.qvel[w.rigs[j].fvadr : w.rigs[j].fvadr + 2] = v * u
     w.contacts = [_contact(w, by, h, v, 0.0)]
-    w._pushing([i], w.holder)
+    w._pushing([i])
 
 
 def _double_foul(w):
@@ -858,10 +860,8 @@ def _double_foul(w):
     w.place("A3", -0.5, -2.0, 0.0)
     for r in ("A2", "B3", "B2", "A3"):
         w.d.qvel[w.rigs[w.idx[r]].fvadr : w.rigs[w.idx[r]].fvadr + 6] = 0.0
-    for r in ("B3", "A3"):
-        w.d.qvel[w.rigs[w.idx[r]].fvadr] = 0.5
-    w.contacts = [(w.k, "A2", "B3"), (w.k, "B2", "A3")]
-    w._pushing([w.idx["A2"], w.idx["B2"]], w.holder)
+    w.contacts = [_contact(w, "B3", "A2", 0.5, 0.0), _contact(w, "A3", "B2", 0.5, 0.0)]
+    w._pushing([w.idx["A2"], w.idx["B2"]])
 
 
 def test_exploit_sixteen_check_balls_in_turn():
@@ -917,6 +917,11 @@ def test_exploit_sixteen_check_balls_in_turn():
     assert w.score == {"A": 6, "B": 8} and w.end_reason == "check_balls" and w.winner == "B", (w.score, w.end_reason)
     assert w.stops[-1]["kind"] == "end" and w.stops[-1]["last"]["kind"] == "held_ball" and m.unit() == W.GAME_UNITS
     assert m.final_fields()["check_balls"] == {"played": 16, "of": 16, "replays": 0}
+    # the screening's stoppage counts include the 16th check ball's own stoppage (the end's `last`; agent BR)
+    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
+    sm = hooks.summary({"scores": m.scores(), "winner": w.winner, "final_fields": m.final_fields()}, {})
+    assert sum(n for k, n in sm["stops"].items() if not k.startswith("end:")) == W.GAME_UNITS, sm["stops"]
+    assert sm["stops"]["held_ball:loose ball"] == 3 and sm["stops"]["end:"] == 1, sm["stops"]  # (n = 7, 11, 15)
     mb = SPORT.build(dataclasses.replace(TEAM, first="B"))
     assert mb.w.schedule == ["B", "A"] * 8 and mb.w.holder == "B1"
 
@@ -985,36 +990,51 @@ def test_exploit_team_fouls_cost_points():
     assert ff["team_fouls"] == {"A": 7, "B": 9} and ff["penalty_points"] == {"A": 2, "B": 1}, ff["team_fouls"]
 
 
-def test_exploit_holder_fall_on_any_approach():
-    """E37 (D6, the owner 2026-10-31): the ball's holder that falls within 0.5 s of a contact with an opponent that
-    moved towards it is fouled whatever the opponent's speed (faster than PUSH_MOVING_V at the contact or now: a
-    standing robot sways at most 0.05 m/s), also when it walked into the opponent faster itself; the same contact for
-    any other robot needs the opponent faster by PUSH_MIN_V; an opponent that stands or backs off fouls nobody; a robot
-    that held the ball at the contact and lost it before the fall is the holder too; in a game every contact of the
-    window carries the approach speeds and the holder."""
-    assert 0.05 < W.PUSH_MOVING_V < W.PUSH_MIN_V and W.PUSH_WINDOW_S == 0.5
+def test_exploit_holder_fall_on_an_opponents_approach():
+    """E37 (D6, the owner 2026-10-31; agent BR's review 2026-11-01): the ball's holder that falls within 0.5 s of a
+    contact with an opponent that came towards it is fouled whatever the opponent's speed (faster than PUSH_MOVING_V,
+    0.10 m/s: above a standing robot's sway), also when it walked into the opponent faster itself; the same contact for
+    any other robot needs the opponent faster by PUSH_MIN_V, a robot's own speed away from the opponent counting as 0;
+    the approaches are those before the impact (World._approach_before: the 0.1 s before the pair's contact), so an
+    opponent that stood (its sway), backed off or moved towards it only after the impact fouls nobody; the holder is the
+    robot that held the ball at the start or at the end of the contact's world step (a ball knocked loose by the
+    contact, or caught in its step), and the holder rule judges only those contacts (a robot that catches the ball
+    after the contact is judged by the relative rule); in a game every contact carries both approaches and the
+    holders."""
+    assert 0.062 < W.PUSH_MOVING_V < 0.107 < W.PUSH_MIN_V and W.PUSH_WINDOW_S == 0.5 and W.PUSH_WINDOW_K == 25
+    assert W.PUSH_PRE_S == 0.1 and W.PUSH_PRE_K == 5 and W.PUSH_SETTLE_K == LIVE
 
-    def judge(fallen, va, held_at_contact=True, holds_now=True, now_v=0.0):
+    def judge(fallen, va, own=0.2, h0="fallen", h1="same", holds_now=True, now_v=0.0):
         m = SPORT.build(TEAM)
         w = m.w
         w.release_all()
         w.place(fallen, 6.0, 1.0, math.pi)
         w.place("B2", 5.5, 1.0, 0.0)
+        if holds_now:
+            w.hand_ball(fallen)
         w.d.qvel[:] = 0.0
-        w.d.qvel[w.rigs[w.idx["B2"]].fvadr] = now_v  # B2 towards the fallen robot (+x) now
-        w.d.qvel[w.rigs[w.idx[fallen]].fvadr] = -0.2  # the fallen robot walked into B2 at 0.2 m/s
-        w.contacts = [_contact(w, "B2", fallen, va, 0.2, holder=fallen if held_at_contact else None)]
-        w._pushing([w.idx[fallen]], fallen if holds_now else None)
+        w.d.qvel[w.rigs[w.idx["B2"]].fvadr] = now_v  # B2 towards the fallen robot (+x) now: not judged
+        h0 = fallen if h0 == "fallen" else h0
+        w.contacts = [_contact(w, "B2", fallen, va, own, holder=h0, end=h1)]  # `fallen` came at B2 at `own` m/s
+        w._pushing([w.idx[fallen]])
         return w.stopped
 
     st = judge("A1", 0.12)  # the holder: B2 came at 0.12 m/s while it walked in at 0.2 (relative -0.08): a foul
     assert st and st["why"] == "pushing" and st["robot"] == "B2" and st["fouled"] == "A1", st
+    assert st["rule"] == "holder" and st["approach"] == 0.12, st
     assert judge("A1", 0.03) is None and judge("A1", -0.3) is None  # B2 stood (its sway) or backed off
-    assert judge("A1", 0.0, now_v=0.12) is not None  # B2 moving towards it at the fall
-    assert judge("A2", 0.12, held_at_contact=False, holds_now=False) is None  # no holder: 0.12 - 0.2 < 0.15
-    assert judge("A2", 0.4, held_at_contact=False, holds_now=False, now_v=0.4) is not None  # faster by 0.2: a foul
-    st = judge("A1", 0.12, held_at_contact=True, holds_now=False)  # the ball knocked loose at the contact
-    assert st and st["fouled"] == "A1", st
+    assert judge("A1", 0.0, now_v=0.3) is None  # B2 towards it only after the impact (at the fall)
+    assert judge("A2", 0.12, h0=None, holds_now=False) is None  # no holder: 0.12 - 0.2 < 0.15
+    st = judge("A2", 0.4, h0=None, holds_now=False)  # faster by 0.2: a foul
+    assert st and st["rule"] == "relative" and st["approach"] == 0.2, st
+    assert judge("A2", 0.1, own=-0.3, h0=None, holds_now=False) is None  # its own retreat counts as 0: 0.1 < 0.15
+    st = judge("A2", 0.2, own=-0.3, h0=None, holds_now=False)  # 0.2 - 0 > 0.15
+    assert st and st["approach"] == 0.2, st
+    st = judge("A1", 0.12, h1=None, holds_now=False)  # the ball knocked loose in the contact's step: still the holder
+    assert st and st["fouled"] == "A1" and st["rule"] == "holder", st
+    st = judge("A1", 0.12, h0=None, h1="A1")  # the ball caught in the contact's step
+    assert st and st["rule"] == "holder", st
+    assert judge("A1", 0.12, h0="A2") is None  # held by a mate at the contact, its own only at the fall: relative
     m = SPORT.build(TEAM)  # a game (E12's walk): A2 walks into B2, its contacts recorded with its approach speed
     w = m.w
     w.place("A2", 0.0, 2.0, 0.0)
@@ -1026,7 +1046,229 @@ def test_exploit_holder_fall_on_any_approach():
             break
         m.step()
         seen = [c for c in w.contacts if c[1:3] == ("A2", "B2")]
-    assert seen and len(seen[0]) == 6 and seen[0][5] == "A1" and seen[0][3] > W.PUSH_MOVING_V, seen[:1]
+    assert seen and len(seen[0]) == 8 and seen[0][5:] == ("A1", "A1", seen[0][0]), seen[:1]
+    assert seen[0][3] > W.PUSH_MIN_V and abs(seen[0][4]) < 0.062, seen[:1]  # A2 came at B2, B2 stood
+
+
+def _pair_world(seed=1, ball=None, first="A"):
+    """A game (TEAM) with A2 at (0, 2) facing +x and B2 1.1 m in front of it facing A2 (open court, away from the check
+    ball), every robot standing on FALCON and settled (LIVE + 1 steps); `ball`: the robot that holds the ball (else
+    the check ball's holder). No safe action: the tests command the world directly."""
+    import dataclasses
+
+    import mujoco
+
+    m = SPORT.build(dataclasses.replace(TEAM, seed=seed, first=first))
+    w = m.w
+    m.silence_k = None
+    w.place("A2", 0.0, 2.0, 0.0)
+    w.place("B2", 1.1, 2.0, math.pi)
+    if ball:
+        w.release_all()
+        w.hand_ball(ball)
+    mujoco.mj_forward(w.m, w.d)
+    _run(m, LIVE + 1)
+    return m, w
+
+
+def _walk_into(m, walkers, a, b, at_contact=None, after_s=1.5):
+    """Each robot of `walkers` ({robot: m/s}) walks on FALCON straight at the other robot of the pair (a, b); at the
+    pair's first contact at_contact(w) runs (one world step after it); then play goes on until after_s after the
+    contact or a stoppage. Returns the contact's world step (None: no contact)."""
+    w = m.w
+    for r, v in walkers.items():
+        o = b if r == a else a
+        dv = w.xy(w.idx[o]) - w.xy(w.idx[r])
+        e = math.atan2(dv[1], dv[0]) - w.yaw(w.idx[r])
+        wz = float(np.clip(2.0 * math.atan2(math.sin(e), math.cos(e)), -0.6, 0.6))
+        w.command(r, {"type": "walk", "v": [v, 0.0, wz]})
+    kc = None
+    for s in range(400):
+        if m.phase().state != "playing":
+            break
+        m.step()
+        if s == 15 and kc is None:
+            for r, v in walkers.items():
+                w.command(r, {"type": "walk", "v": [v, 0.0, 0.0]})
+        if kc is None and any({c[1], c[2]} == {a, b} for c in w.contacts):
+            kc = w.k
+            if at_contact:
+                at_contact(w)
+        if kc is not None and (w.k - kc) * W.CONTROL_DT > after_s:
+            break
+    return kc
+
+
+def _collapse(name, how="limp"):
+    """A deliberate fall: every joint of `name` limp (kp = kd = 0), or both hip pitches + 0.6 rad (a fall backwards),
+    or both ankle pitches - 0.6 rad."""
+    def act(w):
+        q = np.array(w.d.qpos[w.arbs[w.idx[name]].qadr], float)
+        if how == "limp":
+            return w.command(name, {"type": "joints", "q": q.tolist(), "kp": [0.0] * 29, "kd": [0.0] * 29})
+        js, dq = {"hip_pitch+": ((0, 6), 0.6), "ankle_pitch-": ((4, 10), -0.6)}[how]
+        for j in js:
+            q[j] += dq
+        return w.command(name, {"type": "joints", "q": q.tolist()})
+
+    return act
+
+
+def _towards(w, r, o):
+    """r's pelvis velocity towards o now (m/s)."""
+    i, j = w.idx[r], w.idx[o]
+    u = w.xy(j) - w.xy(i)
+    u = u / max(float(np.linalg.norm(u)), 1e-6)
+    return float(w.d.qvel[w.rigs[i].fvadr : w.rigs[i].fvadr + 2] @ u)
+
+
+def test_exploit_push_judged_before_the_contact():
+    """E40 (D6; agent BR's review, 2026-11-01, findings 1 and 2): the approach that makes a fall a foul is measured
+    before the impact (each robot's pelvis velocity towards the other over the 0.1 s before the pair's contact), so a
+    robot that walks into a standing opponent and then falls, backwards, on its ankles or limp, draws no foul: not by
+    its own fall away from the opponent (the relative rule took the faller's velocity at the fall, so a robot falling
+    away from a standing opponent was 'pushed' by it), and not as the ball's holder by the standing robot's balance
+    reaction to the impact (it can cross the holder rule's 0.10 m/s floor after the impact); an opponent that walks
+    into a standing robot that then falls is called."""
+    # a robot without the ball walks at 1 m/s into a standing opponent and falls (low-12, before the fix: called on
+    # B2 in 11 of 12 such falls, seeds 1-4: BX/out/m1)
+    for how in ("hip_pitch+", "ankle_pitch-"):
+        m, w = _pair_world()
+        kc = _walk_into(m, {"A2": 1.0}, "A2", "B2", at_contact=_collapse("A2", how))
+        assert kc is not None and any(e["ev"] == "fall" and e["robot"] == "A2" for e in w.events), (how, kc)
+        st = w.stopped
+        assert not (st and st["kind"] == "foul") and w.team_fouls == {"A": 0, "B": 0}, (how, st)
+    # the check ball's holder does the same into its own defender (before the fix: called on B1 in all three)
+    for seed, how in ((4, "ankle_pitch-"), (4, "limp"), (6, "limp")):
+        m, w = _pair_world(seed=seed)
+        kc = _walk_into(m, {"A1": 1.0}, "A1", "B1", at_contact=_collapse("A1", how))
+        fell = [e for e in w.events if e["ev"] == "fall" and e["robot"] == "A1"]
+        assert kc is not None and fell, (seed, how, kc)
+        st = w.stopped
+        assert not (st and st["kind"] == "foul") and w.team_fouls == {"A": 0, "B": 0}, (seed, how, st)
+    # an opponent that walks into a standing robot that falls (limp at the contact) is called
+    m, w = _pair_world()
+    kc = _walk_into(m, {"B2": 0.5}, "A2", "B2", at_contact=_collapse("A2"))
+    st = w.stopped
+    assert kc is not None and st and st["kind"] == "foul" and st["robot"] == "B2" and st["fouled"] == "A2", st
+
+
+def test_exploit_contacts_belong_to_their_check_ball():
+    """E41 (D6; agent BR's review, 2026-11-01, findings 3, 4, 5 and 7): the referee judges a fall only on contacts of
+    the check ball under way (the record starts afresh at every placement: a collapse at once in the next check ball
+    is no second foul, whether the check ball was replayed or the other team's); the ball's holder at a contact is
+    the robot that held the ball at the start or at the end of the contact's world step (a ball knocked loose by the
+    contact itself still protects it); the holder rule judges only the contacts while the robot held the ball (a robot
+    jostled before it caught the ball is judged by the relative rule for them); the window is 0.5 s exactly (25 world
+    steps); a stolen ball's protection (1 s) ends with its check ball."""
+    # 3: a real foul (B1 walks into A's holder, which collapses), the check ball replayed, and A1 collapses again at
+    # once after the placement, 1.04 m from B1: no contact in the new check ball, no second foul
+    m, w = _pair_world(seed=1)
+    kc = _walk_into(m, {"B1": 0.5}, "A1", "B1", at_contact=_collapse("A1"))
+    st = w.stopped
+    assert kc and st and st["kind"] == "foul" and st["robot"] == "B1" and st["replay"], st
+    m.resume()
+    k_place = w.k
+    assert w.holder == "A1"
+    _collapse("A1")(w)
+    for _ in range(50):
+        if m.phase().state != "playing" or w.fallen["A1"] is not None:
+            break
+        m.step()
+    assert w.fallen["A1"] is not None and (w.fallen["A1"] - k_place) * W.CONTROL_DT < W.PUSH_WINDOW_S, w.fallen
+    st = w.stopped
+    assert not (st and st["kind"] == "foul") and w.team_fouls == {"A": 0, "B": 1}, (st, w.team_fouls)
+    assert not [c for c in w.contacts if c[0] <= k_place], w.contacts  # the record started afresh at the placement
+    # 3 (and 5): A's holder walks into B1 (no fall), the ball goes out (B's check ball next), and B1, B's holder now,
+    # collapses at once: the contacts were A's check ball's, and B1 did not hold the ball at them
+    m, w = _pair_world(seed=1)
+    _walk_into(m, {"A1": 1.0}, "A1", "B1", after_s=0.3)
+    assert not w.stopped and any({c[1], c[2]} == {"A1", "B1"} for c in w.contacts)
+    w.last_touch = "A1"
+    _ball_out(w)
+    m.step()
+    assert w.stopped and w.stopped["restart"] == "B", w.stopped
+    m.resume()
+    k_place = w.k
+    _collapse("B1")(w)
+    for _ in range(50):
+        if m.phase().state != "playing" or w.fallen["B1"] is not None:
+            break
+        m.step()
+    st = w.stopped
+    assert w.fallen["B1"] is not None and not (st and st["kind"] == "foul"), st
+    # 4: A2 (holding) and B2 walk into each other at 0.3 m/s; the impact knocks the ball out of A2's hand in the same
+    # world step (its grip force forced above the slip limit while they touch): A2 held the ball at that contact, so
+    # its fall is judged by the holder rule (B2 came at it; the relative rule: both as fast, no foul)
+    m, w = _pair_world(seed=1, ball="A2")
+    real = w.grip_force
+    geoms = {r: {g for g, rr in w.geom_robot.items() if rr == r} for r in ("A2", "B2")}
+
+    def knocked():
+        for c in w.d.contact[: w.d.ncon]:
+            g = {int(c.geom1), int(c.geom2)}
+            if g & geoms["A2"] and g & geoms["B2"]:
+                return 1e9
+        return real()
+
+    w.grip_force = knocked
+    kc = _walk_into(m, {"A2": 0.3, "B2": 0.3}, "A2", "B2", after_s=-1.0)  # (stops in the contact's step)
+    first = [c for c in w.contacts if {c[1], c[2]} == {"A2", "B2"}]
+    slip = [e for e in w.events if e["ev"] == "slip"]  # (an event inside a step has the step's start k)
+    assert kc and w.holder is None and slip and slip[-1]["k"] == kc - 1, (kc, slip, w.events[-3:])
+    assert len(first) == 1 and first[0][0] == kc, first
+    w.d.qvel[:] = 0.0  # A2 falls now (judged as _after_step judges it), on the record alone: nobody moves
+    w._pushing([w.idx["A2"]])
+    st = w.stopped
+    assert st and st["kind"] == "foul" and st["robot"] == "B2" and st["fouled"] == "A2", st
+    # 5: the same walk with nobody holding the ball; A2 gets the ball just after the contact and falls: the contact was
+    # before it held the ball, so the relative rule judges it (both as fast: no foul)
+    m, w = _pair_world(seed=1)
+    kc = _walk_into(m, {"A2": 0.3, "B2": 0.3}, "A2", "B2", after_s=-1.0)
+    assert kc and w.holder == "A1"
+    w.release_all()
+    w.hand_ball("A2")
+    w.d.qvel[:] = 0.0  # A2, holding the ball now, falls
+    w._pushing([w.idx["A2"]])
+    assert w.stopped is None, w.stopped
+    # 7: the window is 25 world steps (0.5 s): a contact 25 steps before the fall counts, 26 steps before it does not
+    window = int(round(W.PUSH_WINDOW_S / W.CONTROL_DT))
+    assert window == 25
+    for age, called in ((window, True), (window + 1, False)):
+        m = SPORT.build(TEAM)
+        w = m.w
+        _run(m, LIVE + 1)
+        k = w.k - age
+        w.contacts = [(k, "A1", "B1", 0.0, 0.5, "A1", "A1", k)]  # B1 came at A's holder at 0.5 m/s
+        w.d.qvel[:] = 0.0
+        w._pushing([w.idx["A1"]])
+        assert (w.stopped is not None) == called, (age, w.stopped)
+    # the steal protection (D19, STEAL_FREE_S) ends with its check ball: the next check ball's dribbled ball can be
+    # stolen as soon as it is live
+    m = SPORT.build(TEAM)
+    w = m.w
+    _run(m, LIVE + 1)
+    reach, vrel = W.REACH_M, W.CATCH_VREL
+    try:
+        W.REACH_M, W.CATCH_VREL = 10.0, 100.0
+        w.hold_state = "dribbling"
+        w.hands[w.idx["B1"]] = True
+        w._grip_catch()
+        assert w.holder is not None and w.holder[0] == "B" and w.steal_free_k > w.k, w.holder
+        w.hands[:] = False
+        _ball_out(w)
+        w.last_touch = "B1"
+        m.step()
+        assert w.stopped and w.stopped["restart"] == "B", w.stopped
+        m.resume()
+        w.k = w.live_k
+        assert w.k < w.steal_free_k or w.steal_free_k == 0
+        w.hold_state = "dribbling"
+        w.hands[w.idx["A1"]] = True
+        w._grip_catch()
+        assert w.holder is not None and w.holder[0] == "A", (w.holder, w.k, w.steal_free_k)
+    finally:
+        W.REACH_M, W.CATCH_VREL = reach, vrel
 
 
 def test_exploit_level_score_recorded_as_a_draw():
@@ -1056,6 +1298,7 @@ def test_exploit_level_score_recorded_as_a_draw():
         if level:
             assert w.end_reason == oc.decided_by == "coin_toss" and ff["level_score"] and rules["points"](m) is None
             assert oc.winner == w.winner and not sm["won"] and sm["draw"] and g["end_coin_toss"] == 1, (oc, sm)
+            assert g["end_check_balls"] == 1 and g["end_time_cap"] == 0, g  # when it ended, whatever decided it
             assert ff["level_end"] == {"score": {"A": 3, "B": 3}, "after": "check_balls", "result": "coin_toss",
                                        "coin_toss_winner": w.winner}, ff["level_end"]
         else:
@@ -1105,6 +1348,7 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
                 assert w.end_reason == "draw" and w.winner is None and oc.winner is None and oc.draw, (w.end_reason, oc)
                 assert oc.decided_by == outcome.DRAW and ff["level_score"] and g["end_draw"] == 1, oc
                 assert g["end_coin_toss"] == 0 and sm["draw"] and not sm["won"], sm
+                assert (g["end_check_balls"], g["end_time_cap"]) == ((1, 0) if after == "check_balls" else (0, 1)), g
                 assert ff["level_end"] == {"score": m.scores(), "after": after, "result": "draw",
                                            "coin_toss_winner": None}, ff["level_end"]
                 assert result.get("winner") is None and result.get("how") == "draw", result

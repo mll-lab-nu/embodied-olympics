@@ -408,7 +408,7 @@ test = "test_exploit_team_fouls_cost_points"
 [[exploits]]
 id = "E37"
 text = "the ball's holder that falls within 0.5 s of a contact with an opponent that moved towards it is fouled whatever the opponent's speed (D6, the owner 2026-10-31); the same contact with any other robot needs the opponent faster by 0.15 m/s; an opponent that stands (its sway) or backs off fouls nobody"
-test = "test_exploit_holder_fall_on_any_approach"
+test = "test_exploit_holder_fall_on_an_opponents_approach"
 
 [[exploits]]
 id = "E38"
@@ -419,6 +419,16 @@ test = "test_exploit_level_score_recorded_as_a_draw"
 id = "E39"
 text = "a fixture that allows a draw (a round robin; core 0.5.2's [tiebreaks] draw_after = points) ends a level score, after the 16th check ball or at the world-time cap, also 0 : 0, as a draw: no coin toss (end_reason draw, no winner, decided_by draw), the record says level (level_score, level_end); the players' winner line is the fixture's"
 test = "test_exploit_level_score_is_a_draw_where_the_fixture_allows_one"
+
+[[exploits]]
+id = "E40"
+text = "a fall is judged on the approaches before the impact (D6; agent BR's review, 2026-11-01): a robot that walks into a standing opponent and then falls (backwards, on its ankles, limp), the ball's holder too, draws no foul: neither its own speed away from the opponent at the fall nor the standing robot's balance reaction to the impact counts; an opponent that walks into a standing robot that falls is called"
+test = "test_exploit_push_judged_before_the_contact"
+
+[[exploits]]
+id = "E41"
+text = "a fall is judged only on contacts of the check ball under way (D6; agent BR's review): the contact record starts afresh at every check-ball placement (a collapse at once in the next check ball is no second foul); the ball's holder at a contact is the robot that held the ball at the start or at the end of the contact's world step (a ball knocked loose by the contact still protects it), and the holder rule judges only those contacts; the window is 0.5 s (25 world steps) exactly; a stolen ball's 1 s protection ends with its check ball"
+test = "test_exploit_contacts_belong_to_their_check_ball"
 
 [players]
 reference = "reference"
