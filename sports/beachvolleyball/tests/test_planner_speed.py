@@ -45,3 +45,40 @@ def test_fly_is_bit_identical():
         t_max = float(g.choice([1.0, 5.0]))
         for a, b in zip(fly_before(f, p, V, t_max), f.fly(p, V, t_max)):
             assert np.array_equal(a, b, equal_nan=True)
+
+
+def test_pmap_in_processes_is_the_same():
+    """planproc.pmap in the planner's processes (a platform seat live: scripted.Team.rx_stances's stances of each arm
+    and angle at once) gives what it gives in turn, in order."""
+    import multiprocessing
+    from concurrent.futures import ProcessPoolExecutor
+
+    import plan as P
+    import planproc
+    import scripted
+    from core.episode import load_plugin
+    sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
+    body = type(sport).spec.__globals__["planner_body"]()
+    f = tactics.Flight(BALL, (1.0, -0.5))
+    g = np.random.default_rng(3)
+    jobs = []
+    for _ in range(6):
+        p0 = np.array([-3.5, g.uniform(-1.5, 1.5), 2.6])
+        v0 = np.array([g.uniform(6.0, 9.0), g.uniform(-1.0, 1.0), g.uniform(2.0, 5.0)])
+        path = f.path(p0, v0)
+        for arm, az in (("right", scripted.BEST_AZ[0]), ("left", scripted.BEST_AZ[2])):
+            jobs.append((body, f, path, 1, arm, (scripted.SET[0], scripted.SET[1]), scripted.COURT[:4], 0.75, False,
+                         scripted.RISE, az, 60, 2.0, (1.0,)))
+    alone = planproc.pmap(P.block_plan, jobs)
+    planproc._POOL = ProcessPoolExecutor(2, mp_context=multiprocessing.get_context("spawn"))
+    try:
+        many = planproc.pmap(P.block_plan, jobs)
+    finally:
+        planproc._POOL.shutdown()
+        planproc._POOL = None
+    assert sum(x is not None for x in alone) >= 2
+    for a, b in zip(alone, many):
+        assert (a is None) == (b is None)
+        if a is not None:
+            for x, y in zip(a, b):
+                assert np.array_equal(np.asarray(x), np.asarray(y))
