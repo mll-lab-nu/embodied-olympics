@@ -1,7 +1,7 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-12; design:
-`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `docs/release/curling_g1_zh.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
+Curling with a Unitree G1 delivering every stone (revision curling_g1-13; design:
+`progress/reports/14-curling-g1-impl/design.md`; the v0.1 release card: `cards/curling_g1/card.md` in CHIGUI0/embodied-olympics-site). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
 
@@ -39,7 +39,7 @@ The throw contract (`skill_api.py`, `lowlevel/`, `[modes.low]` deliverable and c
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check); private (`[package] private_official`): never in a seat or a practice tree |
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables; private (the side table is the skill's): a practice tree builds the same delivery from `seat/` (`delivery.seat_pose`, bit for bit) |
 | `curling.py` | FCV1 ice times kd, collisions, rules, `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone; `Match(level, kd)` builds the scripted team, `Match(None, kd)` has none) |
-| `curling_opponent.py`, `boss.py` | the official scripted team, levels 1-4 (its throws through the skill, every level at the player's execution error, DigitalCurling3's 0.0076 m/s, 0.1031 deg; levels 1-3 differ only in their decisions, curling_g1-12: level 1 a one-step greedy plan, level 2 the situation planner one ply deep, level 3 two plies; level 4 the BOSS, D11: it also reads the player's issued commands, replayed without the scatter, for the spins the player uses); private (`[package] private_official`): never in the practice sandbox or a practice world |
+| `curling_opponent.py`, `boss.py` | the official scripted team, levels 1-4 (its throws through the skill, every level at the player's execution error, DigitalCurling3's 0.0076 m/s, 0.1031 deg; levels 1-3 differ only in their decisions, curling_g1-12: level 1 a one-step greedy plan, level 2 the situation planner one ply deep, level 3, curling_g1-13, the BOSS's search without its privileges (it neither cancels the noise nor reads the player's commands); level 4 the BOSS, D11: it also reads the player's issued commands, replayed without the scatter, for the spins the player uses); private (`[package] private_official`): never in the practice sandbox or a practice world |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two arena cameras' poses, the G1 and its head camera (drawn only: it waits standing in the hack, below the hack camera's view, its head camera the real G1's D435i where Unitree's URDF mounts it, curling_g1-11; the hack camera only in the replay videos; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`, and the stone's travel in a travel view); two scenes: the match's (the players' images, the core's replay video) and `Renderer`'s (its replay videos: the same, the ice reflecting the hall) |
 | `scenery.py`, `scenery_tex.py`, `scene/` | the venue round the sheet (drawing only), laid out as a televised championship: five sheets A-E (dividers, lettered end boards), the rink's dasher boards, a scoreboard over each end of every sheet (a static layout), end video boards and a centre-hung scoreboard, broadcast camera positions, the officials' table, stands with spectators, a truss ceiling with LED lamp rows; "CURLING" its only word, no emblem or sponsor; `python3 scenery_tex.py` writes the textures `scene/*.png` |
@@ -59,6 +59,11 @@ player's (0.0076 m/s, 0.1031 deg; was 0.004, 0.03, and each scripted level its o
 decisions; the robot library's joint sensing (its own stream per throw) and implicit PD; gains above the stability
 bound are clipped, not refused; the platform skill and the low-level reference send their own gains (the body's servo
 gains); the Engineer seat gets no platform policy, a GPU and 2 h of preparation.
+
+**curling_g1-13 (2026-11-01):** level 3 was no harder than level 2 (the reference won 68 % and 69 %, 600
+seeds each). Level 3 now plays the BOSS's search (`boss=True`, `top=6`, `budget=800`) without `cancels_noise` and
+`reads_commands`: the BOSS's search over the same noisy world any level sees. Levels 1, 2 and 4 and the world are bit
+for bit as in curling_g1-12 (the 7 golden cases without level 3 record the same states).
 
 The sections below describe the original sport (`sports/curling`) and its history.
 
