@@ -485,36 +485,28 @@ def render_match_video(level: int, seed: int, decisions: list[dict], path: str, 
         rd.close()
 
 
-# ------------------------------------------------------------------ the replay video with a top-down view after release
-TOPDOWN = {"fovy_deg": 60.0, "span_m": 18.0, "behind_m": 2.0, "beyond_m": 1.0}
-                                                        # straight down on the sheet, its length across the picture (18 m
-                                                        # of it, the sheet's width about half the picture's height):
-                                                        # from behind_m behind the thrown stone on, never past beyond_m
-                                                        # beyond the far back line; the camera 8.8 m up (the hall's lamps
-                                                        # and trusses are above 20 m: scenery.py)
+# ------------------------------------------------------------------ the replay video with the house camera after release
+VIDEO_SCALE = 2                                         # replay_video draws at twice the broadcast camera's size
+                                                        # (1280 x 720), so the house camera's picture fills its height
 
 
-def topdown_camera(base: dict, y: float | None = None) -> dict:
-    """The top-down view (TOPDOWN) as a camera definition of base's size: over the sheet's centre line, the stones
-    travelling left to right; y: the thrown stone's (the view follows it until the far house fills its end), None or
-    off the sheet: the far house."""
-    c = TOPDOWN
-    far = C.BACK_Y + c["beyond_m"]
-    if y is not None and 0.0 <= y <= far:
-        far = min(far, y - c["behind_m"] + c["span_m"])
-    w, h = int(base["width"]), int(base["height"])
-    z = 0.5 * c["span_m"] / (math.tan(math.radians(c["fovy_deg"]) / 2) * w / h)
-    cy = far - 0.5 * c["span_m"]
-    return {"name": "topdown", "pos": [0.0, cy, z], "lookat": [0.0, cy, 0.0], "up": [-1.0, 0.0, 0.0],
-            "fovy_deg": c["fovy_deg"], "width": w, "height": h}
+def house_camera(height: int) -> dict:
+    """The house camera (CAMERAS "house": the player's top-down view of the far house, fixed, straight down from 20 m,
+    image up = +y) as a camera definition `height` pixels high in its own shape (600 x 1000): the player's picture
+    (our sheet from the far hog line to behind the back line)."""
+    c = next(c for c in CAMERAS if c["name"] == "house")
+    x, y, z = c["pos"]
+    return {"name": "house", "pos": [x, y, z], "lookat": [x, y, 0.0], "up": [0.0, 1.0, 0.0], "fovy_deg": c["fovy_deg"],
+            "width": round(height * c["width_px"] / c["height_px"]), "height": height}
 
 
 def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
-    """A match's replay video with the top-down view after every release: the frames core.spectator.render_video
+    """A match's replay video with the house camera after every release: the frames core.spectator.render_video
     draws (the same episode replay, scene, renderer, frame rate, delivery frames and held positions), each with its
-    own camera: sport.toml [broadcast] camera up to the release, then topdown_camera following the thrown stone, the
-    far house while the stones rest, the broadcast camera again at the next delivery. core's replay video has one
-    camera, so a task's own replay.mp4 keeps the broadcast camera; this draws the video again from the match's
+    own camera: sport.toml [broadcast] camera up to the release, then house_camera (fixed, centred on a dark frame)
+    until the stones rest and while they rest, the broadcast camera again at the next delivery; VIDEO_SCALE times
+    the broadcast camera's size. core's replay video has one camera, so a
+    task's own replay.mp4 keeps the broadcast camera; this draws the video again from the match's
     data/episode.jsonl (python3 render.py PLUGIN DATA_DIR OUT.mp4, with the simulator's root on PYTHONPATH, in the
     sport's image). Spectator output only: the match is never read back or changed."""
     import imageio.v2 as imageio
@@ -532,16 +524,20 @@ def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
     cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
     bc = decl.get("broadcast") or {}
     fps, base = int(bc.get("fps", 10)), dict(bc["camera"])
+    base["width"], base["height"] = VIDEO_SCALE * int(base["width"]), VIDEO_SCALE * int(base["height"])
     scene, scene_what = spectator_scene(sport, plugin, cfg)
     name = cfg.renderer or (decl.get("observation") or {}).get("renderer") or renderers.DEFAULT
     R = renderers.load(name)(scene)
     repeat = max(1, int(round(fps * hold_s)))
     w = imageio.get_writer(out, fps=fps, codec="libx264", quality=7, macro_block_size=8)
-    n, top = 0, False
+    n, top, house = 0, False, house_camera(base["height"])
+    x0 = (base["width"] - house["width"]) // 2
 
     def put(st, cam, k=1):
         nonlocal n
         img = R.render(st, [CameraDef.from_dict(cam)])[0]
+        if cam is house:
+            img = np.pad(img, ((0, 0), (x0, base["width"] - house["width"] - x0), (0, 0)), constant_values=20)
         for _ in range(k):
             w.append_data(img)
         n += k
@@ -549,17 +545,16 @@ def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
     def draw(match, *_):
         nonlocal top
         for st in match.spectator_frames() or ():
-            sid = st.get("released")
-            top = sid is not None
-            put(st, topdown_camera(base, st["mocap_pos"][sid][1]) if top else base)
-        put(match.render_state(), topdown_camera(base) if top else base, repeat)
+            top = st.get("released") is not None
+            put(st, house if top else base)
+        put(match.render_state(), house if top else base, repeat)
 
     try:
         replay(sport, rows, observer=draw)
     finally:
         w.close()
     return {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "scene": scene_what,
-            "camera": f"{base.get('name', 'broadcast')} -> topdown after the release"}
+            "camera": f"{base.get('name', 'broadcast')} -> house after the release"}
 
 
 if __name__ == "__main__":

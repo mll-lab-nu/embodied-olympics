@@ -834,10 +834,11 @@ def test_replay_videos_show_the_delivery_and_change_nothing():
     assert m.state_digest() == plain.state_digest() and m.spectator_frames() == []
     away = [f["qpos"] != render.READY_QPOS for f in frames]
     assert sum(away) > 30 and not any(away[sum(away):]) and all(away[:sum(away)])
-    rel = [f.get("released") is not None for f in frames]       # render.replay_video: top-down from the release on
+    rel = [f.get("released") is not None for f in frames]       # render.replay_video: the house camera from the release
     assert not rel[0] and rel[-1] and rel == sorted(rel)
-    for y in (None, 5.0, C.TEE_Y):
-        assert render.topdown_camera({"width": 640, "height": 360}, y)["pos"][2] < 20.0   # below the hall's lamps
+    hc, house = render.house_camera(720), next(c for c in render.CAMERAS if c["name"] == "house")
+    assert hc["pos"] == house["pos"] and hc["lookat"][:2] == house["pos"][:2] and hc["fovy_deg"] == house["fovy_deg"]
+    assert (hc["width"], hc["height"]) == (432, 720)            # the player's picture (600 x 1000), its shape kept
     cfg = next(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=s, first="A", action_level="low",
                            level=1) for s in range(1, 50) if P.match_hammer(MatchConfig(
                                sport="curling_g1", format="match", seats=("A",), seed=s, first="A", level=1)) == 0)
