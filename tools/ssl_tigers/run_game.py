@@ -41,73 +41,9 @@ SUMATRA = os.environ.get("SUMATRA_HOME", "/opt/ssl/sumatra")
 TASK = {"match": "soccer_ssl-match-wallclock-program-lowlevel-standard",
         "duel": "soccer_ssl-duel-wallclock-program-lowlevel-standard"}
 
-# Sumatra's robot and ball models set to our robot and ball: bodies/ssl_robot/body.toml [limits.base] (ssl-4: 3 m/s,
-# 4.7 m/s^2 acceleration, 5.9 m/s^2 braking, 20 rad/s, 50 rad/s^2), radius 0.089 m, height 0.148 m, the dribbler 71.5 mm
-# ahead of the centre, kicker 8.5 m/s flat / 5.5 m/s chip at 45 deg; sim/ball.py (TIGERs' fitted ball: rolling
-# -0.45 m/s^2, sliding -3.4 m/s^2, chip damping)
-BOT_PARAMS = {"movementLimits": {"velMax": 3.0, "accMax": 4.7, "brkMax": 5.9, "velMaxW": 20.0, "accMaxW": 50.0},
-              "dimensions": {"center2DribblerDist": 71.5, "diameter": 178.0, "height": 148.0},
-              "kickerSpecs": {"chipAngle": 45.0, "maxAbsoluteChipVelocity": 5.5, "maxAbsoluteStraightVelocity": 8.5}}
-SYNC_DEFAULT_S = 0.05   # Sumatra SimulationControlModule.delay default (its simulator setting)
-
-MODULI = """<?xml version="1.0" encoding="UTF-8" ?>
-<!-- eao in-world: simulation_match.xml with the vision filter driven by the packets (useThreads false: frames are
-     processed as the packets arrive), no team client (no game controller to connect to), no auto-referee -->
-<centralSoftware>
-    <globalConfiguration><environment>SIMULATOR</environment></globalConfiguration>
-    <module id="edu.tigers.sumatra.cam.ACam">
-        <implementation>edu.tigers.sumatra.cam.SSLVisionCam</implementation>
-        <properties><port>10006</port></properties>
-    </module>
-    <module id="edu.tigers.sumatra.geometry.GeometryUpdater"><dependency>edu.tigers.sumatra.cam.ACam</dependency></module>
-    <module id="edu.tigers.sumatra.vision.AVisionFilter">
-        <implementation>edu.tigers.sumatra.vision.VisionFilterImpl</implementation>
-        <properties><useThreads>false</useThreads></properties>
-        <dependency>edu.tigers.sumatra.referee.AReferee</dependency>
-        <dependency>edu.tigers.sumatra.cam.ACam</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.wp.AWorldPredictor">
-        <implementation>edu.tigers.sumatra.wp.WorldInfoCollector</implementation>
-        <dependency>edu.tigers.sumatra.referee.AReferee</dependency>
-        <dependency>edu.tigers.sumatra.vision.AVisionFilter</dependency>
-        <dependency>edu.tigers.sumatra.persistence.RecordManager</dependency>
-        <dependency>edu.tigers.sumatra.botparams.BotParamsManager</dependency>
-        <dependency>edu.tigers.sumatra.timer.ATimer</dependency>
-        <dependency>edu.tigers.sumatra.cam.ACam</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.referee.AReferee">
-        <implementation>edu.tigers.sumatra.referee.Referee</implementation>
-        <properties><source>NETWORK</source><port>10003</port><gameController>false</gameController></properties>
-    </module>
-    <module id="edu.tigers.sumatra.botmanager.BotManager">
-        <implementation>edu.tigers.sumatra.botmanager.sim.SumatraSimBotManager</implementation>
-        <dependency>edu.tigers.sumatra.botparams.BotParamsManager</dependency>
-        <dependency>edu.tigers.sumatra.vision.AVisionFilter</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.botparams.BotParamsManager"/>
-    <module id="edu.tigers.sumatra.skillsystem.ASkillSystem">
-        <implementation>edu.tigers.sumatra.skillsystem.GenericSkillSystem</implementation>
-        <dependency>edu.tigers.sumatra.botmanager.BotManager</dependency>
-        <dependency>edu.tigers.sumatra.wp.AWorldPredictor</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.ai.AAgent">
-        <implementation>edu.tigers.sumatra.ai.Agent</implementation>
-        <dependency>edu.tigers.sumatra.skillsystem.ASkillSystem</dependency>
-        <dependency>edu.tigers.sumatra.wp.AWorldPredictor</dependency>
-        <dependency>edu.tigers.sumatra.timer.ATimer</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.timer.ATimer"><implementation>edu.tigers.sumatra.timer.SumatraTimer</implementation></module>
-    <module id="edu.tigers.sumatra.persistence.RecordManager">
-        <implementation>edu.tigers.sumatra.ai.AiRecordManager</implementation>
-        <dependency>edu.tigers.sumatra.gamelog.GameLogRecorder</dependency>
-    </module>
-    <module id="edu.tigers.sumatra.gamelog.GameLogRecorder"/>
-    <module id="edu.tigers.sumatra.simulation.SimulationControlModule">
-        <dependency>edu.tigers.sumatra.wp.AWorldPredictor</dependency>
-    </module>
-</centralSoftware>
-"""
-
+SPORT = os.path.join(REPO, "sports", "soccer_ssl")
+sys.path.insert(0, SPORT)
+from opponents import sumatra as SB  # noqa: E402  (Sumatra's configuration and launcher: the sport's one source)
 
 def free_port() -> int:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -196,45 +132,6 @@ def package(tid: str, out: str) -> str:
     return os.path.join(dst, tid)
 
 
-def sumatra_dir(out, seat, colour, ports, sync_s):
-    """a private copy of Sumatra's config: the in-world moduli, the ports, which team it drives, our robot and ball."""
-    d = os.path.join(out, f"sumatra_{seat}")
-    shutil.copytree(os.path.join(SUMATRA, "config"), os.path.join(d, "config"))
-    with open(os.path.join(d, "config", "moduli", "eao_inworld.xml"), "w") as f:
-        f.write(MODULI)
-    blue = colour == "blue"
-    with open(os.path.join(d, "config", "user.xml"), "w") as f:
-        f.write('<?xml version="1.0" encoding="UTF-8"?>\n'
-                '<edu.tigers.sumatra.simulation base="edu.tigers.sumatra.simulation">\n'
-                '    <SimulationControlModule>\n'
-                f'        <controlBlueTeam>{str(blue).lower()}</controlBlueTeam>\n'
-                f'        <controlYellowTeam>{str(not blue).lower()}</controlYellowTeam>\n'
-                f'        <blueTeamPort>{ports["team"]}</blueTeamPort>\n'
-                f'        <yellowTeamPort>{ports["team"]}</yellowTeamPort>\n'
-                f'        <controlPort>{ports["control"]}</controlPort>\n'
-                f'        <delay>{sync_s}</delay>\n'
-                '    </SimulationControlModule>\n'
-                '</edu.tigers.sumatra.simulation>\n')
-    bp_path = os.path.join(d, "config", "botParamsDatabase.json")
-    with open(bp_path) as f:
-        bp = json.load(f)
-    sim = bp["entries"].get("Simulation") or {}
-    for k, v in BOT_PARAMS.items():
-        sim.setdefault(k, {}).update(v)
-    bp["entries"]["Simulation"] = sim
-    with open(bp_path, "w") as f:
-        json.dump(bp, f, indent=2)
-    gp = os.path.join(d, "config", "geom.xml")
-    txt = open(gp).read()
-    adds = "".join(f"        <{k}:SIMULATOR>{v}</{k}:SIMULATOR>\n" for k, v in (
-        ("accRoll", -450), ("accSlide", -3400), ("chipDampingXYFirstHop", 0.55), ("chipDampingXYOtherHops", 0.88),
-        ("chipDampingZ", 0.54)))
-    txt = txt.replace("    </BallParameters>", adds + "    </BallParameters>")
-    with open(gp, "w") as f:
-        f.write(txt)
-    return d
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--format", choices=("match", "duel"), default="match")
@@ -245,7 +142,7 @@ def main():
     ap.add_argument("--first", default="A")
     ap.add_argument("--wall", type=float, default=3 * 3600.0)
     ap.add_argument("--java-mem", default="3g")
-    ap.add_argument("--sync", type=float, default=SYNC_DEFAULT_S, help="Sumatra's command-to-vision delay (s)")
+    ap.add_argument("--sync", type=float, default=SB.SYNC_DEFAULT_S, help="Sumatra's command-to-vision delay (s)")
     ap.add_argument("--env", action="append", default=[], help="K=V for the world process (experiments)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -301,13 +198,8 @@ def main():
             if who == "sumatra":
                 ports = {"vision": free_port(), "referee": free_port(), "team": free_port(), "control": free_port()}
                 summary[f"ports_{s}"] = ports
-                d = sumatra_dir(out, s, colour[s], ports, a.sync)
-                P.start(f"sumatra_{s}", [os.path.join(SUMATRA, "bin", "sumatra"), "-hl", "-m", "eao_inworld",
-                                         "-ab" if colour[s] == "blue" else "-ay",
-                                         "--visionAddress", f"127.0.0.1:{ports['vision']}",
-                                         "--refereeAddress", f"127.0.0.1:{ports['referee']}"],
-                        cwd=d, env=dict(base_env, SUMATRA_OPTS=f"-Djava.net.preferIPv4Stack=true -Xmx{a.java_mem} "
-                                                                "-Djava.awt.headless=true"))
+                P.p[f"sumatra_{s}"] = SB.start(out, colour[s], ports, a.sync, java_mem=a.java_mem,
+                                               log_path=os.path.join(out, f"sumatra_{s}.log"), env=base_env)
                 P.start(f"seat_{s}", [sys.executable, "-c", "import ro_client; ro_client.main(['sumatra_seat:factory'])"],
                         cwd=HERE, env=dict(senv, SUMATRA_VISION_PORT=str(ports["vision"]),
                                            SUMATRA_REFEREE_PORT=str(ports["referee"]),
