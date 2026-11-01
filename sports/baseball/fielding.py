@@ -54,12 +54,13 @@ ROLL_STEP = 0.3                                            # rad: a reach's wris
 POCKET_STAND = (0.45, 1.4)                                 # m: the pocket's heights a standing reach covers in the air
 REACH = 0.65                                               # m: the pocket in the air from the pelvis, standing (both
                                                            # measured: Reach on the ready pose, within 2 cm)
-RELEASE_AT = (0.21, -0.20, 0.67)                           # m: a fielder's throw's release point (forward, left of
-                                                           # the pelvis, up: the median of throws_fielder.json's
-                                                           # releases at 8-10.5 m/s, 0-30 deg up)
-THROW_AZ = ((5.0, 58.9), (6.0, 56.6), (7.0, 54.3), (8.0, 49.5), (9.0, 36.0), (10.0, 32.1))
-# (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's releases
-# 5-35 deg up: the slower, the earlier in the swing, the more to the left)
+RELEASE_AT = (0.07, -0.25, 0.72)                           # m: a fielder's throw's release point (forward, left of
+                                                           # the pelvis, up: the median of throws_fielder.json's safe
+                                                           # releases at 8-10.5 m/s, 5-35 deg up)
+THROW_AZ = ((5.0, 51.9), (6.0, 50.6), (7.0, 45.7), (8.0, 19.1), (9.0, 15.5))
+# (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's safe
+# releases 5-35 deg up: the slower, the earlier in the swing, the more to the left); faster than 9 m/s, 9's (the
+# table's fastest safe release is 9.5 m/s: tactics.throw_heading's interpolation holds the last)
 THROW_PREP_S = 2.06                                        # s: a fielder's throw's command to its release (the set
                                                            # position, standing still, the lead, the swing: the same)
 WALK, TURN_S = 0.7, 0.5                                    # m/s, s: planning's walking speed and turn

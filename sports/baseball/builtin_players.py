@@ -69,9 +69,9 @@ SLOW = 1.0                              # m/s: a ball rolling slower is scooped
 SPOT_TOL = 0.12                         # m: the chaser this near its spot scoops
 SCOOP_AT = (0.40, 0.30)                 # m: crouched, the ball the glove takes (forward, left of the pelvis: the scoop
                                         # skill's contract)
-RELEASE_AT = (0.21, -0.20, 0.67)        # m: a throw's release (forward, left of the pelvis, up: the throw's contract)
+RELEASE_AT = (0.07, -0.25, 0.72)        # m: a throw's release (forward, left of the pelvis, up: the throw's contract)
 THROW_S = 2.06                          # s from a fielder's throw's command to its release (the set, the throw)
-THROW_AZ = 36.0                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
+THROW_AZ = 15.5                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
 RUN_BAG = 2.5                           # m: a holder this near first runs the ball there
 THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
 THROW_FACE = 0.25                       # rad: the holder faces the coverer within this before it throws
