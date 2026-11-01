@@ -200,7 +200,9 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
     steady = S.flight_content([_tilted(70.0)] * 100, [np.zeros(3)] * 100, dt)           # 70 deg held 1 s
     assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 70.0) < 0.5
-    assert S.content_value(steady)["holds"] > 0.3
+    assert abs(S.content_value(steady)["holds"] - 0.15 * 0.99 * (1 + 70.0 / 90.0)) < 0.01   # 0.15 / s x (1 + tilt / 90)
+    long = S.flight_content([_tilted(90.0)] * 400, [np.zeros(3)] * 400, dt)            # side-stand 4 s: 1.5 s count
+    assert abs(S.content_value(long)["holds"] - 0.45) < 1e-6                          # 0.15 x 1.5 s x 2: below a full roll (0.8)
     slight = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg: no held attitude
     assert not slight["holds"]
     shaky = [_tilted(70.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold

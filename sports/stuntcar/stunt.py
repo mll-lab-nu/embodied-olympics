@@ -612,7 +612,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
              per_turn=0.8, max_turns=6.0, per_reversal=0.4, max_reversals=4, per_axis_change=0.3, max_axis_changes=4,
              axis_change_deg=(45.0, 135.0), per_combo_turn=0.5,
-             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,   # tilt 20 -> 60
+             hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.15, hold_max=0.6,   # tilt 20 -> 60; 0.3 -> 0.15, 1.2 -> 0.6 (Chi 11-01)
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
              novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
@@ -634,8 +634,9 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     combo turns = sum over counted segments of turns x mix(axis), mix = (1 - max|a_i|) / (1 - 1/sqrt 3): 0 about a
 #       body axis, 1 about the body diagonal (rotation about two or three axes at once)
 #     holds: every stretch of at least 0.5 s whose attitude stays within 3 deg of its first sample while tilted at least
-#       60 deg from level earns 0.3 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 1.2 in all
-#       (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is no held attitude)
+#       60 deg from level earns 0.15 per second (at most 1.5 s each) x (1 + tilt / 90 deg); at most 0.6 in all
+#       (STUNTGAME 11-01, was 20 deg: coasting or hovering a little tilted is no held attitude; Chi 11-01: the weight
+#       0.3 -> 0.15 per s and the cap 1.2 -> 0.6, a side-stand or a vertical hover no longer outscores a full roll)
 #     A = 0.1 per s of airtime above 2 s (<= 0.2), H = 0.1 per m of CG rise above 4 m (<= 0.3), row as before
 #   diversity (Event.total): the counted jumps (trickopen 3, trick 2) each score points x novelty, novelty =
 #     min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; the jumps and
