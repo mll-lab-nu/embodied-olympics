@@ -15,9 +15,10 @@ import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402
 
 TID = "tabletennis-duel-wallclock-program-lowlevel-standard"
+ATHLETE_TID = "tabletennis-duel-wallclock-program-standard"
 
 
-def tt(pool=None, practice=False):
+def tt(pool=None, practice=False, tid=TID):
     """The low duel with the sport's own [pool] replaced by `pool` (None: no pool), as a skill-contract task (a legacy
     one, tools/legacy/skill_gen.py: under open control there is no skill container, fw-v1), so that the pool has all
     three roles."""
@@ -26,7 +27,7 @@ def tt(pool=None, practice=False):
     d.pop("pool", None)
     if pool is not None:
         d["pool"] = pool
-    t = dict(g.tasks_of("tabletennis"))[TID]
+    t = dict(g.tasks_of("tabletennis"))[tid]
     return d, t, practice
 
 
@@ -37,31 +38,60 @@ class Pool(unittest.TestCase):
     def tearDown(self):
         g.devworld = self._dw
 
-    def run_with(self, pool, practice, fn):
-        d, t, _ = tt(pool)
+    def run_with(self, pool, practice, fn, tid=TID):
+        d, t, _ = tt(pool, tid=tid)
         g.devworld = (lambda d, t: {}) if practice else (lambda d, t: None)   # with / without a practice service
         return fn(d, t)
 
     def test_absent_pool_keeps_old_lines(self):
-        """No [pool]: the old per-container limits, plus the same cpuset variables as a pool (FWINT2 10-20: every
-        backend pins each seat's containers to its reserved CPUs, HarborBackend included)."""
+        """No [pool] (an Athlete task: an Engineer seat always has one): the old per-container limits, plus the same
+        cpuset variables as a pool (FWINT2 10-20: every backend pins each seat's containers to its reserved CPUs,
+        HarborBackend included)."""
         old = ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]
-        self.assertIsNone(self.run_with(None, True, g.pool))
-        a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old))
+        ath = ATHLETE_TID
+        self.assertIsNone(self.run_with(None, True, g.pool, ath))
+        self.assertEqual(self.run_with(None, True, g.resource, ath)["memory"], "4g")
+        a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old), ath)
         self.assertEqual(a[:3], old)
         self.assertEqual(a[3:], ['    cpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"'])     # the official layout's
-        b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old))
+        b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old), ath)
         self.assertEqual(b[3:], ['    cpuset: "${RCB_POOL_CPUS_B:-16-23,40-47}"'])    # L3 domains 1 and 2
-        sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old))
+        sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old), ath)
         self.assertEqual(sim, old + ['    cpuset: "${RCB_SIM_CPUS:-1-6,25-30}"'])      # core 0's domain
 
-    def test_split_sums_to_pool(self):
-        p = self.run_with({}, True, g.pool)
-        self.assertEqual(p["memory_mib"], {"player": 10240, "practice": 4096, "skill": 2048})
-        p = self.run_with({}, False, g.pool)               # no practice service: its share goes to the player
-        self.assertEqual(p["memory_mib"], {"player": 14336, "skill": 2048})
+    def test_engineer_seat_is_the_framework_size(self):
+        """Chi 11-01 (SEATRES): every Engineer seat has a pool of 32 GiB with a player pids limit of 8192, with or
+        without a sport [pool] (framework/task/defaults.toml [seat.memory] / [seat.pids]); a [pool] may raise them,
+        never lower them; the Athlete track keeps its sport's (the pool default 16g / 512)."""
+        for pool in (None, {}, {"gpus": 1}):
+            p = self.run_with(pool, False, g.pool)
+            self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (32768, 8192), pool)
+            self.assertEqual(self.run_with(pool, False, g.resource)["memory"], "32g", pool)
+        p = self.run_with({"memory": "48g", "pids": {"player": 16384}}, False, g.pool)   # raising is allowed
+        self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (49152, 16384))
+        for low in ({"memory": "16g"}, {"pids": {"player": 4096}}):
+            with self.assertRaises(ValueError):
+                self.run_with(low, False, g.pool)
         with self.assertRaises(ValueError):
-            self.run_with({"split": {"player": "12g"}}, True, g.pool)
+            self.run_with({"memory": "16g"}, False, g.resource)
+        p = self.run_with({}, False, g.pool, ATHLETE_TID)
+        self.assertEqual((sum(p["memory_mib"].values()), p["pids"]["player"]), (16384, 512))
+        self.assertEqual(self.run_with({"memory": "8g", "pids": {"player": 1024}}, False, g.pool,
+                                       ATHLETE_TID)["pids"]["player"], 1024)
+        import json
+        for f in sorted((TOOLS.parent / "tasks").glob("*/taskspec.json")):      # every written Engineer task
+            ts = json.loads(f.read_text())
+            if ts.get("track") == "engineer":
+                r = ts["seat_resources"]
+                self.assertEqual((r["memory"], r["pids"], r["cpus"]), ("32GiB", 8192, 16), f.parent.name)
+
+    def test_split_sums_to_pool(self):
+        p = self.run_with({}, True, g.pool)                # an Engineer seat: 32g (Chi 11-01)
+        self.assertEqual(p["memory_mib"], {"player": 26624, "practice": 4096, "skill": 2048})
+        p = self.run_with({}, False, g.pool)               # no practice service: its share goes to the player
+        self.assertEqual(p["memory_mib"], {"player": 30720, "skill": 2048})
+        with self.assertRaises(ValueError):
+            self.run_with({"split": {"player": "28g"}}, True, g.pool)
         with self.assertRaises(ValueError):
             self.run_with({"cores": 6}, True, g.pool)
 

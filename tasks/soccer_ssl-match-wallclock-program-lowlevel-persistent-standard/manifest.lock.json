@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4913d03b1afb39a402963b03ae6cf113842c7e8e50662460fd49ec6bd43d40d9",
+   "digest": "sha256:f6c5f0a0461bd0f995cc6f6afab9aae002f9de9b0deddcd0656dbf731d4e65dc",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.11"
   },
   "judge": {
-   "digest": "sha256:6c79b79f30b34c7779e970db6c2a51532eb078e8e6e175a494a8cc5dda5d3c8a",
+   "digest": "sha256:8851e9fe1ecf34ef587966f9addb97435c305afff546aa53175993b07bc204ad",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4c5c2c71392e383f00e87f075ab394bbe65aac0548c2c0d694357901b28153b3",
+   "digest": "sha256:9da0e0351fc924b0f9f3a5442f747564aa4147d8aff2ff02327c20b6d66655e0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:82304ade82bea9d2e5c8414ebeaa04b0c8d86b6f1608dcce937eee439b733c3d",
+   "digest": "sha256:b65a2518e94e9fdc5fe2456dfdcf596610802860d3caa8ccd9f6aa2f90f23e12",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.11"
   },
   "robot_assets": {
    "digest": "sha256:5cfb58107baaf4e92238c10fa9597e0bc45ccccef8bfc74f754ac2a7687dc69b",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ba309b6489a7239e68303d56b3359efb3cfbb5037f80ce0c8f79a53965cfd80b",
+   "digest": "sha256:6fb789c0018303af725b130cd62be243fb731f81cc5040b286f407ed5e5d72d3",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c2a48edebc75c876cd266105e17a7129bd80b191ae9ab3391c68ca8e3d5a0c7c",
+  "digest": "sha256:cd9986e5401444fc1fdb79dba9074d2e865a5630b11de8edf68de81b756b5594",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.11",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -111,8 +111,8 @@
     "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
+    "path": "seat_resources.memory",
+    "why": "split per container today (player + practice), not one pool per seat"
    }
   ],
   "generator": "gen-2",
@@ -136,7 +136,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:55d6f91ca09f5b05a91dc86038190a812eeb22683aee39631b97052feaa16dc0",
+  "digest": "sha256:f84bb6731ebf843b81db1dfbd475b0fc07a0ed1228b545c0dee5b9a391faee4c",
   "path": "taskspec.json"
  }
 }

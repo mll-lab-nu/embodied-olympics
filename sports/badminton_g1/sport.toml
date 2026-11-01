@@ -284,7 +284,7 @@ forfeit = 0.0
 range = [0, 1]
 
 [pool]                                 # (a seat's vCPUs: its track's budget, framework/task/defaults.toml [seat.cpus])
-memory = "16g"
+# memory: Athlete seats 16g (the pool default); Engineer seats 32g, pids 8192 (Chi 11-01: framework/task/defaults.toml [seat.memory] / [seat.pids], every sport)
 
 [seat]                                 # every task's player image: the physics the rules state, as code (the toolkit)
 files = { "/opt/ro/lib/court.py" = "court.py", "/opt/ro/lib/contact.py" = "contact.py" }
@@ -367,7 +367,7 @@ format = "match"                      # (framework/task/defaults.toml [seat] gpu
 action_level = "low"                  # preparation (the Athlete tasks: [timing] 30 min)
 agent_timeout_s = 23400               # 6.5 h: 2 h of preparation + the match (at x1 a few minutes of play) + up to 40 reviews of 300 s
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1 }             # (the seat's vCPUs: the Engineer track's budget)
+pool = { gpus = 1 }             # (the seat's vCPUs: the Engineer track's budget)
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
@@ -379,7 +379,7 @@ format = "duel"
 action_level = "low"
 agent_timeout_s = 23400               # as the match: 2 h of preparation, one GPU per seat (two per duel)
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1 }
+pool = { gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
@@ -398,7 +398,7 @@ action_level = "low"
 continuity = "persistent"
 agent_timeout_s = 23400
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1 }
+pool = { gpus = 1 }
 slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1 (the Athlete tasks stay at
                                       # [timing] slowdown: the platform's stroke planner cannot plan within L at x1, X1SPORTS)
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ea89d37b281e11808b4c1d2cc5ddd5cfccebafb1a6bc00260b3300166846305d",
+   "digest": "sha256:a4ca432d3521904c95ec4abfb4fae07d34d7a69411df272dc03fb1a5bc4578a4",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.10"
+   "ref": "eo-host@0.5.11"
   },
   "judge": {
-   "digest": "sha256:43cab93773aa70088943c043692c629b257a6f784c912576dddc138926d33774",
+   "digest": "sha256:ee99f96105dcfbe95f08628115fb3c169d4d9c0c55dc3f0789c455862fbcb980",
    "ref": "drone-judge@drone-race-13+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.10"
+   "ref": "renderers@0.5.11"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d73fa8b1fc1c9edfec02691fe7f9ce5b9e1ada72257be28a182a49dcb070e8fa",
+   "digest": "sha256:2d409fd35e181d99da256b97ff60d2efa37bd11c4b0ab97fb81db8d6f1704bf5",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-13+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:30ab8ab0e8a71951d341b69bd90581c0b20f91a2b93fab18d6343aaf6a63cf84",
+   "digest": "sha256:64dd892065de064c3598a64e8ebb08db5d463cf7644d26dd2d7325f2773196e1",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-13+core-0.2"
   }
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.10",
+  "core": "0.5.11",
   "gaps": [
    {
     "path": "slots.first.meaning",

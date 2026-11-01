@@ -803,10 +803,11 @@ def blas_threads_line(d, t) -> str:
 
 def resource(d, t) -> dict:
     """TaskSpec `resource`: the seat's vCPUs (seat_cpus: the track's budget, Chi 10-31) and the seat's pool's memory
-    and GPUs (sport.toml [pool]), else the player container's own memory limit and no GPU."""
-    if d.get("pool") is None and t.get("pool") is None:
+    and GPUs (pool_decl: the track's framework seat over sport.toml [pool]), else the player container's own memory
+    limit and no GPU."""
+    p = pool_decl(d, t)
+    if p is None:
         return {"cpus": seat_cpus(d, t), "memory": "4g", "gpus": 0}
-    p = {"memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
     if int(p["gpus"]) and per_robot_team(d, t):    # Chi 10-31: an untuned per-robot team format gets no GPU yet
         raise ValueError(f"{t.get('id')}: a per-robot Engineer team format has no GPU yet (machine not set, Chi 10-31)")
     return {"cpus": seat_cpus(d, t), "memory": str(p["memory"]), "gpus": int(p["gpus"])}
@@ -1637,6 +1638,41 @@ def timing_env(d, t) -> dict:
     return env
 
 
+def seat_floor(d, t) -> dict | None:
+    """The track's framework seat size (Chi 11-01, SEATRES): {"memory": the seat pool's memory, "pids": the player
+    container's pids limit} from framework/task/defaults.toml [seat.memory] / [seat.pids] (Engineer: 32g, 8192 for
+    every sport), None for a track without one (Athlete: the sport's [pool], else the player container's own)."""
+    tr = track(d, t)
+    seat = task_defaults.load()["seat"]
+    mem, pids = (seat.get("memory") or {}).get(tr), (seat.get("pids") or {}).get(tr)
+    if (mem is None) != (pids is None):
+        raise ValueError(f"framework/task/defaults.toml: [seat.memory] and [seat.pids] name the {tr} track together")
+    return None if mem is None else {"memory": str(mem), "pids": int(pids)}
+
+
+def pool_mib(v) -> int:
+    """A [pool] memory size ("16g", "512m") in MiB."""
+    s = str(v).strip().lower().rstrip("b")
+    mult = {"g": 1024, "m": 1}
+    if s[-1:] in mult:
+        return int(float(s[:-1]) * mult[s[-1]])
+    raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
+
+
+def pool_decl(d, t) -> dict | None:
+    """The seat pool's declaration: the track's framework seat (seat_floor; an Engineer seat always has a pool), under
+    sport.toml [pool] and the task entry's `pool = {...}` over the defaults (memory 16g, no GPU); None: no pool (the
+    player container's own limits, an Athlete task without [pool]). A memory below the track's is refused."""
+    floor = seat_floor(d, t)
+    if d.get("pool") is None and t.get("pool") is None and floor is None:
+        return None
+    p = {"memory": floor["memory"] if floor else "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    if floor and pool_mib(p["memory"]) < pool_mib(floor["memory"]):
+        raise ValueError(f"[pool] memory = {p['memory']!r}: the {track(d, t)} seat's is {floor['memory']} for every "
+                         "sport (framework/task/defaults.toml [seat.memory], Chi 11-01); raise it or delete it")
+    return p
+
+
 def pool(d, t) -> dict | None:
     """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits.
 
@@ -1651,18 +1687,13 @@ def pool(d, t) -> dict | None:
         split = {player = "10g", practice = "4g", skill = "2g"}   # memory; a role the task lacks gives its share to
                                                                   # the player; default practice 4g, skill = inloop's
         pids = {player = 512, practice = 256, skill = 64}
+    An Engineer seat always has a pool, of the track's framework size (seat_floor: Chi 11-01, memory 32g and player
+    pids 8192 for every sport); a sport's [pool] may raise those, never lower them.
     Returns {"cpus", "gpus", "memory_mib": {role: MiB}, "pids": {role: n}, "roles": [...]} for the task's roles."""
-    if d.get("pool") is None and t.get("pool") is None:
+    p = pool_decl(d, t)
+    if p is None:
         return None
-
-    def mib(v) -> int:
-        s = str(v).strip().lower().rstrip("b")
-        mult = {"g": 1024, "m": 1}
-        if s[-1:] in mult:
-            return int(float(s[:-1]) * mult[s[-1]])
-        raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
-
-    p = {"memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    mib = pool_mib
     if "cpus" in p:                                # Chi 10-31: one seat budget per track for every sport
         raise ValueError(f"[pool] cpus = {p['cpus']}: a seat's vCPUs are its track's budget (framework/task/"
                          "defaults.toml [seat.cpus]: Athlete 4, Engineer 8), never a sport's; delete cpus")
@@ -1672,9 +1703,13 @@ def pool(d, t) -> dict | None:
     il = inloop(d, t)
     roles = ["player"] + (["practice"] if has_sidecar(d, t) else []) + (["skill"] if il is not None else [])
     split = {"practice": "4g", "skill": (il or {}).get("memory", "2g"), **(p.get("split") or {})}
-    pids = {"player": 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
+    floor = seat_floor(d, t)
+    pids = {"player": floor["pids"] if floor else 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
     for k in (set(split) | set(pids)) - {"player", "practice", "skill"}:
         raise ValueError(f"[pool] split/pids: unknown role {k!r} (player | practice | skill)")
+    if floor and int(pids["player"]) < floor["pids"]:
+        raise ValueError(f"[pool] pids player = {pids['player']}: the {track(d, t)} seat's is {floor['pids']} for "
+                         "every sport (framework/task/defaults.toml [seat.pids], Chi 11-01); raise it or delete it")
     total = mib(p["memory"])
     mem = {r: mib(split[r]) for r in roles if r != "player"}
     mem["player"] = mib(split["player"]) if "player" in split else total - sum(mem.values())
