@@ -287,13 +287,16 @@ def compensate(st, v_robot, k_toss: int, k_c: int, wind, rest):
 def rehearse(control: str, p, k_toss, v_robot, k_c, noise: int, seed: int = 0):
     """The recipe served 1 + noise times: the nominal one (standing SETTLES[0], no wind), then from a random one of
     SETTLES in a random wind of up to WIND_MAX (its reading WIND_READ off: the toss made up for it, compensate), the
-    released ball scattered by TOSS_NOISE. Each (the ball as it left the right palm (position, velocity) or None: no
+    released ball scattered by TOSS_NOISE, the joint sensors' noise drawn anew (its own stream per service). Each (the ball as it left the right palm (position, velocity) or None: no
     clean touch of the right palm, missed, met by the left palm or the body; the wind (x, y)); the limits of the
     nominal one."""
     g, out, lim = np.random.default_rng(seed), [], None
     for j in range(1 + noise):
         u = base(control, int(g.integers(len(SETTLES))) if j else 0).copy()
         if j:
+            sense = u.arbs[0].sense                        # the joint sensors (bodies/sensing.py): a stream of its own
+            if sense is not None:                          # for each scattered service (the nominal one: the base's)
+                sense.rng = np.random.Generator(np.random.PCG64(np.random.SeedSequence([seed, j, sense.stream, 416])))
             s_, a_ = g.uniform(0.0, WIND_MAX), g.uniform(-math.pi, math.pi)
             wind = np.array([s_ * math.cos(a_), s_ * math.sin(a_)])
             read = wind + g.normal(0.0, WIND_READ, 2)

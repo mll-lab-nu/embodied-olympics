@@ -198,7 +198,8 @@ class Defer(Exception):
     (Team.gate), which the play made off the thread passes too."""
 
 
-VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "timing", "outbox", "defer", "passed")
+VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "procs", "timing", "outbox", "defer",
+            "passed")
 ROLLBACK = ("wait", "serving", "seen", "aimed", "serve_err", "served_to", "planned", "attack", "ball_key", "block")
                                                        # what a play may change before it meets a plan (and its random
                                                        # stream): put back then (Team.act)
@@ -216,6 +217,8 @@ class Team:
         self.planning = lag is not None                 # the Host asks for the pair's commands (due): it plans. A
         self.job, self.ready, self.done = None, [], -1  # replay never does (the rows carry the commands): the play
         self.n_jobs, self.pool, self.outbox, self.defer = 0, None, None, False   # being planned; rows due; the step
+        self.procs = 0                                  # its planner's processes for a play's parts (planproc.pmap;
+                                                        # a platform seat live: its CPUs but the program's and the planner's)
         self.passed = None                              # the gate a play off the thread passed at its snapshot
         self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
                        "inline": 0}                     # (adopted)
@@ -302,7 +305,7 @@ class Team:
             (self.lag or 0)
         self.n_jobs += 1
         if self.pool is None:
-            self.pool = planproc.Worker(m.W.xml, m.W.n)
+            self.pool = planproc.Worker(m.W.xml, m.W.n, self.procs)
         self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
         ahead = Ahead(m, referee=not self.peer())
         self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate),
@@ -621,11 +624,12 @@ class Team:
         BEST_AZ by default) by `robots` at trunk height tz, the nearest its robot gets by the contact first (rx_short,
         RX_AZ_COST):
         [(cost, robot, arm, angle, (the time, the palm's centre, the normal, where to stand, the heading))]."""
-        out = []
-        for arm, az in arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]:
-            got = P.block_plan(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4], tz,
-                               self.returns(nxt), self.tech.get("rise", RISE), az, self.tech.get("iters", BEST_ITERS),
-                               self.tech.get("swing", 0.0), PUSH_Z0 if nxt > 1 else (1.0,))
+        out, arms = [], arms or [(a, z) for a in ("right", "left") for z in BEST_AZ]
+        plans = planproc.pmap(P.block_plan, [(self.m.body, self.flight, path, h, arm, (h * SET[0], SET[1]), COURT[:4],
+                                              tz, self.returns(nxt), self.tech.get("rise", RISE), az,
+                                              self.tech.get("iters", BEST_ITERS), self.tech.get("swing", 0.0),
+                                              PUSH_Z0 if nxt > 1 else (1.0,)) for arm, az in arms])
+        for (arm, az), got in zip(arms, plans):          # (each its own: in the planner's processes, if it has them)
             if got is None or got[0] < 0.3:
                 continue
             out += [(self.rx_short(i, got[3], got[4], got[0]) + RX_AZ_COST * az, i, arm, az, got) for i in robots]
@@ -1320,6 +1324,10 @@ class Seat:
         self.L = int(m.seat_lat)
         self.team = team(m, [i for i in range(4) if m.team[i] == "scripted"], int(cfg.level or 1), lag=m.seat_lag)
         self.live = getattr(cfg, "slowdown", None) is not None
+        if self.live:                                    # its planner's processes: the seat's CPUs but this one's and
+            self.team.procs = max(0, int((cfg.platform_seat or {}).get("cpus") or 0) - 2)     # the planner's; all
+            self.team.pool = planproc.Worker(m.W.xml, m.W.n, self.team.procs)   # started now (the first play's plan
+                                                         # would wait a second for them)
         self.b, self.rows = 0, {}                        # the next boundary to play (the copy at its state); rows by step
 
     def decide(self, job) -> dict:

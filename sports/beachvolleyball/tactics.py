@@ -54,21 +54,26 @@ class Flight:
         V = np.array(V, float)
         P = np.broadcast_to(np.asarray(p, float), V.shape).copy()
         land, cross = np.full((len(V), 3), np.nan), np.full((len(V), 2), np.nan)
-        top, alive, t = P[:, 2].copy(), np.ones(len(V), bool), 0.0
-        while t < t_max and alive.any():
-            ix = np.flatnonzero(alive)
-            u = V[ix] - self.wind
+        top, t = P[:, 2].copy(), 0.0
+        ix, crossed = np.arange(len(V)), np.zeros(len(V), bool)     # (the flights still up, packed: each row's
+        while t < t_max and len(ix):                                 # arithmetic as the whole set's, bit for bit)
+            u = V - self.wind
             a = G - self.k * np.linalg.norm(u, axis=1, keepdims=True) * u
-            P1 = P[ix] + V[ix] * dt + 0.5 * a * dt * dt
-            c = (np.sign(P[ix, 0]) != np.sign(P1[:, 0])) & np.isnan(cross[ix, 0])
-            s = P[ix[c], 0] / (P[ix[c], 0] - P1[c, 0])
-            cross[ix[c]] = (P[ix[c]] + s[:, None] * (P1[c] - P[ix[c]]))[:, 1:][:, ::-1]
+            P1 = P + V * dt + 0.5 * a * dt * dt
+            c = (np.sign(P[:, 0]) != np.sign(P1[:, 0])) & ~crossed
+            if c.any():
+                s = P[c, 0] / (P[c, 0] - P1[c, 0])
+                cross[ix[c]] = (P[c] + s[:, None] * (P1[c] - P[c]))[:, 1:][:, ::-1]
+                crossed |= c
             top[ix] = np.maximum(top[ix], P1[:, 2])
             down = P1[:, 2] < self.r
-            s = (P[ix[down], 2] - self.r) / (P[ix[down], 2] - P1[down, 2])
-            land[ix[down]] = np.c_[(P[ix[down]] + s[:, None] * (P1[down] - P[ix[down]]))[:, :2], t + s * dt]
-            alive[ix[down]] = False
-            P[ix], V[ix] = P1, V[ix] + a * dt
+            V = V + a * dt
+            if down.any():
+                s = (P[down, 2] - self.r) / (P[down, 2] - P1[down, 2])
+                land[ix[down]] = np.c_[(P[down] + s[:, None] * (P1[down] - P[down]))[:, :2], t + s * dt]
+                up = ~down
+                ix, crossed, P1, V = ix[up], crossed[up], P1[up], V[up]
+            P = P1
             t += dt
         return land, top, cross
 

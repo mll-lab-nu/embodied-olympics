@@ -13,6 +13,10 @@ copy would.
     fut = w.submit(fn, args, shared=[...])   # a concurrent.futures.Future of fn(*args), made in the worker
     w.close()                            # (also when the Worker is collected and at exit; the worker also ends when
                                          # its socket closes: the world's process gone)
+
+Worker(..., procs=N): the worker also keeps N processes of its own (on its CPUs: the platform seat's) for the plays'
+independent parts, pmap (scripted.Team.rx_stances: the stances of each arm and angle). The same results in the same
+order as without them (pmap runs them in turn when there are none): only the time changes.
 """
 from __future__ import annotations
 
@@ -28,13 +32,32 @@ import threading
 import traceback
 import types
 import weakref
-from concurrent.futures import Future
+from concurrent.futures import Future, ProcessPoolExecutor
 from multiprocessing.connection import Connection
 
 import mujoco
 import numpy as np
 
 _FIELDS: dict = {}                       # id(model) -> (model, the MjData fields of a fixed size)
+_POOL = None                             # (in a worker with procs: its processes for pmap)
+
+
+def _call(job):
+    fn, args = job
+    return fn(*args)
+
+
+def pmap(fn, jobs: list) -> list:
+    """[fn(*args) for args in jobs], in the worker's processes when it has them (the same results, in order)."""
+    if _POOL is None or len(jobs) < 2:
+        return [fn(*a) for a in jobs]
+    return list(_POOL.map(_call, [(fn, a) for a in jobs]))
+
+
+def _warm():
+    import plan  # noqa: F401
+    import tactics  # noqa: F401
+    return os.getpid()
 
 
 def fields(model) -> list:
@@ -92,11 +115,16 @@ class _In(pickle.Unpickler):
         return self.once[pid[1]]
 
 
-def serve(fd: int):
+def serve(fd: int, procs: int = 0):
     """(The worker, on socket `fd`.) The scene first (its XML and robots: the model, as World builds it), then jobs
     until the socket closes: each (run, blob) answered (True, result) or (False, the traceback); a job dropped before
-    it ran (run False) is only read (its once-sent objects kept)."""
+    it ran (run False) is only read (its once-sent objects kept). procs: its processes for pmap (started now)."""
+    global _POOL
     import robot as RB
+    if procs > 0:
+        import multiprocessing
+        _POOL = ProcessPoolExecutor(procs, mp_context=multiprocessing.get_context("spawn"))
+        [f.result() for f in [_POOL.submit(_warm) for _ in range(procs)]]
     conn = Connection(fd)
     xml, n = conn.recv()
     model = mujoco.MjModel.from_xml_string(xml)
@@ -122,10 +150,11 @@ class Worker:
     """One planner process and the thread that feeds it (jobs in turn, as a one-thread pool: a job cancelled before it
     started never runs)."""
 
-    def __init__(self, xml: str, n: int):
+    def __init__(self, xml: str, n: int, procs: int = 0):
         ours, theirs = socket.socketpair()               # (a fresh interpreter, not multiprocessing's spawn: that
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))   # imports __main__ again)
-        self.proc = subprocess.Popen([sys.executable, "-c", f"import planproc; planproc.serve({theirs.fileno()})"],
+        self.proc = subprocess.Popen([sys.executable, "-c",
+                                      f"import planproc; planproc.serve({theirs.fileno()}, {int(procs)})"],
                                      pass_fds=(theirs.fileno(),), env=env)
         theirs.close()
         self.conn = Connection(ours.detach())

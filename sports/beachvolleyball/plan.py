@@ -466,21 +466,34 @@ def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
         f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
-    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters)
+
+    def jac(x):                                          # (res's derivatives: each joint turns what lies past it
+        c, nn, o, a = body.fk(np.zeros(3), np.eye(3), side, x)   # about its axis; the forearm only by the shoulder's)
+        f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
+        ax = a[free]
+        rows = [np.cross(ax, f).T * (np.array(free) < 3), np.cross(ax, nn if nn @ n >= 0 else -nn).T]
+        if p is not None:
+            rows.append(BLOCK_REACH * np.cross(ax, c - o[free]).T)
+        return np.vstack(rows + [0.02 * np.eye(len(free))])
+    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters, jac)
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
 
-def arm_lm(res, q, free, lo, hi, iters: int):
+def arm_lm(res, q, free, lo, hi, iters: int, jac=None):
     """Levenberg-Marquardt on an arm's joints `free` (within lo, hi) from angles q for the residual res(angles): at
-    most `iters` rounds (more than 60: on through 10^4 times more damping). (the angles, their residual)"""
+    most `iters` rounds (more than 60: on through 10^4 times more damping). jac(angles): res's derivatives along
+    `free` (else by finite differences: one forward kinematics in place of six a round). (the angles, their residual)"""
     r, lam = res(q), 1e-2
     for _ in range(iters):
-        J = np.empty((len(r), len(free)))
-        for c, k in enumerate(free):
-            dq = q.copy()
-            dq[k] += 1e-6
-            J[:, c] = (res(dq) - r) / 1e-6
+        if jac is not None:
+            J = jac(q)
+        else:
+            J = np.empty((len(r), len(free)))
+            for c, k in enumerate(free):
+                dq = q.copy()
+                dq[k] += 1e-6
+                J[:, c] = (res(dq) - r) / 1e-6
         step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
         q1 = q.copy()
         q1[free] = np.clip(q[free] + step, lo[free], hi[free])
@@ -512,7 +525,13 @@ def push_arm(body: Body, side: str, p, n, seed, iters: int = 40):
     def res(x):
         c, nn, _, _ = body.fk(np.zeros(3), np.eye(3), side, x)
         return np.concatenate([PUSH_REACH * (c - p), (nn if nn @ n >= 0 else -nn) - n, 0.02 * (x - q0)[free]])
-    q, r = arm_lm(res, q, free, lo, hi, iters)
+
+    def jac(x):                                          # (res's derivatives, as block_arm's)
+        c, nn, o, a = body.fk(np.zeros(3), np.eye(3), side, x)
+        ax = a[free]
+        return np.vstack([PUSH_REACH * np.cross(ax, c - o[free]).T, np.cross(ax, nn if nn @ n >= 0 else -nn).T,
+                          0.02 * np.eye(len(free))])
+    q, r = arm_lm(res, q, free, lo, hi, iters, jac)
     return q if np.linalg.norm(r[:3]) < 0.003 * PUSH_REACH and np.linalg.norm(r[3:6]) < 0.02 else None
 
 

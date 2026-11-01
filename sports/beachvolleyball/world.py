@@ -119,7 +119,8 @@ FALL_LOAD_N, FALL_LOAD_S = 82.0, 0.1               # G1 sport; World.fallen): th
 
 class PowerMeter:
     """Each robot's positive mechanical power, recorded only (final.json power): the sum over its 29 joints of
-    max(0, tau qd) after every physics step (tau the torque applied, after the motors' curves: the actuators' ctrl; qd
+    max(0, tau qd) after every physics step (tau the torque applied, after the motors' curves: MuJoCo's actuator_force,
+    not ctrl: under the implicit PD (#489) ctrl = tau + kd qd and the actuator's bias takes kd qd off again; qd
     the joint's speed), its mean over each control step (the peak, and the steps above POWER_PEAK_W) and its moving
     mean over the last POWER_WINDOW_S (the peak, and the windows above POWER_SUSTAINED_W: one ends at each control
     step), each peak with its game time. Vector operations on the world thread (a few microseconds a physics step)."""
@@ -134,7 +135,7 @@ class PowerMeter:
 
     def add(self, d):
         """After a physics step."""
-        self.acc += np.maximum(d.ctrl[self.aid] * d.qvel[self.vadr], 0.0).sum(axis=1)
+        self.acc += np.maximum(d.actuator_force[self.aid] * d.qvel[self.vadr], 0.0).sum(axis=1)
 
     def close(self, t: float):
         """After a control step of SUB physics steps that ended at game time t."""

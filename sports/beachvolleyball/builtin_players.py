@@ -549,16 +549,20 @@ def serve_rows(lib, body: Body, state, arms_now, params, n_w: int, n_h: int, k_t
     return Q, QD, None
 
 
-def arm_lm(res, q, free, lo, hi, iters: int):
+def arm_lm(res, q, free, lo, hi, iters: int, jac=None):
     """Levenberg-Marquardt on an arm's joints `free` (within lo, hi) from angles q for the residual res(angles): at
-    most `iters` rounds (more than 60: on through 10^4 times more damping). (the angles, their residual)"""
+    most `iters` rounds (more than 60: on through 10^4 times more damping). jac(angles): res's derivatives along
+    `free` (else by finite differences: one forward kinematics in place of six a round). (the angles, their residual)"""
     r, lam = res(q), 1e-2
     for _ in range(iters):
-        J = np.empty((len(r), len(free)))
-        for c, k in enumerate(free):
-            dq = q.copy()
-            dq[k] += 1e-6
-            J[:, c] = (res(dq) - r) / 1e-6
+        if jac is not None:
+            J = jac(q)
+        else:
+            J = np.empty((len(r), len(free)))
+            for c, k in enumerate(free):
+                dq = q.copy()
+                dq[k] += 1e-6
+                J[:, c] = (res(dq) - r) / 1e-6
         step = np.linalg.solve(J.T @ J + lam * np.eye(len(free)), -J.T @ r)
         q1 = q.copy()
         q1[free] = np.clip(q[free] + step, lo[free], hi[free])
@@ -591,7 +595,16 @@ def block_arm(body: Body, side: str, n, seed, p=None, iters: int = 60):
         f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
         reach = [] if p is None else BLOCK_REACH * (c - p)
         return np.concatenate([f - n, (nn if nn @ n >= 0 else -nn) - n, reach, 0.02 * (x - q0)[free]])
-    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters)
+
+    def jac(x):                                          # (res's derivatives: each joint turns what lies past it
+        c, nn, o, a = body.fk(np.zeros(3), np.eye(3), side, x)   # about its axis; the forearm only by the shoulder's)
+        f = (o[4] - o[3]) / np.linalg.norm(o[4] - o[3])
+        ax = a[free]
+        rows = [np.cross(ax, f).T * (np.array(free) < 3), np.cross(ax, nn if nn @ n >= 0 else -nn).T]
+        if p is not None:
+            rows.append(BLOCK_REACH * np.cross(ax, c - o[free]).T)
+        return np.vstack(rows + [0.02 * np.eye(len(free))])
+    q, r = arm_lm(res, q, free, lo + MARGIN, hi - MARGIN, iters, jac)
     ok = np.linalg.norm(r[3:6]) < 0.02 and np.linalg.norm(r[:3]) < (0.02 if p is None else 0.1)
     return q if ok else None
 
@@ -730,21 +743,26 @@ class Flight:
         V = np.array(V, float)
         P = np.broadcast_to(np.asarray(p, float), V.shape).copy()
         land, cross = np.full((len(V), 3), np.nan), np.full((len(V), 2), np.nan)
-        top, alive, t = P[:, 2].copy(), np.ones(len(V), bool), 0.0
-        while t < t_max and alive.any():
-            ix = np.flatnonzero(alive)
-            u = V[ix] - self.wind
+        top, t = P[:, 2].copy(), 0.0
+        ix, crossed = np.arange(len(V)), np.zeros(len(V), bool)     # (the flights still up, packed: each row's
+        while t < t_max and len(ix):                                 # arithmetic as the whole set's, bit for bit)
+            u = V - self.wind
             a = G - self.k * np.linalg.norm(u, axis=1, keepdims=True) * u
-            P1 = P[ix] + V[ix] * dt + 0.5 * a * dt * dt
-            c = (np.sign(P[ix, 0]) != np.sign(P1[:, 0])) & np.isnan(cross[ix, 0])
-            s = P[ix[c], 0] / (P[ix[c], 0] - P1[c, 0])
-            cross[ix[c]] = (P[ix[c]] + s[:, None] * (P1[c] - P[ix[c]]))[:, 1:][:, ::-1]
+            P1 = P + V * dt + 0.5 * a * dt * dt
+            c = (np.sign(P[:, 0]) != np.sign(P1[:, 0])) & ~crossed
+            if c.any():
+                s = P[c, 0] / (P[c, 0] - P1[c, 0])
+                cross[ix[c]] = (P[c] + s[:, None] * (P1[c] - P[c]))[:, 1:][:, ::-1]
+                crossed |= c
             top[ix] = np.maximum(top[ix], P1[:, 2])
             down = P1[:, 2] < self.r
-            s = (P[ix[down], 2] - self.r) / (P[ix[down], 2] - P1[down, 2])
-            land[ix[down]] = np.c_[(P[ix[down]] + s[:, None] * (P1[down] - P[ix[down]]))[:, :2], t + s * dt]
-            alive[ix[down]] = False
-            P[ix], V[ix] = P1, V[ix] + a * dt
+            V = V + a * dt
+            if down.any():
+                s = (P[down, 2] - self.r) / (P[down, 2] - P1[down, 2])
+                land[ix[down]] = np.c_[(P[down] + s[:, None] * (P1[down] - P[down]))[:, :2], t + s * dt]
+                up = ~down
+                ix, crossed, P1, V = ix[up], crossed[up], P1[up], V[up]
+            P = P1
             t += dt
         return land, top, cross
 
@@ -1347,6 +1365,7 @@ class Reference:
         self.high = spec.get("action_level") == "high"
         self.body = Body(spec["robot"])
         self.stand = spec["robot"]["walking"]["stand_trunk_m"]
+        self.nav_lag = LAG                                             # the walker's lags (navigation's model)
         self.vmax = np.array([j["speed_rad_s"] for j in spec["robot"]["joints"]][15:])
         self.flight = Flight(spec["ball"] | {"air_density_kg_m3": spec["air_density_kg_m3"]})
         strokes = spec.get("strokes") or {}                            # the platform's strokes (high level: /spec;
@@ -1485,7 +1504,7 @@ class Reference:
         k = int(round(t * RATE))
         for _, e in sorted((ch["walk"][0], e) for e, ch in self.ch.items() if ch.get("nav") is not None
                            and e in st["robots"] and self.sent.get(e, [None])[0] is ch["walk"]):
-            ch, rob = self.ch[e], st["robots"][e]
+            ch, rob = self.ch[e], self.robot(st, e)
             if k - ch["walk"][0] < WALK_EVERY * RATE:
                 break
             nav, p = ch["nav"], np.array([rob["x"], rob["y"]])
@@ -1575,6 +1594,10 @@ class Reference:
             return (0.5 * self.sock_wind + sum(s * w for s, w in self.flights.values())) / (0.5 + span)
         return np.median(np.array([w for _, w in self.flights.values()]), axis=0)
 
+    def robot(self, st, e) -> dict:
+        """Robot e's state as the navigation reads it (OpenReference: with its own walking command in force)."""
+        return st["robots"][e]
+
     # ------------------------------------------------------------------ intents
     def send(self, st, e, cmd):
         """Lower an intent into the robot's channels with the planner's copy (the reason if it cannot be done), and
@@ -1602,9 +1625,10 @@ class Reference:
 
     def lower(self, st, e, cmd, ch):
         """The planner's copy on channel dict ch (as the high level does it): None, or why it cannot be done."""
-        rob, k = st["robots"][e], int(round(st["time_s"] * RATE))
+        rob, k = self.robot(st, e), int(round(st["time_s"] * RATE))
         if cmd["type"] == "move":
-            nav = Navigator(self.spec["robot"]["walking"], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True)
+            nav = Navigator(self.spec["robot"]["walking"], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True,
+                            lag=self.nav_lag)
             ch["walk"], ch["nav"] = (k, rows(nav, rob, HORIZON)), nav
         elif cmd["type"] == "toss":
             got, why = toss(self.body, rob, rob["arm_targets"], cmd["height"])
@@ -1954,16 +1978,18 @@ class Reference:
 
 def load_own(name: str, tag: str):
     """A fresh module of our reference's own file <name>.py (lowlevel/reference; in a task solution/skill): its copy of
-    the stroke library (strokes.py) and its hit, never the platform's (camera only: no import of the simulator's)."""
+    the stroke library (strokes.py) and its hit, never the platform's (camera only: no import of the simulator's); or
+    its walking, runner/runner.py with its weights (the platform-trained running policy, which our reference brings as
+    any player program may bring its own controller: in a task solution/runner, sport.toml [modes.low] oracle_files)."""
     import os
     import sys
     here = os.path.dirname(os.path.abspath(__file__))
-    for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+    for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference"), os.path.join(here, "runner")):
         f = os.path.join(d, f"{name}.py")
         if os.path.isfile(f):
             break
     else:
-        raise FileNotFoundError(f"{name}.py: neither solution/skill nor lowlevel/reference")
+        raise FileNotFoundError(f"{name}.py: not in solution/skill, lowlevel/reference or runner")
     mod = type(sys)(f"bv_open_{name}_{tag}")
     mod.__file__ = f
     with open(f) as fh:
@@ -1990,17 +2016,370 @@ class LocalSkill:
         return None if f is None else f(*args, state=state, spec=self.spec)
 
 
+# ------------------------------------------------------------------------------------------------ our own body control
+WAIST_J = slice(12, 15)               # /spec robot joints order: the waist (ARMS above is the arm count)
+BRACE = True                        # a server stands braced (its legs held at the stance, stiff) until after its stroke;
+                                    # False: on the runner, standing
+BRACE_KP, BRACE_KD = 8.0, 3.0       # the braced legs' gains: the runner's x these (at the runner's own gains a still
+                                    # stance falls within 1.3 s; x 8 stands)
+BRACE_AFTER = 0.4                   # s: a server stays braced this long after its stroke's contact
+ROWS = 4                            # rows per joints command (one per control step; the last holds if the next is late)
+DECIDE_EVERY = 5                    # control steps between two of the reference's decisions in local play (its act)
+LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
+                                    # effect, as on the live service at x1 (there it is measured)
+
+
+class Legs:
+    """One robot's legs under our own program (no walking policy is given): our runner (runner/runner.py, the
+    platform-trained running policy, the same weights as the scripted pair's) every 20 ms from the robot's own sensors
+    carried forward to the step its targets take effect, its command rate-limited as the platform installs it
+    (runner.CAP, runner.ACCEL); or braced: the stance at BRACE_KP x the runner's gains."""
+
+    def __init__(self, mod):
+        self.pol = mod.Runner(cap=mod.CAP)
+        self.step_max = np.asarray(mod.ACCEL, float) / RATE
+        self.reset()
+
+    def reset(self):
+        """A placed robot: the runner afresh (its history fills from the next tick), standing."""
+        self.pol.reset()
+        self.cmd = np.zeros(3)                     # the walking command in force (rate-limited)
+        self.k = None                              # the step of the last command update
+        self.tick_k = None                         # the effect step of the runner's last targets
+        self.prev = self.cur = (-1, self.pol.default.copy())   # (from step, the 12 leg targets): the last two
+        self.braced = False
+
+    def at(self, j):
+        """The leg targets in force at step j."""
+        return self.cur[1] if j >= self.cur[0] else self.prev[1]
+
+    def update(self, rob, want, k, eff, brace):
+        """At the state of step k (rob): the walking command towards `want` over the steps since the last update; the
+        runner's targets taking effect at step eff, every 2 control steps (rob carried forward to then); or the
+        braced stance from eff."""
+        n = 1 if self.k is None else max(0, k - self.k)
+        self.k = k
+        self.cmd = self.cmd + np.clip(np.asarray(want, float) - self.cmd, -n * self.step_max, n * self.step_max)
+        if brace:
+            if not self.braced:
+                self.braced, self.prev, self.cur = True, self.cur, (eff, self.pol.default.copy())
+            return
+        if self.braced:                            # off the brace: the runner afresh from the body now
+            self.braced, self.tick_k = False, None
+            self.pol.reset()
+        if self.tick_k is not None and eff < self.tick_k + 2:
+            return
+        dt = (eff - k) / RATE
+        q = np.asarray(rob["joints"], float) + np.asarray(rob["joint_speeds"], float) * dt
+        g = np.asarray(rob["pelvis_gyro"], float)
+        quat = quat_turn(np.asarray(rob["pelvis_quat"], float), g * dt)
+        self.prev, self.cur = self.cur, (eff, self.pol.step(quat, g, q, rob["joint_speeds"], self.cmd).copy())
+        self.tick_k = eff
+
+
+def quat_turn(q, w):
+    """Quaternion q (w, x, y, z) turned by the body-frame rotation vector w (rad)."""
+    a = float(np.linalg.norm(w))
+    if a < 1e-12:
+        return q
+    u = w / a
+    r = np.r_[math.cos(a / 2), u * math.sin(a / 2)]
+    w0, x0, y0, z0 = q
+    w1, x1, y1, z1 = r
+    return np.array([w0 * w1 - x0 * x1 - y0 * y1 - z0 * z1, w0 * x1 + x0 * w1 + y0 * z1 - z0 * y1,
+                     w0 * y1 - x0 * z1 + y0 * w1 + z0 * x1, w0 * z1 + x0 * y1 - y0 * x1 + z0 * w1])
+
+
+class Arms:
+    """One robot's arm targets by control step: its plans (from step k0: rows of q, qd, tau and gains), a later one
+    taking over from its k0 (waiting.py's rule); before the first, and after the last row, holding."""
+
+    def __init__(self, hold, kp, kd):
+        self.plans = []                            # [(k0, q, qd, tau, kp, kd)], by k0
+        self.hold = (np.asarray(hold, float), np.asarray(kp, float), np.asarray(kd, float))
+
+    def add(self, k0, body, kp, kd):
+        q = np.asarray(body["q"], float)
+        rows = lambda x: None if x is None else np.broadcast_to(np.asarray(x, float), q.shape)  # noqa: E731
+        gain = lambda x, d: np.broadcast_to(np.asarray(d if x is None else x, float), (14,))     # noqa: E731
+        plan = (int(k0), q, rows(body.get("qd")), rows(body.get("tau")), gain(body.get("kp"), kp),
+                gain(body.get("kd"), kd))
+        self.plans = [p for p in self.plans if p[0] < plan[0]][-1:] + [plan]   # (one before it: until its k0)
+
+    def at(self, j):
+        """(q, qd, tau, kp, kd) of the arms at step j (qd, tau None when the plan has none)."""
+        live = [p for p in self.plans if p[0] <= j]
+        if not live:
+            return self.hold[0], None, None, self.hold[1], self.hold[2]
+        k0, q, qd, tau, kp, kd = live[-1]
+        i = min(j - k0, len(q) - 1)
+        last = j - k0 >= len(q)
+        return q[i], (None if qd is None or last else qd[i]), (None if tau is None else tau[i]), kp, kd
+
+
 class OpenReference(Reference):
     """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's
-    decisions as raw commands from its own program: walking by walk_plan rows of its own navigation copy's commands
-    (the walker, an optional service; no goal at the low level), the hits made in its own process by our reference
-    skill (LocalSkill: arm plans at the platform's gains, the swing's torques as target offsets) and sent as plan
-    commands, the toss."""
+    decisions driving every joint from its own program, as a player's program must (no walking policy, no skill is
+    given: [seat.low] policies = []). Its legs: our runner (Legs; runner/runner.py, brought as a player program brings
+    its own controller), walking by its own navigation copy's commands, a server braced; its arms: the hits made in its
+    own process by our reference skill (LocalSkill: arm plans with their torques fed forward), the toss and the
+    two-hand services (Arms). One joints command per robot (all 29 targets, ROWS steps ahead) at every control step.
+    On the live service (play: UPDATE v0.1 3.5) a control thread sends them at every step from the state of the act's
+    own reply, carried forward to the step they take effect; a camera thread perceives each new frame and decides.
+    In local play (act) one robot's command per call, the robots in turn (every 2 steps each: the runner's 20 ms),
+    the decisions every DECIDE_EVERY steps."""
 
     def __init__(self, spec, seat, seed=0):
         skill = LocalSkill(spec, f"{seat}_{id(self)}")             # (its strokes: our skill's, as /spec strokes)
-        super().__init__(dict(spec, strokes=skill.mod.strokes_spec(), serves=skill.mod.serves_spec()), seat, seed,
-                         skill=skill)
+        self.run = own_module("runner")
+        robot = dict(spec["robot"], walking={**spec["robot"]["walking"], **self.run.WALKING})   # (our runner's)
+        super().__init__(dict(spec, robot=robot, strokes=skill.mod.strokes_spec(), serves=skill.mod.serves_spec()),
+                         seat, seed, skill=skill)
+        self.nav_lag = self.run.LAG
+        pd = (spec.get("open_control") or {}).get("pd") or {}
+        n = len(spec["robot"]["joints"])
+        self.kp0 = np.asarray(pd.get("kp", [0.0] * n), float)        # the platform's gains (a command without any)
+        self.kd0 = np.asarray(pd.get("kd", [0.0] * n), float)
+        self.ff = bool(pd.get("feedforward"))
+        self.legs, self.arms = {}, {}                                # robot -> Legs, Arms (the control layer)
+        self.brace_until = {}                                        # robot -> the last braced step
+        self.placed = None                                           # (score, situation) seen: a new placement
+        self.decided, self.turn = None, 0                            # local play: the last decision's step; whose
+        self.delay = LOCAL_DELAY                                     # steps from a state to its command's effect
+
+    # ------------------------------------------------------------------ the decisions
+    def robot(self, st, e) -> dict:
+        lg = self.legs.get(e)
+        return st["robots"][e] if lg is None else st["robots"][e] | {"walk": [float(x) for x in lg.cmd]}
+
+    def new_rally(self):
+        super().new_rally()
+        if hasattr(self, "arms"):
+            self.arms, self.brace_until = {}, {}
+
+    def think(self, view):
+        """The Reference's perception and decisions (its act) into the robots' channels: walks (ch walk), arm plans
+        (Arms), the server's brace; nothing is sent here."""
+        st = view["state"]
+        self.clock(view, st)
+        if st.get("situation") == "between_rallies" or "robots" not in st:
+            self.new_rally()
+            return
+        service = (st["score"]["you"] + st["score"]["opponent"], 1)
+        if service != self.points:
+            self.points = service
+            self.new_rally()
+        t = st["time_s"]
+        k = int(round(t * RATE))
+        self.see(view, st, frame_time(view, t))
+        if not self.queue:
+            self.decide(st, t)
+        for e, t_c in list(self.swings.items()):          # our skill's corrections of a hit under way
+            if t > t_c + 0.3 or e not in st["robots"]:
+                del self.swings[e]
+                continue
+            body = self.skill.call("step", state=st["robots"][e] | {"t": t, "step": k})
+            if body:
+                self.plan(st, e, body, k + 1)
+        while self.queue:
+            item = self.queue.pop(0)
+            e = item.get("entity")
+            if e not in st["robots"] or item["type"] == "rows":   # (rows: the walk is read from ch walk)
+                continue
+            if item["type"] == "toss_rows":                # its rows from the next step (none skipped)
+                body = self.arm_plan(e, st["robots"][e], self.ch[e]["arms"])
+                body.pop("k0")
+                self.plan(st, e, body, k + 1)
+            elif item["type"] == "hit":                    # our skill's hit, timed from this state
+                in_s = round(item.pop("at") - t, 4)
+                if in_s < 0.06:
+                    continue
+                self.swings[e] = t + in_s
+                body = self.skill.call("hit", in_s, *(item[x] for x in ("arm", "p", "n", "speed")),
+                                       state=st["robots"][e] | {"t": t, "step": k})
+                if body:
+                    self.plan(st, e, body, k + 1)
+            elif item["type"] == "plan":                   # a two-hand service's rows (serve_two)
+                self.plan(st, e, item, k + 1)
+                if self.aimed:
+                    self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
+        self.rewalk_all(st, k)
+
+    def plan(self, st, e, body, k0):
+        """An arm plan of robot e (its rows from step k0, or the body's own k0) into its Arms."""
+        if self.arms.get(e) is None:
+            self.arms[e] = Arms(st["robots"][e]["arm_targets"], OPEN_KP, OPEN_KD)
+        self.arms[e].add(body.get("k0", k0), body, OPEN_KP, OPEN_KD)
+
+    def rewalk_all(self, st, k):
+        """Every walking robot's rows planned again from where it is now, at least WALK_EVERY apart (around its
+        partner), until it is at its spot facing the way."""
+        for e, ch in self.ch.items():
+            if ch.get("nav") is None or ch.get("walk") is None or e not in st["robots"] \
+                    or k - ch["walk"][0] < WALK_EVERY * RATE:
+                continue
+            nav, rob = ch["nav"], self.robot(st, e)
+            p = np.array([rob["x"], rob["y"]])
+            dist = float(np.linalg.norm(nav.goal - p))
+            nav.there = dist < ARRIVED or nav.there and dist < LEAVE
+            if nav.there and abs(wrap(nav.face - rob["yaw"])) <= nav.face_tol:
+                continue
+            nav.via = detour(p, nav.goal, [(r["x"], r["y"]) for f, r in st["robots"].items() if f != e])
+            ch["walk"] = (k, rows(nav, rob, HORIZON))
+
+    # ------------------------------------------------------------------ the control layer
+    def placement(self, st) -> bool:
+        """Whether the robots were placed since the last state (a new rally): their legs and arms afresh."""
+        mark = (st.get("score", {}).get("you"), st.get("score", {}).get("opponent"),
+                st.get("situation") == "between_rallies")
+        new = mark != self.placed
+        self.placed = mark
+        return new
+
+    def command(self, st, e, k, first):
+        """Robot e's joints command from the state st (step k), its rows from step `first` (where it takes effect):
+        the legs (Legs, their targets new from k + delay), the waist held, the arms (Arms)."""
+        rob = st["robots"][e]
+        if rob.get("fallen"):
+            self.legs.pop(e, None)                     # (stood up again: afresh)
+            return None
+        lg = self.legs.get(e)
+        if lg is None:
+            lg = self.legs[e] = Legs(self.run)
+            lg.waist = np.asarray(rob.get("targets", rob["joints"])[WAIST_J], float)
+        ar = self.arms.get(e)
+        if ar is None:
+            ar = self.arms[e] = Arms(rob["arm_targets"], OPEN_KP, OPEN_KD)
+        ch = self.ch.get(e, {})
+        w, want = ch.get("walk"), np.zeros(3)
+        if w is not None and 0 <= k - w[0] < len(w[1]):
+            want = np.asarray(w[1][k - w[0]], float)
+        brace = BRACE and (st.get("situation") == "service" and st.get("serving") and st.get("server") == e
+                           or k <= self.brace_until.get(e, -1))
+        lg.update(rob, want, k, k + self.delay, brace)
+        kp_l, kd_l = lg.pol.kp * (BRACE_KP if lg.braced else 1.0), lg.pol.kd * (BRACE_KD if lg.braced else 1.0)
+        Q, QD, TAU = [], [], []
+        for j in range(first, first + ROWS):
+            qa, qda, taua, kp_a, kd_a = ar.at(j)
+            Q.append(np.r_[lg.at(j), lg.waist, qa])
+            QD.append(np.r_[np.zeros(15), np.zeros(14) if qda is None else qda])
+            TAU.append(np.r_[np.zeros(15), np.zeros(14) if taua is None else taua])
+            if j == first:
+                kp, kd = np.r_[kp_l, self.kp0[WAIST_J], kp_a], np.r_[kd_l, self.kd0[WAIST_J], kd_a]
+        cmd = {"type": "joints", "entity": e, "q": np.round(Q, 4).tolist(), "qd": np.round(QD, 3).tolist(),
+               "kp": np.round(kp, 3).tolist(), "kd": np.round(kd, 3).tolist()}
+        if self.ff:
+            cmd["tau"] = np.round(TAU, 3).tolist()
+        return cmd
+
+    def act(self, view):
+        """Local play (a call every control step): the decisions every DECIDE_EVERY steps, then one robot's command,
+        the robots in turn; the delay to the live service's emulated (its rows from now, new targets from
+        LOCAL_DELAY steps on)."""
+        st = view["state"]
+        if st.get("situation") == "between_rallies" or "robots" not in st:
+            self.think(view)
+            self.placement(st)
+            return None
+        if self.placement(st):
+            self.legs, self.arms = {}, {}
+        k = int(round(st["time_s"] * RATE))
+        if self.decided is None or k - self.decided >= DECIDE_EVERY or k < self.decided:
+            self.decided = k
+            self.think(view)
+        ents = sorted(st["robots"])
+        for _ in ents:
+            e = ents[self.turn % len(ents)]
+            self.turn += 1
+            cmd = self.command(st, e, k, k)
+            if cmd is not None:
+                return cmd
+        return None
+
+    def play(self, c):
+        """The x1 HTTP loop (core/client.py main calls it after start; UPDATE v0.1 3.5): the control thread sends one
+        batch of every robot's joints command per control step, from the state of the act's own reply (status when
+        there is none), each command's rows from the step it takes effect (the act's delay, measured from the replies)
+        and the runner's state carried forward to then; the camera thread perceives each new frame and decides (think)."""
+        import sys as _sys
+        import threading
+        import time as _time
+        _sys.setswitchinterval(0.0005)                 # (the control thread is not kept waiting behind the planning)
+        try:
+            period = float(((c.call("spec") or {}).get("timing") or {}).get("period_s") or 0.01)
+        except Exception:  # noqa: BLE001
+            period = 0.01
+        stop, eye = threading.Event(), type(c)(c.base, c.seat)
+        self.think_s, delays = [], []                  # diagnostics: the wall time of each think; the act's delays
+
+        def see():
+            seen = None
+            while not stop.is_set():
+                try:
+                    v = eye.call("observe", {})
+                except Exception:  # noqa: BLE001  (a dropped connection: try again)
+                    _time.sleep(0.2)
+                    continue
+                now = v.get("now") or {}
+                if now.get("done"):
+                    break
+                ob = v.get("observation") or {}
+                fr = ob.get("frames") or []
+                key = (fr[-1].get("step") if fr else None, now.get("step"))
+                if now.get("world") == "running" and key != seen:
+                    seen = key
+                    t0 = _time.monotonic()
+                    try:
+                        self.think({"state": now, "observation": ob})
+                    except Exception as exc:  # noqa: BLE001  (a decision's fault: the control goes on)
+                        print(f"think: {type(exc).__name__}: {exc}", file=_sys.stderr, flush=True)
+                    dt = _time.monotonic() - t0
+                    self.think_s.append(dt)
+                    _time.sleep(max(0.0, 0.8 * period - dt))
+                else:
+                    _time.sleep(0.2 * period)
+        th = threading.Thread(target=see, daemon=True)
+        th.start()
+        last_k, nxt = None, None
+        try:
+            while True:
+                now = nxt if nxt is not None else c.call("status")
+                nxt = None
+                if now.get("done"):
+                    return now
+                if now.get("http_status") or now.get("world") is None:
+                    _time.sleep(0.05)
+                    continue
+                if now.get("world") == "frozen":
+                    if now.get("phase") == "review" and not (now.get("ready") or {}).get(c.seat):
+                        why, plan = self.review(now)
+                        c.call("ready", {"why": why, "plan": plan})
+                    _time.sleep(0.1)
+                    continue
+                k = now.get("step")
+                if k == last_k:
+                    _time.sleep(0.2 * period)
+                    continue
+                last_k = k
+                if now.get("situation") == "between_rallies" or "robots" not in now:
+                    self.placement(now)
+                    continue
+                if self.placement(now):
+                    self.legs, self.arms = {}, {}
+                k = int(round(now["time_s"] * RATE))
+                first = k + self.delay
+                acts = [a for a in (self.command(now, e, k, first) for e in sorted(now["robots"])) if a is not None]
+                if not acts:
+                    continue
+                rep = c.act(acts)
+                got = rep.get("now") if not rep.get("http_status") else None
+                if isinstance(got, dict) and got.get("time_s") is not None:
+                    delays.append(int(round(got["time_s"] * RATE)) - k)
+                    if len(delays) >= 20:              # the act's delay: the median of the last ones
+                        self.delay = max(1, int(np.median(delays[-50:])))
+                    nxt = got
+        finally:
+            stop.set()
 
 
 class Random:
