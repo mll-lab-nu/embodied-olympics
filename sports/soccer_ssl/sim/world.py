@@ -44,7 +44,8 @@ SPORT = "soccer_ssl"
 REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-FIRMWARE = ("vel", "wheels")  # the low level's base commands (the Engineer track, lowlevel_api.py): the robot's own frame
+FIRMWARE = ("vel", "radio")  # the robot's firmware: vel (the base's velocity mode, robot frame; tests and tools) and
+# radio, one robot's RobotCommand of the SSL simulation protocol (the Engineer track, lowlevel_api.py; World._radio)
 COMMANDS = SKILLS + FIRMWARE + ("substitute",)
 VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
 # 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
@@ -315,6 +316,8 @@ class World:
         )
         self.queue: list = []
         self.events: list = []
+        self.radio_until: dict = {}  # rid -> game time its RobotCommand lapses (the firmware's command timeout)
+        self.radio_last: dict = {}   # rid -> its last RobotCommand's result (a command event only when it changes)
         self._ev_seen = 0
         self.pair_last = {}
         self.k = 0
@@ -561,6 +564,8 @@ class World:
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
+        if skill == "radio":
+            return self._radio(rid, rig, a)
         if skill != "move":
             self.avoid.pop(rid, None)
             if skill in FIRMWARE:  # the low level's base commands run at the robot's own limits
@@ -594,9 +599,6 @@ class World:
         elif skill == "vel":  # the robot's own frame: no team / world frame change
             r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
             res["status"], res["until"] = r["status"], r["until"]
-        elif skill == "wheels":
-            r = rig.set_wheel_speeds([float(x) for x in a["rad_s"]], a.get("hold_s"))
-            res.update({k: r[k] for k in ("status", "until", "vel_body", "slip_rad_s")})
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -606,6 +608,60 @@ class World:
             res["status"] = rig.dribble(float(a.get("rpm", 0.0))) or "ok"
         self.events.append(res)
         return res
+
+    def _radio(self, rid, rig, a) -> dict:
+        """One robot's RobotCommand of the SSL simulation protocol (lowlevel_api.py; the ER-Force simulator's
+        SimRobot::setCommand / begin): the robot's WHOLE command, replacing its previous one. move = [forward, left,
+        angular] (robot frame) or None (no drive: the base brakes to rest at its limits); kick_speed > 0 arms the kicker
+        until the command lapses (kick_angle > 0: the chip kicker at its fixed angle), 0 disarms it; dribbler_speed
+        (rpm), 0 = off. The command lapses after the firmware's command timeout (Rig.cmd_timeout, body.toml [drive]
+        command_timeout_s = 0.1 s) unless the next one comes: the base brakes to rest (Rig, event base_timeout), the
+        dribbler stops and the kicker is disarmed (World.step). A command event is kept only when the robot's result
+        changes (a team sends every robot's command every frame)."""
+        self.avoid.pop(rid, None)
+        self._set_speed(rid, None)
+        n_ev = len(rig.events)
+        f, l, w = a.get("move") or (0.0, 0.0, 0.0)
+        r = rig.set_base_velocity(float(f), float(l), float(w), None)
+        out = dict(status=r["status"], until=r["until"])
+        rpm = float(a.get("dribbler_speed") or 0.0)
+        out["dribbler"] = (rig.dribble(rpm) or "ok") if rpm > 0.0 else "off"
+        if rpm <= 0.0:
+            rig.dribble(0.0)
+        ks = float(a.get("kick_speed") or 0.0)
+        k = rig.kicker
+        if ks > 0.0:
+            chip = float(a.get("kick_angle") or 0.0) > 0.0
+            mode = "chip" if chip else "flat"
+            out["kick"] = rig.kick(ks, mode, rig.cmd_timeout)
+            out["kick_angle_used"] = round(math.degrees(k.chip_angle), 3) if chip else 0.0
+            if out["kick"] == "kicker_not_ready":
+                out["wait_s"] = round(k.wait_s(k.need(min(ks, k.chip_max if chip else k.flat_max), mode)), 3)
+        else:
+            k.armed, k.pending = None, None
+            out["kick"] = "off"
+        self.radio_until[rid] = r["until"]
+        key = (out["status"], out["kick"], out["dribbler"])
+        if self.radio_last.get(rid) == key:
+            del rig.events[n_ev:]                 # the same result as the robot's previous command: no new events
+        else:
+            self.radio_last[rid] = key
+            self.events.append(dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill="radio",
+                                    t=round(float(self.data.time), 4), **out))
+        out["ball_in_beam"] = bool(rig._ball_near(self.data) and rig.ball_in_beam())   # the reply's feedback
+        return out
+
+    def _radio_timeouts(self):
+        """the firmware's command timeout of the radio commands (World._radio): a robot whose RobotCommand lapsed
+        stops its dribbler and disarms its kicker (its base brakes by itself, Rig's velocity mode)."""
+        t = float(self.data.time)
+        for rid, until in list(self.radio_until.items()):
+            if t >= until - 1e-9:
+                rig = self.rigs[rid]
+                rig.dribble(0.0)
+                rig.kicker.armed, rig.kicker.pending = None, None
+                del self.radio_until[rid]
+                self.radio_last.pop(rid, None)
 
     # ------------------------------------------------------------------------------------------------ stepping
     def _robot_table(self):
@@ -629,6 +685,8 @@ class World:
             if self.on_field[rid]:
                 self._execute(rid, skill, a)
         self.queue = []
+        if self.radio_until:
+            self._radio_timeouts()
         for rid in list(self.avoid):  # the moves with obstacles: detour or straight, from where the robot is now
             self._avoid_step(rid)
         d.xfrc_applied[self.ball.body] = 0.0  # (the stub's dribbler; line A uses qfrc_applied: untouched)
