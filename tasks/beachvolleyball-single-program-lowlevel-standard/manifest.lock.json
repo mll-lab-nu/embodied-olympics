@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1672bde3231c2f18f66337f2b76610b3e6ec30aefa0f5b8a06f4b91e6a56dc8b",
+   "digest": "sha256:a107dbbe21df13dfaa4d47b86b7c206daf9511244d0f97439083ea38169513bc",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:edf7e8e1c811a61a61b4526cef8fe7f09cb28ad9723b2d759ffebbdd6c508dd1",
+   "digest": "sha256:42c7b70c5fe99771a9bf8571329e9444a979e3e3612fa5358323752f006778bb",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:754d49920c7de3e5247587084c40415594b73da48a6bd85d18d074d3887c9be3",
+   "digest": "sha256:8fd1d972e931b338d1958e9d63c4b79422d3e70665c63e8add676bc4d181705b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:f716a9d608f5f643c56ca9093e0e922c468bf6d7eedad280f15f3a11a7ae2126",
+   "digest": "sha256:8595a62c2514c38df998a38a3078e77fedb9a2a883520d2ceb48c3366b6c584c",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:aef853b50dc80fc2aca2f6ca1468f19daf0e88fc0a8693b806b162698e1b7b81",
+   "digest": "sha256:920c31411935e9423845c1626375aea46326679bbcd5127982a76f7aa5886015",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -125,7 +125,7 @@
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:423e143b4961917f202d01d116a4274247c6888e2cec46a0f16771e73555b87a",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-19"

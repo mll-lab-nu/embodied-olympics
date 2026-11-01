@@ -399,7 +399,7 @@ last_resort_in_prompt = true
 
 [[exploits]]
 id = "E1"
-text = "a malformed action is refused (HTTP 400): an unknown type or field, a group that is not legs / waist / arms, rows that are not finite numbers, a walking command beyond the walking limits (high level), a walk, a walk_plan or a legs release (low level: no walking policy is given), an entity that is not yours; a low-level plan outside the joint ranges or the speed limits, or one with gains or torques (the platform's PD gains, no feed-forward), is refused by the robot library's arbiter (the reply says why) and changes nothing; joints targets are saturated, a malformed joints command refused; a kick is refused"
+text = "a malformed action is refused (HTTP 400): an unknown type or field, a group that is not legs / waist / arms, rows that are not finite numbers, a walking command beyond the walking limits (high level), a walk, a walk_plan or a legs release (low level: no walking policy is given), an entity that is not yours; a low-level plan outside the joint ranges or the speed limits is refused by the robot library's arbiter (the reply says why) and changes nothing; joints targets are saturated, gains above the simulator's stability bound clipped (any kp / kd >= 0 taken, #417), a malformed joints command or a negative gain refused; a kick is refused"
 test = "test_exploit_bad_actions_are_refused"
 [[exploits]]
 id = "E2"
@@ -407,7 +407,7 @@ text = "the observation never holds the ball's position or velocity, the other r
 test = "test_exploit_no_ball_in_observation"
 [[exploits]]
 id = "E3"
-text = "the robots move only through the robot library's arbiter (at the low level its open-control arbiter: every target saturated at the joint ranges and speed limits, the platform's PD gains, every torque through the motor curves): the players' legs stand only on the players' own targets (no walking policy is given to them; FALCON walks only the scripted pair's, no faster than its command allows: the G1's joystick range, clipped) (no controller of the sport holds a robot up, no sliding, no flying)"
+text = "the robots move only through the robot library's arbiter (at the low level its open-control arbiter: every target saturated at the joint ranges and speed limits, the gains clipped at the simulator's stability bound, every torque through the motor curves): the players' legs stand only on the players' own targets (no walking policy is given to them; FALCON walks only the scripted pair's, no faster than its command allows: the G1's joystick range, clipped) (no controller of the sport holds a robot up, no sliding, no flying)"
 test = "test_exploit_moves_only_through_the_arbiter"
 [[exploits]]
 id = "E4"
