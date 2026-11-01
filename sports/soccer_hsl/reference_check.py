@@ -30,9 +30,20 @@ def _report(stats: dict, team: str = "A") -> dict:
     return {"kicks not called off": [kicks - cancelled, kicks], "kicks without a fall": [kicks - falls, kicks]}
 
 
+def _latency() -> int:
+    """The players' camera latency in steps (sport.toml [observation] latency_steps)."""
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return int(tomllib.load(f)["observation"]["latency_steps"])
+
+
 def _truth(level: int, seed: int) -> dict:
     import soccer as S
     w = S.World(seed=int(seed), first_kickoff="A", scripted={"A": "reference", "B": int(level)})
+    lat = _latency()
+    for t, c in w.coaches.items():               # the level sees the world at the players' camera latency
+        if t == "B":                             # (core/parity.py; soccer-rc-10: 2 steps); the truth reference
+            c.cam_latency = lat                  # reads the true state
     while not w.done:
         if w.stopped:
             w.resume()

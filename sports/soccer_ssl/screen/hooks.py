@@ -16,7 +16,8 @@ from __future__ import annotations
 
 FORMAT = "match"
 ACTION_LEVEL = "high"
-DELAY = 1                   # control steps (10 ms) = sport.toml [timing] reaction_delay_steps (soccer_ssl-5: 1; was 2)
+DELAY = 0                   # the hooks' simulated program latency (control steps; tools/screen/play.py --program-latency
+                            # sets one): 0, core/local.py's loop (the declared reaction delay D = 1 it mirrored is removed, core 0.5.0)
 LEVELS = [2, 3]             # the official opponent levels (L1 is the warm-up)
 REFERENCE = "reference"
 REPLICAS = ["reference_rep1", "reference_rep2"]
@@ -33,8 +34,8 @@ SENSITIVITY = {
 
 VARIANTS = {
     "reference": dict(team="reference"),
-    # the Engineer track (the low level, lowlevel_api.py): the reference's decisions, its moves lowered to velocity
-    # commands by builtin_players.BaseDriver (the Engineer oracle)
+    # the Engineer track (the low level, lowlevel_api.py): the reference's decisions as RobotCommands of the SSL
+    # simulation protocol, its moves lowered to local velocities by builtin_players.BaseDriver (the Engineer oracle)
     "reference_low": dict(team="reference_low"),
     "reference_low_lead03": dict(team="reference_low", opts=dict(lead=0.03)),   # the first driver (10-21: 4/0/1 vs L1)
     # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).

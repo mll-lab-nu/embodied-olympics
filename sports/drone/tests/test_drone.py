@@ -259,10 +259,11 @@ def test_exploit_same_heat_for_every_seat():
             m2.apply("B", act)
         m1.step()
         m2.step()
-    t1, t2 = m1.ev.heat.races["A"].telemetry(), m2.ev.heat.races["B"].telemetry()
+    t1, t2 = m1.ev.heat.races["A"].truth(), m2.ev.heat.races["B"].truth()
     assert t1 == t2, (t1["position"], t2["position"])
+    assert m1.ev.heat.races["A"].telemetry() == m2.ev.heat.races["B"].telemetry()   # the IMU's noise: by slot
     obs = json.dumps(m1.observe("A"), default=float)
-    b = m1.ev.heat.races["B"].telemetry()["position"]
+    b = m1.ev.heat.races["B"].truth()["position"]
     assert not any(f"{x:.6f}"[:8] in obs for x in b if abs(x) > 1e-3)
 
 
@@ -292,7 +293,7 @@ def _fly(h, cmds, steps=400):
             c = h.world.crafts[s]
             if c.done:
                 continue
-            st = c.status()
+            st = c.status(truth=True)            # the platform's fly controller flies on the true state
             st["step"] = h.world.tick
             v_now = v(k) if callable(v) else v
             cmd = ctl[s].fly(*v_now, 0.0, 0.2, st) if k % 10 == 0 else ctl[s].step(st) if k % 2 == 0 else None
@@ -498,7 +499,7 @@ def test_exploit_toolkit_is_the_manifest():
     spec.loader.exec_module(qm)
     assert qm.VEHICLE == {k: race.VEHICLE[k] for k in qm.VEHICLE} and qm.FC == {k: race.FC[k] for k in qm.FC}
     r = Race(5, 1)                                      # free flight: the model and the simulator agree
-    q = qm.Quad.from_state(r.telemetry())
+    q = qm.Quad.from_state(r.truth())
     q.duty, q.rate_i = r.duty.copy(), r.rate_i.copy()
     hover = r.command["throttle"]
     for k in range(300):
@@ -561,7 +562,8 @@ def test_exploit_open_control_acro_at_any_time():
                 os.chmod(Path(tmp) / "fly.py", 0o644)
             env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
             layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
-                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
+                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env,
+                                   state_of=P.inloop_state)
             try:
                 m = SPORT.build(cfg)
                 cmd = layer.parse("A", acro, m, {})      # in flight: accepted (the skill-contract rule would refuse)
@@ -608,6 +610,34 @@ def test_spectator_state_fits_the_spectator_scene_in_every_format():
             assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt
 
 
+def test_players_scene_is_camera_lite_only():
+    """Revision 12 (DRONEX1, 10-31): the players' FPV scene (Sport.scene: every pilot's camera, the peer pilot's too)
+    is race.camera_lite of the dressed course: no shadow, no multisampling, coarse plane render grids, coarse
+    tessellation; the same geoms with the same sizes (but the planes' render grid), colours and materials. The
+    spectators' scene keeps the full look."""
+    import plugin as P
+    lite = race.CAMERA_LITE
+    for fmt, seats, level in (("racing", ("A",), 3), ("duel", ("A", "B"), None), ("race", ("A", "B", "C", "D"), None),
+                              ("match", ("A",), 2)):
+        cfg = MatchConfig(sport="drone", format=fmt, seats=seats, seed=3, first="A", action_level="high", level=level)
+        xml = SPORT.scene(cfg).xml
+        seed, lvl, sides = P._course_seed(cfg), P.level_of(cfg), P.sides_of(cfg)
+        gates = race.course(seed, lvl)
+        args = (gates, race.panels_for(gates, seed, lvl), race.shutters_for(gates, seed, lvl, 1))
+        full = (race.scene_xml(*args, drone=False, dressed=True) if sides is None
+                else race.players_scene_xml(*args, tuple(sides)))
+        assert 'castshadow="true"' not in xml and 'castshadow="true"' in full, fmt
+        m, f = mujoco.MjModel.from_xml_string(xml), mujoco.MjModel.from_xml_string(full)
+        assert m.vis.quality.offsamples == lite["offsamples"] and m.vis.quality.numquads == lite["numquads"], fmt
+        assert (m.vis.quality.numslices, m.vis.quality.numstacks) == (lite["numslices"], lite["numstacks"]), fmt
+        assert m.ngeom == f.ngeom and m.nbody == f.nbody and m.nmocap == f.nmocap, fmt
+        planes = m.geom_type == mujoco.mjtGeom.mjGEOM_PLANE
+        assert planes.sum() == 5 and np.allclose(m.geom_size[planes, 2], lite["plane_grid_m"]), fmt   # floor + 4 nets
+        assert np.array_equal(m.geom_size[~planes], f.geom_size[~planes]) and np.array_equal(m.geom_rgba, f.geom_rgba)
+        assert np.array_equal(m.geom_matid, f.geom_matid) and np.array_equal(m.mat_rgba, f.mat_rgba), fmt
+        assert 'castshadow="true"' in SPORT.spectator_scene(cfg).xml, fmt        # the spectators' look unchanged
+
+
 def test_practice_hooks():
     """D1 development world (pilot 2026-10-18): practice_config maps any task to a solo racing world on the public
     generator with seed 1 000 000 + S (never a six-digit hidden seed); /set places the drone and replies {"ok": True}
@@ -631,7 +661,8 @@ def test_practice_hooks():
     r = m.ev.heat.races["A"]
     assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
     g = r.gates[2]
-    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and m.observe("A")["next_gate"] == 3
+    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and r.next_gate() == 3
+    assert m.observe("A")["next_gate"] is None            # revision 14: in flight the timing system's laps only
     assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
     for _ in range(100):
         m.step()
@@ -704,22 +735,22 @@ def test_termination_bounds_hold():
         assert t[f]["max_sim_s"] >= t[f]["max_units"] * t["max_unit_sim_s"]
 
 
-def test_practice_npc_and_self_worlds():
-    """Formats duel and match practise against the black-box practice partner (opponent npc) in the duel's shared
+def test_practice_player_and_self_worlds():
+    """Formats duel and match practise against the black-box practice player (opponent practice_player) in the duel's shared
     world, the duel also against itself (self); racing has the solo trial only; no official opponent anywhere."""
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
     match = MatchConfig(sport="drone", format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
     racing = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
-    c = SPORT.practice_config(duel, "B", "npc", 5, {"first": "opponent"})
+    c = SPORT.practice_config(duel, "B", "practice_player", 5, {"first": "opponent"})
     assert (c.format, c.seats, c.seed, c.first) == ("duel", ("A", "B"), 1_000_005, "A")
     assert SPORT.practice_seats(c, "B") == ("B",)
     m = SPORT.build(c)
-    assert m.level == 2 and set(m.ev.heat.races) == {"A", "B"} and m.ev.npc is None
-    c = SPORT.practice_config(match, "A", "npc", 5, None)
+    assert m.level == 2 and set(m.ev.heat.races) == {"A", "B"} and m.ev.pilot is None
+    c = SPORT.practice_config(match, "A", "practice_player", 5, None)
     assert c.format == "duel" and SPORT.build(c).level == 3 and SPORT.practice_seats(c, "A") == ("A",)
     c = SPORT.practice_config(duel, "A", "self", 5, {"first": "B"})
     assert SPORT.practice_seats(c, "A") == ("A", "B") and c.first == "B"
-    for cfg, opp in ((racing, "npc"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
+    for cfg, opp in ((racing, "practice_player"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
                      (match, "opponent")):
         try:
             SPORT.practice_config(cfg, "A", opp, 1, None)
@@ -728,26 +759,26 @@ def test_practice_npc_and_self_worlds():
             pass
     dw = _toml()["devworld"]
     assert all(not x.startswith("L") and x != "opponent" for v in dw["opponents_by_format"].values() for x in v)
-    assert dw["npc"]["official"] is False and dw["npc"]["level"] == "high"
+    assert dw["practice_player"]["official"] is False and dw["practice_player"]["level"] == "high"
 
 
 def test_practice_partner_flies_from_its_own_view():
-    """The practice partner (npc/partner.py) is a player program: it imports neither the simulator nor an official
+    """The practice player (practice_player/partner.py) is a player program: it imports neither the simulator nor an official
     module, and from a practice duel world's own observation (state + FPV image) it sends valid fly commands."""
     import ast
     import sys
-    if not (HERE / "npc" / "partner.py").is_file():
-        return                                         # tools/check's simulator holds no npc/ (never in a task's sim):
+    if not (HERE / "practice_player" / "partner.py").is_file():
+        return                                         # tools/check's simulator holds no practice_player/ (never in a task's sim):
                                                        # run from the sport's checkout (core.testkit tests sports/drone)
-    src = (HERE / "npc" / "partner.py").read_text()
+    src = (HERE / "practice_player" / "partner.py").read_text()
     mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
     mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
     assert mods <= {"__future__", "base64", "io", "math", "numpy", "PIL"}, mods
-    sys.path.insert(0, str(HERE / "npc"))
+    sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     from core import local
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
-    c = SPORT.practice_config(duel, "A", "npc", 3, None)
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, None)
     m = SPORT.build(c)
     views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
     p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
@@ -768,25 +799,26 @@ def test_practice_partner_flies_from_its_own_view():
 
 
 def test_peer_pilot_sees_what_a_player_sees():
-    """Format match (revision 9): the opponent is a peer (npc.PeerPilot): its process gets only its own drone's
-    observation (the match's whitelisted fields) and its camera's render job, decides at most every D steps with
-    nothing in flight, and its command takes effect D steps after the state it answers (Match.platform_commands)."""
-    import npc
+    """Format match (revision 9): the opponent is a peer (opponent_pilot.PeerPilot): its process gets only its own drone's
+    observation (the match's whitelisted fields) and its camera's render job, decides at most every PEER_EVERY steps
+    with nothing in flight, and its command takes effect when its plan is handed over (core 0.5.0: e = r + L, L = 0;
+    without a wall clock at the next boundary after its decision; Match.platform_commands)."""
+    import opponent_pilot
     from core.sport import MatchConfig as MC
-    old = npc.PEER_PROCESS
-    npc.PEER_PROCESS = False                           # a thread: the same work, quicker in a test
+    old = opponent_pilot.PEER_PROCESS
+    opponent_pilot.PEER_PROCESS = False                           # a thread: the same work, quicker in a test
     try:
         cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level="low", level=1)
         m = SPORT.build(cfg)
-        peer = m.ev.npc
-        assert isinstance(peer, npc.PeerPilot)
+        peer = m.ev.pilot
+        assert isinstance(peer, opponent_pilot.PeerPilot)
         seen, applied = [], []
-        orig = npc._PeerWorker.submit
+        orig = opponent_pilot._PeerWorker.submit
 
         def spy(self, job):
             seen.append(job)
             return orig(self, job)
-        npc._PeerWorker.submit = spy
+        opponent_pilot._PeerWorker.submit = spy
         try:
             for k in range(400):
                 for side, cmd in m.platform_commands(m.k, wait=True):
@@ -794,51 +826,52 @@ def test_peer_pilot_sees_what_a_player_sees():
                     m.apply(side, cmd)
                 m.step()
         finally:
-            npc._PeerWorker.submit = orig
+            opponent_pilot._PeerWorker.submit = orig
             peer.close()
     finally:
-        npc.PEER_PROCESS = old
+        opponent_pilot.PEER_PROCESS = old
     fields = set(_toml()["observation"]["fields"]) | {"step", "world", "seat"}
     assert seen and all(set(j["state"]) <= fields for j in seen)
-    assert all(set(j["render"]) == {"state", "cams"} for j in seen)
+    assert all({"state", "cams"} <= set(j["render"]) <= {"state", "cams", "frame_step", "delivered_step"}
+               for j in seen)                          # (core 0.4.7: the frame's step and its delivery step)
     steps = [j["state"]["step"] for j in seen]
-    assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+    assert all(b - a >= opponent_pilot.PEER_EVERY for a, b in zip(steps, steps[1:]))
     assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
-    assert {k for k, _ in applied} <= {s + m.D for s in steps}
+    assert {k for k, _ in applied} <= {s + 1 for s in steps}   # core 0.5.0: handed over at the next boundary
 
 
 def test_rl_pilot_l3_acts_through_the_engineer_interface():
-    """Format match L3 (revision 10): the RL pilot (npc.PEER[3], rl_pilot.py) flies the level-3 circuit, gets
+    """Format match L3 (revision 10): the RL pilot (opponent_pilot.PEER[3], rl_pilot.py) flies the level-3 circuit, gets
     its own observation fields plus the declared privileged facts (the other drone's true state; no image), decides
-    at most every D steps with nothing in flight, and every command is a valid acro command (the flight controller's
-    limits) taking effect D steps after the state it answers; at either action level. Its inference is deterministic
+    at most every PEER_EVERY steps with nothing in flight, and every command is a valid acro command (the flight
+    controller's limits) taking effect when it is handed over (the next boundary without a wall clock); at either action level. Its inference is deterministic
     and its weights are a private official file (the lock's opponent digest covers them)."""
-    import npc
+    import opponent_pilot
     import rl_pilot
     from core.sport import MatchConfig as MC
     toml = _toml()
     assert toml["formats"]["match"]["levels"] == [1, 2, 3]
     priv = toml["package"]["private_official"]
     assert "rl_pilot.py" in priv and "rl" in priv
-    assert (HERE / npc.PEER[3]["weights"]).is_file()
+    assert (HERE / opponent_pilot.PEER[3]["weights"]).is_file()
     import plugin
-    assert plugin.MATCH_COURSE == {1: 1, 2: 3, 3: 3} and npc.PEER[2].get("true_course") and npc.PEER[2]["course_level"] == 3
-    old = npc.PEER_PROCESS
-    npc.PEER_PROCESS = False
+    assert plugin.MATCH_COURSE == {1: 1, 2: 3, 3: 3} and opponent_pilot.PEER[2].get("true_course") and opponent_pilot.PEER[2]["course_level"] == 3
+    old = opponent_pilot.PEER_PROCESS
+    opponent_pilot.PEER_PROCESS = False
     try:
         for alevel in ("low", "high"):
             cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level=alevel, level=3)
             m = SPORT.build(cfg)
             assert m.level == 3 and m.opponent_level == 3
-            peer = m.ev.npc
-            assert isinstance(peer, npc.PeerPilot) and peer.rl and peer.ctl is None
+            peer = m.ev.pilot
+            assert isinstance(peer, opponent_pilot.PeerPilot) and peer.rl and peer.ctl is None
             seen, applied = [], []
-            orig = npc._PeerWorker.submit
+            orig = opponent_pilot._PeerWorker.submit
 
             def spy(self, job):
                 seen.append(job)
                 return orig(self, job)
-            npc._PeerWorker.submit = spy
+            opponent_pilot._PeerWorker.submit = spy
             try:
                 for k in range(300):
                     for side, cmd in m.platform_commands(m.k, wait=True):
@@ -848,25 +881,25 @@ def test_rl_pilot_l3_acts_through_the_engineer_interface():
                         break
                     m.step()
             finally:
-                npc._PeerWorker.submit = orig
+                opponent_pilot._PeerWorker.submit = orig
                 peer.close()
             fields = set(toml["observation"]["fields"]) | {"step", "world", "seat"}
             assert seen and all(set(j["state"]) <= fields and j["render"] is None and set(j["truth"]) == {"other"}
                                 for j in seen)
             steps = [j["state"]["step"] for j in seen]
-            assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+            assert all(b - a >= opponent_pilot.PEER_EVERY for a, b in zip(steps, steps[1:]))
             assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
-            assert {k for k, _ in applied} <= {s + m.D for s in steps}
+            assert {k for k, _ in applied} <= {s + 1 for s in steps}   # core 0.5.0: handed over at the next boundary
             for _, cmd in applied:
                 race.validate_action({x: cmd[x] for x in ("throttle", "rates", "duration")})
             sp = SPORT.spec(cfg, "A", m)["event_format"]
             assert sp["opponent_level"]["level"] == 3 and sp["opponent_level"]["circuit_level"] == 3
             assert "reinforcement learning" in sp["opponent"]
     finally:
-        npc.PEER_PROCESS = old
+        opponent_pilot.PEER_PROCESS = old
     # deterministic inference: the same job twice in fresh brains gives the same command
     job = seen[5]
-    init = {"peer": dict(npc.PEER[3]), "seed": 2}
+    init = {"peer": dict(opponent_pilot.PEER[3]), "seed": 2}
     a, b = rl_pilot.RLBrain(init), rl_pilot.RLBrain(init)
     for j in seen[:6]:
         ca, cb = a.decide(j), b.decide(j)
@@ -885,3 +918,67 @@ def test_rl_pilot_observation_has_no_unseen_parts():
     assert o.shape == (rl_pilot.OBS_DIM,) and np.isfinite(o).all()
     o2 = rl_pilot.observe(course, robot, 0, 0.0, [0.0, 0.0, 0.0, 0.0], other=([-3.0, -7.5, 1.6], [0.0, 0.0, 0.0]))
     assert o[-3] == 0.0 and o2[-3] == 1.0 and (o2[:-9] == o[:-9]).all() and o2[-9:-6].any()
+
+
+def test_telemetry_is_a_flight_controllers():
+    """E21 (revision 14, Chi 11-01): the observation holds what a real racer's flight controller gives: no position,
+    no velocity, no true attitude or body rates; the IMU (gyro, accelerometer) agrees with the true motion within its
+    declared noise, the attitude estimate is exact on the start line, the noise is seeded (the same world twice gives
+    the same telemetry); in flight only the timing system's laps (gate 1's passes) and no per-gate calls, which come
+    after the flight; the platform's own controllers and the RL opponent read the true state."""
+    import plugin as P
+    m = SPORT.build(SINGLE)
+    obs = m.observe("A")
+    rb = obs["robot"]
+    assert not {"position", "velocity", "quaternion_wxyz", "angular_velocity_body"} & set(rb)
+    assert {"attitude_wxyz", "gyro_rad_s", "accel_m_s2", "imu", "battery_v", "rotor_speed_rad_s"} <= set(rb)
+    r = m.ev.heat.races["A"]
+    assert np.allclose(rb["attitude_wxyz"], r.truth()["quaternion_wxyz"])          # armed level on the start line
+    errs, acc = [], []
+    for k in range(120):
+        if k % 30 == 0:
+            m.apply("A", {"type": "acro", "throttle": r.command["throttle"] + 0.02, "rates": [0.3, 0.4, -0.2],
+                          "duration": 0.2})
+        v0 = np.asarray(r.truth()["velocity"])
+        m.step()
+        tr = r.truth()
+        smp = m.observe("A")["robot"]
+        a_true = (np.asarray(tr["velocity"]) - v0) / DT + np.array([0.0, 0.0, race.G])
+        Rm = np.asarray(r.data.xmat[r.body]).reshape(3, 3)
+        acc.append(np.linalg.norm(Rm @ np.asarray(smp["accel_m_s2"]) - a_true))
+        errs.append(np.linalg.norm(np.asarray(smp["gyro_rad_s"]) - np.asarray(tr["angular_velocity_body"])))
+    assert np.mean(acc) < 2.0 and np.mean(errs) < 0.15, (np.mean(acc), np.mean(errs))
+    imu = m.observe("A")["robot"]["imu"]
+    assert len(imu["steps"]) == race.IMU["history_steps"] and imu["steps"][-1] == r.tick
+    m2 = SPORT.build(SINGLE)
+    for k in range(5):
+        m2.step()
+    m3 = SPORT.build(SINGLE)
+    for k in range(5):
+        m3.step()
+    assert m2.observe("A")["robot"] == m3.observe("A")["robot"]
+    # in flight: the laps of the timing system only
+    assert obs["gates_passed"] is None and obs["next_gate"] is None and obs["gate_times"] is None
+    assert obs["lap"] == 0 and obs["lap_times"] == []
+    r.passed, r.gate_times = 1, [1.25]
+    o = m.observe("A")
+    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] is None
+    assert m._observe("A", truth=True)["gates_passed"] == 1 and "position" in m._observe("A", truth=True)["robot"]
+    assert P.FlyLayer.state("A", m)["robot"]["position"] == r.truth()["position"]   # the platform's fly: true state
+    r._finish("time_limit")
+    o = m.observe("A")
+    assert o["gates_passed"] == 1 and o["gate_times"] == [1.25]                      # after the flight: every call
+    sp = SPORT.spec(SINGLE, "A", m)
+    assert sp["start"]["position_m_by_slot"][0] == [round(float(x), 9) for x in r.start]
+    assert sp["sensors_onboard"]["imu"]["history_steps"] == race.IMU["history_steps"]
+
+
+def test_practice_player_seat_reads_the_true_state():
+    """Revision 14 (declared, sport.toml [devworld.practice_player] truth_state): in a practice world against the
+    practice player its drone's observation has the true state; the practising seat's never does."""
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, None)
+    m = SPORT.build(c)
+    m.step()
+    assert "position" in m.observe("B")["robot"] and "position" not in m.observe("A")["robot"]
+    assert _toml()["devworld"]["practice_player"]["truth_state"] is True

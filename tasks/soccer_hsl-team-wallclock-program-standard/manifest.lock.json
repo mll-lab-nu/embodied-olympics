@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e3c586642bfd5defbb06a8ce9f35f5db368deaeac0b6430ffdc14f4520249943",
+   "digest": "sha256:a737d879697fb5b187147bda04db3ca764e4a2a6a7d0f014ed68548e1389bab1",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:58ad91188f7c85ffd305c01208dff360460163cbcb13be01f2c3274b12c306d4",
-   "ref": "soccer_hsl-judge@soccer-rc-6a+core-0.2"
+   "digest": "sha256:5e985497b1c5bfac2dedd92d07b5a7f84a9639b912311d25ffab6bcc2d99e18d",
+   "ref": "soccer_hsl-judge@soccer-rc-11+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -19,33 +19,33 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
-   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
    "in": "official_runtime",
-   "ref": "booster_t1"
+   "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:e72d3189c3a02bd3c6b93f9f5f71e3fbc630b1d150cc6cb4aeaa1e2ccf29cbed",
+   "digest": "sha256:d4203ff75b957f2746a7beebba9c2efabc12a0586588c86c7d3387e10d8970ab",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:57f4cb9b1b7d5cc314dacf0dfcfe4ad8a633542f468747d4dfa367832d0094b1",
+   "digest": "sha256:184d8ba61451c402e541caf5ccb143b5b0a3e272154351ff5660f38d0b52e4fa",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d17ddfbdc3a1ae4f55784e09bf7fa2cccc79726cfe751b5e59410ad7a4237dc4",
+   "digest": "sha256:b70c4405a907589a9f7ead1a3e1fc3c6cc9d4a948efa068f62517a70cc51eb63",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-6a+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:8bfc05c980387bed0853f8d302a4bbc92f0951c32ccd345f8f2beecdadfec38e",
+   "digest": "sha256:32554121c7f88b8358ac444d0678d122ba8eff30e77cb3a86799b6155cabfaf7",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-6a+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4ae71f537e36f3bd0d2ca665b4960f00b5f4ea255b6cb1ff32e114276039e46c",
+  "digest": "sha256:6d2621c2c4cbeb9612b8d9a08a280132037967e627bde28241ef7cb943c9080d",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -89,10 +89,6 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
@@ -108,16 +104,16 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:f421ec41b4777bc34212ca798333ac340218f8a340743099189a5e8bad31702c",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:7c2d11c47b39cb8a9f85243621108d8c5c94baef4ce5eafe64ed62102a69c6b0",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-6a+core-0.2"
+  "sport_revision": "soccer-rc-11+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:dd2529a4a179ef8928f48cb9d06768ea30fd390f2e98ee7e5441b6277917a456",
+  "digest": "sha256:a85278f745a444f6fa8d8a3472ec9ee3779060e63bda1774dc8f9936419915ba",
   "path": "taskspec.json"
  }
 }

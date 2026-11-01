@@ -192,6 +192,9 @@ class PreStartCheck(unittest.TestCase):
     def test_persistent_needs_carry_capable_adapters(self):
         tv = tt_view()
         hb = harbor.HarborBackend(log=lambda *a: None)
+        # the carry rows only: the "networks" row must not depend on the host daemon's free docker networks (CI runner
+        # eo-host-2 has docker's 31 default pools and other users' networks; run 40394109222 failed on it)
+        hb.free_networks = lambda: 1000
         ents = {s: entries.resolve("nop") for s in tv.seats}             # Harbor's own nop agent loads nothing
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")
@@ -292,6 +295,43 @@ class DevWaivers(unittest.TestCase):
         self.assertIsNone(rows[0].get("waived"))
         self.assertTrue(base.gpu_class_matches("rtx4090", "NVIDIA GeForce RTX 4090"))
         self.assertFalse(base.gpu_class_matches("rtx4090", "NVIDIA A40"))
+        # Chi 10-31: the official class is one MIG 2g.48gb+gfx instance of an RTX PRO 6000; a whole card or another
+        # slice is not of it. nvidia-smi -L names the instance by its base profile ("MIG 2g.48gb", the test VM 10-31)
+        half = "rtxpro6000/mig-2g.48gb+gfx"
+        card = "NVIDIA RTX PRO 6000 Blackwell Server Edition"
+        for ok in (f"{card} MIG 2g.48gb+gfx", f"{card} MIG 2g.48gb"):
+            self.assertTrue(base.gpu_class_matches(half, ok), ok)
+        for other in (card, f"{card} MIG 4g.96gb", f"{card} MIG 1g.24gb+gfx", f"{card} MIG 2g.48gb+me",
+                      "NVIDIA GeForce RTX 4090"):
+            self.assertFalse(base.gpu_class_matches(half, other), other)
+
+    def test_compose_stop_variable(self):
+        """${VAR:?message} (a cpuset with no default on the official machine): the plan stops as compose does."""
+        from framework.backends import apptainer_plan as ap
+        self.assertEqual(ap.subst("${RCB_POOL_CPUS_C:?16 vCPU: run the allocator}", {"RCB_POOL_CPUS_C": "4-7"}), "4-7")
+        with self.assertRaises(ap.PlanError):
+            ap.subst("${RCB_POOL_CPUS_C:?16 vCPU: run the allocator}", {})
+        self.assertEqual(ap.subst("${RCB_SIM_CPUS:-1-6,25-30}", {}), "1-6,25-30")
+
+    def test_mig_instances_are_the_gpu_units(self):
+        """A GPU in MIG mode: each instance is an allocatable unit, given to a seat by its MIG UUID, and a device name
+        "<GPU name> MIG <profile>" (Chi 10-31). The listing is the real `nvidia-smi -L` of the RTX PRO 6000 test VM
+        in halves (10-31)."""
+        from framework.run import admission, alloc
+        listing = ("GPU 0: NVIDIA RTX PRO 6000 Blackwell Server Edition (UUID: GPU-343b8ac5-5d89-37da-5e34-42273a4e758f)\n"
+                   "  MIG 2g.48gb     Device  0: (UUID: MIG-d795bb51-3bf9-5875-8588-ee21c247d292)\n"
+                   "  MIG 2g.48gb     Device  1: (UUID: MIG-3bb4d2a1-9ce3-5bb8-b242-54f424e1996f)\n")
+        table = "0, 1200, 3, NVIDIA RTX PRO 6000 Blackwell Server Edition\n1, 0, 0, NVIDIA GeForce RTX 4090\n"
+        self.assertEqual([(m["gpu"], m["profile"], m["uuid"]) for m in admission.mig_table(listing)],
+                         [("0", "2g.48gb", "MIG-d795bb51-3bf9-5875-8588-ee21c247d292"),
+                          ("0", "2g.48gb", "MIG-3bb4d2a1-9ce3-5bb8-b242-54f424e1996f")])
+        units = alloc.PA.gpus(listing, table)
+        self.assertEqual([u["index"] for u in units], ["MIG-d795bb51-3bf9-5875-8588-ee21c247d292",
+                                                       "MIG-3bb4d2a1-9ce3-5bb8-b242-54f424e1996f", "1"])
+        self.assertEqual(units[0]["name"], "NVIDIA RTX PRO 6000 Blackwell Server Edition MIG 2g.48gb")
+        with mock.patch.object(alloc.PA, "gpus", lambda: units):
+            names = base.Backend.gpu_models(self.be())
+        self.assertEqual([base.gpu_class_matches("rtxpro6000/mig-2g.48gb+gfx", n) for n in names], [True, True, False])
 
     def test_never_waived_in_dev(self):
         iso_ok = {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"}

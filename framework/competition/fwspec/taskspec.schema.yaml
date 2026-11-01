@@ -87,6 +87,8 @@ properties:
       cell: {type: string, description: "隐藏池里的格子名，例如 fixed-l1、duel、race6。"}
       official_pool: {type: string, description: "锁定文件 private 部分里种子池条目的名字。"}
       dev: {type: array, items: {type: integer}, minItems: 1, description: "公开开发种子，临时场次只能用这些。"}
+  machine:
+    $ref: "#/definitions/Machine"
   deliverables:
     type: object
     additionalProperties: false
@@ -212,12 +214,11 @@ definitions:
   Action:
     type: object
     additionalProperties: false
-    required: [reaction_delay_steps, layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
-    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。"
+    required: [layer_delay_steps, in_flight_per_robot, limits, batch, safe_action]
+    description: "动作时序（由 Host 的动作队列执行，插件不管）和安全动作（插件声明）。服务器在第 r 步接收的动作固定在第 r + layer_delay_steps 步生效。reaction_delay_steps（反应延迟 D）在 core 0.5.0 删除：程序自己的计算和传输时间算程序的，世界不等；写了会被拒绝。"
     properties:
-      reaction_delay_steps: {type: integer, minimum: 0, description: "反应延迟 D：服务器在第 r 步接收的动作，固定在第 r + D + layer_delay_steps 步生效。"}
       layer_delay_steps: {type: integer, minimum: 0, description: "动作层的固定延迟：skill 动作层的规划预算，平台必须在这段时间里备好；joint 动作层一般为 0。"}
-      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 D + layer_delay_steps + 1（待实测验证）。"}
+      in_flight_per_robot: {type: integer, minimum: 1, description: "每台机器人已接收、未生效的动作上限，默认 layer_delay_steps + 1。"}
       limits:
         description: "座位限速：derived 按 eo-seat/1 的公式推出，或者给固定值。"
         oneOf:
@@ -260,6 +261,9 @@ definitions:
             latency_steps: {type: integer, minimum: 0, description: "第 c 步拍的帧在第 c + latency_steps 步交付；渲染在这段时间里并行完成，世界不等它。"}
             history: {type: integer, minimum: 1, description: "每次观测带最近几帧。"}
             mount: {type: string, description: "安装位置的说明。"}
+      delivery:
+        enum: [on_request, every_step]
+        description: "相机交付模型（core 0.5.4）：on_request（缺省）= observe 时画当前世界、按 latency_steps 扣住再交付；every_step = 每个控制步都拍一帧、后台画，observe 立刻返回 latency_steps 步之前拍的那一帧，一次一帧。"
       state:
         type: object
         additionalProperties: false
@@ -282,10 +286,20 @@ definitions:
     required: [cpus, memory, gpus, disk, pids, pool, network]
     description: "座位资源形状：一个座位一个资源池，座位容器、练习沙盒、agent 写的控制器共用。"
     properties:
-      cpus: {type: integer, minimum: 1, description: "整核（物理核）数，座位独占。"}
+      cpus: {type: integer, minimum: 1, description: "vCPU 数（1 vCPU = 1 个硬件线程，即逻辑 CPU），座位独占；按赛道统一（Chi 10-31：运动员 4、工程师 8，framework/task/defaults.toml [seat.cpus]），各项运动相同。"}
       memory: {$ref: "common.schema.yaml#/definitions/Size", description: "整个座位的内存上限（父 cgroup）。"}
       gpus: {type: integer, minimum: 0, description: "独占 GPU 数。"}
-      gpu_class: {type: [string, "null"], description: "GPU 型号档，例如 rtx4090；没有 GPU 写 null。"}
+      gpu_class: {type: [string, "null"], description: "GPU 型号档：<型号> 或 <型号>/mig-<切片规格>。正式档（Chi 10-31）为 rtxpro6000/mig-2g.48gb+gfx：半张 RTX PRO 6000 Blackwell（一个 MIG 2g.48gb+gfx 实例，48 GB），约等于 1.1 张 RTX 4090；整卡或别的切片不算这一档。没有 GPU 写 null。"}
+      gpu_slice:
+        type: [object, "null"]
+        additionalProperties: false
+        required: [model, mig_profile, memory, equivalent]
+        description: "给 GPU 的座位拿到的那一份 GPU（framework/task/defaults.toml [seat.gpu]）；没有 GPU 写 null。"
+        properties:
+          model: {type: string, description: "整卡型号，例如 NVIDIA RTX PRO 6000 Blackwell。"}
+          mig_profile: {type: string, description: "MIG 实例规格，例如 2g.48gb+gfx（半张卡，带图形能力）。"}
+          memory: {type: string, description: "这一份的显存，例如 48GB。"}
+          equivalent: {type: string, description: "写明的等价关系，例如 about 1.1 × an RTX 4090。"}
       disk: {$ref: "common.schema.yaml#/definitions/Size", description: "工作区和 home 的容量。"}
       pids: {type: integer, minimum: 64, description: "进程数上限。"}
       pool: {const: shared_per_seat, description: "座位内的所有容器共用这一个池。"}
@@ -297,6 +311,87 @@ definitions:
         properties:
           install: {const: egress, description: "安装阶段允许出网。"}
           play: {const: world_and_gateway_only, description: "比赛阶段只能到官方世界和本座位网关。"}
+  Machine:
+    type: object
+    additionalProperties: false
+    required: [status]
+    description: "status not_set：每个机器人一个座位的工程师团队格式，从没调过，机器和 GPU 都先空着（Chi 10-31），只写 note。status set：一场比赛的机器（Chi 10-31，所有运动一套上限，core/machine.py）：参赛座位 + 世界容器 + 平台座位 + 系统 + 练习选手，各部分分开写，total_vcpu 是它们的和；min_world 是任务声明的最少稳定世界，只给外部用户参考（tools/generate.py machine）。"
+    properties:
+      status: {enum: [set, not_set]}
+      note: {type: string, description: "not_set 的说明。"}
+      unit: {const: vCPU, description: "单位：vCPU。"}
+      unit_is: {type: string, description: "单位的含义：1 vCPU = 1 个硬件线程（逻辑 CPU）。"}
+      seats:
+        type: object
+        additionalProperties: false
+        required: [count, vcpu_each, l3_domain]
+        description: "参赛座位：个数和每座 vCPU（= seat_resources.cpus，两条赛道都是 16 = 一整个 L3 域，SEATCPU 方案 B）。"
+        properties:
+          count: {type: integer, minimum: 1}
+          vcpu_each: {type: integer, minimum: 1}
+          l3_domain: {type: boolean, description: "座位正好是一整个 L3 缓存域。"}
+      world:
+        type: object
+        additionalProperties: false
+        required: [vcpu, physics_referee, render, plan, plan_workers_per_seat, plan_vcpu_per_seat]
+        description: "世界容器：官方上限（所有运动 12 vCPU），内部固定分成 物理+裁判 / 画图 / 规划 worker（运动员赛道每座位独占 plan_vcpu_per_seat；没有规划 worker 的任务把规划这份给画图）。"
+        properties:
+          vcpu: {type: integer, minimum: 1}
+          physics_referee: {type: integer, minimum: 1}
+          render: {type: integer, minimum: 0}
+          plan: {type: integer, minimum: 0}
+          plan_workers_per_seat: {type: integer, minimum: 0}
+          plan_vcpu_per_seat: {type: integer, minimum: 0}
+      platform_seat:
+        type: object
+        additionalProperties: false
+        required: [vcpu]
+        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）。大小按运动实测声明（sport.toml [platform_seat] cpus + measured，最多一个选手座位）；没测过的运动用赛道座位大小。0 = 没有。"
+        properties:
+          vcpu: {type: integer, minimum: 0}
+          basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
+      system:
+        type: object
+        additionalProperties: false
+        required: [vcpu]
+        description: "留给系统（操作系统、运行时、Host 的线程）。"
+        properties:
+          vcpu: {type: integer, minimum: 0}
+      practice_players:
+        type: object
+        additionalProperties: false
+        required: [count, vcpu_each]
+        description: "练习选手容器（每个提供练习选手的座位一个）。"
+        properties:
+          count: {type: integer, minimum: 0}
+          vcpu_each: {type: integer, minimum: 0}
+      machine_vcpu: {type: integer, minimum: 1, description: "一场比赛一台机器的 vCPU（g4-standard-48：48）。"}
+      total_vcpu: {type: integer, minimum: 1, description: "各部分之和：seats.count × seats.vcpu_each + world + platform_seat + system + practice_players。"}
+      fits: {type: boolean, description: "total_vcpu ≤ machine_vcpu。"}
+      min_seat:
+        type: object
+        additionalProperties: false
+        required: [vcpu, source]
+        description: "任务声明的最少稳定座位 vCPU（SEATCPU：运动员 4、工程师 8），只给外部用户参考，不是正式座位。"
+        properties:
+          vcpu: {type: integer, minimum: 1}
+          source: {enum: [platform, sport], description: "platform：defaults.toml [seat.min_cpus]；sport：sport.toml [machine] min_seat_vcpu。"}
+      min_world:
+        type: object
+        additionalProperties: false
+        required: [vcpu, render, status]
+        description: "任务声明的最少稳定世界 vCPU（VCPUMIN 实测）和那时的画图配置，只给外部用户参考，不是正式配置；没测时 vcpu、render 为 null。"
+        properties:
+          vcpu: {type: [integer, "null"], minimum: 1}
+          render:
+            type: [object, "null"]
+            additionalProperties: false
+            required: [workers, procs, threads]
+            properties:
+              workers: {type: integer, minimum: 1, description: "RO_CAMERA_WORKERS"}
+              procs: {type: integer, minimum: 1, description: "RO_CAMERA_PROCS"}
+              threads: {type: integer, minimum: 1, description: "LP_NUM_THREADS"}
+          status: {enum: [measured, not_measured]}
   Practice:
     type: object
     additionalProperties: false
@@ -331,6 +426,7 @@ definitions:
     properties:
       after: {enum: [unit, action, none], description: "实时项目每个计分单元之后、回合制每手之后、不复盘。"}
       window_s: {type: number, minimum: 0, description: "复盘窗口（墙钟秒，从冻结时刻算）。"}
+      windows_s: {type: object, additionalProperties: {type: number, minimum: 0}, description: "core 0.5.2：按单元结束原因（Phase.reason，如 half_time）的复盘窗口，覆盖 window_s；没列的原因用 window_s。"}
       on_timeout: {const: auto_resume, description: "窗口到点自动恢复比赛，不判负。"}
       early_resume: {const: all_due_ready, description: "该复盘的座位都 ready 就提前恢复。"}
       submitter: {const: any_seat_process, description: "参赛系统的任何进程都可以提交；平台记录调用路径和文本。"}
@@ -395,6 +491,14 @@ definitions:
       result: {enum: [winner, ranking, score], description: "winner：有唯一的第一名；ranking：完整名次；score：对一条线计分（单人）。"}
       hook: {type: string, description: "运动计分和有效性规则在锁定文件里的条目名（judge）。"}
       points: {type: [array, "null"], items: {type: number}, description: "名次积分表（ranking 用），没有写 null。"}
+      draws:
+        type: [object, "null"]
+        additionalProperties: false
+        required: [after, allowed_by]
+        description: "core 0.5.2：可以打平的位置（运动 sport.toml [tiebreaks] draw_after）；场次允许平局时（fixture draws），这一步之后仍平就以平局结束、后面的决胜（点球）不进行。null：每场分胜负。"
+        properties:
+          after: {type: string, description: "最后一个仍然进行的决胜项，例如 goals。"}
+          allowed_by: {const: fixture, description: "由场次（赛事排程）决定这一场是否允许平局。"}
       continuous:
         type: [object, "null"]
         additionalProperties: false

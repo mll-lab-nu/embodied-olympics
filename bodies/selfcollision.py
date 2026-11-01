@@ -420,7 +420,9 @@ class Monitor:
         if n:
             g = d.contact.geom[:n]
             k = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.m.ngeom + np.maximum(g[:, 0], g[:, 1])
-            for i in np.nonzero(np.isin(k, self.keys))[0]:
+            pos = np.searchsorted(self.keys, k)              # keys sorted: membership by binary search (np.isin
+            hit = self.keys[np.minimum(pos, self.keys.size - 1)] == k   # sorted both sides every physics step)
+            for i in np.nonzero(hit)[0]:
                 mj.mj_contactForce(self.m, d, int(i), self._f)
                 f = abs(float(self._f[0]))
                 kk = int(k[i])
@@ -568,7 +570,7 @@ def compiled(B, hand, other_hand=None, **kw):
     import mujoco as mj
     root = ET.Element("mujoco", model="selfcol_check")
     ET.SubElement(root, "compiler", angle="radian", autolimits="true")
-    ET.SubElement(root, "option", timestep="0.001")
+    ET.SubElement(root, "option", timestep="0.001", integrator="implicitfast")   # as every library world
     for sec in ("default", "asset", "worldbody"):
         ET.SubElement(root, sec)
     if other_hand:

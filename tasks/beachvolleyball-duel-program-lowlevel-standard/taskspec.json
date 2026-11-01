@@ -4,7 +4,6 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
@@ -38,6 +37,46 @@
    "render_miss_fraction": 0.01,
    "world_lag_max_s": 2.0,
    "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 0,
+   "vcpu_each": 0
+  },
+  "seats": {
+   "count": 2,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 46,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -97,16 +136,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 6,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
+  "gpu_slice": null,
   "gpus": 0,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -250,6 +290,11 @@
  "title": "Beach volleyball 2 v 2 · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [
+   "falcon",
+   "agile",
+   "unitree_walk"
+  ],
   "tier": "toolkit"
  },
  "track": "engineer",

@@ -1,0 +1,288 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 12,
+  "layer_delay_steps": 11,
+  "limits": "derived",
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "hold_last",
+   "text": "If you send nothing, your robot keeps its last command."
+  }
+ },
+ "action_layer": "skill",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "post_match",
+  "post_match": {
+   "file": "/app/output/controller.toml",
+   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
+   "token_budget": 20000,
+   "window_s": 240.0
+  }
+ },
+ "format": "single",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 4
+  },
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 1,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 31,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_and_practice_player",
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "practice_player"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "wake": {
+   "after_window_s": 120.0,
+   "max_calls": 24,
+   "max_wakes": 16,
+   "max_wall_s": 600.0,
+   "on": [
+    "review",
+    "full_time"
+   ]
+  },
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "point_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 16,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpu_slice": null,
+  "gpus": 0,
+  "memory": "16GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 512,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "match/L1",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 360,
+    "history": 4,
+    "id": "head_left",
+    "latency_steps": 5,
+    "rate_hz": 16.666667,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 4,
+    "id": "head_right",
+    "latency_steps": 5,
+    "rate_hz": 16.666667,
+    "width": 480
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "level": "L1",
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r2"
+    ]
+   }
+  ]
+ },
+ "sport": "badminton_g1",
+ "task_key": "badminton-g1-match-athlete",
+ "termination": {
+  "max_sim_s": null,
+  "max_unit_sim_s": null,
+  "max_units": null,
+  "rule": {
+   "ref": "badminton_g1/match@badminton-g1-4+core-0.4",
+   "text": "The winner: the side with more points; at equal points (the match limit) the side that won the last point; if no point was won, the side that received first (format match: the opponent); there are no draws."
+  },
+  "wall_bound_s": null
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.2,
+  "prepare_s": 1800.0,
+  "slowdown": 20.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 7200.0
+ },
+ "title": "Robot badminton (Unitree G1) · Fixed opponent · Athlete",
+ "tools": {
+  "tier": "baseline"
+ },
+ "track": "athlete",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "match"
+  }
+ }
+}

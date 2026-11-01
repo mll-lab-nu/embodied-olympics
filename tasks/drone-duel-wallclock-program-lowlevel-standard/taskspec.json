@@ -1,10 +1,9 @@
 {
  "action": {
   "batch": true,
-  "in_flight_per_robot": 4,
+  "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 3,
   "safe_action": {
    "on_exit": "park",
    "on_silence": "stop",
@@ -40,6 +39,50 @@
    "world_lag_p99_s": 0.5
   }
  },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
+  "min_world": {
+   "render": {
+    "procs": 1,
+    "threads": 1,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 4
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 2,
+   "vcpu_each": 1
+  },
+  "seats": {
+   "count": 2,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 48,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
+  }
+ },
  "practice": {
   "access": "throughout",
   "package": "open",
@@ -49,11 +92,11 @@
    "truth": true
   },
   "sidecar": {
-   "exposes": "public_and_npc",
+   "exposes": "public_and_practice_player",
    "max_worlds": 4,
    "opponents": [
     "none",
-    "npc",
+    "practice_player",
     "self"
    ],
    "realtime_rehearsal": true
@@ -99,16 +142,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 6,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
+  "gpu_slice": null,
   "gpus": 0,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -131,6 +175,7 @@
     "width": 320
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -200,10 +245,10 @@
   "max_unit_sim_s": 180,
   "max_units": 10,
   "rule": {
-   "ref": "drone/duel@drone-race-11+core-0.2",
+   "ref": "drone/duel@drone-race-14+core-0.2",
    "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
   },
-  "wall_bound_s": 40800.2
+  "wall_bound_s": 6600.2
  },
  "timing": {
   "clock_s": null,
@@ -212,18 +257,19 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.2,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 20.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 42841.0
+  "wall_cap_s": 6931.0
  },
  "title": "Drone racing · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:74eed7ab5876a903c428e11fdf2da956d2f92ae7de7e06ebae054ff25f2cc39b",
+   "digest": "sha256:bc6c1fd89ce6a2e2aaddf4346c17f645092d1bfe5602c959b5a4001bcc85f87e",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.12"
   },
   "judge": {
-   "digest": "sha256:85f2db1246d272c033e4c1999b57ae769235c5c4934af0b74ea788792ef2e744",
+   "digest": "sha256:1316f0f6ba244c1510e2503c76e74146b7525b5e5d2573babb51d6c80147aaff",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -19,36 +19,36 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.12"
   },
   "robot_assets": {
-   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
+   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:ee4979d163ab0dc73039c292a2d115f65bdf78ed52de73a898e207b04afafd16",
+   "digest": "sha256:a2c6353631f8a169778ff22c7e0f81a1176e4e6566779190d7518bb63baa8ec4",
    "in": "seat_runtime",
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:488140efbe08c9b5406e36fba44bdd80eded2fed6828580bc3e69ed28fd46fbe",
+   "digest": "sha256:f3c288440a68aa30ac6c65f7aa44a8f8c8dd9dd430150d071141f1d84d8922a1",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1d649a6ee36c464c32a9397dacfd91afdd354096948c5094fdf41d0bec3eb310",
+   "digest": "sha256:e65bec044f0b4056b44d1611a09b3f7e43abd54fd2cc8e529d2c771ec7ca2070",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:931603766af6263921a63498a4ec241de7211fd913f4d3bb379d29b68aca4068",
+   "digest": "sha256:c775fcdc466a5df9d690d5df365136398eeced820e109da27f8b0a2abf4dac34",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:785e596e8c49a3bb58f5aa31a0dd1f5a1f37a50a56a6e649b21979f8e7bb586d",
+   "digest": "sha256:b5e76dccb0179abb8d43e025ecd3b33c23f54cab16287b857a9095481f4e455e",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d5099d0cdf5a98e48a7bfd0cc15b39005d0f6878c0c400d75662a62d1898ea95",
+  "digest": "sha256:f3c9bca66c52a46aa215479763c35b9e0eacf9283c5555876f4c4a832bfcf975",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.12",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -102,10 +102,6 @@
     "why": "defaults.toml [seat] disk; no quota is enforced today"
    },
    {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
-   },
-   {
     "path": "practice",
     "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
    }
@@ -122,8 +118,8 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:21d35c0416b08c398f97456f242d74c98cebd126eb4e096b139b3dd3aafd6fb4",
-   "stale": null
+   "source": "sha256:736f77b03f5839d0565b8753a19bf20d37cbf6d761193dabe49854646611599f",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "basketball3x3-low-8+core-0.2"
@@ -131,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:3a35650e8e873c9df529e1360c3781199cbca97c113dfba41d52e955d052127c",
+  "digest": "sha256:bfb9b01493ab83300fecb2fae7b2f7bce7ee774418dcc8796961b1b545b33eb2",
   "path": "taskspec.json"
  }
 }

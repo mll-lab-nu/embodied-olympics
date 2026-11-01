@@ -127,9 +127,8 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
             text = (out / "instruction.md").read_text()
             heads = [x for x in text.splitlines() if x.startswith("## ")]
-            self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
-                                     "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
-                                     "## Reference"])
+            from framework.task import instruction as task_instruction
+            self.assertEqual(heads, list(task_instruction.CHAPTERS))      # the unified instruction of 10-30
             for f in g.TASK_FILES:
                 self.assertTrue((out / f).is_file(), f)
             ts = json.loads((out / "taskspec.json").read_text())
@@ -189,6 +188,52 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertFalse(g.legacy(hd, th))
 
 
+class TaskEntryDecl(unittest.TestCase):
+    """A [[tasks]] entry's own `timing` (task_decl: one track's longer preparation) and [modes.low] oracle_files (the
+    files an open oracle's module loads, copied into solution/ only)."""
+
+    def test_entry_timing_over_the_sport(self):
+        d, t = tt(TT_LOW)
+        self.assertIs(g.task_decl(d, t), d)
+        e = dict(t, timing={"prepare_timeout_s": 7200})
+        dd = g.task_decl(d, e)
+        self.assertEqual(dd["timing"]["prepare_timeout_s"], 7200)
+        self.assertEqual({k: v for k, v in dd["timing"].items() if k != "prepare_timeout_s"},
+                         {k: v for k, v in d["timing"].items() if k != "prepare_timeout_s"})
+        self.assertEqual(d["timing"]["prepare_timeout_s"], 1800)            # the sport's own stays
+        self.assertEqual(g.taskspec(dd, e, TT_LOW)["timing"]["prepare_s"], 7200)
+
+    def test_entry_observation_over_the_sport(self):
+        """BMX1 10-30: one track's every-step camera at x1 (camera_model, latency_steps, world_cpu) in its entry."""
+        d, t = tt(TT_LOW)
+        e = dict(t, observation={"camera_model": "stream", "latency_steps": 4, "world_cpu": True})
+        dd = g.task_decl(d, e)
+        self.assertEqual(dd["observation"]["latency_steps"], 4)
+        self.assertEqual(dd["observation"]["camera_model"], "stream")
+        self.assertEqual(dd["observation"]["fields"], d["observation"]["fields"])     # the rest is the sport's
+        self.assertNotEqual(d["observation"].get("camera_model"), "stream")    # the sport's own stays
+        from framework.task import spec as task_spec
+        facts = {"seats": {"A": {"cameras": [{"name": "c1", "width": 480, "height": 360}]}},
+                 "view": {"view_steps": [0, 6, 12, 18]}}
+        req = task_spec.cameras_of(facts, "A", 0.01, True, [], 5)
+        self.assertEqual((req[0]["history"], req[0]["rate_hz"]), (4, round(1 / 0.06, 6)))
+        st = task_spec.cameras_of(facts, "A", 0.01, True, [], 4, stream=True)
+        self.assertEqual((st[0]["history"], st[0]["rate_hz"], st[0]["latency_steps"]), (1, 100.0, 4))
+
+    def test_written_task_and_oracle_files(self):
+        from unittest import mock
+        d, t = tt(TT_LOW)
+        rel = "seat/robot_only.xml"
+        d2 = copy.deepcopy(d)
+        d2["modes"]["low"]["oracle_files"] = [rel]
+        e = dict(t, timing={"prepare_timeout_s": 7200})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(g.sportlib, "decl", lambda s: d2):
+            out = g.write_task(TT, TT_LOW, e, Path(tmp))
+            spec = json.loads((out / "tests" / "taskspec.json").read_text())
+            self.assertEqual(spec["timing"]["prepare_s"], 7200)
+            self.assertEqual((out / "solution" / rel).read_bytes(), (sportlib.SPORTS / TT / rel).read_bytes())
+
+
 class PersistentSeating(unittest.TestCase):
     def test_persistent_only_one_seat_per_side(self):
         """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side; a coach match
@@ -232,7 +277,7 @@ def instruction_of(d, t, tid) -> str:
     ctx = g.task_context(d, t, tid)
     from framework.task import instruction, rules, spec
     ts, _ = spec.build(ctx)
-    return instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+    return instruction.render(ts, d, t, ctx)
 
 
 class RacePrompt(unittest.TestCase):
@@ -242,11 +287,12 @@ class RacePrompt(unittest.TestCase):
         d = sportlib.decl("racing")
         tasks = dict(g.tasks_of("racing"))
         race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("You compete against three other agent systems, one per side.", race)
-        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer · Single match", race)   # decided 10-21: racing is Engineer
-        self.assertIn("Your opponents are three other agent systems, one per side; their pseudonyms", race)
+        self.assertIn("You compete against three other AI agents, one per side, each with the same robot as yours.",
+                      race)
+        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer track", race)   # decided 10-21: racing is Engineer
+        self.assertIn("Your opponents' pseudonyms for this match are in `game spec`.", race)   # the category once (10-30)
         duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
-        self.assertIn("Your opponent is another agent system", duel)
+        self.assertIn("Your opponent is another AI agent", duel)
 
 
 class Stale(unittest.TestCase):
@@ -319,6 +365,152 @@ class BlasThreads(unittest.TestCase):
                 self.assertEqual(spec["resource"]["cpus"], c, tid)
                 n += 1
         self.assertGreater(n, 50)
+
+
+
+class FastGame(unittest.TestCase):
+    def test_seat_game_is_a_launcher_of_the_compiled_ro_game(self):
+        """CLIFAST 10-30 (core 0.5.3): the seat's `game` is a short launcher (-S) of ro_game, core/game.py with the
+        shortcuts and the seat settings' declared defaults filled in; the image compiles ro_game, ro_client and
+        ro_taskspec once (the seat user cannot write site-packages)."""
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            env = out / "environment"
+            seat = env if (env / "game").is_file() else env / "seat"
+            self.assertEqual((seat / "game").read_text(), g.game_launcher())
+            self.assertTrue((seat / "game").read_text().startswith(f"#!{g.SEAT_PYTHON} -S\n"))
+            src = (seat / "ro_game.py").read_text()
+            self.assertNotIn("@@", src)
+            self.assertIn(f"SEAT_ENV = '{g.seat_env_literal()}'", src)
+            from core import taskspec
+            self.assertEqual(json.loads(g.seat_env_literal()), taskspec.seat_defaults())
+            df = (seat / "Dockerfile").read_text()
+            self.assertIn("COPY game /usr/local/bin/game\n", df)
+            self.assertIn(f"COPY ro_game.py {g.SEAT_SITE}/ro_game.py\n" + g.GAME_COMPILE, df)
+            self.assertLess(df.index(g.GAME_COMPILE), df.index("USER "))
+
+
+class Draws(unittest.TestCase):
+    def test_world_gets_ro_draws_only_with_a_draw_point(self):
+        """core 0.5.2: the Runner's RO_DRAWS reaches the world only of a sport with a draw point ([tiebreaks]
+        draw_after), so the other Tasks' compose files are unchanged; the TaskSpec says where a draw stands."""
+        d, t = tt(TT_LOW)
+        self.assertNotIn("RO_DRAWS", g.sim_env(d, t))
+        d2 = copy.deepcopy(d)
+        d2.setdefault("tiebreaks", {})["draw_after"] = (d2["tiebreaks"].get("order") or ["points"])[0]
+        self.assertEqual(g.sim_env(d2, t)["RO_DRAWS"], "${RO_DRAWS:-}")
+
+
+class KitBase(unittest.TestCase):
+    """A seat with the GPU training kit starts FROM eai-train-base (the python base + the kit's /opt/train as one
+    shared layer) instead of copying /opt/train in every seat build."""
+
+    def test_seat_base(self):
+        self.assertEqual(g.seat_base({"seat": {"low": {"train_kit": True}}}, {"action_level": "low"}), g.kit_base_image())
+        self.assertEqual(g.seat_base({"seat": {"low": {}}}, {"action_level": "low"}), g.PY_IMAGE)
+        self.assertEqual(g.seat_base({}, {"action_level": "high"}), g.PY_IMAGE)
+
+    def test_base_image_recipe(self):
+        d = g.REPO / "tools" / "images"
+        self.assertEqual((d / "train-base" / "VERSION").read_text().strip(),
+                         (d / "train-kit" / "VERSION").read_text().strip())
+        froms = re.findall(r"^FROM\s+(\S+)", (d / "train-base" / "Dockerfile").read_text(), re.M)
+        self.assertEqual(froms, [g.kit_image(), g.PY_IMAGE])
+
+    def test_no_copy_of_opt_train_in_the_seat(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = g.REPO / "sports" / TT
+            d, tk = tt(TT_LOW)
+            d = copy.deepcopy(d)
+            d.setdefault("seat", {}).setdefault("low", {})["train_kit"] = True
+            out = g.seat_layers(src, d, dict(tk, action_level="low"), Path(t))
+            self.assertNotIn("/opt/train /opt/train", out)
+            self.assertIn("/opt/train/kitcheck.py", out)
+
+
+class Policies(unittest.TestCase):
+    """[seat.low] policies (Chi 10-31): the Engineer seat's preset platform policies, one list checked against the
+    robot library's catalog (bodies/policies.toml): listed files allowed, unlisted ones refused, the commands of an
+    unlisted policy refused, one chapter-5 line per listed policy and none for an empty list, the list recorded."""
+    G1 = "discus"
+    HSL = "soccer_hsl"
+
+    def g1(self):
+        d = copy.deepcopy(sportlib.decl(self.G1))
+        t = next(dict(x) for _, x in g.tasks_of(self.G1) if x.get("track") == "engineer")
+        return d, t, g.task_id(d, t)
+
+    def test_sport_bodies(self):
+        self.assertEqual(g.sport_bodies(sportlib.decl(self.HSL)), ["booster_t1_23dof", "booster_t2"])
+        self.assertEqual(g.sport_bodies(sportlib.decl(self.G1)), ["unitree_g1"])
+        self.assertEqual(g.sport_bodies(sportlib.decl("soccer")), ["booster_t1"])
+
+    def test_listed_allowed_unlisted_refused(self):
+        d, t, _ = self.g1()
+        ids = list(d["seat"]["low"]["policies"])
+        self.assertEqual(g.policy_problems(d, t, ["walk", "plan"]), [])
+        d["seat"]["low"]["policies"] = [x for x in ids if x != "g1_kick"]          # kick.py stays in the seat
+        bad = g.policy_problems(d, t, ["walk"])
+        self.assertTrue(any("kick.py" in x and "g1_kick" in x and "does not list" in x for x in bad), bad)
+        d["seat"]["low"]["policies"] = []
+        bad = g.policy_problems(d, t, ["walk"])
+        for pid in ("falcon", "agile", "unitree_walk", "g1_kick"):
+            self.assertTrue(any(f"platform policy {pid}" in x for x in bad), (pid, bad))
+        self.assertTrue(any("offers `walk`" in x for x in bad), bad)              # the command of an unlisted policy
+        with self.assertRaises(ValueError):
+            g.policy_context(d, t, ["walk"])
+
+    def test_listed_files_must_be_in_the_seat(self):
+        d, t, _ = self.g1()
+        files = d["seat"]["low"]["files"]
+        d["seat"]["low"]["files"] = {k: v for k, v in files.items() if not v.endswith("agile.py")}
+        bad = g.policy_problems(d, t, ["walk"])
+        self.assertTrue(any("lists 'agile'" in x and "agile.py" in x for x in bad), bad)
+
+    def test_unknown_or_unfitting_id(self):
+        d, t, _ = self.g1()
+        d["seat"]["low"]["policies"] = ["hsl_loco"]
+        self.assertTrue(any("not this sport's bodies" in x for x in g.policy_problems(d, t)))
+        d["seat"]["low"]["policies"] = ["nope"]
+        self.assertTrue(any("unknown policy" in x for x in g.policy_problems(d, t)))
+
+    def test_empty_list_no_policy_lines(self):
+        d = sportlib.decl(self.HSL)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.HSL) if x.get("track") == "engineer")
+        self.assertEqual(g.seat_policies(d, t), [])
+        ctx = g.task_context(d, t, tid)
+        self.assertEqual((ctx["policies"], ctx["policy_prompts"], ctx["policy_records"]), ([], [], []))
+        text = instruction_of(d, t, tid)
+        self.assertNotIn("Platform policy", text)
+        self.assertNotIn("policy", text.split("## 5.")[1].split("## 6.")[0].replace("policies and their", ""))
+        from framework.task import spec
+        ts, _ = spec.build(ctx)
+        self.assertEqual(ts["tools"]["policies"], [])
+        self.assertEqual(g.taskspec(d, t, tid)["policies"], [])
+
+    def test_listed_lines_and_lint(self):
+        from framework.task import prompt_lint, spec
+        d, t, tid = self.g1()
+        ctx = g.task_context(d, t, tid)
+        ts, _ = spec.build(ctx)
+        text = instruction_of(d, t, tid)
+        lines = [x for x in text.splitlines() if x.startswith("- Platform policy: ")]
+        self.assertEqual(len(lines), len(d["seat"]["low"]["policies"]))
+        self.assertTrue(lines[0].startswith("- Platform policy: FALCON"))
+        self.assertEqual(ts["tools"]["policies"], d["seat"]["low"]["policies"])
+        self.assertEqual([r["id"] for r in ctx["policy_records"]], d["seat"]["low"]["policies"])
+        probs = [x for x in prompt_lint.lint(text, ts, d, t, ctx) if "platform polic" in x]
+        self.assertEqual(probs, [])
+        cut = text.replace(lines[1] + "\n", "")
+        self.assertTrue([x for x in prompt_lint.lint(cut, ts, d, t, ctx) if "platform policy lines" in x])
+
+    def test_athlete_task_has_none(self):
+        d = sportlib.decl(self.G1)
+        tid, t = next((i, dict(x)) for i, x in g.tasks_of(self.G1) if x.get("track") == "athlete")
+        self.assertIsNone(g.seat_policies(d, t))
+        self.assertNotIn("policies", g.taskspec(d, t, tid))
+        self.assertIsNone(g.task_context(d, t, tid)["policies"])
 
 
 if __name__ == "__main__":

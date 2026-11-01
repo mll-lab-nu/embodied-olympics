@@ -192,9 +192,9 @@ def check_taskspec(w, ts):
             err(f"{w}: a turn-based task needs clock_s")
         if a["batch"]:
             err(f"{w}: turn-based tasks take no batch")
-    want = a["reaction_delay_steps"] + a["layer_delay_steps"] + 1
+    want = a["layer_delay_steps"] + 1                       # core 0.5.0: e = r + L, no reaction delay
     if a["in_flight_per_robot"] != want:
-        warn(f"{w}: in_flight_per_robot {a['in_flight_per_robot']} != D + layer_delay_steps + 1 = {want}")
+        warn(f"{w}: in_flight_per_robot {a['in_flight_per_robot']} != layer_delay_steps + 1 = {want}")
     tm = ts["termination"]
     if tm["max_sim_s"] > tm["max_units"] * tm["max_unit_sim_s"] + 1e-9:
         err(f"{w}: max_sim_s exceeds max_units x max_unit_sim_s")
@@ -618,7 +618,7 @@ def main(fill=False, only=()):
             continue
         ts = got[1]
         a, t = ts["action"], ts["timing"]
-        lag = a["reaction_delay_steps"] + a["layer_delay_steps"]
+        lag = a["layer_delay_steps"]
         n = len(next(seat["robots"] for s in ts["slots"]["sides"] for seat in (s.get("seats") or [])
                      if seat["id"] == x["seat"]))
         K = a["in_flight_per_robot"]
@@ -648,7 +648,7 @@ def main(fill=False, only=()):
                                                                            if "effect_step" in z]
                 for e in eff:
                     if e != rp["received_step"] + lag:
-                        err(f"{w}: act received at {rp['received_step']} takes effect at {e}, not r + D + L = "
+                        err(f"{w}: act received at {rp['received_step']} takes effect at {e}, not r + L = "
                             f"{rp['received_step'] + lag}")
     # persistent fixtures against the ledger lines
     for w, lg in by["eo-competition-ledger/1"]:

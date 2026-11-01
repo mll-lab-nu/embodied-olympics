@@ -13,7 +13,7 @@ says which). What this module enforces, per layer:
 
   command     `Servo.check` / the rigs' `check`: a 10 ms target row inside the ranges, within the speed limits from
               the row before, and (given the row before that) within the acceleration limits; walking commands
-              clipped to the real joystick range and rate-limited (`WalkCommand`)
+              clipped to the real joystick range and, where declared, rate-limited (`WalkCommand`)
   setpoint    every 1 ms physics step the reference (the 10 ms targets, interpolated) passes a jerk-limited setpoint
               generator (`SetpointGenerator`, limits.JerkLimiter's cascade and braking law, which holds for any ratio
               of acceleration to jerk, for joints and joint-like coordinates; `PlanarBase` for a planar base,
@@ -98,11 +98,38 @@ class Actuators:
     power (optional; [motors.bus]): (groups, watts): per group of motors (one robot's), the summed positive
     mechanical power tau * qd is capped at watts; above it the torques doing positive work are scaled down together
     (the battery and the drives cannot deliver more).
+    implicit (body.toml [controller] pd_damping = "implicit", implicit_damping()): the PD's damping term is integrated
+    implicitly, as Isaac Lab's ImplicitActuator and mjlab's MuJoCo position actuators do (bodies/README.md "PD
+    integration"). write(d, tau, kd) takes the servo torque tau = kp (q* - q) + kd (qd* - qd) + ... and the damping
+    kd it contains; on every motor whose torque passes the output stage unchanged, the actuator carries the damping as
+    its own velocity bias (gain 1, bias -kd qd: biasprm[2] = -kd, ctrl = tau + kd qd), so the force at the start of
+    the step is exactly tau and MuJoCo's implicitfast integrator treats -kd qd implicitly (stable for any kd >= 0). A
+    motor the stage clips (envelope, torque limit, ...) is saturated: its force does not change with the speed, so it
+    gets the clipped torque explicitly (bias 0), as MuJoCo >= 3.4 and MuJoCo Warp skip a clamped actuator's velocity
+    derivative; except when the clipped torque brakes the joint and would stop it within the step (|qd| I < h |tau|,
+    I: the joint's lowest effective inertia, `inertia`, [lowlevel.stability]): the saturation ends inside the step,
+    and holding the full torque over it would reverse the joint (a bang-bang chatter at the torque limit when kd
+    saturates a weak motor, e.g. the G1's 5 N m wrist at kd 20 above 0.25 rad/s); there the clipped torque keeps the
+    implicit damping (bias -kd, ctrl = tau_clipped + kd qd): the force starts at the limit and falls as the joint
+    slows, which never reverses it and meets the unclipped law where the clip ends. The model's actuators of this
+    stage become affine-bias motors without MuJoCo's ctrl clamp (the stage is the clamp); the world must use the
+    implicitfast (or implicit) integrator (checked).
     """
 
-    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None, thermal=None, power=None):
+    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None, thermal=None, power=None,
+                 implicit: bool = False, inertia=None):
         self.aid, self.vadr = np.asarray(aid, int), np.asarray(vadr, int)
         n = len(self.aid)
+        self.m = model
+        self.implicit = bool(implicit)
+        if self.implicit:
+            implicit_actuators(model, self.aid)
+            flat = model.actuator_biasprm.reshape(-1)          # a view: the damping of motor i at flat[aid * 10 + 2]
+            if not np.shares_memory(flat, model.actuator_biasprm):
+                raise ValueError("actuator_biasprm is not contiguous")
+            self._bias = (flat, self.aid * model.actuator_biasprm.shape[1] + 2)
+        # the joints' lowest effective inertia (kg m^2; inf: unknown, the saturated torque always explicit)
+        self.inertia = None if inertia is None else np.broadcast_to(np.asarray(inertia, float), (n,)).copy()
         self.dt = float(dt)
         self.tau_max = np.minimum(np.asarray(tau_max, float), model.actuator_ctrlrange[self.aid, 1])
         self.step_max = None if dtau is None else np.asarray(dtau, float) * float(dt)
@@ -117,6 +144,8 @@ class Actuators:
             self.power = ([np.asarray(g, int) for g in groups], float(watts))
         self.h = np.zeros(n)
         self.tau = np.zeros(n)
+        self._nt = (None, None)              # (tau_max, -tau_max) for the tau_max in force
+        self._ce, self._cc = None, None      # the envelope's constants (limit()), for the envelope object in force
         self.stats = dict(steps=0, torque_clipped=0, rate_clipped=0, envelope_clipped=0, thermal_derated=0,
                           power_capped=0)
 
@@ -136,34 +165,59 @@ class Actuators:
         x = np.clip((self.h - frm) / np.maximum(1.0 - frm, 1e-9), 0.0, 1.0)
         return self.tau_max - (self.tau_max - rated) * x
 
+    def _curve(self):
+        """The envelope's constants (computed once per envelope object): X1, X1 and X2 - X1 (at least 1e-9) with the
+        joints without a curve (X1 = X2 = inf) at 0 and 1 (their limit is the torque limit: a < X1 always), Y1 and
+        min(Y2, tau_max)."""
+        if self._ce is not self.env:
+            X1, X2, Y1, Y2 = self.env
+            fin = np.isfinite(X1)
+            with np.errstate(invalid="ignore"):
+                D = np.maximum(X2 - X1, 1e-9)
+            self._cc = (X1, np.where(fin, X1, 0.0), np.where(fin, D, 1.0), Y1, np.minimum(Y2, self.tau_max))
+            self._ce = self.env
+        return self._cc
+
     def limit(self, qd):
         """The torque limit per motor at joint speeds qd for torques along (+) the motion: (along, against)."""
         if self.env is None:
             return self.tau_max, self.tau_max
-        X1, X2, Y1, Y2 = self.env
+        X1, X1s, D, Y1, Y2m = self._curve()
         a = np.abs(qd)
-        with np.errstate(invalid="ignore"):                 # X1 = X2 = inf: no curve for that joint
-            fall = np.clip(1.0 - (a - X1) / np.maximum(X2 - X1, 1e-9), 0.0, 1.0)
+        fall = np.minimum(np.maximum(1.0 - (a - X1s) / D, 0.0), 1.0)
         k = np.where(a < X1, 1.0, fall)
-        return np.minimum(Y1 * k, self.tau_max), np.minimum(Y2, self.tau_max)
+        return np.minimum(Y1 * k, self.tau_max), Y2m
 
-    def write(self, d, tau):
-        t = np.asarray(tau, float)
+    def applied(self, d) -> np.ndarray:
+        """The torque each motor applied over the last physics step: the explicit torque, or with implicit damping
+        the force MuJoCo integrated, ctrl + bias qd' (qd' the speed at the end of the step: tau - kd (qd' - qd))."""
+        t = np.asarray(d.ctrl[self.aid], float).copy()
+        if self.implicit:
+            t += self.m.actuator_biasprm[self.aid, 2] * d.qvel[self.vadr]
+        return t
+
+    def write(self, d, tau, kd=None):
+        """One physics step: tau (the servo torque) through the stage into the motors; returns the torque at the start
+        of the step. kd: the damping in tau (per motor), integrated implicitly when the stage is implicit (the class);
+        ignored otherwise."""
+        t = t_in = np.asarray(tau, float)
         st = self.stats
         st["steps"] += 1
+        qd = d.qvel[self.vadr] if (self.env is not None or self.implicit) else None
         if self.step_max is not None:
             c = np.clip(t, self.tau - self.step_max, self.tau + self.step_max)
             st["rate_clipped"] += int(np.any(c != t))
             t = c
         if self.env is not None:
-            qd = d.qvel[self.vadr]
             along, against = self.limit(qd)
             lim = np.where(t * qd > 0, along, against)
-            c = np.clip(t, -lim, lim)
-            st["envelope_clipped"] += int(np.any((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)))
+            c = np.minimum(np.maximum(t, -lim), lim)
+            st["envelope_clipped"] += int(((np.abs(c) < np.abs(t) - 1e-12) & (lim < self.tau_max)).any())
             t = c
-        c = np.clip(t, -self.tau_max, self.tau_max)
-        st["torque_clipped"] += int(np.any(c != t))
+        if self._nt[0] is not self.tau_max:
+            self._nt = (self.tau_max, -self.tau_max)
+        c = np.minimum(np.maximum(t, self._nt[1]), self.tau_max)
+        st["torque_clipped"] += int((c != t).any())
         t = c
         if self.thermal is not None:
             th = self.thermal_limit()
@@ -186,8 +240,49 @@ class Actuators:
             rated, T, _ = self.thermal
             self.h = self.h + self.dt * ((t / rated) ** 2 - self.h) / T
         self.tau = t
-        d.ctrl[self.aid] = t
+        if self.implicit:
+            # the damping on the actuator (implicit) where the stage left the torque unchanged, and where a clipped
+            # torque brakes the joint to a stop within the step; else the clipped torque, explicit (the class)
+            if kd is None:
+                k = np.zeros(len(t))
+            else:
+                free = t == t_in
+                if self.inertia is not None and not free.all():
+                    free |= (t * qd < 0) & (np.abs(qd) * self.inertia < self.dt * np.abs(t))
+                k = np.where(free, kd, 0.0)
+            flat, ix = self._bias
+            flat[ix] = -k
+            d.ctrl[self.aid] = t + k * qd
+        else:
+            d.ctrl[self.aid] = t
         return t
+
+
+def implicit_damping(decl: dict) -> bool:
+    """True when the body integrates its PD's damping implicitly (body.toml [controller] pd_damping = "implicit"; the
+    default "explicit": the torque held over the physics step)."""
+    v = str((decl.get("controller") or {}).get("pd_damping", "explicit"))
+    if v not in ("explicit", "implicit"):
+        raise ValueError(f"[controller] pd_damping must be 'explicit' or 'implicit', not {v!r}")
+    return v == "implicit"
+
+
+def implicit_actuators(model, aid) -> None:
+    """Turn a stage's motors into affine-bias motors (gain 1, bias 0 until Actuators.write sets the damping) without
+    MuJoCo's ctrl clamp (Actuators.write is the clamp: ctrl = tau + kd qd may exceed the torque limit while the force
+    tau does not). Needs the implicitfast or implicit integrator, the only ones that take the actuators' velocity
+    derivative into the step."""
+    import mujoco as mj
+    if int(model.opt.integrator) not in (int(mj.mjtIntegrator.mjINT_IMPLICITFAST), int(mj.mjtIntegrator.mjINT_IMPLICIT)):
+        raise ValueError("implicit PD damping needs the implicitfast (or implicit) integrator")
+    aid = np.asarray(aid, int)
+    if (model.actuator_gaintype[aid] != int(mj.mjtGain.mjGAIN_FIXED)).any() or \
+            (model.actuator_dyntype[aid] != int(mj.mjtDyn.mjDYN_NONE)).any() or \
+            (np.abs(model.actuator_gainprm[aid, 0] - 1.0) > 0).any() or (model.actuator_gear[aid, 0] != 1.0).any():
+        raise ValueError("implicit PD damping needs plain torque motors (gain 1, gear 1, no dynamics)")
+    model.actuator_biastype[aid] = int(mj.mjtBias.mjBIAS_AFFINE)
+    model.actuator_biasprm[aid, :] = 0.0
+    model.actuator_ctrllimited[aid] = 0
 
 
 def unitree_envelope(decl: dict, joint_keys: list):
@@ -300,18 +395,21 @@ class BaseLimits:
     yaw_accel: float
     yaw_jerk: float
     mode: str = "axes"
+    brake: float | None = None   # norm mode: a braking deceleration above `accel` (body.toml brake_m_s2; None: = accel)
 
     @classmethod
     def of(cls, L: dict) -> "BaseLimits":
         mode = L.get("mode", "norm")
         f = (lambda k: np.asarray(L[k], float)) if mode == "axes" else (lambda k: float(np.max(L[k])))
         return cls(f("speed_m_s"), f("accel_m_s2"), f("jerk_m_s3"), float(L["yaw_rate_rad_s"]),
-                   float(L["yaw_accel_rad_s2"]), float(L["yaw_jerk_rad_s3"]), mode)
+                   float(L["yaw_accel_rad_s2"]), float(L["yaw_jerk_rad_s3"]), mode,
+                   float(L["brake_m_s2"]) if "brake_m_s2" in L else None)
 
     def table(self) -> dict:
         r = lambda x: np.round(np.asarray(x, float), 4).tolist()
         return dict(mode=self.mode, speed_m_s=r(self.speed), accel_m_s2=r(self.accel), jerk_m_s3=r(self.jerk),
-                    yaw_rate_rad_s=self.yaw_rate, yaw_accel_rad_s2=self.yaw_accel, yaw_jerk_rad_s3=self.yaw_jerk)
+                    yaw_rate_rad_s=self.yaw_rate, yaw_accel_rad_s2=self.yaw_accel, yaw_jerk_rad_s3=self.yaw_jerk,
+                    **({"brake_m_s2": self.brake} if self.brake is not None else {}))
 
 
 def _clipn(v, lim, norm):
@@ -379,7 +477,18 @@ class PlanarBase:
         else:
             v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
         v_cmd = _clipn(rd + v_pos, Vg, norm)
-        a_cmd = _clipn(_sqrtn(v_cmd - v, self.KV, J, norm), A, norm)
+        a_raw = _sqrtn(v_cmd - v, self.KV, J, norm)
+        a_cmd = _clipn(a_raw, A, norm)
+        B = getattr(self.lim, "brake", None)
+        if B is not None and norm:
+            sp0 = float(np.linalg.norm(v))
+            if sp0 > 1e-6:                        # braking (the part against the motion) up to `brake`
+                u = v / sp0
+                ap = float(a_raw @ u)
+                if ap < 0.0:                       # one grip: the whole vector within `brake`, the side part
+                    ab = max(ap, -B)                   # within `accel` as well (before soccer_ssl-9 the two parts
+                    side = min(A, math.sqrt(max(0.0, B * B - ab * ab)))   # added up to 7.5 m/s^2)
+                    a_cmd = ab * u + _clipn(a_raw - ap * u, side, norm)
         if norm:                                   # the velocity guard along the motion
             sp = float(np.linalg.norm(v))
             if sp > 0.0:
@@ -416,6 +525,145 @@ class PlanarBase:
         self.w += self.wd * dt + 0.5 * jw * dt * dt
         self.wd += jw * dt
         return self.state()
+
+    def batch_key(self):
+        """what step_many needs equal across the generators it steps together (the class and its gains, dt, the
+        limits)"""
+        k = getattr(self, "_bkey", None)
+        if k is None:
+            L = self.lim
+            k = self._bkey = (type(self), self.KP, self.KV, self.BRAKE, self.dt, self.norm, L.mode,
+                              repr(np.asarray(L.speed).tolist()), repr(np.asarray(L.accel).tolist()),
+                              repr(np.asarray(L.jerk).tolist()), L.yaw_rate, L.yaw_accel, L.yaw_jerk,
+                              getattr(L, "brake", None))
+        return k
+
+    @staticmethod
+    def step_many(bases, r, rd):
+        """PlanarBase.step for several generators at once (a world of many robots: bodies/ssl_robot Group): row i of
+        r, rd (N, 3) is bases[i]'s reference; returns (q, qd, qdd) as (N, 3) arrays (row i = bases[i].step(r[i],
+        rd[i])) and leaves every generator in the state its own step() would. The same limits and laws, bit for bit
+        the arithmetic of step() robot by robot (bodies/tests/test_servo_batch.py checks it on random states):
+        numpy's elementwise operations on rows, every BLAS product (the norms, the dots, the 2 x 2 rotations) through
+        the same kernel per row (np.matmul on stacks: one ddot / dgemv per row, as `@` and np.linalg.norm call them),
+        math.cos / math.sin and Python's `**` per robot. Generators whose class, dt or limits differ are stepped in
+        groups; a group in "axes" mode (or of one) steps robot by robot (step())."""
+        r, rd = np.asarray(r, float), np.asarray(rd, float)
+        n = len(bases)
+        Q, QD, QDD = np.empty((n, 3)), np.empty((n, 3)), np.empty((n, 3))
+        groups: dict = {}
+        for i, b in enumerate(bases):
+            groups.setdefault(b.batch_key(), []).append(i)
+        for idx in groups.values():
+            b0 = bases[idx[0]]
+            if not b0.norm or len(idx) == 1:
+                for i in idx:
+                    Q[i], QD[i], QDD[i] = bases[i].step(r[i], rd[i])
+                continue
+            ix = np.asarray(idx)
+            Q[ix], QD[ix], QDD[ix] = _step_rows([bases[i] for i in idx], r[ix], rd[ix])
+        return Q, QD, QDD
+
+
+# --------------------------------------------------------------------------------- PlanarBase on rows (step_many)
+def _dot_rows(x, y):
+    """the row-wise dot products of two (N, 2) arrays: per row the BLAS ddot that `x[i] @ y[i]` and np.linalg.norm
+    run (numpy's matmul of a (1, 2) by a (2, 1) stack calls it row by row; a sum of products in numpy or Python can
+    differ in the last bit where the BLAS kernel fuses a multiply-add)"""
+    return np.matmul(x[:, None, :], y[:, :, None])[:, 0, 0]
+
+
+def _norm_rows(x):
+    return np.sqrt(_dot_rows(x, x))           # np.linalg.norm of a vector: sqrt(x.dot(x))
+
+
+def _rot_rows(c, s, sign, x):
+    """per row the 2 x 2 rotation [[c, -sign s], [sign s, c]] @ x[i] (the BLAS dgemv of `R @ x`, row by row)"""
+    R = np.empty((len(c), 2, 2))
+    R[:, 0, 0], R[:, 0, 1], R[:, 1, 0], R[:, 1, 1] = c, -sign * s, sign * s, c
+    return np.matmul(R, x[:, :, None])[:, :, 0]
+
+
+def _clipn_rows(v, lim):
+    """_clipn(v[i], lim[i], norm=True) per row"""
+    n = _norm_rows(v)
+    keep = (n <= lim) | (n == 0.0)
+    return np.where(keep[:, None], v, v * (lim / n)[:, None])
+
+
+def _sqrtn_rows(err, k, dlim):
+    """_sqrtn(err[i], k, dlim, norm=True) per row"""
+    n = _norm_rows(err)
+    s = AL._sqrt_ctrl(n, k, dlim)
+    return np.where((n == 0.0)[:, None], 0.0, err / n[:, None] * s[:, None])
+
+
+def _axis_norm_rows(b0, e, rd, v, a, V, A, J):
+    """PlanarBase._axis(.., norm=True) per row (b0: any generator of the batch: its gains, dt and brake)"""
+    dt, n = b0.dt, len(e)
+    Vg = V - J * dt * dt - A * dt
+    na = _norm_rows(a)
+    t = na / J
+    t3 = np.array([x ** 3 for x in t.tolist()])           # Python's ** on floats, as step() (numpy's may differ)
+    tc, nc = t[:, None], na[:, None]
+    e = np.where((na > 0.0)[:, None], e - ((v - rd) * tc + 0.5 * a * tc * tc - a / nc * J * t3[:, None] / 6.0), e)
+    n_e = _norm_rows(e)
+    sp = np.minimum(b0.KP * n_e, brake_speed(n_e, b0.BRAKE * A, J))
+    v_pos = np.where((n_e > 0)[:, None], e / n_e[:, None] * sp[:, None], 0.0)
+    v_cmd = _clipn_rows(rd + v_pos, np.full(n, Vg))
+    a_raw = _sqrtn_rows(v_cmd - v, b0.KV, J)
+    a_cmd = _clipn_rows(a_raw, np.full(n, A))
+    B = getattr(b0.lim, "brake", None)
+    sp0 = _norm_rows(v)
+    u = v / sp0[:, None]
+    if B is not None:                          # braking (the part against the motion) up to `brake`: one grip
+        ap = _dot_rows(a_raw, u)
+        ab = np.maximum(ap, -B)
+        side = np.minimum(A, np.sqrt(np.maximum(0.0, B * B - ab * ab)))
+        brk = (sp0 > 1e-6) & (ap < 0.0)
+        a_cmd = np.where(brk[:, None], ab[:, None] * u + _clipn_rows(a_raw - ap[:, None] * u, side), a_cmd)
+    ap = _dot_rows(a_cmd, u)                   # the velocity guard along the motion
+    cap = np.sqrt(2.0 * J * np.maximum(0.0, Vg - sp0))
+    a_cmd = np.where(((sp0 > 0.0) & (ap > cap))[:, None], a_cmd - (ap - cap)[:, None] * u, a_cmd)
+    return _clipn_rows((a_cmd - a) / dt, np.full(n, J))
+
+
+def _cos_sin(x):
+    xl = x.tolist()
+    return np.array([math.cos(v) for v in xl]), np.array([math.sin(v) for v in xl])
+
+
+def _step_rows(bases, r, rd):
+    """PlanarBase.step per row for "norm" generators of one batch_key (PlanarBase.step_many)"""
+    b0 = bases[0]
+    L, dt = b0.lim, b0.dt
+    dt3 = dt ** 3
+    yaw = np.array([b.yaw for b in bases], float)
+    w = np.array([b.w for b in bases], float)
+    wd = np.array([b.wd for b in bases], float)
+    P = np.array([b.p for b in bases], float)
+    Vb = np.array([b.v for b in bases], float)
+    Ab = np.array([b.a for b in bases], float)
+    with np.errstate(all="ignore"):            # the rows a branch of step() skips compute junk, never used
+        jw = b0._axis(r[:, 2] - yaw, rd[:, 2].copy(), w, wd, L.yaw_rate, L.yaw_accel, L.yaw_jerk, False)
+        c, s = _cos_sin(yaw)
+        e_b = _rot_rows(c, s, -1.0, r[:, 0:2] - P)             # mount -> body frame (Rt = [[c, s], [-s, c]])
+        rd_b = _rot_rows(c, s, -1.0, rd[:, 0:2])
+        j = _axis_norm_rows(b0, e_b, rd_b, Vb, Ab, float(L.speed), float(L.accel), float(L.jerk))
+    v_new = Vb + Ab * dt + 0.5 * j * dt * dt
+    dp_b = Vb * dt + 0.5 * Ab * dt * dt + j * dt3 / 6.0
+    a_new = Ab + j * dt
+    cm, sm = _cos_sin(yaw + 0.5 * w * dt)
+    p_new = P + np.stack([cm * dp_b[:, 0] - sm * dp_b[:, 1], sm * dp_b[:, 0] + cm * dp_b[:, 1]], 1)
+    yaw_new = yaw + (w * dt + 0.5 * wd * dt * dt + jw * dt3 / 6.0)
+    w_new = w + (wd * dt + 0.5 * jw * dt * dt)
+    wd_new = wd + jw * dt
+    c, s = _cos_sin(yaw_new)
+    vw, aw = _rot_rows(c, s, 1.0, v_new), _rot_rows(c, s, 1.0, a_new)
+    for i, b in enumerate(bases):
+        b.p, b.v, b.a = p_new[i], v_new[i], a_new[i]
+        b.yaw, b.w, b.wd = yaw_new[i], w_new[i], wd_new[i]
+    return np.column_stack([p_new, yaw_new]), np.column_stack([vw, w_new]), np.column_stack([aw, wd_new])
 
 
 # ------------------------------------------------------------------------------------------------ the servo
@@ -493,7 +741,7 @@ class Servo:
             tau = tau + self._f[self.vadr]
         if extra_tau is not None:
             tau = tau + extra_tau
-        return self.act.write(d, tau)
+        return self.act.write(d, tau, self.kd)
 
 
 def check_row(u, u_prev, u_prev2, LO, HI, VEL, ACC, dt, base: BaseLimits | None = None, tol=1e-6):
@@ -588,12 +836,17 @@ def legged_layout(model, rig, decl: dict, phys_dt: float, upper_keys: list, leg_
                           float(planar["yaw_rate_rad_s"]), float(planar["yaw_accel_rad_s2"]),
                           25.0 * float(planar["yaw_accel_rad_s2"]), "norm")
     env = unitree_envelope(decl, upper_keys)
-    act = Actuators(model, rig.aid, rig.vadr, rig.tau_lim, phys_dt, envelope=env)
+    imp = implicit_damping(decl)            # [controller] pd_damping: the PD's damping integrated implicitly
+    I = ((decl.get("lowlevel") or {}).get("stability") or {}).get("inertia_kg_m2") or {}
+    inertia = lambda keys: [float(I.get(k, np.inf)) if k is not None else np.inf for k in keys]  # noqa: E731
+    act = Actuators(model, rig.aid, rig.vadr, rig.tau_lim, phys_dt, envelope=env, implicit=imp,
+                    inertia=inertia(upper_keys))
     servo = Servo(model, rig.qadr, rig.vadr, act, rig.M, rig.c, rig.kp, rig.kd, phys_dt, lim, jix=jix, base=base,
                   bix=(0, 1, 2) if base is not None else ())
     legs = None
     if leg_keys:
-        legs = Actuators(model, rig.laid, rig.lvadr, rig.ltau, phys_dt, envelope=unitree_envelope(decl, leg_keys))
+        legs = Actuators(model, rig.laid, rig.lvadr, rig.ltau, phys_dt, envelope=unitree_envelope(decl, leg_keys),
+                         implicit=imp, inertia=inertia(leg_keys))
     acc = np.full(12, np.inf)
     if base is not None:
         acc[0:2], acc[2] = base.accel, base.yaw_accel
@@ -601,14 +854,22 @@ def legged_layout(model, rig, decl: dict, phys_dt: float, upper_keys: list, leg_
 
 
 # ------------------------------------------------------------------------------------------------ walking command
+def walk_rate(L: dict) -> np.ndarray:
+    """The walking command's rate limit per second (vx, vy, wz) of a [limits.walk] table: command_accel, or no limit
+    (inf) when the body declares none (the G1: Unitree's deployment writes the joystick value into the command every
+    control cycle, with no ramp)."""
+    a = L.get("command_accel")
+    return np.full(3, np.inf) if a is None else np.asarray(a, float)
+
+
 class WalkCommand:
     """A legged robot's walking command (vx, vy, wz in the robot's frame): clipped to the range the real robot's
-    deployment accepts ([limits.walk] command_max: Unitree's joystick limits) and changed by at most command_accel
-    per second."""
+    deployment accepts ([limits.walk] command_max: Unitree's joystick limits) and, where the body declares
+    command_accel, changed by at most that much per second (walk_rate)."""
 
     def __init__(self, L: dict, dt: float):
         self.max = np.asarray(L["command_max"], float)
-        self.step_max = np.asarray(L["command_accel"], float) * float(dt)
+        self.step_max = walk_rate(L) * float(dt)
         self.cmd = np.zeros(3)
 
     def reset(self):

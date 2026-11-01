@@ -212,8 +212,9 @@ def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
     del loop0
 
 
-def _img_service(latency, slow_draw=0.0, slowdown=1.0):
-    """A realtime fixture with one camera (core/observe.py drawing in-process) and a declared camera latency."""
+def _img_service(latency, slow_draw=0.0, slowdown=1.0, model="request", own=False):
+    """A realtime fixture with one camera (core/observe.py drawing in-process) and a declared camera latency.
+    own: the sport draws its own images instead (Match.camera_job + Sport.worker_call "render")."""
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     from renderers.base import Scene
     World = type(tc.SPORT.build(MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)))
@@ -225,12 +226,25 @@ def _img_service(latency, slow_draw=0.0, slowdown=1.0):
         def render_state(self):
             return {"qpos": [], "mocap_pos": [[self.pos["A.e0"] * 0.01, 0.0, 0.2]], "mocap_quat": [[1, 0, 0, 0]]}
 
+    class OwnWorld(World):
+        camera_model = "request"                    # the core sets "stream" before the first camera job
+
+        def camera_job(self, seat):
+            frames = 1 if self.camera_model == "stream" else 4
+            return ({"k": int(self.k), "frames": frames, "seat": seat},
+                    {"view_steps": [int(self.k)] * frames, "own_tag": int(self.k), "wall_mono": time.monotonic()})
+
     class ImgSport(type(tc.SPORT)):
         def build(self, cfg):
-            return ImgWorld(cfg)
+            return (OwnWorld if own else ImgWorld)(cfg)
 
         def scene(self, cfg):
             return Scene(xml=tc._TINY)
+
+        def worker_call(self, obj, kind, job):
+            from core.observe import png
+            import numpy as np
+            return {"png": png(np.full((4, 4 * job["frames"], 3), job["k"] % 256, np.uint8))}
 
     for s in ("A", "B"):
         os.environ[f"PLAYER_MODE_{s}"] = "oracle"
@@ -238,7 +252,13 @@ def _img_service(latency, slow_draw=0.0, slowdown=1.0):
     env.pop("RO_TASKSPEC", None)
     ts = taskspec.load(env)
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
-    svc = RealtimeService(ImgSport(), tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-img-")), ts=ts)
+    import core.realtime as rt
+    keep = rt.camera_model
+    rt.camera_model = lambda *a: model             # the task's camera model (TaskSpec sensors.delivery)
+    try:
+        svc = RealtimeService(ImgSport(), tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-img-")), ts=ts)
+    finally:
+        rt.camera_model = keep
     if slow_draw:
         draw0 = svc.draw
 
@@ -283,6 +303,68 @@ def test_observations_arrive_at_the_declared_latency():
     assert i["observation_age_steps"]["p50"] >= 4, i["observation_age_steps"]
     rows = [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "observe"]
     assert all("delivered_step" in r for r in rows)
+
+
+def test_every_step_camera_returns_the_frame_taken_L_steps_ago_at_once():
+    """core 0.5.4 (core/stream.py): a frame of every step drawn in the background; observe returns the frame of step
+    k - L at once (no hold), stamped with its step and available step; the stream's report in final.json; the world
+    and its replay are unchanged."""
+    svc, post = _img_service(3, slowdown=5.0, model="stream")     # 1 step = 50 ms: a tiny scene draws in time
+    assert svc.streams and set(svc.streams) == {"A", "B"}
+    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    got, walls, empty = [], [], 0
+    while len(got) < 8 and svc.phase != "over":
+        t0 = time.monotonic()
+        code, out = post["observe"]("A", {})
+        ob = out.get("observation") or {}
+        if code == 200 and ob.get("camera_model") == "stream":
+            if ob.get("frames"):
+                got.append(ob)
+                walls.append(time.monotonic() - t0)
+            else:
+                empty += 1
+        time.sleep(0.03)
+    fin = tc.finish(svc)
+    assert len(got) >= 4, (len(got), empty)
+    for ob in got:
+        f = ob["frames"][0]
+        assert len(ob["frames"]) == 1 and f["available_step"] == f["step"] + 3, ob["frames"]
+        assert ob.get("image_png_b64")
+    on_time = [w for ob, w in zip(got, walls) if not ob["frames"][0]["late"]]
+    assert on_time and max(on_time) < 0.05, walls                    # at once: well under one step (50 ms)
+    cs = fin["integrity"]["camera_stream"]["A"]
+    assert cs["frames_taken"] > 10 and cs["frames_drawn"] > 5 and cs["latency_steps"] == 3, cs
+    assert fin["integrity"]["observe_wall_s"]["n"] >= 8
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    rows = [r for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "observe" and r.get("view_steps")]
+    assert rows and all(r["view_steps"] == [r["k"] - 3] for r in rows if not r.get("late")), rows[:4]
+
+
+def test_every_step_camera_of_a_sport_that_draws_its_own_images():
+    """core 0.5.5: a sport with its own camera_job streams too: its Match learns camera_model = "stream" before its first
+    job (one frame per job), each observation is the frame of k - L with that frame's own metadata (not the world's
+    now), and the replay is unchanged."""
+    svc, post = _img_service(2, slowdown=5.0, model="stream", own=True)
+    assert svc.streams and svc.m.camera_model == "stream"
+    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    got = []
+    while len(got) < 6 and svc.phase != "over":
+        code, out = post["observe"]("A", {})
+        ob = out.get("observation") or {}
+        if code == 200 and ob.get("frames"):
+            got.append(ob)
+        time.sleep(0.03)
+    fin = tc.finish(svc)
+    assert len(got) >= 3, len(got)
+    for ob in got:
+        f = ob["frames"][0]
+        assert ob["own_tag"] == f["step"] and ob["view_steps"] == [f["step"]], (ob.get("own_tag"), f)
+        assert "wall_mono" not in ob and ob.get("image_png_b64")
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
 def test_a_late_drawing_is_a_render_miss():

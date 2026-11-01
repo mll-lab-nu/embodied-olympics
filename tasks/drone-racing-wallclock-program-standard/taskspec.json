@@ -1,10 +1,9 @@
 {
  "action": {
   "batch": true,
-  "in_flight_per_robot": 4,
+  "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 3,
   "safe_action": {
    "on_exit": "park",
    "on_silence": "brake_hold",
@@ -38,6 +37,50 @@
    "render_miss_fraction": 0.01,
    "world_lag_max_s": 2.0,
    "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 4
+  },
+  "min_world": {
+   "render": {
+    "procs": 1,
+    "threads": 1,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 4
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 0,
+   "vcpu_each": 0
+  },
+  "seats": {
+   "count": 1,
+   "l3_domain": true,
+   "vcpu_each": 16
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 30,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -97,9 +140,10 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 6,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
+  "gpu_slice": null,
   "gpus": 0,
   "memory": "16GiB",
   "network": {
@@ -129,6 +173,7 @@
     "width": 320
    }
   ],
+  "delivery": "every_step",
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -177,10 +222,10 @@
   "max_unit_sim_s": 180,
   "max_units": 3,
   "rule": {
-   "ref": "drone/racing@drone-race-11+core-0.2",
+   "ref": "drone/racing@drone-race-14+core-0.2",
    "text": "You play alone; success is a valid, complete match with a score of at least 1."
   },
-  "wall_bound_s": 8100.2
+  "wall_bound_s": 3240.2
  },
  "timing": {
   "clock_s": null,
@@ -189,14 +234,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.01,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 8506.0
+  "wall_cap_s": 3403.0
  },
  "title": "Drone racing · Solo · Athlete",
  "tools": {

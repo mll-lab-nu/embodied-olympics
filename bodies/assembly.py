@@ -30,7 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SHARED = ("limits.py", "servo.py", "selfcollision.py")         # the trusted limit / servo path, self-collision
-ROBOT_FILES = ("body.toml", "model.xml", "*.py", "meshes/*", "meshes_25k/*", "policy/*.npz")   # behaviour, players' images
+ROBOT_FILES = ("body.toml", "unitree_walk.toml", "falcon.toml", "agile.toml", "model.xml", "*.py", "meshes/*", "meshes_25k/*", "policy/*.npz")   # behaviour, players' images
 FILE_NAME = "configuration.json"
 
 

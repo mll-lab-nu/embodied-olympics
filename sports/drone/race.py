@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 from dataclasses import dataclass
 
@@ -45,7 +46,7 @@ import numpy as np
 
 import looks as LOOKS
 
-VERSION = "drone-race/8.0"         # revision 9: the peer pilot (npc.PeerPilot), the failsafe (FAILSAFE_S)
+VERSION = "drone-race/8.0"         # revision 9: the peer pilot (opponent_pilot.PeerPilot), the failsafe (FAILSAFE_S)
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
 G = 9.81
@@ -86,6 +87,43 @@ FC = dict(
     tpa_floor=0.25,                                           # duty linearisation floor
     loop_hz=500,
 )
+# Revision 14 (DRONEREAL, Chi 11-01: a real racer has no position or velocity; it localizes itself): the flight
+# controller's own sensors, as A2RL's and Swift's racers have them (a camera + a 6-axis MEMS IMU) and as a Betaflight
+# flight controller reports them (gyro, accelerometer, its own attitude estimate; no position, no velocity).
+IMU = dict(
+    kind="6-axis MEMS IMU of a racing flight controller (TDK ICM-42688-P class: gyro +-2000 deg/s, accelerometer "
+         "+-16 g), sampled at the 500 Hz physics rate; one sample per 10 ms control step = the mean over that step",
+    gyro_noise_density_rad_s_rthz=math.radians(0.0028),      # datasheet: 2.8 mdps/sqrt(Hz)
+    accel_noise_density_m_s2_rthz=70e-6 * 9.81,              # datasheet: 70 ug/sqrt(Hz)
+    gyro_vibration_rad_s=0.02,                               # declared (no datasheet value): rms of one 10 ms sample
+    accel_vibration_m_s2=0.5,                                # at the hover rotor speed, growing with the mean rotor speed
+    gyro_bias_sigma_rad_s=math.radians(0.1),                 # per axis, new every round: what the arming calibration
+                                                             # leaves (datasheet zero-rate offset +-0.5 deg/s before it)
+    gyro_bias_walk_rad_s_rts=math.radians(0.005),            # bias random walk (deg/s per sqrt(s)), in-flight drift
+    accel_bias_sigma_m_s2=0.05,                              # per axis, new every round: after the level calibration (~5 mg)
+    gyro_range_rad_s=math.radians(2000.0),
+    accel_range_m_s2=16 * 9.81,
+    frame="body (x forward, y left, z up); the accelerometer measures the specific force (thrust and drag over the "
+          "mass, without gravity: about +9.81 m/s^2 on z when hovering)",
+    history_steps=32,                                        # the observation carries the last 32 samples (0.32 s)
+)
+AHRS = dict(
+    kind="Betaflight-like Mahony attitude estimate on the flight controller (imu.c): the gyro integrated, the tilt "
+         "pulled towards the accelerometer's gravity direction only while the specific force is within 0.9-1.1 g; "
+         "no magnetometer and no GPS, so the heading is the gyro's alone and drifts",
+    kp_per_s=0.25,                                           # Betaflight imu_dcm_kp 2500 / 10000 (armed)
+    accel_band_g=[0.9, 1.1],
+    start="armed on the start line: level, the heading of the start (world +x) = 0",
+    rate_hz=100,
+)
+# A fallback for Chi to decide (DRONEREAL, not on in any task): an optical-flow + range module of the kind real FPV
+# flight controllers carry (MATEK 3901-L0X: PMW3901 flow, VL53L1X time-of-flight range to 4 m). Off unless
+# RCB_DRONE_FLOW=1 (screening only); with it the telemetry adds flow_m_s (the body-frame horizontal velocity over the
+# floor, noise 0.05 m/s + 5 %) and range_m (the distance to the floor along the body's -z, 1 % + 1 cm), both null above
+# 4 m or tilted more than 45 degrees.
+FLOW = dict(kind="optical flow + time-of-flight range (MATEK 3901-L0X class)", max_range_m=4.0, max_tilt_deg=45.0,
+            flow_sigma_m_s=0.05, flow_sigma_frac=0.05, range_sigma_m=0.01, range_sigma_frac=0.01)
+FLOW_ON = os.environ.get("RCB_DRONE_FLOW") == "1"
 M = VEHICLE["mass_kg"]
 J = np.array(VEHICLE["inertia_kg_m2"])
 ROTOR_R = np.array([[x, y, 0.0] for x, y in VEHICLE["motor_xy_m"]])
@@ -144,7 +182,7 @@ RACE_GRACE_S = 10.0        # race: a heat ends this long after the first finish 
 MAX_UNITS = 10             # heats including restarts (a round number seeds the wind, gusts and shutters)
 FAILSAFE_S = 1.5           # the flight controller's failsafe (Betaflight failsafe_delay, stage 2 "drop"): no command in
                            # force for this long after the last one ran out -> the motors are disarmed, the flight ends
-NPC = "opponent"           # the match format's scripted pilot (npc.py), a drone of the shared world
+OPP = "opponent"           # the match format's scripted pilot (opponent_pilot.py), a drone of the shared world
 SHARED_BACK = 10.0         # shared heats: the start line this far before gate 1 (less if the hall needs it)
 SLOT_SPACING = 1.5         # m between start slots
 WARNINGS_OUT = 3           # at-fault collisions in one event that disqualify the seat from it
@@ -155,8 +193,8 @@ OBSTRUCT_S, OBSTRUCT_M, OBSTRUCT_V = 3.0, 0.5, 1.0   # obstruction (D5): this lo
                                                       # (either side, inside its frame) below this speed
 HISTORY = 60               # control steps of velocity history per drone
 FPV_COLOURS = {"A": (0.15, 0.95, 0.25), "B": (0.95, 0.85, 0.1), "C": (0.1, 0.9, 0.7), "D": (0.6, 0.95, 0.1),
-               NPC: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
-FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", NPC: "yellow"}   # hue bands
+               OPP: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
+FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", OPP: "yellow"}   # hue bands
 STATE_SPEC = mujoco.mjtState.mjSTATE_INTEGRATION
 
 # ------------------------------------------------------------------------------------------------ the FPV camera
@@ -405,7 +443,7 @@ def drone_xml(dressed=False, name="drone", pos=None):
 
 
 SEAT_COLOURS = {"A": "1.0 0.32 0.2", "B": "0.25 0.62 1.0", "C": "0.2 0.9 0.35", "D": "0.95 0.85 0.15",
-                NPC: "0.92 0.92 0.92"}       # the replay video's beacons
+                OPP: "0.92 0.92 0.92"}       # the replay video's beacons
 
 
 def players_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
@@ -441,6 +479,30 @@ def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
         bodies.append(f'<body name="show_drone_{s}" mocap="true" pos="0 0 -5">{"".join(parts)}</body>')
     xml = scene_xml(gates, panels, shutters, drone=False, dressed=True, cutaway=True)
     return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
+
+
+# The players' FPV images are drawn every control step on the CPU (revision 12, DRONEX1 2026-10-31: real time x1,
+# camera_model "stream", L = 2): their scene drops what costs most to draw and carries no information the course
+# needs: the shadow of the centre light, the offscreen multisampling (MSAA), the fine render grid of the floor and the
+# net walls (a plane is drawn as squares of its third size), and MuJoCo's tessellation of the built-in shapes
+# (visual/quality: the visual-only cylinders and boxes of looks.py). The geometry, the colours and the materials are
+# the same, so gates, number plates, shutters, panels and the other drones' LEDs look the same (review doc dronex1).
+# The players' scene only: every camera that serves a pilot (a seat's own, the peer pilot's, core/local's) draws it
+# (core/parity.py); the physics model and the spectators' video are unchanged.
+CAMERA_LITE = dict(plane_grid_m=2.0, offsamples=0, numslices=8, numstacks=4, numquads=2)   # numquads 2: a box face lit
+#                                     at 3 x 3 points (1: the corners only, a large panel close up turned paler)
+#                                     (4, MuJoCo's default: a race frame p99 15-16 ms even with more CPUs; review doc dronex1 2b)
+
+
+def camera_lite(xml: str, lite: dict = CAMERA_LITE) -> str:
+    """The players' scene (players_scene_xml / scene_xml(dressed=True)) as the FPV cameras draw it (CAMERA_LITE)."""
+    xml = xml.replace('castshadow="true"', 'castshadow="false"')
+    q = (f'<quality shadowsize="1024" offsamples="{int(lite["offsamples"])}" numslices="{int(lite["numslices"])}" '
+         f'numstacks="{int(lite["numstacks"])}" numquads="{int(lite["numquads"])}"/>')
+    xml = xml.replace('<quality shadowsize="1024"/>', q, 1)
+    grid = f'{float(lite["plane_grid_m"]):.6g}'
+    return re.sub(r'(<geom name="(?:floor|net_\d)" type="plane" pos="[^"]*" size="[^ "]+ [^ "]+ )[^"]+"',
+                  lambda m: m.group(1) + grid + '"', xml)
 
 
 def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=False):
@@ -534,6 +596,35 @@ def ocv(soc):
     return VEHICLE["battery"]["cells"] * float(np.interp(soc, SOC_T, OCV_T))
 
 
+def _qmul(a, b):
+    w1, x1, y1, z1 = a
+    w2, x2, y2, z2 = b
+    return np.array([w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+                     w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2])
+
+
+def mahony(q, gyro, acc, dt, kp=None):
+    """One step of the flight controller's attitude estimate (AHRS: Betaflight imu.c's Mahony filter, no integral
+    term): body-to-world quaternion q (w x y z), body rates gyro (rad/s) and specific force acc (m/s^2) over dt."""
+    kp = AHRS["kp_per_s"] if kp is None else kp
+    w = np.asarray(gyro, float).copy()
+    a = np.asarray(acc, float)
+    na = float(np.linalg.norm(a))
+    lo, hi = AHRS["accel_band_g"]
+    if lo * G < na < hi * G:
+        qw, qx, qy, qz = q
+        up = np.array([2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy)])   # R^T e_z
+        w += kp * np.cross(a / na, up)
+    th = float(np.linalg.norm(w)) * dt
+    if th > 1e-12:
+        ax = w / np.linalg.norm(w)
+        dq = np.r_[math.cos(th / 2), math.sin(th / 2) * ax]
+    else:
+        dq = np.array([1.0, 0.0, 0.0, 0.0])
+    out = _qmul(q, dq)
+    return out / np.linalg.norm(out)
+
+
 class Craft:
     """One drone in a Race world: its rotors, battery and flight controller, its acro command and its referee state
     (gates, the end of its flight; in a shared world also its fault in a mid-air collision). A single-player Race has
@@ -571,6 +662,76 @@ class Craft:
         self.parked = None                           # (qpos 7) once its flight is over: on the floor, no contacts
         self.history = []                            # (velocity, speed) at each control step, newest last
         self.loiter = 0                              # control steps in a row slow inside a gate's approach (obstruction)
+        self._imu_init()
+
+    # ------------------------------------------------------------------ the flight controller's sensors (revision 14)
+    def _imu_init(self):
+        """The IMU's seeded noise (its own generator: the physics never sees it), this round's biases, the attitude
+        estimate (armed level on the start line, heading 0) and the sample history."""
+        w = self.w
+        slot = int((getattr(w, "slot_of", None) or {}).get(self.seat, 0))   # by the start slot, not the seat: the
+        self.imu_rng = np.random.Generator(np.random.PCG64([int(w.seed), int(w.round_no), 0x1A0, slot]))   # same
+                                                     # commands from the same slot give the same telemetry (E7)
+        self.gyro_bias = IMU["gyro_bias_sigma_rad_s"] * self.imu_rng.standard_normal(3)
+        self.accel_bias = IMU["accel_bias_sigma_m_s2"] * self.imu_rng.standard_normal(3)
+        q = self.w.data.qpos[self.qa + 3:self.qa + 7]
+        self.ahrs = np.array(q, float) / np.linalg.norm(q)
+        self.imu_sum = np.zeros(6)
+        self.imu_n = 0
+        self.imu_hist = []                           # [step, gyro (3), accel (3), attitude wxyz (4)], newest last
+        self.gyro_last = np.zeros(3)
+        self.accel_last = np.array([0.0, 0.0, G])
+
+    def _imu_accumulate(self, f_b, w_body):
+        """One physics substep's true specific force (body frame, N/kg) and body rates."""
+        self.imu_sum[:3] += w_body
+        self.imu_sum[3:] += f_b / M
+        self.imu_n += 1
+
+    def _imu_sample(self):
+        """End of a control step: the step's mean gyro and accelerometer readings with the IMU's noise (white from the
+        datasheet densities, vibration growing with the rotor speed, biases), then the flight controller's Mahony
+        attitude update from them."""
+        if self.imu_n == 0:
+            return
+        mean = self.imu_sum / self.imu_n
+        self.imu_sum[:] = 0.0
+        self.imu_n = 0
+        rng = self.imu_rng
+        vib = float(self.omega.mean()) / W_HOVER
+        sw = math.sqrt(IMU["gyro_noise_density_rad_s_rthz"] ** 2 / (2 * DT) + (IMU["gyro_vibration_rad_s"] * vib) ** 2)
+        sa = math.sqrt(IMU["accel_noise_density_m_s2_rthz"] ** 2 / (2 * DT) + (IMU["accel_vibration_m_s2"] * vib) ** 2)
+        self.gyro_bias = self.gyro_bias + IMU["gyro_bias_walk_rad_s_rts"] * math.sqrt(DT) * rng.standard_normal(3)
+        gyro = np.clip(mean[:3] + self.gyro_bias + sw * rng.standard_normal(3), -IMU["gyro_range_rad_s"],
+                       IMU["gyro_range_rad_s"])
+        acc = np.clip(mean[3:] + self.accel_bias + sa * rng.standard_normal(3), -IMU["accel_range_m_s2"],
+                      IMU["accel_range_m_s2"])
+        self.ahrs = mahony(self.ahrs, gyro, acc, DT)
+        self.gyro_last, self.accel_last = gyro, acc
+        if FLOW_ON:
+            d = self.w.data
+            Rm = d.xmat[self.body].reshape(3, 3)
+            vb = Rm.T @ d.qvel[self.va:self.va + 3]
+            cos_t = float(Rm[2, 2])
+            h = float(d.qpos[self.qa + 2])
+            rng_m = h / cos_t if cos_t > 1e-3 else 1e9
+            ok = cos_t > math.cos(math.radians(FLOW["max_tilt_deg"])) and rng_m < FLOW["max_range_m"]
+            if ok:
+                sv = FLOW["flow_sigma_m_s"] + FLOW["flow_sigma_frac"] * float(np.linalg.norm(vb[:2]))
+                self.flow_last = (vb[:2] + sv * rng.standard_normal(2)).tolist()
+                self.range_last = float(rng_m * (1 + FLOW["range_sigma_frac"] * rng.standard_normal())
+                                        + FLOW["range_sigma_m"] * rng.standard_normal())
+            else:
+                self.flow_last, self.range_last = None, None
+        self.imu_hist.append([self.w.tick, gyro.tolist(), acc.tolist(), self.ahrs.tolist(), self.omega.tolist()])
+        del self.imu_hist[:-IMU["history_steps"]]
+
+    def reset_ahrs(self):
+        """Practice /set only: the flight controller re-armed at the drone's new pose (its estimate = the true attitude
+        with the heading kept as the world's), the sample history cleared."""
+        q = self.w.data.qpos[self.qa + 3:self.qa + 7]
+        self.ahrs = np.array(q, float) / np.linalg.norm(q)
+        self.imu_hist, self.imu_sum[:], self.imu_n = [], 0.0, 0
 
     # ------------------------------------------------------------------ the world's views of this craft
     data = property(lambda self: self.w.data)
@@ -653,6 +814,7 @@ class Craft:
         tq = ALLOC @ self.thrust
         tq[2] -= v["rotor_inertia_kg_m2"] * float(SPIN @ w_dot)
         tq -= v["rotor_inertia_kg_m2"] * float(SPIN @ self.omega) * np.cross(w_body, [0.0, 0.0, 1.0])
+        self._imu_accumulate(f_b, w_body)
         d.xfrc_applied[self.body, :3] = Rm @ f_b
         d.xfrc_applied[self.body, 3:] = Rm @ tq
         b = v["battery"]
@@ -737,19 +899,38 @@ class Craft:
         return out
 
     def telemetry(self):
-        """The flight controller's telemetry (position and velocity too: D10)."""
+        """The flight controller's telemetry, as a real racer's (revision 14, D10): its IMU (the latest 10 ms sample
+        and the last IMU history_steps samples with their control steps), its own attitude estimate (AHRS), the
+        battery (voltage, current, used mAh) and the rotor speeds (bidirectional DShot RPM telemetry). No position and
+        no velocity: the program localizes itself (camera, IMU)."""
+        h = self.imu_hist
+        extra = dict(flow_m_s=getattr(self, "flow_last", None), range_m=getattr(self, "range_last", None)) \
+            if FLOW_ON else {}
+        return dict(**extra, attitude_wxyz=self.ahrs.tolist(), gyro_rad_s=self.gyro_last.tolist(),
+                    accel_m_s2=self.accel_last.tolist(),
+                    imu=dict(steps=[x[0] for x in h], gyro_rad_s=[x[1] for x in h], accel_m_s2=[x[2] for x in h],
+                             attitude_wxyz=[x[3] for x in h], rotor_speed_rad_s=[x[4] for x in h]),
+                    battery_v=float(self.v_term), current_a=float(self.current), used_mah=float(self.used_mah),
+                    rotor_speed_rad_s=self.omega.tolist())
+
+    def truth(self):
+        """The drone's true rigid-body state with the same battery and rotor fields: never in a player's observation
+        (the platform's own controllers: the high level's fly, the fly diagnostic; the RL opponent, declared DP2;
+        practice /truth)."""
         d = self.w.data
         return dict(position=d.qpos[self.qa:self.qa + 3].tolist(), quaternion_wxyz=d.qpos[self.qa + 3:self.qa + 7].tolist(),
                     velocity=d.qvel[self.va:self.va + 3].tolist(), angular_velocity_body=d.qvel[self.va + 3:self.va + 6].tolist(),
                     battery_v=float(self.v_term), current_a=float(self.current), used_mah=float(self.used_mah),
                     rotor_speed_rad_s=self.omega.tolist())
 
-    def status(self):
+    def status(self, truth=False):
+        """The referee's calls and the telemetry (truth=True: the true state instead, for the platform's own
+        controllers only)."""
         return dict(tick=self.tick, time_s=float(self.w.data.time), round=self.w.round_no, gates_passed=self.passed,
                     gates_total=self.total, next_gate=self.next_gate(), lap=self.lap(), laps=LAPS, done=self.done,
                     reason=self.reason, finished=self.reason == "finished", time_limit_s=self.cfg["limit"],
-                    gate_times=list(self.gate_times), robot=self.telemetry(), command=dict(self.command),
-                    command_until_tick=self.command_until)
+                    gate_times=list(self.gate_times), robot=self.truth() if truth else self.telemetry(),
+                    command=dict(self.command), command_until_tick=self.command_until)
 
     def spec(self):
         return self.w.spec(self.seat)
@@ -779,7 +960,7 @@ def slot_offsets(count):
 class Race:
     """One round or heat in one MuJoCo world. Single player (seats None): one drone, revision 6's Race (a heat of the
     racing format holds one Race per seat). Shared airspace (seats given): one drone per seat (and the scripted
-    pilot's, seat NPC) in the same world, side by side on a start line before gate 1 (slots: seat -> slot index, 0 =
+    pilot's, seat OPP) in the same world, side by side on a start line before gate 1 (slots: seat -> slot index, 0 =
     leftmost); they see and can hit each other: a contact between two drones ends both flights and the referee
     names the drone at fault (`blame`)."""
 
@@ -1033,6 +1214,9 @@ class Race:
         self.tick += 1
         mujoco.mj_forward(self.model, self.data)
         for c in self.crafts.values():
+            if not c.done or c.done_tick is None:
+                c._imu_sample()
+        for c in self.crafts.values():
             if c.done and c.done_tick is None:
                 c.done_tick = self.tick
                 if self.shared:
@@ -1186,9 +1370,28 @@ class Race:
             offs = [self.back * g.normal - y * side for y in slot_offsets(len(self.seats))]
         else:
             offs = [g.center - self.crafts["A"].start]
+        if self.shared:
+            starts = [g.center - o for o in offs]
+        else:
+            starts = [self.crafts["A"].start]
         out["start"] = dict(gate1_offset_m_by_slot=[[round(float(x), 9) for x in o] for o in offs],
+                            position_m_by_slot=[[round(float(x), 9) for x in p] for p in starts],
                             text="gate 1's centre relative to your start position (world frame), for each start slot "
-                                 "(your slot in a heat: the observation's start_slot; racing: slot 0)")
+                                 "(your slot in a heat: the observation's start_slot; racing: slot 0), and the start "
+                                 "positions themselves in the hall's frame (the start pad: the only place you are "
+                                 "told; from then on your program localizes itself). Every start is level, hovering, "
+                                 "facing gate 1 (+x, heading 0)")
+        out["sensors_onboard"] = dict(
+            imu=IMU, attitude_estimate=AHRS,
+            telemetry="observation robot: attitude_wxyz (the flight controller's estimate, AHRS), gyro_rad_s and "
+                      "accel_m_s2 (the latest 10 ms IMU sample, body frame), imu (the last "
+                      f"{IMU['history_steps']} samples: steps = the control step each sample ends at, newest last), "
+                      "battery_v, current_a, used_mah, rotor_speed_rad_s (bidirectional DShot RPM telemetry); no "
+                      "position and no velocity: like a real racer (A2RL, Swift) your program estimates them from its "
+                      "camera and its IMU",
+            timing_system="during a flight the race's timing system gives only the passes of the start / finish gate "
+                          "(gate 1): lap and lap_times; the per-gate calls (gates_passed, next_gate, gate_times) are "
+                          "null until the flight is over")
         if self.shared:
             n = len(self.seats)
             out["vehicle"]["start"] = (f"on a start line {self.back:g} m before gate 1, perpendicular to its axis: {n} "
@@ -1240,22 +1443,22 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, npc=None, index=None):
+    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, pilot=None, index=None):
         self.number, self.kind, self.seed = number, kind, seed
         self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
-        self.npc = npc
+        self.pilot = pilot
         if kind == "single":
             self.world = None
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
-            everyone = self.seats + ((NPC,) if npc is not None else ())
+            everyone = self.seats + ((OPP,) if pilot is not None else ())
             self.slots = heat_slots(kind, everyone, self.index, seed)
             self.world = Race(seed, level, number, seats=everyone, slots=self.slots)
             self.races = dict(self.world.crafts)
-            if npc is not None:
-                npc.start(self.world)
+            if pilot is not None:
+                pilot.start(self.world)
         self.k = 0
         self.done = False
         self.end = "running"
@@ -1276,8 +1479,8 @@ class Heat:
                     if r.tick % 50 == 0 or r.done:
                         self.checkpoints[s][str(r.tick)] = r.state_hash()
         else:
-            if self.npc is not None and not self.races[NPC].done:
-                self.npc.control(self.world)
+            if self.pilot is not None and not self.races[OPP].done:
+                self.pilot.control(self.world)
             self.world.step()
             if self.world.tick % 50 == 0:
                 for s, r in self.races.items():
@@ -1351,12 +1554,12 @@ class Heat:
 
 class Event:
     """The whole contest. single (racing): ROUNDS qualifying rounds, one world per round. duel (A, B), match (A against
-    the scripted pilot NPC) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
+    the scripted pilot) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
     race: RACE_HEATS heats with rotated slots, F9U C.6.5.3 points (1, 2, 3, 4 per place, fewer is better). A heat
     restarted after a mid-air collision before gate 1 does not count (the restart does). Every at-fault collision is a
     warning; the WARNINGS_OUT-th disqualifies the seat from the event (duel, match: it loses; race: retired)."""
 
-    def __init__(self, seed, level, seats=("A",), kind=None, npc=None, first=None):
+    def __init__(self, seed, level, seats=("A",), kind=None, pilot=None, first=None):
         self.seed, self.level, self.seats = seed, level, tuple(seats)
         i = self.seats.index(first) if first in self.seats else 0
         self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
@@ -1367,10 +1570,10 @@ class Event:
         if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", RACE_SEATS), ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
-        self.npc = npc if kind == "match" else None
-        if kind == "match" and npc is None:
+        self.pilot = pilot if kind == "match" else None
+        if kind == "match" and pilot is None:
             raise ValueError("a match needs the scripted pilot")
-        self.sides = self.seats + ((NPC,) if kind == "match" else ())
+        self.sides = self.seats + ((OPP,) if kind == "match" else ())
         self.warnings = {s: 0 for s in self.sides}
         self.retired = {}                            # race: seat -> (heat number, why)
         self.out = None                              # duel / match: the seat disqualified from the event
@@ -1387,7 +1590,7 @@ class Event:
         if self.kind == "single":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
-        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.npc, index)
+        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.pilot, index)
 
     def counted(self):
         """The closed heats that count (not the ones restarted)."""

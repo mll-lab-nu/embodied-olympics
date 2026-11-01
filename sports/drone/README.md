@@ -1,11 +1,22 @@
 # drone: drone racing (FAI F9U)
 
+Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the Engineer track, follow real autonomous
+racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
+and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
+vibration and per-round biases; the last 32 samples in each observation), the flight controller's own Mahony attitude
+estimate, battery and rotor speeds. In flight the race's timing system gives only the passes of gate 1 (`lap`,
+`lap_times`); the per-gate calls come after the flight (`plugin.IN_FLIGHT_TIMING`). /spec `start.position_m_by_slot`
+gives the start pads. The camera reference localizes itself (`builtin_players.Nav`: an error-state Kalman filter over
+the IMU, the vehicle's drag model and gate fixes from the camera; `PassCounter`); so do the match's L1 and L2. The
+platform's own controllers (the high level's `fly`, the fly diagnostic), the RL opponent L3 (declared DP2) and the
+practice player (declared, `[devworld.practice_player] truth_state`) read the true state.
+
 Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 9 (`drone-race-9+core-0.2`, race.py
-`drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`npc.PeerPilot`:
-the camera reference with the player's observation, action level and reaction delay, planned in its own process
+`drone-race/8.0`, 2026-10-21; `docs/screening/drone.md` §12): the match's opponent is a **peer pilot** (`opponent_pilot.PeerPilot`:
+the camera reference with the player's observation, action level and act timing, planned in its own process
 through `Match.platform_commands`, levels by pace); the low level's **failsafe** (no acro command in force for 1.5 s:
 disarmed, flight over); declared safe actions, termination bounds and camera latency; practice worlds for the duel
-and the match with the black-box practice partner (`npc/partner.py`, `[devworld.npc]`). Revision 8 (2026-10-18): open
+and the match with the black-box practice player (`practice_player/partner.py`, `[devworld.practice_player]`). Revision 8 (2026-10-18): open
 robot control at the low level. Revision 7 (`drone-race-7+core-0.2`, race.py
 `drone-race/7.0`, 2026-10-15): the duel, the new 4-drone race and the new match against a scripted pilot fly one
 shared airspace (the pilots see each other; mid-air collisions with a referee's fault call). Revision 6 (2026-10-14:
@@ -18,7 +29,8 @@ F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`)
 seeded closed circuit (gates with a 1.5 m opening, at least 250 m from start to finish) in a 52 x 28 x 8 m hall:
 level 1: 6 gates, two slow moving shutters; level 2: 8 gates, wind and gusts, two faster shutters; level 3: 10 gates,
 stronger wind and gusts, four shutters, two floor-to-ceiling panels. The player sees only its FPV camera (320 x 240, 110 degrees wide, tilted
-up 30 degrees, 30 ms late) and its own telemetry.
+up 30 degrees, 30 ms late) and its flight controller's telemetry (an IMU and an attitude estimate; no position or
+velocity since revision 14).
 
 **The vehicle** (`race.py` VEHICLE, FC; every number is public in `/spec` and in the low level's toolkit): rotors with
 a first-order lag and an inflow loss, ground effect, drag torque, spin-up and gyroscopic torques; a 4S battery whose
@@ -37,7 +49,7 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `racing` (`drone-racing-wallclock-program-standard`, `...-lowlevel-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | rounds finished (success: >= 1 in a complete event); ranked by `best_time_s`, then 2nd, 3rd, `best_gates` |
 | `duel` (`drone-duel-wallclock-program-standard`, `...-lowlevel-standard`) | A, B, level 2 | a heat (both drones in one world, start slots swapped between heats) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws); a third warning loses |
 | `race` (`drone-race-wallclock-program-standard`, `...-lowlevel-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
-| `match` (`drone-match-wallclock-program-standard`, `...-lowlevel-standard`) | A against the peer pilot (`npc.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
+| `match` (`drone-match-wallclock-program-standard`, `...-lowlevel-standard`) | A against the peer pilot (`opponent_pilot.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
 
 | File | Part of contract ② | What it is |
 |---|---|---|
@@ -46,16 +58,16 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `flyskill.py` | the high level's skill | `FlyController`: the platform's `fly` (velocity loop, attitude from the thrust vector, throttle at the measured voltage) |
 | `skill_api.py` | the skill contract | `FLY`: request ranges, measurement, tolerances (0.4 m/s + 25 % of the change, 8 degrees), feasibility |
 | `plugin.py` | world, actions, referee, observation | `Drone` (MatchBase over one `race.Event`); `AcroLayer` (low), `FlyLayer` (high, with a per-step tick), the skill in the loop; `scene()` (the course without any drone), `spectator_scene()` / `spectator_state()` (the replay video: the course plus the drones), `spec()` |
-| `npc.py` | the match's opponent | `PeerPilot` (revision 9): the camera reference at a level-set pace, from its own observation and FPV image, in a process of its own, its commands recorded (`Match.platform_commands`); `ScriptedPilot` (revision 7, truth: no level uses it now, kept, unused) |
+| `opponent_pilot.py` | the match's opponent | `PeerPilot` (revision 9): the camera reference at a level-set pace, from its own observation and FPV image, in a process of its own, its commands recorded (`Match.platform_commands`); `ScriptedPilot` (revision 7, truth: no level uses it now, kept, unused) |
 | `rl_pilot.py`, `rl/` | the match's L3 (private) | `RLBrain`: the racing policy trained with RL (Swift's method) in a vectorised copy of this world; its observation (own state, true course with each heat's shutter timing, the other drone's true state), numpy MLP inference, acro commands; weights `rl/rl_pilot_v1.npz` (an official opponent file, committed by the lock). Training code: `screen/rl_train/` |
-| `npc/` | the practice NPC (never in a task's sim, seat or practice tree) | `partner.py`: the black-box practice partner of the duel and match practice worlds (its own camera perception and flight code; core/npc.py serves it in its own container) |
+| `practice_player/` | the practice player (never in a task's sim, seat or practice tree) | `partner.py`: the black-box practice player of the duel and match practice worlds (its own camera perception and flight code; core/practice_player.py serves it in its own container) |
 | `looks.py` | display only | the venue, gate and quad look (`race.scene_xml(..., dressed=True)`): visual geoms only, the physics model is built from the undressed XML |
-| `builtin_players.py` | built-in players | `Reference`: the camera-only pilot (maps the circuit from the FPV images on lap 1, tracks shutters and panels, flies a racing line); with `truth` it is the truth-perception variant; `Random` |
+| `builtin_players.py` | built-in players | `Reference`: the camera-only pilot (maps the circuit from the FPV images on lap 1 and keeps the map for the next units, tracks shutters and panels, flies a racing line from its state rolled forward over its own compute time; revision 13 tuned it at real time); `OpenReference`: its decisions lowered to acro commands (live: a control thread at every step and a camera thread); with `truth` it is the truth-perception variant; `Random` |
 | `lowlevel/` | the low level | `evaluator.py` (API test on hidden requests from restored race states, competition test), `reference/fly.py` (our fly from the toolkit), `boundary/fly.py`, `cases/` |
 | `seat/` | the low level's toolkit | `toolkit.toml`, `lib/quad_model.py` |
-| `screen/` | screening (not in a task) | `rl_train/` (L3's training: vectorised world, PPO, equivalence and parity checks), `hooks.py` (variants for step 4), `hooks_match.py`, `hooks_low.py` (the low level), `npc_hooks.py` (the practice partner's strength), `reference.py` (the stage-5 reference hook) |
+| `screen/` | screening (not in a task) | `rl_train/` (L3's training: vectorised world, PPO, equivalence and parity checks), `hooks.py` (variants for step 4), `hooks_match.py`, `hooks_low.py` (the low level), `practice_player_hooks.py` (the practice player's strength), `reference.py` (the stage-5 reference hook) |
 | `grade.py` | reward fields | the reward keys from final.json |
-| `tests/test_drone.py` | exploit list | E1-E18, the B9 test and the revision-9 tests (failsafe, safe action, bounds, practice partner, peer pilot) |
+| `tests/test_drone.py` | exploit list | E1-E18, the B9 test and the revision-9 tests (failsafe, safe action, bounds, practice player, peer pilot) |
 | `golden/` | golden replays | recorded with built-in players (`tools/golden.py record`) |
 
 The players' images: the FPV camera's world pose 30 ms before the observation (`Match.cameras`) drawn by the task's

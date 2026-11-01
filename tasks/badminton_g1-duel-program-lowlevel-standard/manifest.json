@@ -1,0 +1,130 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "duel",
+   "kind": "seed_pool",
+   "ref": "private://badminton_g1/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "core/",
+   "renderers/",
+   "sports/badminton_g1/act.py",
+   "sports/badminton_g1/camera_lod/NOTICE.md",
+   "sports/badminton_g1/camera_lod/head_link.stl",
+   "sports/badminton_g1/camera_lod/left_knee_link.stl",
+   "sports/badminton_g1/camera_lod/left_rubber_hand.stl",
+   "sports/badminton_g1/camera_lod/pelvis.stl",
+   "sports/badminton_g1/camera_lod/pelvis_contour_link.stl",
+   "sports/badminton_g1/camera_lod/right_knee_link.stl",
+   "sports/badminton_g1/camera_lod/right_rubber_hand.stl",
+   "sports/badminton_g1/camera_lod/torso_link_rev_1_0.stl",
+   "sports/badminton_g1/contact.py",
+   "sports/badminton_g1/court.py",
+   "sports/badminton_g1/glsel.py",
+   "sports/badminton_g1/match.py",
+   "sports/badminton_g1/navigate.py",
+   "sports/badminton_g1/perceive.py",
+   "sports/badminton_g1/plan.py",
+   "sports/badminton_g1/plugin.py",
+   "sports/badminton_g1/racket.xml",
+   "sports/badminton_g1/rally.py",
+   "sports/badminton_g1/robot.py",
+   "sports/badminton_g1/scene.py",
+   "sports/badminton_g1/seat/g1_badminton_chain.json",
+   "sports/badminton_g1/seat/g1_badminton_robot_only.xml",
+   "sports/badminton_g1/seat/make_twin.py",
+   "sports/badminton_g1/seat/toolkit.toml",
+   "sports/badminton_g1/skill_api.py",
+   "sports/badminton_g1/sport.toml",
+   "sports/badminton_g1/strokes.py",
+   "sports/badminton_g1/waiting.py",
+   "sports/badminton_g1/world.py"
+  ],
+  "deny": [
+   "sports/badminton_g1/builtin_players.py",
+   "sports/badminton_g1/engref.py",
+   "sports/badminton_g1/grade.py",
+   "sports/badminton_g1/opp_serves.json",
+   "sports/badminton_g1/opponent.py",
+   "sports/badminton_g1/rl/g1_serves.json",
+   "sports/badminton_g1/rl/g1_serves_measured.json",
+   "sports/badminton_g1/rl/g1_strokes.json",
+   "sports/badminton_g1/rl/g1_strokes_base.json",
+   "sports/badminton_g1/rl/g1_walk.npz",
+   "sports/badminton_g1/walker_g1.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "policies": [],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/badminton_g1/sport.toml",
+   "name": "badminton_g1"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "badminton-g1-duel-engineer"
+}

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# The sports' own test files (sports/<S>/tests/test_*.py; tools/ci/sport_test_runner.py runs every test_* function of
+# a file and reports each failure) of the sports a change can affect, for the sports listed below, each file in its
+# own container: the sport's simulator image (tools/sportlib.py image(): the
+# pinned digest), the checkout read-only at /w, no network, 4 CPUs, the sport's docker limits (tools/docker_limits.py),
+# at most SPORT_TEST_TIMEOUT seconds (default 1200; the container's own timeout, the client's 60 s more). Containers
+# are named eo-stest-[$RO_CI_TAG-]... (golden_cleanup.sh removes a job's own).
+#     tools/ci/runner/sport_tests.sh [--only a,b]
+# Until 10-31 no CI job ran these files: tools/check stage 2 runs only the [[exploits]] tests, and only by hand. Two
+# soccer_hsl tests failed on main after #489 (implicit PD damping; a third until c7eb737f0) without any check turning
+# red (TESTFIX3).
+# A sport joins the list once its files pass on main and are cheap (soccer_hsl: test_soccer_hsl.py about 4 min on a
+# loaded CI host, test_gpu_kit.py 1 s: its GPU parity part skips itself without the GPU kit).
+set -uo pipefail
+cd "$(dirname "$0")/../../.."
+py="$(bash tools/ci/runner/venv.sh)"
+declare -A FILES=(
+  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py"
+)
+# Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
+# no longer in the file):
+# test_scripted_keeper_holds_its_line_at_a_penalty_kick: the Booster T2's scripted keeper leaves its line at about
+# half of all untaken penalty kicks, with explicit PD damping (main 404505390) as with implicit (#489): its walking
+# skill's stand creeps forward ~7 cm/s and turns ~5 deg/s, and lurches forward after a backward walk, so the keeper
+# moves more than 0.1 m in set, gets the in-place penalty and stands off its line (TESTFIX3 10-31; the T1 holds).
+declare -A SKIP=(
+  [soccer_hsl:tests/test_soccer_hsl.py]="test_scripted_keeper_holds_its_line_at_a_penalty_kick"
+)
+only=""
+while [ $# -gt 0 ]; do
+  case "$1" in --only) only=",$2,"; shift 2 ;; *) shift ;; esac
+done
+tag="${RO_CI_TAG:+$RO_CI_TAG-}"
+fail=0 n=0
+# The client's `timeout` alone leaves the container running when this script is killed (TKHANG 11-01: two tools/check
+# containers ran on 22 h / 36 h after their parent was gone): the test also runs under the container's own `timeout`
+# (+ 60 s), and the current container is removed on exit, SIGTERM or SIGINT.
+limit="${SPORT_TEST_TIMEOUT:-1200}"
+name=""
+cleanup() { if [ -n "$name" ]; then docker rm -f "$name" >/dev/null 2>&1; fi; name=""; }
+trap 'cleanup' EXIT
+trap 'cleanup; exit 143' TERM
+trap 'cleanup; exit 130' INT
+for s in $(printf '%s\n' "${!FILES[@]}" | sort); do
+  [ -n "$only" ] && [[ "$only" != *",$s,"* ]] && continue
+  img="$("$py" -c 'import sys; sys.path.insert(0, "tools"); import sportlib; print(sportlib.image(sys.argv[1]))' "$s")" || {
+    echo "::error::sport tests $s: no simulator image"; fail=1; continue; }
+  read -r -a lim < <("$py" -c 'import sys; sys.path.insert(0, "tools"); import docker_limits; print(" ".join(docker_limits.args(sys.argv[1])))' "$s")
+  for f in ${FILES[$s]}; do
+    n=$((n + 1))
+    name="eo-stest-${tag}${s}-$(basename "$f" .py)-$$"
+    echo "::group::sport tests $s $f"
+    if timeout -k 30 "$((limit + 60))" docker run --rm --name "$name" --network none --cpus 4 "${lim[@]}" \
+        --user "$(id -u):$(id -g)" -e HOME=/tmp -e MUJOCO_GL=osmesa -e PYOPENGL_PLATFORM=osmesa \
+        -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH="/w:/w/sports/$s" -v "$PWD:/w:ro" -w "/w/sports/$s" "$img" \
+        timeout -k 30 "$limit" python3 /w/tools/ci/sport_test_runner.py "$f" --skip "${SKIP[$s:$f]:-}"; then
+      echo "::endgroup::"
+    else
+      echo "::endgroup::"; echo "::error::FAILED: sports/$s/$f"; fail=1
+    fi
+    cleanup
+  done
+done
+echo "sport tests: $n file(s), $([ $fail = 0 ] && echo all passed || echo FAILURES)"
+exit $fail

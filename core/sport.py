@@ -37,7 +37,7 @@ of a layer's parse is PluginFault (500, a fault of class plugin in final.json `f
 
 Planning off the world thread (core 0.4.1, all optional): the world thread only applies the boundary and steps the
 world, so expensive planning never runs in ActionLayer.lower or Match.step. A layer that plans for the effect step has
-the attribute `lead_steps` (the Host sets it to D + L): its snapshot at the receipt step r plans, in the seat's plan
+the attribute `lead_steps` (the Host sets it to L): its snapshot at the receipt step r plans, in the seat's plan
 worker, for r + lead_steps, and lower() then only installs the result (sport.toml [timing] layer_delay_steps declares L
 from the planning's p99, core/spec.layer_delay). A platform side that plans (a scripted opponent inside the world) does
 it in its own process from a snapshot and hands the result to the Host at its effect step: Match.platform_commands(k,
@@ -45,6 +45,14 @@ wait) -> [(side, low-level command)] at the boundary before step k, applied thro
 as command rows (the replay applies them and never plans); wait=True where there is no wall clock (wait for every
 command due at k: deterministic), False in real time (return what is ready; a late command carries "late_steps", which
 the Host counts as a plan miss).
+
+Platform seats (core 0.5.6, Chi 10-31; core/platform_seat.py): a platform opponent plays as a player seat. A sport
+that declares sport.toml [platform_seat] gets MatchConfig.platform_seat; its Match names the sides (platform_seats())
+and gives each side's observation of every step (platform_observe(side, k), under the lock); its Sport builds the
+side's program in a process of its own (platform_program(side, cfg).decide(job)), pinned to the seat budget of the
+task's track; the program's commands are received like a seat's acts (r = the step the world is at when the reply
+arrives, in effect at r + L), applied through apply(side, low) and recorded (the replay applies them, never runs the
+program); without a wall clock the world waits for each reply (received at the observation's step).
 
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
@@ -81,10 +89,21 @@ class MatchConfig:
     robots: dict | None = None
     platform: dict | None = None
     track: str | None = None          # athlete | engineer (the TaskSpec's declaration; None: a gen-1 task)
-    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({reaction_delay_steps,
-    # layer_delay_steps, camera_latency_steps, state_latency_steps, protocol}; set by the Host before it builds the
-    # match, so a replay builds the same platform side; None: the sport's declarations, parity.seat_timing)
+    # core 0.4.7 (core/parity.py): the seat's declared timing that a platform side plays under ({layer_delay_steps,
+    # camera_latency_steps, state_latency_steps, protocol}; core 0.5.0: no reaction_delay_steps; set by the Host
+    # before it builds the match, so a replay builds the same platform side; None: the sport's declarations,
+    # parity.seat_timing)
     timing: dict | None = None
+    # core 0.5.2 (core/outcome.py, draws): the last tiebreak that applies when the Run's fixture allows a draw (the
+    # sport's sport.toml [tiebreaks] draw_after, e.g. "goals"); the world does not play the later ones (no shoot-out)
+    # and a match level after it is a draw. None (the default): every match is decided. Set by the Host from the
+    # fixture (outcome.with_draws), recorded in the episode header, so a replay builds the same world
+    draws: str | None = None
+    # core 0.5.6 (core/platform_seat.py, Chi 10-31): the platform side plays as a player seat ({cpus, mode}): its
+    # program in its own process, its observation through Match.platform_observe, its commands through the act path.
+    # Set by the Host from sport.toml [platform_seat] before it builds the match, recorded in the episode header, so a
+    # replay builds the same match (it decides nothing inline; the recorded commands are applied). None: as before
+    platform_seat: dict | None = None
 
     def side_of(self, seat: str) -> str:
         return (self.sides or {}).get(seat, seat)
@@ -102,7 +121,8 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
-        for k in ("robots", "platform", "track", "timing"):   # core 0.4.0 / 0.4.7 fields: only when set
+        for k in ("robots", "platform", "track", "timing", "draws", "platform_seat"):   # core 0.4.0 / 0.4.7 / 0.5.2
+            # / 0.5.6: only when set
             if d.get(k) is None:
                 d.pop(k)
         if d.get("robots") is not None:
@@ -222,6 +242,17 @@ class MatchBase:
         none (a platform side that plans inside step(), or none at all)."""
         return []
 
+    def platform_seats(self) -> list:
+        """Core 0.5.6 (core/platform_seat.py): the sides of this match that a platform seat plays (its program in a
+        process of its own; MatchConfig.platform_seat is set). Default: none."""
+        return []
+
+    def platform_observe(self, side: str, k: int):
+        """Core 0.5.6: under the world's lock, right after step k (and when a unit starts running): what the platform
+        seat of `side` observes at step k (plain, picklable data: its channel with the seat's latency), or None
+        (nothing this step)."""
+        return None
+
     def platform_report(self) -> dict:
         """Core 0.4.7 (core/parity.py): the measured timing of the platform sides that play inside the world, as
         {side: PlatformLink.report()} (a side planning through platform_commands is measured by the core). Default:
@@ -311,7 +342,7 @@ class ActionLayer(Protocol):
     level: str                                                # "high" | "low"
     worker: str | None                                        # Sport worker kind that runs prepare(), or None
     delay_steps: int                                          # realtime: the effect is delay_steps after lowering
-    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to D + L, the steps from an act's receipt to its
+    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to L, the steps from an act's receipt to its
     # effect: a snapshot taken at the receipt step match.k plans for match.k + lead_steps (module text)
 
     def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...
@@ -447,6 +478,8 @@ def check_body(value, depth: int = 1) -> None:
     if isinstance(value, (list, dict)):
         if len(value) > BODY_MAX_ITEMS:
             raise Refused(f"lists and objects are limited to {BODY_MAX_ITEMS} items")
+        if type(value) is list and depth < BODY_MAX_DEPTH and _plain_floats(value):   # core 0.5.11: a row of floats
+            return                                                                 # at once (a refusal: below)
         for k in value if isinstance(value, dict) else ():
             if not isinstance(k, str) or len(k) > BODY_MAX_STR:
                 raise Refused("object keys must be strings")
@@ -458,6 +491,25 @@ def check_body(value, depth: int = 1) -> None:
 
 def _is_num(v) -> bool:
     return not isinstance(v, bool) and isinstance(v, (int, float))
+
+
+_FLOAT, _NUMS = frozenset((float,)), frozenset((int, float))
+
+
+def _plain_floats(xs) -> bool:
+    """core 0.5.11 (LATEACT 11-01): True when every item of the non-empty list xs is a plain float, finite and within
+    +-BODY_MAX_ABS, i.e. what check_body's item-by-item walk accepts without a refusal; False otherwise (the walk then
+    runs as before and names the refusal). One pass in C instead of a Python call per number (a 50-row joint-target
+    batch of three robots: 3 450 numbers)."""
+    return bool(xs) and set(map(type, xs)) <= _FLOAT and all(map(math.isfinite, xs)) and \
+        max(map(abs, xs)) <= BODY_MAX_ABS
+
+
+def _all_num(xs) -> bool:
+    """all(_is_num(x) for x in xs), one pass in C when the items are plain ints and floats (core 0.5.11)."""
+    if set(map(type, xs)) <= _NUMS:
+        return True
+    return all(_is_num(x) for x in xs)
 
 
 def _lens(spec_len) -> set | None:
@@ -485,12 +537,12 @@ def _check_field(kind: str, name: str, f, v) -> None:
             raise Refused(f"{where} must be one of {f.get('values')}")
     elif t == "vector":
         lens = _lens(f.get("len"))
-        if not isinstance(v, list) or (lens and len(v) not in lens) or not all(_is_num(x) for x in v):
+        if not isinstance(v, list) or (lens and len(v) not in lens) or not _all_num(v):
             raise Refused(f"{where} must be a list of {f.get('len', 'some')} numbers")
     elif t == "rows":
         lens, top = _lens(f.get("len")), f.get("max_rows")
         if not isinstance(v, list) or (isinstance(top, int) and len(v) > top) or not all(
-                isinstance(r, list) and (not lens or len(r) in lens) and all(_is_num(x) for x in r) for r in v):
+                isinstance(r, list) and (not lens or len(r) in lens) and _all_num(r) for r in v):
             raise Refused(f"{where} must be a list of rows of {f.get('len', 'some')} numbers"
                           + (f", at most {top} rows" if isinstance(top, int) else ""))
     elif t == "list":
@@ -587,6 +639,9 @@ class Sport(Protocol):
     #                                                           (sports/<s>/presentation) and the players' images
     #                                                           unless that declares `players`
     def worker_init(self, kind: str, seat: str, cfg: MatchConfig) -> Any: ...
+    # core 0.5.6 (core/platform_seat.py): a platform seat's program, built in its own process: .decide(job) ->
+    # {"commands": [low-level command, ...], "info_steps": {channel: step}?}, job = {"k", "unit", "obs"}
+    def platform_program(self, side: str, cfg: MatchConfig) -> Any: ...
     def worker_call(self, obj: Any, kind: str, job: Any) -> dict: ...
     def players(self) -> dict: ...                            # {name: factory(spec, seat, seed) -> built-in player}
 

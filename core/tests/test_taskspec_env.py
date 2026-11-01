@@ -70,7 +70,7 @@ EO = {"schema": "eo-taskspec/1", "task_key": "fixture-team-engineer", "sport": "
                  "grace_s": 120, "clock_s": None},
       "termination": {"rule": {"ref": "goals", "text": "first to 3"}, "max_units": 5, "max_unit_sim_s": 60,
                       "max_sim_s": 300, "wall_bound_s": 3000},
-      "action": {"reaction_delay_steps": 2, "layer_delay_steps": 0, "in_flight_per_robot": 3, "limits": "derived",
+      "action": {"layer_delay_steps": 0, "in_flight_per_robot": 3, "limits": "derived",
                  "batch": True, "safe_action": {"on_silence": "hold_last", "on_exit": "park", "text": "holds"}},
       "sensors": {"renderer": "mujoco", "cameras": [], "state": {"fields_ref": "default", "latency_steps": 0},
                   "reply_views": {"enabled": False}},
@@ -178,6 +178,21 @@ def test_the_slowdown_has_one_path():
         assert cfg.seed == 7 and cfg.first == "B"
 
 
+def test_ro_taskspec_may_carry_its_own_sensors():
+    """core 0.5.5: a task whose cameras differ from its sport's (one track's every-step camera) states them in its
+    ro-taskspec/1 file: delivery and the cameras' latency reach the world; a file without them declares none."""
+    from core.service import camera_model
+    sens = {"delivery": "every_step", "cameras": [{"id": "behind", "latency_steps": 4}, {"id": "side", "latency_steps": 4}]}
+    with env(RO_TASKSPEC=str(write_spec(dict(RO, sensors=sens)))):
+        ts = taskspec.load()
+    assert ts.camera_latency_steps == 4 and ts.sensors["delivery"] == "every_step" and ts.overrides == {}
+    assert camera_model(ts, {"observation": {"camera_model": "request"}}) == "stream"   # the task's, over the sport's
+    with env(RO_TASKSPEC=str(write_spec(RO))):
+        ts = taskspec.load()
+    assert ts.sensors is None and ts.camera_latency_steps is None
+    assert camera_model(ts, {"observation": {"camera_model": "request"}}) == "request"
+
+
 def test_eo_taskspec_reads_onto_the_same_taskspec():
     path = write_spec(EO)
     with env(RO_TASKSPEC=str(path)):
@@ -192,7 +207,14 @@ def test_eo_taskspec_reads_onto_the_same_taskspec():
     assert ts.timing["wall_cap_s"] == 9000.0 and ts.timing["grace_s"] == 120.0 and ts.timing["prepare_s"] == 600.0
     assert ts.match["seats"] == ("A1", "A2", "B1") and ts.match["sides"] == {"A1": "A", "A2": "A", "B1": "B"}
     assert ts.match["robots"] == {"A1": ("r1",), "A2": ("r2",), "B1": ("r3", "r4")}
-    assert ts.reaction_delay() == 2 and ts.layer_delay() == 0 and ts.in_flight_per_robot(2) == 3
+    assert not hasattr(ts, "reaction_delay") and ts.layer_delay() == 0 and ts.in_flight_per_robot() == 3
+    bad = dict(EO, action={**EO["action"], "reaction_delay_steps": 2})        # core 0.5.0: refused, with the reason
+    with env(RO_TASKSPEC=str(write_spec(bad))):
+        try:
+            taskspec.load()
+            raise AssertionError("action.reaction_delay_steps was accepted")
+        except ValueError as exc:
+            assert "reaction_delay_steps" in str(exc) and "r + L" in str(exc), exc
     assert ts.safe_action()["on_exit"] == "park" and ts.continuity == "persistent"
     assert ts.termination["max_units"] == 5 and ts.review["on_timeout"] == "auto_resume"
     assert ts.record()["schema"] == "eo-taskspec/1"

@@ -4,7 +4,6 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
@@ -39,6 +38,10 @@
    "world_lag_max_s": 2.0,
    "world_lag_p99_s": 0.5
   }
+ },
+ "machine": {
+  "note": "not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, so it has no machine and no GPU yet (Chi 10-31). Team play today is the coach format (one seat per team)",
+  "status": "not_set"
  },
  "practice": {
   "access": "throughout",
@@ -95,16 +98,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 2,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
+  "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -264,6 +268,9 @@
  "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [
+   "falcon_lowerbody"
+  ],
   "tier": "toolkit"
  },
  "track": "engineer",

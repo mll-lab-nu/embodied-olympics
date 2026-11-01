@@ -17,7 +17,7 @@ definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md
 name = "thrust_interface"
 kind = "interface"
 api = ["act {type: thrust, nozzles[10] 0-1, wheels[4] N m, brake 0-1, duration s, steer rad} (game spec actions at the low level): the valve openings of the ten nozzles in /spec nozzles order, the wheel motor torques, the friction brakes (with ABS), how long they hold (then valves closed, motors off, brakes on), the front road-wheel angle", "act {type: noop}"]
-rate = "one command per decision; a seat with nothing in flight observes every D = 3 control steps (30 ms) and its command acts D steps after the state it answered"
+rate = "one command per decision; a command takes effect at the next 10 ms control step after it arrives (game spec action)"
 notes = "the only way to move the car; the valves follow with 20 ms lag + 5 ms dead time; each nozzle has a hidden thrust bias and direction error, the regulator a hidden set point"
 
 [[tools]]
@@ -25,7 +25,7 @@ name = "car_model"
 kind = "library"
 file = "/opt/ro/lib/stunt_lib.py"
 source = "seat/lib/stunt_lib.py"
-sha256 = "0fdb12abef1946dae4347cdaefa38c8db660da71759ffcee474b94025948e9f0"
+sha256 = "bb80289623f757e2ce3b5edfd48517a6918d079abc284ad60c41ebe93c869337"
 version = "1.0.1"
 api = ["Car(spec): m_dry, I (Ix, Iy, Iz), r, h_rest, Tw, the nozzle groups LIFT/YAW/MAIN (VERT = LIFT), A (corner nozzles -> Fz, Mx, My per unit opening), yaw_arm (yaw nozzle -> Mz per unit opening), F_lift, At (throat areas)", "Car.supply_scale(p_tank_pa) -> the share of the published lift the tank can feed", "Car.ground(x), Car.surface(x), Car.slope(x), Car.impact(x, z, vx, vz) -> (t, x, slope, normal speed) or None", "nnls_box(A, b, iters, ub) -> u", "min_jerk(s) -> (value, rate, acceleration)", "quat_mat(q) -> R"]
 license = "the repository's"

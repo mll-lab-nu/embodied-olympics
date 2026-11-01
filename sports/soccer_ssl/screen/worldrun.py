@@ -34,8 +34,8 @@ class ServiceLatency:
     fixed (SSL_LAT_EFFECT=2) or drawn from a distribution (SSL_LAT_EFFECT=1:0.1,2:0.7,3:0.2; seeded by the match seed
     and the team: deterministic). SSL_LAT_TRUTH=frame: a truth variant sees the ball and the opponents as the cameras
     show them (VISION_DELAY_STEPS old) and its own robots now, like a perfect reader of the images; else the truth of
-    the observation step (the old harness). Without SSL_LAT_EFFECT: the declared D (hooks.DELAY = sport.toml [timing]
-    reaction_delay_steps), wait 6, truth as the frame; SSL_LAT_OLD=1: the old model (`delay` steps, observe every
+    the observation step (the old harness). Without SSL_LAT_EFFECT: max(1, hooks.DELAY) steps (the world-level loop
+    applies an act at the step after its observation at the earliest), wait 6, truth as the frame; SSL_LAT_OLD=1: the old model (`delay` steps, observe every
     `delay` steps)."""
 
     def __init__(self, effect, wait, truth_frame, seed, team):
@@ -103,8 +103,8 @@ class AgentSide:
         self.delay = max(1, int(spec.get("delay", hooks.DELAY)))
         self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: an explicit service timing from the environment
         if self.lat is None and not os.environ.get("SSL_LAT_OLD"):
-            # the default (10-13): the sport's declared reaction delay D (sport.toml [timing] reaction_delay_steps =
-            # hooks.DELAY, core 0.2.18): an act takes effect D steps after its observation; the program observes again
+            # the default (10-13): max(1, hooks.DELAY) (the declared reaction delay D it mirrored is removed, core
+            # 0.5.0): an act takes effect that many steps after its observation; the program observes again
             # 6 steps after the effect (the reference's loop); a truth variant sees the ball and the opponents as the
             # cameras show them. SSL_LAT_OLD=1: the harness before 10-13 (observe every DELAY steps, the truth now).
             self.lat = ServiceLatency([(self.delay, 1.0)], [(6, 1.0)], True, seed, team)
@@ -119,6 +119,12 @@ class AgentSide:
     def apply_due(self, w):
         if self.inflight is not None and self.inflight[0] <= w.k:
             for n, skill, args in self.inflight[1]:
+                if skill == "robot":         # a low-level team's RobotCommand (lowlevel_api.py): the robot's radio
+                    import lowlevel_api as LL  # noqa: PLC0415
+
+                    for c in LL.parse({"robot_commands": [args]}, [n], lambda _n: True)["commands"]:
+                        w.execute(self.color, n, "radio", {k: v for k, v in c.items() if k != "entity"})
+                    continue
                 w.execute(self.color, n, skill, args)
             self.inflight = None
             if self.lat is not None:
@@ -153,6 +159,12 @@ class AgentSide:
                 tv = dict(tv, ball=old["ball"], them=old["them"])
             own = {n: w.own_state((self.color, n)) for n in tv["us"]}
             view = self.BP.view_from_truth(tv, own)
+            if hasattr(self.team, "kicked"):     # a low-level team: its robots' kicked events end their kicks
+                for e in w.events[getattr(self, "ev_seen", 0):]:
+                    if e.get("type") == "robot_event" and e.get("event") == "kicked" \
+                            and str(e.get("robot", "")).rstrip("0123456789") == self.color:
+                        self.team.kicked(int(str(e["robot"])[len(self.color):]), float(e["t"]))
+                self.ev_seen = len(w.events)
             self.box.put(self.team.update(view), view)
             cmds = self.box.take()
             if cmds:

@@ -1,10 +1,12 @@
 """Platform parity (core 0.4.7; Chi 10-24: "对手和选手走同样的延迟和信息"): a platform side (a scripted, searched or
 trained opponent that the platform runs inside the world) plays under the seat's timing and the seat's information.
 
-    action       its commands take effect D + L control steps after the world state they answer (decided at step s,
-                 in effect at e = s + D + L), as a seat's act received at step r takes effect at r + D + L (core/acts.py;
-                 the turn protocol: at once, on its turn); slower (a level's reaction delay, a decision every few
-                 steps) is a handicap the level may have
+    action       its commands follow a seat's act's rule (core 0.5.0, Chi 10-29): a command the core receives at step
+                 r takes effect at e = r + L (core/acts.py; a side inside the world: r = its decision step; the turn
+                 protocol: at once, on its turn); the time its own planner takes before the core receives a command
+                 is its program latency, as a seat program's is (measured: effect step - decision step, final.json
+                 reaction.platform; never a plan miss); slower by design (a level's reaction delay, a decision every
+                 few steps) is a level's choice
     observation  it reads the world only through the seat's channels with the seat's latency: "state" (what
                  Match.observe gives a seat now: sensors.state latency_steps, 0) and "camera" (what the seat's cameras
                  give: sensors.cameras[].latency_steps, the frame of step c delivered at c + L_cam), with the seat's
@@ -12,32 +14,33 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  state): always an asymmetry
     exceptions   only INFORMATION may differ, and only declared (a difficulty lever: the truth, the true course,
                  exact poses; guidance: L1 / L2 at parity where possible, privileged information mainly at L3 and
-                 above). ACTION TIMING never differs: a platform side's commands always take effect at the seat's
-                 D + L, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
+                 above; Chi 11-01: declared privileged information is an allowed lever at L1-L3 too). ACTION
+                 TIMING never differs: a platform side's commands always take effect at r + L, the seat's rule,
+                 whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
                  acts sooner than the seat, and one whose commands carry no decision step). The declarations: sport.toml
                  [[asymmetry]] (id, what = observation | unmeasured, channel, levels, formats, tracks, text: what
                  differs and why; unmeasured: a side with nothing to time, e.g. open-loop throws or a turn-based
                  opponent that reads only public facts, and why); the instruction (framework/task/instruction.py),
                  `game rules` and the level text of /spec slots print them
     gate         GATE (below): the t_parity rows of a sport that does not meet the rule are warnings until a date,
-                 then failures (one value: "warn_until YYYY-MM-DD", "warn" or "fail"); an action-timing advantage of
-                 a measured side fails at once, in every mode
+                 then failures (one value: "warn_until YYYY-MM-DD", "warn" or "fail"; "warn" since 11-01, revisited
+                 at the v0.1 freeze); an action-timing advantage of a measured side fails at once, in every mode
 
 The mechanism, one for every sport (the core names none):
 
-  SeatTiming     the seat's declared numbers: D, L (TaskSpec action, else sport.toml [timing]), the camera latency
+  SeatTiming     the seat's declared numbers: L (TaskSpec action, else sport.toml [timing]), the camera latency
                  (TaskSpec sensors, else sport.toml [observation] latency_steps) and the state latency. The Host puts
                  them in MatchConfig.timing before it builds the match (Service, core/local.py, the practice worlds), so
                  a replay builds the same platform side from the episode header; seat_timing(cfg, decl) reads them
                  (a config without them, e.g. an old episode: the sport's declarations)
   PlatformLink   a platform side inside the world (Match.step): sense(channel, k, snapshot) keeps every step's
                  snapshot and returns the one the seat's channel delivers at k (taken at k - latency); submit(k, cmds)
-                 queues the commands decided at k for k + D + L; due(k) returns those in effect at k (in order);
+                 queues the commands decided at k for k + L; due(k) returns those in effect at k (in order);
                  clear() drops the queued ones when the unit ends (a seat's acts are dropped then too); report() is
                  the measured timing (Match.platform_report)
   platform_commands  a platform side that plans off the world thread (core 0.4.1, Match.platform_commands) gives each
                  command its decision step (`decided_step`, and `info_steps` {channel: step}); core/acts.ActionQueue
-                 holds it until decided_step + D + L like a seat's act, strips the two fields before Match.apply, and
+                 holds it until decided_step + L like a seat's act, strips the two fields before Match.apply, and
                  measures it the same way
   compare        the measured report against the seat's timing and the declarations: every difference, its
                  direction (advantage | handicap) and the declaration that covers it; core/testkit t_parity runs every
@@ -51,12 +54,16 @@ from dataclasses import dataclass, replace
 
 CHANNELS = ("state", "camera", "truth")
 WHAT = ("observation", "unmeasured")           # what a sport may declare: information only, never action timing
-NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take effect at the seat's D + L; only "
+NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take effect at the seat's L; only "
                                   "information may differ: fix the opponent's timing (PlatformLink / decided_step)"}
 # The t_parity gate (core/testkit): "warn_until YYYY-MM-DD" (rows of a sport that does not meet the rule are warnings
 # before that day, failures from it), "warn" (always warnings) or "fail" (failures now). An action-timing advantage of
 # a measured platform side fails in every mode.
-GATE = "warn_until 2026-11-01"
+# "warn" since 11-01 (Chi, core 0.5.12): the 10-24 date expired; privileged information for the official levels L1-L3
+# is an allowed difficulty lever when it is declared (sport.toml [[asymmetry]]), and the other parity rows stay
+# warnings until the v0.1 freeze, where the gate is decided again. Action timing is unchanged: an action-timing
+# advantage fails at once (timing_violations).
+GATE = "warn"
 TIMING_KEYS = ("decided_step", "info_steps")     # the fields a platform command carries for the core (stripped)
 
 RULE = ("A platform opponent plays under your timing and your information: its commands always take effect "
@@ -68,15 +75,15 @@ RULE = ("A platform opponent plays under your timing and your information: its c
 @dataclass(frozen=True)
 class SeatTiming:
     """The seat's declared timing in control steps (realtime) or none (turn: an act takes effect on its turn)."""
-    react: int = 0                   # D
     plan: int = 0                    # L
     camera: int | None = None        # the camera latency (None: not declared, i.e. delivered when drawn: 0)
     state: int = 0                   # the state's latency (observation fields)
     protocol: str = "realtime"
 
     def lead(self) -> int:
-        """D + L: the steps from a decision (a seat: the act's receipt) to its effect; 0 in the turn protocol."""
-        return 0 if self.protocol == "turn" else int(self.react) + int(self.plan)
+        """L: the steps from a decision (a seat: the act's receipt) to its effect; 0 in the turn protocol (core 0.5.0:
+        no reaction delay D)."""
+        return 0 if self.protocol == "turn" else int(self.plan)
 
     def latency(self, channel: str) -> int | None:
         """The seat's latency of a channel in control steps; None: a channel the seat does not have (truth)."""
@@ -87,33 +94,34 @@ class SeatTiming:
         return None
 
     def to_json(self) -> dict:
-        return {"reaction_delay_steps": int(self.react), "layer_delay_steps": int(self.plan),
+        return {"layer_delay_steps": int(self.plan),
                 "camera_latency_steps": None if self.camera is None else int(self.camera),
                 "state_latency_steps": int(self.state), "protocol": self.protocol}
 
     @staticmethod
     def from_json(d: dict) -> "SeatTiming":
+        """An episode header's timing; one recorded before core 0.5.0 may carry reaction_delay_steps D: its platform
+        side played at D + L, so the replay keeps that lead (the recorded commands are replayed as they were)."""
         cam = d.get("camera_latency_steps")
-        return SeatTiming(react=int(d.get("reaction_delay_steps") or 0), plan=int(d.get("layer_delay_steps") or 0),
+        return SeatTiming(plan=int(d.get("layer_delay_steps") or 0) + int(d.get("reaction_delay_steps") or 0),
                           camera=None if cam is None else int(cam), state=int(d.get("state_latency_steps") or 0),
                           protocol=str(d.get("protocol") or "realtime"))
 
 
 def host_timing(decl: dict, action_level: str | None, ts=None, protocol: str = "realtime") -> SeatTiming:
     """The Host's numbers for a seat: the TaskSpec's (`ts`, core/taskspec.TaskSpec), else the sport's declarations
-    (sport.toml [timing] reaction_delay_steps, layer_delay_steps by layer; [observation] latency_steps)."""
+    (sport.toml [timing] layer_delay_steps by layer; [observation] latency_steps)."""
     from . import spec as spec_mod
     if protocol == "turn":
         return SeatTiming(protocol="turn")
-    d = ts.reaction_delay() if ts is not None else None
-    react = d if d is not None else spec_mod.reaction_delay(decl)
+    spec_mod.check_removed(decl)
     lay = spec_mod.layer_delay(decl, action_level)
     plan = ts.layer_delay(lay) if ts is not None else int(lay or 0)
     cam = getattr(ts, "camera_latency_steps", None) if ts is not None else None
     if cam is None:
         cam = (decl.get("observation") or {}).get("latency_steps")
     st = ((getattr(ts, "sensors", None) or {}).get("state") or {}).get("latency_steps") if ts is not None else None
-    return SeatTiming(react=int(react or 0), plan=int(plan or 0), camera=None if cam is None else int(cam),
+    return SeatTiming(plan=int(plan or 0), camera=None if cam is None else int(cam),
                       state=int(st or 0), protocol=protocol)
 
 
@@ -138,7 +146,7 @@ def seat_timing(cfg, decl: dict | None = None, protocol: str | None = None) -> S
 
 
 class Dist:
-    """A distribution of whole steps (a Counter): min, p50, max, n."""
+    """A distribution of whole steps (a Counter): min, p50, p90 (nearest rank), max, n."""
 
     def __init__(self):
         self.c = Counter()
@@ -154,13 +162,15 @@ class Dist:
         if not n:
             return None
         xs = sorted(self.c)
-        half, run, p50 = (n + 1) // 2, 0, xs[-1]
-        for x in xs:
-            run += self.c[x]
-            if run >= half:
-                p50 = x
-                break
-        return {"min": xs[0], "p50": p50, "max": xs[-1], "n": n}
+
+        def rank(q):
+            want, run = max(1, -(-q * n // 100)), 0
+            for x in xs:
+                run += self.c[x]
+                if run >= want:
+                    return x
+            return xs[-1]
+        return {"min": xs[0], "p50": rank(50), "p90": rank(90), "max": xs[-1], "n": n}
 
 
 class ParityStats:
@@ -247,7 +257,7 @@ class PlatformLink:
 
     def submit(self, k: int, cmds, info: dict | None = None):
         """The commands decided at step k (on the information of `info` = {channel: step}; default: the steps of the
-        snapshots sense() returned last) take effect at k + D + L, in this order."""
+        snapshots sense() returned last) take effect at k + L, in this order."""
         self.stats.decision(int(k), dict(self.last) if info is None else info)
         for c in cmds or ():
             self.seq += 1
@@ -255,7 +265,7 @@ class PlatformLink:
         self.pending.sort(key=lambda x: (x[0], x[1]))
 
     def due(self, k: int) -> list:
-        """The commands in effect at the boundary before step k (decided at k - D - L or earlier), in order."""
+        """The commands in effect at the boundary before step k (decided at k - L or earlier), in order."""
         out = []
         while self.pending and self.pending[0][0] <= int(k):
             _e, _s, c, decided = self.pending.pop(0)
@@ -396,8 +406,8 @@ def compare(report: dict | None, timing: SeatTiming, declared: list[dict]) -> li
         if ad["min"] < lead:
             out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "advantage",
                         "declared": None, "timing": True})
-        elif ad["p50"] > lead:
-            out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "handicap",
+        elif ad["p50"] > lead:                   # core 0.5.0: its planner's own time, as a seat program's
+            out.append({"what": "action_delay", "opponent": ad, "seat": lead, "direction": "program_latency",
                         "declared": None})
     for ch, age in (report.get("observation_age_steps") or {}).items():
         if not age:

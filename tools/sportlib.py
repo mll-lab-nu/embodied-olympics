@@ -16,6 +16,10 @@ what the golden replay and the checks run:
                        trajopt.py)
   <sim>/bodies/        only for a sport that declares [legs] body (a limits-only legged robot): bodies/<body>/body.toml
                        and the limit / servo path (limits.py, servo.py, sources.py)
+  <sim>/bodies/        only for a sport that declares [models] bodies (full vendor model entries, bodies/__init__.py
+                       MODELS; the sport's scene mounts them through bodies/vendor_body.py): each entry without its
+                       fine meshes and provenance tools, and vendor_body.py with what it imports (realism.py,
+                       selfcollision.py, servo.py, limits.py, sources.py, __init__.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -39,9 +43,10 @@ SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/: spectator renders only
               "seed_commitments.json",                     # the verifier's (core/seeds.py), not the sim's
+              "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
-              "npc"}                                       # the black-box practice NPC: only its own container mounts it
+              "practice_player"}                                       # the black-box practice player: only its own container mounts it
                                                            # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
 
@@ -140,7 +145,7 @@ def hidden_cases(d: dict) -> str | None:
 
 def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
     """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ and its
-    black-box practice NPC directory (sport.toml [devworld.npc] dir: the tests play against it in-process; checks
+    black-box practice player directory (sport.toml [devworld.practice_player] dir: the tests play against it in-process; checks
     only, never in a generated task, and gen_package.build_sandbox skips it as it skips the tests);
     hidden: also the API test's hidden requests (default: with the tests; never in a generated task)."""
     out = Path(out)
@@ -173,23 +178,24 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         copy_leg_limits(d["legs"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
+    if (d.get("models") or {}).get("bodies"):
+        copy_models(d["models"]["bodies"], out / "bodies")
     if (d.get("self_collision") or {}).get("body"):
         copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if uses_kit(sport):
         shutil.copytree(REPO / "sports" / "_kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
-    nd = npc_dir(d)
+    nd = practice_player_dir(d)
     if with_tests and nd is not None and (src / nd).is_dir() and not (dst / nd).exists():
         shutil.copytree(src / nd, dst / nd, ignore=IGNORE)
     return out
 
 
-def npc_dir(d: dict) -> str | None:
-    """The directory of the sport's black-box practice NPC (sport.toml [devworld.npc] dir, default "npc"), None
+def practice_player_dir(d: dict) -> str | None:
+    """The directory of the sport's black-box practice player (sport.toml [devworld.practice_player] dir, default "practice_player"), None
     without one."""
-    n = (d.get("devworld") or {}).get("npc")
-    return str(n.get("dir", "npc")) if isinstance(n, dict) else None
+    return "practice_player" if isinstance((d.get("devworld") or {}).get("practice_player"), dict) else None
 
 
 def uses_servo(src: Path) -> bool:
@@ -233,15 +239,34 @@ def copy_leg_limits(body: str, dst: Path) -> Path:
     return dst
 
 
+MODEL_FILES = ("__init__.py", "vendor_body.py", "realism.py", "selfcollision.py", "servo.py", "limits.py", "sources.py", "gainbound.py")
+
+
+def copy_models(bodies, dst: Path) -> Path:
+    """Full vendor model entries (sport.toml [models] bodies; bodies/__init__.py MODELS) as a sport's simulator needs
+    them: each entry (model.xml, its standard meshes, body.toml, body.py; no fine meshes or provenance tools) and
+    bodies/vendor_body.py with the modules it imports."""
+    src = REPO / "bodies"
+    dst.mkdir(parents=True, exist_ok=True)
+    for f in MODEL_FILES:
+        shutil.copy2(src / f, dst / f)
+    for name in bodies:
+        shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
+            x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])
+    return dst
+
+
 def copy_body(spec: dict, dst: Path) -> Path:
     """A robot of the robot library as a sport's simulator needs it (sport.toml [body]: name, hand, other_hand, arm,
     controllers; bodies/README.md), and configuration.json: the assembled configuration (bodies/assembly.py)."""
     src = REPO / "bodies"
     name = spec["name"]
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
-    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py"):
+    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py"):
         shutil.copy2(src / f, dst / f)
-    for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
+    for f in ("contacts.py", "sensing.py", "gainbound.py"):   # contacts between robots (bodies/README.md §4.2); the
+        # joint sensors (#417: the arbiter imports bodies/sensing.py when a body senses with noise) and the gains'
+        # stability bound (bodies/gainbound.py), where present
         if (src / f).is_file():
             shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)

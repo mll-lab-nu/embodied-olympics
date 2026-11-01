@@ -21,7 +21,7 @@ import numpy as np
 
 G = 9.81
 GAM_FN = math.sqrt(1.4) * (2 / 2.4) ** (2.4 / 0.8)     # the choked-flow function of air (gamma 1.4)
-R_AIR = 287.05
+R_AIR = 296.8                # the gas constant of the medium: nitrogen (11-01; was air, 287.05)
 
 
 def quat_mat(q):
@@ -65,6 +65,7 @@ class Car:
         self.r = car["r_wheel"]
         self.h_rest = car["h_cg"]
         self.Tw = car["T_wheel_max"]
+        self.drv = np.array(car.get("driven", (1, 1, 1, 1)), float) * (4.0 / max(sum(car.get("driven", (1, 1, 1, 1))), 1))   # rear-wheel drive (11-01): the four-wheel torque on the driven wheels
         noz = sp["nozzles"]
         self.F = np.array([n["thrust_100bar_N"] for n in noz])
         pos = np.array([n["pos"] for n in noz])
