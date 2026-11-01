@@ -1225,7 +1225,8 @@ def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: f
         share = _shares(K, step[:n0], [K.pose("left_foot"), feet[1]]) + [1.0] * (n1 - n0) + \
             _shares(K, step[n1:] + path, feet)
     rows, qd, tau, kp, kd = _rows(K, bridge, ext_m, traj, ST.carry(bridge), k_stroke, ramp=10, rest_from=k_hold,
-                                  right=np.r_[np.nan, share, np.full(len(traj) - 1 - len(share), np.nan)])
+                                  right=np.r_[np.nan, share, np.full(len(traj) - 1 - len(share), np.nan)],
+                                  press=bridge_press(K, q_addr) if bridge in PLAYER else None)
     p = {"stance": stance, "grip_m": grip_m, "ext_m": ext_m, "rows": rows, "qd": qd, "tau": tau, "kp": kp, "kd": kd,
          "t_contact_s": k_stroke * DT + t_hit, "theta": theta, "q_address": q_addr,
          "approach": way.__name__}
@@ -1275,6 +1276,12 @@ SAG_CLEAR, SAG_K = 0.02, 1.5                      # m: a sagging cue (droop > 0)
                                                    # at a 1.43 deg sleeve), so that it swings in the sleeve over the
                                                    # V's walls and settles before it drops (one swung onto a wall)
 PRESS = 0.003                                      # m: and a rising one pressed this far past it (droop < 0)
+BRIDGE_PRESS_N = 20.0                              # N: a PLAYER bridge pressed down on its support by the left arm
+                                                   # (a feed-forward J^T f from the address on, the look's re-plan
+                                                   # too), so that it bears on the table through the forward stroke
+                                                   # (D21). 10-31, 18 strokes: without it the bridge was off the table
+                                                   # in the last 0.1 s in 7 (0 N), with 8 N in 1, with 20 N in none
+                                                   # (at least 1.15 N), the aim no worse
 
 
 def _press(K, q_addr, c, u, xi, T=0.3, hold=0.2) -> list:
@@ -1557,11 +1564,23 @@ def _pendulum(K, q_addr, c, u, xi, V_cmd):
     return traj, k_stroke, t_hit, (x0, xi[1], xi_b, xi_f)
 
 
-def _rows(K, bridge, ext_m, traj, prev, k_stroke, load=None, ramp=0, rest_from=0, right=None):
+def bridge_press(K, q_addr) -> np.ndarray:
+    """The left arm's torques (the arbiter's order) that press the bridge's groove down on its support with
+    BRIDGE_PRESS_N at the address posture: J^T f (D21)."""
+    K.set(np.asarray(q_addr, float))
+    jg = np.zeros((3, K.m.nv))
+    mujoco.mj_jacSite(K.m, K.d, jg, None, K.site["groove"])
+    out = np.zeros(len(K.qadr))
+    out[L_ARM] = -BRIDGE_PRESS_N * jg[2, np.asarray(K.vadr)[L_ARM]]
+    return out
+
+
+def _rows(K, bridge, ext_m, traj, prev, k_stroke, load=None, ramp=0, rest_from=0, right=None, press=None):
     """The arbiter's rows of a trajectory (kin qpos every DT; a row is the middle of each 10 ms): the targets,
     rate-limited from prev (the target before the first row), the joints' speeds, the feed-forward torques
     (feedforward() plus `load`, a static load the model misses; ramped in over `ramp` rows; the cue in the groove from
-    traj index rest_from on; `right` (per traj index): the right foot's share in a step), the gains (STROKE_GAINS
+    traj index rest_from on, and from there `press` added: bridge_press; `right` (per traj index): the right foot's
+    share in a step), the gains (STROKE_GAINS
     from 20 ms before the forward stroke at traj index k_stroke). Returns (rows, qd, tau, kp, kd)."""
     traj = np.array(traj)
     Q = traj[:, K.qadr]
@@ -1571,6 +1590,8 @@ def _rows(K, bridge, ext_m, traj, prev, k_stroke, load=None, ramp=0, rest_from=0
     arb = ST.world(bridge, ext_m).arb
     tau = feedforward(K, traj[mid], Q[mid], QD[mid], QDD[mid], rests=mid >= rest_from,
                       right=None if right is None else np.asarray(right)[mid]) + (0.0 if load is None else load)
+    if press is not None:
+        tau[mid >= rest_from] += press
     tau = np.clip(tau, -0.98 * arb.tau_max, 0.98 * arb.tau_max)
     if ramp:
         tau[:ramp] *= np.linspace(0.0, 1.0, ramp)[:, None]
@@ -1696,8 +1717,9 @@ def look_and_correct(ctx: dict, sensors: dict) -> dict:
         return None
     ctx["log"]["backswing"] = round(xs[2], 3)
     k_stroke += len(traj)
+    press = bridge_press(K, q_corr) if ctx["bridge"] in PLAYER else None
     rows, qd, tau, kp, kd = _rows(K, ctx["bridge"], ctx["ext_m"], [q] + traj + tail, ctx["rows"][k - 1], k_stroke + 1,
-                                  load=load)
+                                  load=load, press=press)
     first = np.arange(k, k + len(rows)).clip(max=len(ctx["rows"]) - 1)    # the legs and the waist: the first plan
     rows[:, :15], tau[:, :15], qd[:, :15] = ctx["rows"][first, :15], ctx["tau"][first, :15], ctx["qd"][first, :15]
     full = [q] + traj + tail
