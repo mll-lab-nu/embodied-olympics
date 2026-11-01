@@ -538,7 +538,8 @@ def test_stop_resumes_with_a_robot_stuck_near_the_defense_area():
     assert left is not None and left <= limit, (left, limit)
     ev = [e["type"] for e in ref.events]
     assert "ROBOT_MOVED_BY_HANDLER" in ev, ev
-    assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= 6, ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")
+    assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= int(left / R.GRACE_S) + 1, ev.count(
+        "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")  # one per 2 s at most (the stop waits for the cards' robots: S11)
 
 
 def test_cards_beyond_the_robots_do_not_crash():

@@ -217,6 +217,24 @@ def test_double_touch():
     e = events(w, "ATTACKER_DOUBLE_TOUCHED_BALL")
     assert e and e[0]["team"] == "blue", e
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
+    px, py = w.referee.placement  # TIGERs DoubleTouchDetector: where the kick was taken (soccer_ssl-10)
+    assert math.hypot(px - (kx + 0.002), py - ky) < 0.01, (w.referee.placement, kx, ky)
+
+
+def test_no_progress_waits_for_the_free_kick_time():
+    """GC process_noprogress.go: no progress is not detected while the restart's action time runs (a free kick: 10 s
+    in Division B from the command); a ball played at once and left lying is stopped 10 s after that time ran out."""
+    w = world()
+    only(w, B2)
+    place(w, B2, 0.0, 0.5, 0.0)
+    ball(w, *w.kick_point(B2))
+    w.referee.force("FREE_KICK", "blue", ball=w.ball.pos)
+    w.apply("blue", 2, "kick", dict(speed=0.5, armed_for=0.3))
+    run(w, 19.0)
+    assert events(w, "BALL_IN_PLAY") and not events(w, "NO_PROGRESS_IN_GAME"), events(w, "NO_PROGRESS_IN_GAME")
+    run(w, 2.5)
+    e = events(w, "NO_PROGRESS_IN_GAME")
+    assert e and e[0]["t"] >= 19.99, e  # 10 s free kick time + 10 s without progress
 
 
 def test_crash_faster_robot_fouls():
@@ -519,6 +537,7 @@ def test_referee_options():
     from sim.referee import RULE_DEFAULTS, parse_rules
 
     assert parse_rules(None) == RULE_DEFAULTS == {"crash": "platform", "pushing": "platform", "ball_holding": "on"}
+    assert parse_rules("crash=gc,pushing=gc")["crash"] == "gc"
     assert parse_rules("crash=autoref, pushing=off") == {"crash": "autoref", "pushing": "off", "ball_holding": "on"}
     try:
         parse_rules("crash=never")
@@ -562,6 +581,32 @@ def test_crash_autoref_option():
     assert not events(w2, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
 
 
+def _crash_world(mode, vb, vy, xb=-1.5, xy=0.5):
+    w = world()
+    w.referee.rules["crash"] = mode
+    only(w, B2, Y2)
+    place(w, B2, xb, 0.5, 0.0)
+    place(w, Y2, xy, 0.5, math.pi)
+    ball(w, 0.0, -2.0)
+    running(w)
+    pol = [Carrot(w, B2, 1, 0, vb)] + ([Carrot(w, Y2, -1, 0, vy)] if vy else [])
+    run(w, 3.0, *pol)
+    return w
+
+
+def test_crash_gc_option():
+    """crash=gc (the game controller's majority of the TIGERs and the ER-Force auto-referee): a fast robot into one
+    at rest is called by both: accepted 1 s after the first proposal; a head-on crash at equal speeds is drawn for
+    TIGERs and nothing for ER-Force (its offender must be the faster): no call (RoboCup 2025: 0 BOT_CRASH_DRAWN)."""
+    w = _crash_world("gc", 2.5, 0.0)
+    f = events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+    assert f and f[0]["type"] == "BOT_CRASH_UNIQUE" and f[0]["team"] == "blue" and f[0]["judge"] == "gc", f
+    w = _crash_world("gc", 1.3, 1.3, xb=-1.2, xy=1.2)
+    assert not events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"), events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+    rej = events(w, "PROPOSAL_REJECTED")
+    assert rej and rej[0]["proposed"] == "BOT_CRASH_DRAWN" and rej[0]["origins"] == ["TIGERs"], rej
+
+
 def _push_world(mode):
     w = world()
     w.referee.rules["pushing"] = mode
@@ -586,6 +631,8 @@ def test_pushing_autoref_and_off_options():
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2" and f[0]["judge"] == "autoref", f
     w = _push_world("off")
+    assert not events(w, "BOT_PUSHED_BOT")
+    w = _push_world("gc")  # ER-Force's autoref has no pushing rule: never a majority
     assert not events(w, "BOT_PUSHED_BOT")
 
 

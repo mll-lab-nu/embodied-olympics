@@ -51,6 +51,7 @@ AIMLESS_KICK = False  # §6.2.3: Division B only; configure()
 ROBOT_PLACEMENT = True  # §5.2: the robots place the ball (mandatory in Division A); B: the referee (S3); configure()
 DRIBBLE_MAX = 1.0  # §8.4.1.8
 BALL_SPEED_MAX = 6.5  # §8.4.2.2 (3D)
+BALL_SPEED_TOL = 0.01  # TIGERs BallSpeedingDetector: a kick faster than 6.5 + 0.01 m/s
 CRASH_DV = 1.5  # §8.4.2.3
 CRASH_DRAWN = 0.3  # §8.4.2.3
 GOAL_HEIGHT_MAX = 0.15  # §7
@@ -113,7 +114,18 @@ PUSH_AR_MARGIN = 0.01  # PushingDetector botExtraMargin: opponents with centres 
 PUSH_AR_DIST = 0.2  # PushingDetector maxAllowedPushDistance: the pushed robot moved more than 0.2 m ...
 PUSH_AR_ANGLE = 0.7  # ... within 0.7 rad of the pusher-to-opponent direction (maxPushAngle) ...
 PUSH_AR_COOLDOWN_S = 2.0  # ... or into its own defense area (+ R); the same pair not again within 2 s
-RULE_OPTIONS = {"crash": ("platform", "autoref"), "pushing": ("platform", "autoref", "off"), "ball_holding": ("on", "off")}
+# ER-Force's autoref (robotics-erlangen/autoref 308beea, rules/*.lua; definitions re-implemented, no code taken) on the
+# tracked-world settings of real matches
+EF_MAX_ROBOT_R = 0.09  # base/constants maxRobotRadius: a collision within 2 x 0.09 m
+EF_BRAKE = 0.3  # rules/collision assumedBreakSpeedDiff (tracked world): 0.3 m/s off every speed
+EF_CRASH_IGNORE_S = 3.0  # rules/collision: a robot in a crash is ignored for 3 s
+# the game controller's majority (ssl-game-controller 45e4b3d: engine/config.go, engine/process_proposals.go,
+# statemachine/change_proposedgameevent.go)
+GC_PROPOSAL_TIMEOUT_S = 1.0  # AutoRefProposalTimeout: a group takes proposals for 1 s
+GC_SIMILAR_LOC = 0.5  # similarLocationTolerance
+GC_AUTOREFS = 2  # TIGERs and ER-Force: a majority needs both
+RULE_OPTIONS = {"crash": ("platform", "autoref", "gc"), "pushing": ("platform", "autoref", "off", "gc"),
+                "ball_holding": ("on", "off")}
 RULE_DEFAULTS = {"crash": "platform", "pushing": "platform", "ball_holding": "on"}
 
 RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
@@ -140,10 +152,13 @@ def _seg_dist(px, py, ax, ay, bx, by) -> float:
 
 def parse_rules(spec) -> dict:
     """the referee options: a dict or a string "crash=autoref,pushing=off" (empty: the defaults). crash: platform (S1:
-    at the physical contact, velocities just before it) or autoref (TIGERs AutoReferee BotCollisionDetector); pushing:
-    platform (S1's measurable definition), autoref (TIGERs AutoReferee PushingDetector, off by default in the
-    AutoReferee) or off (not judged: the human referee's call, appendix "Game Events"); ball_holding: on (S1's
-    measurable definition) or off (not judged: the human referee's call; no auto-referee has a detector)."""
+    at the physical contact, velocities just before it), autoref (TIGERs AutoReferee BotCollisionDetector alone) or gc
+    (as real matches decide it: the TIGERs and the ER-Force auto-referee each propose, the game controller accepts a
+    call only when both propose a similar one within 1 s, 1 s after the first proposal); pushing: platform (S1's
+    measurable definition), autoref (TIGERs AutoReferee PushingDetector, off by default in the AutoReferee), off (not
+    judged: the human referee's call, appendix "Game Events") or gc (the game controller's majority: ER-Force's
+    autoref has no pushing rule, so no push is ever called, as off); ball_holding: on (S1's measurable definition) or
+    off (not judged: the human referee's call; no auto-referee has a detector)."""
     out = dict(RULE_DEFAULTS)
     if isinstance(spec, str):
         spec = dict(kv.split("=", 1) for kv in spec.replace(" ", "").split(",") if kv)
@@ -168,6 +183,11 @@ def touching(rx, ry, bx, by, bz, vx, vy) -> bool:
     else:
         d = math.hypot(rx - bx, ry - by)
     return d < F.ROBOT_R + F.BALL_R + TOUCH_MARGIN
+
+
+def ev_robot(g):
+    """the first proposal's robot of a proposal group (for the record of a rejected proposal)."""
+    return g["props"][0][2].get("a")
 
 
 def _scale_to(vx, vy, length):
@@ -257,7 +277,9 @@ class Referee:
         self.dtc_last = {}  # DefenderToKickPointDistanceDetector: rid -> t it was last seen too close (called)
         self.dtc_t_last = -1e9  # its last call
         self.place_ema = None  # BallPlacementSucceededDetector: the ball's filtered position
-        self.crash_cool = {}  # BotCollisionDetector (crash=autoref): rid -> t of its last crash
+        self.crash_cool = {}  # BotCollisionDetector (crash=autoref, gc): rid -> t of its last crash
+        self.ef_crash = {}  # ER-Force rules/collision (crash=gc): rid -> t of its last crash
+        self.gc_groups = []  # the game controller's proposal groups (crash=gc)
         self.push_first = {}  # PushingDetector (pushing=autoref): (pusher, opponent) -> their positions at first contact
         self.push_recent = {}  # (pusher, opponent) -> t of its call
         self.da_grace_t0 = {t: 0.0 for t in TEAMS}
@@ -325,6 +347,13 @@ class Referee:
         if state == "STOP" and self.state != "STOP":  # the auto-referee's stop detectors start again (GameEventEngine)
             self.stop_entry_t = self.t
             self.stop_speed_done, self.stop_fast, self.stop_speed_last = set(), {}, -1e9
+        if state in ("FREE_KICK", "KICKOFF", "PENALTY") or (state == "RUNNING" and self.state == "STOP"):
+            self.gc_groups = []  # GC change_command.go: a running command (normal / force start, a free kick) resets them
+        if state in ("STOP", "FREE_KICK") and self.state not in ("STOP", "FREE_KICK", "KICKOFF"):
+            # AttackerToDefenseAreaDistanceDetector (active in stop, free kicks and kick-off) is reset when it becomes
+            # active: its 2 s grace and its per-robot calls start again (soccer_ssl-10: also after a ball placement)
+            self.da_grace_t0 = {t: self.t for t in TEAMS}
+            self.da_last = {}
         self.state, self.for_team, self.state_t0 = state, team, self.t
         self.ready_since = None
         self.enforced_prepare = False
@@ -476,10 +505,12 @@ class Referee:
                 self.prev_touch = touch
                 return True
         self.prev_touch = touch
-        # ball speed (§8.4.2.2): the robot that touched the ball within the last 50 ms accelerated it
+        # ball speed (§8.4.2.2): the robot that touched the ball within the last 50 ms accelerated it; above 6.5 m/s
+        # + 10 mm/s (TIGERs BallSpeedingDetector: kickSpeed > maxBallSpeed + 0.01, below its 12 m/s false-positive
+        # cap, which our kicker's 8.5 m/s never reaches)
         if (
             in_play
-            and speed > BALL_SPEED_MAX >= self.prev_speed
+            and speed > BALL_SPEED_MAX + BALL_SPEED_TOL >= self.prev_speed
             and self.last_touch is not None
             and self.t - self.last_touch[1] <= 0.05
         ):
@@ -536,8 +567,7 @@ class Referee:
                     self.restart_pos is not None
                     and math.hypot(x - self.restart_pos[0], y - self.restart_pos[1]) > IN_PLAY_MOVE
                 ):
-                    self.event("ATTACKER_DOUBLE_TOUCHED_BALL", team, rid, foul=False)
-                    self.stop(("FREE_KICK", other(team)), F.valid_free_kick_pos(x, y))
+                    self._double_touch(rid)
                     return True
             # multiple defenders (§8.4.1.5): a field robot entirely inside its own defense area touches the ball
             if rid[1] != KEEPER and F.robot_fully_inside(r[0], r[1], self.own_da(team)):
@@ -564,6 +594,14 @@ class Referee:
                 )
                 return True
         return False
+
+    def _double_touch(self, rid):
+        """§8.2: the kicker touched the ball again: stop, free kick for the other team where the kick was taken (TIGERs
+        DoubleTouchDetector reports initialBallPos, the ball when the restart began; before soccer_ssl-10: where the
+        second touch happened)."""
+        self.event("ATTACKER_DOUBLE_TOUCHED_BALL", rid[0], rid, foul=False)
+        px, py = self.restart_pos if self.restart_pos is not None else (float(self.ball[0]), float(self.ball[1]))
+        self.stop(("FREE_KICK", other(rid[0])), F.valid_free_kick_pos(px, py))
 
     def _crash(self, c):
         """§8.4.2.3 at the moment two robots of different teams collide (velocities just before the contact)."""
@@ -600,14 +638,14 @@ class Referee:
             for o in offenders:
                 self._penalty_violation(o[0], "BOT_CRASH")
 
-    def _crash_autoref(self):
-        """crash=autoref: §8.4.2.3 judged as the TIGERs AutoReferee does (BotCollisionDetector, Sumatra 496376d7), once
-        per control step on the robots' states: a blue and a yellow robot with centres within 2 R x 1.1; each speed
-        less accMax x 0.1 s (the brake look-ahead; a speed below it flips the vector, Vector2.scaleToNew); the crash
-        speed is the difference of the two vectors projected onto the line between the centres; above 1.5 m/s the
-        robot faster after the look-ahead fouls (BOT_CRASH_UNIQUE), or both when those speeds differ by less than
-        0.3 m/s (BOT_CRASH_DRAWN); a robot in a crash is not judged again for 2 s; one crash per step. Active in every
-        state of the game (the detector's states: all but halt, timeout and break)."""
+    def _crash_tigers(self):
+        """§8.4.2.3 as the TIGERs AutoReferee judges it (BotCollisionDetector, Sumatra 496376d7), once per control step
+        on the robots' states: a blue and a yellow robot with centres within 2 R x 1.1; each speed less accMax x 0.1 s
+        (the brake look-ahead; a speed below it flips the vector, Vector2.scaleToNew); the crash speed is the
+        difference of the two vectors projected onto the line between the centres; above 1.5 m/s the robot faster
+        after the look-ahead fouls (BOT_CRASH_UNIQUE), or both when those speeds differ by less than 0.3 m/s
+        (BOT_CRASH_DRAWN); a robot in a crash is not judged again for 2 s; one crash per step; active in every state
+        of the game. Returns the detection (kind, violator, victim, location, detail) or None."""
         cool = lambda rid: self.t - self.crash_cool.get(rid, -1e9) < NONSTOP_COOLDOWN_S  # noqa: E731
         blues = sorted(rid for rid, _ in self._robots_on("blue"))
         yellows = sorted(rid for rid, _ in self._robots_on("yellow"))
@@ -631,19 +669,118 @@ class Referee:
                     continue
                 self.crash_cool[b] = self.crash_cool[y] = self.t
                 diff = sb - sy
-                detail = dict(crash_speed=round(crash, 3), speeds=[round(sb, 3), round(sy, 3)], judge="autoref")
+                loc = ((rb[0] + ry[0]) / 2, (rb[1] + ry[1]) / 2)
+                detail = dict(crash_speed=round(crash, 3), speeds=[round(sb, 3), round(sy, 3)])
                 if abs(diff) < CRASH_DRAWN:
-                    self.nonstop("BOT_CRASH_DRAWN", b[0], b, key=(b, y), **detail)
-                    self.nonstop("BOT_CRASH_DRAWN", y[0], y, key=(y, b), **detail)
-                    offenders = [b, y]
-                else:
-                    f, v = (b, y) if diff > 0 else (y, b)
-                    self.nonstop("BOT_CRASH_UNIQUE", f[0], f, key=(b, y), victim=f"{v[0]}{v[1]}", **detail)
-                    offenders = [f]
-                if self.penalty is not None and self.state == "PENALTY":
-                    for o in offenders:
-                        self._penalty_violation(o[0], "BOT_CRASH")
+                    return ("BOT_CRASH_DRAWN", b, y, loc, detail)
+                f, v = (b, y) if diff > 0 else (y, b)
+                return ("BOT_CRASH_UNIQUE", f, v, loc, detail)
+        return None
+
+    def _crash_erforce(self):
+        """§8.4.2.3 as ER-Force's autoref judges it (robotics-erlangen/autoref 308beea, rules/collision; re-implemented
+        from its definition), once per control step on the tracked-world settings it plays real matches with: for
+        each ordered pair (an offending robot of one team, a robot of the other; yellow offenders first), centres
+        within 2 x 0.09 m, the relative velocity projected onto the line between them less 0.3 m/s above 1.5 m/s,
+        and the offender faster (each speed less 0.3 m/s, at least 0); unique when it is faster by more than
+        0.3 m/s, else both; a robot in a crash is not judged again for 3 s; one crash per step."""
+        self.ef_crash = {rid: t0 for rid, t0 in self.ef_crash.items() if self.t - t0 <= EF_CRASH_IGNORE_S}
+        lim = 2 * EF_MAX_ROBOT_R
+        for off_t, def_t in (("yellow", "blue"), ("blue", "yellow")):
+            for o in sorted(rid for rid, _ in self._robots_on(off_t)):
+                for q in sorted(rid for rid, _ in self._robots_on(def_t)):
+                    if o in self.ef_crash or q in self.ef_crash:
+                        continue
+                    ro, rq = self.robots[o], self.robots[q]
+                    dx, dy = rq[0] - ro[0], rq[1] - ro[1]
+                    d = math.hypot(dx, dy)
+                    if d > lim or d < 1e-9:
+                        continue
+                    proj = abs(((ro[3] - rq[3]) * dx + (ro[4] - rq[4]) * dy) / d) - EF_BRAKE
+                    so = max(0.0, math.hypot(ro[3], ro[4]) - EF_BRAKE)
+                    sq = max(0.0, math.hypot(rq[3], rq[4]) - EF_BRAKE)
+                    if not (proj > CRASH_DV and so > sq):
+                        continue
+                    self.ef_crash[o] = self.ef_crash[q] = self.t
+                    loc = ((ro[0] + rq[0]) / 2, (ro[1] + rq[1]) / 2)
+                    detail = dict(crash_speed=round(proj, 3), speeds=[round(so, 3), round(sq, 3)])
+                    if so - sq > CRASH_DRAWN:
+                        return ("BOT_CRASH_UNIQUE", o, q, loc, detail)
+                    b, y = (o, q) if o[0] == "blue" else (q, o)
+                    return ("BOT_CRASH_DRAWN", b, y, loc, detail)
+        return None
+
+    def _apply_crash(self, kind, a, v, judge, detail):
+        """a crash call: BOT_CRASH_UNIQUE (a fouls, v the victim) or BOT_CRASH_DRAWN (a and v both foul); non-stopping
+        (§8.4.2.3); during a penalty kick a rule violation (GC isRuleViolationDuringPenalty)."""
+        if kind == "BOT_CRASH_DRAWN":
+            for o in (a, v):
+                self.nonstop_t[o[0]].append(self.t)
+                self.foul(kind, o[0], o, judge=judge, **detail)
+            offenders = [a, v]
+        else:
+            self.nonstop_t[a[0]].append(self.t)
+            self.foul(kind, a[0], a, victim=f"{v[0]}{v[1]}", judge=judge, **detail)
+            offenders = [a]
+        if self.penalty is not None and self.state == "PENALTY":
+            for o in offenders:
+                self._penalty_violation(o[0], "BOT_CRASH")
+
+    def _crash_autoref(self):
+        """crash=autoref: the TIGERs AutoReferee alone decides (_crash_tigers)."""
+        c = self._crash_tigers()
+        if c is not None:
+            self._apply_crash(c[0], c[1], c[2], "autoref", c[4])
+
+    def _crash_gc(self):
+        """crash=gc: both auto-referees propose, the game controller decides by majority (_propose)."""
+        for origin, c in (("TIGERs", self._crash_tigers()), ("ER-Force", self._crash_erforce())):
+            if c is not None:
+                kind, a, v, loc, detail = c
+                self._propose(origin, kind, dict(a=a, v=v, loc=loc, detail=detail))
+
+    # -------------------------------------------------------------------------------- the game controller's majority
+    @staticmethod
+    def _similar(kind, e1, e2) -> bool:
+        """ssl-game-controller statemachine/change_proposedgameevent.go gameEventsSimilar, for the events proposed
+        here: a unique crash: the same violator (so the same team) and victim; a drawn crash: the same two robots
+        (each autoref names them blue / yellow); both within 0.5 m of each other's location."""
+        if kind == "BOT_CRASH_DRAWN":
+            same = {e1["a"], e1["v"]} == {e2["a"], e2["v"]}
+        else:
+            same = e1["a"] == e2["a"] and e1["v"] == e2["v"]
+        return same and math.hypot(e1["loc"][0] - e2["loc"][0], e1["loc"][1] - e2["loc"][1]) <= GC_SIMILAR_LOC
+
+    def _propose(self, origin, kind, ev):
+        """an auto-referee's proposal (GC handleGameEventBehavior: every auto-referee event is ACCEPT_MAJORITY by
+        default, engine/config.go): it joins the group whose latest proposal is similar and less than 1 s older
+        (findGroup), else opens a group."""
+        for g in self.gc_groups:
+            last = g["props"][-1]
+            if g["kind"] == kind and self._similar(kind, ev, last[2]) and self.t - last[0] < GC_PROPOSAL_TIMEOUT_S:
+                g["props"].append((self.t, origin, ev))
                 return
+        self.gc_groups.append(dict(kind=kind, t0=self.t, props=[(self.t, origin, ev)], accepted=False))
+
+    def _proposals_step(self):
+        """GC engine/process_proposals.go: a group closes 1 s after its first proposal; with two auto-referees the
+        majority needs both (more than floor(2 / 2) distinct origins); an accepted group keeps absorbing similar
+        proposals while they come less than 1 s apart, then it is dropped; so is a group without a majority."""
+        keep = []
+        for g in self.gc_groups:
+            if not g["accepted"] and self.t - g["t0"] >= GC_PROPOSAL_TIMEOUT_S:
+                if len({o for _, o, _ in g["props"]}) > GC_AUTOREFS // 2:
+                    g["accepted"] = True
+                    ev = g["props"][0][2]
+                    if g["kind"] in ("BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"):
+                        self._apply_crash(g["kind"], ev["a"], ev["v"], "gc", ev["detail"])
+                else:
+                    self.event("PROPOSAL_REJECTED", None, ev_robot(g), proposed=g["kind"],
+                               origins=sorted({o for _, o, _ in g["props"]}), foul=False)
+                    continue
+            if self.t - g["props"][-1][0] < GC_PROPOSAL_TIMEOUT_S or not g["accepted"]:
+                keep.append(g)
+        self.gc_groups = keep
 
     def _push_autoref(self, bx, by, bz):
         """pushing=autoref: §8.4.1.2 judged as the TIGERs AutoReferee's PushingDetector does (Sumatra 496376d7; the
@@ -822,6 +959,10 @@ class Referee:
     def _control_step(self, bx, by, bz):
         if self.rules["crash"] == "autoref" and self.stage != "POST_GAME":
             self._crash_autoref()
+        elif self.rules["crash"] == "gc" and self.stage != "POST_GAME":
+            self._crash_gc()
+        if self.gc_groups:
+            self._proposals_step()
         if self.rules["pushing"] == "autoref" and self.state == "RUNNING":
             self._push_autoref(bx, by, bz)
         st = self.state
@@ -841,7 +982,8 @@ class Referee:
         elif st == "PENALTY":
             self._penalty_step(bx, by, bz)
         elif st == "RUNNING":
-            self._running_step(bx, by)
+            if not self._double_touch_autoref(bx, by, bz):
+                self._running_step(bx, by)
         if self.state in ("RUNNING", "KICKOFF", "FREE_KICK") and self.play_time >= self.half_s:
             self._end_half()
         elif self.stage in ("FIRST_HALF", "SECOND_HALF") and self.t >= HALF_GAME_LIMIT_S * self.half:
@@ -1251,10 +1393,17 @@ class Referee:
         self.dtc_last, self.dtc_t_last = {}, -1e9
         self.event(cmd, team)
 
-    def _begin_running(self):
+    def _begin_running(self, hold_until=None):
+        """RUNNING. hold_until: the end of the restart's action time (GC: a kick-off's 10 s prepare timeout, a free
+        kick's 5 s / 10 s from the command, each reset by a defender too close); the game controller's no-progress
+        detector waits for it (process_noprogress.go: no detection while CurrentActionTimeRemaining > 0)."""
         self.set_state("RUNNING")
         bx, by = float(self.ball[0]), float(self.ball[1])
         self.progress_ref = (bx, by, self.t)
+        self.progress_hold_until = hold_until
+        # the TIGERs AutoReferee's DribblingDetector starts with the running state (its contacts reset): a dribbling
+        # spell begun during the kick-off or free kick counts from here
+        self.dribble.clear()
         self.keeper_hold = {t: (self.t if F.point_in_rect(bx, by, self.own_da(t)) else None) for t in TEAMS}
 
     def _restart_step(self, bx, by):
@@ -1268,7 +1417,7 @@ class Referee:
         timeout = KICKOFF_TIMEOUT_S if self.state == "KICKOFF" else FREE_KICK_TIMEOUT_S
         if moved or self.t - self.restart_t0 >= timeout:
             kicker = self.kicker
-            self._begin_running()
+            self._begin_running(hold_until=self.restart_t0 + timeout)
             self.kicker = kicker
             self.kicker_watch = kicker is not None and moved
             self.event("BALL_IN_PLAY", team, kicker, by="moved" if moved else "timeout")
@@ -1296,6 +1445,20 @@ class Referee:
                       distance=round(math.hypot(r[0] - kx, r[1] - ky) - STOP_BALL_DIST - F.ROBOT_R, 3))
             self.restart_t0 = self.t
 
+    def _double_touch_autoref(self, bx, by, bz) -> bool:
+        """§8.2 as the TIGERs DoubleTouchDetector judges it, once per control step while the game runs: the kicker,
+        still the last robot on the ball, touches it by the auto-referee's touch test (touching(): within 10 mm, so
+        a kicker that follows its ball closely also double-touches; the physical second contact of _touch stays)."""
+        if not self.kicker_watch or self.kicker is None:
+            return False
+        r = self.robots.get(self.kicker)
+        if r is None or not touching(r[0], r[1], bx, by, bz, float(self.ball[3]), float(self.ball[4])):
+            return False
+        if math.hypot(bx - self.restart_pos[0], by - self.restart_pos[1]) <= IN_PLAY_MOVE:
+            return False
+        self._double_touch(self.kicker)
+        return True
+
     def _running_step(self, bx, by):
         # §8.4.1.7 keeper held ball: the ball in a defense area for more than KEEPER_HELD_S (5 s A, 10 s B)
         for team in TEAMS:
@@ -1307,8 +1470,10 @@ class Referee:
                     return
             else:
                 self.keeper_hold[team] = None
-        # §8.1 no progress in game
-        if (
+        # §8.1 no progress in game (not before the restart's action time has run out: GC process_noprogress.go)
+        if getattr(self, "progress_hold_until", None) is not None and self.t < self.progress_hold_until:
+            self.progress_ref = (bx, by, self.t)
+        elif (
             self.progress_ref is None
             or math.hypot(bx - self.progress_ref[0], by - self.progress_ref[1]) > NO_PROGRESS_MOVE
         ):
@@ -1552,8 +1717,10 @@ class Referee:
                 # each card's robot may stay 10 s after its card (GC process_botremoved.go newActiveYellowCards: the
                 # cards younger than the removal time raise the allowance); before soccer_ssl-10 every new card
                 # restarted one 10 s clock, so a team carded every few seconds kept its robots
-                keep += sum(1 for tc in self.card_t[team] if self.t - tc < CARD_REMOVE_S)
-                if n <= keep:
+                young = sorted(tc for tc in self.card_t[team] if self.t - tc < CARD_REMOVE_S)
+                keep += len(young)
+                if n <= keep:  # the next removal is due when the oldest card that still covers a robot is 10 s old
+                    self.remove_deadline[team] = young[len(young) - (n - self.allowed(team))] + CARD_REMOVE_S
                     continue
             else:  # too many without a card (not reached in a match): 10 s from when it began
                 if self.remove_deadline[team] is None:
