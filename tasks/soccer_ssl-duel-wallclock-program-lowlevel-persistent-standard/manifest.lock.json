@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:850a8213a88b3f5032b71f2269c189075be05fc69f4b1a006559f330657c6a01",
+   "digest": "sha256:adbd0639f840ad1755e0dcde651e6f628bd586aeff8300d39990bb3ac058af72",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.10"
   },
   "judge": {
-   "digest": "sha256:0a1251851744936cfb04ebdb3263e898d37dbc59d9388e93a95493873eb4f5a9",
+   "digest": "sha256:bb0651054cc35ce9d241859bde826f1f15232971ea4bb97626e8848a99228fd2",
    "ref": "soccer_ssl-judge@soccer_ssl-9a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2d82076b5abb0e1a802a091805d342cda1d8433c81640783162f088a5508454b",
+   "digest": "sha256:53729eda7925933b4fe600b4f5dedc154cc313fa77e07998cf6c72e292d7fe01",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-9a"
   },
@@ -24,17 +24,17 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-9a"
   },
   "practice_world": {
-   "digest": "sha256:5f0841c1d1b1ae2154bd577c270a4c0b052240dd3887515124c62621773afb8d",
+   "digest": "sha256:34113e4d36f26578480109eb63e3100a526b45eb92f3814f92372548c82b8c1d",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-9a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.10"
   },
   "robot_assets": {
-   "digest": "sha256:424527115e36bae6570bbcb6ca9fdf8e7dfb9fcb5a1e39897f5429a6e214e6a9",
+   "digest": "sha256:a1cfd600918f103d9fe533c26c1d23669e6f473f91bc2f0c76a133840757b643",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f822fe0bfac1c60ad58d5c5e17f7cb60729194d9a16de0feaa4194221810a83b",
+   "digest": "sha256:3276091e7281291b4e2a50c305ce7228c078cbe535afa13c04db24a87528f04a",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:78eaeb985646fe00f7eb9ab9a1613aa9bcd65ed68ded979bcc4346aa17333f24",
+  "digest": "sha256:ef6212268cfa23f56b8409d8e47af1d8e81bf39e0344d24b4c88854bdfd67527",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.10",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -128,7 +128,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:148aeb16bd1fb289a70ebfb50cc583fe144a2f9249eb8eef8debb76287b23541",
+  "digest": "sha256:d4a6381e08227d2e85475fd6495113aba23af94d9d9b64815057231723355250",
   "path": "taskspec.json"
  }
 }

@@ -178,6 +178,21 @@ def test_the_slowdown_has_one_path():
         assert cfg.seed == 7 and cfg.first == "B"
 
 
+def test_ro_taskspec_may_carry_its_own_sensors():
+    """core 0.5.5: a task whose cameras differ from its sport's (one track's every-step camera) states them in its
+    ro-taskspec/1 file: delivery and the cameras' latency reach the world; a file without them declares none."""
+    from core.service import camera_model
+    sens = {"delivery": "every_step", "cameras": [{"id": "behind", "latency_steps": 4}, {"id": "side", "latency_steps": 4}]}
+    with env(RO_TASKSPEC=str(write_spec(dict(RO, sensors=sens)))):
+        ts = taskspec.load()
+    assert ts.camera_latency_steps == 4 and ts.sensors["delivery"] == "every_step" and ts.overrides == {}
+    assert camera_model(ts, {"observation": {"camera_model": "request"}}) == "stream"   # the task's, over the sport's
+    with env(RO_TASKSPEC=str(write_spec(RO))):
+        ts = taskspec.load()
+    assert ts.sensors is None and ts.camera_latency_steps is None
+    assert camera_model(ts, {"observation": {"camera_model": "request"}}) == "request"
+
+
 def test_eo_taskspec_reads_onto_the_same_taskspec():
     path = write_spec(EO)
     with env(RO_TASKSPEC=str(path)):

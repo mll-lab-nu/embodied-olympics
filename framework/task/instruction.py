@@ -424,9 +424,16 @@ def not_allowed_lines(d: dict, t: dict, ts: dict | None = None) -> list[str]:
     return out
 
 
-def cpu_text(n: int) -> str:
-    """Chapter 5's CPU budget (Chi 10-31: the unit is the vCPU, one hardware thread)."""
-    return f"{int(n)} vCPU{'' if int(n) == 1 else 's'} (hardware threads)"
+def cpu_text(n: int, l3_domain: bool = False) -> str:
+    """Chapter 5's CPU budget (Chi 10-31: the unit is the vCPU, one hardware thread; a seat of one whole L3 cache
+    domain says so: TaskSpec machine.seats.l3_domain)."""
+    return f"{int(n)} vCPU{'' if int(n) == 1 else 's'} (hardware threads)" + (" in one L3 cache domain" if l3_domain
+                                                                             else "")
+
+
+def seat_l3(ts: dict) -> bool:
+    """The seat is one whole L3 cache domain of the official machine (TaskSpec machine.seats.l3_domain)."""
+    return bool(((ts.get("machine") or {}).get("seats") or {}).get("l3_domain"))
 
 
 def gpu_text(g: dict) -> str:
@@ -821,7 +828,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         tools.append(f"- Your robot's model: `{ctx['robot_model']}`.")
     res = ts["seat_resources"]
     gpu = f" and {plural(res['gpus'], 'GPU')}" if res["gpus"] else " and no GPU"
-    comp = [f"- Your seat has {cpu_text(res['cpus'])}, {f['memory']} of memory{gpu}, shared by everything you run "
+    comp = [f"- Your seat has {cpu_text(res['cpus'], seat_l3(ts))}, {f['memory']} of memory{gpu}, shared by everything you run "
             "(your tools, programs, training and practice)."]
     if res["gpus"] and res.get("gpu_slice"):
         comp.append(f"- {gpu_text(res['gpu_slice'])}")
