@@ -386,7 +386,9 @@ class TwinWorld:
         # the break beam: the ball's cross-section at the beam's height crosses the beam between the dribbler's sides
         zc = (bz - p.beam_h).unsqueeze(1)
         rr = torch.sqrt(torch.clamp(r * r - zc * zc, min=0.0))
-        beam = (by.abs() < p.cavity_hw) & ((bx - p.beam_x).abs() < rr) & self.on
+        # (the ray between the side walls: a ball off the opening crosses it with its edge)
+        by_out = (by.abs() - p.cavity_hw).clamp_min(0.0)
+        beam = ((bx - p.beam_x) ** 2 + by_out ** 2 < rr * rr) & self.on
         # ---- the dribbler's capped grip (assist.py)
         if p.grip_on:
             vb_body = _rot_t(c, s, vw)
@@ -427,7 +429,8 @@ class TwinWorld:
         pend = self.kick_t >= 0
         self.kick_t = torch.where(pend, self.kick_t - h, self.kick_t)
         strike = pend & (self.kick_t < 0)                                       # the part meets the ball now
-        near = (by.abs() < p.cavity_hw) & (bx > p.front - r) & (bx < p.x_ball_rest + 0.03) & low.unsqueeze(1)
+        wf = p.cavity_hw - 0.001                                                # the plunger's half width (body.py)
+        near = (by.abs() < wf + 0.95 * r) & (bx > p.front - r) & (bx < p.x_ball_rest + 0.03) & low.unsqueeze(1)
         hitk = strike & near
         hitk = hitk & (torch.cumsum(hitk.long(), 1) == 1)
         any_kick = hitk.any(1)
@@ -438,8 +441,24 @@ class TwinWorld:
         hs = torch.where(chip, sp * math.cos(p.chip_angle), sp)
         vz = torch.where(chip, sp * math.sin(p.chip_angle), torch.zeros_like(sp))
         vbase = (vpt * kf.unsqueeze(-1)).sum(1)
+        # a ball whose centre is beyond the plunger's width meets the plunger's edge: the contact normal, and with it the
+        # ball's direction, turns outwards (asin((|by| - w) / r)); the speed along it is the part's times its cosine
+        edge = (((by.abs() - wf).clamp_min(0.0) / r).clamp_max(0.95) * torch.sign(by) * kf).sum(1)
+        th_e = torch.asin(edge)
+        hs = hs * torch.cos(th_e)
+        yaw = yaw + th_e
         dirn = torch.stack([torch.cos(yaw), torch.sin(yaw)], -1)
-        vnew = vbase + hs.unsqueeze(-1) * dirn
+        # along the part's motion the ball leaves at the part's speed; across it only the face's friction acts (Coulomb
+        # at the contact point: at most mu x the normal impulse, at most what makes a solid sphere roll on the face,
+        # 2/7 of the slip), so a ball meeting the plunger sideways keeps most of that motion
+        tdir = torch.stack([-dirn[:, 1], dirn[:, 0]], -1)
+        vrel = self.bv[:, :2] - vbase
+        vrel_t = (vrel * tdir).sum(-1)
+        slip_k = vrel_t - self.bwz
+        jn_k = (hs - (vrel * dirn).sum(-1)).clamp_min(0.0)
+        jt_k = -torch.minimum(p.mu_face * jn_k, slip_k.abs() / 3.5) * torch.sign(slip_k)
+        vnew = vbase + hs.unsqueeze(-1) * dirn + (vrel_t + jt_k).unsqueeze(-1) * tdir
+        self.bwz = torch.where(any_kick, self.bwz - 2.5 * jt_k, self.bwz)
         k2 = any_kick.unsqueeze(-1)
         self.bv[:, :2] = torch.where(k2, vnew, self.bv[:, :2])
         self.bv[:, 2] = torch.where(any_kick, vz, self.bv[:, 2])
@@ -495,7 +514,7 @@ class TwinWorld:
         nb = _norm(rel, 1e-12)
         cos_c = p.front / p.robot_r                                             # the arc ends where x = front
         y_front = math.sqrt(p.robot_r ** 2 - p.front ** 2)
-        x_face = torch.where(by.abs() < p.cavity_hw, torch.full_like(bx, p.x_ball_rest - r),
+        x_face = torch.where(by.abs() < p.cavity_hw, torch.full_like(bx, p.x_ball_min - r),
                              torch.full_like(bx, p.front))
         on_arc = bx <= nb * cos_c
         on_face = ~on_arc & (by.abs() <= y_front)
@@ -515,11 +534,16 @@ class TwinWorld:
             vn = ((self.bv[:, None, :2] - vpt) * n_w).sum(-1)
             cav = on_face & (by.abs() < p.cavity_hw)                # the kicker face in the dribbler opening
             soft = hit & ~cav if p.hull_soft else torch.zeros_like(hit)
-            rigid = hit & ~soft
-            e = torch.where(cav, torch.full_like(vn, p.e_front), torch.full_like(vn, p.e_hull))
-            # the kicker face (and the hull without its model): an impulse with the measured restitution
+            rigid = hit & ~soft & ~cav
+            e = torch.full_like(vn, p.e_hull)
+            # the hull without its model: an impulse with the measured restitution
             push = (rigid.to(self.dtype) * pen).unsqueeze(-1) * n_w
             dvn = torch.where(rigid & (vn < 0), -(1.0 + e) * vn, torch.zeros_like(vn))
+            # the kicker face at rest: the official face's contact (solref time constant, critically damped), damping
+            # implicit as its time constant is close to the 2 ms sub-step; it stops the ball at the rules' coverage
+            cav_on = hit & cav
+            vn_cav = (vn + h * p.face_d * p.face_k * pen) / (1.0 + h * p.face_d * p.face_b)
+            dvn = dvn + torch.where(cav_on, (vn_cav - vn).clamp_min(0.0), torch.zeros_like(vn))
             # the hull: the official contact itself, a spring-damper on the penetration (the hull geoms' direct solref
             # (-k, -b) scaled by solimp's impedance d: the reference acceleration d (k pen - b v_n)), never pulling;
             # it lasts ~20 ms, so the normal follows the ball and the robot while they move and turn
@@ -546,6 +570,29 @@ class TwinWorld:
             cut = torch.where(start & (un < 0), (1.0 - p.spin_keep) * un, torch.zeros_like(un))
             self.bu = self.bu - (cut.unsqueeze(-1) * n_w).sum(1)
             self.hull_prev = hit
+            # the dribbler opening's side walls and their corners on the front chord (hull pieces wall_l, wall_r, the
+            # same soft contact): a ball off the opening's centre line by more than w - r meets them while it also
+            # meets the kicker face, and is pushed towards the middle
+            rel2 = self._ball_robot_frame(rp, c, s)
+            bx2, by2 = rel2[..., 0], rel2[..., 1]
+            inside = (by2.abs() < p.cavity_hw) & (bx2 > p.x_cav)
+            sg = torch.where(by2 >= 0, torch.ones_like(by2), -torch.ones_like(by2))
+            ex, ey = (bx2 - p.front).clamp_min(0.0), by2 - sg * p.cavity_hw
+            d2 = torch.sqrt(ex * ex + ey * ey + 1e-12)
+            pen2 = r - d2
+            hit2 = inside & (pen2 > 0) & self.on & ((self.bp[:, 2] - r) < p.robot_h).unsqueeze(1)
+            n2 = _rot(c, s, torch.stack([ex / d2, ey / d2], -1))
+            vn2 = ((self.bv[:, None, :2] - vpt) * n2).sum(-1)
+            an2 = (p.hull_d * (p.hull_k * pen2 - p.hull_b * vn2)).clamp_min(0.0)
+            dv2 = torch.where(hit2, an2 * h, torch.zeros_like(an2))
+            self.bv[:, :2] = self.bv[:, :2] + (dv2.unsqueeze(-1) * n2).sum(1)
+            t2 = torch.stack([-n2[..., 1], n2[..., 0]], -1)
+            slip2 = ((self.bv[:, None, :2] - vpt) * t2).sum(-1) - self.bwz.unsqueeze(1)
+            jt2 = -torch.minimum(p.mu_hull * dv2, slip2.abs() / 3.5) * torch.sign(slip2)
+            jt2 = torch.where(hit2, jt2, torch.zeros_like(jt2))
+            self.bv[:, :2] = self.bv[:, :2] + (jt2.unsqueeze(-1) * t2).sum(1)
+            self.bwz = self.bwz - 2.5 * jt2.sum(1)
+            hit = hit | hit2
             self.touch |= hit
             anyhit = hit.any(1)
             self.last_touch = torch.where(anyhit, hit.long().argmax(1), self.last_touch)

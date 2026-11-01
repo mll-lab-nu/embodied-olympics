@@ -141,6 +141,12 @@ class TwinParams:
     resync_m: float
     com_x: float
     mu_hull: float
+    mu_face: float
+    x_ball_min: float
+    face_k: float
+    face_b: float
+    face_d: float
+    x_cav: float
     hull_soft: bool
     hull_k: float
     hull_b: float
@@ -234,7 +240,7 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         e_foam=restitution_from_solref((-5000.0, -300.0)),   # sim/field.py _walls_and_goals (an inline literal)
         chip_spin=0.0,                                # the chip shovel's backspin (rolling-velocity units / horizontal speed)
         robot_r=float(G["radius"]), robot_h=float(G["height"]), front=float(G["front"]),
-        cavity_hw=float(G["cavity_half_width"]), x_ball_rest=float(Lg["x_ball_rest"]), beam_x=float(G["beam_x"]),
+        cavity_hw=float(G["cavity_half_width"]), x_ball_rest=float(Lg["x_ball_rest"]), x_cav=float(Lg["x_cav"]), x_ball_min=float(Lg["x_ball_min"]), beam_x=float(G["beam_x"]),
         beam_h=float(G["beam_height"]),
         e_hull=restitution_from_solref(B.SOLREF),        # the ball's geom has priority 1 on the hull (ball.py)
         e_front=restitution_from_solref(Bm["bar_solref"]),   # the bar owns the contact (priority 3), critically damped
@@ -250,6 +256,13 @@ def load(division: str = "A", ball_substeps: int = 5, overrides: dict | None = N
         resync_m=float(Ctl["resync_m"]), physics_dt=float(Ctl["physics_dt_s"]),
         com_x=0.0, com_y=0.0,                 # the base CoM offset: calib.json "model" (the official model)
         hull_soft=False, hull_k=0.0, hull_b=0.0, hull_d=0.0,   # the hull's soft contact: calib.json "model"
+        mu_face=float(decl["kicker_model"]["face_friction"][0]),   # the plunger's face
+        # the plunger's face: mjsolref (time constant, damping ratio) -> reference acceleration d (k pen - b v_n), MuJoCo's
+        # b = 2 / (dmax tc), k = 1 / (dmax^2 tc^2 ratio^2), d = solimp's dmax
+        face_d=float(decl["kicker_model"]["face_solimp"][1]),
+        face_b=2.0 / (float(decl["kicker_model"]["face_solimp"][1]) * float(decl["kicker_model"]["face_solref"][0])),
+        face_k=1.0 / (float(decl["kicker_model"]["face_solimp"][1]) ** 2 * float(decl["kicker_model"]["face_solref"][0]) ** 2
+                      * float(decl["kicker_model"]["face_solref"][1]) ** 2),
         mu_hull=0.3, hull_stick=2.0 / 7.0,     # hull_stick: calib.json (measured; 2/7 a rigid solid sphere)
         mu_bounce=float(M["ball"].MU_SLIDE), spin_keep=1.0,   # calib.json (measured on the official bounces)
                                  # the hull geoms' sliding friction: calib.json "model" (body.py, priority 2)
