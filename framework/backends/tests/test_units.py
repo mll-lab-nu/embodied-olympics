@@ -99,8 +99,9 @@ class SeatGroups(unittest.TestCase):
     def test_practice_sidecar_joins_its_seat(self):
         tv = tt_view()
         svc = tasks.load_yaml_compose(tv.path / "environment" / "docker-compose.yaml").get("services") or {}
-        for s in ("a", "b"):          # its practice NPC sidecar joins too, when the Task has one
-            want = [f"seat_{s}", f"practice_{s}"] + [n for n in (f"practice_npc_{s}",) if n in svc]
+        for s in ("a", "b"):          # all its practice services (sidecar, NPC, player) join it; no network does
+            want = [f"seat_{s}"] + [n for n in svc if n.startswith("practice") and n.endswith(f"_{s}")]
+            self.assertIn(f"practice_{s}", want)
             self.assertEqual(compose._seat_group(tv, s.upper()), want)
 
     def test_inspect_reading(self):
