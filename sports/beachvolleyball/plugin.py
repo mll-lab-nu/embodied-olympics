@@ -48,6 +48,9 @@ LOW = DECL["modes"]["low"]
 OPEN = LOW.get("official", "skill") == "open"                # the low level is open robot control (the user's decision
 if OPEN:                                                     # of 2026-10-18): its players' robots on an OpenArbiter
     DECL["spec"]["open_walker"] = LOW.get("walker", "falcon_legs")   # with this walker (FALCON on the legs only)
+# the players' walking service: only when [seat.low] policies lists FALCON (v0.1 1.6: none by default, the user 10-31:
+# none given); without it the players' legs are theirs (world.py walkerless) and the layer has no walking command
+PLAYER_WALKER = bool({"falcon", "falcon_lowerbody"} & set(DECL["seat"]["low"].get("policies") or []))
 PRACTICE_SEED0 = 1_000_000                                   # D1: practice seed S runs world seed 1 000 000 + S
 PRACTICE_OPPONENTS = ("none", "practice_player", "self")    # sport.toml [devworld] opponents: never an official level
                                                              # (decided 10-21: practice shows public content only)
@@ -144,7 +147,8 @@ class Volley(MatchBase):
         self.open = cfg.action_level == "low" and OPEN       # open robot control: every robot (the scripted pair's
         players = [i for i in range(self.n) if self.team[i] != "scripted"]  # commands through the players' interface)
         self.W = World(S, windmod.draw(cfg, "match", S["wind_max_m_s"]), WIND_POLES, n=self.n,
-                       open_robots=range(self.n) if self.open else (), players=players)
+                       open_robots=range(self.n) if self.open else (), players=players,
+                       walkerless=players if self.open and not PLAYER_WALKER else ())
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(self.n, FALL_UP_S)               # D11
         self.score = {s: 0 for s in self.order[:2]}
@@ -438,7 +442,7 @@ class Volley(MatchBase):
 
     # ------------------------------------------------------------------ actions
     def schema(self, seat):
-        return low_schema(self.entities(seat), open_control=self.open)
+        return low_schema(self.entities(seat), open_control=self.open, walker=PLAYER_WALKER)
 
     def apply(self, seat, cmd):
         if seat == "scripted":                               # a platform row: the scripted pair's commands
@@ -484,9 +488,24 @@ JOINTS_DOC = ("open robot control (bodies/control/opencontrol.py OpenArbiter.com
               "limits, not refused; no gravity compensation on the joints you command (send it as tau)")
 
 
-def low_schema(entities, open_control: bool = False):
+JOINTS_DOC_NO_WALKER = (
+    "open robot control (bodies/control/opencontrol.py OpenArbiter.command, passed unchanged): q = joint targets in "
+    "/spec robot joints order, all 29 (the legs too) or the 17 of the waist and arms (the legs keep their targets), one "
+    "row or up to 300 rows (one per 10 ms control step from the next; the last row stays the target); qd = optional "
+    "velocity targets (q's shape or one row); kp / kd = optional PD gains, one number or one per joint of q, any >= 0 "
+    "(above /spec open_control pd kp_max / kd_max, the simulator's stability bound: clipped to it and reported; "
+    "without them /spec open_control pd kp / kd, Unitree's walking deployment's); tau = optional feed-forward torques "
+    "(q's shape or one row; with the PD torque saturated by the motors' torque-speed curves and efforts). Targets are "
+    "saturated at the joint ranges and speed limits, not refused; no gravity compensation on the joints you command "
+    "(send it as tau). No walking policy is given: the legs are yours from every placement (held where they stand at "
+    "the platform gains until you command them; on those gains alone a robot falls within about 1.3 s)")
+
+
+def low_schema(entities, open_control: bool = False, walker: bool = True):
     """The low level: the robot library's arbiter commands for one robot (bodies/control/arbiter.py); with
-    open_control also joints (OpenArbiter.command). No toss: the server's arm tosses the ball off its palm."""
+    open_control also joints (OpenArbiter.command). No toss: the server's arm tosses the ball off its palm. walker
+    False (no walking policy given, PLAYER_WALKER): no walk, no walk_plan, no joints walk, release only the waist or
+    arms."""
     ents = list(entities)
     ent = {"type": "enum", "values": ents, "default": ents[0], "doc": "which of your robots"}
     rows = {"type": "rows", "max_rows": RB.B.decl["lowlevel"]["max_rows"]}
@@ -497,7 +516,10 @@ def low_schema(entities, open_control: bool = False):
                          "kp": {"type": "number or list", "doc": "optional PD gains, any >= 0 (/spec open_control pd)"},
                          "kd": {"type": "number or list", "doc": "optional PD gains, any >= 0 (/spec open_control pd)"},
                          "tau": {"type": "vector or rows", "unit": "N m", "doc": "optional feed-forward torques"}}}
-    return ({**joints} if open_control else {}) | {"walk": {"entity": ent, "v": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
+    if not walker:
+        joints["joints"].pop("walk")
+        joints["joints"]["q"] = {**joints["joints"]["q"], "doc": JOINTS_DOC_NO_WALKER}
+    out = ({**joints} if open_control else {}) | {"walk": {"entity": ent, "v": {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
                                           "doc": "FALCON's velocity command [vx forward, vy left, wz] in the robot's "
                                                  "frame, held until replaced; the legs go (back) to FALCON"}},
             "plan": {"entity": ent, "groups": {"type": "list", "doc": "some of legs, waist, arms, in that order"},
@@ -517,6 +539,11 @@ def low_schema(entities, open_control: bool = False):
                           "q": {**rows, "unit": "rad"}, "qd": {**rows, "unit": "rad/s"}, "tau": {**rows, "unit": "N m"},
                           "kp": {"type": "number or list"}, "kd": {"type": "number or list"},
                           "k0": {"type": "integer", "doc": K0_DOC}}}
+    if not walker:
+        del out["walk"], out["walk_plan"]
+        out["release"] = {"entity": ent, "group": {"type": "enum", "values": [g for g in GROUPS if g != "legs"],
+                                                   "doc": "the waist or the arms held by the body"}}
+    return out
 
 
 def numbers(v, what, rows=False):
@@ -542,6 +569,14 @@ class PlanLayer(LowLayer):
             raise Refused("the action must be a JSON object")
         kinds = match.schema(seat)
         kind = body.get("type")
+        if kind not in kinds:
+            raise Refused(f"type must be one of {sorted(kinds)}" + (": " + WD.WALKERLESS if kind in (
+                "walk", "walk_plan") else ""))
+        if kind == "joints" and "walk" in body and "walk" not in kinds["joints"]:
+            raise Refused(WD.WALKERLESS)
+        if kind == "release" and body.get("group") not in kinds["release"]["group"]["values"]:
+            raise Refused(f"group must be one of {kinds['release']['group']['values']}"
+                          + (": " + WD.WALKERLESS if body.get("group") == "legs" else ""))
         if kind == "joints" and "joints" in kinds:           # open control: to the arbiter as it is (its checks)
             fields = ("q", "walk", "qd", "tau", "kp", "kd")
             out = check_command({"joints": {"entity": kinds["joints"]["entity"]}},
@@ -755,6 +790,16 @@ class VolleySport:
                 "walker_service": "optional: FALCON on the legs only (walker above), by walk, walk_plan v or joints "
                                   "walk; its command clipped to the G1's joystick range (walker command_max, "
                                   "command_accel); its use recorded (walker_usage), not scored"}
+            if not PLAYER_WALKER:                            # v0.1 1.6: no walking policy given
+                skill["open_control"].update(
+                    action="joints: " + JOINTS_DOC_NO_WALKER,
+                    observation="observation robots[E] also has targets (the 29 in force), owners (legs / waist / "
+                                "arms: plan = yours, hold = the body holds them) and saturated (the joints whose "
+                                "targets were saturated this step)",
+                    walker_service="none: no walking policy is given ([seat.low] policies = []); walk, walk_plan, "
+                                   "joints walk and release legs are refused")
+                skill["open_control"].pop("walker_usage", None)
+                skill["open_control"].pop("walker", None)
         pinhole = lambda c: dict(c, **CameraDef.from_dict(c).intrinsics())          # noqa: E731
         return {**skill, "cameras": [pinhole(c) for c in cams],
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,

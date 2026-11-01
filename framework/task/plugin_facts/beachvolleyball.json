@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0430a098fab3be3dd3a6f6a81a338fc20d2ab2e1a2c903f2b8c3845704cd5629",
+ "source": "sha256:2936a44cadb370f62cde8ec97e3ab7385d886ff773e5f6e119a371df100efb1c",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,15 +11,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-17",
+   "revision": "beachvolleyball-18",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
       "plan",
-      "release",
-      "walk_plan"
+      "release"
      ],
      "cameras": [
       {
@@ -95,10 +93,8 @@
     "B": {
      "actions": [
       "joints",
-      "walk",
       "plan",
-      "release",
-      "walk_plan"
+      "release"
      ],
      "cameras": [
       {
@@ -180,15 +176,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-17",
+   "revision": "beachvolleyball-18",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "walk",
       "plan",
-      "release",
-      "walk_plan"
+      "release"
      ],
      "cameras": [
       {

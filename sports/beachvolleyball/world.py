@@ -72,6 +72,8 @@ NEAR = 1.8                                       # m: the ball is checked agains
 VIS = 'contype="0" conaffinity="0"'               # looks only
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
+WALKERLESS = ("no walking policy is given ([seat.low] policies = []): your program drives the legs (joints with all "
+              "29 targets, or a plan with the legs)")
 OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenArbiter besides
 POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
                 "falcon_legs": ("action", "history", "heading", "targets"),
@@ -196,15 +198,20 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
 
 
 class World:
-    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=(), players=None):
+    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=(), players=None,
+                 walkerless=()):
         """open_robots: the robots under open robot control (every robot of a low-level match when sport.toml
         [modes.low] official = "open": the players' and the scripted pair's, one interface): an OpenArbiter (OPEN_ARB:
         the agent's gains within the [lowlevel] caps, feed-forward torques), the walker spec["open_walker"] (FALCON on
         the legs only: no wrist residual, the arms wholly the agent's); the others (the high level's) the arbiter with
-        spec["walker"]. players: the robots no platform walker may be given (give; default open_robots)."""
+        spec["walker"]. players: the robots no platform walker may be given (give; default open_robots). walkerless:
+        the open robots whose program gets no walking policy (sport.toml [seat.low] policies = [], v0.1 1.6): their
+        legs are theirs from every placement (held where they are at the platform gains until they command them) and
+        walk, walk_plan v, joints walk and release legs are refused (WALKERLESS); the walker never drives them."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
         self.open = frozenset(int(i) for i in open_robots)
         self.players = self.open if players is None else frozenset(int(i) for i in players)
+        self.walkerless = frozenset(int(i) for i in walkerless) & self.open
         self.xml = scene_xml(spec, wind_poles, looks, n)   # (planproc: the scripted pair's planner compiles it too)
         self.model = m = mujoco.MjModel.from_xml_string(self.xml)
         RB.contact_bits(m, n)
@@ -279,7 +286,7 @@ class World:
             self.owner_logs[i] += arb.owner_log
         rig.place(d, rig.rest, pos=(x, y, RB.STAND_Z), yaw=yaw)
         d.qpos[arb.qadr[ARM]] = self.arm_rest if arms is None else arms
-        arb.reset(d)
+        arb.reset(d, legs="agent") if i in self.walkerless else arb.reset(d)
         self.rows[i] = self.goals[i] = self.pending[i] = self.refused[i] = None
         self.waiting[i] = waiting.Waiting()
         self.load[i], self.load_peak[i] = 0.0, 0.0           # (D11: standing, no load left from before)
@@ -323,8 +330,9 @@ class World:
             return {}
         a = self.arbs[i]
         pos = lambda v: [round(float(x), 4) for x in v]
-        return {"targets": pos(a.q_b), "owners": dict(a.owner),
-                "walker": {"name": self.walkers[i], "active": a.owner["legs"] == "walk", "targets": pos(a.walker_q)},
+        walker = {} if i in self.walkerless else {
+            "walker": {"name": self.walkers[i], "active": a.owner["legs"] == "walk", "targets": pos(a.walker_q)}}
+        return {"targets": pos(a.q_b), "owners": dict(a.owner), **walker,
                 "saturated": sorted({j for j, _ in a.saturated})}
 
     def fallen(self, i) -> bool:
@@ -368,6 +376,9 @@ class World:
     def take(self, i, cmd) -> str | None:
         """Robot i's command taking over now (command)."""
         arb, d = self.arbs[i], self.data
+        if i in self.walkerless and (cmd["type"] == "walk" or "walk" in cmd or "v" in cmd or "goal" in cmd
+                                     or (cmd["type"] == "release" and cmd.get("group") == "legs")):
+            return WALKERLESS
         if cmd["type"] == "joints":                          # open control: the robot's OpenArbiter, unchanged
             if i not in self.open:
                 return "joints is the open robot control's command (the low level's players)"
