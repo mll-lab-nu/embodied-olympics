@@ -73,7 +73,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

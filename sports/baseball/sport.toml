@@ -437,6 +437,7 @@ private_official = ["skills.py", "batting.py", "throwing.py", "fielding.py", "ta
                     "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
                     "lowlevel/cases/hidden.jsonl", "runner", "catching.py", "catcher.npz"]   # the platform's skills (pitch, swing, bail, throw, glove, crouch, reach) and their tables, the scripted team (levels 1-3) and its catcher's planner (catching.py, catcher.npz), the reference players, the skill test's evaluator and hidden cases, the graders; runner/: the platform's fast legs-only running policy (runner.py, runner_g1.npz: for the official opponents' robots only, never a player's or the practice player's; byte-identical to beach volleyball's sports/beachvolleyball/runner copy until a shared private location exists, Chi question 7; tests/test_practice_player.py checks the digests)
 lazy_private = ["plugin.py:builtin_players", "plugin.py:skills", "match.py:scripted", "world.py:fielding"]   # Sport.players() (the built-in players), the high level's layer (the skills), format single's scripted team, the platform's reach in the world (world.reacher: NoReach where fielding.py is withheld)
+skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters; the world walks the official opponent's and the plain arbiter's robots on FALCON): the Engineer seat holds none of them (UPDATE v0.1: [seat.low] policies = [])
 
 [[tasks]]
 track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
@@ -493,6 +494,10 @@ text = "the BOSS reads your commands at the control step they take effect: your 
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it
+
+[pool]                                # the seat's resources (UPDATE v0.1 §5: a humanoid Engineer format in GPU mode)
+gpus = 1                              # half an RTX PRO 6000 per seat (defaults.toml [seat.gpu]): the agent may train its
+                                      # controllers in the preparation time
 
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
