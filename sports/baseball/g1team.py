@@ -27,6 +27,7 @@ import numpy as np
 from bodies import selfcollision as SC
 from bodies.control.arbiter import Arbiter
 from bodies.control.opencontrol import OpenArbiter
+from bodies.unitree_g1 import body as G1B
 from bodies.unitree_g1.body import STAND_Z, quat_z
 
 import avoid
@@ -318,6 +319,47 @@ class OwnLegs(OpenArbiter):
         return out
 
 
+class Hold:
+    """The walker's interface with no policy behind it: the legs held at body.toml [legs] (the vendor's deployment
+    stance and PD). Only where the walker's module is missing: the seat's practice sandbox runs this world's code, and
+    the seat holds no walking policy ([seat.low] policies = []); the official world walks on FALCON (robots.WALKER).
+    A robot that would walk there stands held here (seat/lib/robot_sim.py Stance is the same for the toolkit)."""
+
+    def __init__(self, D, **kw):
+        Lg = D["legs"]
+        self.default = np.array(Lg["stance"], float)
+        self.kp, self.kd = np.array(Lg["kp"], float), np.array(Lg["kd"], float)
+
+    def reset(self):
+        pass
+
+    def step(self, *args, **kw):
+        return self.default.copy()
+
+    def wrist_torque(self, kp):
+        return np.zeros(14)
+
+    def state(self):
+        return np.zeros(0)
+
+
+def rig_of(model, prefix: str):
+    """The robot library's rig of a player on FALCON (robots.WALKER); with no walker module (the seat's practice
+    sandbox), on Hold (the library's rig builds its walker by body.walker_class: Hold stands in for that class while
+    the rig is built; walker "agile": the branch that takes the policy's own kp / kd), its walker "none"."""
+    try:
+        return R.B.rig(model, prefix, hand=None, walker=R.WALKER)
+    except ModuleNotFoundError:
+        saved = G1B.walker_class
+        G1B.walker_class = lambda walker: Hold
+        try:
+            rig = R.B.rig(model, prefix, hand=None, walker="agile")
+        finally:
+            G1B.walker_class = saved
+        rig.walker = "none"
+        return rig
+
+
 class Players:
     def __init__(self, model, data, n, walking, low=None, prefixes=None):
         """n players named robots.prefix(i) (or `prefixes`), each on the plain arbiter with FALCON on the legs
@@ -325,7 +367,7 @@ class Players:
         player, whether a low-level seat drives it."""
         self.m, self.data, self.walking, self.n = model, data, walking, n
         self.pre = pre = list(prefixes) if prefixes is not None else [R.prefix(i) for i in range(n)]
-        self.rigs = [R.B.rig(model, p, hand=None, walker=R.WALKER) for p in pre]
+        self.rigs = [rig_of(model, p) for p in pre]
         self.arbs = [Arbiter(r) for r in self.rigs]
         self.walkings = [walking] * n                    # per player: its walker's walking limits (the navigator's)
         self.walkers: list = [None] * n                  # per scripted robot: its legs' walkers ("run": the runner,
@@ -376,7 +418,7 @@ class Players:
             return
         self.owner_logs[i] += self._new_log(i)
         rig = self.rigs[i]
-        if type(rig.policy).__name__ != "Falcon":       # FALCON back on the legs (the runner had the rig's slot)
+        if type(rig.policy).__name__ not in ("Falcon", "Hold"):   # FALCON back on the legs (the runner had the slot)
             from bodies.unitree_g1.falcon import Falcon
             rig.policy = Falcon(R.B.decl, arm_actor=False)
             rig.lkp, rig.lkd, rig.residual = rig.policy.kp, rig.policy.kd, False

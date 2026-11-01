@@ -787,7 +787,8 @@ def test_release_timing_scatter():
 
 def test_quick_throw_reaches_a_receiver_on_the_hop():
     """throwing.quick_throw (the glove quick sling after fielding): the selection's flights hop as the world's ball
-    does (HOP_FIT: at 12 m, after its hop at 11.2 m, within 0.1 m and 0.03 s); a fielder on FALCON throws to a
+    does (HOP_FIT: at 12 m, after its hop at 11.2 m, within 0.1 m and 0.03 s); a peer level's fielder (on the runner,
+    placed held: match.hand_over; a player's robot has no walking policy since UPDATE v0.1) throws to a
     receiver 12 m away, the ball let go at release_k, through the receiver's
     reach (throwing._caught) where the plan predicted it (within 0.3 m). Its step: the throw, the closed-loop aim at
     aim_k, the aim kept on every TRACK_EVERY steps to the release (throwing.TRACK), nothing else."""
@@ -806,7 +807,7 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     assert c[3] == 1 and abs(c[2] - P[j, 2]) < 0.1 and abs(c[0] - j * 0.001) < 0.03, (c, j, P[j])
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
-    w.set_control(R.PITCHER, True, None)
+    w.set_control(R.PITCHER, True, scripted.runner_legs(3), plain_hold=True)
     w.place(R.PITCHER, 2.0, 0.0, 0.0, upper=R.READY[R.PITCHER], stand=False)
     w.settle()
     w.hands.give(R.PITCHER, "glove")
@@ -815,7 +816,7 @@ def test_quick_throw_reaches_a_receiver_on_the_hop():
     team = w.team
     to = np.array([14.0, 0.0])
     qt, why = throwing.quick_throw(team, R.PITCHER, "pitcher", to, team.k)
-    assert why is None and qt.p >= 0.8 and qt.cell["legs"] == "falcon", (why, qt and qt.p)
+    assert why is None and qt.p >= 0.8 and qt.cell["legs"] == "runner", (why, qt and qt.p)
     sent, released, prev, cross = [], None, None, None
     for _ in range(320):
         c = qt.step(team.k, team.heading(R.PITCHER))
