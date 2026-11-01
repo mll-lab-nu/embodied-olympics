@@ -170,44 +170,69 @@ def launch(m, p, v, from_side: int) -> None:
     r.last = {"kind": "launch", "robot": None, "t": t, "side": from_side}
 
 
-def build(path=FEEDS_FILE, seed=BUILD_SEED, check=True) -> list:
-    """Draw the ball set (deterministic in seed): each ball from its kind's ranges, its launch velocity solved for the
-    landing and apex (tactics.Flight.launch, no wind), kept if check_flight passes and (check) the upper-bound
-    receivers receive it (feasible)."""
+_SPORT = None                                                     # (build: the plugin, inherited by its workers)
+
+
+def _feasible(job):
+    return feasible(_SPORT, *job)
+
+
+def build(path=FEEDS_FILE, seed=BUILD_SEED, check=True, jobs=1) -> list:
+    """Draw the ball set (deterministic in seed, whatever jobs): per kind 40 x n draws from its ranges in order, each
+    ball's launch velocity solved for the landing and apex (tactics.Flight.launch, no wind); of those whose flight
+    passes check_flight, the first n that (check) the upper-bound receivers receive (feasible, `jobs` processes, the
+    candidates checked in order)."""
+    global _SPORT
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
     from core.episode import load_plugin
     from tactics import Flight
     fl = Flight(_spec())
-    sport = load_plugin(str(HERE / "plugin.py")) if check else None
+    _SPORT = load_plugin(str(HERE / "plugin.py")) if check else None
+    ex = ProcessPoolExecutor(jobs, mp_context=get_context("fork")) if check and jobs > 1 else None
     rng = np.random.default_rng(seed)
     feeds, rejected = [], {"flight": 0, "receive": 0}
+    kind_no = 0
     for tier, kinds in TIERS.items():
         for c in kinds:
-            n_ok, tries = 0, 0
-            while n_ok < c["n"]:
-                tries += 1
-                if tries > 40 * c["n"]:
-                    raise SystemExit(f"tier {tier} / {c['kind']}: could not draw {c['n']} valid balls")
+            cands = []                                            # (draw, p0, v0, target, facts): flight-valid
+            for draw in range(40 * c["n"]):
                 p0 = np.array([rng.uniform(*c["x0"]), rng.uniform(*c["y0"]), rng.uniform(*c["z0"])])
                 ty = rng.uniform(*c["y"]) * rng.choice([-1.0, 1.0])
                 target = np.array([-rng.uniform(*c["depth"]), ty, fl.r])
                 apex = rng.uniform(*c["apex"])
                 v0 = fl.launch(p0, target, apex)
                 facts = None if v0 is None else check_flight(fl, p0, v0)
-                if facts is None:
-                    rejected["flight"] += 1
-                    continue
-                if check:
-                    good, why = feasible(sport, p0, v0, seed=1000 + len(feeds))
+                if facts is not None:
+                    cands.append((draw, p0, v0, target, facts))
+            n_ok, i, last = 0, 0, -1
+            while n_ok < c["n"]:
+                if i >= len(cands):
+                    raise SystemExit(f"tier {tier} / {c['kind']}: could not draw {c['n']} valid balls")
+                batch = cands[i:i + max(jobs, 1)]
+                jobs_ = [(p0, v0, 1000 + 1000 * kind_no + i + k) for k, (_, p0, v0, _, _) in enumerate(batch)]
+                verdicts = ([(True, "")] * len(batch) if not check else
+                            list(ex.map(_feasible, jobs_)) if ex else [_feasible(j) for j in jobs_])
+                for (draw, p0, v0, target, facts), (good, why) in zip(batch, verdicts):
+                    if n_ok == c["n"]:
+                        break
+                    last = draw
                     if not good:
                         rejected["receive"] += 1
                         print(f"  {tier}/{c['kind']}: rejected ({why})", file=sys.stderr, flush=True)
                         continue
-                feeds.append({"tier": tier, "kind": c["kind"], "p0": [round(float(x), 4) for x in p0],
-                              "v0": [round(float(x), 5) for x in v0], "speed": round(float(np.linalg.norm(v0)), 3),
-                              "target": [round(float(x), 3) for x in target[:2]], **facts,
-                              "depth": round(float(-facts["land"][0]), 3)})
-                n_ok += 1
-                print(f"  {tier}/{c['kind']}: ball {n_ok} ok", file=sys.stderr, flush=True)
+                    feeds.append({"tier": tier, "kind": c["kind"], "p0": [round(float(x), 4) for x in p0],
+                                  "v0": [round(float(x), 5) for x in v0], "speed": round(float(np.linalg.norm(v0)), 3),
+                                  "target": [round(float(x), 3) for x in target[:2]], **facts,
+                                  "depth": round(float(-facts["land"][0]), 3)})
+                    n_ok += 1
+                    print(f"  {tier}/{c['kind']}: ball {n_ok} ok", file=sys.stderr, flush=True)
+                i += len(batch)
+            rejected["flight"] += last + 1 - sum(1 for cd in cands if cd[0] <= last)   # draws up to the last used
+            kind_no += 1
+    if ex:
+        ex.shutdown()
     by = {t: [f for f in feeds if f["tier"] == t] for t in TIERS}
     order = [f for trio in zip(*by.values()) for f in trio]       # easy, medium, hard, easy, ...: a run cut short
     for i, f in enumerate(order):                                 # still covers every tier
@@ -443,7 +468,8 @@ def summarize(name: str, rows: list) -> dict:
 if __name__ == "__main__":
     sys.path[:0] = [str(HERE), str(HERE.parents[1])]
     if len(sys.argv) > 1 and sys.argv[1] == "build":
-        b = build(check="--no-check" not in sys.argv)
+        b = build(check="--no-check" not in sys.argv,
+                  jobs=int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--jobs=")), "1")))
         print(json.dumps({"n": len(b), "by_tier": {t: sum(1 for f in b if f["tier"] == t) for t in TIERS}}))
     else:
         print(__doc__)
