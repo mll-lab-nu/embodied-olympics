@@ -259,10 +259,11 @@ def test_exploit_same_heat_for_every_seat():
             m2.apply("B", act)
         m1.step()
         m2.step()
-    t1, t2 = m1.ev.heat.races["A"].telemetry(), m2.ev.heat.races["B"].telemetry()
+    t1, t2 = m1.ev.heat.races["A"].truth(), m2.ev.heat.races["B"].truth()
     assert t1 == t2, (t1["position"], t2["position"])
+    assert m1.ev.heat.races["A"].telemetry() == m2.ev.heat.races["B"].telemetry()   # the IMU's noise: by slot
     obs = json.dumps(m1.observe("A"), default=float)
-    b = m1.ev.heat.races["B"].telemetry()["position"]
+    b = m1.ev.heat.races["B"].truth()["position"]
     assert not any(f"{x:.6f}"[:8] in obs for x in b if abs(x) > 1e-3)
 
 
@@ -292,7 +293,7 @@ def _fly(h, cmds, steps=400):
             c = h.world.crafts[s]
             if c.done:
                 continue
-            st = c.status()
+            st = c.status(truth=True)            # the platform's fly controller flies on the true state
             st["step"] = h.world.tick
             v_now = v(k) if callable(v) else v
             cmd = ctl[s].fly(*v_now, 0.0, 0.2, st) if k % 10 == 0 else ctl[s].step(st) if k % 2 == 0 else None
@@ -498,7 +499,7 @@ def test_exploit_toolkit_is_the_manifest():
     spec.loader.exec_module(qm)
     assert qm.VEHICLE == {k: race.VEHICLE[k] for k in qm.VEHICLE} and qm.FC == {k: race.FC[k] for k in qm.FC}
     r = Race(5, 1)                                      # free flight: the model and the simulator agree
-    q = qm.Quad.from_state(r.telemetry())
+    q = qm.Quad.from_state(r.truth())
     q.duty, q.rate_i = r.duty.copy(), r.rate_i.copy()
     hover = r.command["throttle"]
     for k in range(300):
@@ -561,7 +562,8 @@ def test_exploit_open_control_acro_at_any_time():
                 os.chmod(Path(tmp) / "fly.py", 0o644)
             env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
             layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
-                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
+                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env,
+                                   state_of=P.inloop_state)
             try:
                 m = SPORT.build(cfg)
                 cmd = layer.parse("A", acro, m, {})      # in flight: accepted (the skill-contract rule would refuse)
@@ -659,7 +661,8 @@ def test_practice_hooks():
     r = m.ev.heat.races["A"]
     assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
     g = r.gates[2]
-    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and m.observe("A")["next_gate"] == 3
+    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and r.next_gate() == 3
+    assert m.observe("A")["next_gate"] is None            # revision 14: in flight the timing system's laps only
     assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
     for _ in range(100):
         m.step()
@@ -915,3 +918,67 @@ def test_rl_pilot_observation_has_no_unseen_parts():
     assert o.shape == (rl_pilot.OBS_DIM,) and np.isfinite(o).all()
     o2 = rl_pilot.observe(course, robot, 0, 0.0, [0.0, 0.0, 0.0, 0.0], other=([-3.0, -7.5, 1.6], [0.0, 0.0, 0.0]))
     assert o[-3] == 0.0 and o2[-3] == 1.0 and (o2[:-9] == o[:-9]).all() and o2[-9:-6].any()
+
+
+def test_telemetry_is_a_flight_controllers():
+    """E21 (revision 14, Chi 11-01): the observation holds what a real racer's flight controller gives: no position,
+    no velocity, no true attitude or body rates; the IMU (gyro, accelerometer) agrees with the true motion within its
+    declared noise, the attitude estimate is exact on the start line, the noise is seeded (the same world twice gives
+    the same telemetry); in flight only the timing system's laps (gate 1's passes) and no per-gate calls, which come
+    after the flight; the platform's own controllers and the RL opponent read the true state."""
+    import plugin as P
+    m = SPORT.build(SINGLE)
+    obs = m.observe("A")
+    rb = obs["robot"]
+    assert not {"position", "velocity", "quaternion_wxyz", "angular_velocity_body"} & set(rb)
+    assert {"attitude_wxyz", "gyro_rad_s", "accel_m_s2", "imu", "battery_v", "rotor_speed_rad_s"} <= set(rb)
+    r = m.ev.heat.races["A"]
+    assert np.allclose(rb["attitude_wxyz"], r.truth()["quaternion_wxyz"])          # armed level on the start line
+    errs, acc = [], []
+    for k in range(120):
+        if k % 30 == 0:
+            m.apply("A", {"type": "acro", "throttle": r.command["throttle"] + 0.02, "rates": [0.3, 0.4, -0.2],
+                          "duration": 0.2})
+        v0 = np.asarray(r.truth()["velocity"])
+        m.step()
+        tr = r.truth()
+        smp = m.observe("A")["robot"]
+        a_true = (np.asarray(tr["velocity"]) - v0) / DT + np.array([0.0, 0.0, race.G])
+        Rm = np.asarray(r.data.xmat[r.body]).reshape(3, 3)
+        acc.append(np.linalg.norm(Rm @ np.asarray(smp["accel_m_s2"]) - a_true))
+        errs.append(np.linalg.norm(np.asarray(smp["gyro_rad_s"]) - np.asarray(tr["angular_velocity_body"])))
+    assert np.mean(acc) < 2.0 and np.mean(errs) < 0.15, (np.mean(acc), np.mean(errs))
+    imu = m.observe("A")["robot"]["imu"]
+    assert len(imu["steps"]) == race.IMU["history_steps"] and imu["steps"][-1] == r.tick
+    m2 = SPORT.build(SINGLE)
+    for k in range(5):
+        m2.step()
+    m3 = SPORT.build(SINGLE)
+    for k in range(5):
+        m3.step()
+    assert m2.observe("A")["robot"] == m3.observe("A")["robot"]
+    # in flight: the laps of the timing system only
+    assert obs["gates_passed"] is None and obs["next_gate"] is None and obs["gate_times"] is None
+    assert obs["lap"] == 0 and obs["lap_times"] == []
+    r.passed, r.gate_times = 1, [1.25]
+    o = m.observe("A")
+    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] is None
+    assert m._observe("A", truth=True)["gates_passed"] == 1 and "position" in m._observe("A", truth=True)["robot"]
+    assert P.FlyLayer.state("A", m)["robot"]["position"] == r.truth()["position"]   # the platform's fly: true state
+    r._finish("time_limit")
+    o = m.observe("A")
+    assert o["gates_passed"] == 1 and o["gate_times"] == [1.25]                      # after the flight: every call
+    sp = SPORT.spec(SINGLE, "A", m)
+    assert sp["start"]["position_m_by_slot"][0] == [round(float(x), 9) for x in r.start]
+    assert sp["sensors_onboard"]["imu"]["history_steps"] == race.IMU["history_steps"]
+
+
+def test_practice_player_seat_reads_the_true_state():
+    """Revision 14 (declared, sport.toml [devworld.practice_player] truth_state): in a practice world against the
+    practice player its drone's observation has the true state; the practising seat's never does."""
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, None)
+    m = SPORT.build(c)
+    m.step()
+    assert "position" in m.observe("B")["robot"] and "position" not in m.observe("A")["robot"]
+    assert _toml()["devworld"]["practice_player"]["truth_state"] is True

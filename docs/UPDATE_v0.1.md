@@ -34,7 +34,7 @@
 
 **在代码里做什么**
 - `sport.toml` 里删掉所有 `sim_cpus`、`plan_cpus` 和 `[pool] cpus`。生成器会拒绝它们。
-- `[platform_seat] cpus` 只能等于选手座位大小（不写就是默认）。
+- `[platform_seat] cpus` 按实测声明（11-01 定）：量过脚本对手程序每步用时和回复迟到，写最少够用的 vCPU 数（1 到选手座位大小），同时写 `measured` 说明出处；没测过就不写，默认是赛道座位大小（16）。例：HSL `cpus = 4`。
 - 在 `[machine]` 里声明三个最少值：`min_seat_vcpu`（座位最少几个 vCPU；默认取 `[seat.min_cpus]`：运动员 4、工程师 8，你的运动不同才写，可按 `"<赛道>"` / `"<格式>.<赛道>"` / `default` 写表）、`min_world_vcpu`（世界容器最少几个 vCPU 能稳定跑）和 `min_render`（那时的画图配置 `{workers, procs, threads}`）。`min_world_vcpu` 可以写一个数，也可以按 `"<格式>"` / `"<格式>.<赛道>"` / `default` 写表；没测过写 `"VCPUMIN"`。这些值只给外部用户参考，正式测评一律用座位 16、世界 12。示例：`sports/soccer_hsl/sport.toml`。
 
 **怎么检查**

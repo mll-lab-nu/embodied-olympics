@@ -52,7 +52,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives only the timing system's laps at gate 1 (the per-gate results after the flight); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 - Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
@@ -71,7 +71,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`.
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

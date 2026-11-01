@@ -29,7 +29,8 @@ import numpy as np
 G = 9.81
 RHO = 1.2
 FAN = dict(
-    P_MAX=100e3,      # W, fan electric power cap (est. 50-110 kW from the leak flow: page section 6)
+    P_MAX=80e3,       # W, fan electric power cap (11-01: Tesla, L. Moravy, Hagerty 2026-10-16: "four fans... each maybe
+                      # 20 kilowatts"; was 100 kW est. from the leak flow)
     ETA=0.5,          # fan + duct efficiency (est.)
     AREA=6.5,         # m^2 effective suction area (est.: 4.4 x 1.98 m floor x 0.75)
     PERIM=11.6,       # m skirt perimeter (est.: 2 x (4.0 + 1.8))

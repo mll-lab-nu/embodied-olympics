@@ -60,7 +60,8 @@ def test_seat_is_the_in_world_match_and_replays():
     assert log_seat and log_seat == log_old, "the scripted team's commands differ"
     assert seat["digest"] == old["digest"] and seat["k"] == old["k"] == STEPS
     rows = read_rows(data / "episode.jsonl")
-    assert rows[0]["cfg"]["platform_seat"]["cpus"] == 4                      # the Athlete seat budget
+    from core.platform_seat import TRACK_CPUS
+    assert rows[0]["cfg"]["platform_seat"]["cpus"] == TRACK_CPUS["athlete"]  # the Athlete seat budget (16 since #503)
     assert any(x["ev"] == "cmd" and x["seat"] == "opponent" for x in rows)
     rp = replay(load_plugin(PLUGIN), rows)
     assert rp["state_sha"] == seat["digest"], (rp["state_sha"], seat["digest"])

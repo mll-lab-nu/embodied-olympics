@@ -52,6 +52,7 @@
    "vcpu": 4
   },
   "platform_seat": {
+   "basis": "the engineer track's seat size (not measured)",
    "vcpu": 16
   },
   "practice_players": {
@@ -149,12 +150,12 @@
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -348,7 +349,7 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/match@soccer_ssl-10",
+   "ref": "soccer_ssl/match@soccer_ssl-10a",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 8700.2

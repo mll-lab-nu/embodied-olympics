@@ -51,8 +51,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 4. Robot & Interface
 ### Robot and control
 - You control three robots, each a Booster T1 (23 DoF). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `look`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
+- Each robot's camera turns with the robot's head: the `look` skill aims it (`game spec` gives its fields), so you can change the view.
 
 ### Observations
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.

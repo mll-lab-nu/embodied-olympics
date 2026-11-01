@@ -30,8 +30,13 @@
    "includes": [
     "practice",
     "rules",
-    "seat_client"
+    "seat_client",
+    "toolkit"
    ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
   },
   "world_plugin": {
    "entry": "plugin.py",
@@ -67,6 +72,7 @@
    "sports/soccer_ssl/seat/ssltwin/scripted.py",
    "sports/soccer_ssl/seat/ssltwin/vision.py",
    "sports/soccer_ssl/seat/ssltwin/world.py",
+   "sports/soccer_ssl/seat/toolkit.toml",
    "sports/soccer_ssl/sim/__init__.py",
    "sports/soccer_ssl/sim/ball.py",
    "sports/soccer_ssl/sim/camera.py",
@@ -84,7 +90,8 @@
   "deny": [
    "sports/soccer_ssl/builtin_players.py",
    "sports/soccer_ssl/grade.py",
-   "sports/soccer_ssl/opponents/__init__.py"
+   "sports/soccer_ssl/opponents/__init__.py",
+   "sports/soccer_ssl/opponents/sumatra.py"
   ]
  },
  "schema": "eo-task-manifest/1",
