@@ -2068,8 +2068,17 @@ BRACE = True                        # a server stands braced (its legs held at t
 BRACE_KP, BRACE_KD = 8.0, 3.0       # the braced legs' gains: the runner's x these (at the runner's own gains a still
                                     # stance falls within 1.3 s; x 8 stands)
 BRACE_AFTER = 0.4                   # s: a server stays braced this long after its stroke's contact
-ROWS = 4                            # rows per joints command (one per control step; the last holds if the next is late)
-DECIDE_EVERY = 5                    # control steps between two of the reference's decisions in local play (its act)
+ROWS = 16                           # rows per joints command (one per control step; the last holds if the next is late:
+                                    # on the live service at x1 a command came every 8 steps, p90 13, with 4 rows the
+                                    # arms stopped between them and the toss and the stroke went astray)
+DECIDE_EVERY = 5                    # control steps between two of the reference's decisions (local play: its act; the
+                                    # live service: its camera thread's thinks, at most one per DECIDE_EVERY steps: a think
+                                    # at every frame took the interpreter from the control thread, 11-20 ms of every 10)
+PLAN_LEAD = 15                      # live service: a two-hand service's rows go to the platform as one arm plan from k0 =
+                                    # the control thread's latest step + the act's delay + this (the camera thread makes
+                                    # it, the control thread sends it at its next act), run there step by step whatever
+                                    # the acts' timing (as joints rows each command started 1-3 steps late or early at
+                                    # random: a palm at 11 m/s 11-33 cm off, half the x1 services missed)
 LOCAL_DELAY = 1                     # local play: steps from the state a command was made on to the step it takes
                                     # effect, as on the live service at x1 (there it is measured)
 
@@ -2194,6 +2203,8 @@ class OpenReference(Reference):
         self.placed = None                                           # (score, situation) seen: a new placement
         self.decided, self.turn = None, 0                            # local play: the last decision's step; whose
         self.delay = LOCAL_DELAY                                     # steps from a state to its command's effect
+        self.live, self.k_live, self.sends = False, None, {}         # live service (play): the control thread's
+                                                                     # latest step; robot -> its service plan act
 
     # ------------------------------------------------------------------ the decisions
     def robot(self, st, e) -> dict:
@@ -2203,7 +2214,7 @@ class OpenReference(Reference):
     def new_rally(self):
         super().new_rally()
         if hasattr(self, "arms"):
-            self.arms, self.brace_until = {}, {}
+            self.arms, self.brace_until, self.sends = {}, {}, {}
 
     def think(self, view):
         """The Reference's perception and decisions (its act) into the robots' channels: walks (ch walk), arm plans
@@ -2248,8 +2259,13 @@ class OpenReference(Reference):
                 if body:
                     self.plan(st, e, body, k + 1)
             elif item["type"] == "plan":                   # a two-hand service's rows (serve_two)
-                self.plan(st, e, item, k + 1)
+                k0 = k + 1
+                if self.live and self.k_live is not None:  # (live: to the platform as one plan, from a step ahead)
+                    k0 = max(k0, self.k_live + self.delay + PLAN_LEAD)
+                    self.sends[e] = dict(item, k0=k0)
+                self.plan(st, e, item, k0)
                 if self.aimed:
+                    self.aimed = (*self.aimed[:2], self.aimed[2] + (k0 - k - 1) / RATE)
                     self.brace_until[e] = int(round((self.aimed[2] + BRACE_AFTER) * RATE))
         self.rewalk_all(st, k)
 
@@ -2335,6 +2351,28 @@ class OpenReference(Reference):
             cmd["tau"] = np.round(TAU, 3).tolist()
         return cmd
 
+    def live_plan(self, st, e, k):
+        """Live service, robot e at the state st (step k): its service's plan act the first time (sends), False while
+        the plan runs on the platform (a joints command would replace it: waiting.py), None otherwise (its joints
+        command as usual; also once the platform's arm targets left the plan's rows: refused or replaced, the same rows
+        go on from Arms as joints)."""
+        p = self.sends.get(e)
+        if p is None:
+            return None
+        if "sent" not in p:
+            p["sent"] = k
+            return {x: p[x] for x in ("type", "entity", "groups", "q", "qd", "kp", "kd", "k0") if x in p}
+        j = k - p["k0"]
+        if j >= len(p["q"]):
+            self.sends.pop(e, None)
+            return None
+        if j >= 2 and np.abs(np.asarray(p["q"][j - 2:j + 2]) - st["robots"][e]["arm_targets"]).max(axis=1).min() > 0.02:
+            import sys as _sys
+            print(f"service plan of {e} not followed at row {j}: joints from here", file=_sys.stderr, flush=True)
+            self.sends.pop(e, None)
+            return None
+        return False
+
     def act(self, view):
         """Local play (a call every control step): the decisions every DECIDE_EVERY steps, then one robot's command,
         the robots in turn; the delay to the live service's emulated (its rows from now, new targets from
@@ -2364,6 +2402,7 @@ class OpenReference(Reference):
         batch of every robot's joints command per control step, from the state of the act's own reply (status when
         there is none), each command's rows from the step it takes effect (the act's delay, measured from the replies)
         and the runner's state carried forward to then; the camera thread perceives each new frame and decides (think)."""
+        import json as _json
         import sys as _sys
         import threading
         import time as _time
@@ -2374,6 +2413,7 @@ class OpenReference(Reference):
             period = 0.01
         stop, eye = threading.Event(), type(c)(c.base, c.seat)
         self.think_s, delays = [], []                  # diagnostics: the wall time of each think; the act's delays
+        self.live, plans = True, []                    # plans: the service plan acts sent (their k0 - the send step)
 
         def see():
             seen = None
@@ -2398,12 +2438,12 @@ class OpenReference(Reference):
                         print(f"think: {type(exc).__name__}: {exc}", file=_sys.stderr, flush=True)
                     dt = _time.monotonic() - t0
                     self.think_s.append(dt)
-                    _time.sleep(max(0.0, 0.8 * period - dt))
+                    _time.sleep(max(0.0, DECIDE_EVERY * period - dt))
                 else:
                     _time.sleep(0.2 * period)
         th = threading.Thread(target=see, daemon=True)
         th.start()
-        last_k, nxt = None, None
+        last_k, nxt, sent = None, None, []             # sent: the steps of the states our acts were made on
         try:
             while True:
                 now = nxt if nxt is not None else c.call("status")
@@ -2428,13 +2468,25 @@ class OpenReference(Reference):
                     self.placement(now)
                     continue
                 if self.placement(now):
-                    self.legs, self.arms = {}, {}
+                    self.legs, self.arms, self.sends = {}, {}, {}
                 k = int(round(now["time_s"] * RATE))
-                first = k + self.delay
-                acts = [a for a in (self.command(now, e, k, first) for e in sorted(now["robots"])) if a is not None]
+                self.k_live, first, acts = k, k + self.delay, []
+                for e in sorted(now["robots"]):
+                    a = self.live_plan(now, e, k)
+                    if a is None:
+                        a = self.command(now, e, k, first)
+                    elif a:
+                        plans.append(a["k0"] - k)
+                    if a:
+                        acts.append(a)
                 if not acts:
                     continue
                 rep = c.act(acts)
+                sent.append(k)
+                for r in rep.get("results") or []:     # (a service plan refused at once: its rows as joints)
+                    if r.get("error") and r.get("entity") in self.sends:
+                        print(f"service plan of {r['entity']} refused: {r['error']}", file=_sys.stderr, flush=True)
+                        self.sends.pop(r["entity"], None)
                 got = rep.get("now") if not rep.get("http_status") else None
                 if isinstance(got, dict) and got.get("time_s") is not None:
                     delays.append(int(round(got["time_s"] * RATE)) - k)
@@ -2443,6 +2495,16 @@ class OpenReference(Reference):
                     nxt = got
         finally:
             stop.set()
+            gap = np.diff(sent) if len(sent) > 1 else np.zeros(1)
+            th_ms = 1e3 * np.asarray(self.think_s or [0.0])
+            print(_json.dumps({"reference_timing": {             # (the player's log: the control loop's health)
+                "acts": len(sent), "act_gap_steps_p50_p90_max": [float(np.percentile(gap, 50)),
+                                                                 float(np.percentile(gap, 90)), int(gap.max())],
+                "think_ms_p50_p99_max": [round(float(np.percentile(th_ms, 50)), 1),
+                                         round(float(np.percentile(th_ms, 99)), 1), round(float(th_ms.max()), 1)],
+                "delay_steps_p50_p90": [float(np.percentile(delays or [0], 50)),
+                                        float(np.percentile(delays or [0], 90))],
+                "service_plans_lead_steps": plans}}), file=_sys.stderr, flush=True)
 
 
 class Random:
