@@ -176,7 +176,10 @@ class Volley(MatchBase):
                                                              # (platform_observe); the last boundary given
         if self.seat_mode:
             from core import parity
-            self.seat_lat = max(1, parity.seat_timing(cfg, DECL).latency("camera") or 0)
+            tm = parity.seat_timing(cfg, DECL)
+            self.seat_lat = max(1, tm.latency("camera") or 0)   # L: what the pair sees is this late
+            self.seat_lag = self.seat_lat + tm.lead()            # + the act path's lead (r + lead): the first step a
+                                                                 # play made on what it sees can take effect at
         elif self.single and not self.no_opponent:
             import scripted
             self.scripted = scripted.team(self, [i for i in range(4) if self.team[i] == "scripted"], int(cfg.level or 1))
@@ -371,7 +374,7 @@ class Volley(MatchBase):
         return {"to": to, "rows": rows}
 
     def platform_apply(self, row) -> dict:
-        """A row of the pair's program takes effect (received as a seat's act, at r + L): its commands sent in turn
+        """A row of the pair's program takes effect (received as a seat's act, at r + the act path's lead): its commands sent in turn
         (rows with k0: an early one waits for its step, a late one skips the steps past); a service planned for step
         k_eff that comes later starts its rows then (the server stands still meanwhile: its toss and stroke only move
         on, as before core 0.5.6)."""
