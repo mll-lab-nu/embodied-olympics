@@ -605,8 +605,13 @@ class OpenReference:
 
         def drain():
             toss = None
-            while conn.poll():
-                m = conn.recv()
+            while True:
+                try:
+                    if not conn.poll():
+                        break
+                    m = conn.recv()
+                except (EOFError, OSError):             # the perception process has ended (the match is over)
+                    break
                 if m.get("stats"):
                     stats.update(m["stats"])
                     continue
@@ -625,7 +630,10 @@ class OpenReference:
                 t_obs = time.monotonic()
                 now = view.get("now") or {}
                 if now.get("done"):
-                    conn.send(None)
+                    try:
+                        conn.send(None)
+                    except (BrokenPipeError, OSError):
+                        pass
                     proc.join(timeout=2.0)
                     drain()
                     print(_json.dumps({"reference_loop": {"joints_gap_steps": dict(sorted(gaps.items())),
@@ -646,8 +654,12 @@ class OpenReference:
                     continue
                 k = int(now["step"])
                 self.now = now
-                conn.send({"state": now, "observation": view.get("observation") or {}})
-                toss = drain()
+                v = {"state": now, "observation": view.get("observation") or {}}
+                try:
+                    conn.send(v)
+                    toss = drain()
+                except (BrokenPipeError, OSError):          # no perception process (it failed): decide here
+                    toss = self._decide(v)
                 early = last_k is not None and 0 <= k - last_k < POLICY_EVERY
                 if not early:
                     body = self._joints(now)
@@ -686,7 +698,11 @@ def _camera_process(player, conn):
         if v:
             player.now = v["state"]
             t1 = time.monotonic()
-            toss = player._decide(v)
+            try:
+                toss = player._decide(v)
+            except Exception:                              # one bad view: report it, keep perceiving
+                import traceback
+                traceback.print_exc()
             ms.append(1000 * (time.monotonic() - t1))
             n += 1
         with player.lock:
