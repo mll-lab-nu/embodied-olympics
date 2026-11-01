@@ -76,7 +76,8 @@ EPS = 1e-6                                       # m: a margin for the vectorize
 NET_T = 0.002                                    # m: the net sheet's half thickness (court.net_contact's box)
 VIS = 'contype="0" conaffinity="0"'               # looks only
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
-                 "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
+                 "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step",    # what an arbiter carries on
+                 "sense")   # (its joint sensors: their last reading, which FALCON reads, and their noise stream)
 WALKERLESS = ("no walking policy is given ([seat.low] policies = []): your program drives the legs (joints with all "
               "29 targets, or a plan with the legs)")
 OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenArbiter besides

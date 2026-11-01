@@ -941,6 +941,25 @@ def test_power_audit_recorded():
     assert W.solo(0).power is None
 
 
+def test_solo_carries_the_joint_sensors():
+    """World.solo (the previews' world of one robot, cached and reused) starts from the robot's own joint sensors:
+    their last reading (what FALCON and the measured state read) and their noise stream, not the ones a previous
+    preview left in the cached world (found by the platform seat: half the services' previews started off 0.35-0.79
+    rad on the legs)."""
+    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                                action_level="low", level=2, params=PIN))
+    W = m.W
+    for _ in range(15):
+        m.step()
+    for i in (2, 3):                                     # the scripted pair's robots: FALCON-free runner, sensors on
+        s = W.solo(i)
+        assert W.arbs[i].sense is not None and s.arbs[0].sense is not W.arbs[i].sense
+        for a, b in zip(s.arbs[0].measured(s.data), W.arbs[i].measured(W.data)):
+            assert np.array_equal(a, b), i
+        for _ in range(5):                               # a preview: the cached world's sensors move on
+            s.step()
+
+
 def test_scripted_pair_is_a_platform_seat():
     """v0.1 1.4 (core 0.5.6, core/platform_seat.py): in a match (MatchConfig.platform_seat, set by the Host for format
     single) the scripted pair plays as a player seat: no pair inside the world; its program (scripted.Seat) plays its
