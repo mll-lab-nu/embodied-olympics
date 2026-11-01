@@ -8,8 +8,10 @@ interface as a model's program): camera images, the replies and /spec only; no s
                  (solution/skill/striker.py + g1tt_striker.npz, the task's reference library = lowlevel/reference):
                  the striker maps the robot's own state (joints, pelvis IMU, the pelvis's pose) and a racket command
                  to 29 joint targets at 50 Hz. Live (a wall clock) it runs its control loop in a thread of its own
-                 (wait / act calls, one joints act every 20 ms of game time); in-process (core/local.py: no wall
-                 clock) every call of act() is one control cycle.
+                 (wait / act calls, one joints act every 20 ms of game time) and its planning in another, so that
+                 its main loop observes every control step (the every-step camera: one frame per observation, the
+                 frames gathered by their steps); in-process (core/local.py: no wall clock) every call of act() is
+                 one control cycle and plans at once (deterministic).
   Stand          stands still: holds the ready pose with one joints command (no walking service), never serves (three
                  undue-delay faults lose it the match)
   Idle           never acts
@@ -21,6 +23,7 @@ import importlib.util
 import io
 import math
 import os
+import threading
 import time
 
 import numpy as np
@@ -121,13 +124,24 @@ def detect_tile(t: np.ndarray):
     return float(np.average(xs[sel], weights=w)) + 0.5, float(np.average(ys[sel], weights=w)) + 0.5
 
 
+def tile_at(img: np.ndarray, n_cams: int, i: int, j: int) -> np.ndarray:
+    """Camera i's tile of frame j: the request grid (a row per camera, a column per frame) or the every-step camera's
+    row (each frame's cameras side by side)."""
+    if img.shape[0] >= n_cams * TILE_H:
+        r, c = i, j
+    else:
+        r, c = 0, j * n_cams + i
+    return img[r * TILE_H:(r + 1) * TILE_H, c * TILE_W:(c + 1) * TILE_W]
+
+
 def detect_views(img: np.ndarray, cams: list[Cam], times: list[float], max_res: float = 0.03):
-    """Per frame time: the triangulated ball centre (or nothing). img: 2 rows (cameras) x 4 columns (frames)."""
+    """Per frame time: the triangulated ball centre (or nothing). img: any number of frames (times), each with every
+    camera (tile_at: 2 rows x the frames, or 1 row of frames x cameras)."""
     out = []
     for j, tt in enumerate(times):
         rays = []
         for i, c in enumerate(cams):
-            tile = img[i * TILE_H:(i + 1) * TILE_H, j * TILE_W:(j + 1) * TILE_W]
+            tile = tile_at(img, len(cams), i, j)
             uv = detect_tile(tile)
             if uv is not None:
                 rays.append(c.ray(*uv))
@@ -156,6 +170,7 @@ class Player:
         self.verbose = verbose
         self.leg = None
         self.log = []
+        self.lock = threading.Lock()           # a leg's frames: gathered by update, read by a planning thread (live)
 
     def _new_leg(self, key, obs):
         self.leg = {"key": key, "frames": {}, "heard": [], "acts": [], "launch": key[2], "kind": obs.get("ball"),
@@ -180,9 +195,11 @@ class Player:
                 times = [round((k - L["launch"]) * DT, 3) for k in obs["view_steps"]]
             else:
                 times = obs["view_times"]
-            for t, X in detect_views(img, self.cams, times):
-                if t > 0.005:
-                    L["frames"][round(t, 3)] = X
+            found = detect_views(img, self.cams, times)
+            with self.lock:
+                for t, X in found:
+                    if t > 0.005:
+                        L["frames"][round(t, 3)] = X
         return L
 
     def _bounce_t(self, which):
@@ -300,14 +317,15 @@ class Player:
                           "vy": self._chosen[0], "side": self._chosen[1]})
         return act
 
-    def decide_cap(self, k_now_fn, planner, replan_s=0.04, pick=None):
+    def decide_cap(self, k_now_fn, planner, replan_s=0.04, pick=None, leg=None):
         """The capability-aware decision (lowlevel/reference/rallyplan.py): the arc after the bounce on our half
         from the camera frames (a service: the frames after its bounce on the server's half), corrected by the frames
         after our bounce once it is heard; the option this striker executes best among contacts every 40 ms x the
         aims x outgoing speeds, the aim preferring the side away from the opponent (pick: rallyplan's mixed choice (u, tol),
         None the best). Re-plans at most every
-        replan_s s and not within 0.10 s of the contact; within LOCK_S of it a re-plan keeps the contact time. Returns an act dict (T from the step after k_now) or None."""
-        L = self.leg
+        replan_s s and not within 0.10 s of the contact; within LOCK_S of it a re-plan keeps the contact time. Returns an act dict (T from the step after k_now) or None.
+        leg: the ball to plan for (default the current one; a planning thread passes the one it was started for)."""
+        L = self.leg if leg is None else leg
         if L is None or L["done"]:
             return None
         serve = L["kind"] == "serve"
@@ -318,7 +336,8 @@ class Player:
         last = L["acts"][-1] if L["acts"] else None
         if last is not None and (t_now - last["t_now"] < replan_s or last["tc"] - t_now < 0.10):
             return None
-        F = sorted(L["frames"].items())
+        with self.lock:
+            F = sorted(L["frames"].items())
         arc = RP.predict_arc(F, t_opp if serve else 0.0, t_own, sig_meas=0.012)
         if arc is None:
             return None
@@ -398,6 +417,8 @@ class OpenReference:
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         self.spec, self.seat = spec, seat
         self.period = (spec.get("timing") or {}).get("period_s")      # None in-process (core/local.py)
+        if str(spec.get("image_layout") or "").startswith("1 row"):    # the every-step camera: a frame per step, so
+            self.every_s = 0.01                                        # observe every step (plugin.IMAGE_LAYOUT)
         self.rng = np.random.default_rng([abs(int(seed)), SEED_TAG, sum(map(ord, str(seat)))])   # serves, mixed choice
         self.P = Player([Cam(c) for c in spec["cameras"]], aim_y=AIM[1], aim_x=AIM[0], vp_max=VP_MAX,
                         tangential=False)
@@ -412,6 +433,8 @@ class OpenReference:
         self._point = None
         self._move_k = None
         self.loop = None                   # the live control loop (lowlevel/reference/control_loop.py)
+        self.plan = None                   # live: the planning thread under way (one at a time)
+        self.lock = threading.Lock()       # the racket command (set by the planning, read by the control loop)
         self.now = None
         self.sent = {"joints": 0, "toss": 0, "refused": 0}
         self._joints_k = None              # in-process: the step of the last joints act (the striker at 50 Hz)
@@ -421,11 +444,12 @@ class OpenReference:
         return self.S.rest_command(self.base_rest, k * DT, lead=REST_LEAD)
 
     def _command(self, k):
-        c = self.cmd
-        if c is None or (self.strike_k is not None and k > self.strike_k + 2):
-            self.cmd, self.strike_k = None, None
-            c = self._rest(k)
-        return c
+        with self.lock:
+            c = self.cmd
+            if c is None or (self.strike_k is not None and k > self.strike_k + 2):
+                self.cmd, self.strike_k = None, None
+                c = self._rest(k)
+            return c
 
     def _joints(self, st) -> dict | None:
         """One control cycle: the striker's 29 targets for the robot's state `st` (an observation)."""
@@ -451,10 +475,17 @@ class OpenReference:
         k_hit = int(math.floor(k_now)) + 1 + int(round(float(a["t"]) / DT))
         p = np.asarray(a["pos"], float)
         pel = np.asarray((self.now or {}).get("pelvis", {}).get("pos", list(self.base_rest) + [0.0])[:2], float)
-        self.cmd = {"base": self.S.base_for(p, pel), "p": p, "v": np.asarray(a["vel"], float),
-                    "n": np.asarray(a["normal"], float), "t_strike": k_hit * DT, "rest": 0}
-        self.strike_k = k_hit
-        self.base_rest = np.array([float(np.clip(self.cmd["base"][0], -0.6, 0.6)), self.home[1]])
+        cmd = {"base": self.S.base_for(p, pel), "p": p, "v": np.asarray(a["vel"], float),
+               "n": np.asarray(a["normal"], float), "t_strike": k_hit * DT, "rest": 0}
+        with self.lock:
+            self.cmd, self.strike_k = cmd, k_hit
+            self.base_rest = np.array([float(np.clip(cmd["base"][0], -0.6, 0.6)), self.home[1]])
+
+    def _plan_live(self, leg, k_now, pick):
+        """Live: one decision in the planning thread; applied only if its ball is still the one coming."""
+        a = self.P.decide_cap(k_now, self.planner, pick=pick, leg=leg)
+        if a and self.P.leg is leg and not leg["done"]:
+            self._strike(a, k_now())
 
     def _serve(self, st, k_now):
         sv = st.get("serve") or {}
@@ -484,11 +515,12 @@ class OpenReference:
         if sv.get("toss") and not S["acted"]:
             S["acted"] = True
             k_hit = int(sv["toss"]["projected_at_step"]) + int(round(a["t_from_projection"] / DT))
-            self.cmd = {"base": np.asarray(a["stance"], float), "p": np.asarray(a["pos"], float),
-                        "v": np.asarray(a["vel"], float), "n": np.asarray(a["normal"], float),
-                        "t_strike": k_hit * DT, "rest": 0}
-            self.strike_k = k_hit
-            self.base_rest = self.home.copy()
+            cmd = {"base": np.asarray(a["stance"], float), "p": np.asarray(a["pos"], float),
+                   "v": np.asarray(a["vel"], float), "n": np.asarray(a["normal"], float), "t_strike": k_hit * DT,
+                   "rest": 0}
+            with self.lock:
+                self.cmd, self.strike_k = cmd, k_hit
+                self.base_rest = self.home.copy()
         return None
 
     def _decide(self, view):
@@ -497,8 +529,9 @@ class OpenReference:
         k_now = self._clock(st, ob)
         if st.get("point") != self._point:                   # each point: home, a fresh striker memory
             self._point = st.get("point")
-            self.base_rest, self.cmd, self.strike_k = self.home.copy(), None, None
-            self.S.reset()
+            with self.lock:
+                self.base_rest, self.cmd, self.strike_k = self.home.copy(), None, None
+                self.S.reset()
         incoming = st.get("ball_state") == "coming to you" and bool(st.get("ball_in_play"))
         if st.get("you_serve") and (st.get("serve") or {}).get("server") == "you" and not incoming:
             return self._serve(st, k_now)
@@ -508,9 +541,14 @@ class OpenReference:
         obs = dict(st, view_steps=ob.get("view_steps"), view_times=ob.get("view_times"))
         self.P.update(obs, img, int(st["step"]))
         if incoming:
-            a = self.P.decide_cap(k_now, self.planner, pick=(float(self.rng.random()), MIX))
-            if a:
-                self._strike(a, k_now())
+            if self.period is None:                          # in-process: at once (deterministic)
+                a = self.P.decide_cap(k_now, self.planner, pick=(float(self.rng.random()), MIX))
+                if a:
+                    self._strike(a, k_now())
+            elif self.plan is None or not self.plan.is_alive():      # live: in its own thread, so that this loop
+                pick = (float(self.rng.random()), MIX)                # keeps observing every step
+                self.plan = threading.Thread(target=self._plan_live, args=(self.P.leg, k_now, pick), daemon=True)
+                self.plan.start()
         return None
 
     def act(self, view):
