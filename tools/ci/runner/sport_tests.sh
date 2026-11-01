@@ -16,7 +16,7 @@ cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py"
-  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py"
+  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py"
 )
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
 # no longer in the file):
