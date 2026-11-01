@@ -198,6 +198,14 @@ def avoid_circles(v):
 
 
 # ---------------------------------------------------------------------------------------------- the opponents
+SUMATRA_LEVEL = 4   # opponents/sumatra.py LEVEL (held-out evaluation opponent; not in [formats.match] levels)
+
+
+def _sumatra():
+    """opponents/sumatra.py, imported only for level 4 (sport.toml [package] lazy_private: plugin.py:opponents)."""
+    return importlib.import_module("opponents.sumatra")
+
+
 def scripted_team(level: int, team: str, rng):
     """The scripted team of a level (line D: sports/soccer_ssl/opponents ScriptedTeam(level, team, rng)); until it
     is delivered, the placeholder below."""
@@ -286,7 +294,15 @@ class SSLMatch(MatchBase):
         # scripted team, no official level
         self.practice_none = (cfg.params or {}).get("practice_opponent") == "none"
         self.level = 0 if self.practice_none else (int(cfg.level or DEFAULT_LEVEL) if self.single else 0)
-        if self.single and not self.practice_none and self.level not in LEVELS:
+        # level 4 (Chi 11-01): TIGERs Sumatra, a held-out evaluation opponent (opponents/sumatra.py): only as a
+        # platform seat (its own process), only where Sumatra is in the image; never in a practice world
+        self.sumatra = self.single and not self.practice_none and self.level == SUMATRA_LEVEL
+        if self.sumatra:
+            if not getattr(cfg, "platform_seat", None):
+                raise ValueError("level 4 (TIGERs Sumatra) plays only as a platform seat (MatchConfig.platform_seat)")
+            if not _sumatra().available():
+                raise ValueError("level 4 (TIGERs Sumatra) needs the eao-ssl-tigers image (tools/ssl_tigers/docker)")
+        elif self.single and not self.practice_none and self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
@@ -319,7 +335,8 @@ class SSLMatch(MatchBase):
         self.dt = W.CONTROL_DT
         self.gc.update(self.w)  # the GC's first command (PREPARE_KICKOFF of the first kicking team)
         self.opp = (
-            scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
+            SUMATRA_LEVEL if self.sumatra   # a marker: its program runs in the platform seat's process only
+            else scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
             if self.single and not self.practice_none
             else None
         )
@@ -434,8 +451,10 @@ class SSLMatch(MatchBase):
         if side != OPP or not self.seat_mode or w.referee.stage == "POST_GAME":
             return None
         ch = "state" if self.opp_vision is not None else "truth"
-        view = self.link.sense(ch, k, self.opponent_view() if self.opp_vision is not None
-                               else w.truth_view("yellow"))
+        now = self.opponent_view() if self.opp_vision is not None else w.truth_view("yellow")
+        if self.sumatra:                 # level 4: what a real SSL team's software gets, the GC message too
+            now["gc"] = self.gc.message(w)
+        view = self.link.sense(ch, k, now)
         if view is None:
             return None
         return {"view": view, "info_steps": {ch: self.link.last.get(ch)}}
@@ -463,7 +482,7 @@ class SSLMatch(MatchBase):
         checked it (check_act with the skill schema and the yellow robots on the field; refused: counted) and
         executed for yellow."""
         try:
-            cmd = check_act(SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
+            cmd = check_act(LOW_SCHEMA if self.sumatra else SCHEMA, body, tuple(range(N)), self.on_field_fn("yellow"))
         except Refused as exc:
             self.opp_refused += 1
             return {"rejected": str(exc)[:200]}
@@ -1005,7 +1024,15 @@ class SSLSport:
     name, protocol, revision, source_dirs, workers = "soccer_ssl", "realtime", REVISION, [HERE], ("render",)
 
     def platform_program(self, side, cfg):
-        """core 0.5.6: the scripted team's program (ScriptedSeat), built in the platform seat's process."""
+        """core 0.5.6: the scripted team's program (ScriptedSeat), built in the platform seat's process; level 4:
+        TIGERs Sumatra (opponents/sumatra.py SumatraProgram, the eao-ssl-tigers image only)."""
+        if cfg.level is not None and int(cfg.level) == SUMATRA_LEVEL:
+            use_division(cfg.format)
+            vis = VIS.Vision(stream(cfg, "vision:geometry"))
+            fg = F.geometry()
+            extra = {"boundary_width_goal_line": int(round((float(fg["wall_x"]) - float(fg["half_length"])) * 1000))} \
+                if fg.get("wall_x") is not None and fg.get("half_length") is not None else {}
+            return _sumatra().SumatraProgram(cfg, spec_geometry={"vision": vis.geometry(), "extra": extra})
         return ScriptedSeat(cfg)
 
     def build(self, cfg):
