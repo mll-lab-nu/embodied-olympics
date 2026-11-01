@@ -23,17 +23,13 @@ Wire (ssl-simulation-protocol, ssl_simulation_robot_control.proto; Sumatra Simul
                   port, RobotControlResponse (dribbler_ball_contact = our break beam) for each RobotControl
     from Sumatra: RobotControl { RobotCommand { id, move_command.local_velocity (forward, left, angular),
                   kick_speed (m/s), kick_angle (deg), dribbler_speed (rpm) } }
-    to our robots (the Engineer track's commands, lowlevel_api.py):
-        local_velocity -> vel(vx = forward, vy = left, omega = angular, hold_s 0.1)   (clipped to the ranges)
-        kick_speed > 0 -> kick(speed, chip if kick_angle > 1 deg else flat, armed_for 0.1), renewed while Sumatra keeps
-                          asking (the protocol: kick when the ball reaches the kicker); 0 after an armed kick -> kick(0)
-        dribbler_speed -> dribble(rpm), clipped to the bar's 17000 rpm (bodies/ssl_robot: the bar on the motor, 1:1)
+    to our robots: the RobotControl itself, the Engineer track's act (lowlevel_api.py: the SSL simulation protocol;
+                  local velocity, kick speed / angle, dribbler rpm), in the protobuf JSON mapping: no translation
 Time: Sumatra's filters and AI run on the packets' timestamps (t_capture + T_OFFSET_S), never on the wall clock.
 """
 from __future__ import annotations
 
 import json
-import math
 import os
 import shutil
 import signal
@@ -47,11 +43,7 @@ LEVEL = 4                     # the match format's level of this opponent (EVAL_
 EVAL_LEVELS = {LEVEL: "TIGERs Sumatra (held-out evaluation opponent)"}
 SUMATRA_HOME = os.environ.get("SUMATRA_HOME", "/opt/ssl/sumatra")
 T_OFFSET_S = 1000.0           # Sumatra drops frames with a timestamp <= 0: game time + this offset
-ARM_S = 0.1                   # a kick request stays armed this long unless Sumatra renews it
-HOLD_S = 0.1                  # vel hold (the firmware's command timeout, lowlevel_api HOLD_DEFAULT)
 GEOMETRY_EVERY = 120          # a geometry packet every this many detection packets (and at the start)
-VEL_MAX, OMEGA_MAX = 3.0, 20.0
-FLAT_MAX, CHIP_MAX, RPM_MAX = 8.5, 5.5, 17000.0
 SYNC_DEFAULT_S = 0.05         # Sumatra SimulationControlModule.delay default (TIGERs' simulator setting)
 
 # Sumatra's robot and ball models set to our robot and ball (a team calibrates its software to the robots it plays
@@ -157,10 +149,6 @@ def free_port() -> int:
     p = s.getsockname()[1]
     s.close()
     return p
-
-
-def _clip(v, m):
-    return max(-m, min(m, float(v)))
 
 
 # ------------------------------------------------------------------------------------------------ the wire formats
@@ -341,9 +329,7 @@ class Bridge:
         self.cmd_seq = 0
         self.beam: dict = {}                 # robot id -> ball_in_beam (the feedback to Sumatra)
         self.seen: set = set()               # (camera_id, frame_number) already sent
-        self.sent_kick: dict = {}            # robot id -> (speed, mode) armed by us
-        self.sent_drib: dict = {}            # robot id -> rpm
-        self.n = dict(packets=0, geometry=0, referee=0, robot_control=0, unknown_move=0, kicks=0)
+        self.n = dict(packets=0, geometry=0, referee=0, robot_control=0, kicks=0)
         self.on_command = None               # optional callback after each RobotControl
         self.closed = False
         threading.Thread(target=self._receiver, daemon=True, name="sumatra-rx").start()
@@ -397,42 +383,20 @@ class Bridge:
             self.tx.sendto(referee_proto(gc), self.referee_addr)
             self.n["referee"] += 1
 
-    def commands(self, on_field) -> list:
-        """the newest Sumatra commands as Engineer-track commands (vel every time; kick and dribble when they
-        change); on_field(robot id) -> bool."""
-        out = []
+    def robot_control(self, on_field) -> dict:
+        """Sumatra's newest RobotCommand of every robot on the field (on_field(robot id) -> bool) as one RobotControl
+        in the protobuf JSON mapping (.proto field names): the Engineer track's act as it is (lowlevel_api.py, the
+        SSL simulation protocol), no translation."""
+        _, _, _, _, json_format = _pb()
         with self.lock:
             cmds = dict(self.cmd)
+        out = []
         for rid, c in sorted(cmds.items()):
-            if not on_field(rid):
-                continue
-            e = str(rid)
-            mc = c.move_command if c.HasField("move_command") else None
-            which = mc.WhichOneof("command") if mc is not None else None
-            if which == "local_velocity":
-                lv = mc.local_velocity
-                out.append({"type": "vel", "entity": e, "vx": round(_clip(lv.forward, VEL_MAX), 4),
-                            "vy": round(_clip(lv.left, VEL_MAX), 4), "omega": round(_clip(lv.angular, OMEGA_MAX), 4),
-                            "hold_s": HOLD_S})
-            elif mc is not None:
-                self.n["unknown_move"] += 1      # Sumatra sends local velocities only (SimulationControlModule)
-            ks = float(c.kick_speed) if c.HasField("kick_speed") else 0.0
-            if ks > 0:
-                mode = "chip" if c.HasField("kick_angle") and c.kick_angle > 1.0 else "flat"
-                sp = min(ks, CHIP_MAX if mode == "chip" else FLAT_MAX)
-                out.append({"type": "kick", "entity": e, "speed": round(sp, 3), "mode": mode, "armed_for": ARM_S})
-                self.sent_kick[rid] = (sp, mode)
-                self.n["kicks"] += 1
-            elif self.sent_kick.get(rid):
-                out.append({"type": "kick", "entity": e, "speed": 0.0})
-                self.sent_kick[rid] = None
-            if c.HasField("dribbler_speed"):
-                # the protocol's dribbler_speed is rpm (Sumatra: setDribblerSpeed(action.getDribbleRpm()))
-                rpm = round(min(RPM_MAX, max(0.0, float(c.dribbler_speed))), -1)
-                if self.sent_drib.get(rid) != rpm:
-                    out.append({"type": "dribble", "entity": e, "rpm": rpm})
-                    self.sent_drib[rid] = rpm
-        return out
+            if on_field(rid):
+                out.append(json_format.MessageToDict(c, preserving_proto_field_name=True))
+                if c.HasField("kick_speed") and c.kick_speed > 0:
+                    self.n["kicks"] += 1
+        return {"robot_commands": out}
 
     def close(self):
         self.closed = True
@@ -471,8 +435,8 @@ class SumatraProgram:
         self.on = {int(n): bool(r.get("on_field", True)) for n, r in (view.get("us") or {}).items()}
         beams = {n: r.get("ball_in_beam", False) for n, r in (view.get("us") or {}).items()}
         self.bridge.feed(view.get("vision"), view.get("gc"), beams)
-        cmds = self.bridge.commands(lambda rid: self.on.get(int(rid), False))
-        return {"commands": [{"type": "batch", "commands": cmds}]} if cmds else {"commands": []}
+        rc = self.bridge.robot_control(lambda rid: self.on.get(int(rid), False))
+        return {"commands": [rc]} if rc["robot_commands"] else {"commands": []}
 
     def close(self):
         stop(self.proc)
