@@ -108,11 +108,12 @@ START = {
 STAND = {"circle": (0.3, (-0.55, 0.55)), "arc": (-3.0, (-6.0, -1.5))}
 ROBUST = ((1.02, 0.002), (1.0, -0.002))                   # (tempo, release timing error) that must stay valid
 # --match: a technique valid in at least 90 % of a match's rounds (the scripted levels, 2026-10-31): the gripper's timing
-# error at 2 sigma either way (the tempo as ROBUST), a head wind of 4 m/s (a standing throw lands tail first beyond about
-# that), every trial judged MARGIN inside the rules (2026-11-01, implicit PD: the 10-31 search had pushed its techniques
+# error at 2 sigma either way (the tempo as ROBUST), a head and a tail wind of 4 m/s (a standing throw lands tail first
+# beyond about that: 2 % of a match's rounds each way; 2026-11-01: the first rounds' 15-16 m techniques, searched without
+# the tail wind, landed tail first in every tail wind, valid in 0.4 of the rounds), every trial judged MARGIN inside the rules (2026-11-01, implicit PD: the 10-31 search had pushed its techniques
 # onto the fall rule's and the arm's edges, torso 60.0 deg, pelvis 0.449 m, arm 45-47 deg, and 1 ms of timing moves
 # the arm 1 deg: 0.4-0.7 of a match's rounds valid)
-ROBUST_MATCH = ((1.02, 0.004, 0.0), (1.0, -0.004, 0.0), (1.0, 0.0, -4.0))   # (tempo, timing error, wind along x)
+ROBUST_MATCH = ((1.02, 0.004, 0.0), (1.0, -0.004, 0.0), (1.0, 0.0, -4.0), (1.0, 0.0, 4.0))   # (tempo, timing, wind x)
 MARGIN = {"tilt_deg": -5.0, "pelvis_z_m": 0.01, "load_n": -10.0, "min_arm_deg": 1.0, "max_deg": -1.0}   # the torso
 # within 55 deg of vertical (the coordinator, 2026-11-01: the 10-31 reference fell at 60.00-60.14 deg)
 PASSED = 5.0                                              # score credit for each variant a failing technique passed
