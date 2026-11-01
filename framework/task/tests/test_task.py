@@ -185,7 +185,7 @@ class Instruction(unittest.TestCase):
         heads = [x for x in text.splitlines() if x.startswith("## ")]
         self.assertEqual(heads, list(instruction.CHAPTERS))
         for s in ("1/10 of real speed", "Control step: 10 ms", "up to 300 s", "After every point",
-                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "16 vCPUs (hardware threads) in one L3 cache domain, 16 GB",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "16 vCPUs (hardware threads) in one L3 cache domain, 32 GB",
                   "`/opt/practice`", "You are encouraged to study your opponent", "`game rules`", "`game resign`",
                   "/app/output/", "There is no internet", "`pkill -f`", "why the point went as it did",
                   instruction.ADHOC_RULES, instruction.ADHOC_SETUP):

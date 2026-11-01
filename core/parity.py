@@ -14,8 +14,9 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  state): always an asymmetry
     exceptions   only INFORMATION may differ, and only declared (a difficulty lever: the truth, the true course,
                  exact poses; guidance: L1 / L2 at parity where possible, privileged information mainly at L3 and
-                 above; Chi 11-01: declared privileged information is an allowed lever at L1-L3 too). ACTION TIMING never differs: a platform side's commands always take effect at r + L, the
-                 seat's rule, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
+                 above; Chi 11-01: declared privileged information is an allowed lever at L1-L3 too). ACTION
+                 TIMING never differs: a platform side's commands always take effect at r + L, the seat's rule,
+                 whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
                  acts sooner than the seat, and one whose commands carry no decision step). The declarations: sport.toml
                  [[asymmetry]] (id, what = observation | unmeasured, channel, levels, formats, tracks, text: what
                  differs and why; unmeasured: a side with nothing to time, e.g. open-loop throws or a turn-based
