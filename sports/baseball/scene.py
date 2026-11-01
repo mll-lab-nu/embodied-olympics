@@ -103,7 +103,28 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
         for g in geoms:
             contact.append(ET.fromstring(f'<pair geom1="ball" geom2="{g}" condim="6" solref="{solref}" '
                                          f'friction="{friction}"/>'))
+    share_meshes(root)
     return ET.tostring(root, encoding="unicode")
+
+
+def share_meshes(root: ET.Element) -> None:
+    """One mesh asset per file (each robot's mount declares its own copy of every G1 mesh): the declarations alike but
+    for the name merged into the first, its geoms naming it. The same file compiles to the same mesh, so the model's
+    numbers are the same; MuJoCo's bounding-volume trees, one per mesh asset, are a ninth (mj_collision clears a flag per
+    tree node every physics step: 1.3 MB with a copy per robot, 0.3 MB shared)."""
+    asset, first, alias = root.find("asset"), {}, {}
+    for ms in list(asset.findall("mesh")):
+        if "file" not in ms.attrib:
+            continue
+        key = tuple(sorted((k, v) for k, v in ms.attrib.items() if k != "name"))
+        if key in first:
+            alias[ms.get("name")] = first[key]
+            asset.remove(ms)
+        else:
+            first[key] = ms.get("name")
+    for g in root.iter("geom"):
+        if g.get("mesh") in alias:
+            g.set("mesh", alias[g.get("mesh")])
 
 
 def scene_assets(xml: str | None = None) -> dict:
