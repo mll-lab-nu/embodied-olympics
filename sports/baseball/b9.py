@@ -38,10 +38,12 @@ import throwing
 from world import FENCE, GROUND, NET
 from world import DT, World
 
-PITCH_MIN, SWING_MIN = 0.5, 0.9                # the pitches': the joint sensing scatters a release's crossing by up
+PITCH_MIN, SWING_MIN = 0.5, 0.75               # the pitches': the joint sensing scatters a release's crossing by up
                                                # to 0.2-0.4 m across the plate at the zone's corners and edges
                                                # (pitch_share 0.59-0.70 per seed, 0.66 over SENSES, 2026-11-01; 0.9
-                                               # with the sensing off before)
+                                               # with the sensing off before); the swings': swings.json of
+                                               # 2026-11-01 (every swing within the limits on the platform),
+                                               # swing_share(16, first=True) 0.75-0.875 per seed of SENSES
 SENSES = (1, 2, 3, 4)                          # the joint sensing's seeds the shares pool over (setup)
 STRIKES = (0.55, 0.75)                         # the match's share of strikes at the zone's middle (MLB: about 0.63)
 BAT_STAND = F.BATTER_SPOT
