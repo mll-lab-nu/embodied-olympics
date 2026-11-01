@@ -22,7 +22,11 @@ Sensitivity (Ref: builtin_players.Reference's own act() and review(), its skill 
 place): a1_w / a1_s position noise 2 / 7 cm on every stone it reads (see()); a2_w / a2_s the kd it plans with, the
 learnt one moved halfway / all the way back to the documented kd = 1 (Ice; its uncertainty and fits as learnt);
 b2_w no win table (wp() replaced by the lead in points: a finished end is worth its points, mid-end the score if it
-ended now); b2_s no search (no ctx: basic() only). The capability evidence of the report comes from the research
+ended now); b2_s no search (no ctx: basic() only); c1_w / c1_s a calibration bias of its throws: every release
++0.5% / +1% faster and +0.05 / +0.1 deg off its command (the player plans, and learns the ice, from the command it
+sent; speed clipped to the action range); c2_w / c2_s its stones lose their spin (a robot that cannot turn the
+handle: the delivery's spin set to none, so the stone curls a random way, D10) one throw in two / every throw
+(patch_match: the world's delivery of seat A). The capability evidence of the report comes from the research
 yardstick R* (Chi Gui, 2026-10-12): these impairments of the built-in reference measure its own strategy as much as
 the match.
 
@@ -53,7 +57,9 @@ REFERENCE = "reference"
 REPLICAS = ["replica"]                # aims 0.01 deg off
 BASELINES = ["fixed", "rule", "hit", "hit_cal", "greedy"]
 NECESSITY = ["throwaway"]
-SENSITIVITY = {"a1": ["a1_w", "a1_s"], "a2": ["a2_w", "a2_s"], "b2": ["b2_w", "b2_s"]}
+SENSITIVITY = {"a1": ["a1_w", "a1_s"], "a2": ["a2_w", "a2_s"], "b2": ["b2_w", "b2_s"], "c1": ["c1_w", "c1_s"],
+               "c2": ["c2_w", "c2_s"]}
+NO_SPIN = {"c2_w": 0.5, "c2_s": 1.0}     # the share of seat A's throws that lose their spin
 
 TEE = (0.0, B.TEE_Y)
 
@@ -224,9 +230,9 @@ class Ref(B.Reference):
     stone it reads), the ice (Ice: cal), the value (no_wp: wp() is points() while it plans) and the plan (basic: no
     ctx while it plans, so plan() is basic())."""
 
-    def __init__(self, spec, seat, seed, truth=False, sigma=0.0, cal=1.0, no_wp=False, basic=False):
+    def __init__(self, spec, seat, seed, truth=False, sigma=0.0, cal=1.0, no_wp=False, basic=False, bias=(0.0, 0.0)):
         super().__init__(spec, seat, seed)
-        self.truth, self.sigma = truth, sigma
+        self.truth, self.sigma, self.bias = truth, sigma, bias
         self.g = np.random.default_rng([int(seed), 7, 3])
         self.ice = Ice(cal)
         self.swap = {"wp": points} if no_wp else {"context": lambda st, tie=0.0: None} if basic else {}
@@ -244,10 +250,14 @@ class Ref(B.Reference):
         for k, f in self.swap.items():
             setattr(B, k, f)
         try:
-            return super().act(view)
+            a = super().act(view)
         finally:
             for k, f in old.items():
                 setattr(B, k, f)
+        if self.bias != (0.0, 0.0) and a.get("type") == "throw":
+            a = {**a, "speed": round(min(3.2, a["speed"] * (1.0 + self.bias[0])), 6),
+                 "angle": round(max(-5.0, min(5.0, a["angle"] + self.bias[1])), 6)}
+        return a
 
     def review(self, reply):
         after = getattr(self.m, "_screen_after", None) if self.truth else None
@@ -274,7 +284,8 @@ def make_player(variant, spec, seat, seed, delay, opts):
         return Replica(spec, seat, seed)                     # the same player, 0.01 deg off
     kw = {"truth": truth}
     ref = {"reference": {}, "a1_w": {"sigma": 0.02}, "a1_s": {"sigma": 0.07}, "a2_w": {"cal": 0.5},
-           "a2_s": {"cal": 0.0}, "b2_w": {"no_wp": True}, "b2_s": {"basic": True}}
+           "a2_s": {"cal": 0.0}, "b2_w": {"no_wp": True}, "b2_s": {"basic": True},
+           "c1_w": {"bias": (0.005, 0.05)}, "c1_s": {"bias": (0.01, 0.1)}, "c2_w": {}, "c2_s": {}}
     if name in ref:
         return Ref(spec, seat, seed, **kw, **ref[name])
     cls = {"fixed": Fixed, "rule": Rule, "hit": Hit, "hit_cal": HitCal, "greedy": Greedy, "throwaway": ThrowAway}
@@ -282,8 +293,20 @@ def make_player(variant, spec, seat, seed, delay, opts):
 
 
 def patch_match(m, variant, opts):
-    """Truth variants: keep the render state of the player's stone at rest (CurlingMatch.apply's "after", what the
-    reply image shows) on the match for the program's review()."""
+    """c2_w / c2_s: seat A's deliveries lose their spin (NO_SPIN: the share of its throws, by the seed). Truth variants:
+    keep the render state of the player's stone at rest (CurlingMatch.apply's "after", what the reply image shows) on
+    the match for the program's review()."""
+    share = NO_SPIN.get(variant[:-len("_truth")] if variant.endswith("_truth") else variant)
+    if share:
+        deliver, g = m.g.deliver, np.random.default_rng([int(m.cfg.seed), 0xC2])
+
+        def no_spin(team, cmd, noise, key=None, **kw):
+            rel = deliver(team, cmd, noise, key, **kw)
+            if team == m.team[m.cfg.seats[0]] and not rel.get("fault") and g.random() < share:
+                rel = {**rel, "w": 0.0, "spin": None}
+            return rel
+
+        m.g.deliver = no_spin
     if not variant.endswith("_truth"):
         return
     orig = m.apply

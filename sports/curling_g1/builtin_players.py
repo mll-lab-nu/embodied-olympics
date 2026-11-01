@@ -9,8 +9,8 @@
 At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
 deliver command of the same throw without a plan (deliver_for): the push-off that reaches the release line at the
 speed by the declared slide (/spec delivery), let go there, the delivery angle = the throw's; no handle turn, so the stone does not
-spin and runs straight (the reference's aim counts on the curl and misses by it: a valid low-level player, not a good
-one; the low level's reference skill is lowlevel/reference).
+spin and curls a random way (curling_g1-12; the reference's aim counts on its spin's curl and misses by it: a valid
+low-level player, not a good one; the low level's reference skill is lowlevel/reference).
 
 perceive(): every stone has a grey granite body around its coloured top, so the grey pixels (filled) give one disc per
 stone; its centre is back-projected to the body's top face, and the colour at the centre says whose stone it is.
