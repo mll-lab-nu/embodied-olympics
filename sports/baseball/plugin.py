@@ -91,6 +91,12 @@ class BaseballSport:
     def action_layer(self, level):
         return HighLayer() if level == "high" else lowcmd.PlanLayer()    # fw-v1: the skill in the loop not wired
 
+    def platform_program(self, side, cfg):
+        """Core 0.5.6 (core/platform_seat.py): the official opponent's program as a platform seat (scripted.Program:
+        its team on its copy of the match), built in the platform seat's process."""
+        import scripted
+        return scripted.Program(side, cfg)
+
     def worker_init(self, kind, seat, cfg):
         return None
 
