@@ -1,56 +1,56 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e4a72c04fd09282d0f30bdcc621da14fe200f38be29ff2bc8a7a3fc51e86036d",
+   "digest": "sha256:289b340e338ac4c9a3bf14b732dde7a1298c91df5c4d1a9fbc6f3b1741fd84a7",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.9"
+   "ref": "eo-host@0.5.7"
   },
   "judge": {
-   "digest": "sha256:48a431fc64a090438c61b077aaf44467b85d7933d6300170b12e1c612df2c7e1",
-   "ref": "billiards_g1-judge@billiards_g1-7"
+   "digest": "sha256:915c59dcedf369819cff4694f384f5382bb13460c44b3cedca3bc2093fdb6774",
+   "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
    "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:3c4f0323e112fc91e3ba49a08eb6300dfc413680aeb7696ad1996658ed233578",
+   "digest": "sha256:dbb53162a4ad174d5cb200dd027d95b16a6c04c735d3f4d8a7cb0575e25f3251",
    "in": "seat_runtime",
-   "ref": "billiards_g1-practice@billiards_g1-7"
+   "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "renderer": {
-   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.9"
+   "ref": "renderers@0.5.7"
   },
   "robot_assets": {
-   "digest": "sha256:2534a62733e78acab87d44735c6d0cac4919fadde668ec407dd78ab9fe4c0b6b",
+   "digest": "sha256:e475ab9a938aa4f77a28f99cad1dc6b99348a8c3319527f9c12caefa413b87a3",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:06b2945b6c908a5110ad69a646100a6e76c9dfc6218c86f7ff31ec1133996a86",
+   "digest": "sha256:9b0043a31f31e400f5634f7ffca8f0253448cb95054512538d313babff8c8e30",
    "in": "seat_runtime",
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2aec2fdbd8a407455d70c828352d050df7fc084e3b39fa1574f57d5e36e86ae6",
+   "digest": "sha256:60fc3cb0eeb9bbe9627d4c815da7fdcd905f03fd7c62b7fc492dadc56eba3497",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:91aedb67d4a05e8d9340568a4ffa8bd276f8bed33c4e563d0a10f777330b59b8",
+   "digest": "sha256:728eb180365624e4b4df189775851c0d34d869b2ff88c9f24e05f9d58722ebd9",
    "in": "seat_runtime",
-   "ref": "billiards_g1-toolkit@billiards_g1-7"
+   "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:814eddf80e13d1e157e10fb15d632723727e32facea7e30421c7e1e3910e94b8",
+   "digest": "sha256:dc021d6ee6b1d5a569041451eecb3d70895f0638a2a7cbb287f262f2bb0a7623",
    "in": "official_runtime",
-   "ref": "billiards_g1-world-decl@billiards_g1-7"
+   "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:f727368131ab6facfed768cebc233532deaaa9019e38ba5fef6e6df7f454874d",
+   "digest": "sha256:cb627c2489cf8af24c26473bd7aeaee211567f91e100c0a63275c4d67e444055",
    "in": "official_runtime",
-   "ref": "billiards_g1-world@billiards_g1-7"
+   "ref": "billiards_g1-world@billiards_g1-8"
   }
  },
  "compat": {
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a58521622a0e1b6e24dbcbfa05903918e2f9a8c88369cab03f60b547962ac134",
+  "digest": "sha256:64be564713852c6ddc306af93ffe606e2859add6d1897f6017141532396415c6",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.4.9",
+  "core": "0.5.7",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -108,12 +108,12 @@
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "billiards_g1-7"
+  "sport_revision": "billiards_g1-8"
  },
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:125bb43c558b554bd5639f5792b1ff941c7e25c8f4da1403faab3c23a05ee07a",
+  "digest": "sha256:93ded2339919647d0828da57e4b19eaf36453fe01327bd4e4e80d3300963580d",
   "path": "taskspec.json"
  }
 }

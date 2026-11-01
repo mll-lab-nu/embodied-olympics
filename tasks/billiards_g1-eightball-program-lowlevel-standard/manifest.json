@@ -67,8 +67,6 @@
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/model.xml",
-   "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
-   "bodies/unitree_g1/policy/motion.npz",
    "core/",
    "renderers/",
    "sports/_kit/__init__.py",
@@ -80,6 +78,9 @@
    "sports/billiards_g1/plugin.py",
    "sports/billiards_g1/render.py",
    "sports/billiards_g1/robot_facts.json",
+   "sports/billiards_g1/seat/g1_chain.json",
+   "sports/billiards_g1/seat/g1_twin.xml",
+   "sports/billiards_g1/seat/make_twin.py",
    "sports/billiards_g1/seat/toolkit.toml",
    "sports/billiards_g1/skill_api.py",
    "sports/billiards_g1/sport.toml",
@@ -128,6 +129,7 @@
     "name": "kit"
    }
   ],
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

@@ -4,7 +4,6 @@
   "in_flight_per_robot": 1,
   "layer_delay_steps": 0,
   "limits": "derived",
-  "reaction_delay_steps": 0,
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "finish_then_ready",
@@ -38,6 +37,41 @@
    "render_miss_fraction": 0.01,
    "world_lag_max_s": 2.0,
    "world_lag_p99_s": 0.5
+  }
+ },
+ "machine": {
+  "fits": true,
+  "machine_vcpu": 48,
+  "min_world": {
+   "render": null,
+   "status": "not_measured",
+   "vcpu": null
+  },
+  "platform_seat": {
+   "vcpu": 0
+  },
+  "practice_players": {
+   "count": 0,
+   "vcpu_each": 0
+  },
+  "seats": {
+   "count": 2,
+   "vcpu_each": 8
+  },
+  "status": "set",
+  "system": {
+   "vcpu": 2
+  },
+  "total_vcpu": 30,
+  "unit": "vCPU",
+  "unit_is": "one hardware thread (a logical CPU)",
+  "world": {
+   "physics_referee": 2,
+   "plan": 0,
+   "plan_vcpu_per_seat": 0,
+   "plan_workers_per_seat": 0,
+   "render": 10,
+   "vcpu": 12
   }
  },
  "practice": {
@@ -90,10 +124,16 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 4,
+  "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpus": 0,
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
   "memory": "16GiB",
   "network": {
    "install": "egress",
@@ -192,10 +232,10 @@
   "max_unit_sim_s": 15,
   "max_units": 160,
   "rule": {
-   "ref": "billiards_g1/duel@billiards_g1-7",
+   "ref": "billiards_g1/duel@billiards_g1-8",
    "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
   },
-  "wall_bound_s": 12300.2
+  "wall_bound_s": 17700.2
  },
  "timing": {
   "clock_s": 3600.0,
@@ -205,17 +245,18 @@
    "max_stall_s": 30
   },
   "period_s": null,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": null,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 12916.0
+  "wall_cap_s": 18586.0
  },
  "title": "Billiards (G1) · Duel · Engineer",
  "tools": {
   "list_ref": "toolkit",
+  "policies": [],
   "tier": "toolkit"
  },
  "track": "engineer",
