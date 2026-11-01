@@ -48,8 +48,8 @@ def test_drill_event_circuit_rounds_scatter():
     want = drill.load_set()["levels"]["2"][3]["seed"]
     assert m.ev.seed == want and m.ev.rounds == 2
     gates = R.course(want, 2)
-    assert scene.xml == R.scene_xml(gates, R.panels_for(gates, want, 2), R.shutters_for(gates, want, 2, 1),
-                                    drone=False, dressed=True)
+    assert scene.xml == R.camera_lite(R.scene_xml(gates, R.panels_for(gates, want, 2), R.shutters_for(gates, want, 2, 1),
+                                                  drone=False, dressed=True))
     m2, _ = _drill_match(6, 3)
     a, b = m.ev.heat.races["A"], m2.ev.heat.races["A"]
     assert [s.phase for s in a.shutters] == [s.phase for s in b.shutters]       # the scenario: fixed

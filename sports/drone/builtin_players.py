@@ -1,22 +1,30 @@
 """drone's built-in players (same action interface as a model's program; core/client.py plays them over HTTP).
 
-  Reference  the camera-only reference pilot of revision 5: from the FPV images (HSV thresholds, the gate frames'
-             and openings' quadrilaterals, a least-squares pose fit with the public camera model of /spec, the gate
-             numbers from the tag cells) it builds a map of the circuit while it flies the first lap (a search along
-             the circuit when the next gate is not seen yet), triangulates the blue panels from their edges' bearings,
-             tracks the magenta shutters' sinusoidal motion to time a clear crossing, and flies a racing line through
-             the next gates (pre, centre and post points along each gate's normal, round the panels) with a speed
-             profile from the curvature (lateral 12 m/s^2, along the line 7 m/s^2) and pure pursuit, at most 4.5 m/s
-             until the map is complete, then as fast as the line allows (the fly limit, 25 m/s); its commands are `fly` (velocity + yaw rate) every 0.1 game seconds. Its own pose is public
-             telemetry. The same class with `truth` (a function heat -> the true course, set by the screening hooks)
-             is the truth-perception variant. A new pilot every unit (it maps the course again). In the duel one copy
-             corners a little harder than the other (d from seed and heat), so two copies fly different heats.
+  Reference  the camera-only reference pilot of revision 5 (retuned for real time in revision 13): from the FPV
+             images (HSV thresholds, the gate frames' and openings' quadrilaterals, a least-squares pose fit with the
+             public camera model of /spec, the gate numbers from the tag cells) it builds a map of the circuit while it
+             flies the first lap (a search along the circuit when the next gate is not seen yet; no guess of a gate
+             behind a mapped panel), triangulates the blue panels from their edges' bearings (candidates beyond the
+             spec's count, outlier views of a well-fitted panel set aside), tracks the magenta shutters' sinusoidal
+             motion (a robust fit over all its views, else the recent ones) to time a clear crossing, and flies a
+             racing line through the next gates (pre, centre and post points along each gate's normal, round the
+             panels) with a speed profile from the curvature (lateral 12 m/s^2, along the line 7 m/s^2) and pure
+             pursuit, at most 4.5 m/s until the map is complete and at most 5 m/s near a gate seen only from afar,
+             then as fast as the line allows (the fly limit, 25 m/s); the line is rebuilt when a near view moves the
+             next gate; a last check keeps the commanded velocity off a mapped panel's face. Its commands are `fly`
+             (velocity + yaw rate) every 0.1 game seconds, planned from its own pose (public telemetry) rolled forward
+             over its measured compute time at the match's pace (/spec timing period_s; none in-process). A new
+             unit's pilot starts from the last unit's map (numbered gates and panels; the shutters are fitted anew).
+             The same class with `truth` (a function heat -> the true course, set by the screening hooks) is the
+             truth-perception variant. In the duel one copy corners a little harder than the other (d from seed and
+             heat), so two copies fly different heats; in the shared formats its copies leave in single file.
   Random     random valid commands (generic tests: no draw, whitelist, determinism).
   OpenReference  the low level's open-control oracle (sport.toml [modes.low] oracle_class; 2026-10-18): the camera
              reference's decisions lowered to acro commands in the player's own process by our reference velocity skill
              (lowlevel/reference/fly.py, in a task solution/skill/fly.py, called as a library: Lowering), the drone's
-             state rolled forward over the act's lead (/spec action.layer_delay_steps, 0 at the low level) with the
-             toolkit's quad_model first; with `truth` the truth-perception variant.
+             state rolled forward over the command's measured lead (state to effect) with the toolkit's quad_model
+             first. Live (play): a control thread acts at every control step, a camera thread decides; in-process and
+             as the match's peer pilot (act): one loop. With `truth` the truth-perception variant.
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
 
@@ -26,6 +34,7 @@ import math
 import os
 import random
 import sys
+import time
 
 import numpy as np
 W, H = 320, 240
@@ -335,6 +344,8 @@ class Track:
         self.hits, self.min_dist, self.confirmed = 1, dist, number is not None
         self.near_w = weight if dist < self.NEAR else 0.0
         self.exact = False                        # known exactly (gate 1 from spec start): views do not move it
+        self.pend, self.pend_n = None, 0          # a tag read against a confirmed number, and how often in a row
+        self.miss = 0                             # near views in a row far off a solid near estimate
 
 
 class CourseMap:
@@ -353,6 +364,19 @@ class CourseMap:
 
     def by_number(self, number):
         return next((t for t in self.tracks if t.number == number), None)
+
+    def solid_panels(self, count=None):
+        """The panels the planner flies round: known ones (truth), else the best-seen candidates (at least
+        MIN_PANEL_OBS views, a solved face), at most `count` of them (the spec's count)."""
+        if self.exact or any(p.get("known") for p in self.panels):
+            return [p for p in self.panels if p["dir"] is not None]
+        ok = [p for p in self.panels if p["dir"] is not None and len(p["obs"]) >= self.MIN_PANEL_OBS]
+        ok.sort(key=lambda p: -len(p["obs"]))
+        return ok[:count] if count is not None else ok
+
+    MIN_PANEL_OBS = 4
+    NEAR_SOLID = 0.1                              # near weight (sum of 1 / dist^2) of an estimate from several near views
+    REREAD = 3                                    # consistent tag reads that overrule a confirmed number
 
     def complete(self):
         return all(self.by_number(k) is not None for k in range(1, self.n + 1))
@@ -377,9 +401,22 @@ class CourseMap:
             t = Track(center.copy(), normal.copy(), weight, None, dist)
             self.tracks.append(t)
             if number is not None:
-                self.set_number(t, number, True)
+                other = self.by_number(number)
+                if other is not None and other.confirmed:
+                    t.pend, t.pend_n = number, 1  # a read against a confirmed gate: wait for it to repeat
+                else:
+                    self.set_number(t, number, True)
             return
         t = best[1]
+        if number is not None and number != t.number:
+            other = self.by_number(number)
+            if (t.confirmed and t.number is not None) or (other is not None and other.confirmed):
+                # a read that undoes a confirmed number (its own, or another track's) counts only when it repeats:
+                # a tag read at a slant or cut by the image's edge can give a wrong code
+                t.pend_n = t.pend_n + 1 if t.pend == number else 1
+                t.pend = number
+                if t.pend_n < self.REREAD:
+                    number = None
         if number is not None and (t.number != number or not t.confirmed):
             self.set_number(t, number, True)
             t.normal = normal.copy()              # the tag shows the front: its yaw is the gate's
@@ -387,6 +424,15 @@ class CourseMap:
             t.hits += 1                           # a far view adds nothing to a near estimate
             return
         if dist < Track.NEAR:
+            if t.near_w >= self.NEAR_SOLID:       # an estimate from several near views: a near view far off it is
+                off = float(np.linalg.norm(center - t.center))   # a fragment of the frame (a shutter in front of
+                ang = math.degrees(math.acos(min(1.0, abs(float(normal @ t.normal)))))   # a post) fitted with a
+                if off > 0.5 or ang > 15.0:       # wrong yaw; it counts only when such views keep coming
+                    t.miss += 1
+                    if t.miss < 6:
+                        t.hits += 1
+                        return
+                t.miss = 0
             if t.near_w == 0:
                 t.weight = 0.0                    # the first near view replaces the far estimate
             t.near_w += weight
@@ -430,6 +476,8 @@ SHUTTER_HSV = ((135, 100, 55), (175, 255, 255))
 
 
 class Perception:
+    FIT_WINDOW = 1.25                             # shutter fit: the observations of the last 1.25 longest periods
+
     def __init__(self, spec, cam: Cam):
         self.spec, self.cam = spec, cam
         g = spec["gates"]
@@ -567,13 +615,17 @@ class Perception:
             if not (self.lo[0] < guess[0] < self.hi[0] and self.lo[1] < guess[1] < self.hi[1]):
                 continue                          # not inside the hall: a bad range estimate
             obs = (cam_pos[:2].copy(), bl, br)
-            cl = None
+            cl, best = None, 8.0
             for p in cmap.panels:                 # the two panels stand on opposite legs of the circuit
-                if np.linalg.norm(p["center"][:2] - guess) < 8.0:
-                    cl = p
+                dd = float(np.linalg.norm(p["center"][:2] - guess))
+                if dd < best:
+                    cl, best = p, dd
             if cl is None:
-                if len(cmap.panels) >= ob["count"]:
-                    continue
+                if len(cmap.panels) >= ob["count"] + self.PANEL_SPARE:
+                    weak = min(cmap.panels, key=lambda p: len(p["obs"]))
+                    if len(weak["obs"]) > 3:
+                        continue                  # every candidate is well seen: a stray blob
+                    cmap.panels = [p for p in cmap.panels if p is not weak]   # one seen once or twice makes room
                 # across the course: square to the circuit's typical loop there (an ellipse round the hall's centre)
                 rel = guess - self.centre
                 th = math.atan2(rel[1] / 9.0, rel[0] / 17.5)
@@ -581,9 +633,33 @@ class Perception:
                 cl = {"center": np.r_[guess, ob["height_m"] / 2], "dir": None, "obs": [], "known": False,
                       "prior": prior}
                 cmap.panels.append(cl)
-            cl["obs"] = (cl["obs"] + [obs])[-40:]
+            elif len(cl["obs"]) >= 12 and cl.get("rms", 1.0) < 0.03 and cl["dir"] is not None:
+                r = self._panel_res(cl["center"][:2], cl["dir"], ob["width_m"], [obs])
+                if float(np.max(np.abs(r))) > 0.08:
+                    cl["miss"] = cl.get("miss", 0) + 1
+                    if cl["miss"] < 8:
+                        continue                  # an edge off a well-fitted panel: a partial view, not the panel
+                cl["miss"] = 0
+            cl["obs"].append(obs)
+            if len(cl["obs"]) > 60:
+                del cl["obs"][10]                 # keep the first views (the widest baseline) and the latest
             self._solve_panel(cl, ob["width_m"])
         self._merge_panels(cmap)
+
+    PANEL_SPARE = 2                               # candidate panels beyond the spec's count (a stray blob's estimate)
+
+    @staticmethod
+    def _panel_res(c, d, width, obs):
+        e1, e2 = c + width / 2 * d[:2], c - width / 2 * d[:2]
+        res = []
+        for o, bl, br in obs:
+            a1 = math.atan2(e1[1] - o[1], e1[0] - o[0])
+            a2 = math.atan2(e2[1] - o[1], e2[0] - o[0])
+            if wrap(a1 - a2) > 0:                # a1 is the left edge
+                res += [wrap(a1 - bl), wrap(a2 - br)]
+            else:
+                res += [wrap(a2 - bl), wrap(a1 - br)]
+        return np.array(res)
 
     @staticmethod
     def _merge_panels(cmap):
@@ -594,7 +670,7 @@ class Perception:
             if q is None:
                 keep.append(p)
             else:
-                q["obs"] = (q["obs"] + p["obs"])[-40:]
+                q["obs"] = (q["obs"] + p["obs"])[-60:]
         cmap.panels = keep
 
     @staticmethod
@@ -613,23 +689,15 @@ class Perception:
             yaw0 = prior + d
 
         def residual(x):
-            d = np.array([math.cos(x[2]), math.sin(x[2])])
-            e1, e2 = x[:2] + width / 2 * d, x[:2] - width / 2 * d
-            res = []
-            for o, bl, br in obs:
-                a1 = math.atan2(e1[1] - o[1], e1[0] - o[0])
-                a2 = math.atan2(e2[1] - o[1], e2[0] - o[0])
-                if wrap(a1 - a2) > 0:            # a1 is the left edge
-                    res += [wrap(a1 - bl), wrap(a2 - br)]
-                else:
-                    res += [wrap(a2 - bl), wrap(a1 - br)]
-            return np.array(res)
+            return Perception._panel_res(x[:2], np.array([math.cos(x[2]), math.sin(x[2])]), width, obs)
         x0 = np.r_[c, yaw0]
         lo_y, hi_y = (prior - 0.6, prior + 0.6) if prior is not None else (yaw0 - 1.6, yaw0 + 1.6)
         x0[2] = min(max(x0[2], lo_y + 1e-3), hi_y - 1e-3)
-        x = least_squares(residual, x0, bounds=(np.r_[c - 6, lo_y], np.r_[c + 6, hi_y]), max_nfev=40)
+        x = least_squares(residual, x0, bounds=(np.r_[c - 6, lo_y], np.r_[c + 6, hi_y]), max_nfev=40,
+                          loss="soft_l1" if len(obs) >= 8 else "linear")
         cl["center"] = np.r_[x[:2], cl["center"][2]]
         cl["dir"] = np.array([math.cos(x[2]), math.sin(x[2]), 0.0])
+        cl["rms"] = float(np.sqrt(np.mean(residual(x) ** 2)))
 
     def shutters(self, hsv, cam_pos, C, cmap: CourseMap, spec, t_img, near):
         """Lateral positions of the moving shutters of the gates in `near` (numbers, mapped) at t_img."""
@@ -726,24 +794,43 @@ class Perception:
 
     @staticmethod
     def _fit_shutter(cmap, number, mo):
+        """The shutter's sinusoid (period within the spec's range, amplitude near the spec's) from its observations,
+        robustly: a first fit, the observations far off it dropped (a frame read from a poor angle, or against an
+        earlier, rougher map of the gate), a final fit; when all the observations do not fit, those of the last
+        FIT_WINDOW longest periods alone."""
         data = np.array(cmap.shutter_obs[number])
-        if len(data) < 10 or data[-1, 0] - data[0, 0] < 0.7 * mo["period_range_s"][1]:
-            return                                # less than most of a period: the period is not determined
-        ts, ys = data[:, 0], data[:, 1]
+        pmax = mo["period_range_s"][1]
         A = mo["amplitude_m"]
-        best = None
-        for period in np.linspace(*mo["period_range_s"], 81):
-            om = 2 * math.pi / period
-            B = np.column_stack([np.sin(om * ts), np.cos(om * ts), np.ones(len(ts))])
-            coef = np.linalg.lstsq(B, ys, rcond=None)[0]
-            amp = math.hypot(coef[0], coef[1])
-            rms = float(np.sqrt(np.mean((B @ coef - ys) ** 2)))
-            score = rms + 0.3 * abs(amp - A)
-            if best is None or score < best[0]:
-                best = (score, om, coef, rms, amp)
-        score, om, coef, rms, amp = best
-        if rms < 0.12 and abs(amp - A) < 0.25:
-            cmap.shutter_model[number] = (om, coef, rms)
+
+        def fit(ts, ys):
+            best = None
+            for period in np.linspace(*mo["period_range_s"], 81):
+                om = 2 * math.pi / period
+                B = np.column_stack([np.sin(om * ts), np.cos(om * ts), np.ones(len(ts))])
+                coef = np.linalg.lstsq(B, ys, rcond=None)[0]
+                amp = math.hypot(coef[0], coef[1])
+                rms = float(np.sqrt(np.mean((B @ coef - ys) ** 2)))
+                score = rms + 0.3 * abs(amp - A)
+                if best is None or score < best[0]:
+                    best = (score, om, coef, rms, amp)
+            return best
+
+        def robust(d):
+            if len(d) < 10 or d[-1, 0] - d[0, 0] < 0.7 * pmax:
+                return None                       # less than most of a period: the period is not determined
+            ts, ys = d[:, 0], d[:, 1]
+            out = fit(ts, ys)
+            _, om, coef, _, _ = out
+            res = np.abs(coef[0] * np.sin(om * ts) + coef[1] * np.cos(om * ts) + coef[2] - ys)
+            keep = res < max(0.15, 3.0 * float(np.median(res)))
+            if not keep.all() and keep.sum() >= max(10, 0.6 * len(ts)) and ts[keep][-1] - ts[keep][0] >= 0.7 * pmax:
+                out = fit(ts[keep], ys[keep])
+            return out if out[3] < 0.12 and abs(out[4] - A) < 0.25 else None
+        got = robust(data)
+        if got is None:
+            got = robust(data[data[:, 0] >= data[-1, 0] - Perception.FIT_WINDOW * pmax])
+        if got is not None:
+            cmap.shutter_model[number] = (got[1], got[2], got[3])
 
 
 def shutter_lateral(model, t):
@@ -801,9 +888,12 @@ class Planner:
     PRE = 1.6                                     # truth variant still wins every event at every level
     STEP = 0.1
     V_GATE = 14.0
+    V_FAR, FAR_M = 5.0, 8.0                       # m/s within m of a gate seen only from afar (Track.NEAR)
+    MOVED_M, MOVED_DEG = 0.25, 4.0                # the next gate's estimate moved this much: rebuild the line now
     LEAD_S = 0.3
     K_CROSS = 2.5
     HOLD = 5.0                                    # m before a shutter gate: the whole frame stays in view (uptilt)
+    YIELD_S = 0.6                                 # s of clear shutter before a crossing, per place back in the file
     CROSS_Y = 0.2                                 # m: a shutter gate may be crossed this far off its centre
 
     def __init__(self, spec, vmax):
@@ -820,11 +910,15 @@ class Planner:
         self.centres = []
         self.line = self.vprof = self.ds = None
         self.line_passed, self.line_t, self.j, self.special = -1, -1.0, 0, False
+        self.line_gate, self.far = None, []
+        self.hold_extra = 0.0                     # m beyond HOLD (shared heats: one hold point per start rank)
+        self.rank = 0                             # its place in a shared heat's single file
+        self.shared = False                       # a shared heat (other drones in the airspace)
 
     def points(self, pos, cmap: CourseMap, passed, upcoming=3):
         """Waypoints from pos through the next `upcoming` crossings; None if the next gate is unknown."""
         pts = [pos.copy()]
-        self.centres = []
+        self.centres, self.far = [], []
         prev = cmap.by_number((passed - 1) % cmap.n + 1) if passed else None
         last = None
         if prev is not None and self.exit_for == passed:   # leave the gate just passed along its axis first
@@ -854,18 +948,18 @@ class Planner:
                     n = np.array([leg[0], leg[1], 0.0]) / float(np.linalg.norm(leg[:2]))
             if self.cross_off.get(num):
                 c = c + self.cross_off[num] * np.array([-n[1], n[0], 0.0])
-            ref = prev.center + 1.6 * prev.normal if prev is not None else pos
-            for p in cmap.panels:
-                if p["dir"] is None or not p.get("ready", True):
-                    continue
+            ref0 = prev.center + 1.6 * prev.normal if prev is not None else pos
+            for p in cmap.solid_panels(self.spec["obstacles"]["count"]):
                 pc = p["center"]
-                seg = c - ref
-                # a panel on the segment from the previous gate to this one
-                tpar = float(np.dot(pc[:2] - ref[:2], seg[:2]) / max(np.dot(seg[:2], seg[:2]), 1e-9))
-                if not 0.1 < tpar < 0.9:
-                    continue
-                foot = ref[:2] + tpar * seg[:2]
-                if np.linalg.norm(pc[:2] - foot) > self.spec["obstacles"]["width_m"] / 2 + 1.5:
+                # a panel on the segment from the previous gate to this one, or from where the line now starts
+                # (the drone off the leg after a search) to this one
+                for ref in ((ref0, pts[-1]) if j == 0 else (ref0,)):
+                    seg = c - ref
+                    tpar = float(np.dot(pc[:2] - ref[:2], seg[:2]) / max(np.dot(seg[:2], seg[:2]), 1e-9))
+                    foot = ref[:2] + tpar * seg[:2]
+                    if 0.1 < tpar < 0.9 and np.linalg.norm(pc[:2] - foot) <= self.spec["obstacles"]["width_m"] / 2 + 1.5:
+                        break
+                else:
                     continue                      # the panel is not across this leg
                 d = p["dir"]
                 half = self.spec["obstacles"]["width_m"] / 2 + 1.4
@@ -895,6 +989,7 @@ class Planner:
             off_v = (pos - c) - s * n if j == 0 else np.zeros(3)
             off = float(np.linalg.norm(off_v))
             self.centres.append(c)
+            self.far.append(tr.near_w == 0 and not tr.exact and not cmap.exact)
             lat = np.array([-n[1], n[0], 0.0])
             side = 1.0 if float(off_v @ lat) >= 0 else -1.0
             w = self.spec["gates"]["opening_width_m"] / 2 + 1.6
@@ -962,6 +1057,11 @@ class Planner:
         rebuilt when a gate is passed and every 0.5 s (the map improves); between rebuilds the drone tracks it: the
         closest point, the line's velocity LEAD_S ahead and a pull back onto the line."""
         speed = float(np.linalg.norm(vel))
+        nxt = cmap.by_number(passed % cmap.n + 1) if passed < cmap.total else None
+        if nxt is not None and self.line_gate is not None and self.line is not None and (
+                float(np.linalg.norm(nxt.center - self.line_gate[0])) > self.MOVED_M
+                or float(nxt.normal @ self.line_gate[1]) < math.cos(math.radians(self.MOVED_DEG))):
+            self.special = True                   # the near view moved the next gate: the old line misses it
         if self.line is None or passed != self.line_passed or t_now - self.line_t > 0.5 or self.special:
             self.special = False
             pts = self.points(pos, cmap, passed)
@@ -974,6 +1074,7 @@ class Planner:
             v, ds = self.profile(path, max(speed, 1.0))
             self.line, self.vprof, self.ds = path, v, ds
             self.line_passed, self.line_t = passed, t_now
+            self.line_gate = None if nxt is None else (nxt.center.copy(), nxt.normal.copy())
             half = max(4, len(path) // 2)
             self.j = int(np.argmin(np.linalg.norm(path[:half] - pos, axis=1)))
         path, ds = self.line, self.ds
@@ -1007,9 +1108,12 @@ class Planner:
                     v[ih:] = 0.0                  # on the line until the hold point: stop there
                     mode = "to_hold"
         v = np.minimum(v, vmax)
-        for c in self.centres:                    # through a gate at most V_GATE
-            near = np.linalg.norm(path - c, axis=1) < 2.0
-            v[near] = np.minimum(v[near], self.V_GATE)
+        for c, far in zip(self.centres, self.far):   # through a gate at most V_GATE; towards a gate seen only from
+            near = np.linalg.norm(path - c, axis=1) < 2.0     # afar (no near view yet: its estimate may be a metre
+            v[near] = np.minimum(v[near], self.V_GATE)        # off) at most V_FAR within FAR_M, so that the line can
+            if far:                                           # still turn when the near view corrects it
+                close = np.linalg.norm(path - c, axis=1) < self.FAR_M
+                v[close] = np.minimum(v[close], self.V_FAR)
         for i in range(len(v) - 2, j - 1, -1):    # brake for it in time
             v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * self.A_DEC * ds[i]))
         n = len(path)
@@ -1028,13 +1132,12 @@ class Planner:
         return (cmd, look), mode
 
     def _hold_point(self, tr, cmap):
-        """Where to wait for a shutter: HOLD m before the gate on its axis, nearer when a panel stands there."""
+        """Where to wait for a shutter: HOLD m before the gate on its axis (shared heats: further back by the start
+        rank), nearer when a panel stands there."""
         c, n = tr.center, tr.normal
-        dist = self.HOLD
+        dist = self.HOLD + self.hold_extra
         ob = self.spec["obstacles"]
-        for p in cmap.panels:
-            if p["dir"] is None:
-                continue
+        for p in cmap.solid_panels(ob["count"]):
             sp = float((c - p["center"]) @ n)     # how far before the gate the panel stands along its axis
             if 0.0 < sp < self.HOLD + 1.5:
                 q = c - sp * n
@@ -1044,11 +1147,20 @@ class Planner:
         return c - dist * n
 
     def _hold(self, pos, vel, point, tr):
+        """To the hold point and stay there. In a shared heat, past it towards the gate (an overshoot), it brakes and
+        lines up sideways instead of backing up along the axis (another drone may be close behind, out of its view),
+        unless it is within BACK_M of the gate's plane."""
         v = 1.6 * (point - pos) - 0.4 * vel
-        n = float(np.linalg.norm(v))
-        if n > 3.0:
-            v *= 3.0 / n
-        return v, math.atan2(tr.normal[1], tr.normal[0])
+        n = tr.normal
+        over = float((pos - point) @ n)               # how far past the hold point, towards the gate
+        if self.shared and over > 0 and float((tr.center - pos) @ n) > self.BACK_M:
+            v = v - min(float(v @ n), 0.0) * n        # no backing up along the axis
+        nv = float(np.linalg.norm(v))
+        if nv > 3.0:
+            v *= 3.0 / nv
+        return v, math.atan2(n[1], n[0])
+
+    BACK_M = 2.5
 
     def _shutter_cap(self, path, v, ds, tr, model, t_now, s_gate, num):
         """(speed cap or None, wait?, lateral crossing offset) so that the drone crosses the shutter gate where and when
@@ -1062,22 +1174,25 @@ class Planner:
         cur = self.cross_off.get(num, 0.0)
         order = [cur] + [y for y in (0.0, -self.CROSS_Y, self.CROSS_Y) if y != cur]
 
-        def side(t):
+        def side(t, before):
             for y in order:
                 if all(abs(shutter_lateral(model, t_now + t + dt) - y) >= self.shutter_margin
-                       for dt in (-0.45, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45, 0.55)):
+                       for dt in np.r_[np.arange(-0.45 - before, -0.1, 0.15), 0.0, 0.15, 0.3, 0.45, 0.55]):
                     return y
             return None
-        y = side(tt)
-        if y is not None:
-            return None, False, y
-        for extra in np.arange(0.05, 8.0, 0.05):
-            y = side(tt + extra)
+        # in a shared heat a copy further back in the file (rank > 0) crosses only where the shutter has been clear
+        # YIELD_S x rank longer before it (the one ahead takes the window's start), if the shutter has such windows
+        for before in ((self.YIELD_S * self.rank, 0.0) if self.rank else (0.0,)):
+            y = side(tt, before)
             if y is not None:
-                need = dist / (tt + extra)
-                if need < 1.2 and s_gate < self.HOLD + 2.5:
-                    return None, True, y
-                return max(need, 1.0), False, y
+                return None, False, y
+            for extra in np.arange(0.05, 8.0, 0.05):
+                y = side(tt + extra, before)
+                if y is not None:
+                    need = dist / (tt + extra)
+                    if need < 1.2 and s_gate < self.HOLD + self.hold_extra + 2.5:
+                        return None, True, y
+                    return max(need, 1.0), False, y
         return None, True, cur
 
 
@@ -1118,6 +1233,18 @@ class Pilot:
         t.exact = True                            # spec start: gate 1's centre and axis exactly
         self.map.tracks.append(t)
 
+    def carry(self, old: "CourseMap"):
+        """Start from the map of the unit before (the event's circuit is the same every unit; the wind, the gusts and
+        the shutters' phases change): its numbered, confirmed gates other than gate 1 (exact from /spec start, seeded
+        at the start) and its solid panels; the shutter models are not carried."""
+        for t in old.tracks:
+            if t.number is not None and t.confirmed and t.number != 1 and not t.exact:
+                c = Track(t.center.copy(), t.normal.copy(), t.weight, t.number, t.min_dist)
+                c.hits, c.near_w, c.confirmed = t.hits, t.near_w, True
+                self.map.tracks.append(c)
+        for p in old.solid_panels(self.spec["obstacles"]["count"]):
+            self.map.panels.append({**p, "center": p["center"].copy(), "dir": p["dir"].copy(), "obs": list(p["obs"])})
+
     def _load_truth(self, t):
         self.map.exact = True
         for k, (c, n) in enumerate(t["gates"]):
@@ -1130,7 +1257,11 @@ class Pilot:
             A, ph = s["amplitude"], s["phase"]
             self.map.shutter_model[s["gate"]] = (om, (A * math.cos(ph), A * math.sin(ph), 0.0), 0.0)
 
-    def command(self, obs, rgb):
+    def command(self, obs, rgb, lead=0.0):
+        """(world velocity, yaw rate) for the state `obs` and its FPV image rgb. lead: the game seconds from the
+        state to the step the command takes effect (the program's own compute and transport time, measured): the
+        plan starts from the state rolled forward over it (the position along the velocity, the heading along the
+        yaw rate); the perception keeps the state itself (the image's pose counts back from it)."""
         robot = obs["robot"]
         if int(obs["gates_passed"]) == 0 and float(obs["time_s"]) < 0.5:
             self._seed_gate1(robot)
@@ -1155,9 +1286,13 @@ class Pilot:
             nxt = [k for k in ((passed + j) % self.map.n + 1 for j in range(2)) if k in self.plan.shutter_gates]
             if nxt:
                 self.per.shutters(hsv, cam_pos, C, self.map, self.spec, t - self.cam.lat, nxt)
-                self._validate_shutters(nxt, t - self.cam.lat)
+                self._validate_shutters(nxt, t - self.cam.lat, pos)
             self.map.merge()
         self._guess_next(pos, passed)
+        if lead > 0:                              # plan from where the drone will be when the command takes effect
+            pos = pos + vel * lead
+            yaw = wrap(yaw + float(np.asarray(robot["angular_velocity_body"], float)[2]) * R[2, 2] * lead)
+            t = t + lead
         cap = None if self.map.complete() else min(self.vmax, 4.5)
         out = self.plan.command(pos, vel, yaw, self.map, passed, t, cap)
         if out is None:
@@ -1166,21 +1301,69 @@ class Pilot:
         else:
             self.search_t0 = None
             (v, look), self.mode = out
+        v = self._panel_guard(pos, np.asarray(v, float))
         yr = float(np.clip(3.0 * wrap(look - yaw), -6.0, 6.0))
         return v, yr
 
-    def _validate_shutters(self, numbers, t_img):
-        """A shutter model must still match the latest observations (the last second), else it is dropped and the
-        pilot waits for a new one."""
+    GUARD_S, GUARD_M, GUARD_DEC = 0.8, 0.7, 6.0   # look-ahead (s), clearance of the panel's face (m), braking (m/s^2)
+
+    def _panel_guard(self, pos, v):
+        """A last check of the commanded velocity against the mapped panels: on course to meet a panel's face within
+        GUARD_S, the drone closes on it no faster than it can brake to GUARD_M from it and slides along the face
+        towards the nearer end (a planned line round the panel never meets its face; a line rebuilt late, a search
+        or a wind gust can)."""
+        ob = self.spec["obstacles"]
+        if not ob["count"]:
+            return v
+        half = ob["width_m"] / 2 + 0.5
+        for p in self.map.solid_panels(ob["count"]):
+            d = p["dir"][:2] / max(float(np.linalg.norm(p["dir"][:2])), 1e-9)
+            u = np.array([-d[1], d[0]])
+            rel = pos[:2] - p["center"][:2]
+            s0, l0 = float(rel @ u), float(rel @ d)
+            vn, vl = float(v[:2] @ u), float(v[:2] @ d)
+            if s0 * vn >= 0 or abs(s0) > 8.0:
+                continue                          # moving away from its face (or far)
+            hit = None
+            for t in np.arange(0.0, self.GUARD_S + 1e-9, 0.05):
+                if abs(s0 + vn * t) < self.GUARD_M and abs(l0 + vl * t) < half:
+                    hit = t
+                    break
+            if hit is None:
+                continue
+            gap = max(abs(s0) - self.GUARD_M, 0.0)
+            allowed = math.sqrt(2 * self.GUARD_DEC * gap)
+            if abs(vn) > allowed:
+                v = v.copy()
+                v[:2] += (abs(vn) - allowed) * math.copysign(1.0, s0) * u
+                side = math.copysign(1.0, l0 + vl * hit) if abs(l0 + vl * hit) > 1e-6 else 1.0
+                v[:2] += side * max(0.0, 2.0 - side * vl) * d     # towards the nearer end, at least 2 m/s
+        return v
+
+    def _validate_shutters(self, numbers, t_img, pos=None):
+        """A shutter model must still match the latest observations (the last second: their median deviation at most
+        0.2 m), else it is dropped and the pilot waits for a new one, fitted from the observations of the last
+        FIT_WINDOW periods. Within COMMIT_M of a gate it is crossing on a timed approach the pilot keeps its model
+        unless the deviation exceeds 0.5 m (close views of a shutter are the least exact; braking there to wait
+        would leave the drone in the shutter's way)."""
+        mo = self.spec["moving_obstacles"]
         for k in numbers:
             model = self.map.shutter_model.get(k)
             obs = [(t, y) for t, y in self.map.shutter_obs.get(k, []) if t_img - t < 1.0]
             if model is None or len(obs) < 5:
                 continue
-            res = [y - shutter_lateral(model, t) for t, y in obs]
-            if float(np.sqrt(np.mean(np.square(res)))) > 0.2:
+            dev = float(np.median(np.abs([y - shutter_lateral(model, t) for t, y in obs])))
+            limit = 0.2
+            tr = self.map.by_number(k)
+            if pos is not None and tr is not None and self.mode == "timed" and k == self.passed % self.map.n + 1:
+                if 0.0 < float(np.dot(tr.center - pos, tr.normal)) < self.COMMIT_M:
+                    limit = 0.5
+            if dev > limit:
                 del self.map.shutter_model[k]
-                self.map.shutter_obs[k] = obs     # refit from the recent observations only
+                keep = Perception.FIT_WINDOW * mo["period_range_s"][1]
+                self.map.shutter_obs[k] = [(t, y) for t, y in self.map.shutter_obs.get(k, []) if t_img - t < keep]
+
+    COMMIT_M = 4.0
 
     def _guess_next(self, pos, passed):
         """Camera, first lap: when the next gate has no number in the map, the unnumbered track (seen from within
@@ -1193,6 +1376,13 @@ class Pilot:
         ref = self.map.by_number((num - 2) % self.map.n + 1) if passed else None
         base = ref.center if ref is not None else pos
         axis = ref.normal if ref is not None else np.array([1.0, 0.0, 0.0])
+        if cur is not None and self._behind_panel(base, cur.center, pos):
+            cur.number = None                     # a guess made before the panel across the way was mapped
+            cur = None
+        leg_panel = self._leg_panel(base, axis) if ref is not None else None
+        if cur is not None and self._beyond_leg_panel(leg_panel, base, cur.center):
+            cur.number = None
+            cur = None
         best = None
         for tr in self.map.tracks:
             if (tr.number is not None and tr is not cur) or tr.hits < 3 or tr.min_dist > 15.0:
@@ -1213,6 +1403,14 @@ class Pilot:
             if any(t is not tr and t.number is not None and np.linalg.norm(t.center - tr.center) < 3.0
                    for t in self.map.tracks):
                 continue                          # a second estimate of a gate already known
+            if self._behind_panel(base, tr.center, pos):
+                continue                          # a panel stands across the way to it and the drone is not round it
+                                                  # yet: the next gate may be hidden behind the panel (the search
+                                                  # goes round the panel's end and looks)
+            if self._beyond_leg_panel(leg_panel, base, tr.center):
+                continue                          # a panel stands across this leg (/spec: across the course between
+                                                  # two consecutive gates): a gate further on than the panel is the
+                                                  # next one only if it is the one behind it
             score = ang + 0.1 * abs(dist - leg) + 0.6 * adv   # the nearest one along the circuit first
             if best is None or score < best[0]:
                 best = (score, tr)
@@ -1223,6 +1421,63 @@ class Pilot:
             self.map.set_number(tr, num, False)
             if np.dot(tr.normal[:2], (tr.center - base)[:2]) < 0:
                 tr.normal = -tr.normal
+
+    def _leg_panel(self, base, axis):
+        """The mapped panel that stands across the leg from the gate at `base` (axis: its way out): ahead of it
+        (within 1.35 rad of its axis), within 16 m, and next along the circuit (counter-clockwise round the hall's
+        centre, at most a leg's angle on); None if there is none."""
+        ob = self.spec["obstacles"]
+        best = None
+        for p in self.map.solid_panels(ob["count"]):
+            d = (p["center"] - base)[:2]
+            dist = float(np.linalg.norm(d))
+            if not 1.0 < dist < 16.0:
+                continue
+            if math.acos(max(-1.0, min(1.0, float(d @ axis[:2]) / dist))) > 1.35:
+                continue
+            a0 = math.atan2(base[1] - self.per.centre[1], base[0] - self.per.centre[0])
+            a1 = math.atan2(p["center"][1] - self.per.centre[1], p["center"][0] - self.per.centre[0])
+            if not 0.0 < (a1 - a0) % (2 * math.pi) < 3.0 * math.pi / self.map.n + 0.2:
+                continue
+            if best is None or dist < best[0]:
+                best = (dist, p)
+        return None if best is None else best[1]
+
+    def _adv(self, a, b):
+        """The counter-clockwise angle round the hall's centre from a to b (0 .. 2 pi)."""
+        c = self.per.centre
+        return (math.atan2(b[1] - c[1], b[0] - c[0]) - math.atan2(a[1] - c[1], a[0] - c[0])) % (2 * math.pi)
+
+    def _beyond_leg_panel(self, p, base, x):
+        """x lies further along the circuit from base than the leg's panel p and the way base -> x misses it."""
+        return p is not None and self._adv(base, x) > self._adv(base, p["center"]) and not self._crosses(
+            p, base, x, 1.0)
+
+    def _crosses(self, p, a, b, margin):
+        """The segment a -> b crosses the panel p's plane within its width / 2 + margin of its centre."""
+        d = p["dir"][:2] / max(float(np.linalg.norm(p["dir"][:2])), 1e-9)
+        u = np.array([-d[1], d[0]])
+        c = p["center"][:2]
+        sa, sb = float((a[:2] - c) @ u), float((b[:2] - c) @ u)
+        if sa * sb >= 0:
+            return False
+        x = a[:2] + (b[:2] - a[:2]) * (sa / (sa - sb))
+        return abs(float((x - c) @ d)) < self.spec["obstacles"]["width_m"] / 2 + margin
+
+    def _behind_panel(self, a, b, pos):
+        """A mapped panel crosses the segment a -> b (within its width + 0.5 m) and pos is on a's side of it."""
+        ob = self.spec["obstacles"]
+        for p in self.map.solid_panels(ob["count"]):
+            d = p["dir"][:2] / max(float(np.linalg.norm(p["dir"][:2])), 1e-9)
+            u = np.array([-d[1], d[0]])
+            c = p["center"][:2]
+            sa, sb, sp = float((a[:2] - c) @ u), float((b[:2] - c) @ u), float((pos[:2] - c) @ u)
+            if sa * sb >= 0 or sp * sa <= 0:
+                continue                          # the segment does not cross its plane, or the drone is past it
+            x = a[:2] + (b[:2] - a[:2]) * (sa / (sa - sb))
+            if abs(float((x - c) @ d)) < ob["width_m"] / 2 + 0.5:
+                return True
+        return False
 
     def _search(self, pos, vel, yaw, t):
         """No next gate in the map: follow the circuit's typical loop (an ellipse round the hall's centre, 17.5 x 9 m,
@@ -1244,17 +1499,17 @@ class Pilot:
         th = math.atan2((pos[1] - c[1]) / b, (pos[0] - c[0]) / a) + 0.45
         goal = np.array([c[0] + a * math.cos(th), c[1] + b * math.sin(th)])
         goal = np.clip(goal, self.per.lo[:2] + 3.0, self.per.hi[:2] - 3.0)
-        for p in self.map.panels:                 # a panel ahead may hide the next gate: go round its end
-            if p["dir"] is None:
-                continue
+        # a panel ahead may hide the next gate: go round its end
+        for p in self.map.solid_panels(self.spec["obstacles"]["count"]):
             rel = p["center"][:2] - pos[:2]
             dist = float(np.linalg.norm(rel))
             ahead = goal - pos[:2]
             if 1.0 < dist < 15.0 and float(rel @ ahead) > 0:
                 half = self.spec["obstacles"]["width_m"] / 2 + 1.5
-                ends = [p["center"][:2] + s * half * p["dir"][:2] for s in (1.0, -1.0)]
-                goal = min(ends, key=lambda e: float(np.linalg.norm(e - goal)))
-                break
+                d2 = p["dir"][:2] / max(float(np.linalg.norm(p["dir"][:2])), 1e-9)
+                side = 1.0 if float((pos[:2] - p["center"][:2]) @ d2) >= 0 else -1.0
+                goal = p["center"][:2] + side * half * d2   # round the end on the drone's own side (the far end's
+                break                                       # way would cross the face)
         d = goal - pos[:2]
         dn = max(float(np.linalg.norm(d)), 1e-6)
         z = self.last_z if self.last_z is not None else 2.4
@@ -1352,7 +1607,7 @@ def keep_clear(v, pos, others):
     return float(min(1.0, max(0.0, s)))
 
 
-CPA_S, CLEAR_M = 1.5, 0.6                     # look-ahead (s) and the closest approach that counts as meeting
+CPA_S, CLEAR_M = 2.0, 0.8                     # look-ahead (s) and the closest approach that counts as meeting
 
 
 class Traffic:
@@ -1395,6 +1650,30 @@ class Traffic:
         return v * keep_clear(v, pos, [(p, vo) for p, vo, _ in self.tracks])
 
 
+class Clock:
+    """A decision's compute time on this process's clock, in game seconds at the match's pace: /spec timing period_s
+    (the wall seconds of one control step: control_dt x slowdown) turns the recent decisions' mean wall time into
+    control steps. Without a wall pace in /spec (in-process play: no wall clock, a decision takes no game time) every
+    lead is 0, so in-process matches stay a function of their inputs."""
+
+    def __init__(self, spec, first_s=0.03):
+        tm = spec.get("timing") or {}
+        self.period = float(tm.get("period_s") or 0.0)
+        self.dt = float((spec.get("race_timing") or {}).get("control_dt_s") or tm.get("control_dt") or 0.01)
+        self.mean = first_s                       # wall seconds (before the first decision: a camera decision's ~30 ms)
+
+    def done(self, wall_s):
+        self.mean = 0.7 * self.mean + 0.3 * float(wall_s)
+
+    def steps(self) -> float:
+        return self.mean / self.period if self.period > 0 else 0.0
+
+    def lead_s(self, extra_steps) -> float:
+        if self.period <= 0:
+            return 0.0
+        return min(self.steps() + float(extra_steps), 15.0) * self.dt
+
+
 class Reference:
     """The camera-only reference pilot (truth=None) or its truth variant (truth: a function heat -> the course,
     set by the screening hooks). It commands `fly` every CADENCE game seconds. In the duel one copy cruises d faster
@@ -1405,6 +1684,7 @@ class Reference:
     with the drones it sees (Traffic: from the image, also in the truth variant)."""
 
     VMAX = 25.0                                   # the fly limit: the line's curvature decides
+    CARRY = True                                  # a new unit's pilot starts from the last unit's map (same circuit)
 
     def __init__(self, spec, seat, seed=0, truth=None):
         self.spec, self.seat, self.seed = spec, seat, int(seed)
@@ -1413,6 +1693,7 @@ class Reference:
         self.truth = truth
         self.heat, self.pilot, self.next_t = None, None, 0.0
         self.traffic, self.go_t = None, 0.0
+        self.clock = Clock(spec)
 
     def act(self, view):
         st = view["state"]
@@ -1426,17 +1707,25 @@ class Reference:
                 faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"
                 f = 1 + d if self.seat == faster else 1 - d
             truth = self.truth(self.heat) if self.truth is not None else None
+            old = self.pilot
             self.pilot, self.next_t = Pilot(self.spec, self.VMAX * f, truth), 0.0
+            if old is not None and truth is None and self.CARRY:
+                self.pilot.carry(old.map)
             self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
             if self.shared:
                 self.pilot.slot = int(st.get("start_slot") or 0)
                 self.traffic = Traffic(self.pilot.cam)
-                lane, self.go_t = start_lane(int(st.get("start_slot") or 0),
-                                             int((self.spec.get("other_drones") or {}).get("count", 1)) + 1,
-                                             exact=self.truth is not None)
+                slot = int(st.get("start_slot") or 0)
+                slots = int((self.spec.get("other_drones") or {}).get("count", 1)) + 1
+                lane, self.go_t = start_lane(slot, slots, exact=self.truth is not None)
+                self.go_t = max(self.go_t, self.start_gap(slot, slots, f))
+                self.pilot.plan.rank = self.start_rank(slot, slots, f)
+                self.pilot.plan.shared = True
+                self.pilot.plan.hold_extra = self.HOLD_SPACING_M * self.pilot.plan.rank
                 self.pilot.plan.cross_off[1] = lane
         if st["time_s"] < self.next_t - 1e-6:
             return None
+        w0 = time.perf_counter()
         rgb = image_of(view) if (self.truth is None or self.shared) else None
         if rgb is None and (self.truth is None or self.shared):
             return None
@@ -1444,13 +1733,48 @@ class Reference:
         self.next_t = st["time_s"] + CADENCE
         if self.shared and st["time_s"] < self.go_t:
             return fly_cmd(np.zeros(3), 0.0)
-        v, yr = self.pilot.command(st, rgb if self.truth is None else None)
+        v, yr = self.pilot.command(st, rgb if self.truth is None else None, self.lead_s())
         if self.traffic is not None:
             self.traffic.see(rgb, rgb_to_hsv(rgb), st["robot"], float(st["time_s"]) - self.pilot.cam.lat)
             tr = self.pilot.map.by_number(int(st["next_gate"]))
             v = self.traffic.adjust(v, np.asarray(st["robot"]["position"], float),
                                     None if tr is None else (tr.center, tr.normal))
+        self.clock.done(time.perf_counter() - w0)
         return fly_cmd(v, yr)
+
+    START_GAP_S = 0.5
+
+    def start_gap(self, slot, slots, f) -> float:
+        """The reference's own start delay in a shared heat, so that its copies leave in single file and each follows
+        the one ahead in view (side by side, neither sees the other: they met at the first gates): in the duel the
+        slower copy (f < 1) waits START_GAP_S; in the race the inner right slot waits START_GAP_S and the outer slots
+        2 and 3 x START_GAP_S (left, right)."""
+        if slots == 2:
+            return self.START_GAP_S if f < 1.0 else 0.0
+        if slots == 4:
+            return {1: 0.0, 2: 1.0, 0: 2.0, 3: 3.0}.get(slot, 0.0) * self.START_GAP_S
+        return 0.0
+
+    HOLD_SPACING_M = 2.5
+
+    def start_rank(self, slot, slots, f) -> int:
+        """The reference's place in the single file of a shared heat (start_gap's order; format match: its slot),
+        which also spaces the copies' hold points before a shutter gate (each waits HOLD_SPACING_M further back
+        than the one ahead: never at the same point)."""
+        if slots == 2:
+            return (1 if f < 1.0 else 0) if self.duel else slot
+        if slots == 4:
+            return {1: 0, 2: 1, 0: 2, 3: 3}.get(slot, 0)
+        return 0
+
+    def lead_s(self) -> float:
+        """The game seconds from a decision's state to the step its command takes effect: the decision's own compute
+        time (this process's clock, the recent decisions' mean) in control steps at the match's pace (/spec timing
+        period_s: the wall seconds of one control step), plus EFFECT_STEPS (the act takes effect at the next step
+        boundary, the velocity controller ticks every 2 steps). 0 where /spec gives no wall pace (in-process play)."""
+        return self.clock.lead_s(self.EFFECT_STEPS)
+
+    EFFECT_STEPS = 1.5
 
     def review(self, reply):
         return ("reference pilot: unit over; the next unit maps the course again",
@@ -1520,24 +1844,33 @@ class Lowering:
     commands by a velocity skill called in the player's own process (a new skill memory every heat). command() is
     called at every decision point: with the latest fly decision when there is one (fly), else the skill's step()
     (its velocity loop between decisions; zero velocity with the heading held before the first and after a fly's
-    duration). The acro command holds DURATION game seconds (refreshed at every call)."""
+    duration). The skill sees the state the command will meet: the telemetry rolled out over the command's lead
+    (the steps from the state to the command's effect: the layer's delay, 0 at the low level, plus the program's own
+    compute and transport time, measured by the caller) with the acro command in force (the toolkit's vehicle
+    model). The acro command holds one control step longer than the loop's last step between commands (at least
+    DURATION, at most DURATION_MAX):
+    when the program is late (a camera decision under way), the rates end and the attitude holds (sticks centred,
+    the throttle kept) instead of turning on."""
 
-    DURATION = 0.1
+    DURATION, DURATION_MAX = 0.03, 0.1           # s: at least 3 steps, else one step more than the loop's last step
     PREDICT = True
 
     def __init__(self, spec, path=None):
         self.spec, self.path = spec, path
         self.mod, self.heat, self.qm = None, None, None
+        self.last_k = None
         # the act's lead (core 0.5.0: an act takes effect at r + L): game spec action.layer_delay_steps (+ the
         # layer's effect delay), 0 at the low level; it used to be the declared reaction delay D = 3, now removed
         act, tm = spec.get("action") or {}, spec.get("timing") or {}
         self.delay = int(act.get("layer_delay_steps") or 0) + int(tm.get("effect_delay_steps") or 0)
 
-    def predicted(self, st):
-        """The state the command will meet: the observed telemetry rolled out over the act's lead with the acro
-        command in force (the toolkit's vehicle model, no wind), the step advanced by the lead (none at lead 0)."""
+    def predicted(self, st, lead=None):
+        """The state the command will meet: the observed telemetry rolled out over `lead` steps (default the layer's
+        delay) with the acro command in force (the toolkit's vehicle model, no wind), the step advanced by the lead
+        (none at lead 0)."""
         k = int(st.get("step", st.get("tick", 0)))
-        if not self.PREDICT or not self.delay:
+        n = self.delay if lead is None else max(0, int(lead))
+        if not self.PREDICT or not n:
             return {**st, "step": k}
         if self.qm is None:
             self.qm = sys.modules["quad_model"]   # the toolkit's vehicle model, as the skill imported it
@@ -1545,17 +1878,17 @@ class Lowering:
         c = st.get("command") or {}
         th = float(c.get("throttle", q.hover_throttle()))
         tick, until = int(st.get("tick", 0)), int(st.get("command_until_tick", 0))
-        for i in range(self.delay):
+        for i in range(n):
             q.step(th, c.get("rates", [0.0, 0.0, 0.0]) if tick + i < until else [0.0, 0.0, 0.0])
         robot = {**st["robot"], "position": q.pos.tolist(), "velocity": q.vel.tolist(),
                  "quaternion_wxyz": q.quat.tolist(), "angular_velocity_body": q.omega_body.tolist(),
                  "rotor_speed_rad_s": q.rotor.tolist(), "battery_v": float(q.v_term)}
-        return {**st, "robot": robot, "step": k + self.delay}
+        return {**st, "robot": robot, "step": k + n, "tick": tick + n}
 
-    def command(self, st, fly=None):
+    def command(self, st, fly=None, lead=None):
         if self.mod is None or st.get("heat") != self.heat:
             self.mod, self.heat = load_skill(self.path), st.get("heat")
-        state = self.predicted(st)
+        state = self.predicted(st, lead)
         if fly is not None and fly.get("type") == "fly":
             cmd = self.mod.fly(fly["vx"], fly["vy"], fly["vz"], fly["yaw_rate"], fly["duration"], state=state,
                                spec=self.spec)
@@ -1563,7 +1896,11 @@ class Lowering:
             cmd = self.mod.step(state=state, spec=self.spec)
         if not isinstance(cmd, dict) or cmd.get("type") != "acro":
             return None
-        return {**cmd, "duration": max(float(cmd.get("duration", 0.0)), self.DURATION)}
+        k = int(st.get("step", st.get("tick", 0)))
+        gap = k - self.last_k if self.last_k is not None and 0 < k - self.last_k <= 10 else 1
+        self.last_k = k
+        dt = float((self.spec.get("race_timing") or {}).get("control_dt_s") or 0.01)
+        return {**cmd, "duration": round(min(max(self.DURATION, (gap + 1) * dt), self.DURATION_MAX), 4)}
 
 
 def flying(st) -> bool:
@@ -1572,25 +1909,108 @@ def flying(st) -> bool:
 
 class OpenReference(Reference):
     """The low level's open-control oracle (sport.toml [modes.low] oracle_class): the camera reference's decisions
-    (Reference.act: a fly every CADENCE game seconds) lowered locally to acro commands by our reference velocity skill
-    (Lowering), one acro command at every decision point of the loop (every_s; in screening the hooks' period).
+    (decide = Reference.act: a fly every CADENCE game seconds from the FPV image) lowered locally to acro commands by
+    our reference velocity skill (control = Lowering, the state rolled forward over the command's measured lead).
+    Two loops (play, the live match: core/client.py main runs it): a control thread that sends an acro command at
+    every control step (each act's reply is the state at its effect step: the next command answers it at once, its
+    lead the last act's measured steps from state to effect) and a camera thread that observes once per decision and
+    hands the control thread its fly. One loop (act: in-process play, the match's peer pilot): the decision, then the
+    lowering, one acro command per decision point (every_s), its lead this decision's own compute time.
     With `truth` the truth-perception variant (screening calibration)."""
 
-    every_s = 0.01                                # the client loop's wait after each decision (game seconds): one control
+    every_s = 0.01                                # the one loop's wait after each decision (game seconds): one control
                                                   # step (each observation's image already waits for the camera latency)
     PERSIST = True                                # keep-clear only on a drone seen at two decisions in a row
+    EFFECT_STEPS = 1.0                            # a fly decision is lowered at the control thread's next step
 
     def __init__(self, spec, seat, seed=0, truth=None, skill=None):
         super().__init__(spec, seat, seed, truth)
         self.low = Lowering(spec, skill)
 
+    def decide(self, view):
+        """The camera decision: a fly body or None (not yet due, no image)."""
+        if self.traffic is not None and self.PERSIST and not isinstance(self.traffic, Persistent):
+            self.traffic = Persistent(self.traffic)
+        return Reference.act(self, view)
+
+    def control(self, st, fly=None, lead=0):
+        """The acro command for the state st (with a new fly decision or None), lead steps before it takes effect."""
+        return self.low.command(st, fly, self.low.delay + int(lead))
+
     def act(self, view):
         st = view["state"]
         if not flying(st):
             return None
-        if self.traffic is not None and self.PERSIST and not isinstance(self.traffic, Persistent):
-            self.traffic = Persistent(self.traffic)
-        return self.low.command(st, super().act(view))
+        w0 = time.perf_counter()
+        fly = self.decide(view)
+        lead = 0                                  # in-process: the act takes effect at once
+        if self.clock.period > 0:                 # live: this decision's compute so far + the next step boundary
+            lead = int(round((time.perf_counter() - w0) / self.clock.period + 1.0))
+        return self.control(st, fly, lead)
+
+    def play(self, c):
+        """The live loop (core/client.py main: the session is open and started). Returns the final state."""
+        import threading
+        sys.setswitchinterval(0.0005)             # the control thread gets the interpreter within ~1 ms of its reply
+        period = self.clock.period or 0.01
+        box = {"fly": None, "done": False, "error": None}
+        lock = threading.Lock()
+        cam = type(c)(c.base, c.seat)             # a Seat of its own (core/client.py: one Seat per thread)
+
+        def camera():
+            last = None
+            try:
+                while not box["done"]:
+                    t_obs = time.monotonic()
+                    view = cam.call("observe", {})
+                    now = view.get("now") or {}
+                    if now.get("done"):
+                        break
+                    obs = view.get("observation") or {}
+                    fr = (obs.get("frames") or [{}])[0].get("step")
+                    due = 0.05
+                    if now.get("world") == "running" and flying(now) and fr != last:
+                        last = fr
+                        body = self.decide({"state": now, "observation": obs})
+                        if body is not None:
+                            with lock:
+                                box["fly"] = body
+                        due = self.next_t - float(now.get("time_s", 0.0))
+                    wait = max(0.8 * period, due / self.clock.dt * period - (time.monotonic() - t_obs))
+                    time.sleep(min(wait, 0.5))
+            except Exception as exc:  # noqa: BLE001 - the control thread ends the loop and re-raises
+                box["error"] = exc
+            finally:
+                box["done"] = True
+
+        th = threading.Thread(target=camera, name="drone-camera", daemon=True)
+        th.start()
+        st, lead = c.call("status", {}), 1
+        try:
+            while not st.get("done"):
+                if box["error"] is not None:
+                    raise box["error"]
+                if st.get("world") == "frozen" and st.get("phase") == "review" and not (st.get("ready") or {}).get(
+                        c.seat):
+                    why, plan = self.review(st)
+                    c.call("ready", {"why": why, "plan": plan})
+                if st.get("world") == "running" and flying(st):
+                    with lock:
+                        fly, box["fly"] = box["fly"], None
+                    cmd = self.control(st, fly, lead)
+                    if cmd is not None:
+                        rep = c.act(cmd)
+                        if rep.get("now") and rep.get("effect_step") is not None and not rep.get("http_status"):
+                            lead = min(max(1, int(rep["effect_step"]) - int(st.get("step", 0))), 10)
+                            st = rep["now"]
+                            continue
+                        st = rep.get("now") or c.call("status", {})
+                        continue
+                st = (c.call("wait", {"dt": 0.01 if flying(st) else 0.05}).get("now") or c.call("status", {}))
+        finally:
+            box["done"] = True
+            th.join(timeout=5.0)
+        return st
 
 
 class Persistent:

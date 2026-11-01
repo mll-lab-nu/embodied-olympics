@@ -70,24 +70,10 @@ def gpu_table() -> list[dict]:
 
 
 def mig_table(text: str | None = None) -> list[dict]:
-    """[{"gpu": index, "profile", "device", "uuid"}] of the MIG instances (`nvidia-smi -L`; [] without MIG, GPUs or
-    the tool). A line "  MIG 2g.48gb+gfx Device  0: (UUID: MIG-...)" belongs to the "GPU i: ..." line above it."""
-    import re  # noqa: PLC0415
-    if text is None:
-        try:
-            text = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=30).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            return []
-    out, gpu = [], None
-    for line in (text or "").splitlines():
-        g = re.match(r"\s*GPU\s+(\d+):", line)
-        if g:
-            gpu = g.group(1)
-            continue
-        m = re.match(r"\s*MIG\s+(\S+)\s+Device\s+(\d+):\s*\(UUID:\s*([^)]+)\)", line)
-        if m and gpu is not None:
-            out.append({"gpu": gpu, "profile": m.group(1), "device": m.group(2), "uuid": m.group(3).strip()})
-    return out
+    """[{"gpu": index, "profile", "device", "uuid"}] of the host's MIG instances (`nvidia-smi -L`; tools/pool_alloc.py
+    mig_instances, the allocator's own reading)."""
+    from framework.run import alloc  # noqa: PLC0415
+    return alloc.PA.mig_instances(text)
 
 
 def gpu_processes() -> dict[str, list[int]]:

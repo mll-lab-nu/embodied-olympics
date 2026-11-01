@@ -229,7 +229,14 @@ def gpu_class_matches(want: str, name: str) -> bool:
     if not profile:
         return True
     mig = re.search(r"\bMIG\s+(\S+)", str(name))
-    return bool(mig) and norm(profile) == "mig" + norm(mig.group(1))
+    if not mig:
+        return False
+    want_p, have_p = str(profile).removeprefix("mig-"), mig.group(1)
+    if "+" in have_p or "+" not in want_p:
+        return norm(want_p) == norm(have_p)
+    # `nvidia-smi -L` names an instance by its base profile ("MIG 2g.48gb" for the RTX PRO 6000 halves, 10-31), not
+    # its "+gfx" variant: the base must agree; the graphics part is not visible in the listing
+    return norm(want_p.split("+", 1)[0]) == norm(have_p)
 
 
 class Backend(abc.ABC):
@@ -355,8 +362,10 @@ class Backend(abc.ABC):
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
+                plat = int((((getattr(task, "taskspec", None) or {}).get("machine") or {}).get("platform_seat")
+                            or {}).get("vcpu") or 0)      # the platform seat: a whole L3 domain of its own
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
-                                    request["world"]["cpus"], gpu_seats)
+                                    request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
                 cpusets.update({s: env.get(f"RCB_POOL_CPUS_{s}") for s in entries})
                 reservation = {"host": _host(), "cpusets": cpusets,
@@ -376,17 +385,11 @@ class Backend(abc.ABC):
                 "checks": rows, "result": result, "reservation": reservation}
 
     def gpu_models(self) -> list[str]:
-        """The device names of this host's GPUs (nvidia-smi; [] without GPUs): a GPU in MIG mode gives one name per
-        MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets: Chi 10-31, gpu_class_matches)."""
-        from framework.run import admission  # noqa: PLC0415
-        migs = admission.mig_table()
-        out = []
-        for g in admission.gpu_table():
-            if not g.get("name"):
-                continue
-            mine = [m for m in migs if m["gpu"] == g["index"]]
-            out += [f"{g['name']} MIG {m['profile']}" for m in mine] or [str(g["name"])]
-        return out
+        """The device names of this host's allocatable GPU units (tools/pool_alloc.py gpus; [] without GPUs): a GPU
+        in MIG mode gives one name per MIG instance, "<GPU name> MIG <profile>" (the unit a seat gets: Chi 10-31,
+        gpu_class_matches)."""
+        from framework.run import alloc  # noqa: PLC0415
+        return [str(g["name"]) for g in alloc.PA.gpus() if g.get("name")]
 
     @abc.abstractmethod
     def provision(self, plan: Plan): ...
