@@ -558,6 +558,8 @@ PICK_ROUNDS = 100                                         # pick: a match's roun
 LEVEL_VALID = 0.9                                         # pick: a level's technique valid in this share of them
 PICK_NEAR = 0.02                                          # pick: a level's technique within this of its fraction of R
 PICK_TILT_DEG = 56.0                                      # pick: the torso's largest tilt in every round at most this
+PICK_BOLD_R = 0.05                                        # pick: a bold technique at most this x R beyond its level's
+# (the coordinator's option A, 2026-11-01: with bold ones at 0.996 and 1.187 R the reference won 23 % against L2, 0 % L3)
 
 
 def _rounds(job) -> list:
@@ -588,7 +590,7 @@ def _rounds(job) -> list:
 def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds: int = PICK_ROUNDS) -> dict:
     """techniques.json from the ways of --match searches (2026-10-31: R, the reference's mark, is the farthest standing
     throw valid in LEVEL_VALID of a match's rounds; level k throws levels[k] of R, valid as often; its bold technique
-    the farthest beyond it and short of the next level, beyond R for the last, valid in BOLD_VALID of the rounds):
+    the farthest beyond it, at most PICK_BOLD_R x R beyond and short of the next level, valid in BOLD_VALID of the rounds):
     "standing" the R technique, "level<k>" the one nearest levels[k] x R (within PICK_NEAR), "level<k>_bold"; then the
     builtin TECHNIQUE, [spec] reference_m and throws.json. Every candidate's rounds are tried in a pool of `workers`.
     A technique whose torso tilts beyond PICK_TILT_DEG in any round counts as never valid. Returns {name: (way entry,
@@ -639,7 +641,8 @@ def pick(plugin: str, here: str, ways: list, levels: list, workers: int, rounds:
                 raise SystemExit(f"pick: no level{k} technique within {PICK_NEAR} of {frac} R valid in {LEVEL_VALID}")
         lv = [mark[found[f"level{k}"]] for k in range(1, len(levels) + 1)] + [math.inf]
         for k in range(1, len(levels) + 1):
-            bold_ = best([n for n in mark if lv[k - 1] < mark[n] < lv[k]], BOLD_VALID, lambda n: -mark[n])
+            top = min(lv[k], lv[k - 1] + PICK_BOLD_R * R)
+            bold_ = best([n for n in mark if lv[k - 1] < mark[n] <= top], BOLD_VALID, lambda n: -mark[n])
             if bold_:
                 found[f"level{k}_bold"] = bold_
         found["standing"] = far
