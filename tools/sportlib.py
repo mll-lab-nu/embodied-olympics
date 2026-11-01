@@ -264,7 +264,9 @@ def copy_body(spec: dict, dst: Path) -> Path:
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
     for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py"):
         shutil.copy2(src / f, dst / f)
-    for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
+    for f in ("contacts.py", "sensing.py", "gainbound.py"):   # contacts between robots (bodies/README.md §4.2); the
+        # joint sensors (#417: the arbiter imports bodies/sensing.py when a body senses with noise) and the gains'
+        # stability bound (bodies/gainbound.py), where present
         if (src / f).is_file():
             shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
