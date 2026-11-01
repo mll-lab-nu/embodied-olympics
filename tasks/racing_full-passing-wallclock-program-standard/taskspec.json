@@ -43,9 +43,13 @@
   "fits": true,
   "machine_vcpu": 48,
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 1,
+    "threads": 1,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 8
   },
   "platform_seat": {
    "vcpu": 8
