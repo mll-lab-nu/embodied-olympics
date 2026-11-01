@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ef5de89e51c21812feb55a8468f6fe85569b1022cdd7276d025410f3bfe7b0d6",
+   "digest": "sha256:ed96d6a06e26c9e24de020fffcaafa1464eed526a7ab0ae64ee53ef5fca24181",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-22"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-22"
   },
   "practice_world": {
-   "digest": "sha256:b0acad400a6829a8fc0bacd27a1490c077204e069744f19e1debeb2ff71c3b54",
+   "digest": "sha256:e13e5096081e48eb0c140d32eeed9764022db01e62451dcb89f598ecdbce3070",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-22"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:6e184c15928af7c5ff235a2ca2473cb62aab82b4c599518126da1adc811a6a4b",
+   "digest": "sha256:5668f4674d65349b7bf7c94ccd0c01534d18837e3b4e5c79e6accd4fab96e293",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ff87e456a63fd6ae1ae84866b5e5ee61b2e23e205e2a08cb178a6d3250a1d42e",
+   "digest": "sha256:40e9c6be1a6c9fc2ecf9663aefcdd7a29f56944963b14d8c16a63eae73947d8d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-22"
   },
   "world_decl": {
-   "digest": "sha256:4e25f1018c12a42f2636b03d7cdb13a1e666735e97c5170ee62cd5ea5fbba151",
+   "digest": "sha256:8be52e0a5b02120336d410de57472df20fa30168d0d1cc6aecf0f8f24cee5fc2",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-22"
   },
   "world_plugin": {
-   "digest": "sha256:6335fd0ef00e39cd051610c5e1b56935ac9ea76ca2310ac665dbaa107d300435",
+   "digest": "sha256:508ca95a37ce7bd44573f2b79dc1c71404a5341f59c4eeacbcc6a185cd38225d",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-22"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:5466f8d14dcdf215e95342885c8c739ee32a1939cbfb1c0607d104b5d8681470",
+   "digest": "sha256:32e5326c83dea5eeb20ba84a90497a034163fa9df96f7fd94a3f8d106f3a0b09",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
