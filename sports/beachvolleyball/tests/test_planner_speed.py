@@ -198,3 +198,42 @@ def test_planner_process_has_the_worlds_actuators():
     assert got.keys() == want.keys()
     for k, v in want.items():
         assert np.array_equal(got[k], v), k
+
+
+def test_fork_preview_is_the_same():
+    """planproc.fork (a receive play's walks tried at once: scripted.Team.rx_grid) gives what the call gives in this
+    process, bit for bit (the fork copies the process as it is: the world, its solo copies)."""
+    import planproc
+    from core.episode import load_plugin
+    from core.sport import MatchConfig
+    sport = load_plugin(str(Path(__file__).resolve().parents[1] / "plugin.py"))
+    pin = type(sport).spec.__globals__["PIN"]
+    m = sport.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                                action_level="low", level=4, params=pin))
+    for _ in range(30):
+        m.step()
+    p = m.W.robot_state(2)
+    walk = {"type": "walk_plan", "goal": [p["x"] + 0.6, p["y"] - 0.4, m.W.walking[2]["vx_max_m_s"]],
+            "face": float(p["yaw"]), "hold_face": True}
+    h = planproc.fork(m.W.preview, 2, walk, 80)
+    want = m.W.preview(2, walk, 80)
+    got = planproc.joined(h)
+    for a, b in zip(want["trunk"] + tuple(x for palm in want["palms"] for x in palm),
+                    got["trunk"] + tuple(x for palm in got["palms"] for x in palm)):
+        assert np.array_equal(a, b)
+
+
+def test_live_lead_follows_the_plans_seconds():
+    """scripted.Team.live_lead: without a clock 0 (the match a function of its inputs); live, a receive play's kind
+    planned as far ahead as LIVE_S (before 3 of its kind), then as LIVE_Q of its last LIVE_N, at the match's pace."""
+    from types import SimpleNamespace
+
+    import scripted
+    T = SimpleNamespace(clock=None, timing={"live_s": {}})
+    assert scripted.Team.live_lead(T, "rx1") == 0
+    T.clock = (0, 0.0, 50.0)                                     # (x2: 50 control steps a wall second)
+    assert scripted.Team.live_lead(T, "rx1") == int(np.ceil(scripted.LIVE_S["rx1"] * 50))
+    T.timing["live_s"]["rx1"] = [0.2, 0.2]
+    assert scripted.Team.live_lead(T, "rx1") == int(np.ceil(scripted.LIVE_S["rx1"] * 50))
+    T.timing["live_s"]["rx1"] = [0.2] * 10 + [0.4]
+    assert scripted.Team.live_lead(T, "rx1") == int(np.ceil(np.quantile([0.2] * 7 + [0.4], scripted.LIVE_Q) * 50))

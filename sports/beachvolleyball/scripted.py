@@ -107,13 +107,23 @@ PUSH_Z0 = (1.0, 1.3, 1.6)                              # m: a block back over th
                                                        # goes over only met higher
 RX = {"iters": 100, "normals": 9}                      # the levels' and the BOSS's block search per play (receive:
                                                        # plan.block_meet's IK rounds and normals; its cost bounded)
-RX_FRESH = {"rx_lead": 2}                              # L3's and the BOSS's receive plays: planned rx_lead control
+RX_FRESH = {"rx_lead": 2, "rx_grid": (0.06, 0.12)}     # L3's and the BOSS's receive plays: planned rx_lead control
                                                        # steps ahead (in place of RX_LEAD and PLAN_LEAD): the fresher
                                                        # a play (its snapshot to its effect), the better the receive
                                                        # (task 30's seat bench, the BOSS, 200 services: lead 20 46
-                                                       # received well, 10 71, 5 82); live, a play comes when planned
-                                                       # (late: its rows skip the steps past, and the arbiter refuses
-                                                       # an arm's rows that jump so: task 30's report)
+                                                       # received well, 10 71, 5 82); live, as far ahead as such plays
+                                                       # take (live_lead). rx_grid: m, a play that previews the walk
+                                                       # tries its goal moved this far too (6 ways each), each in a
+                                                       # fork at once, the best kept (receive; 80 -> 94 of 200)
+LIVE_S = {"receive": 0.35, "rx1": 1.3, "rx": 0.8}      # s: live (a platform seat with a wall clock), a receive play is
+LIVE_Q, LIVE_N = 0.9, 8                                # planned at least as far ahead as this quantile of the pair's
+                                                       # last LIVE_N plays of its kind took (a touch's first; its
+                                                       # second, the walk previewed; the others) at the match's pace,
+                                                       # these before it has 3 (a cluster A Xeon 8592+'s): on time, its
+                                                       # walk and arm take effect at the step its previews start from
+                                                       # (late, the walk starts later than planned, the arm's rows skip
+                                                       # the steps past or are refused: at x2 the BOSS received 17 of
+                                                       # 200 well, on time 33; task 30's report)
 # L1, a beginner: slow (1.0 s), sees the ball 4 x as noisily as the camera reference, aims loose, serves high, short
 # and in the middle, plays every ball straight back. eyes: the level's sight, x the camera reference's noise
 # (revision 18, task 27's bench: the receive is limited by the sight, not the arm or the legs; L3 1 -> 0.25 received
@@ -241,7 +251,7 @@ class Team:
         self.clock = None                               # a platform seat live (Seat.decide): (the world's step it last
                                                         # heard of, the wall clock then, steps a wall second): now_k
         self.timing = {"jobs": 0, "late": 0, "late_steps": [], "plan_s": [], "serve_s": [], "waited_s": [],
-                       "inline": 0}                     # (adopted)
+                       "inline": 0, "live_s": {}}       # (adopted; live_s: a seat's receive plays by kind, live_lead)
         self.ch = {}                                    # robot -> (placement, channels): plan.channels
         self.control = "open" if robots[0] in match.W.open else "arbiter"   # its robots' arbiter: its strokes' table and
                                                         # its services' recipes measured on it
@@ -327,10 +337,13 @@ class Team:
         fresh = self.tech.get("rx_lead") if self.lead else None        # (a receive play: tech rx_lead)
         lead = (SERVE_LEAD if gate == "serve" else fresh if fresh and gate in ("receive", "rx") else
                 RX_LEAD if gate == "receive" and self.lead else self.lead) + (self.lag or 0)
+        kind = ("rx1" if self.block is not None and not self.block["steps"] else gate) if gate == "rx" else gate
+        if fresh and kind in LIVE_S:
+            lead = max(lead, (self.lag or 0) + self.live_lead(kind))
         self.n_jobs += 1
         if self.pool is None:
             self.pool = planproc.Worker(m.W.xml, m.W.n, m.W.model, self.procs)
-        self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
+        self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve", "kind": kind}
         ahead = Ahead(m, referee=not self.peer())
         self.job["fut"] = self.pool.submit(think, (type(self), self.lead, saved, ahead, lead, gate, self.clock),
                                            shared=[*m.W.weights(), m.body, m.W.xml])
@@ -389,6 +402,8 @@ class Team:
         if j is not None and "row" not in j and (j["fut"].done() if live else b >= j["k_eff"] - self.lag):
             state, cmds, plan_s = j["fut"].result()            # (the planner's error raised here)
             self.timing["serve_s" if j["serve"] else "plan_s"].append(plan_s)
+            if j["kind"] in LIVE_S:
+                self.timing["live_s"].setdefault(j["kind"], []).append(plan_s)
             j["state"], j["row"] = state, {"type": "scripted", "job": j["id"], "cmds": cmds, "k_eff": j["k_eff"],
                                            "plan_s": round(plan_s, 3), **({"serve": True} if j["serve"] else {})}
             out.append(j["row"])
@@ -416,6 +431,14 @@ class Team:
         """A play's gate (when it may start to plan: the server turned, the hitter standing at its stance): ok; off the
         thread, the gate its snapshot passed passes (its snapshot is `lead` steps older than its world)."""
         return ok or self.passed == name
+
+    def live_lead(self, kind) -> int:
+        """Live (clock): the control steps a receive play of this kind takes at the match's pace (LIVE_Q of the
+        pair's last LIVE_N, LIVE_S before 3); 0 without a clock."""
+        if self.clock is None:
+            return 0
+        v = self.timing["live_s"].get(kind, [])[-LIVE_N:]
+        return math.ceil((float(np.quantile(v, LIVE_Q)) if len(v) >= 3 else LIVE_S[kind]) * self.clock[2])
 
     def now_k(self) -> float:
         """The world's step now: the match's own; a platform seat's play planned live (clock), the step the world
@@ -605,6 +628,8 @@ class Team:
         goal = stand + (np.asarray(b["goal"], float) - b["stand"])         # (the stance moved with the ball's path)
         walked = "tR" in b and b["miss"] < RX_THERE and math.dist(stand, b["stand"]) < RX_THERE
         b.update(jump=False, arm=arm, az=az, n=n, p=centre, stand=stand, goal=goal)
+        if not walked and self.tech.get("rx_grid"):          # (the walk's goals tried at once: rx_grid)
+            return self.rx_grid(b, goal, (who, arm, n, stand, yaw, near, st, ball, over, int(round(t * P.RATE))))
         if not walked:                                       # the walk: previewed, its goal moved
             tp, tR, v = W.preview(who, self.rx_walk(who, goal, yaw), int(round(t * P.RATE)))["trunk"]
             braced, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
@@ -617,6 +642,36 @@ class Team:
                                functools.partial(self.rx_rows, st["arm_targets"], arm), st, b["v"], ball,
                                RX_PREVIEWS if walked else RX_WALK_PREVIEWS, over)
         self.rx_sent(b, aim)
+
+    def rx_grid(self, b, goal, args):
+        """The walk's goal and the goals tech rx_grid off it (6 ways each), each walked and its arm aimed
+        (rx_walked; the others in forks at once); the one whose arm receives the ball in its preview, nearest its plan,
+        kept and sent."""
+        who, yaw = args[0], args[4]
+        goals = [goal + r * np.array([math.cos(a), math.sin(a)]) for i, r in enumerate(self.tech["rx_grid"])
+                 for a in np.arange(6) * math.pi / 3 + i * math.pi / 6]
+        forks = [planproc.fork(self.rx_walked, g, *args) for g in goals]
+        tries = [self.rx_walked(goal, *args)] + [planproc.joined(f) for f in forks]
+        got = min(tries, key=lambda c: (True, 1.0) if c["aim"] is None else (not c["aim"][4], c["aim"][3]))
+        b.update({k: got[k] for k in ("goal", "tz", "tR", "v", "miss")})
+        self.send(who, self.rx_walk(who, b["goal"], yaw))
+        self.rx_sent(b, got["aim"])
+
+    def rx_walked(self, goal, who, arm, n, stand, yaw, near, st, ball, over, k_t) -> dict:
+        """A receive play's walk to `goal` previewed until the contact (k_t steps on), its goal moved by where the
+        preview stops it and by the palm's heel's miss of the ball's path (RX_AIM at most), then the arm aimed on the
+        trunk at the stance as the preview has it (aimed_block, RX_WALK_PREVIEWS): {goal, tz, tR, v, miss, aim}."""
+        m, W = self.m, self.m.W
+        tp, tR, v = W.preview(who, self.rx_walk(who, goal, yaw), k_t)["trunk"]
+        braced, _ = self.braced(tR, np.asarray(st["joints"][P.WAIST_YAW:P.WAIST_YAW + 3], float), n)
+        d = P.block_miss(m.body, self.flight.r, st["arm_targets"], arm, n, (np.r_[stand, tp[2]], braced), near,
+                         swing=self.tech.get("swing", 0.0))
+        out = {"goal": self.rx_aim(stand, goal + (stand - tp[:2]) + (0.0 if d is None else d[:2])), "tz": float(tp[2]),
+               "tR": tR, "v": v, "miss": math.dist(stand, tp[:2])}
+        out["aim"] = self.aimed_block(who, arm, n, (np.r_[stand, out["tz"]], tR), near,
+                                      [self.rx_walk(who, out["goal"], yaw)], functools.partial(self.rx_rows,
+                                      st["arm_targets"], arm), st, v, ball, RX_WALK_PREVIEWS, over)
+        return out
 
     def rx_sent(self, b, aim):
         """The arm aimed (aimed_block's result, or None: the arm as it was) sent; the block's contact and normal with
@@ -694,8 +749,9 @@ class Team:
         return stand + off * min(1.0, RX_AIM / max(1e-9, float(np.linalg.norm(off))))
 
     def rx_walk(self, i, goal, yaw):
+        """A walk to `goal` facing yaw, from the play's step (k0: a live play that comes early waits for it)."""
         return {"type": "walk_plan", "goal": [float(goal[0]), float(goal[1]), self.m.W.walking[i]["vx_max_m_s"]],
-                "face": yaw, "hold_face": True}
+                "face": yaw, "hold_face": True, "k0": int(self.m.W.k)}
 
     def rx_rows(self, arms, arm, t, q, fix=False):
         """A block's arm rows from the arms sent now to `arm`'s angles q, t s before the contact (plan.block_rows; too

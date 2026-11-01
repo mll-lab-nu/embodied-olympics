@@ -55,6 +55,37 @@ def pmap(fn, jobs: list) -> list:
     return list(_POOL.map(_call, [(fn, a) for a in jobs]))
 
 
+def fork(fn, *args):
+    """fn(*args) in a forked copy of this process (os.fork: its state as it is now, copied on write, nothing pickled
+    but the result), beside what this process does next: a handle for joined(). (The planner's process:
+    scripted.Team.rx_grid.)"""
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:                                         # (the copy: the result down the pipe, then gone at once)
+        os.close(r)
+        try:
+            data = pickle.dumps((True, fn(*args)))
+        except BaseException:                            # noqa: BLE001 (raised again in joined)
+            data = pickle.dumps((False, traceback.format_exc()))
+        with os.fdopen(w, "wb") as f:
+            f.write(data)
+        os._exit(0)
+    os.close(w)
+    return pid, r
+
+
+def joined(h):
+    """A fork's result (waited for)."""
+    pid, r = h
+    with os.fdopen(r, "rb") as f:
+        data = f.read()
+    os.waitpid(pid, 0)
+    ok, out = pickle.loads(data)
+    if not ok:
+        raise RuntimeError(f"a forked call failed:\n{out}")
+    return out
+
+
 def actuators(model) -> dict:
     """The model's actuator arrays (actuator_*): what the world changes after compiling its XML (bodies/servo.py
     implicit_actuators: affine bias, no ctrl clamp, for the implicit PD damping), sent with the scene so that the
