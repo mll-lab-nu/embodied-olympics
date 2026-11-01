@@ -195,6 +195,9 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   when near or blocked. World-level screen (screen/ladder.py, 2 x 10 min, seeds 4101-4116, L4 as team B): 4d beats L3
   16 / 16 (goals 99:8), the truth reference on Loco 16 / 16 (88:5), the dribbling truth reference 15 / 15 (73:13), and
   the truth reference on the nat gait (the strongest scripted play known, which beats L3 15 / 15, 98:9) 14 / 16 (52:23);
+  at x1 (the platform seat, world 16 + seat 8 vCPU, L = 2, cluster A) the Engineer reference JointCamCoach wins 0 / 20
+  against L4 (goals 7:135; the same setup against L3: 5 / 13, HSLPREP step 1) and the Athlete camera reference 0 / 6
+  (2:31); PREPTIME's Opus 2 h program, frozen, wins 3 / 4 against L3 (20:7) and 0 / 4 against L4 (5:22);
   the candidates 4a-4h stay as screening keys (`coach.L4_VARIANTS`; the review doc compares them). L4 is not an official
   calibration level (`[official] levels` stay 2 and 3).
 - **Penalty kick goal for a keeper off its line** (HSL Law 14.1, HSLBUGS 10-29): when the keeper leaves its line or
