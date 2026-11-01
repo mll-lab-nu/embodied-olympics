@@ -1061,13 +1061,16 @@ class Team:
 
     def serve_plan(self, i, tried=()):
         """The service's aim (the level's spread, at the worse receiver, less half our last landing error) and its
-        apex (as high as the level likes if a recipe can, else any legal service), if a recipe reaches it
-        (serve_recipes; not one of `tried`); or None. A search (20 ms of flights): planned off the world thread."""
+        apex (as high as the level likes if a recipe can, else any legal service, else None: any service, the
+        nearest the target, its legality aside: a peer's reading of the wind may leave it none, and it serves all the
+        same, not into 12.4.4's 5 s), if a recipe reaches it (serve_recipes; not one of `tried`); or None. A search
+        (20 ms of flights): planned off the world thread."""
         self.plans()
         h = self.m.side_of_robot(i)
         aim = self.serve_aim(i, h)
         target = aim - self.serve_err.get(h, np.zeros(2))
-        for apex in (HIGH + self.tech["serve_high"], 0.0):    # as high as the level likes, else any legal service
+        for apex in (HIGH + self.tech["serve_high"], 0.0, None):   # as high as the level likes, else any legal
+                                                                  # service, else any
             got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
             if got:
                 break
@@ -1088,10 +1091,11 @@ class Team:
 
     def serve_recipes(self, i, target, h, apex, near=None):
         """The service recipes of the level's families (none of them: of any; serves.json: servefit.py) whose ball the
-        model sends in as a legal service from robot i facing as it stands, nearest target first (tactics.recipe_aim;
-        within `near` m of it if given): [(recipe, heading)]."""
+        model sends in as a legal service (apex None: any service) from robot i facing as it stands, nearest target
+        first (tactics.recipe_aim; within `near` m of it if given): [(recipe, heading)]."""
         st, recs, fam = self.m.W.robot_state(i), self.recipes(), self.tech.get("families")
-        got = T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, self.legal(h, apex),
+        judge = self.legal(h, apex) if apex is not None else (lambda land, top, cross: np.ones(len(land), bool))
+        got = T.recipe_aim(self.flight, recs, (st["x"], st["y"]), target, judge,
                            0.0 if h < 0 else math.pi, SERVE_TURN, st["yaw"], math.pi)
         got = [x for x in got if fam is None or recs[x[0]].get("family") in fam] or got   # (none: any family)
         if near is None:
@@ -1122,7 +1126,7 @@ class Team:
         R, o = P.rot_z(st["yaw"]), np.array([st["x"], st["y"], 0.0])
         B, k_c, v = o + R @ np.array(rec["ball_at"]), rec["k_c"], R @ np.array(rec["v_toss"])
         gains = self.gains if i in W.open else dict(zip(("kp", "kd"), (x.tolist() for x in P.serve_gains(W.arbs[i]))))
-        judge, close = self.legal(s["h"], s["apex"]), self.legal(s["h"], s["apex"], (0.0, 0.0))
+        judge, close = self.legal(s["h"], s["apex"] or 0.0), self.legal(s["h"], s["apex"] or 0.0, (0.0, 0.0))
         T_ = (k_c - rec["k_toss"]) / P.RATE - 0.1                # (about: from the release to the contact)
         p0, calm = W.ball.p + [0.0, 0.0, 0.1], copy.copy(self.flight)
         calm.wind = np.zeros(3)
