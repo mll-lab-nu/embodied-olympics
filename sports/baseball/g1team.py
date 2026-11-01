@@ -125,6 +125,164 @@ class Gravity:
         return out
 
 
+# ------------------------------------------------------------------ the batched drive (bit for bit)
+# Every physics step Players.drive runs each robot's self-collision monitors (bodies/selfcollision.py Monitor.update)
+# and its arbiter's PD and output stage (bodies/control/arbiter.py Arbiter.apply -> bodies/servo.py Actuators.write,
+# the joint sensors bodies/sensing.py JointSensing.measure). Called robot by robot their small numpy calls cost about
+# 6 of a 10 ms control step with nine G1s at x1. Here the contacts' pair keys are found once for every monitor, and the
+# PD and the stage run once on the rows of all the robots: the same elementwise operations on the same numbers, so the
+# same bits (checked: the per-step state hashes of a duel and a single match against the per-robot code). The library
+# files stay untouched (they are the seats' toolkit, sha256-pinned); the batch runs only while the three functions are
+# the code it reproduces (BATCHED: their source's sha256), else each robot's own apply.
+BATCHED = "38cbb6ac59583e7a"
+
+
+def _source_hash() -> str | None:
+    import hashlib
+    import inspect
+    from bodies import servo as SV
+    try:
+        from bodies import sensing as SN
+        fns = (Arbiter.apply, SV.Actuators.write, SV.Actuators.limit, SN.JointSensing.measure)
+        return hashlib.sha256("".join(inspect.getsource(f) for f in fns).encode()).hexdigest()[:16]
+    except (ImportError, OSError, TypeError):
+        return None
+
+
+_BATCH_OK: list = []                                  # [bool], decided once per process
+_CONSTS: dict = {}                                    # stacked constants of a batch, by the identities they came from
+
+
+def _consts(objs, build):
+    """build() once per tuple of objects (by identity; kept alive here, so an id is not reused): the stacked
+    constants of a batch (joint addresses, limits, sensor parameters), never changed in place."""
+    key = tuple(map(id, objs))
+    hit = _CONSTS.get(key)
+    if hit is None:
+        if len(_CONSTS) > 256:
+            _CONSTS.clear()
+        hit = _CONSTS[key] = (tuple(objs), build())
+    return hit[1]
+
+
+def update_monitors(mons, d):
+    """Monitor.update(d) of every monitor, bit for bit: a monitor none of whose pairs is among this step's contacts
+    and with no contact event open only counts the step (what its update does then); the others run their own."""
+    keys, own = _consts(mons, lambda: _key_table(mons))
+    n = d.ncon
+    hit = set()
+    if keys is None:                                  # monitors sharing a pair or a model: each its own update
+        hit = set(range(len(mons)))
+    elif n and keys.size:
+        g = d.contact.geom[:n]
+        k = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * mons[0].m.ngeom + np.maximum(g[:, 0], g[:, 1])
+        pos = np.minimum(np.searchsorted(keys, k), keys.size - 1)
+        hit = set(own[pos[keys[pos] == k]].tolist())
+    for j, m in enumerate(mons):
+        if j in hit or m.open:
+            m.update(d)
+        else:
+            m.t += 1
+
+
+def _key_table(mons):
+    """Every monitor's pair keys (Monitor.keys: min geom * ngeom + max geom), sorted, and whose they are; (None, None)
+    when two monitors share a key or are of different models."""
+    if not mons:
+        return np.zeros(0, np.int64), np.zeros(0, int)
+    keys = np.concatenate([m.keys for m in mons])
+    own = np.concatenate([np.full(m.keys.size, j) for j, m in enumerate(mons)])
+    if len({id(m.m) for m in mons}) > 1 or np.unique(keys).size != keys.size:
+        return None, None
+    o = np.argsort(keys, kind="stable")
+    return keys[o], own[o]
+
+
+def apply_all(arbs, d, j):
+    """arb.apply(d, j) of every arbiter, bit for bit; the ones of the batch's kind (the plain apply, the implicit
+    stage with the envelope, no rate limit, thermal model or power cap) in batches of one size, substeps and sensing,
+    the others alone. Each robot's motors and sensor stream are its own: the order across robots does not matter."""
+    if not _BATCH_OK:
+        _BATCH_OK.append(_source_hash() == BATCHED)
+    groups: dict = {}
+    for a in arbs:
+        act = a.act
+        act.env = a._env if a.use_envelope else None
+        if (_BATCH_OK[0] and type(a).apply is Arbiter.apply and act.implicit and act.env is not None
+                and act.inertia is not None and act.step_max is None and act.thermal is None and act.power is None):
+            groups.setdefault((a.n, a.substeps, a.sense is None), []).append(a)
+        else:
+            a.apply(d, j)
+    for batch in groups.values():
+        if len(batch) == 1:
+            batch[0].apply(d, j)
+        else:
+            _apply_batch(batch, d, j)
+
+
+def _apply_batch(arbs, d, j):
+    """Arbiter.apply + Actuators.write (+ JointSensing.measure) on the rows of arbs: the same expressions, row-wise."""
+    acts = [a.act for a in arbs]
+    for a in acts:
+        a.stats["steps"] += 1
+        if a._nt[0] is not a.tau_max:
+            a._nt = (a.tau_max, -a.tau_max)
+
+    def build():
+        curves = [a._curve() for a in acts]
+        out = {"qadr": np.stack([a.qadr for a in arbs]), "vadr": np.stack([a.vadr for a in arbs]),
+               "tm": np.stack([a.tau_max for a in acts]), "nt": np.stack([a._nt[1] for a in acts]),
+               "inertia": np.stack([a.inertia for a in acts]), "dt": np.array([[a.dt] for a in acts]),
+               "bias": np.concatenate([a._bias[1] for a in acts]), "aid": np.concatenate([a.aid for a in acts])}
+        out.update(zip(("X1", "X1s", "D", "Y1", "Y2m"), (np.stack([c[i] for c in curves]) for i in range(5))))
+        if arbs[0].sense is not None:
+            out.update({f: np.stack([getattr(a.sense, f) for a in arbs]) for f in ("quantum", "q_std", "q_std_v",
+                                                                                   "qd_std")})
+        return out
+    objs = [x for a in arbs for x in (a, a.qadr, a.vadr, a.act, a.act.env, a.act.tau_max, a.act._nt[1], a.act.inertia,
+                                      a.act.aid, a.act._bias[1], a.sense)]
+    C = _consts(objs, build)
+    q, qd = d.qpos[C["qadr"]], d.qvel[C["vadr"]]
+    if arbs[0].sense is not None:                     # JointSensing.measure, each sensor drawing from its own stream
+        n = arbs[0].sense.n
+        z = np.stack([a.sense.rng.standard_normal(2 * a.sense.n) for a in arbs])
+        qm = q + (C["q_std"] + C["q_std_v"] * np.abs(qd)) * z[:, :n]
+        quantum = C["quantum"]
+        q = np.where(quantum > 0, np.round(qm / np.where(quantum > 0, quantum, 1.0)) * quantum, qm)
+        qd = qd + C["qd_std"] * z[:, n:]
+        for r, a in enumerate(arbs):
+            a.sense.last = (q[r], qd[r])
+            a.sense.samples += 1
+    s = j / arbs[0].substeps                          # Arbiter.apply
+    qa = np.stack([a.q_a for a in arbs])
+    q_des = qa + (np.stack([a.q_b for a in arbs]) - qa) * s
+    kd = np.stack([a.kd for a in arbs])
+    tau = (np.stack([a.kp for a in arbs]) * (q_des - q) + kd * (np.stack([a.qd_des for a in arbs]) - qd)
+           + np.stack([a.ff for a in arbs]) + np.stack([a.wrist_ff for a in arbs]))
+    tau = tau + np.where(np.stack([a.bias_mask for a in arbs]), d.qfrc_bias[C["vadr"]], 0.0)
+    t_in = t = tau                                    # Actuators.write: the envelope (limit), the torque limit,
+    v = d.qvel[C["vadr"]]                             # the implicit damping
+    a_ = np.abs(v)
+    fall = np.minimum(np.maximum(1.0 - (a_ - C["X1s"]) / C["D"], 0.0), 1.0)
+    along = np.minimum(C["Y1"] * np.where(a_ < C["X1"], 1.0, fall), C["tm"])
+    lim = np.where(t * v > 0, along, C["Y2m"])
+    c = np.minimum(np.maximum(t, -lim), lim)
+    env = ((np.abs(c) < np.abs(t) - 1e-12) & (lim < C["tm"])).any(axis=1)
+    t = c
+    c = np.minimum(np.maximum(t, C["nt"]), C["tm"])
+    clipped = (c != t).any(axis=1)
+    t = c
+    free = t == t_in                                  # (with the inertia set: free.all() or not, the same result)
+    free |= (t * v < 0) & (np.abs(v) * C["inertia"] < C["dt"] * np.abs(t))
+    k = np.where(free, kd, 0.0)
+    for r, a in enumerate(acts):
+        a.stats["envelope_clipped"] += int(env[r])
+        a.stats["torque_clipped"] += int(clipped[r])
+        a.tau = t[r]
+    acts[0]._bias[0][C["bias"]] = -k.reshape(-1)
+    d.ctrl[C["aid"]] = (t + k * v).reshape(-1)
+
+
 class Players:
     def __init__(self, model, data, n, walking, low=None, prefixes=None):
         """n players named robots.prefix(i) (or `prefixes`), each on the plain arbiter with FALCON on the legs
@@ -717,12 +875,9 @@ class Players:
         physics step (its rig's and its implement's Monitor; the arbiter drives the motors without the rig's apply, which
         would feed it) and every arbiter's motor torques."""
         d = self.data
-        for i, (arb, tool) in enumerate(zip(self.arbs, self.tool_col)):
-            if i in self.parked:
-                continue
-            arb.rig.selfcol.update(d)
-            tool.update(d)
-            arb.apply(d, sub)
+        live = [i for i in range(self.n) if i not in self.parked]
+        update_monitors([m for i in live for m in (self.arbs[i].rig.selfcol, self.tool_col[i])], d)  # bit for bit:
+        apply_all([self.arbs[i] for i in live], d, sub)                  # each one's update / apply, batched
 
     def self_collisions(self, i) -> dict:
         """Robot i's self-collision record (bodies/selfcollision.py Monitor, recorded only): its body's pairs, its
