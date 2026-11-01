@@ -24,7 +24,7 @@
    "ref": "renderers@0.5.7"
   },
   "robot_assets": {
-   "digest": "sha256:6f808a1cc004a5d4265da48c4a0b0cd51826db3cb7ef0f9156a01e57bf7a2695",
+   "digest": "sha256:17c1f5e37e9f37f5a403a07c0bc53353584e6841029a492361c5ce2b9dff5f9b",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
