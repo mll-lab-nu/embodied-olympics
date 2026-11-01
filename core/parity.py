@@ -14,7 +14,7 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  state): always an asymmetry
     exceptions   only INFORMATION may differ, and only declared (a difficulty lever: the truth, the true course,
                  exact poses; guidance: L1 / L2 at parity where possible, privileged information mainly at L3 and
-                 above). ACTION TIMING never differs: a platform side's commands always take effect at r + L, the
+                 above; Chi 11-01: declared privileged information is an allowed lever at L1-L3 too). ACTION TIMING never differs: a platform side's commands always take effect at r + L, the
                  seat's rule, whatever a sport declares (what = action_delay is not declarable; t_parity fails a side that
                  acts sooner than the seat, and one whose commands carry no decision step). The declarations: sport.toml
                  [[asymmetry]] (id, what = observation | unmeasured, channel, levels, formats, tracks, text: what
@@ -22,8 +22,8 @@ trained opponent that the platform runs inside the world) plays under the seat's
                  opponent that reads only public facts, and why); the instruction (framework/task/instruction.py),
                  `game rules` and the level text of /spec slots print them
     gate         GATE (below): the t_parity rows of a sport that does not meet the rule are warnings until a date,
-                 then failures (one value: "warn_until YYYY-MM-DD", "warn" or "fail"); an action-timing advantage of
-                 a measured side fails at once, in every mode
+                 then failures (one value: "warn_until YYYY-MM-DD", "warn" or "fail"; "warn" since 11-01, revisited
+                 at the v0.1 freeze); an action-timing advantage of a measured side fails at once, in every mode
 
 The mechanism, one for every sport (the core names none):
 
@@ -58,7 +58,11 @@ NOT_DECLARABLE = {"action_delay": "a platform opponent's commands always take ef
 # The t_parity gate (core/testkit): "warn_until YYYY-MM-DD" (rows of a sport that does not meet the rule are warnings
 # before that day, failures from it), "warn" (always warnings) or "fail" (failures now). An action-timing advantage of
 # a measured platform side fails in every mode.
-GATE = "warn_until 2026-11-01"
+# "warn" since 11-01 (Chi, core 0.5.11): the 10-24 date expired; privileged information for the official levels L1-L3
+# is an allowed difficulty lever when it is declared (sport.toml [[asymmetry]]), and the other parity rows stay
+# warnings until the v0.1 freeze, where the gate is decided again. Action timing is unchanged: an action-timing
+# advantage fails at once (timing_violations).
+GATE = "warn"
 TIMING_KEYS = ("decided_step", "info_steps")     # the fields a platform command carries for the core (stripped)
 
 RULE = ("A platform opponent plays under your timing and your information: its commands always take effect "

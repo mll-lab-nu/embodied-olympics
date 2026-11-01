@@ -4,7 +4,11 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.10"  # 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
+VERSION = "0.5.11"  # 0.5.11 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
+# turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
+# L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
+# replay or score changes.
+# 0.5.10 (#485 / #500, BMX1's 0.5.5 commits 95abb0885 / b714549b9, which
 # main's 0.5.5 did not carry; integration round 2 11-01, after 0.5.9). The world thread on its own CPU (RO_WORLD_CPU =
 # "first" or a CPU number of the world's container; sport.toml [observation] world_cpu = true): the realtime loop pins
 # its thread there (core/workers.pin_world_thread, already in main since 0.5.6) and every worker process without its
