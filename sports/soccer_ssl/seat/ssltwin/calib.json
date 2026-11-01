@@ -1,0 +1,40 @@
+{
+ "values": {
+  "e_ground": 0.5348,
+  "e_wall": 0.5457,
+  "e_hull": 0.5979,
+  "mu_bounce": 0.2,
+  "chip_spin": 0.3,
+  "spin_keep": 0.5
+ },
+ "fit": {
+  "mu_bounce": 0.2,
+  "chip_spin": 0.3,
+  "fit_err_bounce": 0.3503,
+  "spin_keep": 0.5,
+  "fit_err_spin": 0.2842
+ },
+ "model": {
+  "base_mass": 2.62,
+  "base_com_x": 0.004808433264785964,
+  "base_com_y": 2.772325910277354e-20,
+  "base_inertia": 0.010352153423800893,
+  "hull_friction": 0.3,
+  "hull_solref": [
+   -20000.0,
+   -50.0
+  ],
+  "hull_solimp": [
+   0.9,
+   0.95,
+   0.001,
+   0.5,
+   2.0
+  ],
+  "note": "sim.world.World's robot: subtree mass and centre of mass (base frame), mass-matrix yaw diagonal"
+ },
+ "official": {
+  "body_revision": "ssl-4"
+ },
+ "note": "measured by ssltwin.calib from the official world's parity records (ssltwin.parity official)"
+}
