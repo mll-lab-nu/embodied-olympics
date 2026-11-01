@@ -247,6 +247,93 @@ source = "../../bodies/unitree_g1/LICENSE"
 sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 
+[[tools]]
+name = "twin_model"
+kind = "model"
+file = "/opt/ro/g1_twin.xml"
+source = "seat/g1_twin.xml"
+sha256 = "ca7dcb4743ed4d42c56d1944abc8a9f94a74ddfba90bc290b4e121c9d61e2663"
+api = ["MJCF of your robot exactly as the match models it, alone on the match's ground, as one self-contained file for the GPU training kit (robot 0 of world.scene_xml as robot.mount mounts the library's G1: no hand attachment, the palm boxes and sites r0_left_palm / r0_right_palm, the head camera made the D435i, the library's self-collision pairs and the palms', the contact bits of robot.contact_bits; every name prefixed r0_ as in the match and lib/robot_sim.py; the sand as the match's collision plane floor and the match's physics options; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
+notes = "the robot alone: no net, no ball (in the match the ball is no MuJoCo body: it meets the palms and the body by the impulse law, impact.py, so nothing in the twin hits the palms), no other robot, no venue, no referee"
+
+[[tools]]
+name = "execution_chain"
+kind = "data"
+file = "/opt/ro/g1_chain.json"
+source = "seat/g1_chain.json"
+sha256 = "f39ee4501a64051fbd0d127e914f877b3d74e5f4eff076a613f4d3c4182ede9e"
+api = ["the match's execution chain of your joints command as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/opencontrol.py OpenArbiter as world.py OPEN_ARB builds it (10 ms rows held over the 1 ms physics steps, saturated at the joint ranges and speed limits, your kp / kd clipped at the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; a row without gains at the platform's (OpenArbiter open_kp / open_kd: the legs at body.toml [legs] kp / kd, the waist and arms at [lowlevel.default], as the match), the joint sensors as the match's (bodies/sensing.py), no action latency, the rest pose and stand height a placement's (World.place: the legs at [legs] stance, the arms at rest, the pelvis at STAND_Z); written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.1.0"
+api = ["GpuTwin('/opt/ro/g1_twin.xml', '/opt/ro/g1_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's arbiter: tests/test_gpu_kit.py)"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build, NVIDIA driver >= 580; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
+
 [limits]
 source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and the simulator's numerical-stability bound on the gains ([lowlevel]), the G1's joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/arbiter.py (the plan checks) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library"

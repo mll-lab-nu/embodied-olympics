@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:d365e7ed9b0692c2b11eed1108b9e87581076e7b9e37c25c17b8748734912764",
+   "digest": "sha256:76837949287441ad90359bb99e1a15818cc6430797c7ee24b95adeeafc4dc67b",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-19"
   },
@@ -24,7 +24,7 @@
    "ref": "beachvolleyball-practice-player@beachvolleyball-19"
   },
   "practice_world": {
-   "digest": "sha256:9cc2806b283f39e55884e6c1ba24c73b0eb259742a002e75bc5d0fa3c8b7746c",
+   "digest": "sha256:ff82a119f9ec07b62edfa86ef74bc40963912b7a18e6a3e0b947adaa0fad790d",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-19"
   },
@@ -44,21 +44,21 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b8ed3264b7662558c2bfc9a752ea56ae5ec3fed760ac4d53d299af58f1e7db64",
+   "digest": "sha256:b136547dd22f3677680f32ebea0381b2318b3b301708838fac911932c9aec1a9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:611c86bedab71e5805007618957b35590a389891f29234f07c9624e623935a28",
+   "digest": "sha256:76c08788b88cbbd234776d697172d3f7d716e004bc9839f2c8e38e0dc1fba00d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-toolkit@beachvolleyball-19"
   },
   "world_decl": {
-   "digest": "sha256:3983581c6fe01710c35e54cd99f634c348f43e35a69c576625b710d9230345b6",
+   "digest": "sha256:17b4b64c612405dbc5c99f6f8f9716d797a6da8853695dfad7b91f17d1934a02",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-19"
   },
   "world_plugin": {
-   "digest": "sha256:cea38ad3bb7188d308e335cbe8685e4e52662e557acea67361aa37cc9ec40386",
+   "digest": "sha256:c884e474e5d2c783604efa6ffface315780a4ec4c716dcb215b86e0e4612ecf5",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-19"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0b1f66c091f01df1ade176d5f5e32d725d82ba3e5b3126d18532877e34b0d72a",
+  "digest": "sha256:642256045e2619afc2abd1f6f9ff341b528dd7ba6501ed948452c5ff1dc8cab0",
   "path": "instruction.md"
  },
  "private": {
@@ -116,8 +116,8 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:cce0fcbbfb69fa5b60e2d6a5efc7f42f23fae4c5085cf778feedcac24588e20f",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f9ca0d530dc3b857e0a1bb549c8e36a0620cf21bad6e2ab6f6f1e7ad588d0f08",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "beachvolleyball-19"
