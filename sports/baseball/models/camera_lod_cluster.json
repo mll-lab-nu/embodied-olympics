@@ -1,0 +1,247 @@
+{
+ "head_link.stl": {
+  "faces": [
+   2796,
+   144
+  ],
+  "sha256": "24527428e243b0ef2a927d6ce5736da8a6e66fe50725f6e62c85e7c3db79dcfb"
+ },
+ "left_ankle_pitch_link.stl": {
+  "faces": [
+   298,
+   12
+  ],
+  "sha256": "3872cdb52a8871471bea29c82ccc303477dcf6ac6b9a1324c3822dcb0026f59b"
+ },
+ "left_ankle_roll_link.stl": {
+  "faces": [
+   1957,
+   53
+  ],
+  "sha256": "14a5e8a79d6e967dd802bdc9f71cd54a2799c6e9c9adc32d923b358046e56cf1"
+ },
+ "left_elbow_link.stl": {
+  "faces": [
+   299,
+   32
+  ],
+  "sha256": "5d4be7d9f49fca6eaa2c7cdad797e63fb6dc04523e8a297628d32ac6a7009f1b"
+ },
+ "left_hip_pitch_link.stl": {
+  "faces": [
+   544,
+   49
+  ],
+  "sha256": "3d6d67bbbc93624a55d4ed3c9f062d177fe5e9c56c77fc4c4260ade1ea94bbd2"
+ },
+ "left_hip_roll_link.stl": {
+  "faces": [
+   576,
+   106
+  ],
+  "sha256": "2aee850fd3fa31b67ce2792f5c3ab5b4ab65ebbef80f6ea9661e797c6c76ab2b"
+ },
+ "left_hip_yaw_link.stl": {
+  "faces": [
+   888,
+   131
+  ],
+  "sha256": "c458618c42d022593bbc6e4071af5449684f93da4bf9b2f05df2cbcc44452ce9"
+ },
+ "left_knee_link.stl": {
+  "faces": [
+   2564,
+   134
+  ],
+  "sha256": "771d9e734dcc55d693bbad4a8d668c1584c8c58798edad7d55a7a5d446106a76"
+ },
+ "left_rubber_hand.stl": {
+  "faces": [
+   6862,
+   37
+  ],
+  "sha256": "b34883fa45187f45bcd346571cf089f9bf6c30a69b3fa26d9970fff66db3f93e"
+ },
+ "left_shoulder_pitch_link.stl": {
+  "faces": [
+   528,
+   22
+  ],
+  "sha256": "429c99b65a07ad29cbddc6cf34596935db2e7ae30b2a254c757e2bc70c689ca7"
+ },
+ "left_shoulder_roll_link.stl": {
+  "faces": [
+   1200,
+   44
+  ],
+  "sha256": "f433b37c1478c830b8a10252a5691ad1e55b42d02fbce6115a88a6b273b82e9b"
+ },
+ "left_shoulder_yaw_link.stl": {
+  "faces": [
+   746,
+   63
+  ],
+  "sha256": "097d3e1420dc354dda43181d0e38a1045edcec93014abac3e0601e0f0e6edb53"
+ },
+ "left_wrist_pitch_link.stl": {
+  "faces": [
+   300,
+   20
+  ],
+  "sha256": "afa747bc6be4dc221d802f8014fce2daf2ffd0c0b3f9d528137af4852ec253d8"
+ },
+ "left_wrist_roll_link.stl": {
+  "faces": [
+   1068,
+   10
+  ],
+  "sha256": "30f2520d5c077c3cd99f512908319d3db0bdf6601142cb9e496913c3b838c20c"
+ },
+ "left_wrist_yaw_link.stl": {
+  "faces": [
+   954,
+   20
+  ],
+  "sha256": "433ca2e43b7ec06103a7b50ce8ee6bfbf778c1a575918e106baa1434446fa200"
+ },
+ "logo_link.stl": {
+  "faces": [
+   728,
+   728
+  ],
+  "sha256": "bc97f71fe994a7117be9e175ab56a766775943c71350815b6d3b64c6bcb0cbd5"
+ },
+ "pelvis.stl": {
+  "faces": [
+   3181,
+   138
+  ],
+  "sha256": "15514c981a6c3bf5c9ace7b13ff4c6dd9ab6d0ffeb68d661a4904d4783931ff2"
+ },
+ "pelvis_contour_link.stl": {
+  "faces": [
+   8906,
+   42
+  ],
+  "sha256": "a8a8d7c284f3a4a36e2aa7e58f239a53371f4cd3d9658c92361b327d17d4231a"
+ },
+ "right_ankle_pitch_link.stl": {
+  "faces": [
+   298,
+   14
+  ],
+  "sha256": "2cb6f0149065d564a79f97869fe61ea6f2357b5b0aab89b309760a15a6453e5f"
+ },
+ "right_ankle_roll_link.stl": {
+  "faces": [
+   1960,
+   55
+  ],
+  "sha256": "8a219d5e466ad89407e7c0ce46dbfaad42e5c21b90f833ac613126c047c6bd13"
+ },
+ "right_elbow_link.stl": {
+  "faces": [
+   300,
+   30
+  ],
+  "sha256": "2bac3f85315b3c4dbd7ed6db67e5cdbd4a629fde7204bc35caab11ad0c49d87f"
+ },
+ "right_hip_pitch_link.stl": {
+  "faces": [
+   542,
+   53
+  ],
+  "sha256": "ac2e81f8e440012cdd8e72896bbd9251cb8192fb5c1785498a2896827a0f55a3"
+ },
+ "right_hip_roll_link.stl": {
+  "faces": [
+   576,
+   105
+  ],
+  "sha256": "a371362ddb854a69999c103e38065321258db7a041c0ff37c29be24dd6956461"
+ },
+ "right_hip_yaw_link.stl": {
+  "faces": [
+   888,
+   138
+  ],
+  "sha256": "a921ba772bc21ccd8745612b33364e863fd0caba66db894fad5238b909f15840"
+ },
+ "right_knee_link.stl": {
+  "faces": [
+   2552,
+   148
+  ],
+  "sha256": "c97866f7936b98f0786e56aa9c9e9309726230c01ff06812f310835e8346e7db"
+ },
+ "right_rubber_hand.stl": {
+  "faces": [
+   6576,
+   38
+  ],
+  "sha256": "cedd3cbab6b6153adf7400cc8ac877c8227f7a5f0e236f4fdec12a7b2625a585"
+ },
+ "right_shoulder_pitch_link.stl": {
+  "faces": [
+   528,
+   21
+  ],
+  "sha256": "72681e149b39dc17e62749d8b44fec4da530e34c82cbd1a62d88093c0dd85f2d"
+ },
+ "right_shoulder_roll_link.stl": {
+  "faces": [
+   1204,
+   47
+  ],
+  "sha256": "589aab5e1de543de6ec151db5dbf7ca3593117bd6c1523b819e9dfa93451fdbd"
+ },
+ "right_shoulder_yaw_link.stl": {
+  "faces": [
+   748,
+   63
+  ],
+  "sha256": "c162655f93c7a6df1a512cdb383a480ce3188e5d1f52fd3aa70a8dd4a88f35fb"
+ },
+ "right_wrist_pitch_link.stl": {
+  "faces": [
+   298,
+   20
+  ],
+  "sha256": "c057d0bc0a018574c185e66c0f3a5ed4ea7ecd919aea0dfcb3628f63f4002c47"
+ },
+ "right_wrist_roll_link.stl": {
+  "faces": [
+   1068,
+   16
+  ],
+  "sha256": "a6bd36b5105f43beb38a1236e909b314b422dba29e663963996275b5d590f602"
+ },
+ "right_wrist_yaw_link.stl": {
+  "faces": [
+   1024,
+   16
+  ],
+  "sha256": "54fbca6b5a7ea18b76f2b2b034c8f9256a398283d46bc0f2ad57988bc6ceba37"
+ },
+ "torso_link_rev_1_0.stl": {
+  "faces": [
+   7710,
+   549
+  ],
+  "sha256": "30562e30fe66ce82c9e8060795986b5abb60ec18876e82c6197adb645fcfe2aa"
+ },
+ "waist_roll_link_rev_1_0.stl": {
+  "faces": [
+   298,
+   12
+  ],
+  "sha256": "79f1e6f13e7c5f6591bfd74ca5b4f601726e18a4c433f8ba068c39e672d6e98c"
+ },
+ "waist_yaw_link_rev_1_0.stl": {
+  "faces": [
+   1858,
+   25
+  ],
+  "sha256": "77ba9dfe3e7744b999ba09711fa740c1407a2be4ce5819003f81c8d9a2341440"
+ }
+}

@@ -22,12 +22,14 @@ from core.sport import LowLayer, check_command
 import robots as R
 from match import LINEUP, Baseball
 from renderers.base import Scene
-from scene import scene_assets, scene_xml
+from scene import LOOK_KEYS, players_xml, scene_assets, scene_xml
 from skill_api import CONTRACTS
 from world import DT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)
+PLAYERS_LOOK = {k: v for k, v in ((DECL.get("observation") or {}).get("camera_lod") or {}).items()
+                if k in LOOK_KEYS}                       # the players' scene's own choices (scene.players_xml)
 REVISION = DECL["sport"]["revision"]
 PITCH_ON = ("ready", "pitch")           # the stages of a pitch: the pitcher set with the ball, the ball on its way
 SKILL_ROBOT = {"pitch": "pitcher", "swing": "batter"}   # "batter": the lineup member at the plate
@@ -104,8 +106,16 @@ class BaseballSport:
         return {}
 
     def scene(self, cfg):
-        xml = scene_xml()
+        """The players' images' scene: the match's scene with sport.toml [observation.camera_lod]'s drawing-only
+        choices (scene.players_xml; none: the match's scene as it is)."""
+        xml = players_xml(PLAYERS_LOOK)
         return Scene(xml=xml, assets=scene_assets(xml))   # the meshes by name: [observation.camera_lod] replaces them
+
+    def full_scene(self, cfg):
+        """The match's scene with all its looks: the spectators' video (Sport.spectator_scene, core 0.2.28) while the
+        players' images are simplified (PLAYERS_LOOK)."""
+        xml = scene_xml()
+        return Scene(xml=xml, assets=scene_assets(xml))
 
     def spec(self, cfg, seat, match):
         import field as F                               # bases: their centres (m, to the mm as [spec] field states them)
@@ -152,6 +162,8 @@ PLACING = ("at every pitch your batter (in the box with the bat), pitcher (behin
            "legs yours, held where they stand the same way; every robot's waist and arms are held by the body at its role's "
            "ready pose (the pitcher's set position, the catcher's ready arms) until you command them")
 
+if PLAYERS_LOOK:                                # the players' scene simplified: the spectators' video keeps the full looks
+    BaseballSport.spectator_scene = BaseballSport.full_scene
 SPORT = BaseballSport()
 
 

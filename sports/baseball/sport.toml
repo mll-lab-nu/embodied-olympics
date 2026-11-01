@@ -334,6 +334,16 @@ cameras ="every player sees the head camera of each of its G1s on the field, as 
 meshes = "models/camera_lod"          # the G1's visual meshes at about 23 % of their faces (models/NOTICE.md): the fielding
                                       # side's seven tiles 372-406 ms -> 204-209 ms of one CPU (7950X, 2026-11-01)
 plane_grid = { ground = 2.0 }         # the ground plane's render grid (m; contact ignores it)
+# The players' scene for x1 (task 31, _scratch/render.md; off unless uncommented: then the players' images change, the
+# world, the record, the replay and the spectators' video do not): the fielding side's seven tiles 159 -> 39 ms of one
+# 7950X CPU under load 46 (each tile 3.7-9.8 ms), the sheet's PNG at level 1 1.27 MB -> 0.20 MB
+# meshes = "models/camera_lod_cluster" # in place of the meshes line above: the G1's meshes by vertex clustering in a 4 cm
+#                                     # grid (3 135 faces a robot; models/NOTICE.md)
+# scenery = ["ground", "chalk", "fence", "backstop"]   # baseball's own (scene.players_xml): the field's parts only (the
+#                                     # clay, the lines, the bases and plates, the fence and its pads, the backstop): no
+#                                     # stands, crowd, scoreboard, towers or land beyond
+# flat = true                         # baseball's own: textures as their mean colours, no sky box, no fence digits
+# glove_mesh = 10                     # baseball's own: each glove's 17 ellipsoids and capsules as 3 meshes (one a colour)
 
 [spec]                                # the rule constants: /spec shows them
 field = "frame: metres; origin on the ground at home plate's back point, +x from home towards second base (centre field), +y towards third base, z up, headings counter-clockwise from +x; bases 10.0 m apart: first (7.071, -6.802), second (14.142, 0), third (7.071, 6.802); the pitcher's plate's front edge at x = 6.5 (the pitcher placed at x = 6.75); the plate 0.432 m wide, its middle (the strike zone's plane) at x = 0.2155; the right-handed batter's box y 0.368 to 1.587; the catcher's box x -2.654 to -0.699, |y| <= 0.546 (the catcher placed crouched at x = -0.55, y = -0.45); foul lines y = +-x; the fence 1 m high at 33.3 m; the backstop net at x = -5.0 (6 m wide); the infield: the diamond and 1 m round it"

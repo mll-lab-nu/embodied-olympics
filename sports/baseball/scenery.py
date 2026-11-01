@@ -947,12 +947,16 @@ def check_colours(b: Batch):
             raise ValueError(f"scenery colour {rgba} is near white (a channel must be <= {low})")
 
 
-@functools.lru_cache(maxsize=1)
-def build() -> tuple[str, str]:
-    """(<asset> body, <worldbody> body) of the park."""
+PARTS = ("ground", "chalk", "fence", "backstop", "park", "surroundings")
+
+
+@functools.lru_cache(maxsize=4)
+def build(parts: tuple | None = None) -> tuple[str, str]:
+    """(<asset> body, <worldbody> body) of the park; with parts only those of its parts (PARTS: their function names)."""
     b = Batch()
     for part in (ground, chalk, fence, backstop, park, surroundings):   # surroundings: last (the park's hull)
-        part(b)
+        if parts is None or part.__name__ in parts:
+            part(b)
     check_colours(b)
     meshes, geoms = b.xml()
     tex = "".join(f'<texture name="{n}" type="2d" file="{os.path.join(TEX, n + ".png")}"/>'
@@ -966,15 +970,45 @@ def build() -> tuple[str, str]:
     return tex + mats + meshes, geoms
 
 
-def assets() -> str:
+def assets(parts: tuple | None = None) -> str:
     """The sky, the textures, the materials (the ground's: "grass"; the players' looks: KIT) and the meshes, for the
-    <asset>."""
-    return build()[0] + "".join(f'<material name="{n}" {a}/>' for n, a in KIT.items())
+    <asset> (parts: build)."""
+    return build(parts)[0] + "".join(f'<material name="{n}" {a}/>' for n, a in KIT.items())
 
 
-def xml() -> str:
-    """The park's geoms, for the worldbody."""
-    return build()[1]
+def xml(parts: tuple | None = None) -> str:
+    """The park's geoms, for the worldbody (parts: build)."""
+    return build(parts)[1]
+
+
+@functools.lru_cache(maxsize=None)
+def mean_colour(texture: str) -> tuple:
+    """The mean colour (0-1) of scene/<texture>.png."""
+    from PIL import Image
+    with Image.open(os.path.join(TEX, texture + ".png")) as im:
+        return tuple(float(c) / 255 for c in np.asarray(im.convert("RGB"), float).reshape(-1, 3).mean(0))
+
+
+def flat(xml: str) -> str:
+    """The players' images' flat looks ([observation.camera_lod] flat, scene.players_xml; drawing only): every textured
+    material in its texture's mean colour (times its own rgba), no textures, no sky box (the background: MuJoCo's
+    clear colour), no painted digits (scene/digits.png's quads on the fence: their mean would be a blot); the shapes,
+    the colours of the untextured looks and the lights as they are. A CPU renderer pays for each textured pixel."""
+    import re
+
+    def material(mt):
+        a = mt.group(0)
+        tex = re.search(r' texture="([^"]+)"', a)
+        if not tex:
+            return a
+        rgba = re.search(r' rgba="([^"]+)"', a)
+        own = [float(x) for x in rgba.group(1).split()] if rgba else [1.0, 1.0, 1.0, 1.0]
+        c = [m * o for m, o in zip(mean_colour(tex.group(1)), own)] + [own[3]]
+        a = re.sub(r' (texture|texrepeat|texuniform|rgba)="[^"]*"', "", a)
+        return a.replace("<material ", f'<material rgba="{" ".join(f"{x:.4f}" for x in c)}" ', 1)
+    xml = re.sub(r"<material [^>]*/>", material, xml)
+    xml = re.sub(r"<texture [^>]*/>", "", xml)
+    return re.sub(r'<geom [^>]*material="digits"[^>]*/>', "", xml)
 
 
 def lights() -> str:

@@ -13,6 +13,7 @@ pairs with their restitution.
 from __future__ import annotations
 
 import math
+import re
 import xml.etree.ElementTree as ET
 
 import mujoco
@@ -57,7 +58,7 @@ def fence() -> str:
     return "\n".join(out)
 
 
-def scene_xml(n: int = R.N, looks: bool = True) -> str:
+def scene_xml(n: int = R.N, looks: bool = True, parts: tuple | None = None) -> str:
     """The match's MJCF (the first n robots: n < 9 for a small world, the batter alone, the batter and the pitcher, a
     preview); with looks the ballpark (scenery.py: visual geoms only, a robot moves the same bit for bit without
     them)."""
@@ -69,11 +70,11 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
     <map znear="0.002" zfar="{FAR:.3f}"/><quality shadowsize="0" offsamples="0"/></visual>
   <statistic extent="30"/>
   <default/>
-  <asset>{scenery.assets() if looks else ""}</asset>
+  <asset>{scenery.assets(parts) if looks else ""}</asset>
   <worldbody>
     {scenery.lights()}
     <geom name="ground" type="plane" size="40 40 0.1" {ground}/>
-    {scenery.xml() if looks else ""}
+    {scenery.xml(parts) if looks else ""}
     {fence()}
     <geom name="net" type="box" pos="{F.BACKSTOP} 0 {F.BACKSTOP_H / 2}" size="0.02 {F.NET_HALF} {F.BACKSTOP_H / 2}"
           rgba="0.15 0.15 0.15 0.5"/>
@@ -125,6 +126,110 @@ def share_meshes(root: ET.Element) -> None:
     for g in root.iter("geom"):
         if g.get("mesh") in alias:
             g.set("mesh", alias[g.get("mesh")])
+
+
+def _sphere(n: int):
+    """Vertices and faces of the unit sphere: n sides round, n // 2 | 1 rings (odd: no vertex on the equator)."""
+    rings = n // 2 | 1
+    th = (np.arange(rings) + 0.5) * np.pi / rings
+    ph = np.arange(n) * 2 * np.pi / n
+    v = [(0, 0, 1)] + [(math.sin(t) * math.cos(f), math.sin(t) * math.sin(f), math.cos(t)) for t in th for f in ph]
+    v += [(0, 0, -1)]
+    f = [(0, 1 + j, 1 + (j + 1) % n) for j in range(n)]
+    for i in range(rings - 1):
+        a, b = 1 + i * n, 1 + (i + 1) * n
+        f += [x for j in range(n) for x in ((a + j, b + j, b + (j + 1) % n), (a + j, b + (j + 1) % n, a + (j + 1) % n))]
+    last = 1 + rings * n
+    f += [(last, 1 + (rings - 1) * n + (j + 1) % n, 1 + (rings - 1) * n + j) for j in range(n)]
+    return np.asarray(v, float), np.asarray(f, int)
+
+
+def _shape(look: str, n: int):
+    """A glove look's (robot_model.GLOVE_LOOKS: an ellipsoid or a capsule) vertices and faces, outwards."""
+    a = dict(re.findall(r'(\w+)="([^"]*)"', look))
+    size = [float(x) for x in a["size"].split()]
+    v, f = _sphere(n)
+    if a["type"] == "ellipsoid":
+        c = np.array([float(x) for x in a["pos"].split()])
+        v = v * np.array(size) + c
+        out = v[f].mean(1) - c
+    else:                                                   # a capsule: the hemispheres' halves moved apart
+        p0, p1 = (np.array([float(x) for x in a["fromto"].split()][k:k + 3]) for k in (0, 3))
+        ax = p1 - p0
+        h = np.linalg.norm(ax) / 2
+        z = ax / (2 * h)
+        x = np.cross(z, [1.0, 0, 0] if abs(z[0]) < 0.9 else [0, 1.0, 0])
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+        loc = v * size[0] + np.where(v[:, 2:3] > 0, h, -h) * np.array([0, 0, 1.0])
+        v = (p0 + p1) / 2 + loc @ np.stack([x, y, z])
+        cen = v[f].mean(1) - (p0 + p1) / 2
+        out = cen - np.outer(cen @ z, z) * (np.abs(cen @ z) < h)[:, None]
+    nrm = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    flip = np.einsum("ij,ij->i", nrm, out) < 0
+    f[flip] = f[flip][:, ::-1]
+    return v, f
+
+
+def glove_meshes(xml: str, n: int) -> str:
+    """Each glove's looks (robot_model.GLOVE_LOOKS: 17 ellipsoids and capsules) as one mesh per colour, n sides round
+    (drawing only: a CPU renderer pays per geom); the same shapes, colours and material."""
+    import robot_model as RM
+    root = ET.fromstring(xml)
+    asset = root.find("asset")
+    groups: dict = {}
+    for look, rgba in RM.GLOVE_LOOKS:
+        groups.setdefault(rgba, []).append(_shape(look, n))
+    for k, (rgba, parts) in enumerate(groups.items()):
+        vs, fs, off = [], [], 0
+        for v, f in parts:
+            vs.append(v)
+            fs.append(f + off)
+            off += len(v)
+        v, f = np.concatenate(vs), np.concatenate(fs)
+        asset.append(ET.fromstring(f'<mesh name="glove_look{k}" inertia="shell" '
+                                   f'vertex="{" ".join(f"{x:.5f}" for x in v.ravel())}" '
+                                   f'face="{" ".join(str(i) for i in f.ravel())}"/>'))
+    for body in root.iter("body"):
+        if not (body.get("name") or "").endswith("glove"):
+            continue
+        looks = [g for g in body.findall("geom") if not g.get("name")]
+        keep = {g.get("rgba"): g for g in looks}
+        for g in looks:
+            body.remove(g)
+        for k, rgba in enumerate(groups):
+            g = keep[rgba]
+            for key in ("type", "pos", "size", "fromto"):
+                g.attrib.pop(key, None)
+            g.set("type", "mesh")
+            g.set("mesh", f"glove_look{k}")
+            body.append(g)
+    return ET.tostring(root, encoding="unicode")
+
+
+LOOK_KEYS = ("scenery", "flat", "glove_mesh")      # sport.toml [observation.camera_lod]: baseball's own
+
+
+def players_xml(look: dict | None = None) -> str:
+    """The MJCF of the players' images (Sport.scene): the match's scene_xml() with the drawing-only choices of
+    sport.toml [observation.camera_lod] (`look`; none of them: scene_xml() as it is): `scenery` (a list of
+    scenery.PARTS: only those parts of the park, e.g. the field's ground, chalk, fence and backstop without the stands,
+    the crowd and the land beyond), `flat` (true: scenery.flat, textures as their mean colours, no sky box) and
+    `glove_mesh` (n: each glove's 17 looks as one mesh per colour, n sides round: glove_meshes). Visual geoms and
+    visual attributes only: the same bodies, joints and cameras, and the physics (world.py) never reads it. (A coarser
+    tessellation of the built-in shapes, visual/quality numslices, was tried and left out: the ball's facets darken it
+    below the camera reference's BRIGHT in the centre-field camera.)"""
+    look = dict(look or {})
+    parts = look.get("scenery")
+    if parts is not None:
+        bad = sorted(set(parts) - set(scenery.PARTS))
+        assert not bad, f"camera_lod scenery: unknown parts {bad} (scenery.PARTS: {scenery.PARTS})"
+    xml = scene_xml(parts=None if parts is None else tuple(p for p in scenery.PARTS if p in parts))
+    if look.get("flat"):
+        xml = scenery.flat(xml)
+    if look.get("glove_mesh"):
+        xml = glove_meshes(xml, int(look["glove_mesh"]))
+    return xml
 
 
 def scene_assets(xml: str | None = None) -> dict:
