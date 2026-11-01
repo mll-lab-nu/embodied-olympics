@@ -53,7 +53,7 @@ checks = ["joints: targets saturated at the joint ranges and at the speed limits
           "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target; at most 300 rows; a plan of past steps only is refused",
           "gains: any non-negative kp / kd; kp above the simulator's numerical-stability bound (/spec open_control pd kp_max = 4 I / h^2) clipped to it and reported; tau clipped to the URDF effort",
           "placing: at every pitch each of your robots is placed with its legs yours, held at the stance gains (1000 / 20) with the stance's static leg torques fed forward, until your command replaces it"]
-servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's default gains, [lowlevel.default]: Unitree's walking deployment, the waist kp 300, kd 3), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model_batter"
