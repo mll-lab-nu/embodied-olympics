@@ -1,8 +1,8 @@
 """The practice partner's motions, fitted offline in the public world (world.py, match.py, lowcmd.py: the files a
 seat's practice sandbox holds; never imported by the partner itself): its pitch and its swings, each a joint plan of its own design driven through the low level's commands, as a player's.
-Writes npc/motions.json (the partner reads only that).
+Writes practice_player/motions.json (the partner reads only that).
 
-    python3 sports/baseball/npc/fit.py pitch|swing|all [--out npc/motions.json]
+    python3 sports/baseball/practice_player/fit.py pitch|swing|all [--out practice_player/motions.json]
 
 Run from the repository root (the sport's directory and framework/ on the path; MuJoCo 3.3.7)."""
 from __future__ import annotations

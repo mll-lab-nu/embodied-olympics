@@ -1,4 +1,4 @@
-"""Baseball's practice partner: the black-box practice NPC team (sport.toml [devworld.npc]; core/npc.py serves it).
+"""Baseball's practice partner: the black-box practice player (sport.toml [devworld.practice_player]; core/practice_player.py serves it).
 
 A player program of its own, written for practice only: none of the scripted team's levels (scripted.py, tactics.py)
 and not the reference players (builtin_players.py, lowlevel/reference); it shares no code with them and imports none

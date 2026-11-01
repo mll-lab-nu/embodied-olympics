@@ -6,7 +6,7 @@ two sides and no scripted team, at the world seed 1 000 000 + S.
                        (its batter never swings, its fielders never move); while you bat, the pitching machine
                        pitches from the rubber in its pitcher's place (below)
               self     format duel: both sides yours (acts {A: [...], B: [...]})
-              partner  the practice NPC team on the other side (sport.toml [devworld.npc]: a program of its own in
+              practice_player  the practice player on the other side (sport.toml [devworld.practice_player]: a program of its own in
                        its own container; synchronous worlds only)
               An official opponent (the scripted team, any level) is never offered.
   you         your task's seat (format single: side A); scene {first: you | opponent} (self: A | B): who bats first
@@ -40,8 +40,8 @@ from core.sport import Refused
 from world import DT, SUB
 
 SEED0 = 1_000_000
-NPC = "partner"                                   # sport.toml [devworld.npc] name
-OPPONENTS = ("none", "self", NPC)
+PP = "practice_player"                            # the framework's practice player name (framework/task/practice.py)
+OPPONENTS = ("none", "self", PP)
 MACHINE = {"speed": (9.0, 9.0), "y": (0.0, 0.0), "z": (0.53, 0.53), "delay_s": (2.0, 2.0)}
 BOUNDS = {"speed": (8.0, 14.0), "y": (-0.6, 0.6), "z": (0.1, 1.2), "delay_s": (0.5, 12.0)}
 SCATTER_DEG = 1.5                                 # deg: the machine's direction noise (pitch.scatter true): the

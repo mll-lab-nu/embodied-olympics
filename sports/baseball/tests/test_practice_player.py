@@ -1,7 +1,7 @@
-"""baseball's practice world (devworld.py: the configs, /set, the pitching machine, /truth), its practice NPC team
-(npc/partner.py: the NPC rule, a practice world it plays) and the private running policy (runner/: withheld from
+"""baseball's practice world (devworld.py: the configs, /set, the pitching machine, /truth), its practice player team
+(practice_player/partner.py: the practice player's rule, a practice world it plays) and the private running policy (runner/: withheld from
 the seat and the practice sandbox, identical to beach volleyball's copy). Run alone: pytest with framework on the
-path (PYTHONPATH=framework python -m pytest sports/baseball/tests/test_npc.py)."""
+path (PYTHONPATH=framework python -m pytest sports/baseball/tests/test_practice_player.py)."""
 import hashlib
 import math
 import os
@@ -49,7 +49,7 @@ def test_practice_config_no_scripted_team():
     official opponent (a level) is refused."""
     sport = SPORT
     for cfg, seat in ((SINGLE, "A"), (DUEL, "B")):
-        for opp in ("none", "partner") + (("self",) if cfg is DUEL else ()):
+        for opp in ("none", "practice_player") + (("self",) if cfg is DUEL else ()):
             c = sport.practice_config(cfg, seat, opp, 7, None)
             assert c.format == "duel" and c.seats == ("A", "B") and c.level is None and c.seed == 1_000_007
     for bad in ("L1", "L3", "opponent", "reference"):
@@ -64,7 +64,7 @@ def test_practice_config_no_scripted_team():
     except Refused:
         pass
     assert sport.practice_seats(sport.practice_config(DUEL, "B", "self", 0, None), "B") == ("A", "B")
-    assert sport.practice_seats(sport.practice_config(DUEL, "B", "partner", 0, None), "B") == ("B",)
+    assert sport.practice_seats(sport.practice_config(DUEL, "B", "practice_player", 0, None), "B") == ("B",)
 
 
 def test_machine_and_situation():
@@ -97,27 +97,27 @@ def test_machine_and_situation():
     w.close()
 
 
-def test_npc_world_runs():
-    """A practice world against the partner (PRACTICE_NPC_LOCAL: the NPC in this process, as core/npc.py's Local)
+def test_practice_player_world_runs():
+    """A practice world against the partner (PRACTICE_PLAYER_LOCAL: the practice player in this process, as core/practice_player.py's Local)
     runs a few hundred steps: the partner observes (images and the whitelisted state), acts at the low level
     without a refusal or a fault, and its pitcher pitches."""
     from core import taskspec
-    sys.path.insert(0, str(HERE / "npc"))
-    os.environ["PRACTICE_NPC_LOCAL"] = "partner:Partner"
+    sys.path.insert(0, str(HERE / "practice_player"))
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
     taskspec.reset()
     try:
-        w = world(SINGLE, "A", "partner", scene={"first": "you"})
-        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        w = world(SINGLE, "A", "practice_player", scene={"first": "you"})
+        assert w.mine == ("A",) and w.pp_seats == ("B",)
         r = None
         for _ in range(30):
             r = w.step({"acts": [], "n": 10})
-        assert r["npc"]["acts"] >= 1 and r["npc"]["refused"] == 0 and r["npc"]["faults"] == 0, r["npc"]
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["refused"] == 0 and r["practice_player"]["faults"] == 0, r["practice_player"]
         assert w.m.ump.released is not None or w.m.pitches, "the partner's pitcher has not pitched"
-        view = w.npc_view("B")
+        view = w.pp_view("B")
         assert "game" in view["state"] and "robots" in view["state"] and view["observation"].get("tiles")
         w.close()
     finally:
-        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
 
@@ -138,9 +138,9 @@ def test_runner_private():
     for f in RUNNER_SHA:
         if (bv / f).is_file():                       # beach volleyball's copy, where this checkout has it
             assert (bv / f).read_bytes() == (HERE / "runner" / f).read_bytes(), f
-    npc = HERE / "npc"
-    digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in npc.rglob("*") if p.is_file()}
-    assert not digests & set(RUNNER_SHA.values()), "the practice NPC holds a copy of the running policy"
+    pp = HERE / "practice_player"
+    digests = {hashlib.sha256(p.read_bytes()).hexdigest() for p in pp.rglob("*") if p.is_file()}
+    assert not digests & set(RUNNER_SHA.values()), "the practice player holds a copy of the running policy"
 
 
 def test_machine_aim_solver():
@@ -157,7 +157,7 @@ def test_partner_reads_field_from_spec():
     """The partner takes every field dimension from /spec (field, zone), none of its own: it reads the bases as the
     field has them (field.BASE), and with the bases moved (13 m apart) and the plate's plane and the pitcher's place
     moved its runners head for the new bases and its zone and pitch corridor follow."""
-    sys.path.insert(0, str(HERE / "npc"))
+    sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     import field as F
     spec = {"field": DECL["spec"]["field"], "zone": DECL["spec"]["zone"], "cameras": []}
