@@ -135,15 +135,20 @@
  "seat_resources": {
   "cpus": 8,
   "disk": "40GiB",
-  "gpu_class": null,
-  "gpu_slice": null,
-  "gpus": 0,
-  "memory": "4GiB",
+  "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
+  "gpu_slice": {
+   "equivalent": "about 1.1 × an RTX 4090",
+   "memory": "48GB",
+   "mig_profile": "2g.48gb+gfx",
+   "model": "NVIDIA RTX PRO 6000 Blackwell"
+  },
+  "gpus": 1,
+  "memory": "16GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 512,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -296,14 +301,14 @@
  "sport": "baseball",
  "task_key": "baseball-duel-engineer",
  "termination": {
-  "max_sim_s": 1144.0,
-  "max_unit_sim_s": 286.0,
+  "max_sim_s": 2600.0,
+  "max_unit_sim_s": 650.0,
   "max_units": 4,
   "rule": {
-   "ref": "baseball/duel@baseball-g1-10+core-0.4",
-   "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
+   "ref": "baseball/duel@baseball-g1-11+core-0.5",
+   "text": "The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws."
   },
-  "wall_bound_s": 3424.2
+  "wall_bound_s": 10280.2
  },
  "timing": {
   "clock_s": null,
@@ -313,13 +318,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 3596.0
+  "wall_cap_s": 10795.0
  },
  "title": "Robot baseball · Duel · Engineer",
  "tools": {

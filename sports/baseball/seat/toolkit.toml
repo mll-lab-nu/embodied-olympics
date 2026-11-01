@@ -53,7 +53,7 @@ checks = ["joints: targets saturated at the joint ranges and at the speed limits
           "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target; at most 300 rows; a plan of past steps only is refused",
           "gains: any non-negative kp / kd; kp above the simulator's numerical-stability bound (/spec open_control pd kp_max = 4 I / h^2) clipped to it and reported; tau clipped to the URDF effort",
           "placing: at every pitch each of your robots is placed with its legs yours, held at the stance gains (1000 / 20) with the stance's static leg torques fed forward, until your command replaces it"]
-servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's servo gains, [controller]), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
+servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's default gains, [lowlevel.default]: Unitree's walking deployment, the waist kp 300, kd 3), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
 
 [[tools]]
 name = "robot_model_batter"
@@ -266,6 +266,112 @@ api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
 [limits]
 source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules ([lowlevel]), the platform's PD gains ([walk], [controller]), the G1's joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/opencontrol.py and arbiter.py (the targets' saturation, the plan checks, the walking command) and bodies/servo.py (Actuators: the motor curves and the URDF effort): the shared limit / servo path of the robot library"
+
+[[tools]]
+name = "twin_model_batter"
+kind = "model"
+file = "/opt/ro/g1_batter_twin.xml"
+source = "seat/g1_batter_twin.xml"
+sha256 = "883206e5879febf49a1a10cb577c1dc7d7d9940b37da92e03b35b3c09b7f1c96"
+api = ["MJCF of your batter robot exactly as the match models it, alone on the match's ground, as one self-contained file for the GPU training kit (an offence robot: the batter and the runners, without the bat; the palm sites, the head camera tilted as in the match; its collision geoms' contact bits as the match's; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
+notes = "No bat: the match's bat (0.454 kg) is a free body held by two equality constraints (the left palm welded, the right palm connected); no ball, field, fence or other robot"
+
+[[tools]]
+name = "twin_model_fielder"
+kind = "model"
+file = "/opt/ro/g1_fielder_twin.xml"
+source = "seat/g1_fielder_twin.xml"
+sha256 = "5c37662ab1df01fdacfedd472f345c84d18657582e483dd98dcf44072bbb9460"
+api = ["MJCF of your fielder robot exactly as the match models it, alone on the match's ground, as one self-contained file for the GPU training kit (a defence robot: the pitcher, the fielders and the catcher, with the youth glove welded to its left hand (its leather parts glove_*, the site pocket) and the throwing hand's box on its right; the palm sites, the head camera tilted as in the match; its collision geoms' contact bits as the match's; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
+notes = "No ball: the match holds a caught ball in the glove or the hand by a weld; no bat, field, fence or other robot"
+
+[[tools]]
+name = "execution_chain_batter"
+kind = "data"
+file = "/opt/ro/g1_batter_chain.json"
+source = "seat/g1_batter_chain.json"
+sha256 = "0980010aa071017770ed7f14d087448f4b5b5d68a653ec35cfea665437370248"
+api = ["the match's execution chain of your batter robot's commands as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; through the open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains capped, feed-forward on); a command without gains runs at the platform's (the legs Unitree's deployment PD, body.toml [legs]; the waist and arms [lowlevel.default]); the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency; the rest pose and base_z the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground); written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "execution_chain_fielder"
+kind = "data"
+file = "/opt/ro/g1_fielder_chain.json"
+source = "seat/g1_fielder_chain.json"
+sha256 = "cb8af9f38799270c8fb02e6d5267ddb385c17bab9dcc85ed925ed623cd6ca14c"
+api = ["the match's execution chain of your fielder robot's commands as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; through the open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains capped, feed-forward on); a command without gains runs at the platform's (the legs Unitree's deployment PD, body.toml [legs]; the waist and arms [lowlevel.default]); the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency; the rest pose and base_z the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground); written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin"
+kind = "library"
+file = "/opt/robot/lib/bodies/gpu/twin.py"
+source = "../../bodies/gpu/twin.py"
+sha256 = "874cf8ea33308254f061765fd2d89d67687008c71899d4464fadbf30e50d2067"
+version = "0.1.0"
+api = ["GpuTwin('/opt/robot/g1_twin.xml', '/opt/robot/g1_chain.json', num_envs, device).reset(env_ids, q, pos, yaw, quat, hold_root_s) / .step(rows, n, qd, tau, kp, kd) / .state() / .sensor(name) / .site_pos(name)", "throughput(twin)"]
+module = "bodies.gpu.twin"
+class = "GpuTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "the GPU training kit's official twin: MuJoCo Warp batch of the match robot, the chain (bodies/gpu/chain.py) applied in torch every physics step; the kit's import order (torch, torch._dynamo, then warp)"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_twin_chain"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/chain.py"
+source = "../../bodies/gpu/chain.py"
+sha256 = "3d6ec6be0e200a6f93341770aec789aa4b1265dc2b9505a8998585c913c4cfa7"
+api = ["Chain.from_json(path)", "CpuChain(model, chain): the same chain on MuJoCo C for one robot (bit for bit the match's arbiter: tests/test_gpu_kit.py)"]
+module = "bodies.gpu.chain"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_rl"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/rl.py"
+source = "../../bodies/gpu/rl.py"
+sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+module = "bodies.gpu.rl"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_mjlab"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/mjlab_compat.py"
+source = "../../bodies/gpu/mjlab_compat.py"
+sha256 = "7fc03d19879ec2a680534090be969e187946fdb64740a177968eee90ed1035cb"
+api = ["entity_cfg(model, chain)", "sim_cfg(model)", "floor_spec_fn(model)", "decimation(chain)", "ChainActuatorCfg(target_names_expr, chain)"]
+module = "bodies.gpu.mjlab_compat"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_parity"
+kind = "library"
+version = "0.1.0"
+file = "/opt/robot/lib/bodies/gpu/parity.py"
+source = "../../bodies/gpu/parity.py"
+sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
+api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
+module = "bodies.gpu.parity"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.2.0"
+api = ["/opt/train/bin/python: PyTorch 2.14.1 (CUDA 13.0 build, NVIDIA driver >= 580; the CPU without a GPU), NVIDIA Warp 1.17.0, MuJoCo 3.11.0, MuJoCo Warp 3.11.0, mjlab 1.6.0, rsl_rl 5.4.2 (the full pinned list is this file; licenses /opt/train/LICENSES.md)", "import torch and torch._dynamo before warp / mujoco_warp / mjlab"]
+license = "BSD-3-Clause (PyTorch, rsl_rl), Apache-2.0 (Warp, MuJoCo, MuJoCo Warp, mjlab); /opt/train/LICENSES.md"
 
 [forbidden]
 skills = ["pitch: our implementation (skills.py, throwing.py: the hand throws calibrated over a grid, throws.json) - the player implements pitch itself",

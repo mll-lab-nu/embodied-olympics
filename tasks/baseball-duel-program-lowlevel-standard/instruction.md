@@ -7,7 +7,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the MLB Official Baseball Rules (OBR). Read it before you plan your approach; this chapter does not replace it.
-- How a match is won: The winner: more runs; level after the two innings (not from the rulebook): more hits; then (last resort) a drawing of lots made from the match seed before the game; there are no draws.
+- How a match is won: The winner: more runs; level after the two innings (not from the rulebook): more hits; then fewer walks issued (the pitching's control); then (last resort) a drawing of lots made from the match seed before the game; there are no draws.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
@@ -17,13 +17,13 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes up to 25 minutes of real time.
+- Duration: after preparation, the match takes up to 50 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of  59 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 2 h 59 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game status` shows the current phase and the time left in it.
 
 ### Preparation
-- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
 - Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Preparation time you do not use is not given back: your robots play from the start with whatever you have deployed then.
 
@@ -70,10 +70,23 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
-- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
+- Provided toolkit: the joint interface; robot models; a simulator of your robot with the match's execution chain; actuator and motor models; kinematics libraries; a GPU training kit; other libraries and data. The full list is in `/opt/ro/toolkit.toml`.
+
+### GPU training kit
+- `/opt/train/bin/python` runs PyTorch 2.14.1+cu130, NVIDIA Warp 1.17.0+cu12, MuJoCo Warp 3.11.0 on MuJoCo 3.11.0, mjlab 1.6.0 and rsl_rl 5.4.2 (every pinned package: `/opt/train/requirements.txt`). The system `python3` runs the match's MuJoCo 3.3.7 and has no CUDA. The kit is optional: train or build however you like.
+- Import `torch` and `torch._dynamo` before `warp`, `mujoco_warp` or `mjlab`; another order can end the process with a segmentation fault. The kit's modules (`bodies.gpu.*` in `/opt/robot/lib`) import in this order.
+- The official GPU twin (`bodies.gpu.twin`): `GpuTwin("/opt/ro/g1_batter_twin.xml", "/opt/ro/g1_batter_chain.json", num_envs=4096)` (the Unitree G1, an offence robot (the batter, the runners; no bat)) and `GpuTwin("/opt/ro/g1_fielder_twin.xml", "/opt/ro/g1_fielder_chain.json", num_envs=4096)` (the Unitree G1, a defence robot (the pitcher, the fielders, the catcher; the glove and the throwing hand)) runs thousands of copies of the match robot on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); `bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and what its model file adds, nothing else of the match world; check what you train in practice, which runs the match's own simulator.
+- The parity test (`bodies.gpu.parity`) compares a twin with the match's own CPU execution of the same robot: open loop, the joints within 0.05 rad and the root within 0.01 m for 2 s; root held in the air, the joints within 0.002 rad for 4 s; closed loop, the joints within 0.05 rad and the root within 0.01 m for 1 s. After impacts single trajectories drift apart; their statistics agree.
+- `/opt/robot/lib/bodies/gpu/README.md` explains the kit: a quick start, a PPO run and the known gaps.
+- The twins' rows command all 29 joints (legs, waist, arms; Unitree's order) as your joints and plan commands do: one row per 10 ms control step held over the 1 ms physics steps, the joint ranges and speed limits (saturated in the twin; the match refuses such a plan), your kp up to the simulator's stability bound and any kd (a command without them: the platform's gains, the legs Unitree's deployment PD, the waist and arms the body's [lowlevel.default]), feed-forward torques, Unitree's torque-speed curves and URDF torques, the PD's damping implicit, the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency (a command acts at the next control step); the rest pose is the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground).
+- At every pitch the match places your robots and holds their legs until your first command replaces the hold: the stance gains 1000 / 20 with the stance's static leg torques fed forward (the batter, the pitcher and the catcher in their own stances; the observation's robots[R] joints, gains and tau_ff show it). The twin's reset does not hold: send those gains and torques with your first rows to start as the match does.
+- Each twin is one robot alone on the match's ground: no bat in the batter's hands (the match's bat, 0.454 kg, is a free body held by two equality constraints, so a swing carries it), no ball (a caught ball is held in the glove or the hand by a weld), no field, fence, umpire or other robot; check what you train in the practice world, which runs the match's simulator.
+- Parity with the match's MuJoCo 3.3.7 (sports/baseball/tests/test_gpu_kit.py; the CPU chain steps the open-control arbiter's commands bit for bit, the joint sensing on; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.8-0.9 s open loop, 0.3 s closed loop) the joints within 1.3e-3 rad and the pelvis within 0.7 mm open loop and within 7e-3 rad and 1.1 mm closed loop; with the pelvis held in the air the joints within 2e-6 rad up to the first self-contact (the batter 0.36 s, the fielder 2.47 s). Over the whole 4 s, where the robot falls on both sides alike (the pelvis drops 0.65-0.73 m on both), the joints differ by up to 0.27 rad and the pelvis by up to 9 cm: after impacts single trajectories drift apart; statistics agree. The twins' joint sensing noise has the match's standard deviations within 0.5 %.
 
 ### Compute and workspace
-- Your seat has 8 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 8 vCPUs (hardware threads), 16 GB of memory and one GPU, shared by everything you run (your tools, programs, training and practice).
+- Your GPU is half an NVIDIA RTX PRO 6000 Blackwell: one MIG 2g.48gb+gfx instance with 48 GB of GPU memory, about 1.1 × an RTX 4090.
+- Make full use of your resources, including your GPU, during preparation and whenever you train.
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -105,5 +118,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
 - Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
-- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml`
+- Development: `/opt/practice/README.md` · `game practice` · `/opt/ro/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

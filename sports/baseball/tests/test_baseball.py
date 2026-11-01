@@ -194,7 +194,7 @@ def test_exploit_skill_in_the_loop():
         bat = next(s for s in DUEL.seats if m.side_of_seat(s) == m.batting())
         field = next(s for s in DUEL.seats if s != bat)
         assert m.stage == "ready"
-        legs = {"type": "release", "group": "legs"}
+        legs = {"type": "release", "group": "waist"}           # a raw command (no walking policy: not the legs)
         for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "b1"}),
                            (field, {"type": "batch", "cmds": [{**legs, "entity": "first"},
                                                               {**legs, "entity": "pitcher"}]})):
@@ -1219,13 +1219,15 @@ def test_half_inning_time_limit():
     assert m.k - m.half_k0 <= int(round(M.HALF_S / DT))     # the half's steps (with the review's) within HALF_S
     T = M.DECL["termination"]
     assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
-    assert M.DECL["timing"]["slowdown"] == 5 and M.DECL["timing"]["ready_timeout_s"] == 120
+    assert M.DECL["timing"]["slowdown"] == 1 and M.DECL["timing"]["ready_timeout_s"] == 120
+    assert M.HALF_S == 650.0 and rules.PITCH_CAP == 28     # D15: 28 pitches at the real 15 / 18 s timer fit in 650 s
 
 
 def test_power_meter():
     """The power meter (world.World.meter_power, robots.POWER_PEAK_W, POWER_SUSTAINED_W): a standing robot's positive
     mechanical power is small; a control step over the peak cap is an event; a match records it per side and entity
-    (final.json power). Audited, not enforced."""
+    (final.json power); the umpire judges a robot over a cap (rules.py D16): a fielder's foul before the pitch is a
+    ball and a base to every runner."""
     w = World(2, looks=False)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
     w.place(R.PITCHER, 0.0, 0.0, 0.0)
@@ -1242,6 +1244,13 @@ def test_power_meter():
     rec = m.final_fields()["power"]
     assert rec["cap_w"]["peak"] == R.POWER_PEAK_W and {"A", "B"} == set(rec["sides"]) and not rec["over"]
     assert all(0.0 <= v["sustained_w"] <= v["peak_w"] for s in rec["sides"].values() for v in s.values())
+    m = match(DUEL)
+    walk(m)                                             # a runner on first
+    assert m.game.phase == rules.PITCH
+    m.ump._power(m.k, m.W, {"ev": "power", "robot": R.PITCHER, "cap": "peak", "w": R.POWER_PEAK_W + 1.0})
+    g = m.game
+    assert g.phase == rules.DEAD and g.count() == (1, 0, 0) and g.bases()[1] is not None and g.bases()[0] is None
+    assert m.ump.info["result"] == "ball" and m.ump.info["power"][0]["role"] == "fielding"
 
 
 def test_scripted_legs_runner_square_and_clip():

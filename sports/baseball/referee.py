@@ -195,6 +195,11 @@ class Umpire:
         """Control step k of world w after its step, with its events."""
         if self.over or self.g.over:
             return
+        for e in events:
+            if e["ev"] == "power" and self.g.phase != rules.DEAD:
+                self._power(k, w, e)
+        if self.g.phase == rules.DEAD:
+            return
         if self.g.phase == rules.PITCH:
             self._before(k, w, events)
         if self.g.phase == rules.LIVE and not self.over:
@@ -218,6 +223,30 @@ class Umpire:
         self.prev_ball = w.ball_pos()
         if self.released is not None and not self.judged:
             self.prev_flight = (w.ball_vel(), w.ball_spin())
+
+    # ------------------------------------------------------------------ the power cap (rules.py D16)
+    def _power(self, k, w, e) -> None:
+        """A robot over the power cap (world.meter_power's event): a fielder's foul, the batter's (holding its bat:
+        at the plate, or a batter-runner while its batted ball is in the air) or a runner's, reported to the rules."""
+        i = e["robot"]
+        if i in R.DEFENCE:
+            role, rid = "fielding", R.prefix(i)
+        else:
+            rid = next((r for r, s in self.m.slots.items() if s == i), None)
+            if rid is None:
+                return                                         # a slot not in the game (parked)
+            role = "batter" if w.bat_held(i) else "runner"
+        g, judged = self.g, self.judged
+        before = g.phase
+        self.report(k, "power", rid, role)
+        self.info.setdefault("power", []).append({"k": k, "robot": R.prefix(i), "role": role, "cap": e.get("cap"),
+                                                  "w": e.get("w")})
+        if g.phase == rules.DEAD and not judged and role in ("fielding", "batter"):
+            if before == rules.PITCH:
+                self.released = k
+                self.info.update(k=k, speed=None)
+            self.judged = True
+            self.info.update(result="ball" if role == "fielding" else "power_strike", why="over the power cap (D16)")
 
     # ------------------------------------------------------------------ the pitch
     def _before(self, k, w, events):

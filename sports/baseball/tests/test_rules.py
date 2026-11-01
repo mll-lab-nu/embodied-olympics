@@ -1022,3 +1022,82 @@ def test_bad_events_are_refused():
     assert raises(ValueError, g.force_base, g.t + 1, "SS", 5)
     assert raises(ValueError, R.Game, first="C")
     assert g.phase == "live" and g.count() == (0, 0, 0)
+
+
+# ---------------------------------------------------------------------- the pitch cap (D15), walks in a tie (D3)
+def test_pitch_cap_ends_the_half_after_its_28th_pitch():
+    g = R.Game()
+    for _ in range(6):
+        walk(g)                                       # 24 pitches: bases loaded, 3 runs forced in
+    assert (g.half_runs, g.half_pitches, g.top) == (3, 24, True)
+    for _ in range(3):
+        call(g, "ball")
+    assert g.top and g.count() == (3, 0, 0)
+    d = call(g, "ball")                               # the 28th: the 7th walk forces in the cap's 4th run (D1)
+    assert g.runs["A"] == 4 and not g.top and kinds(d, "half_over")[0]["rule"] == "D1"
+    g = R.Game()
+    for _ in range(27):
+        call(g, "foul") if g.strikes < 2 else call(g, "ball") if g.balls < 3 else call(g, "foul")
+    d = call(g, "foul")                               # the 28th pitch's play over: the half too
+    h = kinds(d, "half_over")
+    assert h and h[0]["rule"] == "D15" and not g.top and g.half_pitches == 0
+    assert g.batter == 0 and g.pa["A"] == 0          # A's at-bat abandoned: it leads off A's next half
+
+
+def test_a_tie_goes_to_fewer_walks_issued_before_the_lot():
+    g = R.Game(seed=next(s for s in range(100) if R.draw_lot(s) == "B"))   # the lot would favour B
+    walk(g)                                           # A draws a walk: B issued 1
+    to_the_end(g)
+    assert (g.runs, g.hits, g.walks) == ({"A": 0, "B": 0}, {"A": 0, "B": 0}, {"A": 1, "B": 0})
+    assert (g.winner(), g.tiebreak) == ("A", "walks")
+    assert "walks issued 0-1" in kinds(g.log, "game_over")[0]["text"]   # issued by A, by B
+
+
+# ---------------------------------------------------------------------- the power cap (D16)
+def test_power_fielding_before_the_pitch_is_a_ball_and_a_base_each():
+    g = R.Game()
+    walk(g)                                           # a runner on 1st
+    d = ev(g, "power", "fielder1", "fielding")        # before the release: the pitch counts, a ball
+    assert g.phase == R.DEAD and g.count() == (1, 0, 0) and runner(g, 0)["base"] == 2
+    assert kinds(d, "power")[0]["rule"] == "D16" and g.half_pitches == 5
+    ev(g, "time")
+    for _ in range(3):
+        call(g, "ball")                               # ball four: the batter to 1st, 2nd not forced
+    assert sorted(r["base"] for r in g.runners()) == [1, 2] and g.walks["A"] == 2
+
+
+def test_power_fielding_in_a_play_gives_every_runner_a_base():
+    g = R.Game()
+    hit(g, 1)                                         # a runner on 1st
+    b = batted(g)
+    ev(g, "fair")
+    run(g, 0, 1)                                      # the lead runner on 2nd, the batter-runner short of 1st
+    ev(g, "power", "short", "fielding")
+    assert g.phase == R.DEAD and runner(g, 0)["base"] == 3 and runner(g, b)["base"] == 1
+
+
+def test_power_batter_is_a_strike_dead_even_on_contact():
+    g = R.Game()
+    walk(g)
+    b = g.batter
+    ev(g, "pitch_released")
+    ev(g, "pitch_reached_batter")
+    ev(g, "pitch_result", "in_play")
+    ev(g, "power", b, "batter")                       # the bat met the ball: nullified, a strike
+    assert g.phase == R.DEAD and g.count() == (0, 1, 0) and runner(g, b) is None and runner(g, 0)["base"] == 1
+    ev(g, "time")
+    call(g, "called_strike")
+    ev(g, "power", b, "batter")                       # before the release, two strikes: a strikeout
+    assert g.count() == (0, 0, 1) and g.batter != b
+
+
+def test_power_runner_is_out_and_a_dead_ball_ignores_it():
+    g = R.Game()
+    hit(g, 1)
+    ev(g, "power", 0, "runner")                       # between pitches (phase pitch): not a runner's play, ignored
+    assert g.count()[2] == 0
+    batted(g)
+    ev(g, "fair")
+    d = ev(g, "power", 0, "runner")
+    assert runner(g, 0) is None and g.count()[2] == 1 and kinds(d, "out")[0]["rule"] == "D16"
+    assert raises(ValueError, ev, g, "power", 0, "umpire")
