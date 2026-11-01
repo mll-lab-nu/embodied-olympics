@@ -184,7 +184,8 @@ practice_package = "open"             # package 1, the fully open practice: the 
 
 [package]                             # the public module manifest (tools/gen_package.py)
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "lowlevel_api.py", "sim"]
-public_practice = []                  # the practice hooks are the plugin's
+public_practice = ["seat"]            # the practice hooks are the plugin's; seat/ssltwin: the GPU training twin
+                                      # (the Engineer toolkit, seat/ssltwin/README.md; shipped to the Engineer seat by [seat.low] files)
 private_official = ["opponents", "builtin_players.py", "grade.py"]   # opponents/: the official scripted
                                       # levels; builtin_players.py: the reference (the oracle) and the levels' shared
                                       # behaviour; grade.py: the verifier (diagnose.py never enters a simulator)
@@ -206,10 +207,19 @@ action_levels = ["high", "low"]       # high: the skill API (skill_api.py; the A
                                       # substitute; no pose target, no trajectory. Open robot control
                                       # (docs/construction_zh.md P1-P4) as the T1 soccer's joint level: no [modes.low]
                                       # skill-contract diagnostic (framework/skilleval: an optional `move` diagnostic is
-                                      # not built), no task skill given, no toolkit beyond the open practice package
-                                      # (the simulator, the robot, lowlevel_api.py)
+                                      # not built), no task skill given; the toolkit (seat/toolkit.toml, SSLTWIN 11-01):
+                                      # the radio command and the batched training twin (seat/ssltwin), with the open
+                                      # practice package (the simulator, the robot, lowlevel_api.py)
 plays = ["program"]
 b9_test = "test_b9_pass_receive_and_shoot_feasible"   # tests/test_plugin.py: a first feasibility probe (the full B9 is step ②)
+
+[modes.low]                           # Agent as Robotics Engineer: open robot control (no skill contract, nothing delivered)
+official = "open"
+oracle_class = "builtin_players:ReferencePlayer"   # = [players] reference_class (the oracle the low tasks had before)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked; Chi 11-01: the twin is listed)
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["robot_control", "ssl_twin", "gpu_training_env"]
+forbidden = ["move", "kick", "dribble"]   # the Athlete track's skills: never given at this level
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["move", "kick", "dribble"]  # + the robot handler's substitute and the batch envelope (skill_api.py)
@@ -469,6 +479,13 @@ checked = true                        # with the [[asymmetry]] declarations); th
 
 [seat.low]
 policies = []                         # the Engineer seat's preset platform policies (bodies/policies.toml; Chi 10-31): none given
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/lib/ssltwin" = "seat/ssltwin" }   # SSLTWIN (11-01): the batched GPU training twin of this world (seat/ssltwin/README.md)
+
+[seat.low.train_kit]                  # the GPU training kit (docs/gpu_training_kit.md; tools/generate.py train_kit): /opt/train and
+                                      # bodies/gpu as in the humanoid seats, plus this sport's own twin (no MuJoCo Warp twin: the SSL
+                                      # twin is torch, seat/ssltwin)
+notes = ["`/opt/robot/lib/ssltwin` (its `README.md`): a batched twin of this world in torch for your GPU (or CPU threads): thousands of independent games (1 to 11 robots a team) with the match's field, the robot's limits and setpoint generator, kicker, dribbler grip, ball physics and SSL-Vision model, a minimal referee (goals, outs, restart positions). It takes the same RobotControl fields and units as your act and gives the observation a seat gets (`obs_mode=\"vision\"`) or the true state for training only (`\"truth\"`). `/opt/train/bin/python -m ssltwin.ppo_example` is a 50-line PPO example; `python3 -m ssltwin.policy` plays a trained policy in the match's own simulator (the practice world's code).",
+         "Parity with the match's simulator (`ssltwin.parity`, the same commands in both): the robot's base within 2 mm, kicks and passes within a few centimetres, rolling and bounces within 0.1-0.4 m over seconds, a trained policy within about 5 points in goals and outs on the drills; the twin simplifies robot pushing (robots never turn from contacts), the ball's occlusion in SSL-Vision and the referee (no stops, placements, fouls or cards). Check what you train in practice, which runs the match's own simulator."]
 
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
