@@ -27,3 +27,14 @@ def test_thrower_runs_a_stance_per_seed():
     T = calibrate.Thrower("hand", (1, 2))
     assert len(T.bases) == 2 * len(calibrate.SIDES["hand"]["at"])
     assert [b.team.sense_seed for b in T.bases] == [1, 2] * len(calibrate.SIDES["hand"]["at"])
+
+
+def test_a_throw_let_go_as_a_match():
+    """Thrower._run's release (throws-stand): the ball let go at a release's physics step, sampled no further."""
+    import throwing
+    T, table = calibrate.Thrower("hand"), throwing.TABLES["hand"]
+    c = table["cells"][len(table["cells"]) // 2]
+    rows = throwing.motion(table["base"], table["swing_row"], c["scale"], c["tilt"], c["yaw"])
+    n = int(c["samples"][0][0])
+    r = T._run(T.bases[0], rows, table["swing_row"], table["lead_s"], release=n)
+    assert r["samples"] and max(s[0] for s in r["samples"]) <= n and abs(r["lost"] - n) <= 1, (n, r["lost"])

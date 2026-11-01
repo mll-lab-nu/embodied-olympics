@@ -19,6 +19,9 @@
     python3 calibrate.py throws-check hand PART PARTS WORKERS OUT [MODES] [CELLS.json]  # a part of throws.json's
                                                                    # cells run again (an array; MODES: platform,
                                                                    # exact,SEED...; CELLS: their indices)
+    python3 calibrate.py throws-stand hand PART PARTS WORKERS OUT MODE  # a part of its cells thrown for real (the
+                                                                   # ball let go: STAND_AT of its releases; an array)
+    python3 calibrate.py stand-drop hand MODE STAND.json ...       # the cells that fell or broke a limit so dropped
     python3 calibrate.py reference [WORKERS] [--rebase]            # the open reference's tables (tables.json.gz;
                                                                    # --rebase: on throws.json's base motion)
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
@@ -802,7 +805,10 @@ class Thrower:
         out["ok"] = all(r["ok"] for r in runs) and len(samples) > 0
         return out
 
-    def _run(self, base: World, rows, from_row: int, lead_s: float) -> dict:
+    def _run(self, base: World, rows, from_row: int, lead_s: float, release: int | None = None) -> dict:
+        """The rows run in stance `base` with the ball held through (its releases sampled), or (release) let go that
+        many physics steps after the motion's first row (a sample's n) with the held legs back throwing.LEGS_BACK
+        after, as a match's throw (throwing.plan): the recoil and the follow-through without the ball."""
         w = base.copy()
         team, d, i = w.team, w.data, R.PITCHER
         arb = team.arbs[i]
@@ -812,15 +818,19 @@ class Thrower:
         k0 = team.k + n_up + throwing.STILL                 # as throwing.plan
         plan = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k0, "legs": SIDES[self.side]["legs"],
                 "now": start if setup else None}
+        if release is not None:
+            plan["back"] = k0 + -(-(lead * SUB + release) // SUB) + throwing.LEGS_BACK
         for cmd in [*setup, *throwing.commands(team, i, plan)]:
             why = team.command(i, cmd)
             if why:
                 return {"why": why, "samples": []}
+        if release is not None:
+            w.release_after(i, lead * SUB + release, k0)
         n0 = w.step_n + (n_up + throwing.STILL + lead) * SUB   # before the motion's first row's first physics step
         n_from = n0 + from_row * SUB
         yaw0, pelvis, p0 = team.heading(i), team.rigs[i].base_body, team.pos(i)
         c, s = math.cos(yaw0), math.sin(yaw0)
-        samples, turns, zmin, over, lost, pw = [], [], 9.0, 0.0, [], [0.0, 0.0]
+        samples, turns, zmin, over, lost, pw, fell = [], [], 9.0, 0.0, [], [0.0, 0.0], False
 
         def probe(n):                                   # the ball's own state (xpos, cvel lag a physics step)
             if w.hands.holder is None and not lost:
@@ -838,7 +848,7 @@ class Thrower:
                                     round(c * sw[0] + s * sw[1], 2), round(-s * sw[0] + c * sw[1], 2), round(sw[2], 2)])
                     turns.append(round(math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi), 2))
         for _ in range(n_up + len(Q) + THROW_POST + 2):
-            w.step(probe)
+            fell |= any(e["ev"] == "fall" and e.get("robot") == i for e in w.step(probe))     # (World.down)
             pw = metered(w, i, pw)
             zmin = min(zmin, float(d.xpos[pelvis][2]))
             over = max(over, float(np.max(np.abs(d.qvel[arb.vadr[12:29]]) / arb.speed[12:29])))
@@ -846,9 +856,9 @@ class Thrower:
         out = {"force_n": round(max(x["peak_force_10ms_n"] for x in col), 1),
                "depth_m": round(max(x["max_depth_m"] for x in col), 4), "zmin": round(zmin, 3),
                "overspeed": round(over, 3), "power_w": [round(x, 1) for x in pw], "lost": lost[0] if lost else None,
-               "samples": samples, "turns": turns}
-        out["ok"] = (out["force_n"] <= FORCE_N and out["depth_m"] <= DEPTH_M and zmin >= STAND_MIN and over <= 1.0 and
-                     power_pen(pw) == 0.0 and len(samples) > 0)
+               "samples": samples, "turns": turns, "fell": fell}
+        out["ok"] = (out["force_n"] <= FORCE_N and out["depth_m"] <= DEPTH_M and zmin >= STAND_MIN and not fell and
+                     over <= 1.0 and power_pen(pw) == 0.0 and len(samples) > 0)
         return out
 
 
@@ -1393,17 +1403,19 @@ def _check_cell(args) -> dict:
     return res
 
 
-def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes=("platform",), only=None):
+def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes=("platform",), only=None,
+                 fn=None):
     """Part `part` of `parts` of side's table's cells run again in today's world, in each of `modes` (_check_seeds:
     the platform's world, the peer's with its sensing off or seeded): per cell, mode and stance whether it is still
     kept and its releases' crossings of the zone's plane from the rubber at the table's physics steps, with the
-    table's own, written to `out` (JSON; a job of an array). only: the cells' indices to check (default all)."""
+    table's own, written to `out` (JSON; a job of an array). only: the cells' indices to check (default all). fn: the
+    cell's measure (default _check_cell; _stand_cell: throws-stand)."""
     import multiprocessing as mp
     with open(throwing.PATHS[side]) as f:
         table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
     cells = [table["cells"][k] for k in (only if only is not None else range(len(table["cells"])))][part::parts]
     with mp.get_context("fork").Pool(workers, initializer=_check_init, initargs=(side, tuple(modes))) as pool:
-        res = pool.map(_check_cell, [(c, table) for c in cells], chunksize=1)
+        res = pool.map(fn or _check_cell, [(c, table) for c in cells], chunksize=1)
     with open(out, "w") as f:
         json.dump(res, f, separators=(",", ":"))
     print(len(res), "cells checked into", out)
@@ -1438,6 +1450,59 @@ def update_throw_cells(side: str, mode: str, parts: list):
     with open(throwing.PATHS[side], "w") as f:
         json.dump(table, f, separators=(",", ":"))
     print(len(new), "cells measured:", len(cells) - left, "kept,", len(dropped), "dropped;", left, "left as they were")
+
+
+STAND_AT = (0.0, 0.5, 1.0)                      # a cell's safe releases thrown for real (throws-stand): the first,
+                                                # the middle and the last of them
+
+
+def _stand_cell(args) -> dict:
+    """A table's cell thrown for real (Thrower._run's release: the ball let go, the held legs back as a match's) at
+    STAND_AT of its safe releases, in each stance of the one mode's world (_check_init): per release and stance
+    whether it keeps the limits, standing to THROW_POST after the rows (the cells were kept with the ball held
+    through, never let go: a throw whose recoil and follow-through tip the thrower over is found only so)."""
+    c, table = args
+    side, (T,) = table["side"], _T.values()
+    rows = throwing.motion(table["base"], table["swing_row"], c["scale"], c["tilt"], c["yaw"])
+    ns = np.asarray(c["samples"], float).reshape(-1, throwing.COLUMNS[side])[throwing.safe(c, side), 0]
+    res = {"cell": [c["scale"], c["tilt"], c["yaw"]], "runs": []}
+    for n in sorted({int(ns[int(round(q * (len(ns) - 1)))]) for q in STAND_AT} if len(ns) else ()):
+        for b in T.bases:
+            r = T._run(b, rows, table["swing_row"], table["lead_s"], release=n)
+            res["runs"].append({"n": n, "ok": bool(r.get("ok")), "fell": r.get("fell"), "why": r.get("why"),
+                                **{k: r.get(k) for k in ("power_w", "force_n", "depth_m", "zmin", "overspeed")}})
+    return res
+
+
+def stand_drop(side: str, mode: str, parts: list):
+    """Side's table's cells thrown for real (throws-stand's parts) in mode's world: a cell with a run that fell or broke
+    a limit to "rejected" (why: "let go: ..."); the cells no part measured left as they were (counted)."""
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    runs = {}
+    for p in parts:
+        with open(p) as f:
+            for c in json.load(f):
+                runs[tuple(c["cell"])] = c["runs"]
+    cells, dropped, left, why = [], [], 0, {}
+    for c in table["cells"]:
+        rs = runs.get((c["scale"], c["tilt"], c["yaw"]))
+        if rs is None:
+            left += 1
+        bad = [r for r in rs or () if not r["ok"]]
+        if not bad:
+            cells.append(c)
+            continue
+        w = "fell" if any(r["fell"] or (r["zmin"] or 9.0) < STAND_MIN for r in bad) else "limits"
+        why[w] = why.get(w, 0) + 1
+        dropped.append({k: c.get(k) for k in ("scale", "tilt", "yaw")} | {"why": f"let go: {w}"})
+    table["cells"] = cells
+    table.setdefault("rejected", []).extend(dropped)
+    table["let_go"] = (f"each cell thrown for real at {len(STAND_AT)} of its safe releases (first, middle, last), the "
+                       f"ball let go and the legs back as a match's, in the peer's world, its sensing seeds {mode}")
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    print(len(runs), "cells thrown:", len(cells), "kept,", len(dropped), "dropped", why, ";", left, "not measured")
 
 
 def throw_grid_part(side: str, part: int, parts: int, workers: int, out: str):
@@ -1782,6 +1847,13 @@ if __name__ == "__main__":
         throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6],
                      sys.argv[7].split(",") if len(sys.argv) > 7 else ("platform",),
                      json.load(open(sys.argv[8])) if len(sys.argv) > 8 else None)
+        sys.exit()
+    if kind == "throws-stand":                 # throws-stand hand PART PARTS WORKERS OUT.json MODE (an array's job)
+        throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6], (sys.argv[7],),
+                     fn=_stand_cell)
+        sys.exit()
+    if kind == "stand-drop":                   # stand-drop hand MODE STAND.json ...
+        stand_drop(sys.argv[2], sys.argv[3], sys.argv[4:])
         sys.exit()
     if kind == "settled":
         settled()
