@@ -52,7 +52,7 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 0
+   "vcpu": 16
   },
   "practice_players": {
    "count": 0,
@@ -67,7 +67,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 62,
+  "total_vcpu": 78,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {

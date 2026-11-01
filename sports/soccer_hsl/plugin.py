@@ -259,9 +259,14 @@ class SoccerMatch(MatchBase):
         self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
         self.levels.update(pr.get("levels") or {})
         joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
+        # core 0.5.6 (SCRIPTSEAT, Chi 10-31; core/platform_seat.py): with MatchConfig.platform_seat the scripted team
+        # plays as a player seat: its coach decides in a process of its own (Soccer.platform_program, coach.CoachProgram)
+        # from the world's snapshot of every step (platform_observe), its commands received like a seat's acts and
+        # applied through apply(OPP, ...); the world never asks its coach (World remote). A replay builds the same.
+        self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
-                         absent=("B",) if self.no_opponent else ())
+                         absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
         self.w.draws = bool(getattr(cfg, "draws", None))
@@ -340,10 +345,28 @@ class SoccerMatch(MatchBase):
             return w.ball_skill_missing(robot, kind)
         return None
 
+    def platform_seats(self):
+        """core 0.5.6: the scripted team's side, when it plays as a player seat."""
+        return [OPP] if self.seat_mode else []
+
+    def platform_observe(self, side, k):
+        """core 0.5.6: the coach's snapshot of step k (coach.snapshot: the truth of its frame every step, the referee
+        state and its robots' programs at its decision steps); CamView, in the program, gives the level what its
+        team's cameras show at the players' camera latency (as in the world before)."""
+        import coach as _coach
+        c = self.w.coaches["B"]
+        return _coach.snapshot(self.w, "B", c.lv["every"])
+
     def apply(self, seat, cmd):
         """A command takes effect at this control step (World.command). A robot that is penalized (or, at the high
-        level, fallen) at the boundary keeps its course: the command is refused."""
+        level, fallen) at the boundary keeps its course: the command is refused. The scripted team's command (core
+        0.5.6, its platform seat: {robot, cmd}) is set as the coach inside the world set it (World._set_prog)."""
         w = self.w
+        if seat == OPP and self.seat_mode:
+            if w.stopped or w.done:
+                return {"rejected": "the world is stopped"}
+            w._set_prog(cmd["robot"], cmd["cmd"])
+            return {}
         robot = self.robot(seat, cmd.get("entity"))
         if w.stopped or w.done:
             return {"rejected": "the world is stopped"}
@@ -517,7 +540,8 @@ class SoccerMatch(MatchBase):
 
     def platform_report(self):
         """core 0.4.7: the scripted team's measured timing (core/parity.py PlatformLink), by its team."""
-        return {t: c.link.report() for t, c in self.w.coaches.items() if getattr(c, "link", None) is not None}
+        return {t: c.link.report() for t, c in self.w.coaches.items()
+                if getattr(c, "link", None) is not None and t not in self.w.remote}   # (a platform seat: the core's)
 
     def final_fields(self):
         """The legacy final.json fields the Season-1 readers use (live_board, broadcast, regrade_transient)."""
@@ -651,6 +675,12 @@ class Soccer:
 
     def build(self, cfg):
         return SoccerMatch(cfg)
+
+    def platform_program(self, side, cfg):
+        """core 0.5.6 (core/platform_seat.py): the scripted team's program in its platform seat's process: the coach of
+        the match's level (as World builds it: coach.make_coach) at the seat's camera latency (core/parity.py)."""
+        import coach as _coach
+        return _coach.CoachProgram("B", int(cfg.level or 2), parity.seat_timing(cfg, DECL).latency("camera"))
 
     def action_layer(self, level):
         if level == "high":

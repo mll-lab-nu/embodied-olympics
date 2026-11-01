@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:8dccebbbe4227766d652592a3540dadd9295d245f9dd4c6fcf61206fa6723813",
+   "digest": "sha256:dfcb1e73dd2ade1ba7cd031fb0e12f6316aaaac23964b1ecb8935ace018734fd",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-11+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5dd2a92d547591d51d5999f8064aa761cd68d75030fa90f53487d5f08f9196c1",
+   "digest": "sha256:a8816fcae45b8d3c82534d8bbf6a5ca99be8dd2857a7c31b1813a1b290859088",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-11+core-0.2"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:9abe82a1f00af1dd8697f8905bc85cd5dbf2ee774fc5066ad314be49d4757661",
+   "source": "sha256:0271472663a477ab76aa0bba82c1976719ce611bce7e2cd6f248c5618c54df3e",
    "stale": null
   },
   "resolver": "framework.task.lock",
