@@ -335,6 +335,298 @@ def gate_world(center, yaw, local):
     return center + L[:, :1] * n + L[:, 1:2] * lat + L[:, 2:3] * np.array([0.0, 0.0, 1.0])
 
 
+# ------------------------------------------------------------------------------------------------ the state estimate
+def _rz(a):
+    c, s_ = math.cos(a), math.sin(a)
+    return np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def _mat_quat(R):
+    """A rotation matrix -> quaternion w x y z."""
+    t = float(np.trace(R))
+    if t > 0:
+        s_ = math.sqrt(t + 1.0) * 2
+        q = [0.25 * s_, (R[2, 1] - R[1, 2]) / s_, (R[0, 2] - R[2, 0]) / s_, (R[1, 0] - R[0, 1]) / s_]
+    else:
+        i = int(np.argmax(np.diag(R)))
+        j, k = (i + 1) % 3, (i + 2) % 3
+        s_ = math.sqrt(max(1e-12, 1.0 + R[i, i] - R[j, j] - R[k, k])) * 2
+        q = [0.0, 0.0, 0.0, 0.0]
+        q[0] = (R[k, j] - R[j, k]) / s_
+        q[1 + i] = 0.25 * s_
+        q[1 + j] = (R[j, i] + R[i, j]) / s_
+        q[1 + k] = (R[k, i] + R[i, k]) / s_
+    q = np.asarray(q, float)
+    return q / np.linalg.norm(q) * (1 if q[0] >= 0 else -1)
+
+
+def _skew(v):
+    return np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+
+
+class Nav:
+    """The reference's own state estimate (revision 14: the telemetry has no position or velocity, as a real
+    flight controller's; the A2RL champion's recipe, MonoRace: IMU propagation + gate PnP in an EKF). An error-state
+    Kalman filter (an inertial navigation system) over position, velocity, attitude and the gyro's and the
+    accelerometer's biases (15 error states; the attitude error in the world frame): every IMU sample of the
+    telemetry (`robot.imu`, one per control step) propagates it (the gyro integrated into the attitude, the specific
+    force rotated to the world plus gravity into the velocity); a camera fix is a mapped gate whose fitted pose (from
+    the image, at the estimated camera pose of the image's step) is moved onto its map pose: the camera position (3)
+    and the heading (1) that do it, a delayed measurement whose correction is carried forward over the steps since.
+    The flight controller's own attitude estimate (AHRS) only starts it: in flight its accelerometer correction
+    pulls the tilt towards the thrust's direction (drag, turns). It starts at the /spec start position (the start
+    pad), at rest."""
+
+    SIG_A = 0.8                  # m/s^2: accelerometer noise and vibration per 10 ms sample (and model error)
+    SIG_G = 0.03                 # rad/s: gyro noise and vibration per sample
+    SIG_BA = 0.004               # m/s^2 per sqrt(step): the accelerometer bias's walk
+    SIG_BG = 2e-5                # rad/s per sqrt(step): the gyro bias's walk (the IMU: 0.005 deg/s per sqrt(s))
+    SIG_DRAG = 0.8               # m/s^2: one sample's horizontal specific force against the drag model
+    NX = 17                      # error states: p, v, attitude, accelerometer bias, gyro bias, wind (x, y)
+    HIST = 120                   # control steps of past states kept (delayed fixes, the image's pose)
+    GATE = 25.0                  # chi^2 gate of a 4-dof fix; after REJECTS rejected fixes in a row one is taken
+    REJECTS = 4
+
+    def __init__(self, spec, start, tick=0):
+        import threading
+        self.dt = float((spec.get("race_timing") or {}).get("control_dt_s") or 0.01)
+        self.mount = np.asarray(spec["camera"]["body_position"], float)
+        self.p = np.asarray(start, float).copy()
+        self.v = np.zeros(3)
+        self.Rb = np.eye(3)                       # body to world
+        self.ba = np.zeros(3)
+        self.bg = np.zeros(3)
+        self.wind = np.zeros(2)
+        wd = spec.get("wind") or {}
+        mean, gust = float(wd.get("mean_amplitude_m_s", 1.5)), float(wd.get("gust_sigma_m_s", 0.5))
+        self.sig_w = max(0.002, 0.13 * gust + 0.005 * mean)   # per step: gusts (tau 1.2 s) and the smooth wind's drift
+        w0 = 0.8 * mean + gust + 0.05                          # /spec wind: the prior of the wind at the start
+        self.P = np.diag([1e-4] * 3 + [1e-4] * 3 + [1e-4] * 3 + [0.05 ** 2] * 3 + [0.002 ** 2] * 3 + [w0 ** 2] * 2)
+        veh = spec["vehicle"]
+        m = float(veh["mass_kg"])
+        k_f = float(veh["thrust_max_N"]) / float(veh["rotor_speed_max_rad_s"]) ** 2
+        self.w_hover = math.sqrt(m * 9.81 / 4 / k_f)
+        self.rotor_drag = float(veh["rotor_drag_per_kg_s"][0])
+        self.body_drag = 0.5 * 1.225 * np.asarray(veh["body_drag_area_m2"], float) / m
+        self.k = int(tick)                       # the last step integrated
+        self.started = False
+        self.gyro = np.zeros(3)
+        self.hist = {}
+        self._keep()
+        self.rejects = 0
+        self.fixes = 0
+        self.last_fix_k = None
+        self.lock = threading.RLock()            # the low level's control and camera threads share it
+
+    def _keep(self):
+        self.hist[self.k] = (self.p.copy(), self.v.copy(), self.Rb.copy())
+        self.hist.pop(self.k - self.HIST, None)
+
+    def R(self):
+        return self.Rb
+
+    def ingest(self, robot):
+        """Integrate the telemetry's IMU samples newer than the last one."""
+        imu = robot.get("imu") or {}
+        steps = imu.get("steps") or []
+        if not self.started and robot.get("attitude_wxyz") is not None:
+            self.Rb = quat_matrix(robot["attitude_wxyz"])   # armed on the start line: the AHRS is exact there
+            self.started = True
+            self._keep()
+        for i, k in enumerate(steps):
+            k = int(k)
+            if k <= self.k:
+                continue
+            gap = k - self.k
+            acc = np.asarray(imu["accel_m_s2"][i], float)
+            self._propagate(np.asarray(imu["gyro_rad_s"][i], float), acc, gap * self.dt)
+            rot = (imu.get("rotor_speed_rad_s") or [None] * len(steps))[i] or robot.get("rotor_speed_rad_s")
+            if rot is not None:
+                self._drag(acc, float(np.sum(rot)))
+            self.gyro = np.asarray(imu["gyro_rad_s"][i], float)
+            self.k = k
+            self._keep()
+
+    def _propagate(self, gyro, acc, dt):
+        Rb = self.Rb
+        f = Rb @ (acc - self.ba)
+        a = f - np.array([0.0, 0.0, 9.81])
+        self.p = self.p + self.v * dt + 0.5 * a * dt * dt
+        self.v = self.v + a * dt
+        self.Rb = Rb @ rodrigues((gyro - self.bg) * dt)
+        A = np.zeros((self.NX, self.NX))
+        A[0:3, 3:6] = np.eye(3)
+        A[3:6, 6:9] = -_skew(f)
+        A[3:6, 9:12] = -Rb
+        A[6:9, 12:15] = -Rb
+        F = np.eye(self.NX) + A * dt
+        n = dt / self.dt
+        Q = np.zeros(self.NX)
+        Q[15:17] = self.sig_w ** 2 * n
+        Q[3:6] = (self.SIG_A * dt) ** 2 * n
+        Q[6:9] = (self.SIG_G * dt) ** 2 * n
+        Q[9:12] = self.SIG_BA ** 2 * n
+        Q[12:15] = self.SIG_BG ** 2 * n
+        self.P = F @ self.P @ F.T + np.diag(Q)
+
+    def _drag(self, acc, rotor_sum):
+        """The drag-aided update (the vehicle's own model, /spec vehicle: rotor drag linear in the body-frame airspeed
+        and scaled by the rotor speeds, quadratic body drag): the sample's horizontal specific force in the body frame
+        says the airspeed along the body's x and y; the wind (x, y) is a state, so the gate fixes keep it apart."""
+        Rb = self.Rb
+        air = self.v - np.r_[self.wind, 0.0]
+        vb = Rb.T @ air
+        c = self.rotor_drag * rotor_sum / (4 * self.w_hover)
+        pred = -c * vb - self.body_drag * np.abs(vb) * vb + self.ba
+        J = -c * np.eye(3) - np.diag(2 * self.body_drag * np.abs(vb))   # d pred / d vb
+        H = np.zeros((2, self.NX))
+        H[:, 3:6] = (J @ Rb.T)[:2]
+        H[:, 6:9] = (J @ Rb.T @ _skew(air))[:2]
+        H[:, 9:12] = np.eye(3)[:2]
+        H[:, 15:17] = -(J @ Rb.T)[:2, :2]
+        nu = (acc - pred)[:2]
+        S = H @ self.P @ H.T + np.eye(2) * self.SIG_DRAG ** 2
+        if float(nu @ np.linalg.solve(S, nu)) > 40.0:
+            return                                # a bump or a model miss: skip the sample
+        K = np.linalg.solve(S, H @ self.P).T
+        dx = K @ nu
+        self.P = (np.eye(self.NX) - K @ H) @ self.P
+        self._apply(dx, self.k + 1, carry=False)
+
+    def state_at(self, k):
+        """(position, velocity, body-to-world rotation) at control step k (the nearest kept)."""
+        if k in self.hist:
+            return self.hist[k]
+        return self.hist[min(self.hist, key=lambda j: abs(j - k))]
+
+    def camera_at(self, k, c2b):
+        """The camera's world position and its axes (cv convention, as Cam) at step k."""
+        with self.lock:
+            p, _v, Rb = self.state_at(k)
+            return p + Rb @ self.mount, Rb @ c2b
+
+    def fix(self, k, cam_pos, obs):
+        """Camera fixes at step k (the image's): obs = [(fitted centre, fitted yaw, map centre, map yaw, distance,
+        fit rms px)], the fitted pose from the camera pose cam_pos at the estimate of step k. Returns the
+        correction (dp of the camera at step k, dpsi) applied, or None (every fix rejected)."""
+        _p, _v, Rk = self.state_at(k)
+        out_dp, out_dpsi, took = np.zeros(3), 0.0, False
+        lever = Rk @ self.mount
+        for c_fit, y_fit, c_map, y_map, dist, err, s_map in obs:
+            r = np.asarray(c_fit, float) - cam_pos
+            z = np.asarray(c_map, float) - r                         # the camera position this view says
+            nu = list(z - cam_pos - out_dp)
+            H = np.zeros((4, self.NX))
+            H[0:3, 0:3] = np.eye(3)
+            H[0:3, 6:9] = -_skew(lever) - _skew(r)                   # an attitude error turns the view about the camera
+            u = r / max(np.linalg.norm(r), 1e-6)
+            s_perp = 0.03 + 0.006 * dist          # a gate's quadrilateral fitted to about half a pixel (f ~ 112 px):
+            s_los = 0.04 + 0.006 * dist * dist    # the range error grows with the square of the distance
+            f = max(1.0, err / 0.8)
+            Rm = (np.eye(3) * s_perp ** 2 + (s_los ** 2 - s_perp ** 2) * np.outer(u, u)) * f * f + np.eye(3) * s_map ** 2
+            if y_map is not None and dist < 9.0:
+                d = wrap(y_map - y_fit)
+                if d > math.pi / 2:
+                    d -= math.pi
+                elif d < -math.pi / 2:
+                    d += math.pi
+                nu.append(d - out_dpsi)
+                H[3, 8] = 1.0
+                Rfull = np.zeros((4, 4))
+                Rfull[:3, :3] = Rm
+                Rfull[3, 3] = ((0.05 + 0.012 * dist) * f) ** 2 + (0.0 if s_map == 0 else 0.15 ** 2)
+            else:
+                H = H[:3]
+                Rfull = Rm
+            nu = np.asarray(nu, float)
+            S = H @ self.P @ H.T + Rfull
+            m2 = float(nu @ np.linalg.solve(S, nu))
+            if m2 > self.GATE * len(nu) / 4:
+                self.rejects += 1
+                if self.rejects < self.REJECTS:
+                    continue
+                S = S + 3.0 * Rfull                                # a run of rejects: the estimate has drifted
+            self.rejects = 0
+            K = np.linalg.solve(S, H @ self.P).T
+            dx = K @ nu
+            self.P = (np.eye(self.NX) - K @ H) @ self.P
+            self.P = 0.5 * (self.P + self.P.T)
+            self._apply(dx, k)
+            out_dp += dx[:3] - np.cross(dx[6:9], lever) * 0.0
+            out_dpsi += dx[8]
+            took = True
+        if not took:
+            return None
+        self.fixes += 1
+        self.last_fix_k = k
+        return out_dp, out_dpsi
+
+    def _apply(self, dx, k, carry=True):
+        """The correction dx at step k carried forward to now (and to the kept states since k)."""
+        dR = rodrigues(dx[6:9])
+        if carry:
+            for j, (pj, vj, Rj) in list(self.hist.items()):
+                if j >= k:
+                    self.hist[j] = (pj + dx[:3] + dx[3:6] * (j - k) * self.dt, vj + dx[3:6], dR @ Rj)
+        self.p = self.p + dx[:3] + dx[3:6] * max(0, self.k - k) * self.dt
+        self.wind = self.wind + dx[15:17]
+        self.v = self.v + dx[3:6]
+        self.Rb = dR @ self.Rb
+        self.ba = self.ba + dx[9:12]
+        self.bg = self.bg + dx[12:15]
+
+    def sigma_pos(self) -> float:
+        """The estimate's position uncertainty (m, the largest axis)."""
+        return float(math.sqrt(max(1e-12, float(np.max(np.linalg.eigvalsh(self.P[:3, :3]))))))
+
+    def robot(self, robot):
+        """The telemetry with the estimate in the fields the reference's planner and the toolkit's model read:
+        position, velocity, quaternion_wxyz (its attitude), angular_velocity_body (the gyro less its bias)."""
+        with self.lock:
+            g = np.asarray(robot.get("gyro_rad_s") or self.gyro, float) - self.bg
+            return {**robot, "position": self.p.tolist(), "velocity": self.v.tolist(),
+                    "quaternion_wxyz": _mat_quat(self.Rb).tolist(), "angular_velocity_body": g.tolist()}
+
+    @property
+    def x(self):
+        return np.r_[self.p, self.v]
+
+
+class PassCounter:
+    """The gates passed, by the estimate (revision 14: in flight the timing system gives only the passes of gate 1,
+    lap_times): a pass = the estimated position crossing the next mapped gate's plane forwards within PASS_M of its
+    centre; each pass of gate 1 the timing system reports sets the count to it."""
+
+    PASS_M = 1.2
+
+    def __init__(self, n):
+        self.n, self.passed, self.prev, self.laps = int(n), 0, None, 0
+        self.own_t = None                         # when the own count passed gate 1 ahead of the timing system
+
+    def update(self, pos, cmap, lap_times, t):
+        pos = np.asarray(pos, float)
+        laps = len(lap_times or [])
+        if laps > self.laps:
+            self.laps = laps
+            self.passed = max(self.passed, (laps - 1) * self.n + 1)
+            self.own_t = None
+        tr = cmap.by_number(self.passed % self.n + 1)
+        if tr is not None and self.prev is not None:
+            a, b = self.prev - tr.center, pos - tr.center
+            da, db = float(a @ tr.normal), float(b @ tr.normal)
+            if da < 0.0 <= db:
+                p = a + (b - a) * (-da / max(db - da, 1e-9))
+                if float(np.linalg.norm(p - (p @ tr.normal) * tr.normal)) < self.PASS_M:
+                    self.passed += 1
+                    if self.passed % self.n == 1:
+                        self.own_t = t            # gate 1 by the estimate: the timing system should confirm it
+        if self.own_t is not None and t - self.own_t > 0.6 and (self.passed - 1) // self.n + 1 > laps:
+            self.passed = (self.passed - 1) // self.n * self.n   # no lap reported: gate 1 was missed, fly it again
+            self.own_t = None
+        self.prev = pos
+        return self.passed
+
+
 # ------------------------------------------------------------------------------------------------ the course map
 class Track:
     NEAR = 7.0                                    # m: detections nearer than this replace the far estimate
@@ -568,10 +860,18 @@ class Perception:
         return None, None
 
     def gates(self, rgb, hsv, cam_pos, C, cmap: CourseMap):
+        dets = self.detect(rgb, hsv, cam_pos, C, cmap)
+        for d in dets:
+            cmap.add_gate(d["center"], d["normal"], d["number"], 1.0 / max(d["dist"], 2.0) ** 2, d["dist"])
+        return len(dets)
+
+    def detect(self, rgb, hsv, cam_pos, C, cmap: CourseMap):
+        """The gates in the image, fitted at the camera pose (cam_pos, C): [{center, yaw (the fit's), normal (the
+        tag's front or the circuit's way), number (from the tag or None), dist, err (rms px)}]."""
         mask = in_range(hsv, *GATE_HSV)
         if mask.sum() < 30:
-            return 0
-        seen, fronts = 0, []
+            return []
+        out, fronts = [], []
         for _, q, model in self.quads(mask):
             center, yaw, err = self.fit(q, model, cam_pos, C)
             dist = float(np.linalg.norm(center - cam_pos))
@@ -586,9 +886,9 @@ class Perception:
             n = np.array([math.cos(ytag if ytag is not None else yaw), math.sin(ytag if ytag is not None else yaw), 0])
             if ytag is None and np.dot(n, self.prior_normal(center)) < 0:
                 n = -n
-            cmap.add_gate(center, n, number, 1.0 / max(dist, 2.0) ** 2, dist)
-            seen += 1
-        return seen
+            out.append({"center": center, "yaw": float(yaw), "normal": n, "number": number, "dist": dist,
+                        "err": float(err)})
+        return out
 
     def panels(self, hsv, cam_pos, C, cmap: CourseMap, spec):
         ob = spec["obstacles"]
@@ -1216,6 +1516,8 @@ class Pilot:
         self.seeded = False
         self.last_z = None                        # the height of the last gate passed (the search keeps it)
         self.search_t0 = None                     # when the current search began
+        self.nav = None                           # the state estimate (Reference sets it; revision 14)
+        self.estimated = False                    # the telemetry has no position (revision 14): the map's frame drifts
 
     slot = 0                                      # the start slot of this heat (shared formats; set by Reference)
 
@@ -1241,6 +1543,9 @@ class Pilot:
             if t.number is not None and t.confirmed and t.number != 1 and not t.exact:
                 c = Track(t.center.copy(), t.normal.copy(), t.weight, t.number, t.min_dist)
                 c.hits, c.near_w, c.confirmed = t.hits, t.near_w, True
+                if self.estimated:                # revision 14: the last unit's map is in its drifted estimate's
+                    c.hits, c.near_w = 1, 0.0     # frame: a guide only, the first near views of this unit re-map it
+                    c.weight, c.min_dist = 1e-3, 30.0
                 self.map.tracks.append(c)
         for p in old.solid_panels(self.spec["obstacles"]["count"]):
             self.map.panels.append({**p, "center": p["center"].copy(), "dir": p["dir"].copy(), "obs": list(p["obs"])})
@@ -1257,11 +1562,13 @@ class Pilot:
             A, ph = s["amplitude"], s["phase"]
             self.map.shutter_model[s["gate"]] = (om, (A * math.cos(ph), A * math.sin(ph), 0.0), 0.0)
 
-    def command(self, obs, rgb, lead=0.0):
+    def command(self, obs, rgb, lead=0.0, img_tick=None):
         """(world velocity, yaw rate) for the state `obs` and its FPV image rgb. lead: the game seconds from the
         state to the step the command takes effect (the program's own compute and transport time, measured): the
         plan starts from the state rolled forward over it (the position along the velocity, the heading along the
-        yaw rate); the perception keeps the state itself (the image's pose counts back from it)."""
+        yaw rate); the perception keeps the state itself (the image's pose counts back from it). With a state
+        estimate (self.nav, revision 14) obs["robot"] is the estimate, the image's pose is the estimate at img_tick
+        (the control step the image shows) and the mapped gates in the image correct the estimate first."""
         robot = obs["robot"]
         if int(obs["gates_passed"]) == 0 and float(obs["time_s"]) < 0.5:
             self._seed_gate1(robot)
@@ -1272,22 +1579,42 @@ class Pilot:
         t = float(obs["time_s"])
         passed = int(obs["gates_passed"])
         if passed != self.passed:
+            if self.estimated and self.passed == 0 and not self.map.exact:
+                g1 = self.map.by_number(1)
+                if g1 is not None and g1.exact:
+                    # revision 14: past gate 1 the map is in the estimate's own (drifting) frame; gate 1 becomes one
+                    # of its gates (refined by its views), so that the frame stays consistent round the loop
+                    g1.exact, g1.weight, g1.near_w, g1.hits, g1.min_dist = False, 0.5, 1.0, 10, 2.0
             for k in range(self.passed, passed):
                 self.map.label_nearest(pos, vel, k % self.map.n + 1)
             self.passed = passed
             self.plan.exit_for = passed
             self.plan.cross_off = {}
             self.last_z = float(pos[2])
-        if rgb is not None and not self.map.exact:
-            cam_pos, C = self.cam.pose(robot)
+        if rgb is not None and (self.nav is not None or not self.map.exact):
+            if self.nav is not None and img_tick is not None:
+                cam_pos, C = self.nav.camera_at(int(img_tick), self.cam.c2b)
+            else:
+                cam_pos, C = self.cam.pose(robot)
             hsv = rgb_to_hsv(rgb)
-            self.per.gates(rgb, hsv, cam_pos, C, self.map)
-            self.per.panels(hsv, cam_pos, C, self.map, self.spec)
-            nxt = [k for k in ((passed + j) % self.map.n + 1 for j in range(2)) if k in self.plan.shutter_gates]
-            if nxt:
-                self.per.shutters(hsv, cam_pos, C, self.map, self.spec, t - self.cam.lat, nxt)
-                self._validate_shutters(nxt, t - self.cam.lat, pos)
-            self.map.merge()
+            dets = self.per.detect(rgb, hsv, cam_pos, C, self.map)
+            if self.nav is not None and img_tick is not None:
+                cam_pos, C, dets, moved = self._localize(dets, cam_pos, C, int(img_tick))
+                if moved:
+                    robot = self.nav.robot(robot)
+                    pos = np.asarray(robot["position"], float)
+                    vel = np.asarray(robot["velocity"], float)
+                    R = quat_matrix(robot["quaternion_wxyz"])
+                    yaw = math.atan2(R[1, 0], R[0, 0])
+            if not self.map.exact:
+                for d in dets:
+                    self.map.add_gate(d["center"], d["normal"], d["number"], 1.0 / max(d["dist"], 2.0) ** 2, d["dist"])
+                self.per.panels(hsv, cam_pos, C, self.map, self.spec)
+                nxt = [k for k in ((passed + j) % self.map.n + 1 for j in range(2)) if k in self.plan.shutter_gates]
+                if nxt:
+                    self.per.shutters(hsv, cam_pos, C, self.map, self.spec, t - self.cam.lat, nxt)
+                    self._validate_shutters(nxt, t - self.cam.lat, pos)
+                self.map.merge()
         self._guess_next(pos, passed)
         if lead > 0:                              # plan from where the drone will be when the command takes effect
             pos = pos + vel * lead
@@ -1306,6 +1633,80 @@ class Pilot:
         return v, yr
 
     GUARD_S, GUARD_M, GUARD_DEC = 0.8, 0.7, 6.0   # look-ahead (s), clearance of the panel's face (m), braking (m/s^2)
+
+    def _landmark(self, tr):
+        """The map uncertainty (m) of a gate to localize from, or None: 0 for a gate known exactly (gate 1 from /spec
+        start, the true course); a numbered gate seen at least 3 times by its nearest view's range and its views
+        (the camera's range error grows with the square of the distance)."""
+        if self.map.exact or tr.exact:
+            return 0.0
+        if tr.number is None or tr.hits < 3:
+            return None
+        if tr.near_w >= CourseMap.NEAR_SOLID:
+            return self.SOLID_M                   # seen from near: the gate the drone flies through is where the map
+                                                  # has it (the estimate follows the map; the map no longer moves)
+        return min(2.0, 0.1 + 0.006 * tr.min_dist ** 2)
+
+    SOLID_M = 0.05
+
+    def _assoc(self, d):
+        """The map's track for a detection: its number's, when the tag was read and the track is near; else the
+        nearest within max(1.5 m, 12 % of the range)."""
+        if d["number"] is not None:
+            tr = self.map.by_number(d["number"])
+            if tr is not None and np.linalg.norm(tr.center - d["center"]) < max(2.5, 0.2 * d["dist"]):
+                return tr
+        best = None
+        gate = max(1.5, 0.12 * d["dist"], 2.5 * self.nav.sigma_pos() if self.nav is not None else 0.0)
+        for tr in self.map.tracks:
+            e = float(np.linalg.norm(tr.center - d["center"]))
+            if e < gate and (best is None or e < best[0]):
+                best = (e, tr)
+        return None if best is None else best[1]
+
+    def _localize(self, dets, cam_pos, C, k):
+        """The camera fixes of this image (the detections of solid mapped gates) into the estimate; the other
+        detections (to be mapped) moved with the corrected camera pose. Returns (cam_pos, C, those detections,
+        whether the estimate moved)."""
+        fixes, rest = [], []
+        for d in dets:
+            tr = self._assoc(d)
+            s_map = None if tr is None else self._landmark(tr)
+            if s_map is not None:
+                fixes.append((d["center"], d["yaw"], tr.center.copy(), math.atan2(tr.normal[1], tr.normal[0]),
+                              d["dist"], d["err"], s_map))
+            if s_map is None or s_map > self.SOLID_M:
+                rest.append(d)                    # it also refines the map (from the corrected pose)
+        if not fixes:
+            return cam_pos, C, rest, False
+        with self.nav.lock:
+            corr = self.nav.fix(k, cam_pos, fixes)
+        if corr is None:
+            return cam_pos, C, rest, False
+        dp, dpsi = corr
+        Rz = _rz(dpsi)
+        new = cam_pos + dp
+
+        def move(c):
+            return new + Rz @ (np.asarray(c, float) - cam_pos)
+        for d in rest:
+            d["center"] = move(d["center"])
+            d["normal"] = Rz @ d["normal"]
+            d["yaw"] += dpsi
+        if not self.map.exact and any(f[6] == 0.0 for f in fixes):
+            # the loop closes on a gate known exactly (gate 1): the map built from the drifting estimate moves with
+            # the correction (rigidly, about the camera), so that it stays consistent with the estimate
+            for tr in self.map.tracks:
+                if not tr.exact:
+                    tr.center = move(tr.center)
+                    tr.normal = Rz @ tr.normal
+            for pnl in self.map.panels:
+                if not pnl.get("known"):
+                    pnl["center"] = move(pnl["center"])
+                    if pnl.get("dir") is not None:
+                        pnl["dir"] = Rz @ np.asarray(pnl["dir"], float)
+                    pnl["obs"] = [(move(np.r_[o[0], cam_pos[2]])[:2], o[1] + dpsi, o[2] + dpsi) for o in pnl["obs"]]
+        return new, Rz @ C, rest, True
 
     def _panel_guard(self, pos, v):
         """A last check of the commanded velocity against the mapped panels: on course to meet a panel's face within
@@ -1694,11 +2095,49 @@ class Reference:
         self.heat, self.pilot, self.next_t = None, None, 0.0
         self.traffic, self.go_t = None, 0.0
         self.clock = Clock(spec)
+        self.nav, self.nav_heat, self.counter, self.count_tick = None, None, None, -1
+
+    def estimated(self, st):
+        """The state with the reference's own estimate (revision 14: the telemetry has no position or velocity, and
+        in flight no per-gate calls): Nav's position, velocity and attitude in robot, its own count of the gates
+        passed (PassCounter, set by the timing system's passes of gate 1) as gates_passed and next_gate."""
+        if "robot" not in st or "imu" not in (st.get("robot") or {}):
+            return st                             # a revision-13 observation (exact telemetry): nothing to estimate
+        heat = st.get("heat")
+        if heat != self.nav_heat:
+            slot = int(st.get("start_slot") or 0)
+            starts = (self.spec.get("start") or {}).get("position_m_by_slot") or [[0.0, 0.0, 1.5]]
+            self.nav = Nav(self.spec, starts[min(slot, len(starts) - 1)], 0)
+            self.nav_heat = heat
+            self.counter = PassCounter(int(self.spec["gates"]["count"]))
+            self.count_tick = -1
+            if self.pilot is not None:
+                self.pilot.nav = None             # the last heat's pilot: a new one comes with act
+        nav = self.nav
+        with nav.lock:
+            nav.ingest(st["robot"])
+            robot = nav.robot(st["robot"])
+            passed = st.get("gates_passed")
+            if passed is None:
+                tick = int(st.get("tick", 0))
+                if self.pilot is not None and self.pilot.nav is nav and tick > self.count_tick:
+                    self.count_tick = tick
+                    self.counter.update(robot["position"], self.pilot.map, st.get("lap_times"), float(st["time_s"]))
+                passed = self.counter.passed
+        n = int(self.spec["gates"]["count"])
+        return {**st, "robot": robot, "gates_passed": int(passed), "next_gate": int(passed) % n + 1}
+
+    def image_tick(self, view, st):
+        """The control step the image shows: the state's step less the delivery delay (observation stamps) and the
+        camera's own lag (/spec camera latency_s)."""
+        age = int(round(image_age(view) / 0.01))
+        return int(st.get("tick", 0)) - age - int(round(self.pilot.cam.lat0 / 0.01))
 
     def act(self, view):
         st = view["state"]
         if st.get("world", "running") != "running" or st.get("flight_over") or "robot" not in st:
             return None
+        st = self.estimated(st)
         if st["heat"] != self.heat:
             self.heat = st["heat"]
             f = 1.0
@@ -1709,6 +2148,9 @@ class Reference:
             truth = self.truth(self.heat) if self.truth is not None else None
             old = self.pilot
             self.pilot, self.next_t = Pilot(self.spec, self.VMAX * f, truth), 0.0
+            if self.nav is not None and self.nav_heat == self.heat:
+                self.pilot.nav = self.nav
+                self.pilot.estimated = True
             if old is not None and truth is None and self.CARRY:
                 self.pilot.carry(old.map)
             self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
@@ -1726,14 +2168,16 @@ class Reference:
         if st["time_s"] < self.next_t - 1e-6:
             return None
         w0 = time.perf_counter()
-        rgb = image_of(view) if (self.truth is None or self.shared) else None
-        if rgb is None and (self.truth is None or self.shared):
+        est = self.pilot.nav is not None
+        rgb = image_of(view) if (self.truth is None or self.shared or est) else None
+        if rgb is None and (self.truth is None or self.shared or est):
             return None
         self.pilot.cam.lat = self.pilot.cam.lat0 + image_age(view)
         self.next_t = st["time_s"] + CADENCE
         if self.shared and st["time_s"] < self.go_t:
             return fly_cmd(np.zeros(3), 0.0)
-        v, yr = self.pilot.command(st, rgb if self.truth is None else None, self.lead_s())
+        v, yr = self.pilot.command(st, rgb if (self.truth is None or est) else None, self.lead_s(),
+                                   self.image_tick(view, st) if est else None)
         if self.traffic is not None:
             self.traffic.see(rgb, rgb_to_hsv(rgb), st["robot"], float(st["time_s"]) - self.pilot.cam.lat)
             tr = self.pilot.map.by_number(int(st["next_gate"]))
@@ -1935,7 +2379,7 @@ class OpenReference(Reference):
 
     def control(self, st, fly=None, lead=0):
         """The acro command for the state st (with a new fly decision or None), lead steps before it takes effect."""
-        return self.low.command(st, fly, self.low.delay + int(lead))
+        return self.low.command(self.estimated(st), fly, self.low.delay + int(lead))
 
     def act(self, view):
         st = view["state"]
