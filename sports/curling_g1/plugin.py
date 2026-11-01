@@ -72,7 +72,8 @@ REVISION = "curling_g1-12"              # v0.2 sport revision (1: clone of curli
                                         # 12 (v0.1 release): ice kd 0.80-1.10, a stone without spin curls a random
                                         # way, DigitalCurling3's execution error for everyone, levels 1-3 differ only
                                         # in their decisions, joint sensing (the sensor log's joints: its reading),
-                                        # gains above the stability bound clipped, a release > 3.35 m/s a fault;
+                                        # gains above the stability bound clipped, a release > 3.35 m/s a fault, the
+                                        # seat's GPU training kit (seat/g1_twin.xml, g1_chain.json);
                                         # curling: 2 noise streams, 3 hidden ice kd and
                                         # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn

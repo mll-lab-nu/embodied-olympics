@@ -15,7 +15,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
-  [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py"
+  [curling_g1]="tests/test_curling_g1.py tests/test_delivery.py tests/test_feasibility.py tests/test_lowlevel.py tests/test_practice.py tests/test_gpu_kit.py"
   [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py"
 )
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
