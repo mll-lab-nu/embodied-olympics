@@ -67,7 +67,50 @@ version).
     limit: the ball slipping at 30 N mid-swing, a fall 0.65-0.8 s after the swing, a miss. So the shot is feasible,
     with little room, and a program that cannot know the noise must test its throws against it (the walk-in data
     below do).
-* **The rebuilt data** (step 3): LOW12_REBUILT
+* **The rebuilt data** (step 3, agents BM and BM2, 2026-11-01): the throw table (`THROW_TABLE_B64`, agent T's search
+  on this world: 1257 cells, 846 throws, 0.30-7.57 m, every cell >= 0.925, mean 0.979) and the walk-in data (v4,
+  below; 85 % validated, short of our own 90 % bar: embedded on the coordinator's decision of 11-01 12:55 UTC, the
+  gap a known limitation) are embedded; `THROW_DATA_WORLD = "basketball3x3-low-12"`. The throw diagnostic's API
+  cases (`lowlevel/cases/`, drawn from the table by `lowlevel/evaluator.py make-cases`) were redrawn from it: 76 of
+  87 drawn table throws delivered within the tolerances (48 hidden, 28 public; low-11's: 76 of 76; its hidden case
+  t1001-2 missed the release point by 0.062 m on low-12, the tolerance 0.05).
+* **The walk-in shot under the joint sensors' noise** (agent BM2; scripts and data `bb3rel_scratch/bb3rel/BM2/`).
+  BM's first rebuild (R1's builder with every throw also checked under 2 other noise draws) validated 37 of 168
+  placements (each its own noise draw): 89 misses by 0.2-1 m sideways, 37 no plan, 5 falls. Diagnosis (every
+  validation placement re-run): the grid predicted the crossing to 4 / 3 cm (sd, lon / lat), the swing's own noise
+  moves it 3 / 2 cm, the grid's interpolation 2 / 1 cm; the actual crossing was 17 / 34 cm off. The cause is where the
+  walk leaves the feet (another match, another end: 2 / 3.5 cm and 0.045 rad sd, up to 0.16 rad): the throw's wind-up
+  drives the legs to its symmetric posture (hip roll / yaw and ankle roll 0), so the pelvis turns (up to 0.065 rad
+  more than in the grid's walk) by an amount set by the feet, and the grids, in the pelvis frame of one walk, cannot
+  see it. Squaring the stance first (FALCON's default legs, 0.3 + 0.3 s) only halves it (the throw follows the feet);
+  the throw's legs relative to the start stance make its range erratic (5.3-7.0 m).
+  - **The stance model** (v4): per program and base throw, STANCE_K = 40 walks of the program (placements in its bin,
+    random start phases, each its own noise) give the crossing's shift as a linear function of the feet the reference
+    measures (`walkin_feet`: the kinematics of its measured leg joints in the pelvis frame; matches the world's ankle
+    bodies to < 2 mm) relative to the feet of the grid's walk: ridge, pooled over the phases, outliers (> 0.6 m: a
+    discrete other outcome) left out; leave-one-out residual sd 2-5 cm where the end is reproducible. Online
+    (`walkin_stance`, `walkin_best(shift=, sd=)`): the grid is aimed at the ring moved by the predicted shift and a hit
+    counted under the residual spread (`_p_hit`), so the base with the surer model wins. The waist grid is +-0.09 rad
+    (was +-0.04).
+  - **Every program round the defender's right** (v4c): the programs of the holder's positive facing errors walked
+    round the defender's left (R1's rule: the side the holder faces) and ended on feet that spread 3-7x more under
+    the noise, with throws needing 0.1-0.2 rad of waist that slipped or fell (v4: 48 of 112 validated, 43 %); walked
+    round its right (design side -1, as the negative bins) they keep 0.89-0.91 m from the defender's spot
+    (WALKIN_CLEAR 0.55) and end like the bins that validate. And `design_to(robust=K)`: among the tries ending
+    within 0.25 m and 10 deg of the target, the one whose feet spread least over K noise walks (bin -0.225's
+    distance-and-bearing pick validated 0 of 16, the robust one 15).
+  - **Validation** (16 placements per bin, 224, each its own noise draw; a basket, 2 points, no slip, no fall within
+    1 s): the builder's (each bin's own program) **190 / 224 = 84.8 %** (Wilson 79.5-88.9 %): the negative facings
+    (round the defender's right as always) 104 / 112 = 92.9 % (14-16 of 16 a bin), the positive ones 86 / 112 = 76.8 %
+    (10-14 a bin); 30 misses, 3 no plan, 1 slip, 0 falls. End to end with the shipped choice over all 14 programs
+    (`screen`-independent script `e2e_walkin.py`, BM2's directory) 184 / 224 = 82.1 % (the choice compares the
+    facing at the program's start with a bin's facing plus FALCON's settle after the placement,
+    `WALKIN_START_DRIFT` -0.023 rad; without that it took neighbours' programs: 181). Why the positive facings stay
+    lower: their walks round the defender's right end with the feet staggered 2.5-7 cm (the negative ones 1-2 cm; no
+    design try of bin 0.175 ends squarer), so their throws need 0.1-0.27 rad of waist and plan at P 0.73-0.91 (the
+    negative ones 0.84-0.94; the soft P is calibrated). For comparison: BM's first rebuild 37 / 168 (22 %), v4 (the
+    stance model, R1's sides) 137 / 224 (61 %). Data and scripts: `bb3rel_scratch/bb3rel/BM2/` (out/final: the 14
+    bins and `pack.txt`, embedded with `scripts/embed_walkin.py pack.txt basketball3x3-low-12`).
 
 ## The check ball beyond shooting range, 16 check balls in turn (low-11, the owner 2026-10-31)
 
@@ -502,25 +545,32 @@ ms change the end yaw by up to 0.1 rad). So the shot is measured per program and
 builder) and only interpolated online:
 * the programs (`WALKIN_B64`, 14, one per 0.05 rad bin of the holder's facing error): the commands of a walk recorded
   on the reference's 0.1 s tick, out beside the defender's nominal spot (1 m off its line to the ring, on the side the
-  holder faces) and on to about 7 m from the ring, then walk 0 and 1.5 s standing; the path keeps at least
-  `WALKIN_CLEAR` (0.55 m) from that spot; its end stance per phase;
+  holder faces; low-12: always its right) and on to about 7 m from the ring, then walk 0 and 1.5 s standing; the path
+  keeps at least `WALKIN_CLEAR` (0.55 m) from that spot; its end stance per phase;
 * the throws: per program and phase two of the table's throws re-solved for that stance (Gauss-Newton on the waist's
   correction and the crouch gene: the throw's maximum-range release a few cm long of the ring; a phase whose stance
-  differs too much gets its own throws), rolled out on a grid (waist +-0.04 rad, crouch +-0.025) for every release ms
-  in a +-16 ms window: where the ball crosses the ring's plane on the way down (in the stance's frame), the largest
-  grip force up to the release, and whether the whole throw stands;
+  differs too much gets its own throws), rolled out on a grid (waist +-0.04 rad, low-12 +-0.09; crouch +-0.025) for
+  every release ms in a +-16 ms window: where the ball crosses the ring's plane on the way down (in the stance's
+  frame), the largest grip force up to the release, and whether the whole throw stands (low-12: also under two other
+  draws of the joint sensors' noise); low-12: per program and base the stance model (the crossing's shift for the
+  feet the walk left, above);
 * online (numpy, about 30 ms of CPU per call at most): PLACE_S after the placement the program whose end stance gives
   the best P (the crossing within 0.11 m of a point 2.5 cm long of the ring's centre: the world's made region for
   these throws; the 2 ms release jitter as Gaussian weights over the release ms; the interpolated grip at most 29.7 N;
   the pelvis at the release at least 6.80 m from the ring), its commands at their ticks, and at its throw tick the
   same plan for the stance reached: one `joints` command (`ThrowSkill.throw_genes`). Another skill (the competition
   test) gets the request of the table throw with the same genes, its azimuth turned by the waist's correction.
+  low-12: both plans use the stance models (`walkin_prior` before the walk: the mean shift and spread; `walkin_stance`
+  at the throw tick: the shift for the feet measured), a hit counted under the model's spread.
 
 **Rebuilding the walk-in data** (`screen/walkin_build.py`, R1's builder; not in the simulator). `python3
 sports/basketball3x3/screen/walkin_build.py bin OUT/b_<YC> <YC> <SIDE>` builds one bin of the holder's facing error
 (YC its centre, -0.325 to 0.325 in steps of 0.05; SIDE -1 below 0, +1 above) in the solo world: the design search for
 the detour program, two of the table's throws re-solved for its end stance, the grids at the five phases, 12
-validation placements (13-18 min of one core a bin); `pack OUT.txt OUT/b_-0.325 ... OUT/b_0.325` writes the
+validation placements (13-18 min of one core a bin; low-12 v4: `bin OUT/b_<YC> <YC> -1 --noise-draws 2 --val-noise 1
+--val-n 16 --stance-k 40 --robust-design 6`: the walk round the defender's right, the robust design, the grids also
+under two other noise draws, the stance model's 40 walks, 16 validation placements each its own noise; 20-40 min a
+bin; `stance SRC DST` refits a bin's stance model and re-validates); `pack OUT.txt OUT/b_-0.325 ... OUT/b_0.325` writes the
 `WALKIN_B64` text, the programs in that order. The design, the replays and the grids are deterministic; the planner's
 choice of the base throws has a wall-clock budget and may differ under another load. `check P PH` re-derives an
 embedded (program, phase) block from the shipped program and centre and compares it with `WALKIN_B64`; `design YC
@@ -590,7 +640,18 @@ a preview); before, it played the generic loop and its throw was refused.
 
 ## Known issues
 
-* **low-12: the throw table and the walk-in data under layer C and g1-7** (the low-12 section): LOW12_TABLE_NOTE
+* **low-12: the walk-in shot under the joint sensors' noise is 85 %, not 90 %** (known limitation; the low-12
+  section; agent BM2 2026-11-01). The reference's walk-in (and with it L2, L3; L1 throws its program's nominal throw
+  without re-aiming) validates 190 / 224 = 84.8 % in the builder (each bin's own program) and 184 / 224 = 82.1 % end
+  to end with the program choice. The gap is the positive facings: 86 / 112 = 76.8 % against the negative ones'
+  104 / 112 = 92.9 %. Why: the walks of the positive facings, round the defender's right, end with the feet
+  staggered 2.5-7 cm (the negative ones 1-2 cm; no design try of bin 0.175 ends squarer), so the throw's wind-up
+  turns the pelvis more and their base throws need 0.1-0.27 rad of waist correction, which plan at P 0.73-0.91
+  (negative 0.84-0.94); the failures are misses (30 of 34), not falls or slips. Ideas for later (not started): a
+  design search scored on the end's squareness or on the planner's base P / waist (not just the feet's spread); more
+  base throws per program, chosen for the stance; a final squaring step in the walk (a short FALCON step) before the
+  throw; ending a little closer (6.9 m, still 2 points) for grip margin; or, the owner's, a rule (the check ball
+  closer, the grip limit, the ball).
 * **The reference team scores mostly from check balls** (low-10, agent T, 2026-10-27; low-11: it walks in first, the
   walk-in shot above; the numbers below are low-10's). Its throws are open loop and reproducible only from the check
   ball's state and its turn programs (above): from there they score 85-93 % (60 seeded check balls in the solo world

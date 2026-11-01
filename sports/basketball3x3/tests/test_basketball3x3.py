@@ -1696,6 +1696,56 @@ def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
     return any(e["ev"] == "basket" for e in ev), fall, rel, run, clear
 
 
+def test_walkin_stance_model_inputs():
+    """low-12 (agent BM2): the walk-in's stance model reads the feet the walk left from the reference's own measured
+    leg joints (builtin_players.walkin_feet: the toolkit's kinematic tree): they match the world's ankle bodies in the
+    pelvis frame to the sensors' noise (after a walk, the legs asymmetric); a model shift of zero plans as no model;
+    a ring moved sideways by d with a shift of d plans the same throw; the soft hit is 1 well inside WALKIN_OK, 0
+    far outside, and falls with a wider spread."""
+    import types
+
+    import builtin_players as bp
+    import mujoco
+    from core.sport import parse_action
+
+    w = W.World(seed=3, mode="solo")
+    w.place("A1", 8.5, 0.0, math.pi + 0.1)
+    w.hand_ball("A1")
+    mujoco.mj_forward(w.m, w.d)
+    mm = types.SimpleNamespace(w=w, robot=lambda seat: seat)
+    layer = SPORT.action_layer("low")
+    for k in range(260):  # stand, a walk forward, to the left and turning, then walk 0 and stand
+        if k in (60, 160):
+            body = {"type": "walk", "v": [0.4, 0.15, 0.2] if k == 60 else [0.0, 0.0, 0.0]}
+            assert w.command("A1", parse_action(layer, "A1", body, mm, {})) == {}
+        w.advance()
+    assert w.fallen["A1"] is None
+    st = w.self_state("A1")
+    f = bp.walkin_feet(st)
+    pel = w.m.body("A1_pelvis").id
+    Rp, xp = w.d.xmat[pel].reshape(3, 3), w.d.xpos[pel]
+    for i, side in enumerate(("left", "right")):
+        b = w.m.body(f"A1_{side}_ankle_roll_link").id
+        x = Rp.T @ (w.d.xpos[b] - xp)
+        R = Rp.T @ w.d.xmat[b].reshape(3, 3)
+        assert np.abs(f[3 * i:3 * i + 2] - x[:2]).max() < 0.002, (side, f[3 * i:3 * i + 2], x[:2])
+        assert abs(bp.wrap(f[3 * i + 2] - math.atan2(R[1, 0], R[0, 0]))) < 0.005, (side, f[3 * i + 2])
+    d = bp.walkin_data(W.C.RIM_Z)
+    if d is not None:
+        nb = len(d["meta"]["programs"][0]["base"])
+        X = bp._walkin_grid(d, 0, 0, 0)[0]
+        c = X[X.shape[0] // 2, X.shape[1] // 2, int(d["meta"]["nw"])]  # the grid's centre crossing: a ring it serves
+        R0 = c - bp.WALKIN_LONG * c / np.hypot(*c)
+        a = bp.walkin_best(d, 0, 0, R0)
+        assert a is not None and a == bp.walkin_best(d, 0, 0, R0, shift=np.zeros((nb, 2)))
+        dv = np.array([0.0, 0.05])
+        a2 = bp.walkin_best(d, 0, 0, R0 + dv, shift=np.tile(dv, (nb, 1)))
+        assert a2 is not None and a2[1] == a[1] and abs(a2[0] - a[0]) < 0.02, (a, a2)
+    m = np.array([0.0, 0.05, 0.3])
+    p1, p2 = bp._p_hit(m, 0.02), bp._p_hit(m, 0.05)
+    assert p1[0] > 0.99 and p1[2] < 0.01 and p2[0] < p1[0] and p2[1] < p1[1], (p1, p2)
+
+
 @throw_dependent()
 def test_b10_reference_throws_from_the_check_ball():
     """B10 (low-11): the reference's own walk-in shot from check-ball spots (world.CHECK holder_r 8.4-8.6 m from the
@@ -2332,7 +2382,7 @@ def test_levels_walk_in_from_the_check_ball():
             plan = m.scripted.brain.impl.players[1].walkin_last
             assert plan is not None and plan["phase"] == 0, (level, plan)
             if level == 1:
-                yc = [float(pr["yc"]) for pr in data["meta"]["programs"]]  # its facing's bin: the nearest centre
+                yc = [float(pr["yc"]) + bp.WALKIN_START_DRIFT for pr in data["meta"]["programs"]]  # its facing's bin
                 assert abs(yc[plan["p"]] + bear) <= min(abs(y + bear) for y in yc) + 0.005, (plan, bear)
                 x, dl, n, _ = coach.coarse_throw(data, plan["p"], 0)
                 assert (plan["dl"], plan["ca"], plan["n"]) == (round(dl, 4), round(float(x[0]), 4), n), plan

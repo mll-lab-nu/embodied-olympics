@@ -11,7 +11,13 @@ seeds of one program: 2.5 x 4.5 cm and 3.8 deg apart, the legs up to 0.009 rad; 
 data are measured on one draw (the solo world's seed 1) and the reference re-aims for the pose it reaches as before;
 --noise-draws K rolls every base throw and every grid point out whole also under K other draws (reseed: the copy's
 sensors only) and marks a grid point unusable if any falls or slips; --val-noise 1 validates each placement in a world
-of its own seed:
+of its own seed. low-12 v4 (agent BM2, 2026-11-01): the walk's end differs from match to match (feet 2-5 cm, yaw up to
+0.15 rad), and the throw's wind-up, driving the legs to the throw's symmetric posture, turns the pelvis by an amount set
+by the feet: from one walk's grid the crossing lands 0.34 m sd sideways (BM's v3 data: 37 of 168 validated). So each
+program gets a stance model (`stance`: STANCE_K walks, each its own noise, the crossing's shift as a linear function of
+the measured feet; builtin_players.walkin_stance), the plan aims the grid at the ring moved by it and counts a hit under
+the model's residual spread; the waist grid is +-0.09 rad (was +-0.04); design_to tries 13 more facings (the programs
+round the defender's right ended 12-25 deg clockwise of their facing):
 
   program   per bin of the holder's facing error yerr (the bin centre YC, 0.05 rad wide; SIDE +1 / -1: round the
             defender's left / right) the designer walks a detour (pure pursuit, its commands recorded on the tick):
@@ -29,9 +35,14 @@ of its own seed:
             release ms within +-NW: the crossing (stance frame), the pelvis at the release, the largest grip force up
             to the release; every grid point's throw also rolled out whole (a fall within FULL_S s after the
             recovery, or a slip, marks the point unusable)
-  check     validation placements in the bin (12; r 8.4-8.6, the angle +-0.6, a random phase, the hand's jitter
-            seeded): the program replayed, the throw planned by the code that ships (builtin_players.walkin_best on
-            these data) and rolled out: a basket, two points, no slip, no fall within 1 s of the swing's end
+  stance    (low-12) STANCE_K walks in the bin (r 8.4-8.6, the angle +-0.6, a random phase, sensor seeds 5000 + k):
+            their feet (bp.walkin_feet) and per base the crossing of that phase's grid-centre throw minus the grid's
+            centre node; per base a ridge fit shift = J (feet - the grid walk's feet at that phase) + c, pooled over
+            the phases, and its leave-one-out residual sd (meta programs[p]["stance"])
+  check     validation placements in the bin (16 since v4; r 8.4-8.6, the angle +-0.6, a random phase, the hand's
+            jitter seeded, --val-noise 1: sensor seed 1000 + it): the program replayed, the throw planned by the code
+            that ships (builtin_players.walkin_stance + walkin_best on these data, as walkin_plan) and rolled out: a
+            basket, two points, no slip, no fall within 1 s of the swing's end
 
 The world, the throw (builtin_players.Throw, its gravity feed-forward) and the action layer are this repo's; the seat's
 spec is the low level's (lowlevel/evaluator.skill_spec). Deterministic: the design, the replays, the grids and the full
@@ -53,6 +64,11 @@ validations); `check` of one block (two bases) about 1 min, `design` 4-20 s.
                                              [--noise-draws K] [--val-noise 1]   (low-12: K extra draws of the joint
                                              sensors' noise in every full check; validations each with its own noise)
                                              one bin -> OUTPREFIX.npz (arrays) + OUTPREFIX.json (log, validation)
+                                             [--robust-design K]  (low-12: the design try whose end stance is the
+                                             most reproducible over K noise walks; --design-it K: that try alone)
+    python3 walkin_build.py stance SRC DST [--stance-k 40] [--val-n 16] --val-noise 1
+                                             low-12: a bin's grids (SRC.npz/json) + its stance model (the feet's shift
+                                             of the crossing, STANCE_K walks) + the validation with it -> DST.*
     python3 walkin_build.py pack OUT.txt PREFIX...
                                              the WALKIN_B64 text of these bins, in this order (program i = the i-th);
                                              each program's name is its PREFIX as given; paste it into builtin_players
@@ -107,7 +123,8 @@ PLACE_STEPS = int(round(bp.PLACE_S / W.CONTROL_DT))  # 50
 R0 = 8.5  # m: the nominal check ball (world.CHECK holder_r 8.4-8.6)
 GUARD = 1.10  # m: the defender's nominal spot in front of the holder (world.CHECK guard_ahead)
 SETTLE_TICKS = 15  # 1.5 s standing after walk 0, then the throw command
-DL_GRID = (-0.04, -0.02, 0.0, 0.02, 0.04)  # rad: the waist's correction round the centre
+DL_GRID = (-0.09, -0.06, -0.03, 0.0, 0.03, 0.06, 0.09)  # rad: the waist's correction round the centre (low-12, BM2:
+# +-0.09, was +-0.04: the stance model moves the aim up to 0.3 m sideways and a match's walk ends +-5 deg off)
 CA_GRID = (-0.025, 0.0, 0.025)  # the crouch gene c_a round the centre
 NW = 16  # release ms window: n_c - NW .. n_c + NW
 PHASES = 5
@@ -657,13 +674,47 @@ def end_delta(st0, st):
     return to_frame([st["pose"]["x"], st["pose"]["y"]], o, y0).tolist() + [bp.wrap(st["pose"]["yaw"] - y0)]
 
 
-def design_to(yerr, side, D_end=D_END, B_end=-8.0, tolD=0.06, tolB=4.0, r0=R0, verbose=False,
+def end_spread(prog, yc, f0, half=0.025, K=8, seed0=7000):
+    """low-12: how reproducible a program's end stance is under the joint sensors' noise: K walks of it (placements in
+    the bin, random start phases, sensor seeds seed0 + k) -> the spread of their end feet (bp.walkin_feet) relative to
+    f0: (the feet's yaw sd, the feet's stagger sd, falls); the throw's crossing follows the feet (stance_model)."""
+    rng = np.random.default_rng(seed0 + int(abs(yc) * 1000))
+    F, falls = [], 0
+    for k in range(K):
+        yerr = float(rng.uniform(yc - half, yc + half))
+        r0, ang, ph = float(rng.uniform(8.4, 8.6)), float(rng.uniform(-0.6, 0.6)), int(rng.integers(0, PHASES))
+        w = placed(yerr, r0, ang, seed=seed0 + k)
+        w, _, _ = replay(prog, yerr, ph, r0, ang, w=w)
+        if w is None:
+            falls += 1
+            continue
+        F.append(bp.walkin_feet(state(w)) - f0)
+    if len(F) < 2:
+        return 1.0, 1.0, falls
+    F = np.array(F)
+    return float(np.hypot(F[:, 2].std(), F[:, 5].std())), float(np.std(F[:, 0] - F[:, 3])), falls
+
+
+ROBUST_D, ROBUST_B = 0.25, 10.0  # m, deg: the end stances a robust design search accepts (then the least spread)
+
+
+def design_to(yerr, side, D_end=D_END, B_end=-8.0, tolD=0.06, tolB=4.0, r0=R0, verbose=False, only=None, robust=0,
               tries=((0.35, -8.0), (0.35, -14.0), (0.35, -2.0), (0.30, -18.0), (0.40, 2.0), (0.30, -11.0), (0.40, -5.0),
-                     (0.35, -20.0), (0.35, 4.0), (0.45, -8.0))):
+                     (0.35, -20.0), (0.35, 4.0), (0.45, -8.0), (0.35, 8.0), (0.35, 12.0), (0.30, 8.0), (0.40, 8.0),
+                     (0.35, 16.0), (0.30, 14.0), (0.40, 12.0), (0.30, 4.0), (0.30, 6.0), (0.35, 6.0), (0.30, 10.0),
+                     (0.35, 10.0), (0.30, 2.0))):
     """A search over design()'s stop rule (brake) and facing (B_aim) for a program whose end stance (phase 0, its
-    pelvis) has the ring within tolD of D_end m and tolB of B_end deg: the first within both, else the closest."""
-    best = None
+    pelvis) has the ring within tolD of D_end m and tolB of B_end deg: the first within both, else the closest.
+    (low-12, BM2: the last 13 facings, 2-16 deg: the programs round the defender's right (side +1) ended 12-25 deg
+    clockwise of their facing, the ring at -16..-25 deg with the first 10: base throws with 0.1-0.2 rad of waist.)
+    robust K (low-12 v4b, BM2): every try is designed; among those whose end has the ring within ROBUST_D of D_end and
+    ROBUST_B of B_end, the one whose end stance is the most reproducible under the sensors' noise (end_spread over K
+    walks: the feet's yaw sd + stagger sd; v4: the side +1 programs picked by the cost alone spread 3-5x more than
+    other tries of the same bin and validated 0-12 of 16); none acceptable: the cost's pick."""
+    best, cands = None, []
     for it, (brake, B_aim) in enumerate(tries):
+        if only is not None and it != only:  # (bin --design-it K: that try alone)
+            continue
         prog, _ = design(yerr, side, r0=r0, brake=brake, B_aim=B_aim)
         if prog is None:
             continue
@@ -676,10 +727,23 @@ def design_to(yerr, side, D_end=D_END, B_end=-8.0, tolD=0.06, tolB=4.0, r0=R0, v
             print("  design it", it, "brake %.3f B_aim %.2f -> D %.3f B %.2f" % (brake, B_aim, r, math.degrees(bear)),
                   flush=True)
         cost = abs(eD) / tolD + abs(eB) / tolB
+        info = dict(brake=brake, B_aim=B_aim, D=r, B=math.degrees(bear), it=it)
         if best is None or cost < best[0]:
-            best = (cost, prog, dict(brake=brake, B_aim=B_aim, D=r, B=math.degrees(bear), it=it))
-        if abs(eD) <= tolD and abs(eB) <= tolB:
+            best = (cost, prog, info)
+        if robust and abs(eD) <= ROBUST_D and abs(eB) <= ROBUST_B:
+            cands.append((prog, info, bp.walkin_feet(state(w))))
+        if not robust and abs(eD) <= tolD and abs(eB) <= tolB:
             break
+    if robust and cands:
+        scored = []
+        for prog, info, f0 in cands:
+            ys, ss, falls = end_spread(prog, yerr, f0, K=robust)
+            info = dict(info, yaw_sd=round(ys, 5), stag_sd=round(ss, 5), spread_falls=falls)
+            if verbose:
+                print("  spread it", info["it"], "yaw sd %.4f stagger sd %.4f falls %d" % (ys, ss, falls), flush=True)
+            scored.append((falls, ys + ss, prog, info))
+        scored.sort(key=lambda t: (t[0], t[1]))
+        return scored[0][2], dict(scored[0][3], robust=robust, candidates=[t[3] for t in scored])
     return best[1], best[2]
 
 
@@ -844,6 +908,95 @@ def build_grid(wph, ph, o, full_all=True, full_s=FULL_S, log=None, key=""):
     return arr, q
 
 
+# ------------------------------------------------------------------------------------------------ the stance model
+STANCE_K = 40  # low-12: the training walks of a program's stance model (placements in the bin, each its own noise)
+STANCE_LAM = 1e-4  # its ridge on the 6 feet features (m, rad; not on the intercept)
+STANCE_SEED0 = 5000  # their sensor seeds STANCE_SEED0 + k (the validation's are 1000 + it: disjoint)
+STANCE_OUTLIER = 0.6  # m: a training walk whose crossing lands farther from the grid's is left out of the fit (v4: in
+# bin -0.225 such walks landed 0.8-1.2 m off, a discrete other outcome, and a few at a broken phase grid 40 m off)
+
+
+def stance_model(prog, yc, side, half, dd, K=STANCE_K, lam=STANCE_LAM, log=None):
+    """low-12: the program's stance model (builtin_players.walkin_stance). The grids hold the throw's crossing in the
+    pelvis frame of one walk (seed 1, per phase); another match's walk ends on other feet, and the throw's wind-up
+    turns the pelvis by an amount set by them. K walks (a placement in the bin, a random start phase, the sensors'
+    own seed): their feet f (bp.walkin_feet: the measured legs' kinematics) and, per base, the crossing of that
+    phase's grid-centre throw minus the grid's centre node; per base a ridge fit offset = J (f - f_grid[phase]) + c
+    pooled over the phases, its leave-one-out residual sd (the planner's spread). dict(fg, coef, sd, n, raw_sd,
+    mean) for the program's meta."""
+    nb = len(dd["meta"]["programs"][0]["base"])
+    nw = int(dd["meta"]["nw"])
+    fg = []
+    for ph in range(PHASES):
+        wg, _, _ = replay(prog, yc, ph)
+        fg.append(bp.walkin_feet(state(wg)))
+    rows = []
+    rng = np.random.default_rng(9000 + int(abs(yc) * 1000) + (7 if side > 0 else 3))
+    for k in range(K):
+        yerr = float(rng.uniform(yc - half, yc + half))
+        r0 = float(rng.uniform(8.4, 8.6))
+        ang = float(rng.uniform(-0.6, 0.6))
+        ph = int(rng.integers(0, PHASES))
+        w = placed(yerr, r0, ang, seed=STANCE_SEED0 + k)
+        w, _, _ = replay(prog, yerr, ph, r0, ang, w=w)
+        if w is None:
+            continue
+        f = bp.walkin_feet(state(w))
+        row = dict(k=k, ph=ph, f=f.tolist(), off={})
+        for b in range(nb):
+            X, F, _, _ = bp._walkin_grid(dd, 0, ph, b)
+            xg = X[CI, CJ, nw]
+            if not np.isfinite(xg[0]) or F[CI, CJ]:  # (a centre the planner may not use: no sample)
+                continue
+            cdl, cca, cn = (float(v) for v in dd["a"][f"C_0_{ph}_{b}"])
+            wk = f"W_0_{ph}_{b}"
+            x = np.array(dd["a"][wk] if wk in dd["a"] else dd["meta"]["programs"][0]["base"][b]["x"], float)
+            x[0] = float(np.clip(cca, 0.0, 1.0))
+            n = int(round(cn))
+            pl = Planner(w)
+            o, yaw = start_frame(pl.st)
+            ev, _, _ = grid_evaluate(pl, x, cdl, n, n)
+            if n in ev:
+                off = to_frame(ev[n][0], o, yaw) - xg
+                if float(np.hypot(*off)) <= STANCE_OUTLIER:
+                    row["off"][b] = off.tolist()
+                else:  # another outcome (the walk or the wind-up stepped): not a linear effect of the feet
+                    row.setdefault("outlier", {})[b] = np.round(off, 3).tolist()
+        rows.append(row)
+    out = dict(fg=[np.round(v, 6).tolist() for v in fg], coef=[], sd=[], n=[], raw_sd=[], mean=[])
+    reg = np.diag([1.0] * 6 + [0.0]) * lam
+    for b in range(nb):
+        S = [r for r in rows if b in r["off"]]
+        if len(S) < 12:
+            out["coef"].append(None)
+            out["sd"].append(None)
+            out["n"].append(len(S))
+            out["raw_sd"].append(None)
+            out["mean"].append(None)
+            continue
+        Xf = np.array([np.r_[np.asarray(r["f"]) - fg[r["ph"]], 1.0] for r in S])
+        Y = np.array([r["off"][b] for r in S])
+        coef = np.linalg.solve(Xf.T @ Xf + reg, Xf.T @ Y)
+        loo = []
+        for i in range(len(S)):
+            m = np.ones(len(S), bool)
+            m[i] = False
+            ci = np.linalg.solve(Xf[m].T @ Xf[m] + reg, Xf[m].T @ Y[m])
+            loo.append(Y[i] - Xf[i] @ ci)
+        loo = np.array(loo)
+        out["coef"].append(np.round(coef, 6).tolist())
+        out["sd"].append(np.round(loo.std(0), 4).tolist())
+        out["n"].append(len(S))
+        out["raw_sd"].append(np.round(Y.std(0), 4).tolist())
+        out["mean"].append(np.round(Y.mean(0), 4).tolist())
+        out.setdefault("outliers", []).append(sum(1 for r in rows if b in r.get("outlier", {})))
+        print(f"stance base {b}: n {len(S)} raw sd {out['raw_sd'][-1]} mean {out['mean'][-1]} loo sd {out['sd'][-1]}",
+              flush=True)
+    if log is not None:
+        log["stance_rows"] = rows
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ the data's format
 def mm(a):
     """float m (NaN: none) -> int16 mm (-32768)."""
@@ -879,7 +1032,7 @@ def data_of(log, D):
     """{meta, a} for one bin as program 0 (the shipped format: builtin_players.walkin_best reads it)."""
     meta = meta_base()
     meta["programs"] = [dict(base=[dict(x=b["x"], dl=b["dl"], n=b["n"]) for b in log["base"]], cmds=log["prog"],
-                             yc=log["yerr"], side=log["side"])]
+                             yc=log["yerr"], side=log["side"], **({"stance": log["stance"]} if log.get("stance") else {}))]
     a = {}
     for ph in range(PHASES):
         for b in range(len(log["base"])):
@@ -900,7 +1053,8 @@ def pack(out, prefixes):
             name=name, yc=log["yerr"], side=log["side"], half=log["half"], cmds=log["prog"],
             base=[dict(x=[round(v, 6) for v in b["x"]], dl=round(b["dl"], 6), n=int(b["n"])) for b in log["base"]],
             end=[np.round(D[f"end{ph}"], 5).tolist() for ph in range(PHASES)], path=np.round(D["path0"], 3).tolist(),
-            val_ok=log.get("val_ok"), design=log.get("design")))
+            val_ok=log.get("val_ok"), design=log.get("design"),
+            **({"stance": log["stance"]} if log.get("stance") else {})))
         for ph in range(PHASES):
             for b in range(nb):
                 arrs.update(pack_block(D, log["base"][b], p, ph, b))
@@ -913,9 +1067,10 @@ def pack(out, prefixes):
 
 
 # ------------------------------------------------------------------------------------------------ one bin
-def build_bin(pre, yc, side, half=0.025, d_end=D_END, full_all=True, full_s=FULL_S, n_val=12):
+def build_bin(pre, yc, side, half=0.025, d_end=D_END, full_all=True, full_s=FULL_S, n_val=16, design_it=None,
+              robust=0):
     t0 = time.time()
-    prog, dinfo = design_to(yc, side, D_end=d_end, verbose=True)
+    prog, dinfo = design_to(yc, side, D_end=d_end, verbose=True, only=design_it, robust=robust)
     log = dict(yerr=yc, side=side, half=half, prog=prog, design=dinfo, d_end=d_end, full_all=full_all, full_s=full_s)
     w, st0, path = replay(prog, yc, 0)
     log["end0"] = end_delta(st0, state(w))
@@ -998,13 +1153,15 @@ def build_bin(pre, yc, side, half=0.025, d_end=D_END, full_all=True, full_s=FULL
                     data[f"C{ph}_{b}"] = np.r_[base[b]["dl"], base[b]["x"][0], base[b]["n"]]
                     data[f"W{ph}_{b}"] = np.asarray(base[b]["x"], float)
     np.savez_compressed(pre + ".npz", **data)
+    if STANCE_K:
+        log["stance"] = stance_model(prog, yc, side, half, data_of(log, data), log=log)
     log["val"] = validate(prog, yc, half, log, data, n_val)
     log["val_ok"] = sum(1 for r in log["val"] if r.get("ok"))
     Path(pre + ".json").write_text(json.dumps(log))
     print("done", yc, side, "val ok", log["val_ok"], "/", len(log["val"]), round(time.time() - t0, 1), flush=True)
 
 
-def validate(prog, yc, half, log, data, n=12):
+def validate(prog, yc, half, log, data, n=16):
     """Placements in the bin (the hand's jitter seeded): the program replayed, the throw planned by the shipped code
     (builtin_players.walkin_best on these data, as Reference.walk_in_shot does) and rolled out."""
     rows = []
@@ -1023,7 +1180,8 @@ def validate(prog, yc, half, log, data, n=12):
             rows.append(dict(it=it, fail="fell_walk"))
             continue
         stv = state(wv)
-        best = bp.walkin_best(dd, 0, ph, bp.walkin_ring(stv, SPEC), bp._pel_check(stv, SPEC))
+        shift, sd = bp.walkin_stance(dd, 0, ph, stv)  # low-12: the stance model (as walkin_plan)
+        best = bp.walkin_best(dd, 0, ph, bp.walkin_ring(stv, SPEC), bp._pel_check(stv, SPEC), shift=shift, sd=sd)
         if best is None or best[0] <= 0:
             rows.append(dict(it=it, fail="no_plan"))
             continue
@@ -1051,11 +1209,28 @@ def validate(prog, yc, half, log, data, n=12):
         fell1 = fall_t is not None and fall_t <= t_cmd + th.t_end + 1.0
         ok = made and bool(rel and rel["two_point"] and not rel["slipped"]) and not fell1
         rows.append(dict(it=it, yerr=round(yerr, 4), r0=round(r0, 3), ph=ph, P=round(P, 3), b=b, ddl=round(ddl, 4),
-                         dca=round(dca, 4), dn=dn, made=made, ok=ok,
+                         dca=round(dca, 4), dn=dn, made=made, ok=ok, slipped=bool(rel and rel["slipped"]),
+                         shift=np.round(shift[b], 3).tolist(),
                          fall=None if fall_t is None else round(fall_t - t_cmd - th.t_end, 2),
                          r_rel=None if rel is None else round(math.hypot(*rel["at"]), 3)))
         print("val", json.dumps(rows[-1]), flush=True)
     return rows
+
+
+def restance(src, dst, n_val=16):
+    """low-12: a bin built without a stance model (src: PREFIX.json + PREFIX.npz) -> the same grids with the stance
+    model fitted (STANCE_K walks) and the validation re-run with it (n_val placements) -> dst.json + dst.npz."""
+    t0 = time.time()
+    log = json.loads(Path(src + ".json").read_text())
+    data = dict(np.load(src + ".npz"))
+    log["val_before_stance"] = dict(ok=log.get("val_ok"), n=len(log.get("val") or []))
+    log["stance"] = stance_model(log["prog"], log["yerr"], log["side"], log["half"], data_of(log, data), log=log)
+    log["val"] = validate(log["prog"], log["yerr"], log["half"], log, data, n_val)
+    log["val_ok"] = sum(1 for r in log["val"] if r.get("ok"))
+    np.savez_compressed(dst + ".npz", **data)
+    Path(dst + ".json").write_text(json.dumps(log))
+    print("done", log["yerr"], log["side"], "val ok", log["val_ok"], "/", len(log["val"]), round(time.time() - t0, 1),
+          flush=True)
 
 
 # ------------------------------------------------------------------------------------------------ the checks
@@ -1149,9 +1324,16 @@ def main(argv):
     global NOISE_DRAWS, VAL_NOISE
     NOISE_DRAWS = min(opt("--noise-draws", 0), len(NOISE_SEEDS))  # low-12: the robustness checks' extra noise draws
     VAL_NOISE = bool(opt("--val-noise", 0))  # low-12: the validation placements each in a world of its own seed
+    global STANCE_K
+    STANCE_K = opt("--stance-k", STANCE_K)  # low-12: the stance model's training walks (0: none)
     if argv[0] == "bin":
         build_bin(pos[0], float(pos[1]), float(pos[2]), opt("--half", 0.025), opt("--d-end", D_END), full_all,
-                  opt("--full-s", FULL_S))
+                  opt("--full-s", FULL_S), n_val=opt("--val-n", 16),
+                  design_it=opt("--design-it", -1) if "--design-it" in a else None,
+                  robust=opt("--robust-design", 0))
+        return 0
+    if argv[0] == "stance":
+        restance(pos[0], pos[1], opt("--val-n", 16))
         return 0
     if argv[0] == "pack":
         pack(pos[0], pos[1:])

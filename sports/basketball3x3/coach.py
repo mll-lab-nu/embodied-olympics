@@ -179,7 +179,8 @@ class ShootNow(OnTime):
         if d is None or not BP.WALKIN_R[0] <= r <= BP.WALKIN_R[1]:
             return None
         progs = d["meta"]["programs"]
-        return min(range(len(progs)), key=lambda i: abs(-bear - float(progs[i]["yc"]))), 1.0
+        drift = BP.WALKIN_START_DRIFT  # (low-12: the bins are the placement's facing; the start is after FALCON's settle)
+        return min(range(len(progs)), key=lambda i: abs(-bear - float(progs[i]["yc"]) - drift)), 1.0
 
     def walkin_aim(self, st, p, phase):
         if not self.coarse:
