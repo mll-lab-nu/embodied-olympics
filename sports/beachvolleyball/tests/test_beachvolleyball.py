@@ -332,35 +332,13 @@ def _point(m, steps):
 NEW_RULES = ("9.2.2", "11.2", "11.4.1", "14.5")
 
 
-def _b9_points(js):
-    """The upper-bound receivers' receives (b9.receive: the scripted pair at its best on the real robots, a palm block
-    with the wrist on its stop) of b9's first legal services js, each followed until its rally ends: (the receive's
-    result, the rally's point)."""
-    built, build = [], SPORT.build
-    SPORT.build = lambda cfg: built.append(build(cfg)) or built[-1]
-    try:
-        spec = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
-                                       action_level="high", level=3, params=PIN)).W.spec
-        svs = b9.services(max(js) + 1, 9, spec["ball"] | {"air_density_kg_m3": spec["air_density_kg_m3"]},
-                          spec["wind_max_m_s"])
-        out = []
-        for j in js:
-            cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
-                              action_level="high", level=3, params=PIN)
-            res = b9.receive(SPORT, cfg, svs[j])
-            out.append((res, built[-1].points[-1] if built[-1].points else _point(built[-1], 400)))
-        return out
-    finally:
-        del SPORT.build
-
-
 def test_exploit_holding_the_ball_is_a_catch():
     """9.2.2 (the ball is hit, not caught or thrown; D3): one robot's contacts closer than ONE_ACTION_S are one hit, but
     a hit whose contacts last more than HOLD_S from its first is a catch, a fault. Before, the window followed the
     last contact without end: a ball left on the server's palm (649 contacts over 1.06 s) or dropped 0.3 m onto a
     still palm (the palm's effective mass about 0.4 kg: the ball almost stops, its rebounds 0.05 s apart) was one
     service hit (task 30, the degenerate plays, 11-01). The longest hit of normal play is well under HOLD_S (0.112 s
-    in 320 reference matches)."""
+    in 320 reference matches); test_scripted_pair_is_a_platform_seat checks a match's services are hits."""
     r = served()
     for k in range(6):                                                   # 0.10 s of contacts 0.02 s apart: one hit
         assert R.decide(r, touch(0, -1, 2.0 + 0.02 * k)) is None
@@ -374,10 +352,6 @@ def test_exploit_holding_the_ball_is_a_catch():
         p = _point(m, 100)
         assert p is not None and p["rule"] == "9.2.2" and p["service_fault"], (lift, p)
         assert m.half[p["winner"]] == -srv and p["t"] - t0 <= math.sqrt(2 * lift / 9.81) + R.HOLD_S + 0.05, (lift, p)
-    got = _b9_points((0, 1, 2))                                          # normal play: the receives are hits
-    assert any(res.get("toucher") is not None for res, _ in got), got
-    for res, p in got:
-        assert p is None or p["rule"] not in NEW_RULES, (res, p)
 
 
 def test_exploit_interference_in_the_opponents_court():
@@ -1184,7 +1158,8 @@ def test_scripted_pair_is_a_platform_seat():
     single) the scripted pair plays as a player seat: no pair inside the world; its program (scripted.Seat) plays its
     own copy of the match, fed what the world applied L steps late (platform_observe), and the copy is the world bit
     for bit at every boundary it plays; its commands come back as command rows of side "scripted" (the BOSS's here:
-    a service and receives), the program's process is not the world's, and a replay of the rows is the match."""
+    a service and receives), the program's process is not the world's, and a replay of the rows is the match. Its
+    services are normal play for the rules of task 30 (NEW_RULES): no point ends on one of them."""
     import os
     import tempfile
     from core import local
@@ -1203,13 +1178,14 @@ def test_scripted_pair_is_a_platform_seat():
 
         def review(self, reply):
             return "w", "p"
-    world_sha, bad, seen = {}, [], [0]
+    world_sha, bad, seen, world = {}, [], [0], []
     step, boundary = Volley.step, scripted.Seat.boundary
 
     def stepped(self):
         ev = step(self)
         if self.feed is not None:                                    # (the world; its copy's feed is off)
             world_sha[self.k] = self.state_digest()
+            world[:] = [self]
         return ev
 
     def played(self, b):
@@ -1227,6 +1203,8 @@ def test_scripted_pair_is_a_platform_seat():
         os.environ.pop("RO_PLATFORM_SEAT")
         Volley.step, scripted.Seat.boundary = step, boundary
     assert seen[0] > 800 and not bad, (seen[0], bad[:5])
+    pts = world[0].points
+    assert pts and all(p["rule"] not in NEW_RULES for p in pts), pts
     data = Path(tempfile.mkdtemp(prefix="bv-pseat-"))
     r = local.play(SPORT, cfg, {"A": Nop()}, data=data, render=False, plugin=PLUGIN, max_steps=900)
     rep = r["platform_seat"]["scripted"]
