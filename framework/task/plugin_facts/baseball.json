@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:9465e991d01101f904f6af6fffa9e978d98dae20c6e6306f359eefd1f295893d",
+ "source": "sha256:e77605d86d86af31b9c07c0fec99adbceee3e780b6c3fc813270a21b36750c70",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {

@@ -85,6 +85,7 @@ class BaseballSport:
     def practice_set(self, m, seat, body):
         """/set: a situation and / or the pitching machine (devworld.py)."""
         import devworld
+        m._mut = getattr(m, "_mut", 0) + 1                 # observe's cache (match.py observe)
         return devworld.set_(m, seat, body if isinstance(body, dict) else {})
 
     def practice_truth(self, m, seat):

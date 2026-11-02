@@ -136,3 +136,45 @@ def test_duel_has_no_platform_seat():
     m = SPORT.build(MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, action_level="low",
                                 platform_seat={"cpus": 1, "mode": "process"}))
     assert m.platform_seats() == [] and m.platform_observe("A", 0) is None
+
+
+def test_plan_rows_go_to_the_program_once():
+    """Speed-up item 7: an arbiter plan's rows go to the program the first time only (scripted.plans_out); the Mirror
+    completes the later observations from the rows it kept (plans_in): the same keys in the same order, the same
+    values; a new plan (new rows) goes whole again."""
+    import pickle
+    Q = np.arange(60.0).reshape(20, 3)
+    P = {"Q": Q, "QD": None, "TAU": None, "i": 0, "kp": np.ones(3), "kd": np.ones(3) * 2}
+    sent, got = {}, {}
+    for step in range(3):
+        P["i"] = step
+        blob = pickle.dumps(scripted.plans_out(sent, 1, {"arms": P}))
+        back = scripted.plans_in(got, 1, pickle.loads(blob))["arms"]
+        assert list(back) == list(P) and back["i"] == step
+        assert all(np.array_equal(back[f], P[f]) if isinstance(P[f], np.ndarray) else back[f] == P[f] for f in P)
+        if step:
+            assert len(blob) < Q.nbytes, len(blob)                      # the rows went once
+    P2 = dict(P, Q=Q + 1.0)                                             # a new plan: its rows again
+    back = scripted.plans_in(got, 1, pickle.loads(pickle.dumps(scripted.plans_out(sent, 1, {"arms": P2}))))["arms"]
+    assert np.array_equal(back["Q"], Q + 1.0)
+
+
+def test_observation_built_once_per_step_in_real_time():
+    """Speed-up item 7 (as soccer_ssl 14e663637): in a real-time world observe() is built once per seat and world
+    state (the same answer twice, a copy each time); a step or a command rebuilds it; without a clock nothing is
+    kept."""
+    m = SPORT.build(cfg(2, slowdown=1))
+    a, b = m.observe("A"), m.observe("A")
+    assert a == b and a is not b and m._obs_cache
+    calls = []
+    real = m._observe
+    m._observe = lambda seat, query=None: calls.append(seat) or real(seat, query)
+    m.observe("A")
+    assert calls == []
+    m.step()
+    m.observe("A")
+    assert calls == ["A"]
+    m.apply("A", {"type": "noop"})
+    m.observe("A")
+    assert calls == ["A", "A"]
+    assert SPORT.build(cfg(2))._obs_cache is None

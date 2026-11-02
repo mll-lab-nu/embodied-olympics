@@ -2377,6 +2377,40 @@ def heard_robots(m, side, cmd) -> list:
     return out
 
 
+PLAN_ROWS = ("Q", "QD", "TAU")          # an arbiter plan's rows: never written in place (bodies/control arbiter.py,
+                                        # opencontrol.py make a new plan), so each plan's go to the program once
+
+
+def plans_out(sent: dict, i, plans: dict) -> dict:
+    """Feed side (speed-up item 7): robot i's arbiter plans for its observation, each plan's rows (PLAN_ROWS) only the
+    first time: a plan whose rows went already (the same arrays, by identity; `sent` keeps them) goes as ("same", its
+    keys, its other entries), which plans_in completes from the rows it kept. Up to 0.17 MB a robot a step before."""
+    out = {}
+    for g, P in plans.items():
+        rows = tuple(P.get(f) for f in PLAN_ROWS)
+        last = sent.get((i, g))
+        if last is not None and all(x is y for x, y in zip(rows, last)):
+            out[g] = ("same", list(P), {f: v for f, v in P.items() if f not in PLAN_ROWS})
+        else:
+            sent[(i, g)] = rows
+            out[g] = P
+    return out
+
+
+def plans_in(got: dict, i, plans: dict) -> dict:
+    """Mirror side: plans_out's plans as the arbiter has them (the same keys in the same order, the same values)."""
+    out = {}
+    for g, P in plans.items():
+        if isinstance(P, tuple):
+            _, keys, rest = P
+            rows = dict(zip(PLAN_ROWS, got[(i, g)]))
+            out[g] = {f: rows[f] if f in PLAN_ROWS else rest[f] for f in keys}
+        else:
+            got[(i, g)] = tuple(P.get(f) for f in PLAN_ROWS)
+            out[g] = P
+    return out
+
+
 def robot_index(team, i) -> tuple:
     """Robot i's indices into the world's data: its qpos and qvel (free joint and joints) and its own bodies', geoms',
     sites' and dofs' entries of each KINEMATICS field (g1team.Players.save's)."""
@@ -2398,6 +2432,8 @@ class Feed:
         self.k_last = None                      # the last step observed (one observation per step)
         self.log_sent = 0                       # the game's decisions already sent (the log only grows)
         self.idx: dict = {}                     # robot -> robot_index (fixed)
+        self.plans_sent: dict = {}              # (robot, group) -> the plan rows sent (plans_out); only when every
+        self.delta = self.lat["state"] == 0     # state is sent, the step it is built (state latency 0)
 
     def index(self, i):
         if i not in self.idx:
@@ -2422,7 +2458,8 @@ class Feed:
         pol = type(a.rig.policy).__name__
         return pickle.dumps({
             "q": d.qpos[qi], "v": d.qvel[vi], "kin": [getattr(d, f)[ix] for f, ix in kin],
-            "arb": [getattr(a, f) for f in ARBITER_STATE], "tau": a.act.tau, "pol": pol,
+            "arb": [plans_out(self.plans_sent, i, a.plans) if f == "plans" and self.delta else getattr(a, f)
+                    for f in ARBITER_STATE], "tau": a.act.tau, "pol": pol,
             "pol_state": [getattr(a.rig.policy, f) for f in POLICY_STATE.get(pol, ())],
             "plan": T.plans[i], "pending": T.pending[i], "waiting": T.waiting[i], "refused": T.refused[i],
             "handoff": T.handoff[i], "control": T.control[i], "held_plain": i in T.held_plain,
@@ -2491,6 +2528,7 @@ class Mirror(Baseball):
         self.log: list = []                     # the game's decisions so far (sent as they come)
         self.idx: dict = {}
         self.legs = runner_legs()
+        self.plans_got: dict = {}               # (robot, group) -> the plan rows received (plans_in)
 
     def link_for(self, side) -> parity.PlatformLink:
         """Its commands run at once on its copy (the world receives them like a seat's acts: r + L there)."""
@@ -2548,7 +2586,7 @@ class Mirror(Baseball):
         for (f, ix), x in zip(kin, b["kin"]):
             getattr(d, f)[ix] = x
         for f, x in zip(ARBITER_STATE, b["arb"]):
-            setattr(a, f, x)
+            setattr(a, f, plans_in(self.plans_got, i, x) if f == "plans" else x)
         a.act.tau = b["tau"]
         for f, x in zip(POLICY_STATE.get(b["pol"], ()), b["pol_state"]):
             setattr(a.rig.policy, f, x)
