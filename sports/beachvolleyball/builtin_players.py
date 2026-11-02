@@ -1142,9 +1142,12 @@ class WindReader:
 
     def predict(self, cam, top, mouth, radius, claimed=()):
         """Per wind of the grid: the centre (u, v) of the sock's orange seen by this camera, NaN if none; image
-        circles `claimed` (centre, radius) by a nearer sock are left out."""
+        circles `claimed` (centre, radius) by a nearer sock are left out, and so is what falls outside the image (our
+        runner stands leaning about 0.25 rad forward: the sock's mouth is often above the view; counted, a sock
+        blown away from the camera read as one blown towards it)."""
         P = top + self.off
         uv, depth = project(cam, P)
+        inside = (uv[..., 0] >= 0) & (uv[..., 0] < cam["width"]) & (uv[..., 1] >= 0) & (uv[..., 1] < cam["height"])
         q = P - np.asarray(cam["pos"], float)
         dist = np.linalg.norm(q, axis=-1)
         w = self.area * np.maximum(0.0, -(self.nrm * q).sum(-1) / dist) / dist ** 2
@@ -1155,7 +1158,7 @@ class WindReader:
         behind |= through_net(np.asarray(cam["pos"], float), P)
         for c, r in claimed:
             behind |= np.hypot(*(uv - c).T).T < r
-        w = np.where((depth > 0) & (np.hypot(*(uv - mouth).T).T < radius) & ~behind, w, 0.0)
+        w = np.where((depth > 0) & inside & (np.hypot(*(uv - mouth).T).T < radius) & ~behind, w, 0.0)
         tot = w.sum(-1)
         with np.errstate(invalid="ignore", divide="ignore"):
             return (uv * w[..., None]).sum(1) / tot[:, None]
