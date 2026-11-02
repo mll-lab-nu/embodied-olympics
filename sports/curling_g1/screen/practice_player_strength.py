@@ -49,6 +49,14 @@ def pp_match(seed: int) -> dict:
     spec = json.loads(json.dumps(seat_spec(w.sport, w.cfg, "A", w.m, w.plugin), default=float))
     ref = B.OpenReference(spec, "A", seed)
     pp = next(iter(w.pp.players.values()))
+    act, times = pp.act, []
+
+    def timed(view):
+        t = time.time()
+        out = act(view)
+        times.append(time.time() - t)
+        return out
+    pp.act = timed
     r, n = None, 0
     while w.phase != "over":
         r = w.step({"acts": [ref.act(w.pp_view("A"))]})
@@ -66,7 +74,8 @@ def pp_match(seed: int) -> dict:
     sc = out["scores"]
     return {"mode": "pp", "seed": seed, "ref_won": out["winner"] == "A", "winner": out["winner"],
             "scores": [sc["A"], sc["B"]], "ref_first": seed % 2 == 1, "kd": kd, "pp_kd": pp.kd, "pp_fits": [round(f, 4) for f in pp.fits],
-            "ref_kd": ref.ref.ice.kd, "pp_info": r.get("practice_player"), "ref_throws": n}
+            "ref_kd": ref.ref.ice.kd, "pp_info": r.get("practice_player"), "ref_throws": n,
+            "pp_act_s": [round(min(times), 2), round(sum(times) / max(1, len(times)), 2), round(max(times), 2)]}
 
 
 def l1_match(seed: int) -> dict:

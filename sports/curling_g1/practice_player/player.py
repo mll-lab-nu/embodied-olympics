@@ -4,10 +4,11 @@ only: its eyes (see.py: the stones from the house camera), the sport's public ic
 the collisions, the free guard zone rule, the scoring; Master aims a stone through a point), and its hands (lower.py:
 deliver commands from the seat's toolkit, its release model data.json).
 
-Each turn, a one-step greedy choice: it tries draws to the house (the button and four spots around it) and takeouts of
-the other team's stones in or near the house, both spins, each simulated once without scatter on its own picture of
-the sheet and its estimate of the ice; it plays the one that would score best if the end ended now (then: its own
-stone closest to the button). No guards, no look ahead, no scatter in the choice.
+Each turn, a one-step greedy choice: it tries draws to the house (the button and 16 spots on two rings around it) and
+takeouts of the other team's stones in or near the house (firm and soft), both spins, each simulated on its own picture of the sheet and its
+estimate of the ice at the release and 1 sigma off in speed and in angle (/spec execution_noise_1sigma); it plays the
+one that would score best on average if the end ended now (then: its own stone closest to the button). No guards, no
+look ahead.
 The ice: its deceleration scale kd starts at the middle of the documented range and is learnt from its own throws
 that touched nothing: the kd whose path from its release ends where the stone is seen at its next turn (a stone off
 that path was moved by the other team's throw: no fit).
@@ -32,15 +33,17 @@ import lower  # noqa: E402
 import see  # noqa: E402
 
 KD0, KD_LO, KD_HI = 0.95, C.KD_RANGE[0], C.KD_RANGE[1]
-KD0_WEIGHT = 0.25                              # the prior's weight against one fit (a fit's error is about 1 %)
+KD0_WEIGHT = 0.05                              # the prior's weight against one fit (a fit's error is about 1 %)
 KD_GRID = np.linspace(0.70, 1.20, 51)          # the kd a rest point is fitted over (then refined, KD_FINE)
 KD_FINE = np.linspace(-0.01, 0.01, 41)
 STEP = 10                                      # ms: the path's pieces in Ice.rest
 FIT_TOL = 0.12                                 # m off the throw's path: the stone was moved, no fit
-DRAWS = [(0.0, 0.0), (0.45, -0.2), (-0.45, -0.2), (0.0, -0.6), (0.0, 0.45)]     # (dx, dy) from the tee
-HIT_V = 2.2                                    # m/s at the struck stone: a firm takeout
+DRAWS = [(0.0, 0.0)] + [(r * math.sin(a), r * math.cos(a)) for r in (0.35, 0.75)
+                        for a in np.radians(np.arange(0, 360, 45))]     # (dx, dy) from the tee
+HIT_V = (2.2, 1.2)                             # m/s at the struck stone: a firm takeout, a softer one
 HIT_REACH = 1.0                                # m beyond the house: stones worth taking out
 V_TOP = 3.2                                    # m/s: the fastest release it plays (a delivery fault above 3.35)
+SCATTER = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]   # each shot tried at its release and 1 sigma off in speed, angle
 
 
 class Ice:
@@ -69,13 +72,15 @@ class Player:
         self.spec, self.seat = spec, seat
         self.hands = lower.Hands()
         self.ice = Ice()
-        self.fits = []                         # kd fitted from its own throws
+        self.fits = []                         # kd fitted from its own throws' rest points
+        self.bound = None                      # kd from a draw lost off the sheet (used while there is no fit)
         self.last = None                       # its last throw: the end, the stones before, the release, the spin
 
     # ------------------------------------------------------------------ the ice
     @property
     def kd(self) -> float:
-        k = (KD0_WEIGHT * KD0 + sum(self.fits)) / (KD0_WEIGHT + len(self.fits))
+        k0 = self.bound if self.bound is not None else KD0
+        k = (KD0_WEIGHT * k0 + sum(self.fits)) / (KD0_WEIGHT + len(self.fits))
         return round(min(KD_HI, max(KD_LO, k)), 3)
 
     def learn(self, st: dict, stones: list):
@@ -91,9 +96,9 @@ class Player:
         if "(the thrown one)" in why:
             if last["draw"] and "delivery fault" not in why:      # a takeout that missed runs on: no bound
                 if "hog line" in why:
-                    self.fits.append(min(KD_HI, self.kd * 1.06))   # short of the far hog line: more friction
+                    self.bound = min(KD_HI, self.kd * 1.06)        # short of the far hog line: more friction
                 elif "back line" in why:
-                    self.fits.append(max(KD_LO, self.kd * 0.94))
+                    self.bound = max(KD_LO, self.kd * 0.94)
             return
         if mine_h.get("collisions_heard") or mine_h.get("free_guard_zone_violation"):
             return
@@ -158,21 +163,28 @@ class Player:
             if sid is not None:
                 sheet.stones.append({"id": sid, "team": t, "x": x, "y": y, "vx": 0.0, "vy": 0.0, "w": 0.0, "a": 0.0})
         mine_id = next(ids[me], 2 * C.N_STONES)
+        sd = self.spec.get("execution_noise_1sigma") or {}
+        sv, sa = float(sd.get("push_off_m_s", 0.0076)), float(sd.get("angle_deg", 0.1031))
         shots = [(C.TEE[0] + dx, C.TEE[1] + dy, 0.0) for dx, dy in DRAWS]
-        shots += [(s["x"], s["y"], HIT_V) for s in sheet.stones if s["team"] != me
-                  and s["y"] > C.HOG_Y and C.dist_tee(s["x"], s["y"]) < C.HOUSE_R + HIT_REACH]
+        shots += [(s["x"], s["y"], v) for s in sheet.stones if s["team"] != me
+                  and s["y"] > C.HOG_Y and C.dist_tee(s["x"], s["y"]) < C.HOUSE_R + HIT_REACH for v in HIT_V]
         best = None
         for tx, ty, v_at in shots:
             for spin in ("ccw", "cw"):
                 a = self.aim(tx, ty, v_at, spin)
                 if a is None:
                     continue
-                sh = sheet.copy()
-                sh.throw_rules(mine_id, me, 0.0, 0.0, spin, fgz, fast=True, state=a[2]["state"])
-                team, pts = C.score_end(sh)
-                value = pts if team == me else -pts if team >= 0 else 0
-                own = min([C.dist_tee(s["x"], s["y"]) for s in sh.stones if s["team"] == me] or [9.0])
-                key = (value, -own)
+                value = own = 0.0
+                for kv, ka in SCATTER:
+                    rel = a[2]
+                    v, th = rel["speed"] + kv * sv, math.radians(rel["direction_deg"] + ka * sa)
+                    state = {**rel["state"], "vx": v * math.sin(th), "vy": v * math.cos(th)}
+                    sh = sheet.copy()
+                    sh.throw_rules(mine_id, me, 0.0, 0.0, spin, fgz, fast=True, state=state)
+                    team, pts = C.score_end(sh)
+                    value += (pts if team == me else -pts if team >= 0 else 0) / len(SCATTER)
+                    own += min([C.dist_tee(s["x"], s["y"]) for s in sh.stones if s["team"] == me] or [9.0]) / len(SCATTER)
+                key = (round(value, 6), -own)
                 if best is None or key > best[0]:
                     best = (key, spin, a, (tx, ty, v_at))
         if best is None:                       # nothing in reach: a draw to the tee by the straight line
