@@ -51,6 +51,7 @@ import fielding
 import lowcmd
 import poses
 import receiving
+import referee
 import robots as R
 import rules
 import skills
@@ -257,6 +258,7 @@ class Team:
         self.due()                                      # its commands decided D + L steps ago (none: D + L = 0)
         if m.n_unit != self.unit:                       # a new pitch: nothing done, sent or under way
             self.unit, self.done, self.sent, self.moves = m.n_unit, set(), {}, {}
+            self.pitch_try = None                      # its pitch's plan sent: (k0, its arbiter's step then, tries)
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
             self.approach = None                       # (the chaser's ball point, the way it faces it, head-on)
             self.held = None                           # the holder last seen
@@ -299,9 +301,10 @@ class Team:
                                                         # arms 0.4 s into the sling, 3 kW)
         self.receives()
 
-    def send(self, cmd):
+    def send(self, cmd, lead: int = 0):
         """A skill's act through the high level's lowering, once per distinct act and role in this pitch (a glove
-        re-aimed only when its point moved GLOVE_TOL: re-aimed every plan, it jerked its robot over)."""
+        re-aimed only when its point moved GLOVE_TOL: re-aimed every plan, it jerked its robot over); lead: its
+        commands' steps (k0) this many control steps later (a pitch sent again). The lowered command, or None."""
         key = cmd.get("entity", cmd["type"])
         old = self.sent.get(key)
         if old == cmd or cmd["type"] == "glove" == (old or {}).get("type") and \
@@ -312,9 +315,13 @@ class Team:
             self.sent[key] = cmd
             return
         low, _ = skills.lower(self.m, self.side, cmd)
+        if lead:
+            low = later_by(low, lead)
         if low["type"] != "noop":
             self.do(low)
             self.sent[key] = cmd
+            return low
+        return None
 
     def do(self, low, reach: bool = False) -> dict:
         """One of its low-level commands now (a batch's each, through apply). On the open-control arbiter (OPEN) a
@@ -425,6 +432,7 @@ class Team:
     # ------------------------------------------------------------------ pitching and catching
     def pitch(self):
         m = self.m
+        self.pitch_again()
         if m.stage != "ready" or "pitch" in self.done or (m.k - m.ump.k0) * DT < self.lv["delay"]:
             return
         self.done.add("pitch")
@@ -450,10 +458,32 @@ class Team:
             xy, h = (sx, sy), sh                        # the settled pose's crossings, flown before the match (warm)
         el, az, c, _ = throwing.aim_pitch(speed, target, xy, h)
         self.last_speed = speed
-        self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
+        tries = 0 if self.pitch_try is None else self.pitch_try[2] + 1
+        low = self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)},
+                        lead=REPITCH_LEAD * tries)
+        k0 = min((c["k0"] for c in (low or {}).get("cmds", [low or {}]) if c.get("type") == "plan" and
+                  c.get("k0") is not None), default=None)
+        self.pitch_try = None if k0 is None else (k0, int(team.arbs[R.PITCHER].step_i), tries)
         self.ease_due["pitcher"] = m.k + 400            # its arms back to the ready pose after the pitch (eases: the
                                                         # runner took the legs at the follow-through: 2 falls in 4 L2
                                                         # matches 1-2 s after the hand-off)
+
+    def pitch_again(self):
+        """Its pitch's plan not taken REPITCH_AFTER steps past its step (k0) (the platform seat's reply late, past k0:
+        its rows of steps past skipped, the world refused its jump; 11-01, vast x1, L3 seed 1: walks, the bases
+        loaded): the pitch again, REPITCH_LEAD steps later a try, while the pitch timer leaves it the time."""
+        m, t = self.m, self.pitch_try
+        if t is None or t[0] is None or m.stage != "ready" or "pitch" not in self.done or \
+                m.k < t[0] + REPITCH_AFTER:
+            return
+        self.pitch_try = None
+        if m.W.team.arbs[R.PITCHER].last_plan_step > t[1]:
+            return                                      # taken
+        if (m.k - m.ump.k0 + REPITCH_LEAD * (t[2] + 1)) * DT + REPITCH_S > referee.PITCH_CLOCK:
+            return                                      # no time left: the timer's ball
+        self.pitch_try = (None, None, t[2])
+        self.done.discard("pitch")
+        self.sent.pop("pitch", None)
 
     def spot(self, g) -> tuple:
         """Where its pitch aims at the zone's plane (y, z), before its spread: ahead in the count, at its level's share,
@@ -1540,6 +1570,10 @@ CHASE_TOL, NEAR_SPOT = (0.5, 0.6), 1.0          # m, rad; m: a chaser farther th
                                                 # only for a change this large (each move restarts the walk)
 EASE_S = 0.8                                    # s: a thrower's waist and arms back to the ready pose (eases)
 FAST_REFINE = 6                                 # FastReach's iterations with the self-collision avoidance
+REPITCH_AFTER = 50                              # control steps past its plan's step: a pitch not taken by then is sent again
+REPITCH_LEAD = 100                              # control steps: each try's plan this much later than the last's (its
+                                                # reply as late again still before its step)
+REPITCH_S = 3.0                                 # s: a pitch's plan to its release and more (a try only with the time)
 AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near its settled pose aims from that pose (its
                                                 # crossings flown before the match; throwing.CROSS_NEAR's 1 cm, 0.002
                                                 # rad: the held stance sways past it, and a pose not flown costs 2.6 s
@@ -2557,6 +2591,13 @@ class Mirror(Baseball):
             setattr(a.rig.policy, f, x)
         T.plans[i], T.pending[i], T.waiting[i] = b["plan"], b["pending"], b["waiting"]
         T.refused[i], T.handoff[i] = b["refused"], b["handoff"]
+
+
+def later_by(low: dict, lead: int) -> dict:
+    """A lowered command (or batch) with its steps (k0) lead control steps later."""
+    if low.get("type") == "batch":
+        return {**low, "cmds": [later_by(c, lead) for c in low["cmds"]]}
+    return {**low, "k0": low["k0"] + lead} if low.get("k0") is not None else low
 
 
 def plain(x):
