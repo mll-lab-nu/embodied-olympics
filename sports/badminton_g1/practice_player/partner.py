@@ -369,15 +369,9 @@ class Partner:
         path = [(t0 + t, q, qv) for t, q, qv in self._path(p0, v0, t_max=2.6)]
         if S["vi"] >= len(self.VARIANTS):
             return None
-        if S.get("order") is None:                     # a shot that comes down in front of it or leaves a second
-            S["order"] = list(range(len(self.VARIANTS)))   # or more (a high, deep or central one): the platform's
-            if len(self.VARIANTS) > 1:                 # stance first; one that falls at or behind it soon: the
-                down = [(tc, q) for tc, q, qv in path   # front-low variants first
-                        if tc >= t_min and q[1] <= -0.35 and 0.9 <= q[2] <= 1.2 and qv[2] < 0]
-                ahead = max([q[1] - me[1] for _, q in down] or [-9.0])
-                late = max([tc for tc, _ in down] or [0.0]) - now
-                if ahead > 0.15 or late >= 0.95:
-                    S["order"] = [len(self.VARIANTS) - 1] + list(range(len(self.VARIANTS) - 1))
+        if S.get("order") is None:                     # the low front variants first, the platform's stance last
+            S["order"] = list(range(len(self.VARIANTS)))   # (the sweep of legal serves, dev seeds: 46 % this way,
+                                                       # 26 % with the platform's stance first for high shots)
         r_, f_, th_, zlo, zhi, zc = self.VARIANTS[S["order"][S["vi"]]]
         best = None
         hx, hy = (0.35, 0.3) if r_ is None else (r_, f_)
