@@ -4,7 +4,8 @@
   --vs practice_player   in the practice world (core/practice.py PracticeWorld, opponent practice_player, the practice
                          player in process: core/practice_player.py Local), the reference on seat A, who breaks
                          alternating with the seed (first: you on even seeds, opponent on odd)
-  --vs L1                in the match (format eightball, level 1: the official scripted opponent), as a comparison
+  --vs L1 .. L4          in the match (format eightball, level 1-3: the official scripted opponent; L4: the BOSS), as
+                         a comparison
 
 and writes one JSON line per game (seed, winner, shots, balls left, the practice player's faults and refusals). In
 the sport's image (pooltool) with the repository at its own path and the seat's toolkit on PYTHONPATH (kit/, bodies/):
@@ -162,7 +163,7 @@ def summary(paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--vs", choices=["practice_player", "L1", "L2", "L3"])
+    ap.add_argument("--vs", choices=["practice_player", "L1", "L2", "L3", "L4"])
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
     ap.add_argument("--summary", nargs="*")
