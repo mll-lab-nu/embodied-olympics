@@ -9,7 +9,11 @@ side's). While the runner is off its base and not BODY past the coverer, the cov
 OBSTRUCT_M of that path; it is on the bag afterwards, and the holder's throw is aimed there. Kinematic: its robots'
 moves taken in straight lines at WALK (turns at once), the runner at RUNNER_GUESS or slower (the 20 matches' obstructed
 runners from first made 0.30-0.56 m in a second, 11-02) leaving its base at the contact or later (guessed from the
-contact until 11-02, a slow or late runner was taken for past: (0.45, 0) and (0.3, 1) failed).
+contact until 11-02, a slow or late runner was taken for past: (0.45, 0) and (0.3, 1) failed). While the batted ball
+is in the air (rules: "air" until it is fair; a ground ball before its first bounce) the runner on first is not forced,
+yet runs: the coverer waits outside for it as well (1 m/s, 0.5 s late). Until 11-02 it set off for the inside spot at
+the contact, across that runner's way: all 26 of the reference's first-baseman obstruction awards on the first-second
+path in 20 L2/L3 matches (a672b966f) began so.
 
 A fielder with nothing to do in a runner's way (clear_spots): the shortstop at its station (1 m beside the
 second-third path) steps out to CLEAR_M + CLEAR_OUT from it before the runner from second comes by (the reference's
@@ -37,16 +41,16 @@ END = 12.0                      # s after the contact
 BODY = 0.3                      # m: a runner this far past the coverer along the path has passed it (their bodies)
 
 
-def play(ref, runners, until, holder=None, ball=None):
+def play(ref, runners, until, holder=None, batted="fair"):
     """Views every VIEW s from the contact to `until`: runners(t) -> the referee's runners; holder (role, from t) holds
-    the ball. Yields (t, positions, the command)."""
+    the ball; batted: the referee's batted ball ("fair", "air"). Yields (t, positions, the command)."""
     pos = {"pitcher": np.array([F.PITCH - 0.5, 0.0]),
            **{r: np.array(xy) for r, xy in zip(("first", "short", "centre"), F.default_stations())}}
     goal = {r: p.copy() for r, p in pos.items()}
     yaw = {r: 0.0 for r in pos}
     t = 0.0
     while t < until:
-        game = {"stage": "play", "batted": "fair", "batting": "opponent", "outs": 0, "runners": runners(t)}
+        game = {"stage": "play", "batted": batted, "batting": "opponent", "outs": 0, "runners": runners(t)}
         robots = {r: {"x": float(p[0]), "y": float(p[1]), "yaw": yaw[r],
                       "holding": "ball" if holder and r == holder[0] and t >= holder[1] else None}
                   for r, p in pos.items()}
@@ -64,22 +68,23 @@ def play(ref, runners, until, holder=None, ball=None):
 
 
 def test_the_coverer_waits_off_the_path_for_the_runner_from_first():
-    for speed, late in ((BP.RUNNER_GUESS, 0.0), (BP.RUNNER_GUESS, 1.0), (0.45, 0.0), (0.3, 1.0)):
-        coverer_waits(speed, late)
+    for speed, late, forced in ((BP.RUNNER_GUESS, 0.0, True), (BP.RUNNER_GUESS, 1.0, True), (0.45, 0.0, True),
+                                (0.3, 1.0, True), (1.0, 0.5, False)):
+        coverer_waits(speed, late, forced)
 
 
-def coverer_waits(speed, late):
+def coverer_waits(speed, late, forced):
     ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (12.0, 6.0, 0.04)))
     first, second = np.array(F.base_xy(1)), np.array(F.base_xy(2))
     u = (second - first) / np.linalg.norm(second - first)
 
     def runners(t):
         s_run = speed * max(0.0, t - late)                      # the runner's way from first's middle
-        return [{"name": "r1", "base": 1, "on_base": s_run < F.BAG / 2, "forced": True},
+        return [{"name": "r1", "base": 1, "on_base": s_run < F.BAG / 2, "forced": forced},
                 {"name": "b", "base": 0, "on_base": False, "forced": True}]
 
     closest, waited, throw = math.inf, None, None
-    for t, pos, cmd in play(ref, runners, END, holder=("pitcher", HOLD)):
+    for t, pos, cmd in play(ref, runners, END, holder=("pitcher", HOLD), batted="fair" if forced else "air"):
         s_run = speed * max(0.0, t - late)
         c = pos["first"]
         if F.BAG / 2 <= s_run <= float((c - first) @ u) + BODY:  # off its base, not past the coverer yet
@@ -88,7 +93,7 @@ def coverer_waits(speed, late):
             waited = c.copy()
         if cmd and cmd["type"] == "throw":
             throw = ref.throw, pos["pitcher"].copy()
-    assert closest >= referee.OBSTRUCT_M, (speed, late, closest)
+    assert closest >= referee.OBSTRUCT_M, (speed, late, forced, closest)
     assert np.linalg.norm(waited - BP.cover_wait(first, outside=True)) < 0.05, (speed, late, waited)     # off the bag till held
     assert np.linalg.norm(pos["first"] - first) < 0.3, (speed, late, pos["first"])         # then on the bag's inner half
     (th, at) = throw
