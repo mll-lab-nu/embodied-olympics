@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.14"  # 0.5.14 (DRONESCORE 11-02): the real-time `status` reply carries `deadlines` (prepare_left_s,
+VERSION = "0.5.15"  # 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
+# pose: a camera with a `mount` (declared by the sport: it moves with a body) shows none, any other the pose of the
+# core's first read of it and none once it has moved (the Service reads every seat's cameras when it builds the
+# match, step 0). Before, every /spec read called Match.cameras(), so a robot-mounted camera gave the robot's true pose
+# during play, also where the sport's observation withholds it. No match, replay or score changes. (Numbered 0.5.15
+# in the 11-02 integration: #547 took 0.5.13, #549 0.5.14.)
+# 0.5.14 (DRONESCORE 11-02): the real-time `status` reply carries `deadlines` (prepare_left_s,
 # review_left_s, match_left_s, wall_cap_left_s), as the turn protocol's status and the frozen start / wait replies
 # already did: the instruction says "`game status` shows the current phase and the time left in it", and on 11-01
 # three real-time seats each looked there in vain (exprun 11-01). core/practice.compare_shapes sets the
