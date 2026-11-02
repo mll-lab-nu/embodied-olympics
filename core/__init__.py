@@ -4,7 +4,24 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.15"  # 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
+VERSION = "0.5.17"  # 0.5.17 (PRACTICESSL 11-02, numbered after REPLAYOOM's 0.5.16 in integration batch 2; Chi:
+# practice players as strong as we can make them): a sport's practice player container may serve more practice players, each its own practice opponent: sport.toml
+# [devworld.practice_player.variants.<name>] (player, level, every, begin_timeout_s; core/practice.py
+# practice_player_decl(decl, name), practice_player_names); /begin names the variant (core/practice_player.py,
+# practice_player_server.py PRACTICE_PLAYER_CLASSES), /end closes a player that has close(), a /begin that fails refuses
+# the practice world with its reason (409). No match, replay or score changes.
+# 0.5.16 (REPLAYOOM 11-02; after integration batch 1's 0.5.13-0.5.15, main 9aa96137b): the
+# fresh-process replay streams the episode. core/episode.EpisodeRows reads the replayed rows (header, cmd,
+# resume, forfeit, retire, end) one line at a time and skips the diagnostic rows from their first bytes unparsed;
+# replay() walks them twice (the end and the order of the steps, then each row at its step) and folds commands_sha
+# and the reaction report in as it goes, holding no row. read_rows had held the file's text, its lines and every row:
+# about 5.6 x the file (a 2.05 GB SSL episode of 248k steps and a 1.42 GB one of 200k were killed at the world's
+# 8 GiB; S-D30 11-01, review-notes/screening/replayoom_1102_zh.md). The live Episode keeps the digest, the count
+# and the reaction report's four fields of each command row (ReactionLog, 32 bytes) instead of every command row;
+# the spectator video replays the same way. Files whose steps go back (never written by the service) are replayed
+# from memory as before. Every replay, digest and report is unchanged (core/tests/test_replay_stream.py: the old
+# replay against the new; every sport's golden replay).
+# 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
 # pose: a camera with a `mount` (declared by the sport: it moves with a body) shows none, any other the pose of the
 # core's first read of it and none once it has moved (the Service reads every seat's cameras when it builds the
 # match, step 0). Before, every /spec read called Match.cameras(), so a robot-mounted camera gave the robot's true pose

@@ -4,8 +4,11 @@ A simulated 2.4 t stunt car after Tesla's published Roadster thruster package (t
 over 80 kN, one down at each corner, two front yaw; COPV tanks of 200 L and 400 L, every run filled to the rated
 690 bar) takes off from the flat floor of a closed indoor arena over a row of parked vehicles and lands. The released
 task is the trick show (`trickopen`, Engineer track, real time x1): the FIS Big Air rule, 2 practice + 3 scored runs,
-the best two scored jumps of different tricks count (judged by novelty), the difficulty measured from the attitude
-trajectory in the air. The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
+the best two scored jumps of different tricks count (judged by novelty from the rotations alone: a held attitude
+scores inside its jump but does not make a different trick), the difficulty measured from the attitude trajectory in
+the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
+10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
+flew over it (revision 12, screening/stuntfix_1102_zh.md). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
 (review-notes read/docs/stuntcar_design_zh.md); release: screening/stuntx1_1101_zh.md.
 
