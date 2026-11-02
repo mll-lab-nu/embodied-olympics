@@ -137,7 +137,7 @@ class BadmintonG1(MatchBase):
         self.opp = None
         self.machine = None
         if not self.duel and self.level_ is not None and replay:
-            self.OPP = _ReplayOpponent           # a replay world (core 0.5.18): its commands are the recorded rows
+            self.OPP = _ReplayOpponent           # a replay world (core 0.5.19): its commands are the recorded rows
         elif not self.duel and self.level_ is not None:
             import opponent                    # the official opponent (private: never in a practice sandbox)
             from core import parity
@@ -913,7 +913,7 @@ _LOCAL = {}
 
 
 class _ReplayOpponent:
-    """The official opponent's command installation in a replay world (core 0.5.18 replay_build), without its program
+    """The official opponent's command installation in a replay world (core 0.5.19 replay_build), without its program
     (opponent.py, private): the same steps as opponent.install (kept identical; tests/test_replay_build.py replays the
     match golden with it)."""
 
@@ -947,7 +947,7 @@ class BadmintonG1Sport:
         return BadmintonG1(cfg)
 
     def replay_build(self, cfg):
-        """core 0.5.18 replay worlds (a persistent seat's previous match): the match's world without the official
+        """core 0.5.19 replay worlds (a persistent seat's previous match): the match's world without the official
         opponent's program (opponent.py is not in the practice trees); the replay applies its recorded commands, and
         its tick only reads the world, so the replay is the same."""
         return BadmintonG1(cfg, replay=True)

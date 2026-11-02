@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e4fa45250e045e398aa7a44b7ee908b9d820be0630df4b7f3c818fee65197d12",
+   "digest": "sha256:2b1fa60efb18826777a914399e4198445365e40bf3cf4e1aa2eeaadef7423ea4",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:f663647db22d1b650f0779e95b8bd391a376e5941a64d154401fe188a3a1ded0",
+   "digest": "sha256:bc37cc2f055af656e56427c7fac1182724fddbfbf3f0595d60e8f6b586c2a395",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:284b61336722327259ead7c708fb1926a0d14114c7b4120cb3e28aaa27f88220",
+   "digest": "sha256:c04273fa57792cbc1e9e4812b81502a2663e7070140bc9b042d27bce910effd0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
   "practice_world": {
-   "digest": "sha256:2a4a014c7baf98520cbf1ef670c09340ead5e0f1019c98759a2e99f64cd89a18",
+   "digest": "sha256:a2daaff793e0cf8ed50a42277d6ec602362cadbf271be739958c2e2a67e7090c",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b1ba313536e0628e99a1ff02f403d8b1ccf454e9bfb6b3d5dc9efea4496ff153",
+   "digest": "sha256:d50de3c3dbae4a3f40b3c70061b248f5806a5d2cd1ba48cc3cd5392639c1e9b3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5a73f88d046d6b66949d0a396c28d6ce1adf3c5c66304039689fcabedf0360a5",
+  "digest": "sha256:4568dc41d46d57671ca0db6cfd3065ffcbf90c75742bcb6ea193cdbcc8cd34de",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",

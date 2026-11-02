@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b9815d670b9eff92c6bef6b776eeee2a407effed21c6a75c7b8c1ef9e9a9513b",
+   "digest": "sha256:69dd861f75a7fb5c7bc1779ca4a2d8b561ee98ceb4a3a01428b21db85130bf38",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:849d8783569cc873f23b18ed61f53bc513183025532d773cf8037d32590e2915",
+   "digest": "sha256:eb136e323019e40a2d7347719d981ace8491904c13ac289af13b79134c3e2a94",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:73e07d6e2790ed1c2bb1670c70a7516d5e9b9681611995ea7a11b342bfbed64c",
+   "digest": "sha256:344ce0a2c08e2542a588c39e3fd6cddc6455c7a249c28581f28c5af60699d3b6",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9bf63158c8ebef28565c23ceeaf03a331ddadb3f39e38f5805e8c63b3db69abc",
+   "digest": "sha256:f5df4ebf735ee5506107a09efa8f6216ae2e8b125e351039aec23cf7f0154452",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:773158a19833a50d34c0d108b3b756758b407da882af589f27066b7ef276b84a",
+  "digest": "sha256:3c5fce8e0a3a225969ba17d2b58256ce41d172806fd1ced55b1f09eb66e2fdfa",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

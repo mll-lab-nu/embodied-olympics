@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:62f2b17fa32a1e100cedcf9a8e66569d9c641d93082e88c6a231ad4e4d15bc65",
+   "digest": "sha256:4d33b0274f0f84881101ee816b8c0069ec43b6d01e316a4e5fbb12c5499af707",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:ead929d5944c1093b1088813b3ad078ad3fd3fca0e46ee0b9252434a48c72224",
+   "digest": "sha256:ded1e60d28b83510e61c781f56a8fc0548066c995c85e279ad19729fae01ce07",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4bbb3ea89fe9e2db259ae56fd1cbf3fdb3417d4cf41d5e8c399e772952cff7e4",
+   "digest": "sha256:4a8466b871cdf0154b60940c87e4abfd5f34c3ad23fab7bcb3d29d115a245020",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:43845a7a8a0c485f8137808cf133f84bd8b608b1689225ebfda1d08fec0f499e",
+  "digest": "sha256:28202eb1027120d8c7627dd58e1f67bcf0ee200f16ff96119398142c83ef7575",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -105,7 +105,7 @@
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
    "source": "sha256:863fb8ea9f131515eb7f93978ba3c71e31ea9b5e25fddfd68e4101fe86ab3316",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-15+core-0.2"

@@ -97,7 +97,7 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = 65536
-REPLAY_MAX = 512 << 20          # core 0.5.18: a replay file (POST /replay/new), gzip
+REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
 REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
 ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
@@ -1066,7 +1066,7 @@ class Worlds:
             return 502, json.dumps({"error": f"the realtime practice world did not answer: {e}"}).encode()
 
     def replay_new(self, src) -> tuple:
-        """core 0.5.18: POST /replay/new with a replay file as the body (the previous match of a persistent series,
+        """core 0.5.19: POST /replay/new with a replay file as the body (the previous match of a persistent series,
         /app/series/prev/replay.jsonl.gz): a replay world (core/replayworld.py) in its own process -> its id. It plays
         the recording back only (no acts), so it shows ground truth in every task: the match is over."""
         import tempfile

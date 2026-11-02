@@ -10,7 +10,7 @@ full control. In the seat: `import ro_practice` (a thin module that puts this tr
     o = w.observe(truth=True)               # the match's observation (camera images) + ground truth
     t = w.truth()                           # ground truth: e.g. the ball's position, velocity and spin
     w.reset(); w.close()
-    p = rp.replay()                         # core 0.5.18, a persistent series: your previous match played back here
+    p = rp.replay()                         # core 0.5.19, a persistent series: your previous match played back here
                                             # (seek(t=...), step(n), observe(), spectator(), truth(); `game replay`)
     w.match                                 # the sport's world object itself (its MuJoCo model / data, its referee):
                                             # read or change anything in YOUR practice world
@@ -177,7 +177,7 @@ def new(seed: int = 0, opponent: str = "none", scene: dict | None = None, first:
 
 
 class Replay:
-    """core 0.5.18 (PERSISTFEED): your previous match of a persistent series, played back in this process
+    """core 0.5.19 (PERSISTFEED): your previous match of a persistent series, played back in this process
     (core/replayworld.py; the file /app/series/prev/replay.jsonl.gz). Methods as `game replay`: info(), seek(t=..., k=...),
     step(n), observe(query), spectator() (PNG bytes), truth(); .match is the replayed world (read anything in it)."""
 
