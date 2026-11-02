@@ -7,11 +7,14 @@ shuttle takes its own steps, PER_SUB of them (2) with the racket's pose interpol
 this one; every shuttle step, the side allowed to hit (its turn, the shuttle on its half) is checked for the shuttle's
 centre crossing its string plane between the last shuttle step and this one within contact.R_HEAD of the head centre; a crossing is an impact (contact.impact with the robot's effective mass at
 the contact point from its own model), the robot gets the opposite impulse, and that side may not hit again until
-the referee gives it the next turn. Then the shuttle flies one step; crossing the net plane below the net top (between the
-posts) or reaching the floor ends its flight (events net / land).
+the referee gives it the next turn. Then the shuttle flies one step; touching a robot's body (G1FIX, Chi 11-02, BWF
+Law 13: the step's segment meets one of the robot's collision geoms, any link but the racket: mujoco.mj_ray over the
+collision group; the shuttle stops where it touched, event body), crossing the net plane below the net top (between
+the posts) or outside the posts, or reaching the floor ends its flight (events net / land).
 """
 from __future__ import annotations
 
+import mujoco
 import numpy as np
 
 import contact as CT
@@ -20,6 +23,9 @@ import world as W
 
 PER_SUB = int(round(W.H / C.SHUTTLE_DT))      # shuttle steps per robot physics step (2 ms physics, 1 ms shuttle: 2)
 assert PER_SUB >= 1 and abs(PER_SUB * C.SHUTTLE_DT - W.H) < 1e-12, "the robots' physics step is whole shuttle steps"
+
+
+BODY_GROUPS = np.array([0, 0, 0, 1, 0, 0], np.uint8)   # the robot's collision geoms (group 3); the racket is group 2
 
 
 def to_side(side: int, x):
@@ -39,12 +45,17 @@ class Shuttle:
         self._rk = None                         # (side, head centre, normal, n) at the last robot physics step
         self._n = 0                             # shuttle steps taken (live)
         self.k = 0
+        self.stopped = False                    # it touched a body and stays there (shown in the frames: Law 13)
+        self.body_sides = ()                    # the sides whose robot bodies the shuttle can touch (the match sets
+                                                # them; a planning copy's rehearsal leaves them off)
 
     def launch(self, p, v, hitter=None):
+        self.stopped = False
         self.p, self.v = tuple(float(x) for x in p), tuple(float(x) for x in v)
         self.live, self.hitter, self._prev, self._rk = True, hitter, None, None
 
     def hold(self, p):
+        self.stopped = False
         self.p, self.v, self.live, self.hitter = tuple(float(x) for x in p), (0.0, 0.0, 0.0), False, None
         self._prev, self._rk = None, None
 
@@ -72,10 +83,25 @@ class Shuttle:
                 self._check_hit(w, s, prev, c, n, sp)
             self._prev = (s, c, n, sp) if self.hitter == s else None
         p1, v1 = C.sh_step(self.p, self.v)
+        for s_ in self.body_sides:                # the shuttle touching a robot's body (any link but the racket)
+            w = worlds[s_] if s_ < len(worlds) else None
+            if getattr(w, "model", None) is None:
+                continue
+            a = to_side(s_, self.p)
+            seg = to_side(s_, p1) - a
+            gid = np.array([-1], np.int32)
+            f = mujoco.mj_ray(w.model, w.data, a, seg, BODY_GROUPS, 1, -1, gid)
+            if 0.0 <= f <= 1.0 and gid[0] >= 0:
+                q = to_side(s_, a + f * seg)
+                self.p, self.v, self.live, self.stopped = tuple(float(x_) for x_ in q), (0.0, 0.0, 0.0), False, True
+                self.events.append({"kind": "body", "side": s_, "k": k, "pos": [round(float(x_), 4) for x_ in q],
+                                    "geom": mujoco.mj_id2name(w.model, mujoco.mjtObj.mjOBJ_GEOM, int(gid[0])) or
+                                    str(int(gid[0]))})
+                return
         x = C.net_cross(self.p, p1, self.court)
         if x is not None:
             self.p, self.v, self.live = (x[0], 0.0, x[1]), (0.0, 0.0, 0.0), False
-            self.events.append({"kind": "net", "k": k, "x": x[0], "z": x[1]})
+            self.events.append({"kind": "net", "k": k, "x": x[0], "z": x[1], "outside": bool(x[2])})
             return
         if p1[2] <= 0.0:
             f = self.p[2] / (self.p[2] - p1[2]) if self.p[2] != p1[2] else 1.0
@@ -123,13 +149,14 @@ class Shuttle:
 
     def state(self) -> dict:
         return {"p": list(self.p), "v": list(self.v), "live": self.live, "hitter": self.hitter, "prev": self._prev,
-                "rk": self._rk, "n": self._n,
+                "rk": self._rk, "n": self._n, "stopped": self.stopped,
                 "events": list(self.events)}
 
     def set_state(self, st: dict):
         self.p, self.v, self.live, self.hitter = tuple(st["p"]), tuple(st["v"]), st["live"], st["hitter"]
         self._prev, self.events = st["prev"], list(st["events"])
         self._rk, self._n = st.get("rk"), int(st.get("n", 0))
+        self.stopped = bool(st.get("stopped", False))
 
 
 def step_all(worlds, shuttle: Shuttle) -> None:

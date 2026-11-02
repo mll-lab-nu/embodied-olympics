@@ -2422,15 +2422,20 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         ref = d["modes"]["low"].get("oracle_class") or d.get("players", {}).get("reference_class",
                                                                                  "builtin_players:Reference")
     mod = ref.split(":")[0]
-    shutil.copy2(src / f"{mod}.py", sol / f"{mod}.py")
+    ppd = sportlib.practice_player_dir(d)          # an oracle that is also the sport's practice player lives in its
+    msrc = src / f"{mod}.py"                       # directory (badminton_g1 since G1FIX 11-02): its files are copied
+    if not msrc.exists() and ppd and (src / ppd / f"{mod}.py").exists():   # beside the oracle module, flat
+        msrc = src / ppd / f"{mod}.py"
+    shutil.copy2(msrc, sol / f"{mod}.py")
     install = ""
     if opened and d["modes"]["low"].get("reference"):    # our reference skill: a library the open oracle may use
         shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
     elif il is not None:                           # legacy: the oracle's skill in the loop (our reference skill)
         install = skill_gen.oracle_skill(d, src, sol, sportlib.IGNORE)
     for rel in (d["modes"]["low"].get("oracle_files") or []) if opened else []:   # the files the open oracle's
-        (sol / rel).parent.mkdir(parents=True, exist_ok=True)                   # module loads, at their sport-relative
-        shutil.copy2(src / rel, sol / rel)                                      # path (never the seat image)
+        dst = rel[len(ppd) + 1:] if ppd and rel.startswith(ppd + "/") else rel  # module loads, at their sport-relative
+        (sol / dst).parent.mkdir(parents=True, exist_ok=True)                   # path (never the seat image; the practice
+        shutil.copy2(src / rel, sol / dst)                                      # player's directory flattened)
     shutil.copy2(REPO / "core" / "client.py", sol / "ro_client.py")
     shutil.copy2(REPO / "core" / "taskspec.py", sol / "ro_taskspec.py")     # ro_client's settings reader (core 0.4.0)
     (sol / "oracle_play.py").write_text(

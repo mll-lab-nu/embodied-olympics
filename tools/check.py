@@ -287,6 +287,8 @@ def contract(sport: str, R: Report):
         if off == "open" and lo.get("oracle_class"):
             f, _, obj = str(lo["oracle_class"]).partition(":")
             f = f if f.endswith(".py") else f + ".py"
+            if not (src / f).is_file() and (src / "practice_player" / f).is_file():   # an oracle that is also the
+                f = "practice_player/" + f                                             # practice player (generate.py)
             ok = (src / f).is_file() and bool(obj) and f"class {obj}" in (src / f).read_text()
             R.add(S, "[modes.low] oracle_class (module:Name): the open-control task's oracle exists", ok,
                   lo["oracle_class"])
