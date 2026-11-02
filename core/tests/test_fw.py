@@ -659,9 +659,10 @@ def test_refusals_are_counted_in_the_seat_stats():
             tc.finish(svc)
 
 
-def test_prepare_left_is_in_spec_start_and_wait_not_in_realtime_status():
-    """FWTEST 10-19: where the instruction sends a real-time seat for prepare_left_s: /spec phases.left and the
-    deadlines of the start / wait replies; /status stays the bare `now` state (its key set is the practice world's)."""
+def test_prepare_left_is_in_spec_start_wait_and_realtime_status():
+    """FWTEST 10-19: where a real-time seat finds prepare_left_s: /spec phases.left and the deadlines of the start /
+    wait replies; core 0.5.13: /status too (the instruction says `game status` shows the time left in the phase; its
+    `now` keys stay the practice world's, core/practice.compare_shapes sets the deadlines aside)."""
     svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
     try:
         assert "prepare_left_s" in svc.spec("A")[1]["phases"]["left"], svc.spec("A")[1]["phases"]
@@ -670,7 +671,10 @@ def test_prepare_left_is_in_spec_start_and_wait_not_in_realtime_status():
         code, out = post["wait"]("B", {"dt": 0.1})          # B still owes its start: wait answers at once
         assert code == 200 and "prepare_left_s" in out["deadlines"], out
         code, out = svc.routes(False)["status"]("A", {})
-        assert code == 200 and "deadlines" not in out and "phase" in out, sorted(out)
+        assert code == 200 and "phase" in out, sorted(out)
+        assert set(out["deadlines"]) >= {"prepare_left_s", "review_left_s", "wall_cap_left_s"}, out
+        assert (out["deadlines"]["prepare_left_s"] is None) == (svc.spec("A")[1]["phases"]["left"]["prepare_left_s"]
+                                                               is None), out
     finally:
         svc.end("collected")
         tc.finish(svc)
