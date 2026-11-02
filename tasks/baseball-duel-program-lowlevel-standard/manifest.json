@@ -223,6 +223,7 @@
    "sports/baseball/throws_2ms.json",
    "sports/baseball/throws_fielder.json",
    "sports/baseball/throws_fielder_2ms.json",
+   "sports/baseball/throws_peer_2ms.json",
    "sports/baseball/throws_quick.json",
    "sports/baseball/throws_quick_2ms.json"
   ]
