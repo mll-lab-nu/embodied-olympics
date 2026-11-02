@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-13+core-0.5.7"
   },
   "world_decl": {
-   "digest": "sha256:5e82846672e291402a32fb652c6bcdb3879f09a82f252c718c60cc7a1052c3e9",
+   "digest": "sha256:2fa42179827602407f9e8bb0f506b8311484da066159ff64f85cf75d62dec3dc",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-13+core-0.5.7"
   },
   "world_plugin": {
-   "digest": "sha256:78c746d292445eaee6746b507817b51490da3fc3e835a458370523c882ec153d",
+   "digest": "sha256:2fc7bcfa83473fc0c1c1315da8fec561d6292c10a075b793731ac4a5b7f1c05e",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-13+core-0.5.7"
   }

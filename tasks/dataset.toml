@@ -175,7 +175,7 @@ digest = "sha256:b100b944504e014009dc420f08c526f3dc3fcfa313cf6ad0ad0084f3528ebdd
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
-digest = "sha256:8d9427a83fba9fea38a36bf805bf1c77f05181fb5e5beb626500858ee29f41b7"
+digest = "sha256:5d68748237b38bd37c1e520e1f17025d816637a7a60eef5180bdc5fb53141327"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
@@ -351,28 +351,28 @@ digest = "sha256:8b372405584392565d1e83651234d7ee4be94a1df7854a65283b2eec5f9b9c6
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-standard"
-digest = "sha256:05dd240533b33c1fcd15d3f2d763901def06b80c40dffbb7ab8e3dee88047336"
+digest = "sha256:d977d91534a0ef4380544630fe70bd159c04126c12a9637f47265aee88514ed2"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-persistent-standard"
-digest = "sha256:c6078be11f5679b47d307e5976331d2c2a6e765d942bd28d1b7cbae029d412ed"
+digest = "sha256:d2c41f2e8e45248b9b8083e497ab92114b54671ae4416ef9f3e026fe0659409c"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-standard"
-digest = "sha256:a41f5629bc5c23b84f757fe12317d5e684d826ef82c650d1dc6869e12eb08bc5"
+digest = "sha256:5c7a2035a813bb3267844beaf0226112a6fc4bdd4f79c7ea261dce9a68265daf"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-duel-program-persistent-standard"
-digest = "sha256:0725feddca50a2e4a8ea8674405f46ac3657e1b2ae1bd65e487ee4caae9b7bb2"
+digest = "sha256:582d3a6da004d7488ccb8edbc95f7081b683e5af9b2a0196f3472c74477e3dee"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-tier-gpu-standard"
-digest = "sha256:4a22df6100efa2e2eba8e4e82cdfe5a16ddb6e6796accd00936c7965f34a0c86"
+digest = "sha256:2585ee4e6353d0d4bc3330e049c1bd4073baa247755423003c0879202caa49a0"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-walker-none-standard"
-digest = "sha256:52908de1c801673f6d6a4e7e7d139784b93319a18a4238e4bc2f3da9239b78bb"
+digest = "sha256:890c6fe96009241146d03ff41fff5d7434a1b1efd791f0ec8289e85bfe56ef50"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-match-program-walker-none-tier-gpu-standard"
-digest = "sha256:1bd08eed6c39889633473e04d4967245da8b68b03c24268d13e064a5078679b8"
+digest = "sha256:8492a0234f671b95a5dcec2eca827b68023c015cfa1830351775c7600af62d3f"
