@@ -110,8 +110,11 @@ class Episode:
         self.path = Path(path)
         self.lock = threading.Lock()
         self.t0 = time.monotonic()
-        self.commands = []                   # the replayed rows, for commands_sha and the reaction report
-        self._sha = hashlib.sha256(b"[")     # sha_json(self.commands) without its closing "]"
+        # core 0.5.16 (REPLAYOOM): no list of the replayed rows (an 11 v 11 match: 400 000-700 000 command rows of
+        # ~1.4 kB, several GB in the world's process); their count, the digest and the reaction report's four fields
+        self.n_commands = 0                  # the replayed rows written (header excepted)
+        self._sha = hashlib.sha256(b"[")     # sha_json(the replayed rows) without its closing "]"
+        self.reactions = ReactionLog()       # (seat, k, seen, received_step) of every command row with `seen`
         self._f = None
         self.background = bool(background)
         self._queue: list[str] = []          # lines not yet in the file (background writer)
@@ -131,10 +134,12 @@ class Episode:
         with self.lock:
             if ev in REPLAYED and ev != "header":
                 cmd = {k: v for k, v in rec.items() if k not in ("ts", "wall")}
-                if self.commands:
+                if self.n_commands:
                     self._sha.update(b",")
                 self._sha.update(json.dumps(cmd, sort_keys=True, separators=(",", ":"), default=float).encode())
-                self.commands.append(cmd)
+                self.n_commands += 1
+                if ev == "cmd" and "seen" in cmd:
+                    self.reactions.add(cmd)
             if self.background:
                 with self._cv:                   # in the order of write(): the queue keeps the file's order
                     self._queue.append(line)
@@ -210,15 +215,29 @@ def reaction_report(rows, seats, effect_delay: int = 0, plan: int = 0) -> dict:
     of k - s (a diagnostic: the act's whole latency from the state it answered, the program's own compute and
     transport time included; None without), late (acts after their due step), late_steps_max, unseen (act rows
     without s). Rows without `seen` (layer ticks) are not acts here."""
-    lags: dict = {s: [] for s in seats}
-    acts = {s: 0 for s in seats}
-    unseen = {s: 0 for s in seats}
-    on_time = {s: 0 for s in seats}
-    late = {s: [] for s in seats}
-    lead = int(plan) + int(effect_delay)
+    acc = Reaction(seats, effect_delay, plan)
     for r in rows:
+        acc.add(r)
+    return acc.report()
+
+
+class Reaction:
+    """reaction_report one row at a time (core 0.5.16): add(row) for every row, in any order (every number of the
+    report is a count, a maximum or a sorted list), then report(). It keeps two small integers per act."""
+
+    def __init__(self, seats, effect_delay: int = 0, plan: int = 0):
+        self.lags: dict = {s: [] for s in seats}
+        self.acts = {s: 0 for s in seats}
+        self.unseen = {s: 0 for s in seats}
+        self.on_time = {s: 0 for s in seats}
+        self.late = {s: [] for s in seats}
+        self.plan, self.effect_delay = int(plan), int(effect_delay)
+        self.lead = int(plan) + int(effect_delay)
+
+    def add(self, r):
         if r.get("ev") != "cmd" or "seen" not in r:
-            continue
+            return
+        lags, late, acts, unseen, on_time = self.lags, self.late, self.acts, self.unseen, self.on_time
         seat = r["seat"]
         for d, v in ((lags, []), (late, []), (acts, 0), (unseen, 0), (on_time, 0)):
             d.setdefault(seat, v)
@@ -228,29 +247,82 @@ def reaction_report(rows, seats, effect_delay: int = 0, plan: int = 0) -> dict:
             lags[seat].append(int(r["k"]) - int(r["seen"]))
         if r.get("received_step") is not None:           # core 0.4.0: due at r + L
             acts[seat] += 1
-            over = int(r["k"]) - int(r["received_step"]) - lead
+            over = int(r["k"]) - int(r["received_step"]) - self.lead
             if over > 0:
                 late[seat].append(over)
             else:
                 on_time[seat] += 1
         elif r["seen"] is not None:                      # before 0.4.0: from the state the seat had seen
             acts[seat] += 1
-            if int(r["k"]) - int(r["seen"]) <= int(effect_delay):
+            if int(r["k"]) - int(r["seen"]) <= self.effect_delay:
                 on_time[seat] += 1
-    by_seat = {}
-    for seat, v in lags.items():
-        x, n = sorted(v), acts[seat]
-        by_seat[seat] = {"acts": n, "on_time": on_time[seat], "share": round(on_time[seat] / n, 6) if n else None,
-                         "program_latency_steps": {"median": float(statistics.median(x)),
-                                                   "p90": x[math.ceil(0.9 * len(x)) - 1], "max": x[-1]}
-                         if x else None,
-                         "late": len(late[seat]), "late_steps_max": max(late[seat], default=0),
-                         "unseen": unseen[seat]}
-    return {"policy": "report_only", "layer_delay_steps": int(plan), "effect_delay_steps": int(effect_delay),
-            "rule": "on time: effect step - received step <= layer_delay_steps + effect_delay_steps (the delay counts "
-                    "from the server's receipt; rows before core 0.4.0: from the state the seat had seen); "
-                    "program_latency_steps: effect step - the step of the state the seat had seen (a diagnostic)",
-            "by_seat": by_seat}
+
+    def report(self) -> dict:
+        lags, late, acts, unseen, on_time = self.lags, self.late, self.acts, self.unseen, self.on_time
+        by_seat = {}
+        for seat, v in lags.items():
+            x, n = sorted(v), acts[seat]
+            by_seat[seat] = {"acts": n, "on_time": on_time[seat], "share": round(on_time[seat] / n, 6) if n else None,
+                             "program_latency_steps": {"median": float(statistics.median(x)),
+                                                       "p90": x[math.ceil(0.9 * len(x)) - 1], "max": x[-1]}
+                             if x else None,
+                             "late": len(late[seat]), "late_steps_max": max(late[seat], default=0),
+                             "unseen": unseen[seat]}
+        return {"policy": "report_only", "layer_delay_steps": self.plan, "effect_delay_steps": self.effect_delay,
+                "rule": "on time: effect step - received step <= layer_delay_steps + effect_delay_steps (the delay "
+                        "counts from the server's receipt; rows before core 0.4.0: from the state the seat had seen); "
+                        "program_latency_steps: effect step - the step of the state the seat had seen (a diagnostic)",
+                "by_seat": by_seat}
+
+
+_NONE = -(2 ** 63)                      # ReactionLog: a field that is None
+
+
+class ReactionLog:
+    """What the reaction report reads of the command rows that carry `seen` (seat, k, seen, received_step), packed in
+    four integer arrays (32 bytes a row; core 0.5.16: the live Episode kept every command row instead). rows() gives
+    them back as rows for Reaction.add; a row whose fields are not integers is kept as it is (never in practice)."""
+
+    def __init__(self):
+        from array import array
+        self.seats: list = []
+        self._idx: dict = {}
+        self.cols = tuple(array("q") for _ in range(4))
+        self.odd: list = []
+
+    def add(self, row):
+        try:
+            seen, rs = row["seen"], row.get("received_step")
+            vals = (int(row["k"]), _NONE if seen is None else int(seen), _NONE if rs is None else int(rs))
+            if (seen is not None and vals[1] != seen) or (rs is not None and vals[2] != rs) or vals[0] != row["k"]:
+                raise ValueError("not an integer")
+            seat = row["seat"]
+            i = self._idx.get(seat)
+            if i is None:
+                i = self._idx[seat] = len(self.seats)
+                self.seats.append(seat)
+        except Exception:  # noqa: BLE001  (Reaction.add reads it as before)
+            self.odd.append({k: row.get(k) for k in ("ev", "seat", "k", "seen", "received_step") if k in row})
+            return
+        for c, v in zip(self.cols, (i, *vals)):
+            c.append(v)
+
+    def __len__(self):
+        return len(self.cols[0]) + len(self.odd)
+
+    def copy(self) -> "ReactionLog":
+        from array import array
+        out = ReactionLog.__new__(ReactionLog)
+        out.seats, out._idx, out.odd = list(self.seats), dict(self._idx), list(self.odd)
+        out.cols = tuple(array("q", c) for c in self.cols)
+        return out
+
+    def rows(self):
+        seats = self.seats
+        for i, k, seen, rs in zip(*self.cols):
+            yield {"ev": "cmd", "seat": seats[i], "k": k, "seen": None if seen == _NONE else seen,
+                   "received_step": None if rs == _NONE else rs}
+        yield from self.odd
 
 
 def _dispatch(match, row, forfeits, retired, on_cmd=None):
@@ -290,37 +362,67 @@ def header_cfg(head: dict) -> MatchConfig:
     return MatchConfig.from_json(d)
 
 
-def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | None = None,
+def replay(sport, rows, observer=None, on_cmd=None, decl: dict | None = None,
            float_check: bool = True) -> dict:
     """observer(match): called with the initial state, after every turn-protocol row and after every realtime step
     (spectator video; it must not change the match). on_cmd(match, row, info): right after each command row took
     effect, with what Match.apply returned (reply images; it must not change the match either). With the sport's
     declarations (`decl`, sport.toml), also the continuous score of every side (core/score.py, core 0.2.14).
     Core 0.5.1: a header that records its float mode (`numeric`) is replayed only in that mode (ValueError otherwise:
-    a 1-ulp difference turns a humanoid match into another game); float_check=False when the caller made sure."""
-    head = next(r for r in rows if r["ev"] == "header")
+    a 1-ulp difference turns a humanoid match into another game); float_check=False when the caller made sure.
+
+    Core 0.5.16 (REPLAYOOM): `rows` is a list of rows or anything that gives them afresh at each iteration in the
+    file's order (EpisodeRows: streamed from the file, the replayed rows only). The rows are walked, never held: a
+    first pass finds the end row, the last step and whether the steps never go back; the second applies each row at
+    its step and folds it into commands_sha and the reaction report as it goes. Rows whose steps go back (never
+    written by the service) are grouped by step in memory as before. Same results as before, row for row."""
+    head = _first(rows, lambda r: r["ev"] == "header")
+    if head is None:
+        raise StopIteration("an episode without a header")
     if float_check and head.get("numeric"):
         why = floatmode.mismatch(floatmode.recorded(head))
         if why:
             raise ValueError(why)
     cfg = header_cfg(head)
     match = sport.build(cfg)
-    rep = [r for r in rows if r["ev"] in REPLAYED and r["ev"] != "header"]
-    end = next((r for r in rep if r["ev"] == "end"), None)
+
+    def replayed():
+        return (r for r in rows if r["ev"] in REPLAYED and r["ev"] != "header")
+    realtime = sport.protocol != "turn"
+    if realtime:
+        end, k_max, ordered, k_last = None, None, True, None
+        for r in replayed():
+            k = int(r["k"])
+            if end is None and r["ev"] == "end":
+                end = r
+            k_max = k if k_max is None else max(k_max, k)
+            if k_last is not None and k < k_last:
+                ordered = False
+            k_last = k
+        k_end = int(end["k"]) if end else (k_max if k_max is not None else 0)
+    digest = _Digest()
+    react = Reaction(cfg.seats, *(int((head.get("timing") or {}).get(k) or 0)
+                                  for k in ("effect_delay_steps", "layer_delay_steps"))) if realtime else None
+
+    def fold(r):
+        digest.add(r)
+        if react is not None:
+            react.add(r)
     forfeits: list[dict] = []
     retired: list[str] = []
     seen = observer or (lambda m: None)
     seen(match)
-    if sport.protocol == "turn":
-        for r in rep:
+    if not realtime:
+        for r in replayed():
             _dispatch(match, r, forfeits, retired, on_cmd)
             if r["ev"] == "cmd":
                 seen(match)
-    else:
+            fold(r)
+    elif not ordered:                                   # steps that go back: by step, in memory (the old way)
+        rep = list(replayed())
         at: dict[int, list] = {}
         for r in rep:
             at.setdefault(int(r["k"]), []).append(r)
-        k_end = int(end["k"]) if end else max(at, default=0)
         while True:
             for r in at.pop(match.k, []):
                 _dispatch(match, r, forfeits, retired, on_cmd)
@@ -330,18 +432,72 @@ def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | Non
             seen(match)
         if at:
             raise ValueError(f"rows after the end of the match at steps {sorted(at)[:5]}")
+        for r in rep:
+            fold(r)
+    else:                                               # streamed: each row at its step
+        it = replayed()
+        nxt = next(it, None)
+        left: set = set()                               # steps the match never stopped at (as `at` kept them)
+        while True:
+            kk = match.k
+            while nxt is not None and int(nxt["k"]) <= kk:
+                if int(nxt["k"]) == kk:
+                    _dispatch(match, nxt, forfeits, retired, on_cmd)
+                else:
+                    left.add(int(nxt["k"]))
+                fold(nxt)
+                nxt = next(it, None)
+            if match.phase().state == FINISHED or match.k >= k_end:
+                break
+            match.step()
+            seen(match)
+        while nxt is not None:
+            left.add(int(nxt["k"]))
+            fold(nxt)
+            nxt = next(it, None)
+        if left:
+            raise ValueError(f"rows after the end of the match at steps {sorted(left)[:5]}")
     fo = forfeits[0] if forfeits else None
     out = decide(match, fo["seat"] if fo else None, fo["why"] if fo else None, cfg.side_list(), cfg.side_of,
                  retired, draw_after=cfg.draws)
     return {"state_sha": match.state_digest(), "scores": match.scores(), "winner": out.winner,
             "ranking": out.ranking, "decided_by": out.decided_by, "k": match.k,
             "finished": match.phase().state == FINISHED,
-            "commands_sha": sha_json([{k: v for k, v in r.items() if k not in ("ts", "wall")} for r in rep]),
+            "commands_sha": digest.hexdigest(),
             "source_sha": head.get("source_sha"), "revision": head.get("revision"), "cfg": head["cfg"],
             "continuous": _continuous(match, decl, cfg, fo, retired),
-            "reaction": None if sport.protocol == "turn" else
-            reaction_report(rep, cfg.seats, *(int((head.get("timing") or {}).get(k) or 0)
-                                              for k in ("effect_delay_steps", "layer_delay_steps")))}
+            "reaction": None if not realtime else react.report()}
+
+
+class _Digest:
+    """sha_json of the replayed rows without ts / wall, one row at a time (a JSON list with these separators is
+    "[" + ",".join(items) + "]", as Episode keeps it)."""
+
+    def __init__(self):
+        self.h, self.n = hashlib.sha256(b"["), 0
+
+    def add(self, r):
+        if self.n:
+            self.h.update(b",")
+        self.h.update(json.dumps({k: v for k, v in r.items() if k not in ("ts", "wall")}, sort_keys=True,
+                                 separators=(",", ":"), default=float).encode())
+        self.n += 1
+
+    def hexdigest(self) -> str:
+        h = self.h.copy()
+        h.update(b"]")
+        return h.hexdigest()
+
+
+def _first(rows, pred):
+    """The first row of `rows` with pred(row), None without one (a streamed file is closed at once)."""
+    it = iter(rows)
+    try:
+        return next((r for r in it if pred(r)), None)
+    finally:
+        close = getattr(it, "close", None)
+        if close is not None:
+            close()
 
 
 def _continuous(match, decl, cfg, fo, retired):
@@ -369,7 +525,40 @@ def read_rows(path) -> list[dict]:
     return [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
 
 
-def reply_image(plugin: str, rows: list[dict], n: int, float_check: bool = True) -> dict | None:
+_PREFIX = '{"ev": "'                     # how Episode.write begins every line (json.dumps of {"ev": ..., ...})
+
+
+class EpisodeRows:
+    """The replayed rows of an episode file (REPLAYED: the header, cmd, resume, forfeit, retire, end), read from the
+    file at every iteration, one line at a time (core 0.5.16, REPLAYOOM: read_rows held the whole text, its lines and
+    every row, the diagnostic rows too: a 2 GB episode of a 2 500 s SSL match took more than the world's 8 GiB). The
+    other rows are skipped from their first bytes without being parsed; a line that does not begin as Episode.write
+    begins it is parsed to find its kind. A background Episode of this process writing the file is flushed first, as
+    read_rows does."""
+
+    def __init__(self, path, kinds=REPLAYED):
+        self.path = Path(path)
+        self.kinds = frozenset(kinds)
+
+    def __iter__(self):
+        ep = _LIVE.get(_key(self.path))
+        if ep is not None:
+            ep.flush(30.0)
+        kinds, n = self.kinds, len(_PREFIX)
+        with open(self.path) as f:
+            for line in f:
+                if line.startswith(_PREFIX):
+                    j = line.find('"', n)
+                    if j > n and line[n:j] not in kinds and "\\" not in line[n:j]:
+                        continue
+                elif not line.strip():
+                    continue
+                row = json.loads(line)
+                if row.get("ev") in kinds:
+                    yield row
+
+
+def reply_image(plugin: str, rows, n: int, float_check: bool = True) -> dict | None:
     """The reply image of the n-th command row (1-based), drawn from the replayed match as the live service drew it
     (the same job, the task's renderer of the header's cfg, the players' scene): {"png", "tiles", ...} or None."""
     from . import spec as spec_mod
@@ -385,7 +574,7 @@ def reply_image(plugin: str, rows: list[dict], n: int, float_check: bool = True)
     replay(sport, rows, on_cmd=on_cmd, float_check=float_check)
     if not got or got[0] is None:
         return None
-    cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
+    cfg = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
     return CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer).draw_job(got[0])
 
 
@@ -408,7 +597,7 @@ def main(argv):
     floatmode.ensure(want, "core.episode")       # restarts this process under the recorded float mode when it differs
     if "--reply" in argv:
         n = int(argv[argv.index("--reply") + 1])
-        img = reply_image(plugin, read_rows(d / "episode.jsonl"), n, float_check=False)
+        img = reply_image(plugin, EpisodeRows(d / "episode.jsonl"), n, float_check=False)
         if img is None:
             print(json.dumps({"reply": n, "image": False}))
             return
@@ -417,10 +606,10 @@ def main(argv):
         print(json.dumps({"reply": n, "image": str(d / f"reply_{n}.png"), "tiles": len(img["tiles"])}))
         return
     sport = load_plugin(plugin)
-    rows = read_rows(d / "episode.jsonl")
+    rows = EpisodeRows(d / "episode.jsonl")          # core 0.5.16: streamed, never held (REPLAYOOM)
     out = replay(sport, rows, decl=spec_mod.load(plugin), float_check=False)
     out["numeric"] = {**floatmode.current(), "recorded": want and want.get("source")}
-    hid = next(r for r in rows if r["ev"] == "header").get("seed_hidden")
+    hid = _first(rows, lambda r: r["ev"] == "header").get("seed_hidden")
     if hid:                                   # the commitment the replay's seed gave (never the seed)
         out["seed_commitment"] = hid["commitment"]
     (d / "replay_check.json").write_text(json.dumps(out, default=float))

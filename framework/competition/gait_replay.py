@@ -223,7 +223,8 @@ def record(plugin: str, ep_dir: Path, traces_out: Path | None = None) -> dict:
     """Replay EP_DIR/episode.jsonl with the sport at PLUGIN and return the gait record (gait.json)."""
     from core import episode as E                      # the sport image's core (the code that played)
     sport = E.load_plugin(plugin)
-    rows = E.read_rows(ep_dir / "episode.jsonl")
+    # core 0.5.16: the replayed rows streamed from the file (an older core: every row in memory)
+    rows = E.EpisodeRows(ep_dir / "episode.jsonl") if hasattr(E, "EpisodeRows") else E.read_rows(ep_dir / "episode.jsonl")
     head = next(r for r in rows if r["ev"] == "header")
     name = head.get("sport") or head["cfg"]["sport"]
     box = {}
