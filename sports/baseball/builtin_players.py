@@ -718,7 +718,22 @@ def acts_of(cmds, budget: int = REQUEST_BYTES) -> list:
 
 OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before its table's contact time: its rows joining
                                         # from the arms' targets, and its command's way to the world
+PITCH_AHEAD = 50                        # control steps: in real time (OpenReference.play) its pitch's plan starts this
+                                        # much later than the skill's own k0 (the view's step + the table's still, 30):
+                                        # at x1 the plan's first part reached the world 4-34 steps after the view, 0.3 s
+                                        # at most before its k0, and a part later than its k0 is refused (11-02, ro-bb-x1)
+REPITCH_MIN_S = 2.0                     # s on the pitch clock: a refused pitch is pitched again only with this much
+                                        # left (a pitch is 1.2-1.6 s from its command to the release)
 HOLD_KP, HOLD_KD = 1000.0, 20.0         # its legs held still once a run ends (the platform's own stance gains)
+
+
+def refused_pitch(body, rep) -> bool:
+    """Whether the world refused at its effect (the reply's took_effect has `rejected`) a pitcher's plan this act
+    carried; rep is the act's reply (core/realtime.py: a batch's per command in `results`)."""
+    batch = body.get("type") == "batch"
+    cmds, res = (body["cmds"], rep.get("results") or []) if batch else ([body], [rep])
+    return any(c.get("entity") == "pitcher" and c.get("type") == "plan" and
+               ((r or {}).get("took_effect") or {}).get("rejected") for c, r in zip(cmds, res))
 
 
 def steer(st, gx, gy, speed, there=False):
@@ -824,6 +839,8 @@ class OpenReference:
         self.goals: dict = {}           # robot -> (x, y) it runs to (this pitch's)
         self.outbox: list = []          # in-process play: the acts still to send, one a call (acts_of)
         self.lock = threading.Lock()
+        self.ahead = 0                  # steps its pitch's plan starts after the skill's k0 (play: PITCH_AHEAD; in
+                                        # process none: its acts take effect at once)
 
     def review(self, reply):
         return self.ref.review(reply)
@@ -843,7 +860,8 @@ class OpenReference:
             me = (st.get("robots") or {}).get(role)
             if me is None or "step" not in st:
                 return []
-            state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3), "k": int(st["step"])}
+            state = {**me, "t": round(float(st.get("t_sim", 0.0)), 3),
+                     "k": int(st["step"]) + (self.ahead if a["type"] == "pitch" else 0)}
             args = (a["speed"], a["elevation"], a["azimuth"]) if a["type"] == "pitch" else () if a["type"] == "bail" \
                 else (a["t"], a["height"], a["y"])
             body = entity_of(self.skill.call(a["type"], *args, state=state), role)
@@ -875,6 +893,20 @@ class OpenReference:
                 out.append(cmd)
         return out
 
+    def send(self, call, acts) -> None:
+        """The acts in their order (call: core/client.py Seat.call). A pitch's plan the world refused at its effect (a
+        part that came after its k0: the rows of passed steps skipped, the jump refused; 11-02, ro-bb-x1: 6 parts
+        127-603 steps late, two pitches lost to the pitch timer) drops the parts after it, and the pitch is made again
+        from the next view (Reference.pitched cleared) while the pitch clock has REPITCH_MIN_S left."""
+        for body in acts:
+            rep = call("act", body)
+            if refused_pitch(body, rep):
+                clock = ((rep.get("now") or {}).get("game") or {}).get("pitch_clock_s")
+                if clock is None or clock >= REPITCH_MIN_S:
+                    with self.lock:
+                        self.ref.pitched = None
+                return
+
     def act(self, view):
         """In-process play (core/local.py): this view's commands after the acts still to send, one act a call."""
         st = view.get("state") or {}
@@ -894,6 +926,7 @@ class OpenReference:
         import time as _time
         stop = threading.Event()
         eye = type(c)(c.base, c.seat)
+        self.ahead = PITCH_AHEAD
 
         def see():
             last = None
@@ -912,8 +945,7 @@ class OpenReference:
                 last = now.get("step")
                 with self.lock:
                     acts = acts_of(self.decide({"state": now, "observation": v.get("observation") or {}}))
-                for body in acts:               # in order: a split plan's later parts wait for their steps
-                    eye.call("act", body)
+                self.send(eye.call, acts)       # in order: a split plan's later parts wait for their steps
 
         th = threading.Thread(target=see, name="ref-camera", daemon=True)
         th.start()
