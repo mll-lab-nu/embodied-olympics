@@ -33,8 +33,9 @@ W, L, R = E.W, E.L, E.R
 OFF = 0.5                                           # m: the looks stand this far outside the cushions
 LOOKS = [{"x": -OFF, "y": y, "yaw": 0.0, "bridge": "rest"} for y in (0.35, L / 2, L - 0.35)] + \
         [{"x": W + OFF, "y": y, "yaw": 180.0, "bridge": "rest"} for y in (0.35, L / 2, L - 0.35)]
-V_BREAK = 1.3                                       # m/s: the rest's cap (/spec bridges.speed_cap_m_s)
-BREAK_CUE = (W / 2, 0.40)                           # the cue ball for the break (above the head string)
+V_BREAK = 1.75                                      # m/s: the break's top (/spec robot facts: break speed_cap_m_s); its
+BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from here (behind the head string), full on
+                                                    # the apex: pooltool, 11 of 16 racks break legally (1.5 m/s: 4-7)
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
@@ -107,7 +108,7 @@ class Player:
             self.note["tried"] += 1
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
                                     deadline=t0 + WALL_S, work_cap=min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
-                                    far_ok=c.call is not None,
+                                    far_ok=c.call is not None or bool(state.get("break_shot")),
                                     accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)))
             if plan is None:
                 continue
