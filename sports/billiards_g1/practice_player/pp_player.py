@@ -40,6 +40,7 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
+BREAK_REHEARSALS = 6                                # the break's whole strokes rehearsed at most (its speed and line)
 TRIES = 10                                          # candidates tried in the stroke stage, best first
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -109,10 +110,13 @@ class Player:
             if time.monotonic() - t0 > WALL_S - 10.0 or K.WORK[0] - w0 >= WORK_TURN:
                 break
             self.note["tried"] += 1
+            brk = bool(state.get("break_shot"))     # the break: its one candidate, the turn's work and more rehearsals
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
-                                    deadline=t0 + WALL_S, work_cap=min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
-                                    far_ok=c.call is not None or bool(state.get("break_shot")),
-                                    accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)))
+                                    deadline=t0 + WALL_S,
+                                    work_cap=w0 + WORK_TURN if brk else min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
+                                    far_ok=c.call is not None or brk,
+                                    accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)),
+                                    rehearsals=BREAK_REHEARSALS if brk else K.REHEARSALS)
             if plan is None:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):

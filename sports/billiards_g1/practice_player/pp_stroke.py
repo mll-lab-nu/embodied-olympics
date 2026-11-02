@@ -21,7 +21,8 @@ it, the hand's V block on the rail top.
            below the V, SEAT_ABOVE), and the cue's butt and the right arm behind the robot lean it back about its
            ankles (the ankles' targets tipped forward by the pelvis's measured pitch, LEAN0)
   rehearse whole strokes: the aim, the speed and the cue's line (sideways, by the tip's miss of the ball's centre)
-           corrected by the measured stroke (at most REHEARSALS); the best one is sent (compact columns, stroke_codec)
+           corrected by the measured stroke (at most REHEARSALS; the break more); the best one is sent (compact
+           columns, stroke_codec)
 """
 from __future__ import annotations
 
@@ -638,7 +639,7 @@ def measure(plan, pos):
 
 
 def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadline=None, far_ok=False,
-              work_cap=None, accept=None):
+              work_cap=None, accept=None, rehearsals=REHEARSALS):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
@@ -703,7 +704,7 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
             continue
         best = clean = None
         side = 0.0                                 # m: the cue line moved left by the tip's measured miss to the right
-        for _ in range(REHEARSALS):                # the stroke: its direction, speed and line
+        for _ in range(rehearsals):                # the stroke: its direction, speed and line
             if late():
                 break
             out = rehearse(plan, pos)
