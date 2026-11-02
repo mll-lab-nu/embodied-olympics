@@ -1517,14 +1517,14 @@ def test_practice_player_reads_the_true_state_declared():
     plays from the true state, the camera one from its images; neither imports an official module."""
     from core import practice as practice_mod
     from core import taskspec
-    from framework.task import practice as task_practice
     import tomllib
     practice_player_dir = os.path.join(HERE, "practice_player")
     if practice_player_dir not in sys.path:
         sys.path.insert(0, practice_player_dir)
     decl = tomllib.loads(open(os.path.join(HERE, "sport.toml")).read())
     assert decl["devworld"]["practice_player"]["truth_state"] is True
-    assert task_practice.practice_player_problems("soccer_hsl", decl) == []
+    # (the declaration's checks, framework/task/practice.practice_player_problems, run in the generator's release
+    # step, framework/task/release.py; a sport's tests import no framework module: tools/ci/check-sport-isolation.sh)
     duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
     for my_seat in ("A", "B"):
         c = P.SPORT.practice_config(duel, my_seat, "practice_player", 3, None)
