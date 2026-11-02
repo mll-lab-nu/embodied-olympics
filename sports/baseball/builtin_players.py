@@ -12,7 +12,8 @@
                        pitches were seen to leave the hand and corrected by where they were seen to cross; after a hit
                        the robot nearest the ball goes where the ball (rolling slowly) lies by its glove side
                        (/spec geometry scoop_reach), facing it, and scoops it crouching, the fielder nearest first
-                       covers the bag, and the holder (stood up) runs the ball there when it is close, else turns to
+                       covers the bag (waiting off the way of a runner leaving first until it is guessed past: from
+                       the referee's bases and the time), and the holder (stood up) runs the ball there when it is close, else turns to
                        the coverer and throws it, the coverer's glove waiting on the throw's path
   OpenReference  the low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the
              Reference's decisions as raw commands from its own program, its pitches and swings made in its own
@@ -83,6 +84,23 @@ RUN_BAG = 2.5                           # m: a holder this near first runs the b
 THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
 THROW_FACE = 0.25                       # rad: the holder faces the coverer within this before it throws
 RESEND = 0.3                            # m: a move or scoop target that moved this much is sent again
+WALK = 0.8                              # m/s: its moves' speed (the players' walker's top speed)
+
+# ------------------------------------------------------------------------------------------- the coverer on first
+# Shared with the opponents' programs (scripted.py): cover_spot, yield_spot and runner_guess, and these.
+COVER_FOOT, FOOT_Y = 0.10, 0.13         # m: the coverer's foul-side foot inside first base's middle (the bag's inner
+                                        # half: 0 to 0.19; the referee's touch reaches 0.25), the feet aside of the
+                                        # pelvis on the walker (measured 0.11-0.17)
+CLEAR_M = 1.6                           # m: a fielder with nothing to do this near a runner's way ahead of it steps out
+                                        # to CLEAR_M + CLEAR_OUT (the shortstop's station is 1 m beside the
+                                        # second-third path; the players' runner rounding second swung 0.6 m out and
+                                        # ran into it: obstruction, 6.01(h))
+CLEAR_OUT = 0.3                         # m
+YIELD_LANE = 0.8                        # m: a coverer's walk this near a runner's way ahead of it (or across it) waits
+                                        # for the runner (yield_spot; round 6's obstructing coverer stood 0.05-0.6 m
+                                        # from the first-second path; the reference's, 11-02, 0-0.59 m: median 0.16)
+YIELD_S = 1.0                           # s: unless across CLEAR_M past it this long before the runner
+RUNNER_GUESS = 0.8                      # m/s: the other side's runners' speed assumed (the players' walker's top speed)
 
 # ------------------------------------------------------------------------------------------- perception
 WHITE = 200                             # a white pixel: every channel above this
@@ -324,7 +342,7 @@ def aim(p0, target, speed):
 
 def move(role, xy, face=None) -> dict:
     """The move act: role to xy at full speed (turned to `face` there, if given)."""
-    cmd = {"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "speed": 0.8}
+    cmd = {"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "speed": WALK}
     return cmd if face is None else {**cmd, "face": float(face)}
 
 
@@ -334,15 +352,77 @@ def path(p0, speed, el, az, t):
     return np.asarray(p0, float) + v * t - np.array([0.0, 0.0, 0.5 * G * t * t])
 
 
+def cover_spot(bag, frm) -> tuple[tuple[float, float], float]:
+    """Where the coverer stands on first base (its middle: bag) facing a thrower (or the ball's holder) at frm: ((x, y),
+    facing). Its pelvis inside the bag's middle towards fair territory, so far that its foot on the foul side (FOOT_Y
+    aside of the pelvis: the more so the more its side is to the foul line) is COVER_FOOT inside the middle, on the
+    bag's fair (inner) half: its body as far off the foul half as a foot on the bag allows (the batter-runner runs to
+    the foul half, base_path; a coverer with its pelvis 0.1-0.15 m inside the middle and its side to the line was run
+    into: obstruction)."""
+    bx, by = bag
+    x, y = bx, by
+    for _ in range(3):                                   # the facing from the spot, the spot from the facing
+        face = math.atan2(frm[1] - y, frm[0] - x)
+        across = abs(math.cos(face) - math.sin(face)) / math.sqrt(2)     # |the fair direction (1, 1)/sqrt 2 . left|
+        off = (COVER_FOOT + FOOT_Y * across) / math.sqrt(2)
+        x, y = bx + off, by + off
+    return (x, y), math.atan2(frm[1] - y, frm[0] - x)
+
+
+def yield_spot(p, q, ways, walk):
+    """Where a fielder walking from p to q (at walk m/s) waits for a runner whose way (ways: (where the runner is,
+    its next base) each) that walk crosses or comes YIELD_LANE near, ahead of the runner, the runner (at RUNNER_GUESS)
+    there before the fielder is CLEAR_M past it plus YIELD_S: on its own side, CLEAR_M + CLEAR_OUT off the way (or
+    farther, where it stands); None if no runner is in the way. (A fielder gives a runner the base path unless it holds
+    the ball or fields it: OBR Definitions, Obstruction; 6.01(h).)"""
+    p, q = np.asarray(p, float), np.asarray(q, float)
+    for a, b in ways:
+        a = np.asarray(a, float)
+        u = np.asarray(b, float) - a
+        L = float(np.hypot(*u))
+        if L < 1e-6:
+            continue
+        u /= L
+        op, oq = (float(u[0] * (z - a)[1] - u[1] * (z - a)[0]) for z in (p, q))   # left of the way
+        if op * oq <= 0.0 and abs(op - oq) > 1e-9:
+            x = p + (q - p) * (op / (op - oq))           # the walk crosses the way at x
+            t_cov = (float(np.hypot(*(x - p))) + CLEAR_M) / walk
+        elif min(abs(op), abs(oq)) < YIELD_LANE:
+            x = p if abs(op) < abs(oq) else q            # it comes near it there (and may stay)
+            t_cov = math.inf
+        else:
+            continue
+        tx = float((x - a) @ u)
+        if not -CLEAR_OUT < tx <= L + CLEAR_M or tx / RUNNER_GUESS >= t_cov + YIELD_S:
+            continue                                     # behind the runner, or across well before it
+        side = (1.0 if op >= 0.0 else -1.0) if abs(op) > 1e-3 else (-1.0 if oq >= 0.0 else 1.0)
+        t = min(max(float((p - a) @ u), 0.0), L)
+        off = side * max(abs(op), CLEAR_M + CLEAR_OUT)
+        to = a + t * u + off * np.array([-u[1], u[0]])
+        return float(to[0]), float(to[1])
+    return None
+
+
+def runner_guess(a, b, s) -> tuple[float, float]:
+    """Where a runner off base a towards base b is guessed s seconds after the play's start (RUNNER_GUESS along its
+    way, at b at the most): a program that sees no robot of the other side's."""
+    (x0, y0), (x1, y1) = a, b
+    run = RUNNER_GUESS * max(0.0, s)
+    f = min(1.0, run / max(1e-6, math.dist((x0, y0), (x1, y1))))
+    return x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+
+
 # ------------------------------------------------------------------------------------------- the reference player
 def base_path(spec):
     """/spec bases -> first base, the base after each (a forced runner's: 1 second, 2 third, 3 home: the plate's
-    middle), the coverer's spot (inside the bag) and the batter-runner's (on the bag's foul half: it stops there; a
-    spot past the bag led the platform's walk round a coverer standing by it, so the runner missed the bag)."""
+    middle), the coverer's spot facing home (cover_spot: on the bag's inner half; it picks the coverer, which then faces
+    the holder) and the batter-runner's (on the bag's foul half: it stops there; a spot past the bag led the platform's
+    walk round a coverer standing by it, so the runner missed the bag). (The coverer stood 0.6 m inside the bag until
+    11-02: on the first-second path, where 47 of 52 obstruction awards of a 20-match ladder had it.)"""
     b = spec["bases"]
     first = np.array(b["first"], float)
     after = {1: tuple(b["second"]), 2: tuple(b["third"]), 3: (ZONE_X, 0.0)}
-    return first, after, first + 0.6 * FAIR, first - 0.12 * FAIR
+    return first, after, np.array(cover_spot(first, (ZONE_X, 0.0))[0]), first - 0.12 * FAIR
 
 
 def image_time(view, t: float) -> float:
@@ -373,6 +453,7 @@ class Reference:
         exact = self.eye.EXACT
         self.t_rel, self.pitch_fl, self.ball_fl = None, Flight(exact), Flight(exact)  # the pitch's; the ball's in play
         self.sent, self.swung, self.pitched, self.roles, self.throw = {}, False, None, {}, None
+        self.t_play = None              # the play's start (the stage turned "play"): the other side's runners' clock
         self.down = set()               # the fielders it crouched to scoop
         self.eye.forget()
 
@@ -393,6 +474,8 @@ class Reference:
         if stage == "ready" and self.stage != "ready":          # a new pitch: the last one's lessons, then afresh
             self.learn()
             self.fresh()
+        if stage == "play" and self.stage != "play":
+            self.t_play = t
         self.stage = stage
         robots = st.get("robots") or {}
         p = self.look(view, image_time(view, t), stage) if stage in ("pitch", "play") else None
@@ -403,7 +486,7 @@ class Reference:
         if stage == "ready" and self.pitched is None:
             return self.pitch(robots.get("pitcher"), g)
         if stage == "play" and g.get("batted") in ("air", "fair"):
-            return self.field(robots, p, t)
+            return self.field(robots, p, t, g)
         return None
 
     def look(self, view, t, stage):
@@ -526,7 +609,7 @@ class Reference:
                                            da - GAIN * math.degrees((PITCH_AIM[0] - hit[1][1]) / D))
 
     # ------------------------------------------------------------------ fielding
-    def field(self, robots, p, t):
+    def field(self, robots, p, t, g):
         ball = self.eye.last
         holder = next((r for r in FIELDERS if (robots.get(r) or {}).get("holding")), None)
         want = {}
@@ -535,8 +618,9 @@ class Reference:
                           key=lambda r: np.hypot(robots[r]["x"] - self.cover[0], robots[r]["y"] - self.cover[1]))
             self.roles["cover"] = near[0] if near else None
         cover = self.roles["cover"]
+        chase = None
         if cover:
-            want[cover] = move(cover, self.cover)
+            want[cover] = None          # below, facing the holder or the chaser
         if holder:
             want.update(self.holder_cmds(holder, cover, robots, t))
         elif ball is not None:
@@ -555,9 +639,35 @@ class Reference:
                 self.down.add(chase)
             else:
                 want[chase] = move(chase, spot, face)
-        if self.throw is not None and cover and not holder:
-            want[cover] = self.catch_cmd(cover, robots[cover], t)
+        if cover and want[cover] is None:
+            want[cover] = self.catch_cmd(cover, robots[cover], t) if self.throw is not None and not holder else \
+                self.cover_cmd(cover, robots, holder or chase, g, t)
         return self.next_cmd(want)
+
+    def cover_cmd(self, cover, robots, frm, g, t):
+        """The coverer to first base's cover_spot facing the robot frm (the holder or the chaser; home before either),
+        unless its walk there crosses the way of an opponent runner bound for second or beyond (runner_ways), ahead
+        of it: then it waits off that way on its own side (yield_spot) and takes the bag once the runner is guessed
+        past."""
+        f = robots.get(frm)
+        xy, face = cover_spot(self.first, (f["x"], f["y"]) if f else (ZONE_X, 0.0))
+        me = robots[cover]
+        wait = yield_spot((me["x"], me["y"]), xy, self.runner_ways(g, t), WALK)
+        return move(cover, xy, face) if wait is None else move(cover, wait)
+
+    def runner_ways(self, g, t) -> list:
+        """The opponent's runners bound for second or beyond (off their bases, or forced off), each (where it is
+        guessed, its next base): on its base while the referee has it there, else runner_guess from the play's start
+        (it sees no robot of theirs)."""
+        at = {1: self.first, 2: self.bases[1], 3: self.bases[2]}
+        ways = []
+        for r in g.get("runners") or []:
+            b = r.get("base")
+            if b not in at or r["on_base"] and not r["forced"]:
+                continue
+            s = 0.0 if r["on_base"] or self.t_play is None else t - self.t_play
+            ways.append((runner_guess(at[b], self.bases[b], s), self.bases[b]))
+        return ways
 
     def ball_velocity(self):
         pts = self.ball_fl.pts[-3:]

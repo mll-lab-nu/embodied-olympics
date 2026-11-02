@@ -1096,40 +1096,12 @@ class Team:
 
     def yield_spot(self, p, q):
         """Where a fielder walking from p to q waits for a runner bound for second or beyond (off its base, or forced
-        off it) whose way to its next base that walk crosses or comes YIELD_LANE near, ahead of the runner, the
-        runner (at RUNNER_GUESS) there before the fielder is CLEAR_M past it (at its walk) plus YIELD_S: on its own
-        side, CLEAR_M + CLEAR_OUT off the way (or farther, where it stands); None if no runner is in the way. The
-        batter-runner's way to first is not: the coverer takes the bag for a throw there (first_taken)."""
+        off it): builtin_players.yield_spot, the runner where runner_xy puts it. The batter-runner's way to first is
+        not: the coverer takes the bag for a throw there (first_taken)."""
         m = self.m
-        p, q = np.asarray(p, float), np.asarray(q, float)
-        for r in m.game.runners():
-            if r["base"] < 1 or r["base"] >= rules.HOME or r["rid"] not in m.slots or \
-                    r["on_base"] and not r["forced"]:
-                continue
-            a = np.asarray(self.runner_xy(m.slots[r["rid"]]), float)
-            u = np.asarray(F.base_xy(r["base"] + 1), float) - a
-            L = float(np.hypot(*u))
-            if L < 1e-6:
-                continue
-            u /= L
-            op, oq = (float(u[0] * (z - a)[1] - u[1] * (z - a)[0]) for z in (p, q))   # left of the way
-            if op * oq <= 0.0 and abs(op - oq) > 1e-9:
-                x = p + (q - p) * (op / (op - oq))           # the walk crosses the way at x
-                t_cov = (float(np.hypot(*(x - p))) + CLEAR_M) / self.geo["walk"]
-            elif min(abs(op), abs(oq)) < YIELD_LANE:
-                x = p if abs(op) < abs(oq) else q            # it comes near it there (and may stay)
-                t_cov = math.inf
-            else:
-                continue
-            tx = float((x - a) @ u)
-            if not -CLEAR_OUT < tx <= L + CLEAR_M or tx / RUNNER_GUESS >= t_cov + YIELD_S:
-                continue                                     # behind the runner, or across well before it
-            side = (1.0 if op >= 0.0 else -1.0) if abs(op) > 1e-3 else (-1.0 if oq >= 0.0 else 1.0)
-            t = min(max(float((p - a) @ u), 0.0), L)
-            off = side * max(abs(op), CLEAR_M + CLEAR_OUT)
-            to = a + t * u + off * np.array([-u[1], u[0]])
-            return float(to[0]), float(to[1])
-        return None
+        ways = [(self.runner_xy(m.slots[r["rid"]]), F.base_xy(r["base"] + 1)) for r in m.game.runners()
+                if 1 <= r["base"] < rules.HOME and r["rid"] in m.slots and not (r["on_base"] and not r["forced"])]
+        return BP.yield_spot(p, q, ways, self.geo["walk"])
 
     def runner(self, role):
         """role's runner policy while it has the legs, or None."""
@@ -1464,20 +1436,9 @@ class Team:
 
 
 def cover_spot(frm) -> tuple[tuple[float, float], float]:
-    """Where the coverer stands on first base facing a thrower (or the ball's holder) at frm: ((x, y), facing). Its
-    pelvis inside the bag's middle towards fair territory, so far that its foot on the foul side (FOOT_Y aside of the
-    pelvis: the more so the more its side is to the foul line) is COVER_FOOT inside the middle, on the bag's fair
-    (inner) half: its body as far off the foul half as a foot on the bag allows (the players' batter-runner runs to
-    the foul half, builtin_players.base_path; a coverer with its pelvis 0.1-0.15 m inside the middle and its side to
-    the line was run into: obstruction)."""
-    bx, by = F.base_xy(1)
-    x, y = bx, by
-    for _ in range(3):                                   # the facing from the spot, the spot from the facing
-        face = math.atan2(frm[1] - y, frm[0] - x)
-        across = abs(math.cos(face) - math.sin(face)) / math.sqrt(2)     # |the fair direction (1, 1)/sqrt 2 . left|
-        off = (COVER_FOOT + FOOT_Y * across) / math.sqrt(2)
-        x, y = bx + off, by + off
-    return (x, y), math.atan2(frm[1] - y, frm[0] - x)
+    """Where the coverer stands on first base facing a thrower (or the ball's holder) at frm: builtin_players.cover_spot
+    (the reference's coverer stands there too)."""
+    return BP.cover_spot(F.base_xy(1), frm)
 
 
 def facing_next(b: int) -> float:
@@ -1599,23 +1560,13 @@ AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near it
 QUICK_REACH = 14.5                              # m: a holder this near the coverer's glove throws (quick_throw: one hop
                                                 # caught 90 % up to 14.5 m, R4's throw study), farther it runs it in
 QUICK_AFTER_S = 0.3                             # s: the thrower left alone this long after its release
-COVER_FOOT, FOOT_Y = 0.10, 0.13                 # m: the coverer's foul-side foot inside first base's middle (the bag's
-                                                # inner half: 0 to 0.19; the referee's touch reaches 0.25), the feet
-                                                # aside of the pelvis on the walker (measured 0.11-0.17)
+COVER_FOOT, FOOT_Y = BP.COVER_FOOT, BP.FOOT_Y   # m: shared with the reference (builtin_players.cover_spot)
 QUICK_AIR = (0.8, 1.25)                         # m: the quick throw in the air chosen for the coverer's chest (its
                                                 # receiver at first, runner legs: air 0.7-1.0 m caught 6 of 8, below
                                                 # 0.7 m 1 of 4: screen/receive.py; a throw at 0.3-0.5 m hit the turf)
 GONE_M, GONE_STILL = 1.0, 0.5                   # m, m/s: a throw this far past its receiver and going away (or still
                                                 # on the ground) has gone by: the receiver ends, the chase goes on
-CLEAR_M = 1.6                                   # m: a fielder with nothing to do this near a runner's way ahead of it
-                                                # steps out to CLEAR_M + CLEAR_OUT (the shortstop's station is 1 m
-                                                # beside the second-third path; the players' runner rounding second
-                                                # swung 0.6 m out and ran into it: obstruction, 6.01(h))
-CLEAR_OUT = 0.3                                 # m
-YIELD_LANE = 0.8                                # m: a coverer's walk this near a runner's way ahead of it (or across
-                                                # it) waits for the runner (yield_spot; round 6's obstructing coverer
-                                                # stood 0.05-0.6 m from the first-second path)
-YIELD_S = 1.0                                   # s: unless across CLEAR_M past it this long before the runner
+CLEAR_M, CLEAR_OUT = BP.CLEAR_M, BP.CLEAR_OUT   # m: shared with the reference (builtin_players.yield_spot)
 RECV_LATE_S = 0.5                               # s: a receiver ends if the ball is still in the thrower's hand this
                                                 # long past the throw's release (it never left)
 QUICK_ACROSS = 0.7                              # m: the coverer's glove meets the throw this near its pelvis
@@ -1722,7 +1673,7 @@ MIN_PX = 1.6                    # px: a ball smaller across than this is not see
 SIGHT = {1: 3.0, 2: 1.8, 3: 1.0}        # the noise's scale by level (L3: the camera reference's)
 NEED = {1: 5, 2: 4, 3: 3}               # looks of a pitch before its swing or catch is decided (fewer when late)
 SWING_LATE = 0.50               # s: a pitch this near its contact is decided on what has been seen (2 looks at least)
-RUNNER_GUESS = 0.8              # m/s: the other side's runners' speed it assumes (the players' walker's top speed)
+RUNNER_GUESS = BP.RUNNER_GUESS  # m/s: the other side's runners' speed it assumes (shared with the reference)
 JUMP = 0.25                     # m: a look this far off the ball's fitted way starts a new one (a bounce, a catch,
                                 # a throw) once the next look agrees with it
 GROUND = BL.RADIUS + 0.06       # m: a ball seen this low is on the ground
@@ -2239,10 +2190,7 @@ class PeerTeam(Team):
             return F.base_xy(0)
         if r["on_base"] or r["base"] >= rules.HOME:
             return F.base_xy(min(r["base"], rules.HOME))
-        run = RUNNER_GUESS * max(0.0, (m.k - (self.k_play or m.k)) * DT)
-        (x0, y0), (x1, y1) = F.base_xy(r["base"]), F.base_xy(r["base"] + 1)
-        f = min(1.0, run / max(1e-6, math.dist((x0, y0), (x1, y1))))
-        return x0 + f * (x1 - x0), y0 + f * (y1 - y0)
+        return BP.runner_guess(F.base_xy(r["base"]), F.base_xy(r["base"] + 1), (m.k - (self.k_play or m.k)) * DT)
 
     def record(self) -> dict:
         return {"level": self.level, "kind": "peer", "refused": dict(sorted(self.refused.items())),
