@@ -161,6 +161,12 @@ rule = "new: the G1's power (robots.py POWER_PEAK_W 2.7 kW over 10 ms, POWER_SUS
 text = "a robot over the power cap commits a foul, judged as the pitcher's illegal acts (rules.py D16; the user's decision of 2026-10-31; every side alike, the official opponent's levels and the BOSS too): the fielding side's before the pitch is judged makes the pitch a ball and moves each runner one base (6.02(a) Penalty), after it (in a play) the ball is dead and each runner, the batter-runner too, takes one base past the last it touched; the batter's (or a batter-runner still holding its bat while its batted ball is in the air) makes the pitch a strike (with two strikes a strikeout) and the ball dead, even if the bat met it; a runner's is an out. The power is the sum over the robot's 29 joints of the positive mechanical power (applied torque times joint speed), metered every 1 ms (final.json power, umpire's log)"
 affects_result = true
 
+[[deviations]]
+id = "D21"
+rule = "new: the players' broadcast images at half size ([observation.camera_lod] broadcast_scale = 0.5: behind the backstop 960 x 540 -> 480 x 270, centre field 640 x 360 -> 320 x 180)"
+text = "the two broadcast cameras the players see are drawn at half their width and height, for real time x1 (a fielding side's frame about 17.4 -> 8.9 ms on one 7950X CPU; vast 7950X x1: 0.073 % late frames); the ball is 1-2 pixels in them; the camera reference, its ball spots from 1 pixel at brightness 210, finds the ball in 17/20 broadcast and 12/12 centre-field views (16/20 and 11/12 at full size); the spectators' video and the official opponent's sight keep the full sizes"
+affects_result = true
+
 [formats.single]                      # you play one side against the official opponent (levels 1-4), a platform seat
 seats = ["A"]
 opponent = true                       # success = winning a valid match (core/grading.py)
