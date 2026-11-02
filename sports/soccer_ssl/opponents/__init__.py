@@ -142,6 +142,10 @@ def _t_pass(d, u, a=None, vmax=None):
     return t0 + t_acc + (d - d_acc) / vmax
 
 
+def v_t(team):
+    return team.v.t
+
+
 class Scripted(BP.Reference):
     """the scripted team's decisions (see the module docstring); a BP team: update(TeamView) -> commands."""
 
@@ -469,12 +473,22 @@ class Scripted(BP.Reference):
             # a slow ball in the own area: clear it. soccer_ssl-11 (Chi 11-02; exploit_soccer_ssl_1102_zh.md: a ball
             # rolled softly into the area drew 7.9 KEEPER_HELD_BALL fouls a match from L2): whoever stands near, and
             # with a clearance's tolerance (0.15 rad; the shot's 0.02 rad left the keeper turning on the ball)
+            t0 = self.da_rest_t0 = getattr(self, "da_rest_t0", None) or v_t(self)
+            if v_t(self) - t0 > 2.5 and BP.dist(r.p, b) < 0.3:
+                # 2.5 s in the area (5 s is the foul) and the chip not away (a ball off the dribbler's centre does
+                # not break the beam): carry it out of the area, away from the own goal
+                ux, uy = BP.unit(b[0] + BP.HALF_L, b[1])
+                tgt = (b[0] + ux * 0.6, b[1] + uy * 0.6)
+                self.move(n, tgt, math.atan2(uy, ux), vmax=1.0, da=False, avoid=False)
+                self.dribble(n, 3000)
+                return
             if self.has_ball(n):
                 side = -b[1] if abs(b[1]) > 0.1 else 1.0
                 self.turn_and_kick(n, (0.0, math.copysign(2.0 * BP.SY, side)), 4.0, "chip", tol=0.15)
             else:
                 self.collect(n, aim=(0.0, 0.0))
             return
+        self.da_rest_t0 = None
         p = self._keeper_wait_spot(b)
         self.move(n, p, math.atan2(b[1] - p[1], b[0] - p[0]), da=False, avoid=False, vmax=BP.V_MAX)
         self.dribble(n, 0)
