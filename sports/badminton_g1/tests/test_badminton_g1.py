@@ -22,6 +22,8 @@ import rally as RL  # noqa: E402
 import world as W  # noqa: E402
 
 DATA = Path(__file__).resolve().parent / "data"
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))   # the Engineer reference (G1FIX: the practice player)
 
 
 def cfg(fmt="match", level="high", seed=1, first="A"):
@@ -357,7 +359,7 @@ def test_practice_partner_world():
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
     """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
-    platform's robots (the reference opponent, the practice player) keep FALCON; robot B of the practice machine at the
+    platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference, G1FIX) is at the joint layer; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
     import bodies.unitree_g1.falcon as FM
@@ -376,7 +378,9 @@ def test_joint_layer_nothing_given():
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (Chi 10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
-    assert SPORT.build(pp).g.modes == ("joint", "falcon")
+    assert SPORT.build(pp).g.modes == ("joint", "joint")      # G1FIX: the practice player is the Engineer reference
+    hp = SPORT.practice_config(cfg("match", level="high"), "A", "practice_player", 3, None)
+    assert SPORT.build(hp).g.modes == ("falcon", "joint")     # (the joint layer) on either track
     real = FM.Falcon
 
     class NoWeights:
@@ -699,3 +703,45 @@ def test_engref_serves_a_random_legal_serve():
     left = {o for right, o in a if not right}
     right = {o for right, o in a if right}
     assert None in left and len(left) == 4 and None in right and len(right) == 2   # (0.8, 61), (1.1, 83): too close to a line
+
+
+def test_practice_player_is_the_engineer_reference():
+    """G1FIX (Chi 11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
+    layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
+    import ast
+    d = Path(PLUGIN).parent / "practice_player"
+    official = {Path(x).stem for x in DECL["package"]["private_official"]} | {"opponent", "builtin_players"}
+    for f in d.glob("*.py"):
+        mods = {n.name.split(".")[0] for x in ast.walk(ast.parse(f.read_text())) if isinstance(x, ast.Import)
+                for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
+                                       if isinstance(x, ast.ImportFrom) and x.module}
+        assert not mods & official, (f.name, mods & official)
+    assert DECL["devworld"]["practice_player"]["player"] == "refpartner:RefPartner"
+    import refpartner
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
+    m = SPORT.build(c)
+    spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+    pl = refpartner.RefPartner(spec, "B", 3)
+    layer = SPORT.action_layer("low")
+    import builtin_players as BPL
+    kinds, placed = [], None
+    for _ in range(400):
+        jl = (m.observe("A")["robot"].get("joint_layer") or {})
+        if jl.get("placed") != placed:          # the seat stands still (else its feet move: a receive fault)
+            placed = jl.get("placed")
+            m.apply("A", layer.parse("A", BPL.stand_plan(m.observe("A")["robot"]["joints"]), m, None))
+        if m.k % 2 == 0:
+            o = m.observe("B")
+            body = pl.act({"state": {**o, "step": m.k}, "observation": {}})
+            if body is not None:
+                kinds.append(body["type"])
+                m.apply("B", layer.parse("B", body, m, None))
+        m.step()
+        if m.g.shots:
+            break
+    assert "toss" in kinds and "plan" in kinds and m.g.shots and m.g.shots[0]["serve"], (kinds[-5:], m.g.points[-1:])
+
+
+def dataclasses_replace(c, **kw):
+    import dataclasses
+    return dataclasses.replace(c, **kw)

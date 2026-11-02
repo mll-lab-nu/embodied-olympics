@@ -145,10 +145,11 @@ implementation = "plugin.py:SkillLayer"   # the platform's stroke (act.py: stanc
 official = "open"                      # open robot control (2026-10-18): no skill contract in the match
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/robot/toolkit.toml"
-oracle_class = "engref:EngReference"   # the x1 Engineer reference (G1ENG 10-31): the platform's trained walking policy
+oracle_class = "engref:EngReference"   # the x1 Engineer reference (G1ENG 10-31; practice_player/ since G1FIX): the platform's trained walking policy
                                        # (walker_g1.py, rl/g1_walk.npz) + the canned forehand; its files go into the
-oracle_files = ["builtin_players.py", "walker_g1.py", "contact.py", "rl/g1_walk.npz", "rl/g1_strokes.json",
-                "rl/g1_strokes_base.json", "rl/g1_serves.json", "rl/g1_serves_measured.json"]   # oracle's solution/ only (never a seat)
+oracle_files = ["practice_player/g1kit.py", "practice_player/walker_g1.py", "contact.py", "practice_player/rl/g1_walk.npz",
+                "practice_player/rl/g1_strokes.json", "practice_player/rl/g1_strokes_base.json",
+                "practice_player/rl/g1_serves.json", "practice_player/rl/g1_serves_measured.json"]   # oracle's solution/ only (never a seat)
 tools = ["joint_interface", "court_library", "contact_library", "twin_model", "execution_chain", "gpu_twin", "gpu_twin_chain",
          "gpu_rl", "gpu_mjlab", "gpu_parity", "gpu_training_env"]
 
@@ -329,20 +330,27 @@ opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "pr
 max_worlds = 2
 formats = ["match", "duel"]
 levels = ["high", "low"]
-note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it receives your serves and returns high, deep and central shots, and it serves a rotation of a normal serve (high, towards the middle of the service court) and the hardest serve it delivers legally; who serves first alternates with the practice seed (you on even seeds, the practice player on odd ones; /new first = you or opponent chooses); it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, the platform's strongest program (its Engineer reference: the joint layer, a trained walking policy, a stroke library, the receive planned from the server's toss, a random legal serve each point; cameras only) in its own container (a black box) on robot B, at the joint layer; who serves first alternates with the practice seed (you on even seeds, the practice player on odd ones; /new first = you or opponent chooses); it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
 
 [devworld.numeric]                     # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
 calls = [{ op = "step", body = { n = 50 }, repeat = 12 }]   # the shuttle machine's feeds to your robot standing at the skill layer: 600 control steps
 
 [devworld.practice_player]                         # the black-box practice player (core/practice_player.py; decided 10-21): our own partner, not the official opponent
-official = false                       # its own code (practice_player/partner.py: camera-only; v2 G1FIX 11-02: receives, legal serve rotation); framework/task/practice.py
-                                       # refuses a practice player that is official or holds an official file
-player = "partner:Partner"
-level = "high"                         # it acts at the skill layer (act / move / toss)
-every = 4                              # an act call every 4 control steps (40 ms)
-resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "measured in process (diag/practice_player_play.py: core.local.play with rendering): see README.md, the practice player"
+official = false                       # G1FIX (Chi 11-02, "the practice player is the agent's model to learn from"): the
+                                       # platform's Engineer reference (practice_player/engref.py + walker_g1.py + rl/: the
+                                       # trained walking policy, the canned stroke library, the receive planned from the toss,
+                                       # a random legal serve each point) plays robot B through refpartner.py; no longer held
+                                       # out (the duel's opponent is the other model, so both seats meet the same practice
+                                       # player); its own files (practice_player/g1kit.py: no official import);
+                                       # framework/task/practice.py refuses a practice player that is official or holds an
+                                       # official file. The skill-layer partner (partner.py, v2) stays for the record
+player = "refpartner:RefPartner"
+level = "low"                          # it acts at the joint layer (plan / toss), as the Engineer reference
+every = 2                              # a call every 2 control steps (20 ms), the reference's own loop rate
+files = ["contact.py"]                 # the public impact law it imports
+resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs: perception, fit and walking policy (one call 3-30 ms)
+strength = "G1FIX 11-02 (screening/g1fix_1102_zh.md): the 13 serve types of the 11-01 matches injected (ppdrill), its legal serve share (ppserve); README.md, the practice player"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])
@@ -351,10 +359,10 @@ practice_package = "open"              # package 1, the fully open practice (the
 shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "racket.xml", "act.py", "contact.py", "court.py", "match.py", "perceive.py", "navigate.py", "waiting.py",
                   "plan.py", "rally.py", "robot.py", "scene.py", "strokes.py", "world.py", "glsel.py", "camera_lod"]
 public_practice = ["seat"]             # the Engineer toolkit (seat/toolkit.toml: the GPU twin model and chain)
-private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py", "engref.py", "walker_g1.py", "rl"]
-                                       # engref.py + walker_g1.py + rl/ (its trained walking policy and canned strokes): the
-                                       # platform's Engineer reference, a held-out evaluation opponent (Chi 11-01, D3: not a
-                                       # practice player): in no seat and no practice opponent
+private_official = ["opponent.py", "opp_serves.json", "builtin_players.py", "grade.py"]
+                                       # the Engineer reference (engref.py, walker_g1.py, rl/) lives in practice_player/ since
+                                       # G1FIX (Chi 11-02: it is the practice player; before, D3 11-01, a held-out opponent):
+                                       # in no seat, only in the practice player's container and the oracle's solution/
 lazy_private = ["plugin.py:opponent", "plugin.py:builtin_players"]
 transitional_cut = []
 skill_code = ["../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/agile.py"]   # the robot library's walking-policy code (FALCON, AGILE): the practice world keeps it for the Athlete robots and the practice player; an Engineer seat (nothing given) holds it only if its toolkit declares it (Chi 10-30)

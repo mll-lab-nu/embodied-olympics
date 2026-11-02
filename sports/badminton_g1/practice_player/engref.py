@@ -37,7 +37,7 @@ import time
 
 import numpy as np
 
-import builtin_players as BP
+import g1kit as BP                               # its own helpers (G1FIX: as builtin_players had them)
 import contact as CT                             # the impact law (the toolkit's /opt/ro/lib/contact.py)
 import walker_g1 as WK
 
@@ -419,11 +419,11 @@ class Eye:
             self.toss = TossTrack(key, int(k_toss) * DT)
         if k_frame < int(k_toss) + 2:
             return None
-        T = BP.tiles({"image_png_b64": png_b64})
-        if T is None:
-            return None
+        T = [png_b64] if isinstance(png_b64, list) else BP.tiles({"image_png_b64": png_b64})   # (one frame's tiles,
+        if T is None:                                                                      # or a PNG: its newest
+            return None                                                                    # frame, the last column)
         rays = []
-        for i, img in enumerate(T[0][:len(cams)]):
+        for i, img in enumerate(T[-1][:len(cams)]):
             det = detect_size(img)
             if det is not None:
                 o, d = BP.ray(cams[i], det[:2], self.f)
@@ -483,11 +483,11 @@ class Eye:
             self.npx = []
         if key is None or k_frame < self.k_from or not png_b64:
             return None
-        T = BP.tiles({"image_png_b64": png_b64})
-        if T is None:
-            return None
+        T = [png_b64] if isinstance(png_b64, list) else BP.tiles({"image_png_b64": png_b64})   # (one frame's tiles,
+        if T is None:                                                                      # or a PNG: its newest
+            return None                                                                    # frame, the last column)
         rays = []
-        for i, img in enumerate(T[0][:len(cams)]):
+        for i, img in enumerate(T[-1][:len(cams)]):
             det = detect_size(img)
             if det is not None and self.npx and det[2] < 0.6 * float(np.median(self.npx[-10:])):
                 det = None                       # a cork partly hidden (the launch, a racket): its centre is off

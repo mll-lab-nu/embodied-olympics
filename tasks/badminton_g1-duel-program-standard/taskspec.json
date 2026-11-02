@@ -40,7 +40,7 @@
   }
  },
  "machine": {
-  "fits": true,
+  "fits": false,
   "machine_vcpu": 48,
   "min_seat": {
    "source": "platform",
@@ -56,7 +56,7 @@
   },
   "practice_players": {
    "count": 2,
-   "vcpu_each": 1
+   "vcpu_each": 2
   },
   "seats": {
    "count": 2,
@@ -67,7 +67,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 48,
+  "total_vcpu": 50,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {

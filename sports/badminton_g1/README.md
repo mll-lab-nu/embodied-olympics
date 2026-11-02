@@ -126,23 +126,18 @@ in time, 16 % no stroke the planner could lower. Next round: a reference built o
 
 ## The practice player
 
-`practice_player/partner.py` (v2, G1FIX 11-02): camera only, its own code, at the skill layer. A black box in its own
-container (core/practice_player.py, sport.toml [devworld.practice_player]).
+Since G1FIX 11-02 (Chi: "the practice player is the agent's model to learn from") the practice player is the
+platform's strongest program, the Engineer reference (`practice_player/engref.py` with `walker_g1.py`, `rl/` and its
+own helpers `g1kit.py`; `refpartner.py` adapts it to the practice player's interface): the joint layer, the trained
+walking policy, the canned stroke library, the receive planned from the server's toss, a random legal serve each
+point. It plays robot B of a practice world at the joint layer (sport.toml [devworld.practice_player]: level low,
+every 2 steps, 2 CPUs of its own) in its own container, a black box to the seat; the same files make the Engineer
+task's oracle (generate.py copies them flat into solution/). Both duel seats meet the same practice player; the
+duel's opponent is the other model. Measurements: screening/g1fix_1102_zh.md.
 
-- **Serves**: a rotation of a normal serve (high, towards the middle of the service court) and the hardest legal one
-  it delivers (short and flat), per court, from the feasibility gate's legal serves (gate 225 / 212 right, 259 / 246
-  left), each measured in its own practice world (34 candidates x 10-20 serves, the chosen four again: 30/31, 30/32,
-  29/30, 59/60 legal). The toss goes out on its own call grid (`every` = 4 steps): TOSS_LEAD = 64 steps after the
-  serve act's effect, the act's contact time from the toss's fall. Final test (the seat standing, 4 seeds): 155/162
-  = 95.7 % legal (was 82/160 = 51 %: missed tosses on the call grid, feet moved).
-- **Receives**: the other's toss tracked from its cameras (a straight fall: the toss point and so the serve's start),
-  the serve's speed fit from that start from the second frame on, the contact on the predicted flight, and a ladder
-  of stroke variants (contact from the pelvis, launch angle, height) tried while its observation's `command` says the
-  platform could not execute the last act: the platform's arm takes a lifting face best low and in front of the
-  pelvis, and most acts at serves falling at the receiver are refused ("the palm cannot be there with that
-  normal"). Return of the 13 match serve types of the 11-01 model duels: TBD_README_RECV (was 29/780 = 3.7 %).
-- **First server** in its practice world: the seat on even practice seeds, the practice player on odd ones (/new
-  `first` = you / opponent chooses).
+The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
+high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %
+legal serves. The first server in a practice world alternates with the practice seed (/new `first` chooses).
 
 ## GPU tier (not built)
 

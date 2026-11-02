@@ -85,6 +85,9 @@ def court_of(cfg) -> C.Court:
     return C.COURT
 
 
+PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
+
+
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     """Each side's control (world.MODES): the Engineer track's seats (the joint layer) "joint": every joint the
     program's, no walking policy (Chi 10-30, "nothing given"); the Athlete track's seats, the platform's reference G1
@@ -93,6 +96,10 @@ def side_modes(cfg, duel: bool, practice: dict) -> tuple:
     the machine plays the shuttle), on either track."""
     if practice.get("opponent") == "none":
         return ("joint" if cfg.action_level == "low" else "falcon", "absent")
+    if practice.get("opponent") == "practice_player" and PP_LEVEL == "low":   # G1FIX: the practice player (the
+        mine = practice.get("seat") or cfg.seats[0]                            # Engineer reference) at the joint layer
+        own = "joint" if cfg.action_level == "low" else "falcon"
+        return tuple(own if seat == mine else "joint" for seat in cfg.seats[:2])
     if cfg.action_level != "low":
         return ("falcon", "falcon")
     if not duel:
