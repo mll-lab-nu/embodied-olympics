@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:903ab427829fe429612a6dd7c298a69db3f8e7389ac674b436b1c6af7626ecf6",
+   "digest": "sha256:36aa8732d89091c328b3e56d35096819b94716fa561ad1e298239fc1ad3a5292",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:7227d4681723d3ddcfb40aff8b4a89a143c244459fdf1ac37ca41d98c3d5a639",
+   "digest": "sha256:2cb76820d25c8c7b22e5f949a668ab677f4f6eacc28ffad26b1c3a513418e941",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
@@ -53,7 +53,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:866ca45e63ef7be272597300f4bca06bc3b30f8fd54993e954a5328b26fed608",
+   "digest": "sha256:9273f8195d0935c33fb5e3791e09389626d03bb4be3459b8f9e4638e374483c6",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }

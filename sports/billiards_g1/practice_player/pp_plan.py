@@ -193,9 +193,8 @@ def pot_spots(balls, legal, kitchen):
 
 
 def theta_of(cue, aim):
-    """The cue's elevation (deg) of a rest stroke at the cue ball (its geometry, pp_stroke)."""
-    g = K.geometry(cue, aim, K.D_NOTCH[0], K.GAP0, K.GRIPS[0])
-    return max(0.0, math.degrees(math.asin(-float(g["u3"][2]))))
+    """The cue's elevation (deg) of the shot's stroke at the cue ball (its bridge's geometry, pp_stroke)."""
+    return K.theta(cue, aim)
 
 
 def ease(cue, balls, legal):

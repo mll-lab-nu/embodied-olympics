@@ -375,7 +375,7 @@ note = "a practice world is the match's world (the same G1 stroke in MuJoCo, tab
 
 [devworld.practice_player]             # the black-box practice player (core/practice_player.py): our own player program, not an official level
 official = false                      # its own code (practice_player/: pp_eyes.py its eyes, pp_stroke.py its strokes with the
-                                      # rest, pp_plan.py its shot choice with its own look-ahead on the image's pooltool (pp_sim.py),
+                                      # rest or, the cue ball near a cushion behind it, the hand's V on the rail top, pp_plan.py its shot choice with its own look-ahead on the image's pooltool (pp_sim.py),
                                       # pp_player.py its turns); it reads nothing of its opponent's; framework/task/practice.py
                                       # refuses a practice player that is official, holds an official file or imports an official module
 player = "pp_player:Player"

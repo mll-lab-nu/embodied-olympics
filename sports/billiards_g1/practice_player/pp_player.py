@@ -135,8 +135,8 @@ class Player:
     def _hold(self, cue=None, call="safety", why=""):
         """A stroke that never reaches the ball (a foul), so that the game goes on."""
         self.note.update(sent="held", why=why)
-        body = {"type": "stroke", "bridge": K.BRIDGE, "stance": list(HOLD_STANCE),
-                "rows": [[round(float(q), 6) for q in K.ST.carry(K.BRIDGE)]]}
+        body = {"type": "stroke", "bridge": K.BRIDGES[0], "stance": list(HOLD_STANCE),
+                "rows": [[round(float(q), 6) for q in K.ST.carry(K.BRIDGES[0])]]}
         if call is not None:
             body["call"] = call
         if cue is not None:
