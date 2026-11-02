@@ -642,7 +642,11 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                       "preparation over the whole match (preparation, play and reviews). It only stops a match that "
                       "hangs: reaching it voids the match with no result for either side. It never decides the winner "
                       "and is no extra time.")
-    timing.append("- `game status` shows the current phase and the time left in it.")
+    timing.append("- `game time` shows the current phase and the time left in it, in one line with the other clocks "
+                  "that count (" + ("preparation, review window, match time where it has a limit, safety cap"
+                                    if realtime else "preparation, your review window, both chess clocks, safety cap")
+                  + "); `game status` carries the same numbers under `deadlines`"
+                  + ("." if realtime else " (your chess clock as `clock_left_s`)."))
     prep = [f"- You have {minutes(tm['prepare_s'])} before the match starts; the official match world waits. Develop, "
             "train and test your programs.",
             "- Send `game start` when you are ready; " + ("the match begins when you start." if one_seat else
@@ -907,7 +911,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     # 8 References
     ref = ["- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this "
            "match's details) · `game rules` (the complete rules)",
-           "- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · "
+           "- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · "
            "`game resign` · `game program`" + (" · `game say` · `game team`" if team else "")]
     dev = []
     if ctx.get("pkg_open"):
