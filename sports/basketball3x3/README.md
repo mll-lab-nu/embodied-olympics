@@ -10,6 +10,19 @@ library itself, an IK library, a practice simulator). No skill is given. A throw
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-13 (the owner, 2026-11-02)
+
+Revision `basketball3x3-low-13+core-0.5.7`: no physics change (the throw data's world marker moved to low-13: the
+low-12 table, walk-in data and B9 throws carry over); D6's calls and the scripted L3.
+
+* **Contact with the ball's holder is a foul without a fall** (D6; tests E43, E44): "The holder-contact foul" below.
+* **A fallen robot comes towards nobody** (D6, agent BJ; test E42): "The pushing call before the impact" below.
+* **L3's legs predicted from its own last two decisions' angles** (agent BL3): the joint sensors make dq noisy, so
+  the throw's start state is extrapolated with the velocity between its last two measured leg states ("The scripted
+  levels").
+* **L3 acts through the camera reference coach's act scheduler** (agent BL3): it defends as the coach does ("The
+  scripted levels").
+
 ## The sport on main, its physics settled (low-12, the owner 2026-10-31; agent BM)
 
 low-12 is low-11 merged with main (core 0.5.7, the robot library's G1 g1-7) and with layer C of the realism rules

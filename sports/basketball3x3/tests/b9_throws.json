@@ -1,6 +1,7 @@
 {
  "source": "study C's whole-body underhand family U (C/scripts/tech.py, its MAP-Elites search C/scripts/search.py) re-searched on the low-12 world (main's g1-7: Unitree's armature, the PD's implicit damping, the joint sensors; layer C's ball, Cd 0.54; the gains the former caps; 8016 evaluations seeded with agent L's elliptic archive; agent BM 2026-10-31, bb3rel/BM/out/court/me_U_low12.json) and selected by C's rule in the low-12 World's own flights (BM/scripts/c12/recheck.py): 3.05 m 15 of 16 spots >= 0.9 under the 2 ms jitter (the 7.73 m spot 0.37); the 2.60 m switch's throws are not re-checked on low-12",
- "world": "basketball3x3-low-12",
+ "world": "basketball3x3-low-13",
+ "world_note": "low-13 changed no physics (D6's calls and the scripted L3 only): the low-12 throws carry over",
  "heights": {
   "3.05": {
    "0.6": {
