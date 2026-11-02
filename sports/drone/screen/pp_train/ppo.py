@@ -126,6 +126,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--hours", type=float, default=100.0)
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--std_max", type=float, default=0.5, help="PPTRAIN: the policy std's upper bound")
     ap.add_argument("--it0", type=int, default=0, help="PPTRAIN: the iteration number of this segment's first iteration "
                     "(a run continued from its last.pt in segments)")
     args = ap.parse_args()
@@ -218,6 +219,8 @@ def main():
                 loss.backward()
                 nn.utils.clip_grad_norm_(ac.parameters(), 1.0)
                 opt.step()
+                with torch.no_grad():                    # PPTRAIN: an entropy bonus once drove the throttle std past 1
+                    ac.log_std.clamp_(max=math.log(args.std_max))
                 with torch.no_grad():
                     kl = (blp[idx] - lp).mean().item()
                     kl = float(((ratio - 1) - (lp - blp[idx])).mean())

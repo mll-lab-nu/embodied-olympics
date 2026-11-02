@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:36023ceee9b3723dc0b18b0200fc04143eef8e1f9d48f89938184af07da4a615",
+ "source": "sha256:39e53636a39494ab8fb1bc0c5a7836cadeeaf4fbf07a2fe5d923e30746a2ac55",
  "sport": "drone",
  "tasks": {
   "drone-duel-wallclock-program-lowlevel-standard": {

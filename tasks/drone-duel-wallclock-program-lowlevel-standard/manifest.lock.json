@@ -19,7 +19,7 @@
    "ref": "drone-practice@drone-race-20+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:05e8e5c441d7970be26952b51e789384124450d1337ef72804f229bb3c7879c1",
+   "digest": "sha256:79390a24907f79a44ff0f7838fb387b0c783fcc74914ac4a94e4a2ba03db55fa",
    "in": "official_runtime",
    "ref": "drone-practice-player@drone-race-20+core-0.2"
   },
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:36023ceee9b3723dc0b18b0200fc04143eef8e1f9d48f89938184af07da4a615",
+   "source": "sha256:39e53636a39494ab8fb1bc0c5a7836cadeeaf4fbf07a2fe5d923e30746a2ac55",
    "stale": null
   },
   "resolver": "framework.task.lock",
