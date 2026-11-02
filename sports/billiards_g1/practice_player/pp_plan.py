@@ -192,9 +192,10 @@ def pot_spots(balls, legal, kitchen):
     return out
 
 
-def theta_of(cue, aim):
-    """The cue's elevation (deg) of the shot's stroke at the cue ball (its bridge's geometry, pp_stroke)."""
-    return K.theta(cue, aim)
+def tilt_of(cue, aim):
+    """The cue's elevation (deg) and the tip's height on the ball (radii) of the shot's stroke (its bridge's
+    geometry, pp_stroke)."""
+    return K.cue_tilt(cue, aim)
 
 
 def ease(cue, balls, legal):
@@ -230,7 +231,7 @@ def outcomes(pos, cue, aim, v, legal, call, on_8, noise=NOISE, theta=None, a=0.0
     """[(judgement, outcome)] of the shot at the noise draws (aim offset deg, speed factor)."""
     p = dict(pos)
     p["cue"] = (float(cue[0]), float(cue[1]))
-    th = theta_of(cue, aim) if theta is None else theta
+    th, b = tilt_of(cue, aim) if theta is None else (theta, b)
     out = []
     for da, sv in noise:
         o = S.play(p, aim + da, v * sv, th, a, b)
