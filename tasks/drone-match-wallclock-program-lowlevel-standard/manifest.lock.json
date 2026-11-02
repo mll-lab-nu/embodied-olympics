@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fa92c950253298c1ac05f776ca149352f9801ea1bac3791625f6012c58ebc895",
+   "digest": "sha256:0868c2e00909da875777a04da82629e86c0be0dadecb5d5a19ed453aebf58840",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-20+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:dbbdb6f6d245518f118b73f2906d40aaead64f7aee3a9d6a39224d75312ba33d",
+   "digest": "sha256:7cc8bf8047668cbb296de2b867181ee16c5cf93325d0f9d64e9f58643088923b",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-20+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25792740a4209fb4e42a34fc6ed621ddbfe9b9956c14ae4d08be3b6f36cd0fc5",
+   "digest": "sha256:08f3b54ab29711da847c0d93147b2d2246ec24ef17b2ad662904dc35494231b5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "drone-world-decl@drone-race-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:4c4c3ce0353896d3167e72cd86f7574730bba8e1c8724db82576b6de1ca73d2e",
+   "digest": "sha256:baf95e0bb5bae40c23c780f2e3cbdf53a22dbd2424940fe3040d3d7b116b2110",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-20+core-0.2"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:72448fa3a2cf734e060defffeea02c3e6d3509fd54773a08386696b79b80cc48",
+   "digest": "sha256:72afd3475468dddf4b81ed4f289270ce442a66baadfc2321a49a10693296de9a",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "drone-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:afdde0159d5b4450bf164afe9a6c523b54ed09faf4cf62b5435fca343b7d1d82",
+   "source": "sha256:cf7159beb186aae0059d3e86e6f7c59a52b53c5f191a1192334ceb35d3678450",
    "stale": null
   },
   "resolver": "framework.task.lock",
