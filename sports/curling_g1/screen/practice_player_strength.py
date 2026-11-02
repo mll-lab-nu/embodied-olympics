@@ -65,7 +65,7 @@ def pp_match(seed: int) -> dict:
     w.close()
     sc = out["scores"]
     return {"mode": "pp", "seed": seed, "ref_won": out["winner"] == "A", "winner": out["winner"],
-            "scores": [sc["A"], sc["B"]], "ref_first": seed % 2 == 1, "kd": kd, "pp_kd": pp.kd,
+            "scores": [sc["A"], sc["B"]], "ref_first": seed % 2 == 1, "kd": kd, "pp_kd": pp.kd, "pp_fits": [round(f, 4) for f in pp.fits],
             "ref_kd": ref.ref.ice.kd, "pp_info": r.get("practice_player"), "ref_throws": n}
 
 

@@ -53,14 +53,16 @@ class Player:
         return round(min(KD_HI, max(KD_LO, k)), 3)
 
     def learn(self, st: dict, stones: list):
-        """Fit kd from the last throw: its stone at rest (when nothing touched anything since) or its loss off the
-        sheet."""
+        """Fit kd from the last throw: its stone at rest (when nothing touched anything since) or, for a draw, its
+        loss short of the far hog line or over the back line."""
         last, heard = self.last, st.get("throws_since_your_last") or []
         self.last = None
         if last is None or not heard or heard[0].get("by") != "you" or heard[0].get("end") != last["end"]:
             return
         why = " ".join(heard[0].get("removed_why") or [])
         if "(the thrown one)" in why:
+            if not last["draw"]:               # a takeout that missed runs on: no bound on the ice
+                return
             if "hog line" in why and "delivery fault" not in why:
                 self.fits.append(min(KD_HI, self.kd * 1.06))           # short of the far hog line: more friction
             elif "back line" in why:
@@ -147,6 +149,7 @@ class Player:
         if best is None:                       # nothing in reach: a draw to the tee by the straight line
             best = ((0, 0), "ccw", (2.5, 0.0, self.hands.release(2.5, 0.0, "ccw")), C.TEE + (0.0,))
         key, spin, (push, angle, rel), target = best
-        self.last = {"end": st.get("end"), "stones": stones, "release": rel, "spin": spin, "colour": colour}
+        self.last = {"end": st.get("end"), "stones": stones, "release": rel, "spin": spin, "colour": colour,
+                     "draw": target[2] == 0.0}
         self.choice = {"value": key, "spin": spin, "target": target, "push": push, "angle": angle}   # for screening
         return self.hands.command(push, angle, spin)
