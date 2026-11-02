@@ -281,7 +281,10 @@ class TaskSide(unittest.TestCase):
             md = (d.parent / "instruction.md").read_text()
             self.assertNotIn("controller.toml", md, d)
             self.assertIn("you need not package anything", md, d)
-            self.assertIn("`game status` gives one short post-match step", md, d)
+            self.assertIn("`game status` gives two post-match steps" if ts["continuity"] == "persistent" else
+                          "`game status` gives one short post-match step", md, d)
+            # mechanism B (PERSISTIMPL 11-02): a persistent Task's request also asks for the match diagnosis
+            self.assertEqual("diagnosis_file" in ts["deliverables"]["post_match"], ts["continuity"] == "persistent", d)
         self.assertGreater(n, 0)
 
     def test_window_must_fit_the_grace(self):
@@ -291,6 +294,89 @@ class TaskSide(unittest.TestCase):
         errs, _ = task_spec.validate(ts, [])
         self.assertTrue(any("post_match.window_s" in e for e in errs), errs)
         self.assertIn("post_match_text", instruction.__all__)
+
+
+PERSISTENT_TASK = {"deliverables": task_spec.deliverables("post_match", persistent=True)}
+
+
+class Diagnosis(Shape):
+    """Mechanism B (PERSISTIMPL 11-02, Chi): a persistent seat's post-match request also asks for DIAGNOSIS.md in its
+    workspace, in the same bounded window; the file is recorded, carried with the workspace, and never changes the
+    program the post-match check restarts (the one fielded in the match)."""
+
+    def test_the_request_text_and_its_bounds(self):
+        fresh = task_spec.deliverables("post_match")["post_match"]
+        pm = PERSISTENT_TASK["deliverables"]["post_match"]
+        self.assertEqual(pm["diagnosis_file"], "/app/output/DIAGNOSIS.md")
+        self.assertEqual(pm["window_s"], 600.0)                     # Chi 11-02: 10 minutes, time only
+        self.assertNotIn("token_budget", pm)
+        self.assertEqual(fresh["window_s"], 240.0)                  # a fresh Task's step is unchanged
+        t = pm["text"]
+        self.assertIn("Two last steps, never scored (within 10 minutes for both; skip what you cannot do)", t)
+        self.assertNotIn("tokens", t)
+        self.assertIn("write `/app/output/DIAGNOSIS.md`, which carries over to your next match", t)
+        self.assertIn("review the whole match you just played", t)
+        self.assertIn("the match time of each moment", t)
+        self.assertIn("what you would test next", t)
+        self.assertIn("Do not change or restart the program you fielded", t)
+        self.assertNotIn("DIAGNOSIS", fresh["text"])                                # a fresh Task: one step
+        self.assertEqual(postmatch.settings(PERSISTENT_TASK)["diagnosis_file"], "/app/output/DIAGNOSIS.md")
+        self.assertIsNone(postmatch.settings(TASK)["diagnosis_file"])
+
+    def test_the_window_is_bounded_by_the_seats_grace(self):
+        """The persistent Task's seats live long enough for the window (spec.validate) and the Runner waits for it."""
+        from framework.run import runner
+        for d in sorted((REPO / "tasks").glob("*-persistent-*/taskspec.json")):
+            ts = json.loads(d.read_text())
+            pm = ts["deliverables"]["post_match"]
+            self.assertEqual((pm["window_s"], pm.get("diagnosis_file")), (600.0, "/app/output/DIAGNOSIS.md"), d)
+            self.assertGreaterEqual(ts["timing"]["grace_s"], pm["window_s"] + task_spec.POST_MATCH_MARGIN_S, d)
+            self.assertFalse([e for e in task_spec.validate(ts, [])[0] if "post_match" in e], d)
+        task = mock.Mock(prepare_s=100.0, taskspec={"timing": {"grace_s": 660.0}})
+        short = mock.Mock(prepare_s=100.0, taskspec={"timing": {"grace_s": 300.0}})
+        self.assertEqual(runner.outer_bound_s(task, 1000.0) - runner.outer_bound_s(short, 1000.0), 360.0)
+
+    def test_written_after_the_whistle_is_recorded(self):
+        self.end()
+        rec = postmatch.check(self.r.rd, "A", PERSISTENT_TASK, run_check=False)
+        self.assertEqual(rec["diagnosis"], {"path": "/app/output/DIAGNOSIS.md", "status": "missing"})
+        (self.out / "DIAGNOSIS.md").write_text("# Match 1\n- t=63.2 s: fell after contact; suspect ankle gains\n")
+        rec = postmatch.check(self.r.rd, "A", PERSISTENT_TASK, run_check=False)
+        self.assertEqual((rec["diagnosis"]["status"], rec["diagnosis"]["written"]), ("written", "post_match"))
+        self.assertNotIn("diagnosis", postmatch.check(self.r.rd, "A", TASK, run_check=False))   # fresh: none
+
+    def test_fielded_program_unchanged_by_the_diagnosis(self):
+        """The playable check restarts the same program (the submission, else the last deploy) whether or not the seat
+        wrote its diagnosis after the whistle."""
+        self.end()
+        calls = []
+
+        def play(run_dir, seat, declare=None, **kw):
+            calls.append(json.dumps(declare, sort_keys=True))
+            return {"playable": "no", "reason": "test"}
+        r1 = postmatch.check(self.r.rd, "A", PERSISTENT_TASK, play=play)
+        (self.out / "DIAGNOSIS.md").write_text("weak goalkeeper at t=120 s\n")
+        r2 = postmatch.check(self.r.rd, "A", PERSISTENT_TASK, play=play)
+        self.assertEqual(calls[:len(calls) // 2], calls[len(calls) // 2:])
+        self.assertEqual(r1["fallback"], r2["fallback"])
+        self.toml('entry = "python3 /app/output/runner.py --final"\ncwd = "/app/output"\n')
+        r3 = postmatch.check(self.r.rd, "A", PERSISTENT_TASK, play=play)
+        self.assertEqual(r3["controller_toml"]["entry"], "python3 /app/output/runner.py --final")
+        self.assertEqual(r3["diagnosis"]["status"], "written")
+
+    def test_the_diagnosis_is_carried(self):
+        """The carry-out reads the stopped seat (after the post-match window): DIAGNOSIS.md is in the snapshot."""
+        import io
+        import tarfile
+        from framework.run import carry
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tf:
+            for name, data in (("output/DIAGNOSIS.md", b"weak goalkeeper\n"), ("output/runner.py", b"print(1)\n")):
+                ti = tarfile.TarInfo(name)
+                ti.size = len(data)
+                tf.addfile(ti, io.BytesIO(data))
+        man = carry.build([("/app/output", buf.getvalue())], [], self.tmp / "snap.tar")
+        self.assertIn("/app/output/DIAGNOSIS.md", [e[0] for e in man["entries"]])
 
 
 class RunnerHook(unittest.TestCase):

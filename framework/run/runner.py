@@ -31,6 +31,7 @@ from . import monitor as monmod
 from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
+GRACE_IN_SLACK_S = 300.0      # the default grace (framework/task/defaults.toml timing.grace_s) WAIT_SLACK_S covers
 WAIT_SLACK_S = 900.0          # beyond the wall cap: the world's own finalisation (replay check) and the grace period
 T0_WAIT_DEFAULT_S = 1800.0    # the start barrier's wait when the TaskSpec does not say (gen-1 START_TIMEOUT_S)
 
@@ -638,7 +639,9 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     plus the world's finalisation and the grace period."""
     timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
     t0_wait = ((timing.get("start_barrier") or {}).get("t0_wait_s")) or T0_WAIT_DEFAULT_S
-    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S
+    # WAIT_SLACK_S holds the default grace (300 s); a longer one (a persistent Task's post-match window) adds the rest
+    extra = max(0.0, float(timing.get("grace_s") or 0) - GRACE_IN_SLACK_S)
+    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S + extra
 
 
 def continuity_for_host(fixture: dict, paths: dict, cap: int | None, warn_at: float | None = None) -> dict:

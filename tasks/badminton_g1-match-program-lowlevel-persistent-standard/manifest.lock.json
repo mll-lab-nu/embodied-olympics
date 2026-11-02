@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ed7fb1a425f13ac55cab7edd5d9a2380498e095c26358f1007627e3a5674ce16",
+   "digest": "sha256:2dde303e074a7cac31ff2cd5f9c701ebd85b8f8c53c0d99506a3933edb7445c8",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:96c9ef4942e30b1af2d3060fd15d84f165bf67f34c81c01b545db6b5a4b21961",
+   "digest": "sha256:5f21d436613140e3594f9a675c6be69f7aa0f6fb791ee27a261b93800d007858",
    "ref": "badminton_g1-judge@badminton-g1-5+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:32ca8d604333e01c739354c53caf6514f3d2947b7c51541df37ec73e3cb0a4f3",
+   "digest": "sha256:0fca9edebb6246aedf9b7954a0079cb74db50008148d3e01b709782f9a9b944e",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-5+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-5+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:5e163cf88ff6f5b84bdb0c9330f9a33d6ef1c47b15534cc6fd98a48daea277ce",
+   "digest": "sha256:4963ccc2f6b43c5a4c5b813ada6e30aaf1c1ba8f58a7774b0737c80d66c95c83",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-5+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2a225c86ddfdc16f8ecfa4dca187c0d77993353c804c57f3781574cf9d90e747",
+   "digest": "sha256:57ee9de1f596b2d5cbba5a3487d8673da02bf64fe61817da338f1336ffd78bf5",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d55ced550fc4d5139764e4bbf06d535703a7bf69270f05bf4cf5ef874c538759",
+  "digest": "sha256:64c6a5945cb17b9993e69da2b71fd83bf4ac71d9af4685983b2bbbec15c6fd9b",
   "path": "instruction.md"
  },
  "private": {
@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:bfd1b5453ea5753b9296f295092897261db8e6fb7e822c64d49fcb15d0973491",
+  "digest": "sha256:3713b48109d336753d51af68abd93f51a7a106359f02b1fb1c748c09c11af23d",
   "path": "taskspec.json"
  }
 }

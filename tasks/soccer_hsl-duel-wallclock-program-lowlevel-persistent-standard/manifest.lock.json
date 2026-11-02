@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dfd8e8ad159072850efb29b9e0e281ff89da8d3884e0c48c80c8f7b286489112",
+   "digest": "sha256:e6cb343fa2ebc6c33feb33604027524642044061ebd5fb113a2b92aed1d23b4a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:5d688b9df2847f15384030f8b2c19c1994a94287f5480a453614315353e23525",
+   "digest": "sha256:1115db0620321b626f39a88de2482fee7d04808bcdc490e56aaffbec6bf3c445",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:a850b124316866e80557904b21af88c0cdc0e903d336e02e4458438cc99ee495",
+   "digest": "sha256:b06a31043a9d18c55d626e469daf265c26b77a307e4740d498abfcfd962b0df4",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-15+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-15+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e2a1c551b5bf2536c217810a91df01681201ab3070541b4674136fbfbc958e2f",
+   "digest": "sha256:13ff05267584e99c39b86990cd2ddcc501a4e8484e8b762717ddd280c770f775",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-15+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b781e1fff141dc9bef3813c3d861ff2647d1faa10f2b49bf1e614f3fb219359a",
+   "digest": "sha256:0a8c5fe3aead53f901e638ef815dc29f1f469de32289472c116d85cea3e92842",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d2bcecb42c2090eca521822d84f97114298ed6ce8bdecd43f4c9e7606426da57",
+  "digest": "sha256:ce813c3c2f9dd44a5de4321383161585b49d23aaee11624e6e9bae2685a9db32",
   "path": "instruction.md"
  },
  "private": {
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:7efe161ed98fcc7ec8bbb2991237e966bae85e74f107afe146738befada4ecbf",
+  "digest": "sha256:32f182f9032d1f14bf5de40e096f649d3c8f1c54dff789e12aa5eb4c3c29ef11",
   "path": "taskspec.json"
  }
 }

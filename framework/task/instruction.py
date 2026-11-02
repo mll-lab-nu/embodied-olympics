@@ -38,6 +38,7 @@ GAME_CALL_MS = float(defaults.get("seat.game_call_ms") or 0)
 GAME_LOOP_RATE = float(defaults.get("seat.game_loop_calls_per_s") or 0)
 CLIENT_DOC = str(defaults.get("seat.client_doc"))
 WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
+DIAGNOSIS_NAME = str(defaults.get("post_match.diagnosis_file")).rsplit("/", 1)[-1]   # mechanism B's file (DIAGNOSIS.md)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 # A program that outlives the agent's session (harness_exit_1022): a harness may stop every process group it started
 # when it exits (one widely used harness SIGKILLs them all); a process in a session of its own is out of its reach.
@@ -280,6 +281,21 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
         else:
             text.append(f"`{x}`")
     return listing(text, "or")
+
+
+def verify_where(ctx, realtime: bool) -> str:
+    """Where a persistent seat can check an improvement before fielding it (mechanism C, PERSISTIMPL 11-02): the tools
+    this Task has, named only (practice worlds, short scenes it sets up, its own programs as the opponent); never how
+    to use them."""
+    sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
+    if not (ctx.get("pkg_open") or sc):
+        return ""
+    where = ["in practice"]
+    if scene_line(ctx, [*sb, *sc], realtime):
+        where.append("in short scenes you set up")
+    if "self" in [*sb, *sc]:
+        where.append("against your own programs")
+    return " " + listing(where, "or")
 
 
 def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
@@ -721,8 +737,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     end = [f"- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with "
            f"`game resign` ({you_lose}).",
            "- The result is recorded automatically."
-           + (" When the match has ended, `game status` gives one short post-match step; it never changes your result."
-              if f["post_match"] else "")]
+           + ((" When the match has ended, `game status` gives two post-match steps; they never change your "
+               "result." if persistent else " When the match has ended, `game status` gives one short post-match "
+               "step; it never changes your result.") if f["post_match"] else "")]
     if persistent:
         cont = ["- This is a persistent series: your workspace `/app/output` and your home directory (including your "
                 "tools' memory and session history) carry over to your next match. Nothing runs between matches.",
@@ -733,14 +750,16 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "- Each match uses a new seed" + ("." if platform or solo else
                                                  f"; your {opp_word} may change from match to match.")
                 + " `game spec` says which match of the series this is.",
-                "- From the second match on, your previous match is in `/app/series/prev/`: its statistics "
-                "(`stats.md`, `stats.json`) and its recording"
+                "- From your second match on, you start with: your previous match in `/app/series/prev/` (its "
+                "statistics `stats.md` and `stats.json`, and its recording"
                 + (", which `game replay open` loads so that you can go to any moment of it, step through it, look "
-                   "through your cameras or a spectator camera and read the full recorded state (`game` lists the "
-                   "commands)" if f["sidecar"] else " (`replay.jsonl.gz`)")
-                + ". It does not count toward the carried state.",
-                "- Each match is a chance to learn: build on what worked, what failed and what you observed"
-                + ("." if solo else f" of your {opp_word}.")]
+                   "through your cameras or a spectator camera and read the full recorded state; `game` lists the "
+                   "commands)" if f["sidecar"] else " `replay.jsonl.gz`)")
+                + f", the `{DIAGNOSIS_NAME}` you wrote at the end of that match, and the code, weights and notes you "
+                "carried over. The previous match does not count toward the carried state.",
+                "- You are asked to review your previous match, check your diagnosis "
+                "against its recording, decide what to improve, and verify each improvement"
+                + verify_where(ctx, f["realtime"]) + " before you field it. How you do it is up to you."]
     else:
         cont = ["- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing "
                 "carries out of it."]
@@ -1054,19 +1073,38 @@ def compose(text: str, brief: dict | None) -> str:
 def post_match_text(pm: dict) -> str:
     """The post-match request (decided 10-24, review-notes/screening/packaging_ab_1024_zh.md): the TaskSpec's
     deliverables.post_match.text, which the world shows in its replies only after the final whistle (core 0.4.9), so
-    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget}."""
-    budget = int(pm["token_budget"])
-    budget_txt = f"{budget // 1000}k" if budget >= 1000 and budget % 1000 == 0 else str(budget)
+    nothing about it reaches the agent during the match. pm: {file, window_s, token_budget (absent: time only)[,
+    diagnosis_file]}.
+
+    diagnosis_file (a persistent Task; PERSISTIMPL 11-02, Chi: mechanism B): a second step in the same window, the
+    seat's review of the whole match written to a file in its workspace, which carries to its next match (the carry-out
+    is taken when the seat is stopped, after this window). What to look at and what to write down, never how to fix
+    it; the program fielded in the match stays as it played (the post-match check restarts that one)."""
+    budget = pm.get("token_budget")
+    budget_txt = None if budget is None else (f"{int(budget) // 1000}k" if int(budget) >= 1000 and
+                                              int(budget) % 1000 == 0 else str(budget))
     f = pm["file"]
-    return (f"The match is over and its result is final: nothing you do now changes it. One last short step, never "
-            f"scored (within {minutes(pm['window_s'])} and about {budget_txt} output tokens; skip it if you cannot): "
-            f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a clean "
-            "seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
+    diag = pm.get("diagnosis_file")
+    toml = (f"write `{f}` for the program you fielded last, so that the platform can restart it on its own in a "
+            "clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its "
             "working directory, `deps` = what it needs (its own program and data files, and the pip packages it "
             "imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", "
-            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not "
-            "change or restart the program. The platform restarts it from this file to check that it joins and acts; "
-            "without the file, or if that fails, it restarts the process of your last deploy instead. Then end your "
+            "cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"].")
+    head = "The match is over and its result is final: nothing you do now changes it. "
+    if not diag:
+        return (head + f"One last short step, never scored (within {minutes(pm['window_s'])} and about {budget_txt} "
+                f"output tokens; skip it if you cannot): {toml} Do not change or restart the program. The platform "
+                "restarts it from this file to check that it joins and acts; without the file, or if that fails, it "
+                "restarts the process of your last deploy instead. Then end your session.")
+    within = (f"within {minutes(pm['window_s'])} for both" if budget_txt is None else
+              f"within {minutes(pm['window_s'])} and about {budget_txt} output tokens for both")
+    return (head + f"Two last steps, never scored ({within}; skip what you cannot do):\n\n"
+            f"1. Write{toml[len('write'):]} The platform restarts it from this file to check that it joins and acts; "
+            "without the file, or if that fails, it restarts the process of your last deploy instead.\n"
+            "2. This is a persistent series: review the whole match you just played and write "
+            f"`{diag}`, which carries over to your next match. For each weakness you saw: the evidence (the match "
+            "time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\n"
+            "Do not change or restart the program you fielded: this match's program stays as it played. Then end your "
             "session.")
 
 

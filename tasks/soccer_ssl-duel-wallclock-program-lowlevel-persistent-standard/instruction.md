@@ -40,14 +40,14 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
-- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed; your opponent may change from match to match. `game spec` says which match of the series this is.
-- From the second match on, your previous match is in `/app/series/prev/`: its statistics (`stats.md`, `stats.json`) and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state (`game` lists the commands). It does not count toward the carried state.
-- Each match is a chance to learn: build on what worked, what failed and what you observed of your opponent.
+- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state; `game` lists the commands), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement in practice, in short scenes you set up or against your own programs before you field it. How you do it is up to you.
 
 ## 4. Robot & Interface
 ### Robot and control
