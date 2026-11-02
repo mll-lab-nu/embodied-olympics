@@ -2,6 +2,9 @@
 container: /srv holds this file and the sport's practice player directory), standard library only.
 
     python3 practice_player_server.py serve      # PRACTICE_PLAYER_CLASS = module:Class (sport.toml [devworld.practice_player] player), PRACTICE_PLAYER_PORT (8200)
+
+PRACTICE_PLAYER_CLASSES (optional, JSON {name: module:Class}): the sport's variants ([devworld.practice_player.variants]),
+chosen by /begin's "player"; a variant's class is imported on its first /begin (a failed import fails that /begin only).
 """
 from __future__ import annotations
 
@@ -19,13 +22,24 @@ MAX_WORLDS = 16
 
 
 class Local:
-    """The practice player's players, one per (world, seat)."""
+    """The practice player's players, one per (world, seat). cls: the practice player's class; variants: {name: module:Class}."""
 
-    def __init__(self, cls):
-        self.cls, self.players = cls, {}
+    def __init__(self, cls, variants=None):
+        self.cls, self.players, self.variants, self.loaded = cls, {}, dict(variants or {}), {}
 
-    def begin(self, world, seat, seed, spec):
-        self.players[(world, seat)] = self.cls(spec, seat, seed)
+    def begin(self, world, seat, seed, spec, player=None):
+        if player and player != "practice_player":
+            if player not in self.variants:
+                raise KeyError(f"no practice player {player!r} in this container (have {sorted(self.variants)})")
+            if player not in self.loaded:
+                self.loaded[player] = load(self.variants[player])
+            cls = self.loaded[player]
+        else:
+            cls = self.cls
+        old = self.players.pop((world, seat), None)
+        if old is not None and callable(getattr(old, "close", None)):
+            old.close()
+        self.players[(world, seat)] = cls(spec, seat, seed)
         return {"ok": True}
 
     def act(self, world, seat, view):
@@ -34,7 +48,13 @@ class Local:
 
     def end(self, world):
         for k in [k for k in self.players if k[0] == world]:
-            self.players.pop(k, None)
+            p = self.players.pop(k, None)
+            close = getattr(p, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:  # noqa: BLE001  (a player that fails to close never blocks the others)
+                    traceback.print_exc()
         return {"ok": True}
 
 
@@ -49,7 +69,7 @@ def serve(port: int = PORT, player: str | None = None) -> None:
         raise SystemExit("PRACTICE_PLAYER_CLASS (module:Class) is not set")
     here = os.path.dirname(os.path.abspath(__file__))
     sys.path.insert(0, here)
-    pp = Local(load(ref))
+    pp = Local(load(ref), json.loads(os.environ.get("PRACTICE_PLAYER_CLASSES") or "{}"))
     lock = threading.Lock()
 
     class H(BaseHTTPRequestHandler):
@@ -65,7 +85,8 @@ def serve(port: int = PORT, player: str | None = None) -> None:
             self.wfile.write(b)
 
         def do_GET(self):
-            self._reply(200, {"practice_player": ref, "worlds": len({k[0] for k in pp.players})})
+            self._reply(200, {"practice_player": ref, "variants": sorted(pp.variants),
+                              "worlds": len({k[0] for k in pp.players})})
 
         def do_POST(self):
             n = int(self.headers.get("Content-Length") or 0)
@@ -77,7 +98,8 @@ def serve(port: int = PORT, player: str | None = None) -> None:
                     if self.path == "/begin":
                         if len({k[0] for k in pp.players}) >= MAX_WORLDS:
                             pp.end(next(iter(pp.players))[0])       # the oldest world goes
-                        out = pp.begin(body["world"], body["seat"], int(body.get("seed") or 0), body["spec"])
+                        out = pp.begin(body["world"], body["seat"], int(body.get("seed") or 0), body["spec"],
+                                       body.get("player"))
                     elif self.path == "/act":
                         out = pp.act(body["world"], body["seat"], body["view"])
                     elif self.path == "/end":

@@ -21,8 +21,9 @@ The four groups of contract ② (core/sport.py):
                Match.ranking / Match.retire); mid-air collisions: fault calls, warnings, a restart before gate 1; the
                world freezes after every unit for the reviews
   observation  observe = the seat's own flight controller's telemetry (revision 14: IMU, attitude estimate, battery,
-               rotors; no position or velocity) and the referee's calls (in flight only the timing system's laps at
-               gate 1: IN_FLIGHT_TIMING; no gate, panel or shutter coordinate, no seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
+               rotors; no position or velocity) and the referee's calls (in flight the timing system's laps at gate 1
+               and the count of gates passed in order with the next gate's number, IN_FLIGHT_TIMING; the other gates'
+               times after the flight; no gate, panel or shutter coordinate, no seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
                world-frame camera definition, drawn by the task's renderer from scene() (racing: the course without any
                drone; the shared formats: the course and every drone in its seat's LED colour) and render_state() (the
                shutters and the drones as they were then)
@@ -108,10 +109,13 @@ def opponent_level_of(cfg) -> int:
     return int(cfg.level or 1)
 
 
-IN_FLIGHT_TIMING = "lap"   # revision 14 (Chi 11-01, option a): during a flight the observation carries only what the
-                           # race's timing system gives at the start / finish gate (lap, lap_times: each pass of
-                           # gate 1); the per-gate calls (gates_passed, next_gate, gate_times) are null until the
-                           # flight is over. "gate": the per-gate calls in flight too (revision 13; tests only)
+IN_FLIGHT_TIMING = "count"  # revision 18 (Chi 11-02, DRONEGATES): during a flight the observation carries the race's
+                           # timing system at the start / finish gate (lap, lap_times: each pass of gate 1) and the
+                           # referee's count of the gates passed in order (gates_passed) with the next gate's number
+                           # (next_gate), so a program that misses a gate knows it; the gate times of the other gates
+                           # (gate_times) stay null until the flight is over. Information only: no position, no gate
+                           # coordinate. "lap" (revisions 14-17): gates_passed and next_gate null in flight too;
+                           # "gate": every per-gate call in flight (revision 13; tests only)
 
 
 def low_action(cmd) -> dict:
@@ -346,10 +350,12 @@ class Drone(MatchBase):
             st = race.status(truth=truth)
         n = max(1, int(race.n))
         lap_times = [t for j, t in enumerate(st["gate_times"]) if j % n == 0]   # the passes of gate 1 (start / finish)
-        hide = IN_FLIGHT_TIMING == "lap" and not st["done"] and not truth
+        flying = not st["done"] and not truth
+        hide = flying and IN_FLIGHT_TIMING in ("lap", "count")         # the gate times of gates 2..N: after the flight
+        hide_count = flying and IN_FLIGHT_TIMING == "lap"              # revisions 14-17: no count in flight either
         out = {"heat": heat.number, "heat_tick": heat.k, "tick": st["tick"], "time_s": st["time_s"],
-               "gates_passed": None if hide else st["gates_passed"], "gates_total": st["gates_total"],
-               "next_gate": None if hide else st["next_gate"], "lap": st["lap"], "lap_times": lap_times,
+               "gates_passed": None if hide_count else st["gates_passed"], "gates_total": st["gates_total"],
+               "next_gate": None if hide_count else st["next_gate"], "lap": st["lap"], "lap_times": lap_times,
                "laps": st["laps"], "gate_times": None if hide else st["gate_times"], "flight_over": st["done"],
                "flight_reason": st["reason"], "finished": st["finished"], "time_limit_s": st["time_limit_s"],
                "robot": st["robot"], "command": st["command"], "command_until_tick": st["command_until_tick"],
@@ -642,7 +648,10 @@ OPPONENT_TEXT = {
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-11+core-0.2", [HERE], ("render",)
+    # revision: sport.toml [sport] revision, the one place it is bumped (final.json and the episode header carried a
+    # hard-coded "drone-race-11+core-0.2" since revision 12; integration batch 2, 11-02, as stuntcar-12 did)
+    name, protocol, source_dirs, workers = "drone", "realtime", [HERE], ("render",)
+    revision = _decl()["sport"]["revision"]
 
     def build(self, cfg):
         return Drone(cfg)
