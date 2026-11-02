@@ -681,7 +681,7 @@ class Team:
             elif self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
                 self.cover_move(pos, *cover_spot(pos[chaser]))
             elif self.cover is not None:
-                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)
+                self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)
             if chaser is None or chaser in busy and chaser not in self.down:
                 return
             k_scoop = self.scooped.get(chaser)
@@ -796,7 +796,7 @@ class Team:
         if self.racing or self.race_s(pos[role], bag) + RACE_S < math.dist(runner, bag) / RUNNER_GUESS:
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
-                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
+                self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)        # off the bag
             if math.dist(pos[role], bag) > ARRIVE:
                 self.move(role, bag, None)
             return
@@ -806,7 +806,7 @@ class Team:
         if role != self.cover and self.cover in self.recv:
             pass                                             # its catch's glove still coming back (receives)
         elif role != self.cover and self.first_taken(bag, throw=True):
-            self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
+            self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)   # the runner still on the bag: beside it
         elif role != self.cover:
             self.cover_move(pos, *cover_spot(pos[role]))   # on the bag now, facing the holder
         if math.dist(pos[role], bag) < RUN_BAG or role == self.cover:
@@ -1060,26 +1060,11 @@ class Team:
         a runner off its base to its next base, ahead of it, steps out square to that way to CLEAR_M + CLEAR_OUT, on
         its own side (a fielder neither holding nor fielding the ball that impedes a runner obstructs it: OBR 6.01(h),
         Definitions: Obstruction); one in two runners' ways, out of the nearer one's (one move a step)."""
-        m, out = self.m, {}
-        for r in m.game.runners():
-            if r["on_base"] or r["base"] >= rules.HOME or r["rid"] not in m.slots:
-                continue
-            a = np.asarray(self.runner_xy(m.slots[r["rid"]]), float)
-            b = np.asarray(F.base_xy(r["base"] + 1), float)
-            u = b - a
-            L = float(np.hypot(*u))
-            if L < 1e-6:
-                continue
-            u /= L
-            for role in idle:
-                q = np.asarray(pos[role], float) - a
-                t = float(q @ u)
-                off = float(u[0] * q[1] - u[1] * q[0])        # left of the way
-                if 0.0 < t <= L + CLEAR_M and abs(off) < CLEAR_M and float(np.hypot(*q)) < out.get(role, (np.inf,))[0]:
-                    side = 1.0 if off >= 0.0 else -1.0
-                    out[role] = (float(np.hypot(*q)), a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]]))
-        for role, (_, to) in out.items():
-            self.move(role, (float(to[0]), float(to[1])), None)
+        m = self.m
+        ways = [(self.runner_xy(m.slots[r["rid"]]), F.base_xy(r["base"] + 1)) for r in m.game.runners()
+                if not r["on_base"] and r["base"] < rules.HOME and r["rid"] in m.slots]
+        for role, to in BP.clear_spots(pos, idle, ways).items():       # builtin_players.clear_spots (the reference's
+            self.move(role, to, None)                                   # idle fielders step out there too)
 
     def cover_move(self, pos, to, face):
         """The coverer to `to` facing `face`, unless its walk there crosses the way of a runner bound for second or
@@ -1629,7 +1614,7 @@ STILL_MPS = 0.1                                 # m/s: a chaser this slow at its
 SCOOP_FACE = 0.4                                # rad, scoops
 SWITCH_S = 0.5                                  # s: another fielder takes over the chase only if this much sooner
 APPROACH_KEEP = 0.3                             # m: the ball's point moving less, the chaser keeps its way in
-WAIT_FACE = math.pi * 3 / 4                     # rad: the waiting coverer faces the infield
+WAIT_FACE = BP.WAIT_FACE                        # rad: the waiting coverer faces the infield (shared)
 CATCHER_WAIT = 0.1                              # s: the catcher left to its catch this long past the catch's time
 FIRST_TAKEN = 1.2                               # m: a runner this near the coverer's spot on first is still there
 RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
