@@ -8,9 +8,10 @@ from collections import defaultdict
 
 def series_stats(ctx: dict) -> dict:
     final = ctx.get("final") or {}
-    sides = list((ctx.get("header") or {}).get("seats") or [])
+    seats = list((ctx.get("header") or {}).get("seats") or [])
     you = ctx["you_side"]
-    idx = {i: ("you" if s == you else "opponent") for i, s in enumerate(sides)}
+    mine = seats.index(you) if you in seats else 0          # the world's side index (0 / 1); format match: 0 is you
+    idx = {i: ("you" if i == mine else "opponent") for i in (0, 1)}
     shots = [x for x in final.get("shots") or [] if isinstance(x, dict)]
     per_point = defaultdict(lambda: {"you": 0, "opponent": 0})
     speed = defaultdict(list)

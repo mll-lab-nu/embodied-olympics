@@ -241,7 +241,12 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     fixture = canon.read_json(p.run_dir / "fixture.json") or {}
     smap = side_map(cfg) or side_map({"seats": list((final.get("cfg") or {}).get("seats") or fixture.get("seats") or []),
                                       "sides": final.get("sides")})
-    sides = sorted(set(smap.values()))
+    others = set()                           # a side without a seat (a platform opponent): from the result's records
+    for rec in (verdict.get("sides"), verdict.get("scores"), final.get("scores")):   # (the verdict's names first;
+        if isinstance(rec, dict):                                                    # the world may spell them
+            low = {x.lower() for x in others | set(smap.values())}                   # in another case)
+            others |= {str(k) for k in rec if str(k).lower() not in low}
+    sides = sorted(set(smap.values()) | others)
     me = smap.get(seat, seat)
 
     def who(side):
