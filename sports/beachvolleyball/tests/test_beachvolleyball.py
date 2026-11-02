@@ -289,6 +289,208 @@ def test_exploit_faults():
     assert not P.channels(store, m.W, 0)
 
 
+def _high(seed=1):
+    """A single match at the high level (FALCON stands and walks every robot; the referee, the ball and the net are the
+    low level's), the robots settled; the scripted pair plays nothing (no platform commands are installed)."""
+    m = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=seed, first="A",
+                                action_level="high", level=1, params=PIN))
+    for _ in range(40):
+        m.step()
+    return m
+
+
+def _let_go(m, lift):
+    """The server's toss of `lift` m: the world's toss event (told to the referee as the plugin tells it), the ball at
+    rest `lift` above where it lay on the palm."""
+    W, i = m.W, m.server
+    p, n = W.held_pose(i)
+    for ev in W.toss(i, round(float(W.data.time), 4)):
+        R.decide(m.rally, dict(ev))
+    W.ball.p, W.ball.v = p + n * lift, np.zeros(3)
+    W.ball.top = W.ball.top_before = float(W.ball.p[2])
+
+
+def _serve_at(m, p0, v0):
+    """A service just hit from p0 at v0 (as b9.py puts one in flight): the referee's rally served by the server."""
+    m.W.ball.held, m.W.ball.p, m.W.ball.v = None, np.array(p0, float), np.array(v0, float)
+    m.W.ball.top = m.W.ball.top_before = float(p0[2])
+    m.rally.tossed = True
+    R.start_play(m.rally, {"robot": m.server, "t": float(m.W.data.time), "part": "palm",
+                           "side": m.rally.serving_side})
+
+
+def _point(m, steps):
+    """m stepped until a rally ends (at most `steps`): its point, or None."""
+    n = len(m.points)
+    for _ in range(steps):
+        m.step()
+        if len(m.points) > n:
+            return m.points[-1]
+    return None
+
+
+NEW_RULES = ("9.2.2", "11.2", "11.4.1", "14.5")
+
+
+def _b9_points(js):
+    """The upper-bound receivers' receives (b9.receive: the scripted pair at its best on the real robots, a palm block
+    with the wrist on its stop) of b9's first legal services js, each followed until its rally ends: (the receive's
+    result, the rally's point)."""
+    built, build = [], SPORT.build
+    SPORT.build = lambda cfg: built.append(build(cfg)) or built[-1]
+    try:
+        spec = SPORT.build(MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                                       action_level="high", level=3, params=PIN)).W.spec
+        svs = b9.services(max(js) + 1, 9, spec["ball"] | {"air_density_kg_m3": spec["air_density_kg_m3"]},
+                          spec["wind_max_m_s"])
+        out = []
+        for j in js:
+            cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1000 + j, first="A",
+                              action_level="high", level=3, params=PIN)
+            res = b9.receive(SPORT, cfg, svs[j])
+            out.append((res, built[-1].points[-1] if built[-1].points else _point(built[-1], 400)))
+        return out
+    finally:
+        del SPORT.build
+
+
+def test_exploit_holding_the_ball_is_a_catch():
+    """9.2.2 (the ball is hit, not caught or thrown; D3): one robot's contacts closer than ONE_ACTION_S are one hit, but
+    a hit whose contacts last more than HOLD_S from its first is a catch, a fault. Before, the window followed the
+    last contact without end: a ball left on the server's palm (649 contacts over 1.06 s) or dropped 0.3 m onto a
+    still palm (the palm's effective mass about 0.4 kg: the ball almost stops, its rebounds 0.05 s apart) was one
+    service hit (task 30, the degenerate plays, 11-01). The longest hit of normal play is well under HOLD_S (0.112 s
+    in 320 reference matches)."""
+    r = served()
+    for k in range(6):                                                   # 0.10 s of contacts 0.02 s apart: one hit
+        assert R.decide(r, touch(0, -1, 2.0 + 0.02 * k)) is None
+    for k in range(6, 10):                                               # 0.18 s: still one hit
+        assert R.decide(r, touch(0, -1, 2.0 + 0.02 * k)) is None
+    assert R.decide(r, touch(0, -1, 2.22))[:2] == (1, "9.2.2")           # 0.22 s: held
+    for lift in (0.0, 0.3):                                              # the world: the ball left on the palm, or
+        m = _high()                                                      # dropped onto it
+        t0, srv = float(m.W.data.time), m.half[m.team[m.server]]
+        _let_go(m, lift)
+        p = _point(m, 100)
+        assert p is not None and p["rule"] == "9.2.2" and p["service_fault"], (lift, p)
+        assert m.half[p["winner"]] == -srv and p["t"] - t0 <= math.sqrt(2 * lift / 9.81) + R.HOLD_S + 0.05, (lift, p)
+    got = _b9_points((0, 1, 2))                                          # normal play: the receives are hits
+    assert any(res.get("toucher") is not None for res, _ in got), got
+    for res, p in got:
+        assert p is None or p["rule"] not in NEW_RULES, (res, p)
+
+
+def test_exploit_interference_in_the_opponents_court():
+    """11.2 (a player may enter the opponent's space, court and free zone without interfering with the opponent's
+    play) and 11.4.1 (2025-2028: touching the ball or an opponent in the opponent's space): the net ends 1.25 m beyond
+    the sidelines, so a robot can walk round it into the other half (task 30, 11-01: 6 s at FALCON's 0.8 m/s; it then
+    pushed a receiver 1.15 m, unjudged). From the whistle, a robot touching an opponent robot in the opponent's space,
+    or standing past the net's plane within INTERFERE_M of the ball when an opponent hits it, is at fault; only past
+    the plane, away from the ball and touching no one, is no fault; teammates touching is no fault."""
+    r = served()                                                         # the referee alone
+    near = dict(touch(3, 1, 2.0, x=2.5), near=[0])
+    assert R.decide(r, near)[:2] == (1, "11.2")                         # (robot 0 of side -1 hinders side 1's hit)
+    bump = {"kind": "bump", "robots": [0, 3], "sides": [-1, 1], "t": 2.0, "point": [2.4, 1.0, 0.9]}
+    assert R.decide(served(), bump)[:2] == (1, "11.4.1")                # robot 0 in side 1's half: side -1's fault
+    assert R.decide(served(), dict(bump, point=[-2.4, 1.0, 0.9]))[:2] == (-1, "11.4.1")   # robot 3 in -1's half
+    assert R.decide(served(), dict(bump, robots=[2, 3], sides=[1, 1])) is None   # teammates
+    old = R.SERVE_S
+    R.SERVE_S = 1e9                                                      # (the walks below outlast the service clock)
+    try:
+        for case in ("far", "hinder", "push", "mates"):
+            m = _high()
+            W, srv = m.W, m.team[m.server]
+            h = m.half[srv]                                              # the serving side's half (-h: the receivers')
+            mate = next(i for i in range(4) if m.team[i] == srv and i != m.server)
+            rx, rx2 = sorted((i for i in range(4) if m.team[i] != srv), key=lambda i: -W.ground_xy(i)[1])
+            q = W.ground_xy(rx)                                          # (the receiver on the +y side)
+            if case == "mates":                                          # one receiver walks into the other
+                W.place(rx2, float(q[0]), float(q[1]) - 0.6, math.pi / 2)
+                W.command(rx2, {"type": "walk", "v": [0.6, 0.0, 0.0]})
+                touched = False
+                for _ in range(300):
+                    m.step()
+                    o, g = m._owner, W.data.contact.geom[:W.data.ncon]
+                    touched |= bool((np.sort(o[g], axis=1) == sorted((rx, rx2))).all(axis=1).any())
+                    assert not m.points, m.points
+                assert touched
+                continue
+            off = 1.6 if case == "far" else 0.75                         # past the plane, beside the receiver,
+            W.place(mate, float(q[0]), float(q[1]) + off, -math.pi / 2)  # facing it
+            for _ in range(30):
+                m.step()
+            if case == "push":
+                W.command(mate, {"type": "walk", "v": [0.6, 0.0, 0.0]})
+                p = _point(m, 400)
+                assert p is not None and (p["rule"], m.half[p["winner"]]) == ("11.4.1", -h), p
+                continue
+            b = W.data.xpos[W.pelvis[rx]].copy()                         # a service at the receiver's trunk, from
+            _serve_at(m, (b[0] + h * 1.2, b[1], b[2] + 0.8), (-h * 6.0, 0.0, -1.5))   # the net's side
+            p = _point(m, 150)
+            if case == "far":                                            # 1.6 m off: past the plane is no fault
+                assert m.rally.received and (p is None or p["rule"] not in NEW_RULES), p
+            else:
+                assert p is not None and (p["rule"], m.half[p["winner"]]) == ("11.2", -h), p
+    finally:
+        R.SERVE_S = old
+
+
+def _jump(W, i, up, T):
+    """Robot i put in the air as at a jump `up` m high whose top comes T s from now (its free joint's height and
+    vertical speed)."""
+    j = next(j for j in range(W.model.njnt) if W.model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE
+             and W.model.jnt(j).name.startswith(RB.prefix(i)))
+    a, v = W.model.jnt_qposadr[j], W.model.jnt_dofadr[j]
+    W.data.qpos[a + 2] += up - 0.5 * 9.81 * T * T
+    W.data.qvel[v + 2] = 9.81 * T
+    mujoco.mj_forward(W.model, W.data)
+
+
+def test_exploit_blocking_the_service_with_the_body():
+    """14.5 (blocking the service is a fault) with 14.1.1 (blocking: reaching higher than the top of the net, any part
+    of the body): before, only a palm above the net counted, so a forearm or a wrist above it met the service as a
+    receive. A standing G1's palm reaches about 1.37 m, under the 1.56 m net: only a jumping robot (the low level)
+    reaches above it; the world test puts a receiver with its arm raised at the top of a jump. Within NEAR_NET of the
+    net it is a block of the service (a fault); 1.5 m off the net the same contact is a receive."""
+    r = served()                                                         # the referee: the receiving side's elbow
+    ev = dict(touch(0, -1, 1.5, x=-0.4, z=1.7), part="body")             # above the net, 0.4 m from it
+    assert R.decide(r, ev)[:2] == (1, "14.5")
+    assert R.decide(served(), dict(ev, robot_x=-1.5, palm_x=-1.5)) is None       # 1.5 m off: a receive
+    assert R.decide(served(), dict(ev, palm_z=1.4)) is None                       # under the net's top: a receive
+    up_arm = [-2.8, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0] + list(RB.ARM_REST[7:])  # the left arm raised (palm about 1.37 m)
+    a0 = np.asarray(RB.ARM_REST, float)
+    for off in (0.45, 1.5):
+        m = _high()
+        W, srv = m.W, m.team[m.server]
+        h = m.half[srv]
+        rx = next(i for i in range(4) if m.team[i] != srv)
+        W.place(rx, -h * off, 0.0, math.pi if h < 0 else 0.0)            # facing the net
+        rows = [list(a0 + (np.asarray(up_arm) - a0) * min(1.0, (k + 1) / 40)) for k in range(150)]
+        assert W.command(rx, {"type": "plan", "groups": ["arms"], "q": rows}) is None
+        for _ in range(100):
+            m.step()
+        g = W.model.geom(f"{RB.prefix(rx)}left_elbow_link_sc0").id
+        e = W.data.geom_xpos[g].copy()
+        T, up = 0.06 if off < 1.0 else 0.25, 0.5
+        _jump(W, rx, up, T)
+        e[2] += up                                                       # the elbow at the jump's top
+        p0 = e - np.array([-h * 6.0 * T, 0.0, 0.0])                      # the ball 6 m/s level at it, T s off
+        p0[2] += 0.5 * 9.81 * T * T
+        _serve_at(m, p0, (-h * 6.0, 0.0, 0.0))
+        seen = []
+        n = len(m.points)
+        for _ in range(60):
+            seen += [e for e in m.step() if e["kind"] == "touch"]
+            if len(m.points) > n:
+                break
+        assert seen and seen[0]["robot"] == rx and seen[0]["part"] == "body", seen[:1]
+        p = m.points[-1] if len(m.points) > n else None
+        if off < 1.0:
+            assert p is not None and (p["rule"], m.half[p["winner"]]) == ("14.5", h), p
+        else:
+            assert m.rally.received and (p is None or p["rule"] != "14.5"), p
+
+
 def test_exploit_spec_matches_the_simulator():
     m = SPORT.build(DUEL)
     b = m.W.ball

@@ -157,6 +157,7 @@ class Volley(MatchBase):
                        walkerless=players if self.open and not PLAYER_WALKER else (), sensing_seed=cfg.seed)
         self.launches = 0                                    # practice: balls launched (practice_set)
         self.fall = R.Falls(self.n, FALL_UP_S)               # D11
+        self._owner = None                                   # (robot_contacts: geom -> robot)
         self.score = {s: 0 for s in self.order[:2]}
         self.half = {self.order[0]: -1, self.order[1]: 1}
         self.serving, self.last_server = self.order[0], {self.order[0]: None, self.order[1]: None}
@@ -270,10 +271,49 @@ class Volley(MatchBase):
             ev = dict(ev)
             if ev["kind"] in ("touch", "net"):
                 ev["side"] = self.side_of_robot(ev["robot"])
+            if ev["kind"] == "touch":
+                ev["near"] = self.intruders(ev["side"])
             out = R.decide(self.rally, ev)
+        for ev in () if out else self.robot_contacts():
+            out = R.decide(self.rally, ev)
+            if out:
+                break
         if out:
             self.end_rally(*out)
         return events
+
+    def intruders(self, side) -> list[int]:
+        """11.2 (referee.hinder): the robots of the side other than `side` standing in side's half (their pelvis past
+        the net's plane) within R.INTERFERE_M of the ball (horizontally)."""
+        b, out = self.W.ball.p, []
+        for j in range(self.n):
+            sj = self.side_of_robot(j)
+            if sj != side:
+                x, y = self.W.ground_xy(j)
+                if x * sj < 0 and math.hypot(x - b[0], y - b[1]) < R.INTERFERE_M:
+                    out.append(j)
+        return out
+
+    def robot_contacts(self) -> list[dict]:
+        """11.4.1 (referee.opponent_contact): the contacts between robots of the two sides after this control step's
+        last physics step, each a bump event (the robots, their halves, the contact point)."""
+        d = self.W.data
+        if self._owner is None:                              # geom -> its robot (-1: none)
+            self._owner = np.full(self.W.model.ngeom, -1, np.int64)
+            for g, i in self.W.owner.items():
+                self._owner[g] = i
+        g = d.contact.geom[:d.ncon]
+        if not len(g):
+            return []
+        a, b = self._owner[g[:, 0]], self._owner[g[:, 1]]
+        out = []
+        for k in np.nonzero((a >= 0) & (b >= 0) & (a != b))[0]:
+            i, j = int(a[k]), int(b[k])
+            si, sj = self.side_of_robot(i), self.side_of_robot(j)
+            if si != sj:
+                out.append({"kind": "bump", "robots": [i, j], "sides": [si, sj], "t": round(float(d.time), 4),
+                            "point": [float(x) for x in d.contact[int(k)].pos]})
+        return out
 
     def control(self):
         """The platform's part of a control step: the scripted pair's play (scripted.py: what plans, off this thread)."""
