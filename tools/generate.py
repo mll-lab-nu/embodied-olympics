@@ -815,7 +815,7 @@ def resource(d, t) -> dict:
 
 def seat_cpus(d, t) -> int:
     """The seat's vCPUs (one vCPU = one hardware thread): the track's seat budget, the same for every sport (Chi 10-31;
-    framework/task/defaults.toml [seat.cpus]: Athlete 4, Engineer 8). All of the seat's containers share them (one
+    framework/task/defaults.toml [seat.cpus]: 16 on both tracks). All of the seat's containers share them (one
     cpuset); a platform seat that its sport has not measured gets the same budget (core/platform_seat.py TRACK_CPUS,
     which must agree; a measured one: platform_seat_cpus)."""
     tr = track(d, t)
@@ -1710,7 +1710,8 @@ def pool(d, t) -> dict | None:
     mib = pool_mib
     if "cpus" in p:                                # Chi 10-31: one seat budget per track for every sport
         raise ValueError(f"[pool] cpus = {p['cpus']}: a seat's vCPUs are its track's budget (framework/task/"
-                         "defaults.toml [seat.cpus]: Athlete 4, Engineer 8), never a sport's; delete cpus")
+                         f"defaults.toml [seat.cpus]: {seat_cpus(d, t)} on the {track(d, t)} track), never a "
+                         "sport's; delete cpus")
     unknown = set(p) - {"memory", "gpus", "split", "pids"}
     if unknown:
         raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")

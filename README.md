@@ -16,7 +16,7 @@ Every sport PR follows the common standards in **[docs/STANDARDS_zh.md](docs/STA
 
 | | 中文 | English |
 |---|---|---|
-| [R](docs/STANDARDS.en.md#res) | 资源通用设定：座位 16 vCPU、世界 12、系统 2，一台 48 vCPU 机器；工程师座位 32g / pids 8192；GPU 只给人形工程师（半张 RTX PRO 6000）；平台座位按实测；每个 `docker run` 带 `--pids-limit` 和 `--memory` | Shared resources: seat 16 vCPU, world 12, system 2 on one 48-vCPU machine; Engineer seat 32g / pids 8192; GPU only for humanoid Engineer seats (half an RTX PRO 6000); platform seats sized by measurement; every `docker run` with `--pids-limit` and `--memory` |
+| [R](docs/STANDARDS.en.md#res) | 资源通用设定：座位 16 vCPU、世界 12、系统 2，一台 48 vCPU 机器；工程师座位 32g / pids 8192；GPU 档按证据设、不限于人形（半张 RTX PRO 6000；人形工程师默认给）；平台座位按实测；每个 `docker run` 带 `--pids-limit` 和 `--memory` | Shared resources: seat 16 vCPU, world 12, system 2 on one 48-vCPU machine; Engineer seat 32g / pids 8192; a GPU tier by evidence, not only humanoids (half an RTX PRO 6000; humanoid Engineer by default); platform seats sized by measurement; every `docker run` with `--pids-limit` and `--memory` |
 | [A](docs/STANDARDS.en.md#a) | 比赛与评测：规则贴近规则书；参考程序和对手够强（L1 < L2 < L3，冠军为最高级）；能力有对强对手的对照证据；复盘窗口固定；隐藏种子 | Competition & evaluation: rules close to the rulebook; strong reference and opponents (L1 < L2 < L3, champion on top); capability evidence against strong opponents; fixed review windows; hidden seeds |
 | [B](docs/STANDARDS.en.md#b) | 仿真真实性：A+B+C；×1、相机 L = 2；座位里的时间说法属实（`game time`） | Realism: A+B+C; x1, camera L = 2; time statements in the seat are true (`game time`) |
 | [C](docs/STANDARDS.en.md#c) | 接口与资源：赛道条件统一；提示词全从配置生成；练习选手是我们最强的程序，练得到比赛难点 | Interface & resources: one rule for tracks; prompts generated from config; the practice player is our strongest program and drills the hard parts |
