@@ -1,35 +1,37 @@
 """Baseball's practice partner: the black-box practice player (sport.toml [devworld.practice_player]; core/practice_player.py serves it).
 
-A player program of its own, written for practice only: none of the scripted team's levels (scripted.py, tactics.py)
-and not the reference players (builtin_players.py, lowlevel/reference); it shares no code with them and imports none
-of the sport's modules. It runs in its own container next to a seat's practice service and plays the other side of a
-practice world through the player's interface only: its side's observation (the whitelisted state: the game, its
-robots' bodies, its stations; the camera images: its robots' head cameras, the broadcast and the centre-field camera)
-and /spec; its acts are the low level's commands (plan, joints, drop_bat, batch), as a player's (no walking policy).
-No ground truth, no simulator. numpy + Pillow only; its motions are its own joint plans (motions.json, made by fit.py
-offline in the public world).
+A player program of its own, written for practice only: none of the scripted team's levels (scripted.py, tactics.py,
+the BOSS); it imports none of the sport's modules. It runs in its own container next to a seat's practice service and
+plays the other side of a practice world through the player's interface only: its side's observation (the
+whitelisted state: the game, its robots' bodies, its stations; the camera images: its robots' head cameras, the
+broadcast and the centre-field camera) and /spec; in mode strong also its own side's ground truth of the ball
+(observation game.practice_truth: the ball's position, velocity and holder; sport.toml truth_state, plugin.py: given to the
+practice player's seat only, never to yours). Its acts are the low level's commands (plan, joints, drop_bat, batch),
+as a player's. numpy + Pillow only; its motions are its own joint plans (motions.json, made by fit.py offline in the
+public world).
 
-  perception  the white ball in each tile (bright, unsaturated, compact; on the fixed cameras not white in the last
-              frames: the chalk, the bases and the plate stay), a ray per detection from the camera's pinhole model
-              (/spec cameras; a head camera from its robot's pose), triangulated when two cameras see it at once
+  modes       /spec practice_player.mode (the practice world's scene {"practice_player": "strong" | "l1"}, plugin.py):
+              strong (the default): the ball's truth, the swing table recorded at 2 ms (motions.json swing), its
+              pitches at four spots of the zone (AIMS); l1 (about level 1): the cameras only, the older swing table
+              (motions.json swing_l1), its pitches at the zone's middle
+  perception  (l1, and strong without the truth) the white ball in each tile (bright, unsaturated, compact; on the
+              fixed cameras not white in the last frames: the chalk, the bases and the plate stay), a ray per detection
+              from the camera's pinhole model (/spec cameras), triangulated when two cameras see it at once
   tracking    a flight model of its own (gravity, quadratic drag), the start state fitted to the rays by
-              Gauss-Newton; on the ground a straight roll slowing down (fitted from the ground points)
+              Gauss-Newton (strong: the start state is the ball's true state at each observation)
   pitcher     an underhand pitch from the rubber (motions.json pitch: its table of release timings and waist turns
-              against where the ball crosses the plate), aimed at the zone's middle (a little off it with no balls);
-              about a second after each placing
+              against where the ball crosses the plate), about a second after each placing; it corrects its aim by
+              where it saw its pitches cross
   catcher     crouched behind the plate as placed, its glove kept where the placing puts it (moved up to a pitch, it
               met the batter's bat: catcher's interference)
-  legs        a robot that runs (a runner, the fielder after the ball) is on the partner's own legs-only policy
-              (LegPolicy: legs_v1.npz, every observation, 50 Hz), forward and turning only (no sideways or backward
-              steps: the power meter's caps); standing, on the walking service
-  fielders    the nearest one runs to where the batted ball comes to rest (its predicted stop, else where it was
-              last seen); the first baseman covers first; the others hold their stations. It does not pick a ball
-              up from the ground: on its own leg joints at the fixed gains a G1 falls getting up from a crouch deep
-              enough for the glove to reach the ground (and the walking policy has no height command)
+  legs        a robot that runs (a runner, a fielder stepping off a base path) is on the partner's own legs-only
+              policy (LegPolicy: legs_v1.npz, every observation, 50 Hz), forward and turning only (no sideways or
+              backward steps: the power meter's caps)
+  fielders    they hold their stations and step off the base paths a runner may take; it does not field the ball
   batter      the bat to a loaded slot at each placing (motions.json swing: slot), on a pitch it predicts to cross
               the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
-              else takes the pitch; after contact it drops the bat and runs to first
-  runners     forced runners run to the next base; the others stay (a fly in the air: back to their base)
+              else takes the pitch; after contact it drops the bat and runs through first
+  runners     forced runners run to the next base, others while the batted ball is far from it
   timing      it observes every 2 control steps (its legs' 50 Hz) and reads the images every 4
 
     Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
@@ -53,6 +55,7 @@ DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in
 HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 320, 180)   # a head camera: the D435i forward, left, up on the trunk,
                                                        # level on it, 42.5 deg, 320 x 180 (match.py)
 LINEUP = ("b1", "b2", "b3", "b4", "b5")
+MODES = ("strong", "l1")          # its modes (/spec practice_player.mode; plugin.py practice_config): strong the default
 FIELDERS = ("pitcher", "catcher", "first", "short", "centre")
 WHITE = 205                       # a ball pixel: every channel at least this, the channels within SAT
 SAT = 40
@@ -325,6 +328,11 @@ def seg_dist(p, a, u, s0, s1):
 
 
 # =========================================================================================== the team
+def mode_of(spec) -> str:
+    m = str(((spec or {}).get("practice_player") or {}).get("mode") or "strong")
+    return m if m in MODES else "strong"
+
+
 class Partner:
     """The practice partner's whole side (one seat): its batting lineup or its five fielders, by the game's state."""
 
@@ -337,18 +345,22 @@ class Partner:
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
+    AIMS = ((-0.12, 0.42, 0.5), (-0.20, 0.53, 0.2), (-0.12, 0.64, 0.15), (0.0, 0.64, 0.15))
+    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: low and away, away on the edge,
+    # high and away, high in the middle
     AIM_GAIN, AIM_MAX = 0.4, 0.5         # its pitch's aim: the share of each miss it corrects, the largest bias (m)
     LEARN_S = 0.5                        # s: the part of its pitch's flight it learns from (the flight about 0.8 s)
 
     def __init__(self, spec, seat, seed=0, lead=None):
         self.seat = seat
+        self.mode = mode_of(spec)
         self.field = Field(spec)
         self.rng = np.random.default_rng([int(seed), 4127])
         self.eyes = Eyes(spec)
         mot = json.loads((HERE / "motions.json").read_text())
         self.pitch = mot["pitch"]
         self.ptab = np.asarray(self.pitch["table"]["rows"], float)
-        self.swing = mot["swing"]
+        self.swing = mot["swing" if self.mode == "strong" else "swing_l1"]
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
         self.legs = RunLegs(spec)
@@ -398,14 +410,18 @@ class Partner:
             self.place_at = None
             cmds += self.placed(g, robots, k)
         look = k % self.LOOK == 0                         # the images every LOOK steps (its legs every observation)
+        ball = (g.get("practice_truth") or {}).get("ball") if self.mode == "strong" else None
         if g.get("stage") in ("pitch", "play"):
+            if ball is not None:                          # mode strong: the ball's truth at every observation
+                self.see_truth(g, ball, t)
             if look:
-                self.see(g, robots, self.eyes.rays(view), t)
+                if ball is None:
+                    self.see(g, robots, self.eyes.rays(view), t)
                 cmds += (self.batting(g, robots, k, t) if g.get("batting") == "you" else
                          self.fielding(g, robots, k, t))
             cmds += self.steer(robots)
         cmds += self.settle(robots, k)
-        if g.get("stage") == "ready" and look:
+        if g.get("stage") == "ready" and look and ball is None:
             self.eyes.rays(view)                         # the fixed cameras' history (the static whites)
         cmds = [c for c in cmds if c is not None][:9]
         if not cmds:
@@ -449,13 +465,26 @@ class Partner:
         return out
 
     # ------------------------------------------------------------------ pitching
-    def pitch_cmd(self, g, st, k) -> dict:
-        """The underhand pitch about a second after the placing, aimed at the zone's middle (with no balls a little
-        off it, drawn from its own stream): the table's entry nearest the aim."""
+    def pitch_aim(self, g) -> tuple[float, float]:
+        """Where its next pitch is aimed at the zone's plane (y, z; m). Mode strong: one of its spots (AIMS, all in the
+        zone, drawn by their shares from its own stream), a little off it (its spot study, 4 half-innings a spot
+        against the reference: low and away 0.25 runs a half-inning, away on the edge 0.5, high in the middle 1.75,
+        high and away 2.0, away 2.5, the zone's middle 4.0, low 3.75). Mode l1: the zone's middle (with no balls a
+        little off it)."""
+        if self.mode == "strong":
+            w = np.array([a[2] for a in self.AIMS])
+            y, z, _ = self.AIMS[int(self.rng.choice(len(w), p=w / w.sum()))]
+            return y + float(self.rng.uniform(-0.03, 0.03)), z + float(self.rng.uniform(-0.03, 0.03))
         y, z = 0.0, 0.53
         if g.get("balls", 0) == 0 and g.get("strikes", 0) < 2:
             y += float(self.rng.uniform(-0.05, 0.08))
             z += float(self.rng.uniform(-0.06, 0.06))
+        return y, z
+
+    def pitch_cmd(self, g, st, k) -> dict:
+        """The underhand pitch about a second after the placing, at its aim (pitch_aim): the table's entry nearest the
+        aim less its learned bias."""
+        y, z = self.pitch_aim(g)
         tab = self.ptab
         ay, az = y - self.aim_bias[0], z - self.aim_bias[1]
         i = int(np.argmin(np.hypot(tab[:, 4] - ay, tab[:, 5] - az)))
@@ -485,6 +514,13 @@ class Partner:
             return
         aim, self.pitched = self.pitched, None
         tr = self.track
+        if tr is not None and getattr(tr, "true", False) and self.crossing is not None:   # mode strong: the true
+            miss = np.asarray(self.crossing[1][1:3], float) - np.asarray(aim, float)        # flight's crossing
+            if np.abs(miss).max() <= 1.0:
+                self.aim_bias = np.clip(self.aim_bias + self.AIM_GAIN * miss, -self.AIM_MAX, self.AIM_MAX)
+                self.log.append({"k": self.k, "crossed": np.round(self.crossing[1][1:3], 3).tolist(),
+                                 "bias": self.aim_bias.round(3).tolist()})
+            return
         if tr is None or tr.p0 is None or not hasattr(tr, "first"):
             return
         early = Track(tr.t0, tr.p0, tr.v0)                # its rays of the flight's first LEARN_S only (later ones
@@ -502,6 +538,23 @@ class Partner:
                          "bias": self.aim_bias.round(3).tolist()})
 
     # ------------------------------------------------------------------ seeing the ball
+    def see_truth(self, g, ball, t):
+        """Mode strong: the ball's true state (game.practice_truth). The pitch in flight before the plate: its track starts
+        at the true state (re-set at every observation), and where it crosses the plate's middle plane; afterwards a
+        batted ball's points."""
+        p, v = np.asarray(ball["pos"], float), np.asarray(ball["vel"], float)
+        free = ball.get("held_by") is None
+        before = self.t_cross is None or t < self.t_cross - 0.02
+        if g.get("stage") == "pitch" and free and before and v[0] < -1.0 and p[0] > self.field.zone_x + 0.05:
+            self.track = Track(t, p, v)
+            self.track.true = True
+            self.cross()
+            return
+        if free and self.track is not None and not before and (g.get("batted") is not None or g.get("phase") == "live"):
+            if self.batted is None:
+                self.batted = []
+            self.batted.append((t, p))
+
     def see(self, g, robots, rays, t):
         """This frame's rays into the pitch's flight (until it reaches the plate) or the batted ball's estimates."""
         if not rays:
@@ -606,7 +659,7 @@ class Partner:
         r = self.field.r_ball
         if abs(p[1]) > half + r + m or not lo - r - m <= p[2] <= hi + r + m:
             return None
-        if len(self.track.obs) < 4:
+        if len(self.track.obs) < 4 and not getattr(self.track, "true", False):
             return None
         if np.abs(np.asarray((st.get("targets") or st["joints"])[12:]) - self.swing["slot"]).max() > 0.2:
             return None                                   # not in the slot (a swing's first row would jump)
