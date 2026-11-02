@@ -350,6 +350,9 @@ class Team:
             infos = [self.do(c, reach) for c in low["cmds"]]
             bad = [x["rejected"] for x in infos if "rejected" in x]
             return {"rejected": "; ".join(bad)} if bad else {}
+        if kind == "release" and low.get("group") == "legs" and low.get("walker") != "stand" and \
+                low.get("entity") in R_OF:      # the runner takes the legs back at its walking height (v2: a lower
+            self.runner_height(low["entity"])   # left in force crouched it at once from the plan's stance, 2.2-3.1 kW)
         if self.OPEN and kind == "reach":
             i = m.robot_of(self.side, low["entity"])
             if i is None:
