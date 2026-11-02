@@ -233,6 +233,26 @@ def test_placement_interference_adds_10_s_and_one_foul():
     assert w.referee.fouls["yellow"] == 1
 
 
+def test_placement_interference_is_timed_over_the_team():
+    """soccer_ssl-11 (Chi 11-02): the 2 s of interference run over the whole non-placing team: two robots taking turns
+    inside the stadium (each under 2 s) are called once the team's time has run out."""
+    setup()
+    w = world()
+    sideline(w, keep=(Y1, Y2))
+    place(w, Y1, 2.5, -1.0)  # on the line from (2, -3) to (3, 1)
+    place(w, Y2, 6.0, 4.0)
+    ball(w, 2.0, -3.0)
+    _placing(w, "blue", (3.0, 1.0))
+    run(w, 1.5)
+    place(w, Y1, 6.0, -4.0)   # Y1 leaves after 1.5 s, Y2 steps in at once
+    place(w, Y2, 2.8, 0.2)
+    run(w, 0.4)
+    assert not events(w, "BOT_INTERFERED_PLACEMENT")
+    run(w, 0.4)               # nobody stayed 2 s, the team did
+    e = events(w, "BOT_INTERFERED_PLACEMENT")
+    assert len(e) == 1 and e[0]["foul"], e
+
+
 def test_placement_unreachable_ball_is_placed_by_the_referee():
     """§5.2: a ball in a goal (or behind it, or in a field corner) is not placed by the robots."""
     setup()
