@@ -19,6 +19,7 @@ import ball as BL
 import field as F
 import robots as R
 import simplify
+from bodies.control.kinematics import Kinematics
 
 DT = 0.01
 CROUCH_S, STAND_S = 1.0, 1.0                               # s: down and up (0.8 s falls; at 1.5 s each the
@@ -133,16 +134,28 @@ def crouched(pelvis_z: float) -> bool:
     return pelvis_z < R.CROUCHED_Z
 
 
+class _Kinematics(Kinematics):
+    """The robot library's IK with its moving self-collision pairs found once per set of joints (speed-up item 10:
+    3-4 ms of Python in every solve with the avoidance, a glove's reach every 10 steps; the model's pairs are fixed,
+    so the same pairs: bit for bit)"""
+
+    def _moving_pairs(self, joints):
+        key = tuple(np.asarray(joints).tolist())
+        found = self.__dict__.setdefault("moving", {})
+        if key not in found:
+            found[key] = super()._moving_pairs(joints)
+        return found[key]
+
+
 class Reach:
     """The glove to a point standing: the robot library's IK (bodies/control/kinematics.py, every self-collision pair
     2 cm apart) of the pocket over the waist (yaw, pitch) and the glove arm, the pelvis where it is."""
 
     def __init__(self):
-        from bodies.control.kinematics import Kinematics
         with tempfile.NamedTemporaryFile("w", suffix=".xml", delete=False) as f:
             f.write(R.ik_xml(R.PITCHER))
         try:
-            self.K = Kinematics(f.name)
+            self.K = _Kinematics(f.name)
         finally:
             os.unlink(f.name)
 

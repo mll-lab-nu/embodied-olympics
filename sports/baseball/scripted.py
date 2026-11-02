@@ -34,6 +34,7 @@ the holder brings the ball into the infield (time).
 """
 from __future__ import annotations
 
+import copy
 import functools
 import math
 import os
@@ -151,21 +152,22 @@ def runner_legs(level: int | None = None) -> tuple:
     return f"{RUNNER_POLICY}-{'platform' if level is None else f'L{level}'}", install, walking
 
 
-_RUNNER_WEIGHTS: dict = {}                      # policy module -> its Runner's weights, read-only, one per process
+_RUNNER_WEIGHTS: dict = {}                      # policy module -> a Runner never stepped, its weights read-only
 
 
 def shared_runner(mod):
     """mod.Runner() on weights shared by every robot's runner: each Runner makes its own float64 copy of the ~3 MB
     weights (five to nine in a match missed the cache at every tick); the first one's arrays, read-only, serve every
-    later one (the same values: bit for bit). runner/ stays byte-identical to beach volleyball's copy."""
-    pol = mod.Runner()
-    w = _RUNNER_WEIGHTS.get(mod.__name__)
-    if w is None:
-        w = _RUNNER_WEIGHTS[mod.__name__] = (pol.layers, pol.mean, pol.std)
-        for x in (*(a for layer in pol.layers for a in layer), pol.mean, pol.std):
+    later one (the same values: bit for bit). The first Runner() is kept as it was built (never stepped) and every
+    robot's is a deep copy of it with the weights shared: the weights file read once (speed-up item 10: 40-50 ms an
+    install, in the program's step). runner/ stays byte-identical to beach volleyball's copy."""
+    first = _RUNNER_WEIGHTS.get(mod.__name__)
+    if first is None:
+        first = _RUNNER_WEIGHTS[mod.__name__] = mod.Runner()
+        for x in (*(a for layer in first.layers for a in layer), first.mean, first.std):
             x.flags.writeable = False
-    pol.layers, pol.mean, pol.std = w
-    return pol
+    shared = (first.layers, *first.layers, *(a for layer in first.layers for a in layer), first.mean, first.std)
+    return copy.deepcopy(first, {id(x): x for x in shared})
 
 
 def warm(open_control: bool = False):
@@ -173,8 +175,8 @@ def warm(open_control: bool = False):
     releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the BOSS too,
     match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
     stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
-    arbiter the receiver's table and models (receiving.warm) and the quick throw's releases (throwing._releases) and
-    inverse-dynamics model (throwing.InvDyn)."""
+    arbiter the receiver's table and models (receiving.warm), the quick throw's releases (throwing._releases) and
+    inverse-dynamics model (throwing.InvDyn) and the runner's weights (shared_runner)."""
     key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
@@ -190,6 +192,9 @@ def warm(open_control: bool = False):
         throwing._releases("runner")            # the quick throw's releases on the runner (its first call ~0.1 s)
         throwing._INV.setdefault("glove", throwing.InvDyn("glove"))   # its inverse dynamics' arm model (speed-up
         #                                         item 10: compiled from XML, 40-60 ms in the first quick throw's step)
+    if open_control:                            # the runner's weights (speed-up item 10: read in its first
+        import importlib                        # robot's install, 40-50 ms)
+        shared_runner(importlib.import_module(RUNNER_POLICY))
 
 
 class FastReach(fielding.Reach):
