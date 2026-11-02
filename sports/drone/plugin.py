@@ -647,7 +647,10 @@ OPPONENT_TEXT = {
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-11+core-0.2", [HERE], ("render",)
+    # revision: sport.toml [sport] revision, the one place it is bumped (final.json and the episode header carried a
+    # hard-coded "drone-race-11+core-0.2" since revision 12; integration batch 2, 11-02, as stuntcar-12 did)
+    name, protocol, source_dirs, workers = "drone", "realtime", [HERE], ("render",)
+    revision = _decl()["sport"]["revision"]
 
     def build(self, cfg):
         return Drone(cfg)

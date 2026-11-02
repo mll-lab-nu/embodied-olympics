@@ -1079,3 +1079,9 @@ def test_peer_process_runs_on_the_platform_seat_cpus():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+
+
+def test_revision_is_the_declared_one():
+    """final.json and the episode header carry sport.toml's revision (it was a hard-coded "drone-race-11+core-0.2")."""
+    with open(HERE / "sport.toml", "rb") as f:
+        assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
