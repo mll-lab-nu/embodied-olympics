@@ -178,7 +178,20 @@ def head_camera(m, d, robot: str) -> dict:
     pos, R = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)          # MuJoCo camera: looks along -z, image up = +y
     return {"name": f"robot{robot[1]}", "pos": [float(x) for x in pos],
             "lookat": [float(x) for x in pos - R[:, 2]], "up": [float(x) for x in R[:, 1]],
-            "fovy_deg": SC.CAM_FOVY_DEG, "width": SC.TILE[0], "height": SC.TILE[1]}
+            "fovy_deg": SC.CAM_FOVY_DEG, "width": SC.TILE[0], "height": SC.TILE[1], "mount": head_mount(m, c, robot)}
+
+
+def head_mount(m, c: int, robot: str) -> dict:
+    """soccer-rc-12 (SPECLEAK 11-02): where the head camera sits on its robot, the only pose /spec gives of it (core
+    0.5.15 drops the world pose of a camera with a `mount`; before, /spec gave the camera's true world pose, i.e. the
+    robot's exact pose, also in the formats without exact self-localization)."""
+    import mujoco
+    body = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.cam_bodyid[c])) or ""
+    return {"body": body[len(robot) + 1:] if body.startswith(robot + ":") else body,
+            "position_m": [round(float(x), 5) for x in m.cam_pos[c]],
+            "quat_wxyz": [round(float(x), 6) for x in m.cam_quat[c]],
+            "convention": "MuJoCo camera in the body's frame: looks along its -z, image up = its +y; it turns with "
+                          "the head joints (robot.head)"}
 
 
 DECENTRAL_FORMATS = ("team", "team_match")   # the one-seat-per-robot formats, both levels (Chi 2026-10-22): no exact
@@ -1057,8 +1070,8 @@ class Soccer:
                                "that step (use the state of the frame's step for a frame), and head_chain gives it for "
                                "any angles: T_trunk_yaw . Rot(yaw_axis, yaw) . T_yaw_pitch . Rot(pitch_axis, pitch) . "
                                "T_pitch_cam; the trunk's pose is your robot's pose (x, y, yaw) with the IMU's roll and "
-                               "pitch, at trunk_height above the floor. The `cameras` list of this spec holds world "
-                               "poses of the moment the spec was read: use the robot's state instead"},
+                               "pitch, at trunk_height above the floor. The `cameras` list of this spec gives each head "
+                               "camera's mount and intrinsics, no world pose (soccer-rc-12)"},
             "penalties": {"removal_s": S.PENALTY_S, "increment_s": S.PENALTY_INC_S, "ball_holding_s": S.HOLD_S,
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "

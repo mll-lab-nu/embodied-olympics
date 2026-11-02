@@ -115,6 +115,18 @@ class TaskSpec(unittest.TestCase):
         self.assertNotIn("70", txt)
         self.assertIn("maximize your total score; there is no target to stop at", txt)
 
+    def test_solo_result_text(self):
+        """A solo format's result_text says what its score is, before the success line; without one the text is the
+        generic sentence."""
+        slots = {"sides": [{"kind": "entrant", "seats": [{"id": "A"}]}]}
+        d = {"formats": {"f": {"opponent": False, "success": {"score_at_least": 1}}}}
+        plain = spec.termination_text(d, "f", slots)
+        self.assertEqual(plain, "You play alone; success is a valid, complete match with a score of at least 1.")
+        d["formats"]["f"]["result_text"] = "your score is your best round's progress."
+        self.assertEqual(spec.termination_text(d, "f", slots),
+                         "You play alone; your score is your best round's progress; success is a valid, complete "
+                         "match with a score of at least 1.")
+
     def test_slots_platform_and_teams(self):
         _, _, _, ts, _ = built(TT_HIGH)
         sides = ts["slots"]["sides"]

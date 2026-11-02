@@ -64,17 +64,55 @@ def own_hook(obj, name) -> bool:
     return f is not None and f is not getattr(MatchBase, name, None)
 
 
+CAMERA_POSE = ("pos", "lookat", "up")   # a camera definition's world pose (renderers.base.CameraDef)
+_SPEC_CAMS = "_ro_spec_cameras"         # on the Match: each camera's first-seen pose and the ones seen moving (spec_cameras)
+
+
+def _pose(c: dict):
+    try:
+        return tuple(round(float(x), 9) for k in CAMERA_POSE for x in c[k])
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def spec_cameras(m, seat) -> list[dict]:
+    """/spec `cameras` (core 0.5.15, SPECLEAK 11-02): each of the seat's cameras with its intrinsics, and its world
+    pose (pos, lookat, up) only for a camera that stays where it was first seen. /spec never carries live world state:
+    the pose of a camera that moves with a robot is the robot's true pose, which an observation contract may withhold
+    (core <= 0.5.14 read Match.cameras() at every request and gave it). A camera the sport declares with a `mount` (it
+    moves with a body; `mount` says where on the body) never shows a world pose; any other camera shows the pose of
+    the core's first read of it, and none from the read at which its pose differs from that one. The Service reads
+    every seat's cameras when it builds the match (step 0), so a camera of step 0 is compared with its step-0 pose; a
+    sport whose robot-mounted camera appears only later must declare its mount."""
+    cams = [dict(c) for c in (m.cameras(seat) or [])]
+    st = m.__dict__.setdefault(_SPEC_CAMS, {}) if hasattr(m, "__dict__") else {}
+    ref = st.setdefault(("first", seat), {})
+    moved = st.setdefault(("moved", seat), set())
+    from renderers.base import CameraDef
+    out = []
+    for c in cams:
+        name, p = c.get("name"), _pose(c)
+        ref.setdefault(name, p)
+        if p is None or ref[name] != p:
+            moved.add(name)
+        intr = CameraDef.from_dict(c).intrinsics()
+        if "mount" in c or name in moved:
+            c = {k: v for k, v in c.items() if k not in CAMERA_POSE}
+        out.append(dict(c, **intr))
+    return out
+
+
 def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
-    """The sport's part of /spec: the action layer's commands, the camera definitions with their intrinsics, the
-    rule constants of sport.toml [spec] and the tiebreak text, plus anything Sport.spec() adds."""
+    """The sport's part of /spec: the action layer's commands, the camera definitions with their intrinsics (a world
+    pose only for a fixed camera: spec_cameras), the rule constants of sport.toml [spec] and the tiebreak text, plus
+    anything Sport.spec() adds."""
     out = {}
     schema = layer.schema(m, seat) if hasattr(layer, "schema") else {}
     if schema:
         out["actions"] = schema
-    cams = m.cameras(seat) if own_hook(m, "cameras") else []
+    cams = spec_cameras(m, seat) if own_hook(m, "cameras") else []
     if cams:
-        from renderers.base import CameraDef
-        out["cameras"] = [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
+        out["cameras"] = cams
     out.update(decl.get("spec") or {})
     if (decl.get("tiebreaks") or {}).get("text"):
         out["tiebreaks"] = decl["tiebreaks"]["text"]
@@ -340,6 +378,12 @@ class Service(Views, PhaseRules):
         # core 0.5.6 (core/platform_seat.py): a platform side that plays as a player seat (sport.toml [platform_seat])
         self.cfg = cfg = platform_seat_mod.config(cfg, self.decl, self.ts, environ)
         self.m = sport.build(cfg)
+        if own_hook(self.m, "cameras"):          # core 0.5.15: /spec's cameras are compared with step 0 (spec_cameras)
+            for s in cfg.seats:
+                try:
+                    spec_cameras(self.m, s)
+                except Exception:  # noqa: BLE001  (a seat whose cameras fail now gets no world pose in /spec)
+                    pass
         self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
                               act_rule=self.ts.runtime.get("act_rule")) for s in cfg.seats}

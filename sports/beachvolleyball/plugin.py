@@ -572,7 +572,19 @@ def head_camera(m, d, i, name):
     c = m.camera(f"{RB.prefix(i)}{RB.CAMERA}").id
     pos, Rc = d.cam_xpos[c], d.cam_xmat[c].reshape(3, 3)
     return {"name": name, "pos": [float(x) for x in pos], "lookat": [float(x) for x in pos - Rc[:, 2]],
-            "up": [float(x) for x in Rc[:, 1]], "fovy_deg": float(m.cam_fovy[c]), **HEAD}
+            "up": [float(x) for x in Rc[:, 1]], "fovy_deg": float(m.cam_fovy[c]), **HEAD, "mount": head_mount(m, c, i)}
+
+
+def head_mount(m, c, i) -> dict:
+    """SPECLEAK (11-02, core 0.5.15): where robot i's head camera sits on its body, the only pose /spec gives of it
+    (the core drops the world pose of a camera with a `mount`; the reference reads its own robot's state and /spec
+    head_camera, never a camera's world pose)."""
+    body = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.cam_bodyid[c])) or ""
+    pre = RB.prefix(i)
+    return {"body": body[len(pre):] if body.startswith(pre) else body,
+            "position_m": [round(float(x), 5) for x in m.cam_pos[c]],
+            "quat_wxyz": [round(float(x), 6) for x in m.cam_quat[c]],
+            "convention": "MuJoCo camera in the body's frame: looks along its -z, image up = its +y"}
 
 
 # ------------------------------------------------------------------------------------------------ action layers
@@ -914,7 +926,8 @@ class VolleySport:
                 skill["open_control"].pop("walker_usage", None)
                 skill["open_control"].pop("walker", None)
         pinhole = lambda c: dict(c, **CameraDef.from_dict(c).intrinsics())          # noqa: E731
-        return {**skill, "cameras": [pinhole(c) for c in cams],
+        from core.service import CAMERA_POSE                        # no world pose of a head camera (core 0.5.15)
+        return {**skill, "cameras": [{k: v for k, v in pinhole(c).items() if k not in CAMERA_POSE} for c in cams],
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,
                                 "looks": "the real G1's head camera (the D435i's colour camera where Unitree's URDF "
                                          "puts it, mounted level) fixed on the trunk: pos, forward and up in the "

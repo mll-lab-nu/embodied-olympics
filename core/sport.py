@@ -10,7 +10,9 @@ imports another sport. A sport answers four questions, one group of functions ea
   referee      Match.phase() -> Phase      Match.scores() -> {side: n}   Match.tiebreaks() -> [(name, rule)]
                optional: to_move(), forfeit(), resume(), retire(), ranking()
   observation  Match.observe(seat, query) -> dict (own body + referee information, whitelisted in sport.toml)
-               Match.cameras(seat, query) -> [camera definitions] (drawn by the task's renderer, renderers/)
+               Match.cameras(seat, query) -> [camera definitions] (drawn by the task's renderer, renderers/; a camera
+               that moves with a body adds `mount`, where it sits on the body: /spec then gives no world pose,
+               core 0.5.15 service.spec_cameras)
 
 Optional hooks have defaults in MatchBase; none of them is required by every sport, and the core never branches on a
 sport. Stage-0 hooks (all optional): sides != seats (MatchConfig.sides, Match.entities: one act in flight per entity),
