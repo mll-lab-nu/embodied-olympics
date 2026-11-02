@@ -94,6 +94,14 @@ def _evaluator():
     return _mod(HERE / "lowlevel" / "evaluator.py", "bb3_eval")
 
 
+def _screen_hooks():
+    """The screening hooks (screen/hooks.py), or None where they are not: the sport's image (tools/sportlib leaves
+    screen/ out of the simulator, as it leaves the repository's framework/ out); a test's screening part then runs
+    with the host's suite only, its world part everywhere."""
+    path = HERE / "screen" / "hooks.py"
+    return _mod(path, "bb3_hooks") if path.exists() else None
+
+
 def _run(m, steps):
     for _ in range(steps):
         if m.phase().state != "playing":
@@ -917,11 +925,13 @@ def test_exploit_sixteen_check_balls_in_turn():
     assert w.score == {"A": 6, "B": 8} and w.end_reason == "check_balls" and w.winner == "B", (w.score, w.end_reason)
     assert w.stops[-1]["kind"] == "end" and w.stops[-1]["last"]["kind"] == "held_ball" and m.unit() == W.GAME_UNITS
     assert m.final_fields()["check_balls"] == {"played": 16, "of": 16, "replays": 0}
-    # the screening's stoppage counts include the 16th check ball's own stoppage (the end's `last`; agent BR)
-    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
-    sm = hooks.summary({"scores": m.scores(), "winner": w.winner, "final_fields": m.final_fields()}, {})
-    assert sum(n for k, n in sm["stops"].items() if not k.startswith("end:")) == W.GAME_UNITS, sm["stops"]
-    assert sm["stops"]["held_ball:loose ball"] == 3 and sm["stops"]["end:"] == 1, sm["stops"]  # (n = 7, 11, 15)
+    # the screening's stoppage counts include the 16th check ball's own stoppage (the end's `last`; agent BR; the
+    # host's suite: no screen/ in the image)
+    hooks = _screen_hooks()
+    if hooks is not None:
+        sm = hooks.summary({"scores": m.scores(), "winner": w.winner, "final_fields": m.final_fields()}, {})
+        assert sum(n for k, n in sm["stops"].items() if not k.startswith("end:")) == W.GAME_UNITS, sm["stops"]
+        assert sm["stops"]["held_ball:loose ball"] == 3 and sm["stops"]["end:"] == 1, sm["stops"]  # (n = 7, 11, 15)
     mb = SPORT.build(dataclasses.replace(TEAM, first="B"))
     assert mb.w.schedule == ["B", "A"] * 8 and mb.w.holder == "B1"
 
@@ -1461,7 +1471,7 @@ def test_exploit_level_score_recorded_as_a_draw():
     the fixture allows one (E39); a score that is not level is decided by points."""
     from core import outcome
 
-    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
+    hooks = _screen_hooks()  # (None in the image: the summary's part runs with the host's suite)
     grade = _mod(HERE / "grade.py", "bb3_grade")
     assert DECL["tiebreaks"]["order"] == ["points", "coin_toss"] and DECL["tiebreaks"]["draw_after"] == "points"
     for score, level in (({"A": 3, "B": 3}, True), ({"A": 2, "B": 4}, False)):
@@ -1475,16 +1485,18 @@ def test_exploit_level_score_recorded_as_a_draw():
         rules = dict(m.tiebreaks())
         ff = m.final_fields()
         res = {"scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "final_fields": ff}
-        sm = hooks.summary(res, {})
+        sm = hooks.summary(res, {}) if hooks is not None else None
         g = grade.evaluate({"sport_fields": ff})
+        if sm is not None:  # the screening's summary: a level score is no win for either side, a draw
+            assert (not sm["won"] and sm["draw"]) if level else not sm["draw"], (level, sm)
         if level:
             assert w.end_reason == oc.decided_by == "coin_toss" and ff["level_score"] and rules["points"](m) is None
-            assert oc.winner == w.winner and not sm["won"] and sm["draw"] and g["end_coin_toss"] == 1, (oc, sm)
+            assert oc.winner == w.winner and g["end_coin_toss"] == 1, oc
             assert g["end_check_balls"] == 1 and g["end_time_cap"] == 0, g  # when it ended, whatever decided it
             assert ff["level_end"] == {"score": {"A": 3, "B": 3}, "after": "check_balls", "result": "coin_toss",
                                        "coin_toss_winner": w.winner}, ff["level_end"]
         else:
-            assert w.end_reason == "check_balls" and oc.decided_by == "points" and oc.winner == "B" and not sm["draw"]
+            assert w.end_reason == "check_balls" and oc.decided_by == "points" and oc.winner == "B"
             assert not ff["level_score"] and g["end_check_balls"] == 1 and g["check_balls"] == 16
             assert ff["level_end"] is None
 
@@ -1499,9 +1511,12 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
     import dataclasses
 
     from core import outcome
-    from framework.task import instruction as ins, prompt_lint
 
-    hooks = _mod(HERE / "screen" / "hooks.py", "bb3_hooks")
+    try:  # the repository's task tooling (the players' winner line): the host's suite (no framework/ in the image)
+        from framework.task import instruction as ins, prompt_lint
+    except ModuleNotFoundError:
+        ins = prompt_lint = None
+    hooks = _screen_hooks()  # (None in the image: the summary's part runs with the host's suite)
     grade = _mod(HERE / "grade.py", "bb3_grade")
     assert outcome.draw_point(DECL) == "points" and outcome.with_draws(TEAM, DECL, False).draws is None
     for base in (TEAM, DUEL):
@@ -1523,20 +1538,24 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
             oc = outcome.decide(m, sides=cfg.side_list(), side_of=cfg.side_of, draw_after=cfg.draws)
             ff = m.final_fields()
             res = {"scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "final_fields": ff}
-            sm, g = hooks.summary(res, {}), grade.evaluate({"sport_fields": ff})
+            level = score["A"] == score["B"]
+            sm = hooks.summary(res, {}) if hooks is not None else None
+            g = grade.evaluate({"sport_fields": ff})
+            if sm is not None:  # the screening's summary: a draw, no win, where the score is level
+                assert (sm["draw"] and not sm["won"]) if level else not sm["draw"], (level, sm)
             seat = cfg.seats[0]
             result = m.observe(seat, None).get("result") or {}
             if score["A"] == score["B"]:
                 assert w.end_reason == "draw" and w.winner is None and oc.winner is None and oc.draw, (w.end_reason, oc)
                 assert oc.decided_by == outcome.DRAW and ff["level_score"] and g["end_draw"] == 1, oc
-                assert g["end_coin_toss"] == 0 and sm["draw"] and not sm["won"], sm
+                assert g["end_coin_toss"] == 0, g
                 assert (g["end_check_balls"], g["end_time_cap"]) == ((1, 0) if after == "check_balls" else (0, 1)), g
                 assert ff["level_end"] == {"score": m.scores(), "after": after, "result": "draw",
                                            "coin_toss_winner": None}, ff["level_end"]
                 assert result.get("winner") is None and result.get("how") == "draw", result
             else:
                 assert w.end_reason == "check_balls" and w.winner == "A" and oc.decided_by == "points" and not oc.draw
-                assert ff["level_end"] is None and not ff["level_score"] and not sm["draw"] and g["end_draw"] == 0
+                assert ff["level_end"] is None and not ff["level_score"] and g["end_draw"] == 0
     # the same level game in a fixture without draws goes to the coin toss of the match seed (E8), and the draw's world
     # plays the same physics (the flag only names the result)
     m1 = SPORT.build(dataclasses.replace(TEAM, seed=3))
@@ -1552,9 +1571,10 @@ def test_exploit_level_score_is_a_draw_where_the_fixture_allows_one():
     # the players' winner line: the fixture's (a round robin's names the draw and no coin toss; any other the coin)
     text = DECL["spec"]["game_format"]
     ts = {"termination": {"rule": {"text": text[:1].upper() + text[1:] + "."}}, "scoring": {"draws": {"after": "points"}}}
-    decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
-    assert "coin toss" in decided and decided.endswith("there are no draws.") and "16th" in decided, decided
-    assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn) and "16th" in drawn, drawn
+    if ins is not None:
+        decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
+        assert "coin toss" in decided and decided.endswith("there are no draws.") and "16th" in decided, decided
+        assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn) and "16th" in drawn, drawn
     for t in (DECL["tiebreaks"]["text"], DECL["spec"]["game_format"]):
         assert "coin toss" in t and "draw" in t and "last resort" in t and "0 : 0" in t
 

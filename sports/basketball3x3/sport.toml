@@ -448,7 +448,12 @@ test = "test_exploit_holder_walking_into_a_defender_is_no_foul"
 [players]
 reference = "reference"
 reference_class = "builtin_players:Reference"
-check = []
+# the check players (core/testkit.py): no_draw plays each besides the reference (5 formats / levels x 4 seeds), and
+# draws (core 0.5.2) plays the first on every seat in a fixture that allows a draw. Empty since the sport's first
+# commit (7233566e5, 2026-10-09: the no_draw cost); core 0.5.2's draws check indexes it (an IndexError on [], stage 2 of
+# 2026-11-02). "stand": the cheapest built-in player (no decisions, no camera); both teams standing play a 0 : 0, so the
+# draws check runs the draw path itself (a level score -> end_reason draw)
+check = ["stand"]
 
 # screening step 4 (docs/screening/basketball3x3.md section 6): seat A within 5 pp (low-6 52.8 %, low-7 50.7 %); the first
 # team wins 55.8 % (low-6, 800 games) and 59.8 % (low-7, 400 games), a deviation the owner accepted (2026-10-14 and
