@@ -86,6 +86,7 @@
    "decl": "core/__init__.py",
    "name": "eo-host"
   },
+  "policies": [],
   "renderer": {
    "decl": "renderers/__init__.py",
    "name": "renderers"

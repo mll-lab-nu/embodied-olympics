@@ -59,8 +59,8 @@
    "vcpu": 0
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 4,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 4,
@@ -71,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 78,
+  "total_vcpu": 82,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -85,17 +85,20 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
-   "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "exposes": "public_and_practice_player",
+   "max_worlds": 4,
+   "opponents": [
+    "none",
+    "practice_player"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -283,8 +286,8 @@
   "max_unit_sim_s": 180,
   "max_units": 8,
   "rule": {
-   "ref": "drone/race@drone-race-18+core-0.2",
-   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
+   "ref": "drone/race@drone-race-20+core-0.2",
+   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Heat and race: the only seat still running when the others retired wins; else the classification by points (fewer first), then (format heat) the better seed (seat A the best time trial, F9U C.6.4), then the placing in the last heat (F9U C.6.5.3), then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
   },
   "wall_bound_s": 5640.2
  },
