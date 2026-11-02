@@ -252,7 +252,7 @@
   "max_unit_sim_s": 76.0,
   "max_units": 48,
   "rule": {
-   "ref": "javelin/single@javelin-22",
+   "ref": "javelin/single@javelin-23",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
   "wall_bound_s": 25248.2

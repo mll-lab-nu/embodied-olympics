@@ -63,7 +63,8 @@ EVENT = throwing.ThrowEvent(
     levels=S["field_levels"],
     techniques=techniques(),
     style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1], S["release_arm_min_deg"]),   # D6
-                       style.Aligned(S["release_axis_max_deg"]))),                # D10
+                       style.Aligned(S["release_axis_max_deg"]),                  # D10
+                       style.FacesThrow("torso_link", S["release_chest_max_deg"]))),   # D14
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
     rig=rig,

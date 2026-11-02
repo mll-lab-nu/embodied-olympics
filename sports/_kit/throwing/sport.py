@@ -533,6 +533,7 @@ def public(rec) -> dict:
 def low_schema(ev) -> dict:
     v = ev.venue
     num = {"type": "number", "digits": 4}
+    face = 180.0                      # the circle: any way (the thrower turns in it)
     if v.kind == "circle":
         xy = {"min": -STANCE_M, "max": STANCE_M, "unit": "m"}
         x, y = dict(num, **xy, doc=f"where the robot's pelvis stands ready, from the circle's centre (within "
@@ -541,8 +542,9 @@ def low_schema(ev) -> dict:
         x = dict(num, min=-36.0, max=-1.0, unit="m", doc="where the robot's pelvis stands ready on the runway "
                                                          "(the arc crosses its middle at x = 0)")
         y = dict(num, min=-1.5, max=1.5, unit="m", doc="across the runway (+ = left)")
+        face = 90.0                   # the runway: never with its back towards the arc (TR 38.3)
     out = {"stance": {"x": x, "y": y,
-                      "facing": {**num, "min": -180.0, "max": 180.0, "unit": "deg",
+                      "facing": {**num, "min": -face, "max": face, "unit": "deg",
                                  "doc": "the way the robot faces: 0 = +x (the middle of the sector), + = left"}},
            "plan": plan_fields()}
     if not ev.walking:                # no walking policy: only the waist or the arms go back, to the body's hold

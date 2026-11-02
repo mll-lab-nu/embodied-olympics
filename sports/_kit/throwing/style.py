@@ -17,6 +17,10 @@ Each is measured on the robot ([deviation] in the sport's sport.toml):
                 is out to the side; a sidearm sling is low).
   Aligned       TR 38.1 (javelin): non-orthodox styles are not permitted, measured: as the hand lets go, the angle
                 between the javelin's axis (tail to tip) and its velocity is at most max_deg (not thrown sideways).
+  FacesThrow    TR 38.3 (javelin): until the javelin has been thrown, the athlete does not turn its back towards the
+                throwing arc, measured: as the hand lets go, the torso's forward direction (its body +x, horizontal) is
+                at most max_deg from the throwing direction (+x). Only at the release: a robot may wind up with its
+                waist so that its torso faces away during the withdrawal.
   Rules         several rules at once (their facts side by side; the first one broken is the reason).
 """
 from __future__ import annotations
@@ -151,6 +155,38 @@ class _AlignedWatch:
         axis = data.xmat[self.body].reshape(3, 3)[:, 0]
         c = float(axis @ v) / max(float(np.linalg.norm(v)), 1e-9)
         f["axis_deg"] = round(math.degrees(math.acos(max(-1.0, min(1.0, c)))), 2)
+
+
+@dataclass(frozen=True)
+class FacesThrow:
+    torso: str                    # the body whose +x is the robot's front (the chest)
+    max_deg: float                # the largest angle between its forward direction and the throw's (+x) at the release
+
+    def facts(self) -> dict:
+        """The angle (deg) between the torso's horizontal forward direction and the throwing direction (+x) as the
+        hand lets go (None: no release)."""
+        return {"chest_deg": None}
+
+    def watch(self, model, implement: int):
+        return _FacesWatch(_body(model, self.torso))
+
+    def judge(self, f: dict) -> str | None:
+        if f["chest_deg"] is not None and f["chest_deg"] > self.max_deg:
+            return (f"the robot's back was towards the throwing arc as it let go (its chest {f['chest_deg']:.0f} deg "
+                    f"from the throw's direction)")
+        return None
+
+
+class _FacesWatch:
+    def __init__(self, torso: int):
+        self.torso = torso
+
+    def step(self, data, f: dict) -> None:
+        pass
+
+    def release(self, data, f: dict) -> None:
+        fwd = data.xmat[self.torso].reshape(3, 3)[:, 0]
+        f["chest_deg"] = round(abs(math.degrees(math.atan2(float(fwd[1]), float(fwd[0])))), 2)
 
 
 @dataclass(frozen=True)

@@ -367,6 +367,25 @@ def test_exploit_over_the_shoulder():
     assert still["style"]["above"] >= 0.0, still["style"]                 # the technique throws over the shoulder
 
 
+def test_exploit_back_towards_the_arc():
+    """D14 (TR 38.3): a stance with the robot's back towards the arc is refused (task 32's agent match: it stood at
+    178.6 deg and threw backwards over its head); a throw whose chest is more than release_chest_max_deg from +x as the
+    hand lets go is a failure, however far it flies; the reference technique (44 deg) stands."""
+    rule = next(r for r in SPORT.ev.style.rules if isinstance(r, style.FacesThrow))
+    assert rule.max_deg == S["release_chest_max_deg"] == 90
+    m = SPORT.build(SINGLE)
+    try:
+        LOW.parse(on_turn(m), dict(STANCE, facing=178.6), m, {})
+        raise AssertionError("a stance with its back towards the arc was accepted")
+    except Refused as r:
+        assert r.code == 400, r
+    low = throw(m, dict(STANCE, facing=-90.0), PLAN)                   # the technique turned away: chest 105 deg
+    assert low.get("foul", "").startswith("the robot's back was towards the throwing arc as it let go"), low
+    still = world.World(SPORT.ev).throw(PLAN["rows"], PLAN["release_s"], throwing_sport.start(STANCE), np.zeros(3),
+                                        qd=PLAN["qd"])
+    assert still["style"]["chest_deg"] <= 60.0, still["style"]           # the technique faces the throw
+
+
 EARLY_S = (0.2, 0.25, 0.3, 0.35, 0.4)   # how early the technique lets go in the after-release tests: the first at which,
                                       # without the rule, the robot touches the javelin again (the stance decides where)
 
