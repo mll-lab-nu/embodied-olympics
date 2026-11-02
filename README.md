@@ -10,6 +10,20 @@ Code ids keep the earlier names: the repository is `roboolympics`, the launcher 
 
 **Sport owners**: framework v0.1 update and release PR checklist: [docs/UPDATE_v0.1.en.md](docs/UPDATE_v0.1.en.md) ([中文](docs/UPDATE_v0.1.md)).
 
+## 提交前必读 / Before you submit
+
+Every sport PR follows the common standards in **[docs/STANDARDS_zh.md](docs/STANDARDS_zh.md)** ([English](docs/STANDARDS.en.md)); go through them before you open a release PR. 每个运动 PR 提交前逐条对照通用标准。
+
+| | 中文 | English |
+|---|---|---|
+| [R](docs/STANDARDS.en.md#res) | 资源通用设定：座位 16 vCPU、世界 12、系统 2，一台 48 vCPU 机器；工程师座位 32g / pids 8192；GPU 档按证据设、不限于人形（半张 RTX PRO 6000；人形工程师默认给）；平台座位按实测；每个 `docker run` 带 `--pids-limit` 和 `--memory` | Shared resources: seat 16 vCPU, world 12, system 2 on one 48-vCPU machine; Engineer seat 32g / pids 8192; a GPU tier by evidence, not only humanoids (half an RTX PRO 6000; humanoid Engineer by default); platform seats sized by measurement; every `docker run` with `--pids-limit` and `--memory` |
+| [A](docs/STANDARDS.en.md#a) | 比赛与评测：规则贴近规则书；参考程序和对手够强（L1 < L2 < L3，冠军为最高级）；能力有对强对手的对照证据；复盘窗口固定；隐藏种子 | Competition & evaluation: rules close to the rulebook; strong reference and opponents (L1 < L2 < L3, champion on top); capability evidence against strong opponents; fixed review windows; hidden seeds |
+| [B](docs/STANDARDS.en.md#b) | 仿真真实性：A+B+C；×1、相机 L = 2；座位里的时间说法属实（`game time`） | Realism: A+B+C; x1, camera L = 2; time statements in the seat are true (`game time`) |
+| [C](docs/STANDARDS.en.md#c) | 接口与资源：赛道条件统一；提示词全从配置生成；练习选手是我们最强的程序，练得到比赛难点 | Interface & resources: one rule for tracks; prompts generated from config; the practice player is our strongest program and drills the hard parts |
+| [D](docs/STANDARDS.en.md#d) | 公平与完整性：座位拿不到真值和种子；每个端点做泄露测试 | Fairness: no truth or seeds in the seat; leak-test every endpoint |
+| [E](docs/STANDARDS.en.md#e) | 验证与运行：先自己挖漏洞再跑模型；golden、CI、重放内存；每座位记录 GPU / 准备 / token | Verification: hunt exploits before model runs; goldens, CI, replay memory; per-seat GPU / preparation / tokens |
+| [P](docs/STANDARDS.en.md#p) | 提交流程：一个功能一个草稿 PR（`[skip ci]`），一批一次 CI；代码不写站点名；原始数据保留 | Process: one draft PR per feature (`[skip ci]`), one CI per batch; no site names in code; keep raw data |
+
 ## Two tracks
 
 | Track | The agent gets | It builds |

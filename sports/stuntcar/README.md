@@ -8,7 +8,8 @@ the best two scored jumps of different tricks count (judged by novelty from the 
 scores inside its jump but does not make a different trick), the difficulty measured from the attitude trajectory in
 the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
 10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
-flew over it (revision 12, screening/stuntfix_1102_zh.md). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
+flew over it (revision 12, screening/stuntfix_1102_zh.md). A rotation's turns are the attitude's net turn about its
+axis, so a wobble inside a spin adds none (revision 14). The distance flight (`distanceflight`), `trick` and the ramp formats (bigair, precision,
 slopestyle, standard) stay playable as previews without a task. Design, sources and estimates: reader doc `stuntcar`
 (review-notes read/docs/stuntcar_design_zh.md); release: screening/stuntx1_1101_zh.md.
 
