@@ -3043,8 +3043,8 @@ class Reference:
                     self.traffic = Persistent(self.traffic)
                 slot = int(st.get("start_slot") or 0)
                 slots = int((self.spec.get("other_drones") or {}).get("count", 1)) + 1
-                lane, self.go_t = start_lane(slot, slots, exact=True)   # revision 20: gate 1 is exact from /spec
-                self.go_t = max(self.go_t, self.start_gap(slot, slots, f))   # start (its slot's half, as the truth's)
+                lane, self.go_t = start_lane(slot, slots, exact=self.EXACT_LANE or self.truth is not None)   # rev 20:
+                self.go_t = max(self.go_t, self.start_gap(slot, slots, f))   # gate 1 is exact from /spec start
                 self.pilot.plan.rank = self.start_rank(slot, slots, f)
                 self.pilot.plan.shared = True
                 self.pilot.plan.hold_extra = self.HOLD_SPACING_M * self.pilot.plan.rank
@@ -3098,6 +3098,7 @@ class Reference:
     STALL_S = 5.0                                 # revision 20: held back this long: keep_clear's close rule only
 
     LANE_HOLD_M = 6.0                             # revision 20: past gate 1, hold its start lane this far
+    EXACT_LANE = True                             # revision 20: its slot's half of gate 1 as the truth variant's
 
     LANE_CLEAR_M = 0.5                            # revision 20: holding its lane, only a drone this close to its line
                                                   # (not one abreast in the other lane) slows it down
