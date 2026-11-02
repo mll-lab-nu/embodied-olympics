@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:75512b4f094dc602627c3a190f563d91e614fa577f0b8399c0e476f7a608d9dd",
+   "digest": "sha256:ad1ccae943b7934c3f2d499870035fecfb890fe2ab698427ff0fe02ccc594a7a",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-5+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:67987e1372b94e5d3a866443691782f3e3d756e2dc1eca45095df965811c2929",
+   "digest": "sha256:2083f7d7f0d9b5e645536b5abc0fcb9a17a750b68ce5329925a3cc13dfbe425a",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-5+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:7fd92d45f795af794cf57ea94b9225c1f7d582bc66e78561b28fcecb8fda8275",
+   "digest": "sha256:48094a49d93d60bce1e5099abf5a457ed1b932f77fa29679b0ac89725d103be7",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-5+core-0.4"
   },
@@ -44,11 +44,11 @@
    "ref": "badminton-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a309ea981d3e7964dcd6a20bbc4e4ed0751408cbd2b0464f8981de2c9f927f75",
+   "digest": "sha256:5737039cce1e684b0bec373e8ff695c926d093fd92daade8922c7ca5ed243753",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:bc85a2cac5743d50507fddbaa0973b49e944b90321a8836ef818fd607b4d32ef",
+   "digest": "sha256:e7ae7b7d4816499ccff12257cba999e2eada2460a88f87a1dd9b073f8d15bba4",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-5+core-0.4"
   },
@@ -58,7 +58,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-5+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:e938d3b4a3d34442864d5c9343e935a29df0fe6f2bc158ba51bb562c07219f21",
+   "digest": "sha256:c32d48bf89c5662cd79eff7ff365c25638ed65fa6f80cd2df4f58c152d140691",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-5+core-0.4"
   }
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:991122daebb73e402ba10e36e2bb7e868907c33a38ce48395e7f32d5b02c6016",
+   "source": "sha256:e19f0b4c885b1729e387e88b90cd35198c85fd3768fa5e5503be0da67f93b7a8",
    "stale": null
   },
   "resolver": "framework.task.lock",
