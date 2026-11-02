@@ -148,7 +148,8 @@ def test_live_episode_keeps_no_command_rows():
     d = Path(tempfile.mkdtemp(prefix="core-test-stream-"))
     ep = E.Episode(d / "episode.jsonl")
     rnd = random.Random(9)
-    big = {"type": "robot_control", "commands": [{"id": i, "move": [rnd.random() for _ in range(3)]} for i in range(11)]}
+    big = {"type": "robot_control",
+           "commands": [{"id": i, "move": [rnd.random() for _ in range(3)]} for i in range(11)]}
     tracemalloc.start()
     for k in range(4000):
         for seat in "AB":
