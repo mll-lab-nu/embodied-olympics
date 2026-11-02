@@ -1,7 +1,7 @@
 """/spec never carries live world state (core 0.5.15, SPECLEAK 11-02): core/service.public_spec gives each camera's
 intrinsics, and a world pose only for a camera that stays where the core first saw it; a camera with a `mount` (the
 sport's declaration: it moves with a body) never shows one. Before, every /spec read called Match.cameras() and handed
-a robot-mounted camera's true pose to the seat (the drone's FPV camera 30 ms old, EXPLOIT-DRONE 11-02).
+a robot-mounted camera's true pose to the seat (an FPV camera's pose 30 ms old, found by the 11-02 exploit hunt).
 Run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_spec_cameras.py
 """
