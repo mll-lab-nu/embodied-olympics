@@ -504,7 +504,8 @@ def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
     """A match's replay video with the house camera after every release: the frames core.spectator.render_video
     draws (the same episode replay, scene, renderer, frame rate, delivery frames and held positions), each with its
     own camera: sport.toml [broadcast] camera up to the release, then house_camera (fixed, centred on a dark frame)
-    until the stones rest and while they rest, the broadcast camera again at the next delivery; VIDEO_SCALE times
+    until the stones rest and while they rest (hold_s after every throw, also before the scripted team's reply in the
+    same action), the broadcast camera again at the next delivery; VIDEO_SCALE times
     the broadcast camera's size. core's replay video has one camera, so a
     task's own replay.mp4 keeps the broadcast camera; this draws the video again from the match's
     data/episode.jsonl (python3 render.py PLUGIN DATA_DIR OUT.mp4, with the simulator's root on PYTHONPATH, in the
@@ -544,9 +545,13 @@ def replay_video(plugin: str, data: str, out: str, hold_s: float = 1.0) -> dict:
 
     def draw(match, *_):
         nonlocal top
+        last = None                                     # the last frame drawn: a throw's stones at rest at its end
         for st in match.spectator_frames() or ():
-            top = st.get("released") is not None
+            if last is not None and top and st.get("released") is None:
+                put(last, house, repeat)                # another delivery in the same action (the scripted team's
+            top = st.get("released") is not None        # reply): the stones at rest held first, as after an action
             put(st, house if top else base)
+            last = st
         put(match.render_state(), house if top else base, repeat)
 
     try:
