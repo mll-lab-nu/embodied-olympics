@@ -638,25 +638,6 @@ def test_practice_player_toss_and_serve_timing():
     assert pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 4, np.array([0.268, -1.6]),
                      900)["normal"] == PP.SERVES["0.4"]["right"][1]["normal"]     # normal, then hard
 
-def test_engref_serves_a_random_legal_serve():
-    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
-    the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
-    import engref as E
-    c = cfg("duel", level="low")
-    m = SPORT.build(c)
-    spec = SPORT.spec(c, "A", m)
-
-    def draws(seed):
-        r = E.EngReference(spec, "A", seed)
-        assert r.SERVE_AIM == "random" and r.serves is not None
-        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"]))
-                for right in (True, False) * 30]
-    a, b = draws(1), draws(1)
-    assert a == b and draws(2) != a
-    left = {o for right, o in a if not right}
-    right = {o for right, o in a if right}
-    assert None in left and len(left) >= 4 and None in right and len(right) == 2
-
 
 def test_referee_net_post_and_service_positions():
     """G1FIX / D-exg1-d (Chi 11-02): a shuttle crossing the net plane outside the posts does not pass over the net
@@ -679,3 +660,41 @@ def test_referee_net_post_and_service_positions():
         g.step()
     assert not g.points                          # both at their spots: no call
 
+
+def test_shuttle_touching_a_body_is_that_sides_fault():
+    """G1FIX (Chi 11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
+    the point goes to the other side; a planning copy's shuttle (rehearsals) does not check bodies."""
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    while g.k < g.leg["ready"] + 5:
+        g.step()
+    g.toss(0, [0.6, -1.5, 1.2], 0.0)
+    g.sh.launch((-0.268, 0.5, 1.0), (0.0, 7.0, 0.9), hitter=1)   # straight at B's trunk (B's spot, A's frame)
+    g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+    for _ in range(100):
+        g.step()
+        if g.points:
+            break
+    p = g.points[0]
+    assert p["how"].startswith("receive_fault:body") and p["winner"] == 0 and p["fault"] == 1, p
+    assert not g.sh.live and 1.0 < g.sh.p[1] < 1.9                     # stopped at B's body, not behind it
+    assert RL.Shuttle().body_sides == ()
+
+
+def test_engref_serves_a_random_legal_serve():
+    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
+    the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(seed):
+        r = E.EngReference(spec, "A", seed)
+        assert r.SERVE_AIM == "random" and r.serves is not None
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"]))
+                for right in (True, False) * 30]
+    a, b = draws(1), draws(1)
+    assert a == b and draws(2) != a
+    left = {o for right, o in a if not right}
+    right = {o for right, o in a if right}
+    assert None in left and len(left) >= 4 and None in right and len(right) == 2

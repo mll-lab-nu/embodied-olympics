@@ -105,6 +105,7 @@ class G1Match:
         self.lift = "joint" not in self.modes      # D10: lift at once (FALCON robots only) or not within a rally (rule D)
         self.worlds = [Absent() if md == "absent" else W.World(spec, md) for md in self.modes]
         self.sh = RL.Shuttle(court)
+        self.sh.body_sides = tuple(s for s in (0, 1) if self.modes[s] not in ("frozen", "absent"))   # Law 13 (G1FIX)
         self.first = int(first)
         self.score = [0, 0]
         self.points: list[dict] = []
@@ -300,6 +301,14 @@ class G1Match:
         hit = next((e for e in ev if e["kind"] == "hit"), None)
         net = next((e for e in ev if e["kind"] == "net"), None)
         land = next((e for e in ev if e["kind"] == "land"), None)
+        body = next((e for e in ev if e["kind"] == "body"), None)
+
+        def touched():                                 # G1FIX (Chi 11-02, BWF Law 13): the shuttle touched a robot
+            b = body["side"]                           # (any link but the racket): that side's fault
+            what = ("serve_fault:body" if b == server else "receive_fault:body") if state in ("tossed", "served") \
+                else "fault:body"
+            return self._end_point(1 - b, f"{what}: the shuttle touched side {b}'s {body['geom']} at "
+                                          f"{body['pos']} (Law 13)", fault=b)
         if state == "held":
             if self.k >= leg["deadline"]:
                 self._end_point(receiver, f"serve_fault:undue_delay: the server did not toss within "
@@ -317,7 +326,12 @@ class G1Match:
                 leg.update(state="served", turn=receiver, last_hitter=server, last_k=self.k, delivered_k=self.k)
                 self.feet_moved.append([round(x, 4) for x in leg["feet_max"]])
                 sh.hitter = receiver
+                if body is not None and body["k"] >= hit["k"]:
+                    state = "served"
+                    return touched()
                 return
+            if body is not None:
+                return touched()
             if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
                 return self._end_point(receiver, "serve_fault:missed: the server missed the shuttle (Law 9.1.8)",
                                        fault=server)
@@ -328,7 +342,12 @@ class G1Match:
             self._shot(hit)
             leg.update(state="rally", turn=h, last_hitter=t, last_k=self.k)
             sh.hitter = h
+            if body is not None and body["k"] >= hit["k"]:
+                state = "rally"
+                return touched()
             return
+        if body is not None:
+            return touched()
         if net is not None:
             what = "serve_fault:net: the serve" if serve else "fault: the shot"
             if net.get("outside"):                     # Law 13.3.2 (G1FIX / D-exg1-d)
