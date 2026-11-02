@@ -23,6 +23,15 @@ if HERE not in sys.path:
 import engref as E  # noqa: E402
 
 
+# G1FIX round 3: as practice player the reference receives without the toss anticipation (D-g1fix-e B) and without
+# the 0.6 / 0.7 x strokes (C): with them its returns of the 13 match serve types fell from 46.9 % to 38.2 % in the
+# practice drill (called every 2 steps; cluster B rp1 vs rp6); the environment can still switch them on.
+if "ENGREF_ANTICIPATE" not in os.environ:
+    E.Eye.ANTICIPATE = False
+if "ENGREF_MIN_STROKE_SCALE" not in os.environ:
+    E.MIN_STROKE_SCALE = 0.75
+
+
 class RefPartner:
     every_s = 0.02
 

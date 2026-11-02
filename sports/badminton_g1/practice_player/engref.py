@@ -731,6 +731,9 @@ def fly(q, v, dt=0.004, t_max=3.0):
     return land, z_net
 
 
+MIN_STROKE_SCALE = float(os.environ.get("ENGREF_MIN_STROKE_SCALE", "0"))
+
+
 class StrokeTable:
     """rl/g1_strokes.json (diag/strokecal.py): per time scale and contact row the head's offset from the pelvis, its
     height, the face normal and the head velocity (the robot facing +y, standing on the walking policy)."""
@@ -745,6 +748,8 @@ class StrokeTable:
             if base not in BASES:
                 continue
             for sc, S in scales.items():
+                if float(sc) < MIN_STROKE_SCALE:      # diagnostics: drop the short strokes (D-g1fix-e C)
+                    continue
                 rr = sorted(int(r) for r in S["rows"])
                 self.track[(base, float(sc))] = (np.array(rr, float), np.array([S["rows"][str(r)]["rel"] for r in rr]),
                                                  np.asarray(S["jac"], float) if S.get("jac") else None,
@@ -1316,7 +1321,8 @@ class EngReference:
                                  "tossed": False, "swung": False, "aim": None if opt is None else opt.get("land"),
                                  "yaw": yaw, "waist": abs(yaw) < 1e-6, "jitter": [round(float(jit[0]), 4),
                                                                                    round(float(jit[1]), 4), dk],
-                                 "toss_at": t_now + max(0.0, float(serve.get("opens_in_s") or 0)) + 0.05}
+                                 "toss_at": t_now + max(0.0, float(serve.get("opens_in_s") or 0)) + 0.05 +
+                                 (float(self.serve_rng.uniform(0.0, self.SERVE_WAIT_S)) if self.SERVE_WAIT_S > 0 else 0.0)}
             self.stats.setdefault("serve_log", []).append([point, bool(right), sc, row, round(yaw, 3), sv["jitter"]])
         if not sv["waist"]:                          # the waist turned first (0.3 s), then the toss
             sv["waist"] = True
@@ -1372,7 +1378,12 @@ class EngReference:
         r = next(r for r in self.serves.options if r["scale"] == o["scale"] and r["row"] == o["row"])
         return {**o, "rel": r["rel"]}
 
-    SERVE_JITTER = (float(os.environ.get("ENGREF_SERVE_JIT_M", "0.01")), int(os.environ.get("ENGREF_SERVE_JIT_K", "1")))
+    SERVE_JITTER = (float(os.environ.get("ENGREF_SERVE_JIT_M", "0.01")), int(os.environ.get("ENGREF_SERVE_JIT_K", "0")))
+    SERVE_WAIT_S = float(os.environ.get("ENGREF_SERVE_WAIT_S", "0.2"))   # D-g1fix-d: the toss starts after a random
+                                                 # wait up to this long (the timing varies; the flight does not: the
+                                                 # contact follows the toss). The contact-step scatter (K) is off by
+                                                 # default: in the practice world (called every 2 steps) +-1 step made
+                                                 # 8-10 % of serves fault (G1FIX round 3, practice serve runs rp4s / rp5k)
                                                  # D-g1fix-d: each serve's toss point scattered by this (m, 1 sigma)
                                                  # and its contact step by up to this many steps (the same serve flies
                                                  # a little differently every time)

@@ -1,6 +1,6 @@
 {
  "schema": "g1serves-measured/2",
- "note": "G1FIX D-g1fix-d (11-02): diag/servecal2.py, 20 serves each with the per-serve scatter; kept: >= 95 % legal, the mean landing >= 10 cm inside the lines",
+ "note": "G1FIX D-g1fix-d (11-02): diag/servecal2.py, 20 serves each with the per-serve scatter; kept: >= 95 % legal, the mean landing >= 10 cm inside the lines, every serve >= 3 cm inside and hit <= 1.13 m",
  "serves": [
   {
    "right": false,
@@ -29,42 +29,12 @@
     20
    ],
    "margin_m": 0.425,
+   "worst_margin_m": 0.21,
+   "hit_z_max": 1.092,
    "kind": "flick",
    "launch_deg": 50.3,
    "apex_m": 2.18,
    "flight_s": 1.18
-  },
-  {
-   "right": false,
-   "scale": 0.9,
-   "row": 67,
-   "yaw": 0.0,
-   "land": [
-    0.787,
-    2.036
-   ],
-   "hit": {
-    "pos": [
-     -0.034,
-     -1.7072,
-     0.9468
-    ],
-    "v": [
-     1.5062,
-     4.9285,
-     6.3982
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.249,
-   "kind": "flick",
-   "launch_deg": 51.1,
-   "apex_m": 2.28,
-   "flight_s": 1.24
   },
   {
    "right": false,
@@ -93,6 +63,8 @@
     20
    ],
    "margin_m": 0.421,
+   "worst_margin_m": 0.206,
+   "hit_z_max": 1.054,
    "kind": "high",
    "launch_deg": 51.2,
    "apex_m": 2.58,
@@ -125,74 +97,12 @@
     20
    ],
    "margin_m": 0.29,
+   "worst_margin_m": 0.036,
+   "hit_z_max": 1.1,
    "kind": "high",
    "launch_deg": 53.9,
    "apex_m": 2.42,
    "flight_s": 1.26
-  },
-  {
-   "right": true,
-   "scale": 0.9,
-   "row": 70,
-   "yaw": 0.2,
-   "land": [
-    -0.752,
-    2.29
-   ],
-   "hit": {
-    "pos": [
-     0.9738,
-     -1.4178,
-     1.1418
-    ],
-    "v": [
-     -2.8083,
-     5.2585,
-     7.2503
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    19,
-    20
-   ],
-   "margin_m": 0.284,
-   "kind": "high",
-   "launch_deg": 50.6,
-   "apex_m": 2.72,
-   "flight_s": 1.35
-  },
-  {
-   "right": true,
-   "scale": 0.9,
-   "row": 70,
-   "yaw": 0.1,
-   "land": [
-    -0.394,
-    2.393
-   ],
-   "hit": {
-    "pos": [
-     0.9904,
-     -1.4993,
-     1.0646
-    ],
-    "v": [
-     -1.6075,
-     5.3412,
-     6.6699
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.287,
-   "kind": "high",
-   "launch_deg": 50.1,
-   "apex_m": 2.47,
-   "flight_s": 1.28
   },
   {
    "right": true,
@@ -221,6 +131,8 @@
     20
    ],
    "margin_m": 0.285,
+   "worst_margin_m": 0.136,
+   "hit_z_max": 1.11,
    "kind": "short",
    "launch_deg": 54.5,
    "apex_m": 2.23,
@@ -253,6 +165,8 @@
     20
    ],
    "margin_m": 0.339,
+   "worst_margin_m": 0.196,
+   "hit_z_max": 1.087,
    "kind": "high",
    "launch_deg": 52.3,
    "apex_m": 2.41,
@@ -285,6 +199,8 @@
     20
    ],
    "margin_m": 0.452,
+   "worst_margin_m": 0.26,
+   "hit_z_max": 1.021,
    "kind": "high",
    "launch_deg": 51.3,
    "apex_m": 2.38,
@@ -317,6 +233,8 @@
     20
    ],
    "margin_m": 0.332,
+   "worst_margin_m": 0.208,
+   "hit_z_max": 1.099,
    "kind": "short",
    "launch_deg": 54.3,
    "apex_m": 2.17,
@@ -349,6 +267,8 @@
     20
    ],
    "margin_m": 0.32,
+   "worst_margin_m": 0.146,
+   "hit_z_max": 1.105,
    "kind": "high",
    "launch_deg": 51.4,
    "apex_m": 2.67,
@@ -381,42 +301,12 @@
     20
    ],
    "margin_m": 0.498,
+   "worst_margin_m": 0.278,
+   "hit_z_max": 1.072,
    "kind": "flick",
    "launch_deg": 53.2,
    "apex_m": 2.26,
    "flight_s": 1.21
-  },
-  {
-   "right": true,
-   "scale": 1.25,
-   "row": 96,
-   "yaw": 0.3,
-   "land": [
-    -0.736,
-    1.017
-   ],
-   "hit": {
-    "pos": [
-     0.957,
-     -1.3534,
-     1.0883
-    ],
-    "v": [
-     -2.2676,
-     3.2534,
-     5.5878
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.225,
-   "kind": "short",
-   "launch_deg": 54.6,
-   "apex_m": 2.21,
-   "flight_s": 1.19
   },
   {
    "right": true,
@@ -445,6 +335,8 @@
     20
    ],
    "margin_m": 0.183,
+   "worst_margin_m": 0.03,
+   "hit_z_max": 1.088,
    "kind": "high",
    "launch_deg": 52.9,
    "apex_m": 2.31,
@@ -477,42 +369,12 @@
     20
    ],
    "margin_m": 0.264,
+   "worst_margin_m": 0.04,
+   "hit_z_max": 1.125,
    "kind": "high",
    "launch_deg": 50.8,
    "apex_m": 2.43,
    "flight_s": 1.26
-  },
-  {
-   "right": true,
-   "scale": 1.0,
-   "row": 78,
-   "yaw": 0.1,
-   "land": [
-    -0.733,
-    1.886
-   ],
-   "hit": {
-    "pos": [
-     0.9893,
-     -1.456,
-     1.0711
-    ],
-    "v": [
-     -1.9081,
-     4.4546,
-     5.9105
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.303,
-   "kind": "flick",
-   "launch_deg": 50.7,
-   "apex_m": 2.26,
-   "flight_s": 1.21
   },
   {
    "right": false,
@@ -541,6 +403,8 @@
     20
    ],
    "margin_m": 0.361,
+   "worst_margin_m": 0.116,
+   "hit_z_max": 1.034,
    "kind": "high",
    "launch_deg": 52.9,
    "apex_m": 2.37,
@@ -573,74 +437,12 @@
     20
    ],
    "margin_m": 0.368,
+   "worst_margin_m": 0.176,
+   "hit_z_max": 1.039,
    "kind": "flick",
    "launch_deg": 52.9,
    "apex_m": 1.97,
    "flight_s": 1.12
-  },
-  {
-   "right": false,
-   "scale": 0.9,
-   "row": 70,
-   "yaw": -0.3,
-   "land": [
-    0.214,
-    2.284
-   ],
-   "hit": {
-    "pos": [
-     -0.063,
-     -1.765,
-     1.1209
-    ],
-    "v": [
-     0.4953,
-     5.7194,
-     6.7991
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.214,
-   "kind": "high",
-   "launch_deg": 49.8,
-   "apex_m": 2.56,
-   "flight_s": 1.3
-  },
-  {
-   "right": true,
-   "scale": 1.1,
-   "row": 85,
-   "yaw": 0.2,
-   "land": [
-    -0.588,
-    1.497
-   ],
-   "hit": {
-    "pos": [
-     0.9743,
-     -1.4013,
-     1.1196
-    ],
-    "v": [
-     -2.3339,
-     3.9625,
-     6.1382
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.448,
-   "kind": "high",
-   "launch_deg": 53.2,
-   "apex_m": 2.4,
-   "flight_s": 1.25
   },
   {
    "right": true,
@@ -669,6 +471,8 @@
     20
    ],
    "margin_m": 0.45,
+   "worst_margin_m": 0.11,
+   "hit_z_max": 1.114,
    "kind": "high",
    "launch_deg": 51.9,
    "apex_m": 2.32,
@@ -701,6 +505,8 @@
     20
    ],
    "margin_m": 0.451,
+   "worst_margin_m": 0.17,
+   "hit_z_max": 1.061,
    "kind": "high",
    "launch_deg": 54.4,
    "apex_m": 2.31,
@@ -733,42 +539,12 @@
     20
    ],
    "margin_m": 0.198,
+   "worst_margin_m": 0.046,
+   "hit_z_max": 1.089,
    "kind": "high",
    "launch_deg": 51.9,
    "apex_m": 2.49,
    "flight_s": 1.28
-  },
-  {
-   "right": false,
-   "scale": 1.1,
-   "row": 84,
-   "yaw": -0.2,
-   "land": [
-    0.221,
-    1.45
-   ],
-   "hit": {
-    "pos": [
-     -0.0455,
-     -1.7412,
-     1.01
-    ],
-    "v": [
-     0.6035,
-     4.2228,
-     5.6744
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.221,
-   "kind": "flick",
-   "launch_deg": 53.1,
-   "apex_m": 2.15,
-   "flight_s": 1.18
   },
   {
    "right": false,
@@ -797,42 +573,12 @@
     20
    ],
    "margin_m": 0.277,
+   "worst_margin_m": 0.05,
+   "hit_z_max": 1.063,
    "kind": "flick",
    "launch_deg": 51.8,
    "apex_m": 2.24,
    "flight_s": 1.21
-  },
-  {
-   "right": false,
-   "scale": 0.9,
-   "row": 70,
-   "yaw": -0.4,
-   "land": [
-    0.621,
-    2.153
-   ],
-   "hit": {
-    "pos": [
-     -0.0811,
-     -1.8379,
-     1.1207
-    ],
-    "v": [
-     1.1278,
-     5.6854,
-     6.8329
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.415,
-   "kind": "high",
-   "launch_deg": 49.7,
-   "apex_m": 2.57,
-   "flight_s": 1.31
   },
   {
    "right": false,
@@ -861,6 +607,8 @@
     20
    ],
    "margin_m": 0.322,
+   "worst_margin_m": 0.07,
+   "hit_z_max": 1.061,
    "kind": "high",
    "launch_deg": 51.5,
    "apex_m": 2.6,
@@ -893,6 +641,8 @@
     20
    ],
    "margin_m": 0.184,
+   "worst_margin_m": 0.068,
+   "hit_z_max": 1.083,
    "kind": "short",
    "launch_deg": 53.1,
    "apex_m": 1.93,
@@ -925,6 +675,8 @@
     20
    ],
    "margin_m": 0.504,
+   "worst_margin_m": 0.32,
+   "hit_z_max": 1.101,
    "kind": "flick",
    "launch_deg": 52.2,
    "apex_m": 2.2,
@@ -957,6 +709,8 @@
     20
    ],
    "margin_m": 0.372,
+   "worst_margin_m": 0.17,
+   "hit_z_max": 1.03,
    "kind": "flick",
    "launch_deg": 52.6,
    "apex_m": 2.2,
@@ -989,6 +743,8 @@
     20
    ],
    "margin_m": 0.38,
+   "worst_margin_m": 0.18,
+   "hit_z_max": 1.077,
    "kind": "short",
    "launch_deg": 55.3,
    "apex_m": 2.14,
@@ -1021,6 +777,8 @@
     20
    ],
    "margin_m": 0.337,
+   "worst_margin_m": 0.16,
+   "hit_z_max": 1.039,
    "kind": "flick",
    "launch_deg": 54.2,
    "apex_m": 2.29,
@@ -1053,6 +811,8 @@
     20
    ],
    "margin_m": 0.275,
+   "worst_margin_m": 0.03,
+   "hit_z_max": 1.075,
    "kind": "high",
    "launch_deg": 51.7,
    "apex_m": 2.65,
@@ -1085,6 +845,8 @@
     20
    ],
    "margin_m": 0.163,
+   "worst_margin_m": 0.058,
+   "hit_z_max": 1.045,
    "kind": "short",
    "launch_deg": 54.6,
    "apex_m": 2.05,
@@ -1117,6 +879,8 @@
     20
    ],
    "margin_m": 0.518,
+   "worst_margin_m": 0.2,
+   "hit_z_max": 1.097,
    "kind": "high",
    "launch_deg": 54.0,
    "apex_m": 2.4,
@@ -1149,6 +913,8 @@
     20
    ],
    "margin_m": 0.442,
+   "worst_margin_m": 0.276,
+   "hit_z_max": 1.063,
    "kind": "flick",
    "launch_deg": 51.5,
    "apex_m": 2.2,
@@ -1181,42 +947,12 @@
     20
    ],
    "margin_m": 0.294,
+   "worst_margin_m": 0.218,
+   "hit_z_max": 1.129,
    "kind": "short",
    "launch_deg": 54.2,
    "apex_m": 2.17,
    "flight_s": 1.16
-  },
-  {
-   "right": true,
-   "scale": 1.0,
-   "row": 77,
-   "yaw": 0.3,
-   "land": [
-    -0.819,
-    1.865
-   ],
-   "hit": {
-    "pos": [
-     0.9557,
-     -1.3361,
-     1.1124
-    ],
-    "v": [
-     -2.3672,
-     4.4034,
-     6.4941
-    ]
-   },
-   "legal": true,
-   "legal_n": [
-    20,
-    20
-   ],
-   "margin_m": 0.217,
-   "kind": "high",
-   "launch_deg": 52.4,
-   "apex_m": 2.49,
-   "flight_s": 1.28
   },
   {
    "right": false,
@@ -1245,6 +981,8 @@
     20
    ],
    "margin_m": 0.487,
+   "worst_margin_m": 0.23,
+   "hit_z_max": 1.093,
    "kind": "high",
    "launch_deg": 50.7,
    "apex_m": 2.54,
@@ -1277,6 +1015,8 @@
     20
    ],
    "margin_m": 0.214,
+   "worst_margin_m": 0.068,
+   "hit_z_max": 1.103,
    "kind": "short",
    "launch_deg": 52.9,
    "apex_m": 2.0,

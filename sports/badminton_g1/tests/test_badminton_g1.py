@@ -703,11 +703,13 @@ def test_engref_serves_a_random_legal_serve():
     left = {o for right, o in a if not right}
     right = {o for right, o in a if right}
     # D-g1fix-d (Chi 11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
-    # legal over 20 perturbed serves, >= 10 cm inside the lines): 18 right / 22 left, with the waist's yaw
-    assert None in left and len(left) == 23 and None in right and len(right) == 19
+    # legal over 20 perturbed serves, the mean >= 10 cm and every serve >= 3 cm inside the lines, hit <= 1.13 m):
+    # 12 right / 18 left, with the waist's yaw
+    assert None in left and len(left) == 19 and None in right and len(right) == 13
     assert len({o[2] for o in left | right if o}) >= 5
     tab = E.EngReference(spec, "A", 1).serves_measured
-    assert all(x["legal_n"][0] >= 0.95 * x["legal_n"][1] and x["margin_m"] >= 0.10 for x in tab)
+    assert all(x["legal_n"][0] >= 0.95 * x["legal_n"][1] and x["margin_m"] >= 0.10 and x["worst_margin_m"] >= 0.03
+               and x["hit_z_max"] <= 1.13 for x in tab)
     assert {x["kind"] for x in tab} >= {"high", "flick", "short"}
 
 
