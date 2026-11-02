@@ -224,13 +224,19 @@ def crossings_at(pitcher_xy, facing: float) -> dict:
 
 
 def aim_pitch(speed: float, target, pitcher_xy, facing: float, band: float = 0.5):
-    """The calibrated hand throw nearest `target` (y, z at the zone's plane) among those within `band` of `speed`,
-    thrown by a pitcher at pitcher_xy facing `facing` (each release's flight: _crossings, cached by pose): (elevation,
-    azimuth (rad), cell, miss (m)): a request plan() makes exactly."""
+    """The calibrated hand throw nearest `target` (y, z at the zone's plane) among those within `band` of `speed`
+    that reach the plane in the air, thrown by a pitcher at pitcher_xy facing `facing` (each release's flight:
+    _crossings, cached by pose): (elevation, azimuth (rad), cell, miss (m)): a request plan() makes exactly. A speed
+    no such release has within `band` (faster than the table's: levels 3-4 ask 10.5 m/s) takes the band about the
+    nearest speed one has (before: the first release of all, or one landing before the plate, each pitch alike)."""
     T = TABLES["hand"]
     X = crossings_at(pitcher_xy, facing)
     d = np.hypot(X["cross"][:, 0] - target[0], X["cross"][:, 1] - target[1])
-    d[np.abs(X["speed"] - speed) > band] = np.inf
+    air = np.isfinite(d) & (X["cross"][:, 1] > -1.0)            # (a ball landing first: z -1)
+    gap = np.abs(X["speed"] - speed)
+    if air.any() and not (air & (gap <= band)).any():
+        speed = float(X["speed"][air][np.argmin(gap[air])])
+    d[~air | (np.abs(X["speed"] - speed) > band)] = np.inf
     j = int(np.argmin(d))
     ci, si = X["ref"][j]
     c, s = T["cells"][ci], T["cells"][ci]["samples"][si]

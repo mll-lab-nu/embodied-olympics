@@ -742,6 +742,18 @@ def test_b9_feasible():
     assert pitches >= b9.PITCH_MIN and swings >= b9.SWING_MIN, (pitches, swings)
 
 
+def test_aim_pitch_faster_than_the_table():
+    """A pitch asked faster than every hand-table release reaching the plate (levels 3-4: 10.5 m/s) is aimed from the
+    band about the nearest speed one has, each spot its own release crossing the zone's plane in the air near it (it
+    was the table's first release, or one landing before the plate, for every spot alike)."""
+    team, i = b9.setup(sense=None).team, R.PITCHER
+    X = throwing.crossings_at(team.pos(i), team.heading(i))
+    fastest = X["speed"][X["cross"][:, 1] > -1.0].max()
+    got = [throwing.aim_pitch(10.5, spot, team.pos(i), team.heading(i)) for spot in ((-0.2, 0.4), (0.2, 0.7))]
+    assert all(abs(c["speed"] - fastest) <= 0.5 and miss < 0.1 for _, _, c, miss in got), got
+    assert got[0][2] != got[1][2]
+
+
 def _released(base, ms: float):
     """A pitch (b9's pitcher, the zone's middle at 9.25 m/s) released `ms` off its instant: (the release's physics
     step, the ball's state at each physics step from 2 before the scheduled one: position and velocity)."""
