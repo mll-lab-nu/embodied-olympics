@@ -333,6 +333,8 @@ class ApptainerBackend(Backend):
                 elif ms.import_path(ev) == ms.STUB_SEAT:   # the re-wake test seat: the reference program, read by
                     b.uploads[f"seats/{s}/agent_host/solution"] = Path(task.path) / "solution"   # its driver
             self._carry_job(h)
+            for s, d in plan.series_feed.items():        # persistent: the previous match's feed, in the seat's /app
+                b.uploads[f"seats/{s}/fs/app/series/prev"] = Path(d)
             ck = self._ckpt_job(h)
             if ck:
                 b.job["ckpt"] = ck
