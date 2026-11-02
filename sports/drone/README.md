@@ -71,7 +71,8 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `golden/` | golden replays | recorded with built-in players (`tools/golden.py record`) |
 
 The players' images: the FPV camera's world pose 30 ms before the observation (`Match.cameras`) drawn by the task's
-renderer. racing: the course scene holds no drone. duel, race, match: the players' scene (`race.players_scene_xml`)
+renderer. `game spec` gives the camera's mount on the drone and its intrinsics, never its world pose (revision 17,
+core 0.5.14: the camera entry carries `mount`). racing: the course scene holds no drone. duel, race, match: the players' scene (`race.players_scene_xml`)
 holds every drone as a mocap body with LED strips in its seat's colour (green A, yellow B and the peer pilot, teal C,
 lime D: outside the hue bands of the gates, shutters and panels), drawn where it was 30 ms ago. Mid-air collisions
 (`race.Race.blame`): both flights end; the drone at fault (correcting a missed gate; slow in a gate's approach; a brake
