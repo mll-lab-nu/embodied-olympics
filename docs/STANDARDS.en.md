@@ -110,9 +110,9 @@ Check: `python3 tools/generate.py machine <sport>` prints each task's machine ta
 practice players, total, `fits`); regenerate after a change (`python3 tools/generate.py <sport>`) and pass
 `python3 tools/generate.py check`.
 
-**Known issue (11-02)**: a practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) is still counted as
-extra vCPU in the machine table. The SSL duels therefore show 62 vCPU and `fits = NO` although the practice player
-lives inside the seat's 16. Until the generator is fixed, the SSL duel's fit follows the real in-seat allocation.
+A practice player with `cpuset = "seat"` (pinned onto its seat's vCPUs) adds no vCPU in the machine table
+(`practice_players.vcpu_each = 0`; its `cpus` is only a cap inside the seat's 16); an unpinned one still counts its
+`cpus`. SSL duel: 16 + 16 + 12 + 2 = 46, `fits = yes`.
 
 ### R.6 Containers on your host, in tests and on clusters
 

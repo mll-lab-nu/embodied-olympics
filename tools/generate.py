@@ -1968,7 +1968,9 @@ def machine(d, t) -> dict:
     its fixed split: physics + referee, rendering, the Athlete seats' plan workers), the platform seat (core 0.5.6: a
     scripted opponent's program; its size the sport's measured one, else a player seat's: platform_seat_cpus), the
     system's vCPUs and the practice players' containers (one
-    per seat whose practice offers one). The task's declared minimum stable world (min_world) rides along, for
+    per seat whose practice offers one; vcpu_each = the vCPUs each adds to the machine: 0 for one pinned inside its
+    seat's own vCPUs, [devworld.practice_player] resources cpuset = "seat", core 0.5.17, whose cpus is only a cap
+    within the seat). The task's declared minimum stable world (min_world) rides along, for
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
     seats = d["formats"][t["format"]]["seats"]
@@ -1977,6 +1979,7 @@ def machine(d, t) -> dict:
     pw, pc = plan_layout(d, t)
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
+    ppr = practice_player_resources(d) if pp else {}
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
          "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
                    "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
@@ -1987,7 +1990,7 @@ def machine(d, t) -> dict:
                            **({"by_level": platform_seat_by_level(d, t)} if platform_seat_by_level(d, t) else {})},
          "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
-                              "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
+                              "vcpu_each": int(ppr["cpus"]) if pp and ppr.get("cpuset") != "seat" else 0},
          "machine_vcpu": int(cm.MACHINE_VCPU),
          "min_world": min_world(d, t), "min_seat": min_seat(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
@@ -2018,8 +2021,10 @@ def machine_line(m: dict) -> str:
     parts = [f"{m['seats']['count']} seat(s) x {m['seats']['vcpu_each']}",
              f"world {w['vcpu']} (physics+referee {w['physics_referee']}, render {w['render']}, plan {w['plan']})",
              f"platform seat {m['platform_seat']['vcpu']}", f"system {m['system']['vcpu']}"]
-    if m["practice_players"]["count"]:
+    if m["practice_players"]["count"] and m["practice_players"]["vcpu_each"]:
         parts.append(f"practice players {m['practice_players']['count']} x {m['practice_players']['vcpu_each']}")
+    elif m["practice_players"]["count"]:                # cpuset "seat": inside the seats' vCPUs, nothing extra
+        parts.append(f"practice players {m['practice_players']['count']} (inside their seats)")
     mw = m["min_world"]
     low = (f"min world {mw['vcpu']}" + (f" (K{mw['render']['workers']} P{mw['render']['procs']} "
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
