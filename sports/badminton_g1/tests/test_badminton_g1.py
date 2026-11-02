@@ -637,3 +637,23 @@ def test_practice_player_toss_and_serve_timing():
     assert toss["type"] == "toss" and toss["height"] == 0.0
     assert pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 4, np.array([0.268, -1.6]),
                      900)["normal"] == PP.SERVES["0.4"]["right"][1]["normal"]     # normal, then hard
+
+def test_engref_serves_a_random_legal_serve():
+    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
+    the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(seed):
+        r = E.EngReference(spec, "A", seed)
+        assert r.SERVE_AIM == "random" and r.serves is not None
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"]))
+                for right in (True, False) * 30]
+    a, b = draws(1), draws(1)
+    assert a == b and draws(2) != a
+    left = {o for right, o in a if not right}
+    right = {o for right, o in a if right}
+    assert None in left and len(left) >= 4 and None in right and len(right) == 2
+

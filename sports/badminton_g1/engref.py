@@ -806,7 +806,11 @@ def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4, base="fh"):
 # ---------------------------------------------------------------------------------------------- the player
 class EngReference:
     every_s = 0.02
-    SERVE_AIM = os.environ.get("ENGREF_SERVE", "canned")   # canned (the joint reference's two serves) | middle |
+    SERVE_AIM = os.environ.get("ENGREF_SERVE", "random")   # random (G1FIX / D-exg1-a, Chi 11-02: each point a legal
+                                                 # serve drawn from its set - the canned serve and the measured legal
+                                                 # ones of the court, normal and hardest - seeded by the match seed,
+                                                 # so a seat cannot memorise one serve) | canned (the joint reference's
+                                                 # two serves) | middle |
                                                  # corner (the hardest legal serve: the degeneracy probe)
     HOME = (-0.55, -1.45)                        # the pelvis between shots: the racket head over the court's middle
     V_FWD, V_BACK, V_SIDE, W_MAX = 1.0, 0.8, 0.7, 0.8
@@ -869,6 +873,12 @@ class EngReference:
             import json
             self.serves_measured = json.load(open(mp))["serves"]
         self.rng = np.random.default_rng([int(seed), 7])
+        # SERVE_AIM random: the draw is seeded by the match seed when the launcher passes it (RO_SEED; the in-process
+        # drills pass it as the player seed), with the seat, so each match draws its own sequence and a replay of the
+        # same match the same one
+        ms = os.environ.get("RO_SEED")
+        self.serve_rng = np.random.default_rng([int(ms) if ms and ms.lstrip("-").isdigit() else int(seed), 4242,
+                                                ord(str(seat)[:1] or "A")])
         self.placed, self.mode, self.k_walk = None, "stand", -10
         self.lean = 0.0
         if self.walker.v2:                          # the faster walker (round 2): its command limits
@@ -1304,10 +1314,24 @@ class EngReference:
         r = next(r for r in self.serves.options if r["scale"] == o["scale"] and r["row"] == o["row"])
         return {**o, "rel": r["rel"]}
 
+    def serve_random(self, right):
+        """D-exg1-a: a legal serve drawn at random (serve_rng) from the court's set: the canned one (None) and the
+        measured legal serves (rl/g1_serves_measured.json)."""
+        cands = [None] + [x for x in (self.serves_measured or []) if x["right"] == right and x["legal"] and
+                          x.get("hit") and x.get("scale") is not None]
+        x = cands[int(self.serve_rng.integers(len(cands)))]
+        self.stats.setdefault("serve_draws", []).append([bool(right), None if x is None else [x["scale"], x["row"]]])
+        if x is None:
+            return None
+        r = next(r for r in self.serves.options if r["scale"] == x["scale"] and r["row"] == x["row"])
+        return {"scale": x["scale"], "row": x["row"], "base": "fh", "land": x["land"], "rel": r["rel"]}
+
     def serve_option(self, me, right):
         """The serve (rl/g1_serves.json: the stroke from the serve's stiff stance) for the aim: "corner" the legal
         serve the receiver needs the most time to reach (from its spot, at the walker's measured speeds) - the
         degeneracy probe (Chi 10-31, P4); "middle" the one landing nearest the service court's middle. None: none."""
+        if self.SERVE_AIM == "random" and self.serves is not None:
+            return self.serve_random(right)
         if self.serves_measured is not None:            # round 2: pick from measured serves (diag/servecal.py)
             return self.serve_measured(me, right)
         tab = self.serves
