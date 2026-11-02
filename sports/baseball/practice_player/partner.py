@@ -50,7 +50,6 @@ HERE = Path(__file__).resolve().parent
 DT = 0.01
 G = 9.81
 DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in the air (its own estimate)
-ROLL = (1.1, 2.0)                 # m/s^2, 1/s: a rolling ball slows by about ROLL[0] + ROLL[1] |v| (its estimate)
 HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 424, 240)   # a head camera: the D435i forward, left, up on the trunk,
                                                        # level on it, 42.5 deg, 424 x 240 (match.py)
 LINEUP = ("b1", "b2", "b3", "b4", "b5")
@@ -302,31 +301,6 @@ class Track:
         return True
 
 
-def ground_hit(p, v, r_ball, t_max=4.0, h=0.01):
-    """Where and when (s) a flight from p at v comes down to the ground (the ball's centre r_ball up), or None."""
-    p, v = np.array(p, float), np.array(v, float)
-    t = 0.0
-    while t < t_max:
-        p2, v2 = fly(p, v, h, h)
-        if p2[2] <= r_ball:
-            f = (p[2] - r_ball) / max(1e-9, p[2] - p2[2])
-            return p + f * (p2 - p), v + f * (v2 - v), t + f * h
-        p, v, t = p2, v2, t + h
-    return None
-
-
-def roll_stop(x, y, vx, vy) -> tuple[float, float, float]:
-    """Where a rolling ball at (x, y) with velocity (vx, vy) stops, and in how long (its own model: ROLL)."""
-    s = math.hypot(vx, vy)
-    if s < 1e-3:
-        return x, y, 0.0
-    a, k = ROLL
-    T = math.log(1.0 + k * s / a) / k
-    dist = (s + a / k) / k * (1.0 - math.exp(-k * T)) - a / k * T
-    return x + vx / s * dist, y + vy / s * dist, T
-
-
-# =========================================================================================== motions
 def minjerk(q0, q1, sec):
     """Rows (one per 10 ms control step) of a minimum-jerk move from q0 to q1 over sec s."""
     n = max(1, int(math.ceil(sec / DT - 1e-9)))
@@ -359,6 +333,7 @@ class Partner:
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
+    CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
@@ -393,7 +368,7 @@ class Partner:
         self.btrack = None
         self.swung = None                # (variant index, k0) of the swing sent
         self.goals: dict = {}            # robot -> (x, y, what): where it walks (steer)
-        self.chaser = None
+        self.cleared = set()             # its fielders already stepped off the base paths this play (fielding)
         self.t_cross = None
         self.crossing = None
 
@@ -611,27 +586,6 @@ class Partner:
                 self.batted = []
             self.batted.append((t, p))
 
-    def ball_rest(self) -> np.ndarray | None:
-        """Where the batted ball comes to rest (its last estimates: in the air, its landing and a roll; on the
-        ground, its roll), or None."""
-        if not self.batted:
-            return None
-        t1, p1 = self.batted[-1]
-        older = [(t, p) for t, p in self.batted if t1 - 0.35 <= t < t1 - 0.04]
-        if not older:
-            return p1
-        t0, p0 = older[0]
-        v = (p1 - p0) / (t1 - t0)
-        if p1[2] > 0.25:                                 # in the air: its landing, then half its speed rolling
-            hit = ground_hit(p1, v, self.field.r_ball)
-            if hit is None:
-                return p1
-            p, vv, _ = hit
-            x, y, _ = roll_stop(p[0], p[1], 0.5 * vv[0], 0.5 * vv[1])
-            return np.array([x, y, self.field.r_ball])
-        x, y, _ = roll_stop(p1[0], p1[1], v[0], v[1])
-        return np.array([x, y, self.field.r_ball])
-
     # ------------------------------------------------------------------ batting
     def batting(self, g, robots, k, t) -> list:
         out = []
@@ -744,31 +698,32 @@ class Partner:
 
     # ------------------------------------------------------------------ fielding
     def fielding(self, g, robots, k, t) -> list:
-        out = []
+        """While a batted ball is live its fielders keep off the base paths a runner may still take: a fielder nearer
+        than CLEAR_PATH to one steps straight away from it, once a play (it never fields the ball, so a fielder there
+        would only obstruct a runner, OBR 6.01(h); the catcher stays crouched)."""
         if g.get("batted") is None or g.get("phase") != "live":
-            return out
-        rest = self.ball_rest()
-        if rest is None:
-            return out
-        fielders = {e: robots[e] for e in ("first", "short", "centre", "pitcher")      # (the catcher stays crouched)
-                    if e in robots and not robots[e].get("fallen")}
-        if not fielders:
-            return out
-        if self.chaser is None:
-            self.chaser = min(fielders, key=lambda e: math.hypot(fielders[e]["x"] - rest[0],
-                                                                 fielders[e]["y"] - rest[1]))
-        ch = self.chaser
-        if ch in fielders:
-            st = fielders[ch]
-            dx, dy = rest[0] - st["x"], rest[1] - st["y"]
-            dist = math.hypot(dx, dy)
-            goal = (rest[0] - 0.45 * dx / max(dist, 1e-6), rest[1] - 0.45 * dy / max(dist, 1e-6))
-            if dist > 0.5:
-                self.goals[ch] = (goal[0], goal[1], "ball")
-        if ch != "first" and "first" in fielders and "first" not in self.goals:
-            x, y = self.field.bases[1]
-            self.goals["first"] = (x + 0.4, y + 0.4, "cover")
-        return out
+            return []
+        runners = g.get("runners") or []
+        first = min((int(r["base"]) for r in runners), default=4)
+        corner = {0: self.field.home, **self.field.bases}
+        segs = [(np.asarray(corner[b], float), np.asarray(corner[b + 1], float)) for b in range(first, 4)]
+        for e in ("pitcher", "first", "short", "centre"):
+            st = robots.get(e)
+            if st is None or st.get("fallen") or e in self.goals or e in self.cleared:
+                continue
+            self.cleared.add(e)
+            p = np.array([st["x"], st["y"]], float)
+            push = np.zeros(2)
+            for a, b in segs:
+                u = b - a
+                foot = a + np.clip((p - a) @ u / (u @ u), 0.0, 1.0) * u
+                d = float(np.linalg.norm(p - foot))
+                if d < self.CLEAR_PATH:
+                    push += (self.CLEAR_PATH - d) * (p - foot) / max(d, 1e-6)
+            if push.any():
+                gx, gy = p + push
+                self.goals[e] = (float(gx), float(gy), "clear")
+        return []
 
     def steer(self, robots) -> list:
         """Every robot with a goal goes there by its legs (self.legs), and stops there."""
