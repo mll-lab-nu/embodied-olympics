@@ -335,8 +335,12 @@ nothing was called (`bb3rel_scratch/bb3rel/BJ/`). The owner's rule:
   ball held before its chest 8 steps before the bodies touch). From the side or behind the bodies touch first: called
   (E43: 0.26 m/s, nobody falls).
 * **No offensive foul**: a holder that walks into its defender is judged by the defender's approach alone; a standing
-  defender's is its sway (E44; agent BJ's m4: the check ball's holder walking at 0.3-1.0 m/s into its standing
-  defender, head-on or 0.2-0.35 m to the side, then stopping, backing off, walking on or turning round it).
+  defender's is its sway (E44; agent BJ's m4, `BJ/out/m4`: the check ball's holder walking at 0.3, 0.5, 0.75 or 1.0
+  m/s into its standing defender, head-on or 0.2 / 0.35 m to the side, then stopping, backing off at 0.3 m/s, walking
+  on or turning round it, seeds 1-6, 288 runs: 1878 contact records with the holder holding the ball in 60 runs, the
+  defender's approach at them at most 0.055 m/s, at every step where a contact would have been an impact measured
+  anew at most 0.057: 0 calls; at 0.75-1.0 m/s the ball was nearly always knocked loose against the defender before
+  the bodies touched; agent BJ's m3, a standing robot struck by a walker: at most 0.077 at any re-measured impact).
   A holder that knocks its defender over is judged by the fall rules (the relative rule: the holder's own foul).
 
 ## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
