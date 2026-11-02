@@ -10,7 +10,7 @@ the hand taking the ball). The pitcher's holds its legs where they stand (placed
 would step against the throw) and hands them back just after the release (LEGS_BACK); a fielder's throws on the
 walking policy, which keeps its balance in whatever stance its fielding left it (a table's "legs"). A request takes
 the safe release nearest in speed, elevation and azimuth (the robot does not turn: a target outside the waist's reach
-needs a turn first); the robot stands still, then throws, letting go at that step (1 ms resolution; the release's
+needs a turn first); the robot stands still, then throws, letting go at that step (2 ms resolution: the physics step; the release's
 scatter, D9: hands.py).
 """
 from __future__ import annotations
