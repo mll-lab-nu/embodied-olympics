@@ -837,6 +837,7 @@ class RecvLib:
     DMAX = float(os.environ.get("ENGREF_RECV_DMAX", "0.10"))   # m: the largest head correction
     SHIFT = int(os.environ.get("ENGREF_RECV_SHIFT", "0"))      # steps: the contact row against the flight's time
     W_N = 0.3                                    # the face normal's rows in the correction (m per unit)
+    WY_MAX = float(os.environ.get("ENGREF_RECV_WYMAX", "11"))   # rad/s: the fastest waist yaw of a swing used
     W_NET = float(os.environ.get("ENGREF_RECV_WNET", "6"))
     T_BIAS = float(os.environ.get("ENGREF_RECV_TBIAS", "0"))   # s: added to the fitted flight's times (camera drills:
                                                  # 0.01 s, as Eye.T_BIAS, returned 19 of 64 against 41 with 0)
@@ -852,6 +853,10 @@ class RecvLib:
         self.J, self.Jn, self.m_eff = z["J"].astype(float), z["Jn"].astype(float), z["m_eff"].astype(float)
         self.D = z["D"].astype(float)
         self.n = len(self.c_idx)
+        # the waist's yaw speed up to the contact: swings faster than WY_MAX spin the robot about its feet after the
+        # contact (x1 duels, 1105 receives: 0-11 rad/s 2 % fell, 11-30 rad/s 27 %), so they are not used
+        self.wy = np.array([np.abs(self.QD[self.off[i]:self.off[i] + self.c_idx[i] + 1, 0]).max() for i in range(self.n)])
+        self.use = self.wy <= self.WY_MAX
         # each swing's demonstrated return (its own serve, the shuttle live) against the impact model's for the same
         # contact: that offset corrects the model's landing for this swing (off-centre contact, the follow-through)
         self.lcorr = np.zeros((self.n, 2))
@@ -898,7 +903,7 @@ class RecvLib:
         pad = k_row0 - (k_now + 1)
         live = pad >= -self.s_idx
         self.diag = {"d_min": round(float(d[live].min()), 4) if live.any() else None, "n_live": int(live.sum())}
-        cand = np.nonzero((d <= self.DMAX) & live)[0]
+        cand = np.nonzero((d <= self.DMAX) & live & self.use)[0]
         self.diag["n_near"] = int(len(cand))
         if not len(cand):
             return None
@@ -1078,6 +1083,9 @@ class EngReference:
                                                  # contact; the policy keeps it up: camera drills 17 -> 0 falls)
     RECV_RECOVER_K = int(os.environ.get("ENGREF_RECV_RECOVER", "30"))   # then it stands (no walking target) this long
     recover_until = -1
+    RECV_SOFT = os.environ.get("ENGREF_RECV_SOFT", "0") == "1"   # 1: the receiver's legs at the stand's gains until
+                                                 # the serve (x1 duels: serves won outright 15.9 % against 12.6 %
+                                                 # with the swing's stiff ones from the placement, the default)
     RECV_SETTLE_K = int(os.environ.get("ENGREF_RECV_SETTLE", "20"))   # steps standing at the hand-over gains after
                                                  # the swing's rows (back at the ready posture), then the walker
 
@@ -1222,6 +1230,9 @@ class EngReference:
         if jl.get("down"):
             if self.mode != "down":
                 self.stats["falls_seen"] += 1
+                rs = (self.recv or {}).get("sent") or {}     # diagnostics: where the falls come
+                self.stats.setdefault("fall_log", []).append([k, self.mode, rs.get("k_c"), self.k_walk,
+                                                              (self.swing or {}).get("k_c"), bool(self.serving)])
             self.mode = "down"
             return None
         if jl.get("placed") is not None and jl.get("placed") != self.placed:      # a new rally: stand stiff
@@ -1229,11 +1240,11 @@ class EngReference:
             self.mode, self.plan, self.swing, self.serving, self.key = "stand", None, None, None, None
             self.recv = None
             if self.recv_lib is not None and not st.get("you_serve") and len(robot.get("joints") or []) == 29:
-                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the stand's leg gains until
-                L = self.recv_lib                                    # the serve (stiff legs from the placement
-                return BP.stand_plan(self.stand_q, L.kp[12:].round(3).tolist(),   # lifted a foot 3 cm before
-                                     L.kd[12:].round(4).tolist())                 # 6 of 471 duel serves), the
-                                                                     # swing's stiff ones from the serve on
+                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the swing's stiff stance
+                if not self.RECV_SOFT:                               # from the placement (a foot lifted 3 cm
+                    return self.recv_lib.stand(self.stand_q)         # before 1-6 of ~450 duel serves: a receive
+                L = self.recv_lib                                    # fault; the soft stand let more serves win
+                return BP.stand_plan(self.stand_q, L.kp[12:].round(3).tolist(), L.kd[12:].round(4).tolist())
             self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
         if self.recv_lib is not None and not self.stance_sent and self.placed is not None:
