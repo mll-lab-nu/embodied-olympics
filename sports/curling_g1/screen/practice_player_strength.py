@@ -6,9 +6,13 @@ lowlevel/reference/throw.py), plays
        first in end 1, even S: the practice player does;
   l1 .. l4   the scripted team at that level (4: the BOSS) in the match format at the low level (as refcheck.py, camera
        perception: the reference reviews the reply image of each of its throws), seed S;
-one match per seed, one JSON row per match.
+  vs1 .. vs3 the practice player itself on seat A against the scripted team at that level, as l1 .. l3 (no reply image:
+       it never gets one in a practice world either; mode strong: its state carries its truth, as in a practice world);
+--pp-mode: the practice player's mode (strong, the default, or l1: /new scene {"practice_player": MODE}).
+One match per seed, one JSON row per match.
 
     python3 sports/curling_g1/screen/practice_player_strength.py pp --seeds 1-40 --out pp.jsonl
+    python3 sports/curling_g1/screen/practice_player_strength.py vs2 --pp-mode l1 --seeds 1-40 --out vs2-l1.jsonl
     python3 sports/curling_g1/screen/practice_player_strength.py l2 --seeds 1-40 --out l2.jsonl
     python3 sports/curling_g1/screen/practice_player_strength.py summary pp.jsonl l*.jsonl
 """
@@ -37,7 +41,7 @@ def seeds(text: str) -> list[int]:
     return out
 
 
-def pp_match(seed: int) -> dict:
+def pp_match(seed: int, pp_mode: str) -> dict:
     os.environ["PRACTICE_PLAYER_LOCAL"] = "player:Player"
     from core import practice, taskspec
     from core.local import seat_spec
@@ -45,7 +49,8 @@ def pp_match(seed: int) -> dict:
     import builtin_players as B
     taskspec.reset()
     cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
-    w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", seed, first="you" if seed % 2 else "opponent")
+    w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", seed, first="you" if seed % 2 else "opponent",
+                               scene={"practice_player": pp_mode})
     spec = json.loads(json.dumps(seat_spec(w.sport, w.cfg, "A", w.m, w.plugin), default=float))
     ref = B.OpenReference(spec, "A", seed)
     pp = next(iter(w.pp.players.values()))
@@ -72,13 +77,16 @@ def pp_match(seed: int) -> dict:
     kd = w.truth_of()["kd"]
     w.close()
     sc = out["scores"]
-    return {"mode": "pp", "seed": seed, "ref_won": out["winner"] == "A", "winner": out["winner"],
-            "scores": [sc["A"], sc["B"]], "ref_first": seed % 2 == 1, "kd": kd, "pp_kd": pp.kd, "pp_fits": [round(f, 4) for f in pp.fits],
+    p = pp.p
+    return {"mode": "pp", "pp_mode": pp.mode, "seed": seed, "ref_won": out["winner"] == "A", "winner": out["winner"],
+            "scores": [sc["A"], sc["B"]], "ref_first": seed % 2 == 1, "kd": kd, "pp_kd": getattr(p, "kd", None),
+            "pp_fits": [round(f, 4) for f in getattr(p, "fits", [])],
             "ref_kd": ref.ref.ice.kd, "pp_info": r.get("practice_player"), "ref_throws": n,
             "pp_act_s": [round(min(times), 2), round(sum(times) / max(1, len(times)), 2), round(max(times), 2)]}
 
 
-def level_match(seed: int, level: int) -> dict:
+def level_match(seed: int, level: int, pp_mode: str | None = None) -> dict:
+    """The reference (pp_mode None) or the practice player in that mode on seat A against the scripted level."""
     from core import local
     from core.episode import load_plugin
     from core.observe import CameraWorker, players_scene, reply_job
@@ -93,16 +101,32 @@ def level_match(seed: int, level: int) -> dict:
     m = sport.build(cfg)
     layer = sport.action_layer("low")
     views = local.Views(sport, cfg, m, decl, True, PLUGIN)
-    ref = B.OpenReference(local.seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", seed)
+    spec = json.loads(json.dumps(local.seat_spec(sport, cfg, "A", plugin=PLUGIN), default=float))
+    if pp_mode is None:
+        ref = B.OpenReference(spec, "A", seed)
+    else:
+        import player as P
+        import plugin as PL
+        ref, times = P.Player(spec, "A", seed), []
     cam = None
     while m.phase().state != FINISHED:
         v = views.view("A", {"phase": "play", "turn": "you", "your_turn": True, "awaiting_review": False,
                              "done": False, "clock_left_s": CLOCK_S})
-        cmd = parse_action(layer, "A", ref.act(v), m, {"clock_left_s": {"A": CLOCK_S}})
+        if pp_mode is not None:                # its state as in a practice world: its mode (and its truth)
+            v["state"]["practice_player"] = {"mode": pp_mode, **({"truth": PL.practice_player_truth(m.g)}
+                                                                 if pp_mode == "strong" else {})}
+            t = time.time()
+            act = ref.act(v)
+            times.append(time.time() - t)
+        else:
+            act = ref.act(v)
+        cmd = parse_action(layer, "A", act, m, {"clock_left_s": {"A": CLOCK_S}})
         low, info = layer.lower("A", cmd, None, m)
         applied = m.apply("A", low) or {}
         if m.phase().state == FINISHED:
             break
+        if pp_mode is not None:               # the practice player gets no reply
+            continue
         reply = layer.reply("A", cmd, {**applied, **info}, m)
         job = reply_job(m, m.reply_views("A", low, applied), views.columns)
         if cam is None:
@@ -112,25 +136,31 @@ def level_match(seed: int, level: int) -> dict:
         ref.review(reply)
     oc = decide(m, None, None, cfg.side_list(), cfg.side_of)
     sc = m.scores()
-    return {"mode": f"l{level}", "seed": seed, "ref_won": oc.winner == "A", "winner": oc.winner,
-            "scores": [sc["A"], sc["opponent"]], "ref_hammer_end_1": m.hammer1 == 0, "kd": m.g.kd,
-            "ref_kd": ref.ref.ice.kd}
+    row = {"mode": f"l{level}" if pp_mode is None else f"vs{level}", "seed": seed, "ref_won": oc.winner == "A",
+           "winner": oc.winner, "scores": [sc["A"], sc["opponent"]], "ref_hammer_end_1": m.hammer1 == 0, "kd": m.g.kd}
+    if pp_mode is None:
+        row["ref_kd"] = ref.ref.ice.kd
+    else:                                      # ref_won: seat A (the practice player) won
+        row.update(pp_mode=pp_mode, pp_act_s=[round(min(times), 2), round(sum(times) / len(times), 2),
+                                              round(max(times), 2)])
+    return row
 
 
 def summary(paths):
     rows = [json.loads(x) for p in paths for x in Path(p).read_text().splitlines() if x.strip()]
-    for mode in ("pp", "l1", "l2", "l3", "l4"):
-        R = [r for r in rows if r["mode"] == mode]
+    for mode, pm in [(m, pm) for m in ("pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3") for pm in (None, "strong", "l1")]:
+        R = [r for r in rows if r["mode"] == mode and r.get("pp_mode", "l1" if mode == "pp" else None) == pm]
         if not R:
             continue
+        who = "the practice player" if mode.startswith("vs") else "the reference"
         n, w = len(R), sum(r["ref_won"] for r in R)
         ties = sum(r["winner"] not in ("A", "B", "opponent") for r in R)
         p = w / n
         se = math.sqrt(p * (1 - p) / n)
         pts = [sum(r["scores"][0] for r in R), sum(r["scores"][1] for r in R)]
-        print(f"{mode}: the reference won {w}/{n} = {100 * p:.1f} % (+-{196 * se:.1f} pp, 95 %), no winner {ties}; "
+        print(f"{mode}{' (' + pm + ')' if pm else ''}: {who} won {w}/{n} = {100 * p:.1f} % (+-{196 * se:.1f} pp, 95 %), no winner {ties}; "
               f"points {pts[0]}:{pts[1]}; seeds {min(r['seed'] for r in R)}-{max(r['seed'] for r in R)}")
-        if mode == "pp":
+        if mode == "pp" and pm == "l1":
             err = [abs(r["pp_kd"] - r["kd"]) for r in R]
             print(f"   the practice player's ice estimate at the end: mean |kd error| {sum(err) / n:.4f}; "
                   f"its faults {sum(r['pp_info']['faults'] for r in R)}, refused {sum(r['pp_info']['refused'] for r in R)}")
@@ -138,7 +168,8 @@ def summary(paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "summary"])
+    ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3", "summary"])
+    ap.add_argument("--pp-mode", default="strong", choices=["strong", "l1"])
     ap.add_argument("files", nargs="*")
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
@@ -147,7 +178,12 @@ def main():
         return summary(a.files)
     for s in seeds(a.seeds):
         t = time.time()
-        row = pp_match(s) if a.mode == "pp" else level_match(s, int(a.mode[1]))
+        if a.mode == "pp":
+            row = pp_match(s, a.pp_mode)
+        elif a.mode.startswith("vs"):
+            row = level_match(s, int(a.mode[2]), a.pp_mode)
+        else:
+            row = level_match(s, int(a.mode[1]))
         row["wall_s"] = round(time.time() - t, 1)
         line = json.dumps(row, default=float)
         print(line, flush=True)

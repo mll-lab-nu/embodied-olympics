@@ -53,6 +53,8 @@ TURN_RATE = 1.0                            # rad/s at the release (the spin rule
 TURN_S, RAMP_S = 0.5, 0.2
 PRE_S, GAP_S = 0.6, 0.2                    # the pre-turn, and the pause between it and the turn
 DATA = HERE / "data.json"
+START_X = 0.05                             # m: the deliver command's start along the hack, at most
+ANGLE_MAX = 5.0                            # deg: the delivery angle, at most
 
 
 def minjerk(s: float) -> float:
@@ -126,7 +128,25 @@ class Hands:
         get = lambda key: float(np.interp(push, P, self._table(spin, key, angle)))   # noqa: E731
         y = get("y")
         return {"x": y * math.tan(math.radians(angle)) + get("x_off"), "y": y, "speed": get("speed"),
-                "direction_deg": angle + get("dir_off")}
+                "direction_deg": angle + get("dir_off"), "dir_off": get("dir_off")}
+
+    def for_release(self, speed: float, direction: float, spin: str, reach: float = 30.0) -> dict:
+        """The deliver command whose stone leaves at `speed` along `direction` (deg) from the point where the ray at
+        that direction from the hack crosses y = 8.5 m (refplan.release_point: where the reference's planner puts the
+        release): the delivery angle for the direction, the push for the speed, start_x (at most START_X) for the
+        point; what start_x cannot move, the direction turns so that the stone passes the same point `reach` m on."""
+        P = self.data["push"]
+        angle, push = direction, None
+        for _ in range(4):
+            push = self.push_for(speed, angle, spin)
+            if push is None:                                   # out of the push's range: its nearest end
+                push = P[0] if speed < self.release(P[0], angle, spin)["speed"] else P[-1]
+            angle = direction - self.release(push, angle, spin)["dir_off"]
+        rel = self.release(push, angle, spin)
+        dx = RELEASE_Y * math.tan(math.radians(direction)) - rel["x"]
+        sx = min(START_X, max(-START_X, dx))
+        angle = min(ANGLE_MAX, max(-ANGLE_MAX, angle + math.degrees((dx - sx) / reach)))
+        return self.command(push, angle, spin, start_x=sx)
 
     def push_for(self, speed: float, angle: float, spin: str) -> float | None:
         """The push speed that releases the stone at `speed` (None: out of the push's range)."""

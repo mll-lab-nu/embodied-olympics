@@ -458,6 +458,10 @@ class CurlingMatch(MatchBase):
                         "stones_left_to_throw": {"you": g.stones_left(t), "opponent": g.stones_left(1 - t)},
                         "stones_in_play": {"you": sum(1 for s in g.sheet.stones if s["team"] == t),
                                            "opponent": sum(1 for s in g.sheet.stones if s["team"] != t)}})
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if pr.get("opponent") == "practice_player" and seat != pr.get("seat"):     # the practice player's own seat
+            out["practice_player"] = {"mode": pr["mode"], **({"truth": practice_player_truth(g)}
+                                                             if pr["mode"] == "strong" else {})}
         return out
 
     def delivery_summary(self, team):
@@ -548,7 +552,15 @@ class CurlingMatch(MatchBase):
 
 # ---------------------------------------------------------------------------------------------- the practice world
 PRACTICE_SEED0 = 1_000_000              # practice seed S runs the world of seed 1 000 000 + S (official: < 1 000 000)
-PRACTICE_OPPONENTS = ("none", "practice_player", "self")   # sport.toml [devworld] opponents: public content only
+PRACTICE_OPPONENTS = ("none", "practice_player", "self")
+PP_MODES = ("strong", "l1")             # the practice player's modes (/new scene {"practice_player": MODE}), the first the default
+
+
+def practice_player_truth(g) -> dict:
+    """The practice player's own true state (sport.toml [devworld.practice_player] truth_state, mode strong): the
+    practice ice's deceleration scale and every stone in play."""
+    return {"kd": float(g.kd), "stones": [{"x": float(s["x"]), "y": float(s["y"]), "colour": COLOUR[s["team"]]}
+                                          for s in g.sheet.stones]}   # sport.toml [devworld] opponents: public content only
                                         # (decided 10-21): the empty sheet, the black-box practice player (its own
                                         # container: practice_player/, [devworld.practice_player]), self-play; never a
                                         # scripted level (L1-L4 are official opponents)
@@ -761,6 +773,9 @@ class Curling:
             raise Refused(f"opponent must be one of {list(PRACTICE_OPPONENTS)} (the official scripted team, any of its "
                           "levels, is not available in practice)")
         first = first if first is not None else (scene or {}).get("first")
+        mode = (scene or {}).get("practice_player")
+        if mode is not None and (opponent != "practice_player" or mode not in PP_MODES):
+            raise Refused(f"scene practice_player (opponent practice_player only) must be one of {list(PP_MODES)}")
         if first is not None and not isinstance(first, str):
             raise Refused("first must be you, opponent or a seat")
         practice = {"opponent": opponent}
@@ -768,6 +783,8 @@ class Curling:
                     play=cfg.play, renderer=cfg.renderer)
         if opponent in ("self", "practice_player"):
             me = seat if seat in D.SIDES else "A"
+            if opponent == "practice_player":
+                practice.update(seat=me, mode=mode or PP_MODES[0])
             if first is not None:
                 practice["throws_first"] = {"you": me, "opponent": D.OTHER[me], **{x: x for x in D.SIDES}}.get(first)
                 if practice["throws_first"] is None:
@@ -787,7 +804,7 @@ class Curling:
 
     def practice_scene(self, match, seat, scene):
         """/new scene: {"first"?} (practice_config) plus the /set fields; with "stones" the stones are placed."""
-        rest = {k: v for k, v in (scene or {}).items() if k != "first"}
+        rest = {k: v for k, v in (scene or {}).items() if k not in ("first", "practice_player")}
         if rest:
             place_stones(match, seat, rest)
 

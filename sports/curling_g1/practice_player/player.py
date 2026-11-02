@@ -1,5 +1,9 @@
-"""curling_g1's practice player (sport.toml [devworld.practice_player]): a camera-only program of the platform's own,
-not the official scripted team and not the reference. It plays at the low level, as a seat does, with public files
+"""curling_g1's practice player (sport.toml [devworld.practice_player]): Player plays the mode the practising seat chose
+at /new (scene {"practice_player": MODE}; the practice player's state carries it, plugin.CurlingMatch.observe):
+  strong  (the default) strong.Strong: the reference player's planner on the practice player's own true state
+  l1      L1 below: about level 1, a camera-only program of the platform's own, not the official scripted team and not
+          the reference.
+L1: It plays at the low level, as a seat does, with public files
 only: its eyes (see.py: the stones from the house camera), the sport's public ice and rules (curling.py: the ice law,
 the collisions, the free guard zone rule, the scoring; Master aims a stone through a point), and its hands (lower.py:
 deliver commands from the seat's toolkit, its release model data.json).
@@ -68,7 +72,7 @@ class Ice:
         return (rel["x"] + lx * math.cos(h) + ly * math.sin(h), rel["y"] - lx * math.sin(h) + ly * math.cos(h))
 
 
-class Player:
+class L1:
     def __init__(self, spec, seat, seed=0):
         self.spec, self.seat = spec, seat
         self.hands = lower.Hands()
@@ -196,3 +200,24 @@ class Player:
                      "draw": target[2] == 0.0}
         self.choice = {"value": key, "spin": spin, "target": target, "push": push, "angle": angle}   # for screening
         return self.hands.command(push, angle, spin)
+
+
+MODES = ("strong", "l1")
+
+
+class Player:
+    """The practice player of the world's mode (state "practice_player" mode, default strong)."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.args, self.p, self.mode = (spec, seat, seed), None, None
+
+    def act(self, view):
+        if self.p is None:
+            mode = (((view.get("state") or {}).get("practice_player") or {}).get("mode")) or "strong"
+            self.mode = mode if mode in MODES else "strong"
+            if self.mode == "strong":
+                import strong  # noqa: PLC0415  (its planner: only in mode strong)
+                self.p = strong.Strong(*self.args)
+            else:
+                self.p = L1(*self.args)
+        return self.p.act(view)

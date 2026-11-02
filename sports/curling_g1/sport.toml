@@ -285,7 +285,10 @@ max_platform_s = 1100                 # duel: no platform side, but every act's 
 
 [observation]
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
-          "end", "extra_end", "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play"]
+          "end", "extra_end", "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play",
+          "practice_player"]          # practice_player: the practice player's own seat only, in a practice world with
+                                      # opponent practice_player (its mode, its truth: [devworld.practice_player]
+                                      # truth_state); never a practising seat's, never a match's
 renderer = "mujoco"
 frame_budget_ms = 1500                # curling_g1-11: house 600 x 1000 + head 640 x 360 (the hack camera no longer: 1.36 -> 0.83 Mpx); before, measured ~110 ms in the hall (scenery.py), osmesa, load ~8: house 600 x 1000 (30 ms) + hack 1024 x 576 (32 ms) + head 480 x 360 (44 ms); curling_g1-7 without the head ~150 ms on a loaded host
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
@@ -402,7 +405,7 @@ text = "open robot control ([modes.low] official = \"open\", curling_g1-5; until
 test = "test_exploit_open_robot_control"
 [[exploits]]
 id = "E22"
-text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the match tasks: your stones only, the other team's turns pass), practice_player (every task: a duel world, your seat against our black-box practice player in its own container, practice_player/: public files only, framework/task/practice.py) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own ice kd, never the match's); no scripted level (L1-L4) and never the BOSS: a practice world never imports curling_opponent.py, boss.py or skill.py (the platform's throw skill) and never reads calibration.json or slide_pose.json, which all stay out of the practice sandbox ([package] private_official; a practice tree builds the G1's delivery from the low level's toolkit files, seat/); practice is for the Engineer tasks only ([devworld] levels); /set places stones and replies {ok} only, no observation or reply holds a stone coordinate"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the match tasks: your stones only, the other team's turns pass), practice_player (every task: a duel world, your seat against our black-box practice player in its own container, practice_player/, in mode strong, the default, or l1: framework/task/practice.py) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own ice kd, never the match's); no scripted level (L1-L4) and never the BOSS: a practice world never imports curling_opponent.py, boss.py or skill.py (the platform's throw skill) and never reads calibration.json or slide_pose.json, which all stay out of the practice sandbox ([package] private_official; a practice tree builds the G1's delivery from the low level's toolkit files, seat/); practice is for the Engineer tasks only ([devworld] levels); /set places stones and replies {ok} only, no observation or reply holds a stone coordinate"
 test = "test_exploit_practice_world_public_only"
 [[exploits]]
 id = "E23"
@@ -441,15 +444,24 @@ opponents_by_format = { match = ["none", "practice_player"], duel = ["practice_p
                                       # opponent_clock_left_s
 set = "opponent none: place stones: {\"stones\": [{\"team\": \"you\"|\"opponent\", \"x\": m, \"y\": m}, ...], \"hammer\"?: \"you\"|\"opponent\", \"throw_in_end\"?: n}; the stones in play become exactly these (at rest, in play, not overlapping; at most 5 per team and 4 of yours) and it is your throw: they count as stones already thrown in this end (the throw in the end is the first of yours where that holds, or the one you name). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you | opponent (who throws the first stone of end 1; default the practice seed's coin toss; opponent self: you | opponent | A | B)"
 max_worlds = 4
-note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent practice_player (every task): a duel world, your seat (a match task's: A, yellow) against the practice player on the other seat: a camera-only program of the platform's own in its own container (a black box), not the official scripted team; it delivers its stones with the G1 at the low level as you do (deliver commands with a handle turn), learns the ice from its own throws and each turn plays the draw or takeout that would score best if the end ended now; its throws happen inside your /new and /step, before the reply. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice"
+note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent practice_player (every task): a duel world, your seat (a match task's: A, yellow) against the practice player on the other seat: a program of the platform's own in its own container (a black box), not the official scripted team; it delivers its stones with the G1 at the low level as you do (deliver commands with a handle turn). Its mode (/new scene {\"practice_player\": MODE}): strong (the default), our strongest program: the reference player's planner (a search valued by the match's win chance, the other team's best reply under the execution scatter) on its own true state (the practice ice's kd and the stones in play; your seat never gets it); l1, about level 1: camera only, it learns the ice from its own throws and each turn plays the draw or takeout that would score best if the end ended now; its throws happen inside your /new and /step, before the reply. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice"
 
 [devworld.practice_player]            # the black-box practice player (core/practice_player.py; decided 10-21): our own program, not the official scripted team
-official = false                      # its own code (practice_player/: see.py the stones from the house camera, player.py a one-step
-                                      # greedy choice of draws and takeouts on curling.py's public ice and rules, lower.py its
-                                      # deliver commands from the seat's toolkit with its release model data.json, made by
-                                      # make_data.py from the toolkit's rehearsal); framework/task/practice.py refuses a practice
-                                      # player that is official or holds an official file
+official = false                      # its own code (practice_player/): player.py plays the mode of /new scene
+                                      # {"practice_player": MODE} (STANDARDS C3 11-02: the default our strongest program,
+                                      # a weaker one selectable): strong (default) strong.py, the reference player's planner
+                                      # (refplan.py: builtin_players.py's, as badminton_g1's practice player takes its
+                                      # Engineer reference) on its own true state; l1 player.py L1, see.py the stones from the
+                                      # house camera and a one-step greedy choice of draws and takeouts on curling.py's
+                                      # public ice and rules; both deliver by lower.py from the seat's toolkit with its
+                                      # release model data.json (make_data.py, the toolkit's rehearsal). Never the official
+                                      # scripted team (curling_opponent.py, boss.py): framework/task/practice.py refuses a
+                                      # practice player that is official or holds an official file
 player = "player:Player"
+truth_state = true                    # STANDARDS C3 (11-02): in mode strong its own seat (never yours), in a practice world
+                                      # with opponent practice_player, reads its own true state: observation field
+                                      # practice_player = {mode, truth: {kd: the practice ice's deceleration scale, stones:
+                                      # [{x, y, colour}] in play}} (plugin.CurlingMatch.observe); mode l1 gets the mode only
 level = "low"                         # it delivers with deliver commands, as the Engineer seat (the high level's skill is private)
 toolkit = true                        # its container gets the seat's toolkit (/srv/robot: lib/slide.py, slide.json, bodies/)
 files = ["curling.py"]                # the sport's public ice and rules (shared_physics)
