@@ -12,6 +12,16 @@ _ROOT = Path(__file__).resolve().parents[3]
 for _d in (str(_ROOT), str(_ROOT / "framework")):   # framework/: skilleval (the skill contracts the plugin imports)
     if _d not in sys.path:
         sys.path.insert(0, _d)
+try:                                  # an assembled simulator has kit/ and skilleval/ (tools/sportlib.py assemble_sim)
+    import kit, skilleval  # noqa: F401,E401
+except ImportError:                   # the checkout (tools/ci/runner/sport_tests.sh, read-only): links to the same
+    import os as _os                  # packages in a directory of its own, on the path of this process and of the
+    import tempfile as _tf            # processes it starts (the field's, the platform seat's), as test_javelin.py
+    _links = _tf.mkdtemp(prefix="javelin-tests-")
+    for _name, _rel in (("kit", "sports/_kit"), ("skilleval", "framework/skilleval")):
+        _os.symlink(_ROOT / _rel, Path(_links) / _name)
+    sys.path.insert(0, _links)
+    _os.environ["PYTHONPATH"] = _os.pathsep.join([_links] + [p for p in [_os.environ.get("PYTHONPATH")] if p])
 
 from core import testkit  # noqa: E402
 from core.episode import load_plugin  # noqa: E402
