@@ -24,8 +24,8 @@ v2 (G1FIX 11-02): it receives serves and returns, and its serves are legal (READ
           middle of your half (launch 50 degrees, else 60 or 40), the racket state from the impact law
           (/spec racket_contact, no slip), the stance left to the platform; again as the fit moves (an act replaces
           the stroke under way), never in the last 0.3 s; after its hit it walks back to the middle of its court
-  serve   a rotation of two legal serves per service court, a normal one (high, towards the middle of the service
-          court) and the hardest one it delivers legally (the receiver at its spot needs the most time to reach it),
+  serve   a rotation of two legal serves per service court, a normal one (high and deep) and the hardest one it
+          delivers legally (short and flat: the receiver at its spot needs the most time to reach it),
           from serves a G1 delivered legally from its spot (SERVES: measured, README.md); the toss timed on its own
           call grid (it is called every `every` control steps when it has no act in flight), so the shuttle meets
           the stroke to the step
@@ -46,15 +46,15 @@ DT = 0.01
 # Legal serves: the act relative to the pelvis at its spot and the toss `drop` m above the contact (released from
 # rest), each delivered legally by this player in its practice world (G1FIX 11-02: 34 candidate serves of the
 # feasibility gate's, 10-20 serves each, then the chosen ones again; README.md, the practice player). Per court scale
-# and service court: the normal serve (high, towards the middle of the service court) first, then the hard one (the
-# legal one a receiver at its spot needs the most time to reach: short and flat, to either court).
+# and service court: the normal serve (high and deep: gate 231 right, 268 left) first, then the hard one (the legal
+# one a receiver at its spot needs the most time to reach, short and flat: gate 212 right, 246 left).
 SERVES = {"0.4": {
-    "right": [{"kind": "normal", "pos": [0.65, 0.25, 1.1], "normal": [-0.18711, 0.33901, 0.92199],
-               "vel": [-1.2611, 2.2848, 3.6909], "drop": 0.35},
+    "right": [{"kind": "normal", "pos": [0.65, 0.25, 1.1], "normal": [-0.21922, 0.33591, 0.91603],
+               "vel": [-1.678, 2.5712, 4.4886], "drop": 0.35},
               {"kind": "hard", "pos": [0.65, 0.25, 1.1], "normal": [-0.27521, 0.4782, 0.83402],
                "vel": [-1.6514, 2.8693, 2.4813], "drop": 0.35}],
-    "left": [{"kind": "normal", "pos": [0.75, 0.0, 1.1], "normal": [0.0627, 0.39643, 0.91592],
-              "vel": [0.481, 3.0417, 4.5046], "drop": 0.35},
+    "left": [{"kind": "normal", "pos": [0.75, 0.0, 1.1], "normal": [0.03134, 0.42009, 0.90694],
+              "vel": [0.2993, 4.0131, 6.1409], "drop": 0.35},
              {"kind": "hard", "pos": [0.75, 0.0, 1.1], "normal": [0.05483, 0.54157, 0.83886],
               "vel": [0.3153, 3.1145, 2.3012], "drop": 0.35}]}}
 TOSS_LEAD = 64                    # control steps from the serve act's effect to the toss's effect (a multiple of EVERY)
