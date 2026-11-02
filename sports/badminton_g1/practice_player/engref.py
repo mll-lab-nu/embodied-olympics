@@ -1259,12 +1259,25 @@ class EngReference:
             else:
                 row, sc = BP.SERVE_ROW["right" if right else "left"], None
                 rel = BP.HIT_TABLE[row]
-            pc = np.array([me[0] + rel[0], me[1] + rel[1], rel[2]])
+            yaw = float((opt or {}).get("yaw", 0.0))  # D-g1fix-d: the waist turned (the serve's direction)
+            cy, sy = math.cos(yaw), math.sin(yaw)
+            rel = (cy * rel[0] - sy * rel[1], sy * rel[0] + cy * rel[1], rel[2])
+            jit = (self.serve_rng.normal(0.0, self.SERVE_JITTER[0], 2) if self.SERVE_JITTER[0] > 0 else np.zeros(2))
+            dk = int(self.serve_rng.integers(-self.SERVE_JITTER[1], self.SERVE_JITTER[1] + 1)) if self.SERVE_JITTER[1] else 0
+            pc = np.array([me[0] + rel[0] + jit[0], me[1] + rel[1] + jit[1], rel[2]])
             z0, h = min(1.8, pc[2] + 0.7), 0.5
             self.serving = sv = {"point": point, "toss": [round(float(pc[0]), 4), round(float(pc[1]), 4), round(z0, 4)],
-                                 "height": h, "toss_steps": BP.toss_steps(z0, h, pc[2]), "row": row, "scale": sc,
+                                 "height": h, "toss_steps": BP.toss_steps(z0, h, pc[2]) + dk, "row": row, "scale": sc,
                                  "tossed": False, "swung": False, "aim": None if opt is None else opt.get("land"),
+                                 "yaw": yaw, "waist": abs(yaw) < 1e-6, "jitter": [round(float(jit[0]), 4),
+                                                                                   round(float(jit[1]), 4), dk],
                                  "toss_at": t_now + max(0.0, float(serve.get("opens_in_s") or 0)) + 0.05}
+            self.stats.setdefault("serve_log", []).append([point, bool(right), sc, row, round(yaw, 3), sv["jitter"]])
+        if not sv["waist"]:                          # the waist turned first (0.3 s), then the toss
+            sv["waist"] = True
+            q0 = float((robot.get("joints") or [0.0] * 15)[12])
+            return {"type": "plan", "groups": ["waist"],
+                    "q": [[round(q0 + (yaw - q0) * (i + 1) / 30.0, 5), 0.0, 0.0] for i in range(30)]}
         if not sv["tossed"]:
             if t_now >= sv["toss_at"]:
                 sv["tossed"] = True
@@ -1314,6 +1327,10 @@ class EngReference:
         r = next(r for r in self.serves.options if r["scale"] == o["scale"] and r["row"] == o["row"])
         return {**o, "rel": r["rel"]}
 
+    SERVE_JITTER = (float(os.environ.get("ENGREF_SERVE_JIT_M", "0.01")), int(os.environ.get("ENGREF_SERVE_JIT_K", "1")))
+                                                 # D-g1fix-d: each serve's toss point scattered by this (m, 1 sigma)
+                                                 # and its contact step by up to this many steps (the same serve flies
+                                                 # a little differently every time)
     SERVE_MARGIN = 0.10                          # m: random serves land at least this far inside the lines (two
                                                  # measured serves 6 cm and 1 cm inside faulted 36 % of the time
                                                  # in the x1 duels, G1FIX 11-02)
@@ -1334,7 +1351,8 @@ class EngReference:
         if x is None:
             return None
         r = next(r for r in self.serves.options if r["scale"] == x["scale"] and r["row"] == x["row"])
-        return {"scale": x["scale"], "row": x["row"], "base": "fh", "land": x["land"], "rel": r["rel"]}
+        return {"scale": x["scale"], "row": x["row"], "base": "fh", "land": x["land"], "rel": r["rel"],
+                "yaw": float(x.get("yaw", 0.0))}
 
     def serve_option(self, me, right):
         """The serve (rl/g1_serves.json: the stroke from the serve's stiff stance) for the aim: "corner" the legal
