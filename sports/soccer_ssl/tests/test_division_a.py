@@ -265,7 +265,7 @@ def test_interfered_placement_that_fails_is_placed_by_the_referee():
     _placing(w, "blue", (3.0, 1.0))
     assert run_until(w, lambda w: bool(events(w, "BOT_INTERFERED_PLACEMENT")), 2.5)
     r = w.referee
-    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_INTERFERED")), 41.0)
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_INTERFERED")), 0.5)   # stopped at once
     assert not events(w, "PLACEMENT_FAILED") and r.placement_failures["blue"] == 0
     assert events(w, "BALL_PLACED_BY_REFEREE")[-1]["reason"] == "PLACEMENT_INTERFERED"
     assert math.hypot(w.ball.pos[0] - 3.0, w.ball.pos[1] - 1.0) < 0.01

@@ -1294,6 +1294,12 @@ class Referee:
                     self.foul("BOT_INTERFERED_PLACEMENT", rid[0], rid, counts=not self.placement_counted,
                               location=[round(r[0], 3), round(r[1], 3)])
                     self.placement_counted = True
+                if self.interference_punished:
+                    # the referee stops the placement at once and places the ball (no failure, _placement_done):
+                    # waiting out 30 s + 10 s per interferer made a blocked placement the longest stop of a match
+                    # (exploit_soccer_ssl_1102_zh.md 1: blocking and stalling drove matches to 1500-1800 s)
+                    self._placement_done(team, False, math.hypot(bx - tx, by - ty))
+                    return
         rem = math.hypot(bx - tx, by - ty)
         # "the ball is stationary" as the TIGERs AutoReferee judges it (BallPlacementSucceededDetector): an exponential
         # moving average of the ball's position (alpha 0.97 per update) less than 5 mm from the ball (before
@@ -1333,8 +1339,8 @@ class Referee:
             return
         if self.interference_punished:
             # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "if a robot keeps interfering, the human
-            # referee may stop the placement and place the ball by hand"): a placement that runs out after the other
-            # team was called for interfering with it is no failure of the placing team: the referee places the ball
+            # referee may stop the placement and place the ball by hand"): once the other team is called for
+            # interfering, the referee stops the placement and places the ball; it is no failure of the placing team
             # and the command that was to follow stays
             self.event("PLACEMENT_INTERFERED", team, time_s=el, remaining=round(rem, 3),
                        interferers=len(self.interference_punished))
