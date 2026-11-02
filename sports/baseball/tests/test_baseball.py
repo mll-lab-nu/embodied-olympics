@@ -6,6 +6,7 @@ import copy
 import math
 import sys
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -1072,7 +1073,7 @@ def test_fielder_on_ball():
     assert referee.fielder_on_ball(path, {2: (1.0, 2.0, 1.0)}) is None
 
 
-def test_catcher_plans_clear_of_the_swing(monkeypatch):
+def test_catcher_plans_clear_of_the_swing():
     """The scripted catcher's planner (catching.py) for a middle strike at 9.25 m/s: a catch point in the air whose
     voxel the IK table has solved, clear of the platform's swing at that pitch (its bat's sweep up to the contact, and
     the glove's move against the swing timed to the crossing), the pocket there; no IK at play (the table's: a
@@ -1085,17 +1086,19 @@ def test_catcher_plans_clear_of_the_swing(monkeypatch):
     t_cross, y, z = catching.crossing(tr, F.ZONE_X)
     sid = catching.swing_for(y, z)
     P = catching.planner()
-    import pytest                     # here, not at the top: core.testkit t_exploits imports this file in the sim image (no pytest)
-    monkeypatch.setattr(P.K, "solve", lambda *a, **kw: pytest.fail("an IK at play"))
-    got = P.plan(tr, bp, bq, q29, (sid, t_cross))
-    assert got is not None, P.why
-    pt = got["pt"]
-    assert pt[2] >= catching.Z_FLOOR and got["err"] <= catching.IK_TAKE[0] and got["t"] > t_cross
-    assert P.reachable((pt - bp)[None])[0]                                                 # (facing +x)
-    assert catching.clear_of_sweep(sid, pt)[0] and P.path_clear(got["q17"], got["T"], bp, bq, q29, sid, t_cross)
-    t, knob, tip = catching.data().swings[sid]
-    j = int(np.argmin(np.abs(t)))                                   # the bat at the contact: its barrel
-    assert not catching.clear_of_sweep(sid, knob[j] + 0.8 * (tip[j] - knob[j]))[0]
+
+    def no_ik(*a, **kw):
+        raise AssertionError("an IK at play")
+    with mock.patch.object(P.K, "solve", no_ik):
+        got = P.plan(tr, bp, bq, q29, (sid, t_cross))
+        assert got is not None, P.why
+        pt = got["pt"]
+        assert pt[2] >= catching.Z_FLOOR and got["err"] <= catching.IK_TAKE[0] and got["t"] > t_cross
+        assert P.reachable((pt - bp)[None])[0]                                             # (facing +x)
+        assert catching.clear_of_sweep(sid, pt)[0] and P.path_clear(got["q17"], got["T"], bp, bq, q29, sid, t_cross)
+        t, knob, tip = catching.data().swings[sid]
+        j = int(np.argmin(np.abs(t)))                               # the bat at the contact: its barrel
+        assert not catching.clear_of_sweep(sid, knob[j] + 0.8 * (tip[j] - knob[j]))[0]
 
 
 def test_catcher_turns_its_waist_within_its_rate():
@@ -1124,14 +1127,14 @@ def test_catcher_turns_its_waist_within_its_rate():
     assert np.abs(np.diff(np.r_[0.0, Q[:, 0]])).max() / catching.DT <= catching.YAW_RATE * 1.02
 
 
-def test_placing_takes_no_steps(monkeypatch):
+def test_placing_takes_no_steps():
     """A pitch's placing (Match.reset) puts the held stances in their settled state (robots.SETTLED) without a world
     step (frozen-time steps stalled the real-time world 3-4.5 s at every pitch); every held stance has its entry."""
     m = match(DUEL)
     steps = []
     orig = World.step
-    monkeypatch.setattr(World, "step", lambda self, *a, **kw: steps.append(1) or orig(self, *a, **kw))
-    m.reset()
+    with mock.patch.object(World, "step", lambda self, *a, **kw: steps.append(1) or orig(self, *a, **kw)):
+        m.reset()
     assert not steps
     assert {f"{n}/{c}" for n in ("batter", "pitcher", "catcher") for c in ("open", "plain")} <= set(R.SETTLED)
 
@@ -1160,15 +1163,14 @@ def test_fall_is_weight_on_the_body_not_a_graze():
     assert events, "a robot pushed over has fallen"
 
 
-def test_fallen_robot_is_damped_until_stood_up(monkeypatch):
+@mock.patch("g1team._BATCH_OK", [False])   # each arbiter's own apply: the batch (bit for bit the same) never calls act.write
+def test_fallen_robot_is_damped_until_stood_up():
     """D15 (sport.toml [falls]): from the control step after its fall to its standing up GETUP_S later, every motor of
     a fallen robot is asked for -kd qd (Unitree's damping command: no target, no walker, no gravity torque), so it uses
     no positive power; stood up, its arbiter is afresh and it stands. With damp_only empty (damping "opponents" and the
     robot not the official opponent's) its arbiter goes on driving it while it is down. D15's text says whose robots."""
-    import g1team
     import match as M
     import world
-    monkeypatch.setattr(g1team, "_BATCH_OK", [False])   # each arbiter's own apply: the batch (bit for bit the same) never calls act.write
     d15 = next(x["text"] for x in M.DECL["deviations"] if x["id"] == "D15")
     assert ("on either side" in d15) == (world.FALL_DAMPING == "all"), (world.FALL_DAMPING, d15)
     for damp in (True, False):
@@ -1308,18 +1310,24 @@ def test_robot_sim_places_the_feet_on_the_ground():
     assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.005
 
 
-def test_robot_sim_needs_no_walking_policy(monkeypatch):
+def test_robot_sim_needs_no_walking_policy():
     """The seat holds no walker's module ([seat.low] policies = []): robot_sim builds its robot without one (Stance)
     and the robot stands, held by the placing (the walkers' modules blocked as the seat's missing files)."""
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     import robot_sim as RS
-    for mod in ("falcon", "agile", "unitree_walk"):
-        monkeypatch.setitem(sys.modules, f"bodies.unitree_g1.{mod}", None)          # import -> ImportError
-    sim = RS.RobotSim("fielder")
-    assert isinstance(sim.rig.policy, RS.Stance) and sim.rig.walker == "none"
-    z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
-    sim.step(100)
-    assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.01
+    keys = [f"bodies.unitree_g1.{mod}" for mod in ("falcon", "agile", "unitree_walk")]
+    saved = {k: sys.modules[k] for k in keys if k in sys.modules}
+    sys.modules.update(dict.fromkeys(keys, None))                                   # import -> ImportError
+    try:
+        sim = RS.RobotSim("fielder")
+        assert isinstance(sim.rig.policy, RS.Stance) and sim.rig.walker == "none"
+        z0 = float(sim.data.qpos[sim.rig.fqadr + 2])
+        sim.step(100)
+        assert abs(float(sim.data.qpos[sim.rig.fqadr + 2]) - z0) < 0.01
+    finally:
+        for k in keys:
+            sys.modules.pop(k, None)
+        sys.modules.update(saved)
 
 
 def test_head_camera_is_the_real_g1s():

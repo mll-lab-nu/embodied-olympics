@@ -33,13 +33,14 @@ def positions() -> dict:
             "seat": RS.PLACES["fielder"]}
 
 
-def test_the_base_path_is_one_parameter(monkeypatch):
+def test_the_base_path_is_one_parameter():
     now = positions()
+    base = F.BASE
     try:
-        monkeypatch.setattr(F, "BASE", 12.0)
+        F.BASE = 12.0
         moved = positions()
     finally:
-        monkeypatch.undo()
+        F.BASE = base
     assert positions() == now                                   # restored: robot_sim reloaded at 10 m again
     r, k = 12.0 / math.sqrt(2), F.BAG / math.sqrt(2)
     assert moved["bases"] == [(r, -r + k), (2 * r, 0.0), (r, r - k)]

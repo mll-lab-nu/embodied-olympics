@@ -8,12 +8,6 @@ import tomllib
 from pathlib import Path
 
 import numpy as np
-try:
-    import pytest
-    parametrize = pytest.mark.parametrize
-except ImportError:                   # core.testkit t_exploits imports every tests/test_*.py in the sim image (no pytest)
-    def parametrize(*a, **kw):
-        return lambda f: f
 
 from core.episode import load_plugin
 from core.sport import MatchConfig
@@ -49,23 +43,23 @@ def opponents(m) -> list:
     return list(m.on_field(m.scripted.side).values())
 
 
-@parametrize("level", [1, 2, 3])
-def test_peer_level_plays_a_short_match(level):
+def test_peer_level_plays_a_short_match():
     """A peer level pitches to your idle batter (you bat first) and its catcher catches: its robots on the players'
     open-control arbiter with the runner on the legs (every level's caps), every command through the players' interface (none
     refused but a fallen robot's), no umpire error."""
-    m = single(level)
-    assert isinstance(m.scripted, scripted.PeerTeam) and m.fielding() == "opponent"
-    for i in opponents(m):
-        a = m.W.team.arbs[i]
-        assert m.W.is_open(i) and type(a).__name__ == "OpenArbiter" and type(a.rig.policy).__name__ == "Runner"
-        c = scripted.runner_caps()                       # every level's runner (RUNNER_LEGS within its envelope)
-        assert np.allclose(a.cmd_max, (c[0], c[2], c[3]))
-    play(m, 4000, until=lambda m: len(m.pitches) >= 2)
-    assert len(m.pitches) >= 2 and not m.errors
-    rec = m.final_fields()["opponent"]
-    assert rec["kind"] == "peer" and rec["level"] == level
-    assert not {k: n for k, n in rec["refused"].items() if "down" not in k}
+    for level in (1, 2, 3):
+        m = single(level)
+        assert isinstance(m.scripted, scripted.PeerTeam) and m.fielding() == "opponent"
+        for i in opponents(m):
+            a = m.W.team.arbs[i]
+            assert m.W.is_open(i) and type(a).__name__ == "OpenArbiter" and type(a.rig.policy).__name__ == "Runner"
+            c = scripted.runner_caps()                       # every level's runner (RUNNER_LEGS within its envelope)
+            assert np.allclose(a.cmd_max, (c[0], c[2], c[3]))
+        play(m, 4000, until=lambda m: len(m.pitches) >= 2)
+        assert len(m.pitches) >= 2 and not m.errors
+        rec = m.final_fields()["opponent"]
+        assert rec["kind"] == "peer" and rec["level"] == level
+        assert not {k: n for k, n in rec["refused"].items() if "down" not in k}
 
 
 def test_peers_get_no_truth():
