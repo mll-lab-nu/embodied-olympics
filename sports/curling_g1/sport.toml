@@ -444,8 +444,8 @@ max_worlds = 4
 note = "a practice world is the match's world (the same G1 delivery, ice, rules and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its ice kd is drawn like a match's from that seed, so it is not the match's ice (deviation D8: there is still no practice on the match sheet). Opponent none (the match tasks): a one-seat match world whose other team never throws (its turns pass), so each act is one throw of yours. Opponent practice_player (every task): a duel world, your seat (a match task's: A, yellow) against the practice player on the other seat: a camera-only program of the platform's own in its own container (a black box), not the official scripted team; it delivers its stones with the G1 at the low level as you do (deliver commands with a handle turn), learns the ice from its own throws and each turn plays the draw or takeout that would score best if the end ended now; its throws happen inside your /new and /step, before the reply. Opponent self (the duel tasks): a duel world, seats A (yellow) and B (red) both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted team (any level, the BOSS included) is not available in practice"
 
 [devworld.practice_player]            # the black-box practice player (core/practice_player.py; decided 10-21): our own program, not the official scripted team
-official = false                      # its own code (practice_player/: see.py the stones from the house camera, player.py a one-step
-                                      # greedy choice of draws and takeouts on curling.py's public ice and rules, lower.py its
+official = false                      # its own code (practice_player/: see.py the stones from the house camera, player.py a search two
+                                      # throws deep (its shot, the other team's best reply) on curling.py's public ice and rules, lower.py its
                                       # deliver commands from the seat's toolkit with its release model data.json, made by
                                       # make_data.py from the toolkit's rehearsal); framework/task/practice.py refuses a practice
                                       # player that is official or holds an official file
@@ -454,9 +454,9 @@ level = "low"                         # it delivers with deliver commands, as th
 toolkit = true                        # its container gets the seat's toolkit (/srv/robot: lib/slide.py, slide.json, bodies/)
 files = ["curling.py"]                # the sport's public ice and rules (shared_physics)
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
-timeout_s = 20                        # its act: mean 1.9 s, at most 8.4 s on a cluster A core (perception, about 40 aimed shots, the best 8 under the scatter, the plan)
+timeout_s = 40                        # its act: mean 4.3 s, at most 12.8 s on a cluster A core (perception, about 40-80 aimed shots, the best under the scatter, the best with the reply until 12 s, the plan)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "about level 1: the low tasks' oracle (builtin_players.OpenReference) won 32 of 40 matches against it in the practice world (practice seeds 1-40, each player throwing first in end 1 in half of them; 216:102 points) and 32 of 40 against the scripted level 1 in the match format at the low level (seeds 1-40; 226:105 points), screen/practice_player_strength.py on cluster A CPU cores (2026-11-01); its act took at most 8.4 s (mean 1.9 s) on a cluster A core"
+strength = "about level 3: the low tasks' oracle (builtin_players.OpenReference) won 27 of 40 matches against it in the practice world (practice seeds 1-40, each player throwing first in end 1 in half of them; 173:128 points); in the match format at the low level, seeds 1-40, it won 32 of 40 against the scripted level 1 (226:105), 25 of 40 against level 2 (141:104), 29 of 40 against level 3 (158:104) and 7 of 40 against level 4, the BOSS (82:144); screen/practice_player_strength.py on cluster A CPU cores (2026-11-02); its act took at most 12.8 s (mean 4.3 s) on a cluster A core"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
