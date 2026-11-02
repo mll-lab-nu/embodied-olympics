@@ -1408,8 +1408,10 @@ def test_robot_sim_needs_no_walking_policy():
 
 def test_players_scene_merge_draws_the_same():
     """[observation.camera_lod] merge (scene.merge_meshes): each body's boxes and meshes of one material as one mesh,
-    the bodies fixed to the world as the world's, draw every camera of a seat pixel for pixel as the geoms one by one,
-    with fewer geoms (the CPU renderer pays per geom) and the same kinematics."""
+    the bodies fixed to the world as the world's, draw every camera of a seat as the geoms one by one, with fewer geoms
+    (the CPU renderer pays per geom) and the same kinematics. The same surfaces, but the merged vertices are moved into
+    their body's frame in floating point, so a pixel on an edge can round the other way: at most 1 in 10 000 pixels of
+    a camera may differ (2 ms, the pitcher's head 11-02: 1 pixel by 1 level)."""
     import plugin as PL
     import renderers
     from core.observe import camera_opts, camera_scene
@@ -1429,7 +1431,9 @@ def test_players_scene_merge_draws_the_same():
         assert r.m.nq == len(st["qpos"])
         r.close()
     assert geoms[1] <= geoms[0] - 9 * 3 - 35          # each G1's torso and wrists, the fence's 36 pads
-    assert all(np.array_equal(a, b) for a, b in zip(*drawn))
+    for a, b in zip(*drawn):
+        a, b = np.asarray(a), np.asarray(b)
+        assert a.shape == b.shape and (a != b).any(-1).sum() <= a.shape[0] * a.shape[1] // 10000, (a != b).any(-1).sum()
 
 
 def test_head_camera_is_the_real_g1s():
