@@ -96,6 +96,7 @@ LEVELS = {
             # receiver of a pass pressed at its receiving point (soccer_ssl-8, 10-26: RoboCup 2025's shot volume)
             keeper="plan", screen_r=8.0, screen_prio=True, wall=True, mark_goal_r=7.0, press_recv=True),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
+            press_short=True,
             swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4, keeper="plan",
             screen_r=8.0, wall=True, mark_goal_r=7.0, press_recv=True),
 }
@@ -185,9 +186,19 @@ class Scripted(BP.Reference):
                     r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
         return super().update(v2)
 
+    def short_handed(self):
+        """press_short (L3, soccer_ssl-11, Chi 11-02): the other team has fewer robots on the field than this one (a
+        robot sent off after a red card, or still off after a yellow): press it, so that a sending-off costs goals
+        (exploit_soccer_ssl_1102_zh.md 3: ramming with the crash guard off cost nothing against L3)."""
+        if not self.P.get("press_short"):
+            return False
+        return sum(1 for r in self.v.opp.values() if r.on) < sum(1 for r in self.v.own.values() if r.on)
+
     def play(self):
         v = self.v
         sc = self.P["scheme"]
+        short = self.short_handed()
+        self.shoot_always = short   # outnumbering: the carrier shoots whenever within shoot_range (6.5 m)
         ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
         carrier = next((k for k in ids if self.has_ball(k)), None)
         for k in self.field_ids():
@@ -323,7 +334,7 @@ class Scripted(BP.Reference):
                 else:
                     screen = self.screen_spot(float(self.P.get("screen_d", 0.9)))
                     spots.append(screen)
-            elif self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
+            elif (self.P.get("double_press") or short) and len(rest) >= 2:  # L2's habit (L3 when outnumbering): two on the ball
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
