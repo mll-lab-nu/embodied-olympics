@@ -41,7 +41,8 @@ rules engine's event (rules.py, its module docstring):
 - contact (D12): a runner touching the fielder fielding the batted ball (its glove's pocket nearest the ball's
   predicted path, within FIELDING_M, before a fielder touched the ball) interferes (interference); a runner off its
   base touching a fielder that neither holds the ball, fields it nor is the one a throw flies to, standing in its way
-  (within OBSTRUCT_M of its base path: 6.01(h), the fielder "impedes the progress"), is obstructed and
+  (within OBSTRUCT_M of its base path) while the runner moves along that path (6.01(h): the fielder "impedes the
+  progress"), is obstructed and
   awarded the base after its last (obstruction; the batter-runner and the catcher touching within INCIDENTAL_M of the
   plate is incidental); the batter (its body or the bat) and the catcher touching before the pitch has reached the
   plate: where they touch says who caused it (batters_area). In the batter's box or over the plate the catcher
@@ -175,6 +176,7 @@ class Umpire:
         self.still_since = None          # control step since which time's conditions hold (TIME_S / STALL_S)
         self.trail: dict = {}            # rid -> its robot's positions over the last TIME_S (moving: MOVING)
         self.attempts: dict = {}         # rid -> its base path set at a tag attempt (from, to: x, y; 5.09(b)(1))
+        self.progress: dict = {}         # rid -> its robot's positions over the last TIME_S, every step (6.01(h))
         self.judged_k = None             # control step time's wait began with no runner on the field
         self.over = False
         self.info: dict = {"result": None}   # the pitch's record (match.pitches)
@@ -557,7 +559,9 @@ class Umpire:
         overrun of first along the line, then its turn towards second)."""
         g = self.g
         info = {r["rid"]: r for r in g.runners()}
+        n = round(TIME_S / DT)
         for rid, slot in self.runners().items():
+            self.progress[rid] = (self.progress.get(rid, []) + [tuple(w.team.pos(slot))])[-(n + 1):]
             now = self.bases_touched(w, slot)
             before = self.touch.get(rid)
             self.touch[rid] = now
@@ -665,18 +669,27 @@ class Umpire:
                 incidental = fld == R.CATCHER and info[rid]["base"] == 0 and \
                     math.hypot(*w.team.pos(run)) < INCIDENTAL_M          # leaving the plate past the catcher
                 if fld != holder and fld != on_ball and not info[rid]["on_base"] and not incidental and \
-                        self._in_way(w, fld, info[rid]):
+                        self._impedes(w, fld, run, info[rid]):
                     self.info.setdefault("calls", []).append(["obstruction", rid, R.POSITIONS[fld]])
                     return self.report(k, "obstruction", rid, min(rules.HOME, info[rid]["base"] + 1))   # 6.01(h)
 
-    def _in_way(self, w, fld: int, r: dict) -> bool:
-        """6.01(h): a fielder impedes a runner only standing in its way: its pelvis within OBSTRUCT_M of the base path
-        from the base the runner last touched to the next (the batter-runner's on past first along its overrun)."""
+    def _impedes(self, w, fld: int, run: int, r: dict) -> bool:
+        """6.01(h): a fielder impedes the progress of a runner (robot run) only standing in its way, its pelvis within
+        OBSTRUCT_M of the base path from the base the runner last touched to the next (the batter-runner's on past
+        first along its overrun), while the runner makes progress along that path, either way: farther than MOVING
+        along it over the last TIME_S (the umpire's moving runner; a shorter record: faster than MOVING / TIME_S). A
+        runner standing or swaying by its base has no progress to impede."""
         a = np.asarray(F.base_xy(r["base"]))
         c = np.asarray(F.base_xy(min(r["base"] + 1, rules.HOME)))
         if r["base"] == 0:
             c = c + (c - a) / np.linalg.norm(c - a) * OVERRUN_M
-        return F._to_segment(tuple(w.team.pos(fld)), a, c) <= OBSTRUCT_M
+        if F._to_segment(tuple(w.team.pos(fld)), a, c) > OBSTRUCT_M:
+            return False
+        u = (c - a) / np.linalg.norm(c - a)
+        trail = self.progress.get(r["rid"]) or [tuple(w.team.pos(run))]
+        if len(trail) <= round(TIME_S / DT):
+            return abs(float(np.asarray(w.team.vel(run)) @ u)) > MOVING / TIME_S
+        return abs(float(np.subtract(trail[-1], trail[0]) @ u)) > MOVING
 
     def _base_paths(self, k, w):
         """5.09(b)(1): a fielder holding the ball within ATTEMPT_M of a runner off its base attempts a tag; the runner's
