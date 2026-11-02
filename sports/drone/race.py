@@ -1389,9 +1389,12 @@ class Race:
                       "battery_v, current_a, used_mah, rotor_speed_rad_s (bidirectional DShot RPM telemetry); no "
                       "position and no velocity: like a real racer (A2RL, Swift) your program estimates them from its "
                       "camera and its IMU",
-            timing_system="during a flight the race's timing system gives only the passes of the start / finish gate "
-                          "(gate 1): lap and lap_times; the per-gate calls (gates_passed, next_gate, gate_times) are "
-                          "null until the flight is over")
+            timing_system="during a flight the race's timing system gives the passes of the start / finish gate "
+                          "(gate 1): lap and lap_times, and the referee's count of the gates passed in order: "
+                          "gates_passed (a gate missed, passed out of order or backwards is not counted, so it stays "
+                          "the same until you pass the missed gate) and next_gate (the number of the gate to pass "
+                          "next); the times of the other gates (gate_times) are null until the flight is over; no "
+                          "position, no gate coordinate")
         if self.shared:
             n = len(self.seats)
             out["vehicle"]["start"] = (f"on a start line {self.back:g} m before gate 1, perpendicular to its axis: {n} "

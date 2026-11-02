@@ -77,6 +77,22 @@ class ServiceLatency:
         return max(1, self.draw(self.w))
 
 
+def _world_module():
+    from sim import world  # noqa: PLC0415
+
+    return world
+
+
+class _World:
+    """sim.world's timing constants, imported when used (the sport's directory is on the path by then)."""
+
+    def __getattr__(self, k):
+        return getattr(_world_module(), k)
+
+
+WORLD = _World()
+
+
 def use_division(name="A"):
     """point the world, the referee, the cameras and the built-in teams at one division (one per process)."""
     from sim import division  # noqa: PLC0415
@@ -99,6 +115,13 @@ class AgentSide:
 
         spec = hooks.VARIANTS.get(name, dict(team=name))
         self.team = BP.make(spec["team"], team=team, seed=seed, **dict(spec.get("opts", {})))
+        # the timing the service gives the team (TeamPlayer.set_latency from /spec latency; a variant's own lead stays)
+        lead = getattr(getattr(self.team, "drv", None), "lead", None)
+        BP.set_team_latency(self.team, dict(command_delay_steps=hooks.DELAY, control_dt_s=WORLD.CONTROL_DT,
+                                            vision_delay_s=WORLD.VISION_DELAY_STEPS * WORLD.CONTROL_DT))
+        if "lead" in spec.get("opts", {}):
+            self.team.drv.lead = lead
+        self.kick_scatter = float(spec.get("kick_scatter", 1.0))
         self.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.delay = max(1, int(spec.get("delay", hooks.DELAY)))
         self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: an explicit service timing from the environment
@@ -107,7 +130,9 @@ class AgentSide:
             # 0.5.0): an act takes effect that many steps after its observation; the program observes again
             # 6 steps after the effect (the reference's loop); a truth variant sees the ball and the opponents as the
             # cameras show them. SSL_LAT_OLD=1: the harness before 10-13 (observe every DELAY steps, the truth now).
-            self.lat = ServiceLatency([(self.delay, 1.0)], [(6, 1.0)], True, seed, team)
+            # A team on the low level decides faster (TeamPlayer.every_s, builtin_players.DECISION_EVERY_S): 2 steps.
+            wait = 2 if hasattr(self.team, "drv") else 6
+            self.lat = ServiceLatency([(self.delay, 1.0)], [(wait, 1.0)], True, seed, team)
         self.next_obs = 0
         self.tv_hist = {}
         self.color = team
@@ -115,6 +140,14 @@ class AgentSide:
         self.inflight = None  # (k_effect, commands)
         self.BP = BP
         self.acts = 0
+
+    def setup(self, w):
+        """the variant's change to this team's own robots (hooks.VARIANTS kick_scatter): the other team's stay as built."""
+        if self.kick_scatter != 1.0:
+            for rid, rig in w.rigs.items():
+                if rid[0] == self.color:
+                    rig.kicker.sigma_rel *= self.kick_scatter
+                    rig.kicker.sigma_play *= self.kick_scatter
 
     def apply_due(self, w):
         if self.inflight is not None and self.inflight[0] <= w.k:
@@ -304,6 +337,8 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
     first = first or ("blue" if seed % 2 else "yellow")
     w = World(seed=seed, half_s=half_s, first_kickoff=first, cameras=blue.startswith("cam:") or yellow.startswith("cam:"))
     sides = {"blue": side(blue, "blue", seed * 7 + 1), "yellow": side(yellow, "yellow", seed * 7 + 2)}
+    for s in sides.values():
+        getattr(s, "setup", lambda _w: None)(w)
     t0 = time.time()
     max_world_s = max_world_s or (2 * half_s * 2.5 + 200)
     poss = Counter()
@@ -361,7 +396,8 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
     res = dict(blue=blue, yellow=yellow, seed=seed, half_s=half_s, first=first, division=division, score=score,
                winner=("blue" if score["blue"] > score["yellow"] else "yellow" if score["yellow"] > score["blue"]
                        else (R.winner if shootout else "draw")),
-               stage=R.stage, world_s=round(float(w.data.time), 1), play_time=round(R.play_time, 1),
+               stage=R.stage, truncated=bool(R.stage != "POST_GAME" and not (R.stage == "SHOOTOUT" and not shootout)),
+               world_s=round(float(w.data.time), 1), play_time=round(R.play_time, 1),
                wall_s=round(time.time() - t0, 1), goals=goals, fouls={t: dict(c) for t, c in fouls.items()},
                fouls_total={t: R.fouls[t] for t in R.fouls}, cards={t: dict(R.cards_given[t]) for t in R.cards_given},
                crash=crash, possession=dict(poss), stats={t: dict(sides[t].stats) for t in sides},
@@ -404,15 +440,17 @@ def main(argv=None):
     ap.add_argument("--out", default=None)
     ap.add_argument("--division", default="A")
     ap.add_argument("--profile", action="store_true", help="time each side's tick per control step (cost_ms)")
+    ap.add_argument("--max-world", type=float, default=None,
+                    help="stop at this much world time (s; default 2 x half x 2.5 + 200; the result says truncated)")
     a = ap.parse_args(argv)
-    res = run_match(a.blue, a.yellow, a.seed, a.half, a.shootout, a.first, a.trace, division=a.division,
-                    profile=a.profile)
+    res = run_match(a.blue, a.yellow, a.seed, a.half, a.shootout, a.first, a.trace, max_world_s=a.max_world,
+                    division=a.division, profile=a.profile)
     s = json.dumps(res, default=str)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         with open(a.out, "w") as f:
             f.write(s)
-    print(json.dumps({k: res.get(k) for k in ("blue", "yellow", "seed", "division", "score", "winner", "world_s",
+    print(json.dumps({k: res.get(k) for k in ("blue", "yellow", "seed", "division", "score", "winner", "truncated", "world_s",
                                               "wall_s", "fouls_total", "placement", "cost_ms", "stats")}, default=str))
 
 

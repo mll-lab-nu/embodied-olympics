@@ -29,8 +29,10 @@
              filter: IMU propagation, the vehicle's drag model, gate fixes from the fitted quadrilaterals and from
              model-based edge tracking of the next mapped gates, velocity from tracked ceiling lights and the heading
              from the light tubes' direction (they run along the hall's x axis), gate 1 exact from /spec start and the
-             lap's drift spread over the gates when the loop closes on it); it counts the gates itself (PassCounter,
-             reset by the timing system's passes of gate 1) and flies slower where its estimate is uncertain.
+             lap's drift spread over the gates when the loop closes on it) and flies slower where its estimate is
+             uncertain. Revision 18: in flight the observation carries the referee's count of the gates passed in order
+             and the next gate's number, and it uses them (as it used its own count, PassCounter, reset by the timing
+             system's passes of gate 1, while the observation had none: revisions 14-17, still its fallback).
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
 
@@ -2769,9 +2771,10 @@ class Reference:
         self.nav, self.nav_heat, self.counter, self.count_tick = None, None, None, -1
 
     def estimated(self, st):
-        """The state with the reference's own estimate (revision 14: the telemetry has no position or velocity, and
-        in flight no per-gate calls): Nav's position, velocity and attitude in robot, its own count of the gates
-        passed (PassCounter, set by the timing system's passes of gate 1) as gates_passed and next_gate."""
+        """The state with the reference's own estimate (revision 14: the telemetry has no position or velocity): Nav's
+        position, velocity and attitude in robot; gates_passed and next_gate are the observation's (revision 18: the
+        referee's count in flight too), or, when the observation has none (revisions 14-17 in flight), its own count
+        (PassCounter, set by the timing system's passes of gate 1)."""
         if "robot" not in st or "imu" not in (st.get("robot") or {}):
             return st                             # a revision-13 observation (exact telemetry): nothing to estimate
         heat = st.get("heat")

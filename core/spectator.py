@@ -128,11 +128,11 @@ def spectator_scene(sport, plugin: str, cfg):
 
 def render_video(plugin: str, data: Path, fps: int | None = None, hold_s: float = 1.0) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json)."""
-    from .episode import header_cfg, load_plugin, read_rows, replay
+    from .episode import EpisodeRows, _first, header_cfg, load_plugin, replay
     sport = load_plugin(plugin)
     decl = spec_mod.load(plugin)
-    rows = read_rows(Path(data) / "episode.jsonl")
-    cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
+    rows = EpisodeRows(Path(data) / "episode.jsonl")     # core 0.5.16: streamed, as the replay check (REPLAYOOM)
+    cfg = header_cfg(_first(rows, lambda r: r["ev"] == "header"))
     if fps is None:
         fps = int((decl.get("broadcast") or {}).get("fps", 10))
     m0 = sport.build(cfg)
