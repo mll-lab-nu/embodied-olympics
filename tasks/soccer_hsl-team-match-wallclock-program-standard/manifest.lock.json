@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:731daccd41f9626ee438464472692c89258c4c158e0b5bf5588a535f79d41e43",
+   "digest": "sha256:78ba85182c6b52658a434c6aa8ad2136cbb7b297211383c12ffa11d175181897",
    "in": "official_runtime",
    "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:e0473ecc0ba28c499c860ac1c0d584ac6ad6229a8663a7da2a795fc5cb311194",
-   "ref": "soccer_hsl-judge@soccer-rc-12+core-0.2"
+   "digest": "sha256:243ded046edac1d786bafaa9f4352367114096fe88c020291fdf91e31b49e6dd",
+   "ref": "soccer_hsl-judge@soccer-rc-14+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:5eb28e3d5d3814075aa1f8afc5be4147c2d67095741c8348e771b215682a1900",
+   "digest": "sha256:e1e7d778dd7bc36c69f6ced4fe9c28e16ed2d28486a2da423acf768b68ab5c3f",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1d7cffacfe5b63c1783dff3b99c87ccfbd48a481a2fe09692df463c2fb595136",
+   "digest": "sha256:71ca30953a3094bfa458035a943c4175615d30688bb1542f9672089d5f7732b3",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:74086356529865292f5b884f81107830778ea2e273103b88c4a5fbadc08cc8b7",
+   "digest": "sha256:4fc735cf4714a5000bb400820747ab903407343df5bd2e0d3fdd047ebd1de655",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-12+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-14+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ca036496a9a104507c3afeb2cfc409ed14ca7c82fb6a8bff09cd206237b55e53",
+   "digest": "sha256:0a47f1050a6f58f23b4fd7f6018cd30df43952a77b28832f9ff2fa18cc8f9922",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-12+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-14+core-0.2"
   }
  },
  "compat": {
@@ -59,7 +59,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:ee08607f31d35cd7e86abac9835ba3d6cddac5e044c9a26cb36dc2018e3746d8",
+   "digest": "sha256:bebd53ffc7fab9eb1c4201e1f04c94eda68f89e6247cbb453f6894f8bcabcf60",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -112,16 +112,16 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:94b52ef36268a50b17162fc926a6711a83e6237b3756aed4684510a05b956aa6",
+   "source": "sha256:1b42232ee6e7b8f64cbc6ea151037c15a29c2cf0abd7b51f032f32ed4a0f3395",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-12+core-0.2"
+  "sport_revision": "soccer-rc-14+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:95b4e4d905150da882070339dd9aeed267eac69f2d016629fffcbd9112cbf691",
+  "digest": "sha256:dc8898e3a89fd66b0dc795908ed7a48c6bedb16c4fb732dbd4e3da3b434ce69e",
   "path": "taskspec.json"
  }
 }
