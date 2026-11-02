@@ -6,9 +6,9 @@ deliver commands from the seat's toolkit, its release model data.json).
 
 Each turn, a one-step greedy choice: it tries draws to the house (the button and 16 spots on two rings around it) and
 takeouts of the other team's stones in or near the house (firm and soft), both spins, each simulated on its own picture of the sheet and its
-estimate of the ice at the release and 1 sigma off in speed and in angle (/spec execution_noise_1sigma); it plays the
-one that would score best on average if the end ended now (then: its own stone closest to the button). No guards, no
-look ahead.
+estimate of the ice at its release; the best TOP of them again 1 sigma off in speed and in angle (/spec
+execution_noise_1sigma); it plays the one that would score best on average if the end ended now (then: its own stone
+closest to the button). No guards, no look ahead.
 The ice: its deceleration scale kd starts at the middle of the documented range and is learnt from its own throws
 that touched nothing: the kd whose path from its release ends where the stone is seen at its next turn (a stone off
 that path was moved by the other team's throw: no fit).
@@ -43,7 +43,8 @@ DRAWS = [(0.0, 0.0)] + [(r * math.sin(a), r * math.cos(a)) for r in (0.35, 0.75)
 HIT_V = (2.2, 1.2)                             # m/s at the struck stone: a firm takeout, a softer one
 HIT_REACH = 1.0                                # m beyond the house: stones worth taking out
 V_TOP = 3.2                                    # m/s: the fastest release it plays (a delivery fault above 3.35)
-SCATTER = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]   # each shot tried at its release and 1 sigma off in speed, angle
+SCATTER = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]   # a shot tried at its release and 1 sigma off in speed, angle
+TOP = 8                                        # the shots judged under the scatter (the best at their release)
 
 
 class Ice:
@@ -168,25 +169,26 @@ class Player:
         shots = [(C.TEE[0] + dx, C.TEE[1] + dy, 0.0) for dx, dy in DRAWS]
         shots += [(s["x"], s["y"], v) for s in sheet.stones if s["team"] != me
                   and s["y"] > C.HOG_Y and C.dist_tee(s["x"], s["y"]) < C.HOUSE_R + HIT_REACH for v in HIT_V]
-        best = None
+        def judge(spin, rel, tries):           # (mean value if the end ended now, - mean distance of its best stone)
+            value = own = 0.0
+            for kv, ka in tries:
+                v, th = rel["speed"] + kv * sv, math.radians(rel["direction_deg"] + ka * sa)
+                sh = sheet.copy()
+                sh.throw_rules(mine_id, me, 0.0, 0.0, spin, fgz, fast=True,
+                               state={**rel["state"], "vx": v * math.sin(th), "vy": v * math.cos(th)})
+                team, pts = C.score_end(sh)
+                value += pts if team == me else -pts if team >= 0 else 0
+                own += min([C.dist_tee(s["x"], s["y"]) for s in sh.stones if s["team"] == me] or [9.0])
+            return round(value / len(tries), 6), -own / len(tries)
+
+        cands = []                             # every shot at its release, then the best TOP under the scatter
         for tx, ty, v_at in shots:
             for spin in ("ccw", "cw"):
                 a = self.aim(tx, ty, v_at, spin)
-                if a is None:
-                    continue
-                value = own = 0.0
-                for kv, ka in SCATTER:
-                    rel = a[2]
-                    v, th = rel["speed"] + kv * sv, math.radians(rel["direction_deg"] + ka * sa)
-                    state = {**rel["state"], "vx": v * math.sin(th), "vy": v * math.cos(th)}
-                    sh = sheet.copy()
-                    sh.throw_rules(mine_id, me, 0.0, 0.0, spin, fgz, fast=True, state=state)
-                    team, pts = C.score_end(sh)
-                    value += (pts if team == me else -pts if team >= 0 else 0) / len(SCATTER)
-                    own += min([C.dist_tee(s["x"], s["y"]) for s in sh.stones if s["team"] == me] or [9.0]) / len(SCATTER)
-                key = (round(value, 6), -own)
-                if best is None or key > best[0]:
-                    best = (key, spin, a, (tx, ty, v_at))
+                if a is not None:
+                    cands.append((judge(spin, a[2], SCATTER[:1]), spin, a, (tx, ty, v_at)))
+        cands.sort(key=lambda c: c[0], reverse=True)
+        best = max(((judge(c[1], c[2][2], SCATTER),) + c[1:] for c in cands[:TOP]), key=lambda c: c[0], default=None)
         if best is None:                       # nothing in reach: a draw to the tee by the straight line
             best = ((0, 0), "ccw", (2.5, 0.0, self.hands.release(2.5, 0.0, "ccw")), C.TEE + (0.0,))
         key, spin, (push, angle, rel), target = best
