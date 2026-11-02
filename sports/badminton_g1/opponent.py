@@ -441,7 +441,7 @@ def _ctx():
 DEADLINE_SHARE = 0.8                # real time: a plan stops searching at this share of its wall budget (decided to
                                     # effect step) and keeps the best it has: never late (10-28: 4 of 49 commands came
                                     # late on a cluster node, p90 4.4 s and max 6.0 s against 4.4 s)
-PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (it shares their cores)
+PLANNER_NICE = 10                   # the planning processes yield to the world's step loop (where it shares their cores)
 
 
 def _worker_init():
@@ -449,6 +449,15 @@ def _worker_init():
         os.nice(PLANNER_NICE)
     except OSError:
         pass
+    # PLATSEAT (Chi 11-02): on the platform seat's CPUs (sport.toml [platform_seat] cpus, RO_PLATFORM_CPUS; the world's
+    # other threads and processes leave them); without them (a test, a tool), the CPUs it inherited
+    from core import workers
+    cpus = workers.platform_cpus()
+    if cpus:
+        try:
+            os.sched_setaffinity(0, cpus)
+        except (AttributeError, OSError):
+            pass
 
 
 def _warm() -> bool:

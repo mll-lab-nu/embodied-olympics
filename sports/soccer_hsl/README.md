@@ -508,7 +508,7 @@ stuck 10 -> 15 s (a kick now takes about 5 s). Kick tolerances of the coach: lev
 | `World.winner` / `end_reason` | `tiebreaks()`: `goals` (regulation, mercy) -> `shootout` -> `sudden_death` -> `coin_toss` |
 | review timeout / start timeout of the duel | core forfeits (`ready_timeout`, `no_show`); `forfeit()` records them outside the world (the hash stays the legacy one) |
 | `state_sha()` (qpos, qvel, time, step, score) | `state_digest()` (unchanged, so the legacy records replay to the legacy hashes) |
-| per-seat render workers drawing `<robot>:egocentric` from qpos snapshots | `cameras()`: the head camera's world pose from the robot's trunk (our own MjData + `mj_kinematics`/`mj_camlight`), drawn by the core's render workers with the task's renderer from `scene()` and `render_state()` (the same pinhole: the legacy and core images agree to the pixel except the legacy caption) |
+| per-seat render workers drawing `<robot>:egocentric` from qpos snapshots | `cameras()`: the head camera's world pose from the robot's trunk (our own MjData + `mj_kinematics`/`mj_camlight`; `game spec` shows its `mount` only, soccer-rc-12), drawn by the core's render workers with the task's renderer from `scene()` and `render_state()` (the same pinhole: the legacy and core images agree to the pixel except the legacy caption) |
 | `/say`, `/inbox`, 5 messages per game second + 20 per frozen phase, `TEAM_CHANNEL=off` | the core's team channel (`[team_channel]`: 512 bytes, one message per seat every 0.2 game s, 4000 per match: 3 x 4000 = HSL's 12000 per team and game), delivered in every reply's `team_messages` |
 
 ## What changed from the legacy tasks
