@@ -39,13 +39,14 @@ import ball as BL
 import field as F
 import fielding
 import robots as R
+import simplify
 from bodies.control.kinematics import Kinematics
 from g1team import rounded, yaw_of
 from poses import aligned
 from world import BAT_R, DT, SUB
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATH = os.path.join(HERE, "catcher.npz")
+PATH = simplify.table(os.path.join(HERE, "catcher.npz"))  # RCB_BB_PHYS_MS: simplify.py
 UPPER = slice(12, 29)
 
 Z_FLOOR = 0.07                  # m: the ball's centre at least this high where the glove meets it (in the air)

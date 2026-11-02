@@ -13,6 +13,10 @@ import numpy as np
 
 from robot_model import *  # noqa: F401,F403  (the model: slots, equipment, mount, the role models)
 from robot_model import B, BATTER, CATCHER, PITCHER, OFFENCE, bat_body, dress, static_leg_torques, GRIP, PALM
+import simplify
+
+if simplify.PHYS_MS != 1:                    # RCB_BB_PHYS_MS (simplify.py): every rig's arbiter and servo at this
+    B.substeps = int(round(B.dt / simplify.PHYS_S))   # physics step (the library reads body.substeps per rig)
 
 WALKER = "falcon_legs"                       # the players' walking policy (rig walker=; [modes.low] walker): FALCON
                                              # on the legs only (the user's decision 2026-10-22; the scripted team's

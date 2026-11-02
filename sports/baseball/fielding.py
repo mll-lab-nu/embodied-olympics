@@ -18,6 +18,7 @@ import numpy as np
 import ball as BL
 import field as F
 import robots as R
+import simplify
 
 DT = 0.01
 CROUCH_S, STAND_S = 1.0, 1.0                               # s: down and up (0.8 s falls; at 1.5 s each the
@@ -58,6 +59,9 @@ RELEASE_AT = (0.07, -0.25, 0.72)                           # m: a fielder's thro
                                                            # the pelvis, up: the median of throws_fielder.json's safe
                                                            # releases at 8-10.5 m/s, 5-35 deg up)
 THROW_AZ = ((5.0, 51.9), (6.0, 50.6), (7.0, 45.7), (8.0, 19.1), (9.0, 15.5))
+if simplify.PHYS_MS == 2:                                  # the 2 ms fielder table's (throws_fielder_2ms.json, the
+    RELEASE_AT = (0.05, -0.28, 0.73)                       # same medians; its fastest safe release 9.9 m/s)
+    THROW_AZ = ((5.0, 40.3), (6.0, 40.5), (7.0, 15.1), (8.0, 2.6), (9.0, 19.1))
 # (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's safe
 # releases 5-35 deg up: the slower, the earlier in the swing, the more to the left); faster than 9 m/s, 9's (the
 # table's fastest safe release is 9.5 m/s: tactics.throw_heading's interpolation holds the last)

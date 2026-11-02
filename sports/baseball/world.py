@@ -21,12 +21,14 @@ import ball as BL
 import field as F
 import robots as R
 import scene as S
+import simplify  # noqa: F401  (RCB_BB_PHYS_MS: S.H)
 from bodies.unitree_g1.body import quat_z
 from core.spec import load
 from g1team import Players
 from hands import Hands
 
-DT, SUB = 0.01, 10                               # s: the control step; physics steps per control step
+DT = 0.01                                        # s: the control step
+SUB = 10 if S.H == 0.001 else int(round(DT / S.H))   # physics steps per control step (RCB_BB_PHYS_MS: simplify.py)
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground

@@ -390,7 +390,7 @@ skills = ["pitch: our implementation (skills.py, throwing.py: the hand throws ca
           "throw: the fielders' throw (throwing.py, throws_fielder.json): not given at this level",
           "reach: the platform's IK of the glove's pocket (fielding.py Reacher): the high level's, not a low-level command",
           "kick: the robot library's kick skill (bodies/unitree_g1/kick.py; OpenArbiter refuses it)"]
-modules = ["skills.py", "throwing.py", "batting.py", "fielding.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "throws_fielder.json", "swings.json", "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference"]
+modules = ["skills.py", "throwing.py", "batting.py", "fielding.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "throws_fielder.json", "swings.json", "throws_2ms.json", "throws_fielder_2ms.json", "swings_2ms.json", "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference"]
 develop = "open robot control: whatever the player needs for the match (standing and walking with the legs' joints: there is no walking policy; pitching from the rubber with the ball in the throwing hand; swinging the bat at a pitch; fielding, throwing and running) from the joint interface and these tools, decomposed as the player likes; optionally pitch(speed, elevation, azimuth) and swing(t, height, y) of the contract (skill_api.py) as a diagnostic (reported separately, not scored)"
 
 [boundary]

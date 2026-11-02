@@ -37,6 +37,7 @@ import numpy as np
 import ball as BL
 import fielding
 import robots as R
+import simplify
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(HERE, "receiver.npz")
@@ -486,6 +487,18 @@ HOP = np.array([[-0.000803, 0.014869, 0.745831, 0.048961, 15.087961], [-0.001215
 #   scene.BOUNCE, natural turf): hop_features -> the contact's time (0.015-0.023 s: the turf is soft, the ball sinks 1-3
 #   cm), its way along it (0.03-0.17 m), vh', vz', the spin after; residuals' rms 0.3 ms, 2.5 mm, 0.046 / 0.064 m/s, 1.2
 #   rad/s (throwing.HOP_FIT's hop is instant)
+if simplify.PHYS_MS == 2:                       # the 2 ms world's turf (scene.BOUNCE at 2 ms): hop_fit on 357 bounces
+    HOP = np.array([                            # (residuals' rms 0.1 ms, 1.8 mm, 0.067 / 0.128 m/s, 1.6 rad/s)
+        [-0.00021, 0.01563, 0.716997, 0.042916, 16.545497],
+        [-0.000321, -0.003646, -0.024331, -0.314543, -1.41717],
+        [-2e-06, 0.000129, 0.009029, 0.000563, 0.310737],
+        [0.010714, -0.0045, -0.091212, 0.002143, -2.99478],
+        [-2e-06, -9.9e-05, 0.001294, 0.00178, -0.002116],
+        [-3.9e-05, -0.000498, -0.000817, 0.005502, -0.15728],
+        [-0.0, -0.0, -2e-06, 5e-06, -1.8e-05],
+        [-3e-05, -5.8e-05, 0.027285, 0.004588, 0.012376],
+        [-0.0, -4e-06, 6.2e-05, -1.4e-05, 0.001876],
+        [-0.0, -5e-06, 7.4e-05, -1.5e-05, -0.015199]])
 
 
 def predict(p, v, w, t_max: float = T_MAX, h: float = 0.005) -> np.ndarray:

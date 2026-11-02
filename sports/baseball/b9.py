@@ -36,7 +36,7 @@ import hands
 import robots as R
 import throwing
 from world import FENCE, GROUND, NET
-from world import DT, World
+from world import DT, SUB, World
 
 PITCH_MIN, SWING_MIN = 0.5, 0.75               # the pitches': the joint sensing scatters a release's crossing by up
                                                # to 0.2-0.4 m across the plate at the zone's corners and edges
@@ -76,6 +76,12 @@ def setup(n: int = 2, sense=SENSES[0]) -> World:
     return w
 
 
+def phys_steps(n: int) -> int:
+    """A throwing table's release offset n (its 1 ms rows: throwing.SUB per control step) in the world's physics steps
+    (RCB_BB_PHYS_MS, simplify.py; the match converts a plan's `open`, in seconds, the same way: World.command)."""
+    return n if SUB == throwing.SUB else int(round(n * SUB / throwing.SUB))
+
+
 def pitch(w: World, speed: float, target, error: float = 0.0, steps: int = 400) -> dict:
     """One pitch in world w (the pitcher holding the ball on the mound): aimed (aim), thrown (throwing.plan), its
     release off by `error` x hands.SIGMA_T (D9: hands.Hands.schedule_release); returns where it crossed the zone's
@@ -92,7 +98,7 @@ def pitch(w: World, speed: float, target, error: float = 0.0, steps: int = 400) 
         why = team.command(i, cmd)
         if why:
             return {"why": why}
-    w.release_after(i, n, plan["k0"], error)
+    w.release_after(i, phys_steps(n), plan["k0"], error)
     prev, released = w.ball_pos(), None
     for _ in range(steps):
         ev = w.step()
@@ -179,7 +185,7 @@ def at_bat(w: World, speed: float, target, error: float = 0.0, steps: int = 1200
                                       arb.target()[12:29], throwing.TABLES["hand"])
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
-    w.release_after(i, n, plan["k0"], error)
+    w.release_after(i, phys_steps(n), plan["k0"], error)
     judge, swung, out, released = Judge(), None, {}, False
     for _ in range(steps):
         ev = w.step()

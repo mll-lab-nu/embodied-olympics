@@ -23,8 +23,10 @@ import ball as BL
 import field as F
 import robots as R
 import scenery
+import simplify
 
-H = 0.001                                         # s: the physics step
+H = simplify.PHYS_S                               # s: the physics step (0.001; RCB_BB_PHYS_MS: simplify.py)
+CONE = "" if simplify.CONE == "pyramidal" else f' cone="{simplify.CONE}"'   # MuJoCo's default cone (simplify.py)
 ROBOTS = (1 << R.N) - 1                           # bits 0..8: the robots
 FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 # the ball's bounces on the ground fitted to natural turfgrass (Brosnan, McNitt & Schlossberg 2007, J. Test. Eval. 35(6),
@@ -38,6 +40,13 @@ FLOOR, BALL, WALL, BAT, HANDS = (1 << k for k in range(R.N, R.N + 5))
 # e = exp(-pi z / sqrt(1 - z^2)), z = b / 2 sqrt(k))
 BOUNCE = {"ground": ("-20000 -114.19", "1.3 1.3 0.005 0.007 0.007"), "fence": ("-20000 -108", "0.4 0.4 0.005 0 0"),
           "net": ("-5000 -136", "0.8 0.8 0.01 0 0")}
+if simplify.CONE == "elliptic":                   # the elliptic cone (simplify.py: 2 ms) keeps less of a steep hop's
+    BOUNCE["ground"] = ("-20000 -108.2", "2.86 2.86 0.005 0.0064 0.0064")   # speed: refitted to the 1 ms world's
+    # bounces in the game's range (the hop fit's 45 landings and vh 6-15, vz -2 to -8 m/s: speed kept, restitution,
+    # spin after) and its roll (1.23 m/s^2), the 1 ms world being fitted to the data above (Brosnan et al. 2007;
+    # Gabrielsen): calibrate.hop's k_vh 0.554, e_vz 0.377 (1 ms 0.560, 0.383). The slide friction 2.86 is not a
+    # measured ball-on-grass coefficient: it is the parameter of MuJoCo's soft contact under the elliptic cone (its
+    # friction shared with the rolling resistance in one cone, the ball sinking 1-9 cm) that gives those bounces
 GRASS = "0.24 0.5 0.24 1"                         # the ground's colour without the looks
 FAR = (F.FENCE + 35.0) / 30.0                     # the far clip plane (x the extent, 30 m): 35 m past the fence (the
                                                   # hill, the scoreboard, the towers beyond it: 60 m at a 25 m fence)
@@ -73,7 +82,7 @@ def scene_xml(n: int = R.N, looks: bool = True, parts: tuple | None = None) -> s
     ground = 'material="grass"' if looks else f'rgba="{GRASS}"'      # the looks' grass: scenery.py
     root = ET.fromstring(f"""<mujoco model="baseball">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{H}" integrator="implicitfast"/>
+  <option timestep="{H}" integrator="implicitfast"{CONE}/>
   <visual><global offwidth="1280" offheight="720"/><headlight ambient="0.45 0.45 0.45" diffuse="0.35 0.35 0.35"/>
     <map znear="0.002" zfar="{FAR:.3f}"/><quality shadowsize="0" offsamples="0"/></visual>
   <statistic extent="30"/>
