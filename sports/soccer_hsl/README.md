@@ -72,7 +72,7 @@ walked into you got the opponent removed for pushing (+1.65 goals vs L2). World 
   2 v 2) restarts at once, like the shoot-out's kicks; goals, half time and full time keep their reviews, the review
   lengths are unchanged. One side alone could produce a dropped ball (keep off the ball 30 s) and get 120 s of frozen
   development time each.
-- **Core 0.5.16**: an act batch's act that the action layer refuses (a joint target out of the schema's +-3.3 rad:
+- **Core 0.5.18**: an act batch's act that the action layer refuses (a joint target out of the schema's +-3.3 rad:
   400; a penalized robot: 409) is refused alone, the batch's other robots' acts take effect (model match H4: one
   out-of-range value refused the whole batch, 1435 refused acts, the team without new commands for 64.5 s). The
   documented interface keeps refusing values beyond +-3.3 rad (`/spec` schema; within it, rows are clipped to the
