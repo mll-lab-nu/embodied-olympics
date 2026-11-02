@@ -494,6 +494,11 @@ formats = ["single"]                  # player seat: its program (scripted.Progr
                                       # latency, the ball, your robots and (the BOSS) your commands at the camera latency),
                                       # its commands received like your acts (r = the step the world is at when they arrive,
                                       # in effect at r + L) and recorded as command rows of its side
+cpus = 2                              # the measured size (speed-up item 3, as badminton_g1 6f5154393, drone ea32657e6,
+                                      # soccer_ssl 538dd5f3f): the program is single-threaded and as fast on 1, 2 and 4 vCPU
+                                      # of its own at every level (below); 2 = one whole core (the program on one thread,
+                                      # the pipe and the system threads on the other); before, the track's 16
+measured = "SPEEDW 11-02 (_out/speed-world.md; cluster A Xeon, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size"
 
 [devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
 opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format single's opponent, any level) is never offered (decided 10-21)

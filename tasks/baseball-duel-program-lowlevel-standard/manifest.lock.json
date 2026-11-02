@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9c8b15f7e52cc9a9f54f92d4b7623e808d72632ecb431a6365a04026fc5c4823",
+   "digest": "sha256:e60126ec8f6ac1f3d6e5dc9f6fc6519dc604f116421b19b99cbffd3c6aab62f9",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:bb6ffa367aab6a0ebf620e59bda7656cc266be0a5fde96a912880f15f845dbe6",
+   "digest": "sha256:b291358d526adf5cf34fd8960a04e190e488b230945beacf768a5a8d08214b35",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6db3f05c2eff8dce5d66e06092406d3782e84b7fb9fd8c49fda1d76e2cd16039",
+   "digest": "sha256:cc6f3dff9ee93391f4ae292c3d78cc27c76e4b1bd983ce3a2e1d2b50417ba8a8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "baseball-toolkit@baseball-g1-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:31eb0ab9bf1d6f60bf7ae5a817ab5c143f44558d52f8069f94f514734c3c60d8",
+   "digest": "sha256:ee83be7de225f9537837612e0a3eaed9c7a3a4b930be78ffe8ec000889a3d978",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-g1-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:8d5f77c98f8015564221fe981d4e7fb39f5bb7329ca3caf8d85325e514cb8f31",
+   "digest": "sha256:68c535e9d80e1b02937ff73bc3f8fb0c7a26d98bd9c2d97def9f0e4d48ec3193",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-11+core-0.5"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:5da833ffc9a1cff3baf4fff4b4160a3afb0f1175e09591a4598045238ae3445e",
+   "source": "sha256:b0e6c6da1ed40fdc221c8bf6d17755ec4af3c3052da0439009d6899ddf98d891",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

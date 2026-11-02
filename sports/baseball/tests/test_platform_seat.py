@@ -69,6 +69,10 @@ def test_opponent_plays_as_a_platform_seat_and_replays():
     r = play(4, data)
     rows = read_rows(data / "episode.jsonl")
     assert rows[0]["cfg"]["platform_seat"]["mode"] == "process", rows[0]["cfg"]
+    import tomllib                    # the measured size (sport.toml [platform_seat] cpus: 2), not the track's 16
+    decl = tomllib.loads((HERE / "sport.toml").read_text())
+    assert rows[0]["cfg"]["platform_seat"]["cpus"] == decl["platform_seat"]["cpus"] == 2, rows[0]["cfg"]
+    assert decl["platform_seat"]["measured"].strip() and "level_cpus" not in decl["platform_seat"]
     side = "opponent"
     assert [x for x in rows if x["ev"] == "cmd" and x["seat"] == side], "no platform rows"
     rep = r["platform_seat"][side]
