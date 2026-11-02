@@ -44,6 +44,7 @@ SAFE_FRACS = (-0.75, -0.4, 0.0, 0.4, 0.75)          # of the half-angle that sti
 POTS_MAX, SAFE_MAX = 10, 6
 KICK_STEP, KICK_SPEED = 2.0, 1.2                    # deg, m/s: the kick search
 POS_W, SAFE_W, WIN_V, LOSE_C, FOUL_C, MISS_C = 0.8, 0.5, 3.0, 10.0, 1.0, 0.6
+SWEEP_C = 1.0                                       # a shot with a ball where the cue or the rest sweeps: tried later
 NEXT_SHOTS = 3                                      # the next shot's look-ahead: its best geometric pots played out
 NEXT_NOISE = ((0.0, 1.0), (AIM_ERR, 1.0), (-AIM_ERR, 1.0))
 EASE_REF = 0.5                                      # a geometric shot score worth ease 1
@@ -69,9 +70,8 @@ def _clear(a, b, balls, skip, width=2 * R):
 
 
 def _behind_clear(cue, u, balls):
-    """Behind the cue ball clear of the other balls: the cue's line back 0.65 m, and where the cue swings in (to its
-    right) and the rest lies (to its left) on the way in. The zone is the one where its rehearsals touched balls
-    (screen runs, 11-02: the cue up to 0.24 m right, the rest up to 0.16 m left, 0.09-0.61 m back)."""
+    """The cue and the rest behind the cue ball clear of the other balls (the cue's line back 0.65 m, the rest's head
+    0.2-0.5 m back and 0.12 m to each side)."""
     lat = np.array([-u[1], u[0]])
     for k, p in balls.items():
         if k == "cue":
@@ -80,9 +80,30 @@ def _behind_clear(cue, u, balls):
         x, y = float(r @ u), float(r @ lat)
         if -0.65 < x < 0.0 and abs(y) < 2 * R + 0.012:
             return False
+        if -0.5 < x < -0.2 and abs(y) < 0.12 + R:
+            return False
+    return True
+
+
+def _sweep_clear(cue, u, balls):
+    """Where the cue swings in (to its right) and the rest lies (to its left) on the way in clear of the other balls:
+    the zone where its rehearsals touched balls (screen runs, 11-02: the cue up to 0.24 m right, the rest up to 0.16 m
+    left, 0.09-0.61 m back). A shot with a ball there is tried after the others (SWEEP_C)."""
+    lat = np.array([-u[1], u[0]])
+    for k, p in balls.items():
+        if k == "cue":
+            continue
+        r = np.asarray(p) - cue
+        x, y = float(r @ u), float(r @ lat)
         if -0.62 < x < -0.08 and -0.25 < y < 0.17:
             return False
     return True
+
+
+def _swept(cue, aim, pos):
+    """SWEEP_C if a ball lies where the cue or the rest sweeps on the way in, else 0."""
+    u = np.array([math.cos(math.radians(aim)), math.sin(math.radians(aim))])
+    return 0.0 if _sweep_clear(np.asarray(cue, float), u, pos) else SWEEP_C
 
 
 def group(name, left):
@@ -249,7 +270,7 @@ def rank(state, balls):
         safe_starts = [np.asarray(balls["cue"], float)] if "cue" in balls else []
         starts = [(c, hit) for c in safe_starts]
     cands = _pots(pos, starts, legal, on_8, state) + _safeties(pos, safe_starts, hit, legal, on_8, state)
-    if not any(c.value > 0 for c in cands):          # no pot, no safety on a clear line: a kick
+    if not any(c.value > 0 for c in cands):          # no pot, no safety on a clear line: kicks too
         cands += _kicks(pos, safe_starts[:2], legal, on_8, state)
     return sorted(cands, key=lambda c: -c.value)
 
@@ -309,6 +330,7 @@ def _pots(pos, starts, legal, on_8, state):
                 - MISS_C * r["miss"] * opp
             if top is None or value > top.value:
                 top = Cand(cue, f"{b}:{pk}", aim_c, v, value, r)
+        top.value -= _swept(cue, aim_c, pos)
         out.append(top)
     return out
 
@@ -354,7 +376,7 @@ def _safeties(pos, starts, hit, legal, on_8, state):
         opp = chance(o["rest"], _opp_legal(state, o["rest"]), reach=False) if o is not None else 1.0
         legal_rate = 1.0 - r["foul"] - r["lose"]
         out.append(Cand(cue, "safety", aim, v, SAFE_W * (1.0 - opp) * legal_rate - LOSE_C * r["lose"]
-                        - FOUL_C * r["foul"], r))
+                        - FOUL_C * r["foul"] - _swept(cue, aim, pos), r))
     return out
 
 
@@ -377,7 +399,7 @@ def _kicks(pos, starts, legal, on_8, state):
     for val, cue, aim in out[:SAFE_MAX]:
         r = _rates(outcomes(pos, cue, aim, KICK_SPEED, legal, None, on_8, noise=NOISE[1:]))
         cands.append(Cand(cue, "safety", aim, KICK_SPEED, val * (1.0 - r["foul"] - r["lose"]) - LOSE_C * r["lose"]
-                          - FOUL_C * r["foul"], r))
+                          - FOUL_C * r["foul"] - _swept(cue, aim, pos), r))
     return cands
 
 

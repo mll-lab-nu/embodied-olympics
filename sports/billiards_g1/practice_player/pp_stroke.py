@@ -335,6 +335,9 @@ def notch_ok(notch_xy):
     return 0.05 < notch_xy[0] < ST.W - 0.05 and 0.05 < notch_xy[1] < ST.L - 0.05
 
 
+WORK = [0]                              # its work so far: inverse-kinematics builds and stroke-stage runs (a budget's unit)
+
+
 class Plan:
     """One stroke: its stance, grip, rows, joint speeds and gains (built by Builder.build)."""
 
@@ -365,6 +368,7 @@ class Builder:
         why = ST.legal_stance(stance, BRIDGE, grip)
         if why:
             return None, why
+        WORK[0] += 1                                     # the inverse kinematics from here on
         q0 = S.placed(stance, grip)
         S.stand(q0, stance)
         q0[S.qadr[12:15]] = WAIST
@@ -473,6 +477,7 @@ GAINS = _gains()
 
 
 def rehearse(plan, pos):
+    WORK[0] += 1
     return ST.run(pos, BRIDGE, plan.stance, plan.rows, qd=plan.qd, kp=plan.kp, kd=plan.kd, cap_s=15.0,
                   grip_m=plan.grip)
 
@@ -480,6 +485,7 @@ def rehearse(plan, pos):
 def measure(plan, pos):
     """A rehearsal up to the end of the hold: where the rest's notch and the right grip point really are then, and
     where the cue's axis crosses the rest's V (its offset from the seat, world frame)."""
+    WORK[0] += 1
     k = plan.k_hold
     out = ST.run(pos, BRIDGE, plan.stance, plan.rows[:k], qd=plan.qd[:k], kp=plan.kp, kd=plan.kd, cap_s=k * DT,
                  grip_m=plan.grip, record=True)
@@ -495,15 +501,19 @@ def measure(plan, pos):
             "seat": Rb[:, 1] * p[1] + Rb[:, 2] * p[2], "seated": out["loose_s"] is not None, "out": out}
 
 
-def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None, deadline=None, far_ok=False):
+def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None, deadline=None, far_ok=False,
+              work_cap=None, accept=None):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
-    (None, why not). It gives up at the deadline (time.monotonic()) and when the cue touches another ball (the cue's
+    (None, why not). It gives up at the deadline (time.monotonic()) or when WORK reaches work_cap, and when the cue
+    touches another ball (the cue's
     line is the shot's, whatever the stance). far_ok: a clean stroke off the aim or speed (beyond PHI_OK, V_OK) will
-    do too, when nothing nearer rehearsed (the caller plays its measured state out, pp_plan.confirm)."""
+    do too, when nothing nearer rehearsed (the caller plays its measured state out, pp_plan.confirm). accept(report):
+    a clean stroke it accepts ends the rehearsals at once."""
     log = log if log is not None else []
-    late = lambda: deadline is not None and time.monotonic() > deadline   # noqa: E731
+    late = lambda: (deadline is not None and time.monotonic() > deadline) or \
+        (work_cap is not None and WORK[0] >= work_cap)   # noqa: E731
     for grip in grips:
         for dn in notches:
             if late():
@@ -563,6 +573,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=
                     best = (abs(e_phi) + 5 * abs(e_v), plan, out)
                 if clean is None or abs(e_phi) + 5 * abs(e_v) < clean[0]:
                     clean = (abs(e_phi) + 5 * abs(e_v), plan, out)
+                if accept is not None and accept(out):
+                    return plan, out
                 if abs(e_phi) < 0.08 and abs(e_v) < 0.03:
                     break
                 aim, v = aim - e_phi, v / (1.0 + e_v)

@@ -35,9 +35,10 @@ LOOKS = [{"x": -OFF, "y": y, "yaw": 0.0, "bridge": "rest"} for y in (0.35, L / 2
         [{"x": W + OFF, "y": y, "yaw": 180.0, "bridge": "rest"} for y in (0.35, L / 2, L - 0.35)]
 V_BREAK = 1.3                                       # m/s: the rest's cap (/spec bridges.speed_cap_m_s)
 BREAK_CUE = (W / 2, 0.40)                           # the cue ball for the break (above the head string)
-BUDGET_S = 160.0                                    # s: the time a turn spends on rehearsals at most (timeout_s 240)
-CAND_S = 80.0                                       # s: one candidate's rehearsals at most
-TRIES = 6                                           # candidates tried in the stroke stage, best first
+WORK_TURN, WORK_CAND = 48, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
+                                                    # builds and stage runs; 2.5 s each on one core of a loaded desktop)
+WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
+TRIES = 10                                          # candidates tried in the stroke stage, best first
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
 
@@ -81,12 +82,15 @@ class Player:
         bih = state.get("ball_in_hand")
         kitchen = bool(bih) and not str(bih).startswith("anywhere")
         spots = P.placements(balls, kitchen) if bih else []
-        hold_at = (spots[0] if spots else np.array(BREAK_CUE)) if bih else None
-        hold_call = None if state.get("break_shot") else "safety"
         k = (state.get("shot_number"), tuple(sorted(balls)))
-        if k[0] is not None and k == self.last_k:   # asked again for the same shot: its last act was refused
-            return self._hold(hold_at, call=hold_call, why="asked again (its last act refused)")
+        again = k[0] is not None and k == self.last_k   # asked again for the same shot: its last act was refused
         self.last_k = k
+        far = sorted(spots, key=lambda p: -min([np.linalg.norm(p - np.asarray(q)) for b, q in balls.items()
+                                                 if b != "cue"] or [1.0]))
+        hold_at = (far[int(again) % len(far)] if far else np.array(BREAK_CUE)) if bih else None
+        hold_call = None if state.get("break_shot") else "safety"
+        if again:
+            return self._hold(hold_at, call=hold_call, why="asked again (its last act refused)")
         pos = {b: tuple(p) for b, p in balls.items() if b != "cue"}
         if state.get("break_shot"):
             u = np.array([W / 2, 0.75 * L]) - np.array(BREAK_CUE)
@@ -96,12 +100,15 @@ class Player:
                 return self._hold(why="cue ball not seen")
             cands = P.rank(state, balls)
             self.note.update(cands=len(cands), best=[repr(c) for c in cands[:3]], ranked_s=round(time.monotonic() - t0, 1))
+        w0 = K.WORK[0]
         for c in cands[:TRIES]:
-            if time.monotonic() - t0 > BUDGET_S - 5.0:
+            if time.monotonic() - t0 > WALL_S - 10.0 or K.WORK[0] - w0 >= WORK_TURN:
                 break
             self.note["tried"] += 1
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
-                                    deadline=min(t0 + BUDGET_S, time.monotonic() + CAND_S), far_ok=c.call is not None)
+                                    deadline=t0 + WALL_S, work_cap=min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
+                                    far_ok=c.call is not None,
+                                    accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)))
             if plan is None:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):
@@ -110,9 +117,10 @@ class Player:
             body = self._command(plan, c.cue, c.call, place=bih is not None)
             why = K.check(body)
             if why is None:
-                self.note["value"] = round(c.value, 2)
+                self.note.update(value=round(c.value, 2), work=K.WORK[0] - w0)
                 return body
             self.note.setdefault("refusable", []).append(why[:80])
+        self.note["work"] = K.WORK[0] - w0
         return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
 
     def _command(self, plan, cue, call, place):
