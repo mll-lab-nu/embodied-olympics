@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -39,8 +40,8 @@ def base(first="A"):
     m2 = copy.deepcopy(m, memo)
 
     class Still:                                     # no release scatter (D9): the motion itself
-        def normal(self, size=2):
-            return np.zeros(size)
+        def normal(self, size=None):
+            return 0.0 if size is None else np.zeros(size)
     m2.scatter = {s: Still() for s in m2.scatter}
     return sport, m2
 
@@ -192,6 +193,8 @@ def pitch_trial(waist: float, t_open: float, swing_s: float | None = None) -> di
     """One pitch of the plan with its hand opening t_open s after row 0 (no scatter): the release and the crossing."""
     import robots as R
     sport, m = base("A")
+    for _ in range(2):                               # the placing's own plan: one plan per 2 control steps
+        m.step()
     q = pitch_rows(waist, swing_s=swing_s)
     act(sport, m, "B", {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": q.tolist(),
                         "open": round(t_open, 3)})
@@ -219,14 +222,20 @@ def pool_map(fn, args, procs=6):
         return pool.starmap(fn, args)
 
 
-WAISTS = (0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10)   # rad: the waist's turn (the heading: about 7 m of the
-                                                     # crossing's y per rad; a scan of -0.1 to 0.25 found the zone here)
+WAISTS = tuple(round(0.02 * i, 2) for i in range(-5, 12))   # rad: the waist's turn (the heading: about 7 m of the
+                                                     # crossing's y per rad; the release's own sideways drift with t_open)
+SWINGS = (0.236, 0.240, 0.244, 0.248, 0.252)       # s: the arm's forward swing
+T_OPEN = (0.782, 0.822)                              # s: the hand's opening after row 0 (2 ms, 11-02: the zone at 0.798-0.802)
 
 
-def fit_pitch(procs=7) -> dict:
+def fit_pitch(procs=None) -> dict:
     """The pitch table: every (waist, swing_s, t_open) of a grid with its release (speed) and its crossing of the
     plate's middle plane (no scatter); the partner aims by the nearest entry."""
-    grid = [(round(w, 3), t / 1000, round(s, 3)) for w in WAISTS for s in (0.240, 0.244, 0.248) for t in range(786, 803)]
+    from world import DT as CDT, SUB                 # the release happens on a physics step (2 ms: 0.2 m of height a step)
+    h = CDT / SUB
+    opens = [round(T_OPEN[0] + h * j, 4) for j in range(int(round((T_OPEN[1] - T_OPEN[0]) / h)) + 1)]
+    grid = [(round(w, 3), t, s) for w in WAISTS for s in SWINGS for t in opens]
+    procs = procs or int(os.environ.get("FIT_PROCS", 7))
     res = [r for r in pool_map(pitch_trial, grid, procs) if r and r.get("cross") and not r["fallen"]
            and abs(r["cross"][0]) < 0.8 and 0.0 < r["cross"][1] < 1.2]
     rows_ = [[r["waist"], r["swing_s"], r["t_open"], r["speed"], r["cross"][0], r["cross"][1]] for r in res]
