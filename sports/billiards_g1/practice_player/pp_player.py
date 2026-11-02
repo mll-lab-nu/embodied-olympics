@@ -101,7 +101,7 @@ class Player:
                 break
             self.note["tried"] += 1
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
-                                    deadline=min(t0 + BUDGET_S, time.monotonic() + CAND_S))
+                                    deadline=min(t0 + BUDGET_S, time.monotonic() + CAND_S), far_ok=c.call is not None)
             if plan is None:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):

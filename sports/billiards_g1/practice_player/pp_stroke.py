@@ -495,12 +495,13 @@ def measure(plan, pos):
             "seat": Rb[:, 1] * p[1] + Rb[:, 2] * p[2], "seated": out["loose_s"] is not None, "out": out}
 
 
-def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None, deadline=None):
+def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None, deadline=None, far_ok=False):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
     (None, why not). It gives up at the deadline (time.monotonic()) and when the cue touches another ball (the cue's
-    line is the shot's, whatever the stance)."""
+    line is the shot's, whatever the stance). far_ok: a clean stroke off the aim or speed (beyond PHI_OK, V_OK) will
+    do too, when nothing nearer rehearsed (the caller plays its measured state out, pp_plan.confirm)."""
     log = log if log is not None else []
     late = lambda: deadline is not None and time.monotonic() > deadline   # noqa: E731
     for grip in grips:
@@ -542,7 +543,7 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=
                     break
             if plan is None:
                 continue
-            best = None
+            best = clean = None
             for _ in range(REHEARSALS):                # the stroke: its direction and speed
                 if late():
                     break
@@ -560,12 +561,16 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=
                 near = abs(e_phi) < PHI_OK and abs(e_v) < V_OK
                 if near and (best is None or abs(e_phi) + 5 * abs(e_v) < best[0]):
                     best = (abs(e_phi) + 5 * abs(e_v), plan, out)
+                if clean is None or abs(e_phi) + 5 * abs(e_v) < clean[0]:
+                    clean = (abs(e_phi) + 5 * abs(e_v), plan, out)
                 if abs(e_phi) < 0.08 and abs(e_v) < 0.03:
                     break
                 aim, v = aim - e_phi, v / (1.0 + e_v)
                 plan, why = B.build(cue_xy, aim, v, dn, grip, dN, dG, dU)
                 if plan is None:
                     break
+            if best is None and far_ok:
+                best = clean
             if best is not None:
                 return best[1], best[2]
     return None, "no stroke reaches"

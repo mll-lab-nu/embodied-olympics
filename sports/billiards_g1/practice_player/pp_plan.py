@@ -69,8 +69,9 @@ def _clear(a, b, balls, skip, width=2 * R):
 
 
 def _behind_clear(cue, u, balls):
-    """The cue and the rest behind the cue ball clear of the other balls (the cue's line back 0.65 m, the rest's head
-    0.2-0.5 m back and 0.12 m to each side)."""
+    """Behind the cue ball clear of the other balls: the cue's line back 0.65 m, and where the cue swings in (to its
+    right) and the rest lies (to its left) on the way in. The zone is the one where its rehearsals touched balls
+    (screen runs, 11-02: the cue up to 0.24 m right, the rest up to 0.16 m left, 0.09-0.61 m back)."""
     lat = np.array([-u[1], u[0]])
     for k, p in balls.items():
         if k == "cue":
@@ -79,7 +80,7 @@ def _behind_clear(cue, u, balls):
         x, y = float(r @ u), float(r @ lat)
         if -0.65 < x < 0.0 and abs(y) < 2 * R + 0.012:
             return False
-        if -0.5 < x < -0.2 and abs(y) < 0.12 + R:
+        if -0.62 < x < -0.08 and -0.25 < y < 0.17:
             return False
     return True
 
@@ -362,7 +363,8 @@ def _kicks(pos, starts, legal, on_8, state):
     out = []
     for cue in starts:
         for aim in np.arange(0.0, 360.0, KICK_STEP):
-            if not K.reachable(cue, aim):
+            u = np.array([math.cos(math.radians(aim)), math.sin(math.radians(aim))])
+            if not (_behind_clear(cue, u, dict(pos, cue=tuple(cue))) and K.reachable(cue, aim)):
                 continue
             (j, o), = outcomes(pos, cue, aim, KICK_SPEED, legal, None, on_8, noise=[(0.0, 1.0)])
             if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:

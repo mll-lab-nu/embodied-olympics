@@ -19,7 +19,7 @@
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:b031e0b1fc9a90e82ae6b08cff4eac2f94da29a06f6f9939bffbd15229e9a137",
+   "digest": "sha256:ab8cd2de38e7e6de5b8027851cbc70d9125c708d864e591882f14df6cfeee271",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
