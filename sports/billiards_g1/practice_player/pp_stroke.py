@@ -20,6 +20,7 @@ reference.
 from __future__ import annotations
 
 import math
+import time
 
 import mujoco
 import numpy as np
@@ -494,23 +495,33 @@ def measure(plan, pos):
             "seat": Rb[:, 1] * p[1] + Rb[:, 2] * p[2], "seated": out["loose_s"] is not None, "out": out}
 
 
-def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None):
+def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=None, deadline=None):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
-    (None, why not)."""
+    (None, why not). It gives up at the deadline (time.monotonic()) and when the cue touches another ball (the cue's
+    line is the shot's, whatever the stance)."""
     log = log if log is not None else []
+    late = lambda: deadline is not None and time.monotonic() > deadline   # noqa: E731
     for grip in grips:
         for dn in notches:
+            if late():
+                return None, "out of time"
+            if any(isinstance(x, tuple) and x[0] == "stroke" and isinstance(x[3], dict) and
+                   any(t.get("by") == "cue" for t in x[3].get("touched") or []) for x in log):
+                return None, "the cue touches another ball"
             plan, why = B.build(cue_xy, aim_deg, speed, dn, grip)
             log.append((grip, dn, why))
             if plan is None:
                 continue
             dN, dG, dU, aim, v = np.zeros(3), np.zeros(3), np.zeros(3), aim_deg, speed
             for _ in range(SETTLE_ITERS):              # the address: the notch and the grip point where they belong
+                if late():
+                    return None, "out of time"
                 M = measure(plan, pos)
                 out, Na, Ga = M["out"], M["notch"], M["grip"]
                 if out["fell"] is not None or out["refused"] is not None or out["touched"]:
+                    log.append(("stroke", None, None, {"touched": out["touched"], "fell": out["fell"]}))
                     break
                 g = plan.g
                 u = g["u"]
@@ -533,6 +544,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=
                 continue
             best = None
             for _ in range(REHEARSALS):                # the stroke: its direction and speed
+                if late():
+                    break
                 out = rehearse(plan, pos)
                 ok = out["contact"] and out["fell"] is None and not out["touched"] and out.get("in_groove") \
                     and (out.get("bridge_load_n") or 0.0) >= 0.5

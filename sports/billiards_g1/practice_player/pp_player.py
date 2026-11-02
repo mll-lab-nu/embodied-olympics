@@ -35,8 +35,9 @@ LOOKS = [{"x": -OFF, "y": y, "yaw": 0.0, "bridge": "rest"} for y in (0.35, L / 2
         [{"x": W + OFF, "y": y, "yaw": 180.0, "bridge": "rest"} for y in (0.35, L / 2, L - 0.35)]
 V_BREAK = 1.3                                       # m/s: the rest's cap (/spec bridges.speed_cap_m_s)
 BREAK_CUE = (W / 2, 0.40)                           # the cue ball for the break (above the head string)
-BUDGET_S = 120.0                                    # s: the time a turn spends on rehearsals at most
-TRIES = 5                                           # candidates tried in the stroke stage, best first
+BUDGET_S = 160.0                                    # s: the time a turn spends on rehearsals at most (timeout_s 240)
+CAND_S = 80.0                                       # s: one candidate's rehearsals at most
+TRIES = 6                                           # candidates tried in the stroke stage, best first
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
 
@@ -96,10 +97,11 @@ class Player:
             cands = P.rank(state, balls)
             self.note.update(cands=len(cands), best=[repr(c) for c in cands[:3]], ranked_s=round(time.monotonic() - t0, 1))
         for c in cands[:TRIES]:
-            if time.monotonic() - t0 > BUDGET_S:
+            if time.monotonic() - t0 > BUDGET_S - 5.0:
                 break
             self.note["tried"] += 1
-            plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)))
+            plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
+                                    deadline=min(t0 + BUDGET_S, time.monotonic() + CAND_S))
             if plan is None:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):

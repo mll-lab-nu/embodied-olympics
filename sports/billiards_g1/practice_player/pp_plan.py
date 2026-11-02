@@ -307,8 +307,11 @@ def _safeties(pos, starts, hit, legal, on_8, state):
                     opp = group(state.get("opponent_group"), [k for k in rest if k != "cue"])
                     nominal.append((SAFE_W * (1.0 - ease(np.asarray(rest["cue"]), rest, opp)), cue, aim, v))
     nominal.sort(key=lambda n: -n[0])
+    best = {}                                        # one speed a line (the stroke fails or not by its line)
+    for n in nominal:
+        best.setdefault((round(float(n[1][0]), 3), round(float(n[1][1]), 3), round(n[2], 2)), n)
     out = []
-    for val, cue, aim, v in nominal[:SAFE_MAX]:
+    for val, cue, aim, v in list(best.values())[:SAFE_MAX]:
         r = _rates(outcomes(pos, cue, aim, v, legal, None, on_8, noise=NOISE[1:]))
         legal_rate = 1.0 - r["foul"] - r["lose"]
         out.append(Cand(cue, "safety", aim, v, val * legal_rate - LOSE_C * r["lose"] - FOUL_C * r["foul"], r))

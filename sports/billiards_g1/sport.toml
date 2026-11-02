@@ -382,7 +382,7 @@ player = "pp_player:Player"
 level = "low"                         # whole strokes of joint rows, as a low-level seat (the high level's stroke skill is private)
 looks = 12                            # head-camera looks a turn (it takes 6: both long sides); the sport's own limit is 12 a shot
 timeout_s = 240                       # one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's
-                                      # stroke stage for at most 120 s (pp_player.BUDGET_S)
+                                      # stroke stage for at most 160 s (pp_player.BUDGET_S)
 resources = { cpus = 1, memory = "2g", pids = 64 }
 toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
 strength = "STRENGTH"
