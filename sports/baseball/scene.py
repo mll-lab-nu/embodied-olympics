@@ -44,7 +44,8 @@ FAR = (F.FENCE + 35.0) / 30.0                     # the far clip plane (x the ex
 
 
 def fence() -> str:
-    """The outfield fence: boxes on an arc of radius F.FENCE between the foul lines (WALL)."""
+    """The outfield fence: boxes on an arc of radius F.FENCE between the foul lines (WALL), each in a static body of its
+    own (field_body)."""
     n, t = 36, 0.15
     out = []
     for k in range(n):
@@ -52,10 +53,17 @@ def fence() -> str:
         a = 0.5 * (a0 + a1)
         r = F.FENCE + t / 2
         half = r * math.tan(0.5 * (a1 - a0)) + 0.01
-        out.append(f'<geom name="fence{k}" type="box" pos="{r * math.cos(a):.4f} {r * math.sin(a):.4f} '
-                   f'{F.FENCE_H / 2}" euler="0 0 {a:.5f}" size="{t / 2} {half:.4f} {F.FENCE_H / 2}" '
-                   f'rgba="0.08 0.3 0.2 1"/>')
+        out.append(field_body(f'<geom name="fence{k}" type="box" pos="{r * math.cos(a):.4f} {r * math.sin(a):.4f} '
+                              f'{F.FENCE_H / 2}" euler="0 0 {a:.5f}" size="{t / 2} {half:.4f} {F.FENCE_H / 2}" '
+                              f'rgba="0.08 0.3 0.2 1"/>'))
     return "\n".join(out)
+
+
+def field_body(geom: str) -> str:
+    """A field part's colliding geom in a static body of its own: the broad phase pairs a robot's body with the parts
+    near it only (in the world body, whose box the ground plane makes infinite, every robot body was tested against
+    the ground, the 36 fence boxes and the net every physics step)."""
+    return f"<body>{geom}</body>"
 
 
 def scene_xml(n: int = R.N, looks: bool = True, parts: tuple | None = None) -> str:
@@ -73,11 +81,11 @@ def scene_xml(n: int = R.N, looks: bool = True, parts: tuple | None = None) -> s
   <asset>{scenery.assets(parts) if looks else ""}</asset>
   <worldbody>
     {scenery.lights()}
-    <geom name="ground" type="plane" size="40 40 0.1" {ground}/>
+    {field_body(f'<geom name="ground" type="plane" size="40 40 0.1" {ground}/>')}
     {scenery.xml(parts) if looks else ""}
     {fence()}
-    <geom name="net" type="box" pos="{F.BACKSTOP} 0 {F.BACKSTOP_H / 2}" size="0.02 {F.NET_HALF} {F.BACKSTOP_H / 2}"
-          rgba="0.15 0.15 0.15 0.5"/>
+    {field_body(f'<geom name="net" type="box" pos="{F.BACKSTOP} 0 {F.BACKSTOP_H / 2}" '
+                f'size="0.02 {F.NET_HALF} {F.BACKSTOP_H / 2}" rgba="0.15 0.15 0.15 0.5"/>')}
     <body name="ball" pos="0 0 -1"><freejoint/>
       <inertial pos="0 0 0" mass="{BL.MASS}" diaginertia="{BL.INERTIA} {BL.INERTIA} {BL.INERTIA}"/>
       <geom name="ball" type="sphere" size="{BL.RADIUS}" rgba="0.97 0.97 0.95 1" condim="6"/>
