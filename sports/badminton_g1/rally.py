@@ -45,14 +45,17 @@ class Shuttle:
         self._rk = None                         # (side, head centre, normal, n) at the last robot physics step
         self._n = 0                             # shuttle steps taken (live)
         self.k = 0
+        self.stopped = False                    # it touched a body and stays there (shown in the frames: Law 13)
         self.body_sides = ()                    # the sides whose robot bodies the shuttle can touch (the match sets
                                                 # them; a planning copy's rehearsal leaves them off)
 
     def launch(self, p, v, hitter=None):
+        self.stopped = False
         self.p, self.v = tuple(float(x) for x in p), tuple(float(x) for x in v)
         self.live, self.hitter, self._prev, self._rk = True, hitter, None, None
 
     def hold(self, p):
+        self.stopped = False
         self.p, self.v, self.live, self.hitter = tuple(float(x) for x in p), (0.0, 0.0, 0.0), False, None
         self._prev, self._rk = None, None
 
@@ -90,7 +93,7 @@ class Shuttle:
             f = mujoco.mj_ray(w.model, w.data, a, seg, BODY_GROUPS, 1, -1, gid)
             if 0.0 <= f <= 1.0 and gid[0] >= 0:
                 q = to_side(s_, a + f * seg)
-                self.p, self.v, self.live = tuple(float(x_) for x_ in q), (0.0, 0.0, 0.0), False
+                self.p, self.v, self.live, self.stopped = tuple(float(x_) for x_ in q), (0.0, 0.0, 0.0), False, True
                 self.events.append({"kind": "body", "side": s_, "k": k, "pos": [round(float(x_), 4) for x_ in q],
                                     "geom": mujoco.mj_id2name(w.model, mujoco.mjtObj.mjOBJ_GEOM, int(gid[0])) or
                                     str(int(gid[0]))})
@@ -146,13 +149,14 @@ class Shuttle:
 
     def state(self) -> dict:
         return {"p": list(self.p), "v": list(self.v), "live": self.live, "hitter": self.hitter, "prev": self._prev,
-                "rk": self._rk, "n": self._n,
+                "rk": self._rk, "n": self._n, "stopped": self.stopped,
                 "events": list(self.events)}
 
     def set_state(self, st: dict):
         self.p, self.v, self.live, self.hitter = tuple(st["p"]), tuple(st["v"]), st["live"], st["hitter"]
         self._prev, self.events = st["prev"], list(st["events"])
         self._rk, self._n = st.get("rk"), int(st.get("n", 0))
+        self.stopped = bool(st.get("stopped", False))
 
 
 def step_all(worlds, shuttle: Shuttle) -> None:

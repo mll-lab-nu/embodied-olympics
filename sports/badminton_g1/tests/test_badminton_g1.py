@@ -677,6 +677,7 @@ def test_shuttle_touching_a_body_is_that_sides_fault():
     p = g.points[0]
     assert p["how"].startswith("receive_fault:body") and p["winner"] == 0 and p["fault"] == 1, p
     assert not g.sh.live and 1.0 < g.sh.p[1] < 1.9                     # stopped at B's body, not behind it
+    assert g.sh.stopped and g.snapshot_view()["live"]                   # and shown there in the frames
     assert RL.Shuttle().body_sides == ()
 
 

@@ -241,7 +241,7 @@ class G1Match:
 
     def snapshot_view(self) -> dict:
         return {"k": self.k, "qpos": [self.worlds[0].data.qpos.copy(), self.worlds[1].data.qpos.copy()],
-                "sh": tuple(self.sh.p), "shv": tuple(self.sh.v), "live": bool(self.sh.live)}
+                "sh": tuple(self.sh.p), "shv": tuple(self.sh.v), "live": bool(self.sh.live or self.sh.stopped)}
 
     # ------------------------------------------------------------------ the referee
     def _feet(self):
