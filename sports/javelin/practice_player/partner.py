@@ -16,9 +16,12 @@ low action level (stance, plan). No ground truth, no simulator import.
            sock would show in each wind (along and across the runway by GRID_M_S up to /spec wind_max_m_s; /spec
            windsocks: it points downwind and droops 90 deg x (1 - speed / full speed)), each sock's centroid less
            its measured offset and weighted by its measured scatter (SEEN)
-  choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
-           more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first); then
-           the technique's stance (the robot not moved yet: placed again)
+  choice   the technique whose trial adds most to its best mark so far (its standings row): over its techniques
+           (technique.json: each one's share of valid trials and mean valid mark over the gripper's timing errors, by
+           the wind down the runway; found and measured offline), p x max(best, mark) + (1 - p) x best in the wind it
+           read; so it throws a sure one while it has no mark and a bolder, farther one once it has (as an athlete
+           behind in a final takes a risk); without a read, its far one. Then the technique's stance (the robot not
+           moved yet: placed again)
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
            (observation body.last_release), so that the next one leaves towards the middle of the sector
   motion   the technique (technique.json: key poses, their times, the release time and the stance; found offline by a
@@ -45,8 +48,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RATE = 100                        # control steps per second (/spec robot.servo control_dt_s)
 PART = 120                        # rows per plan (with their speeds, a request well under 64 KiB)
 LEAD = 12                         # the first plan starts this many control steps after the step it answers
-TAIL = 0.3                        # m/s of wind down the runway, as it reads it, from which it throws its safe
-                                  # technique (default; technique.json tail_m_s, written with the techniques)
+READ_SD = 0.3                     # m/s: how far its read of the wind down the runway is off (SEEN's check: 0.22 on
+                                  # average, 0.47 in 9 of 10)
+FACING_MAX = 90.0                 # deg: the stance's facing (/spec stance facing; TR 38.3)
 GAIN = 0.8                        # the share of its measured release heading it turns its stance by
 SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, orange at the mouth (0, 2, 4)
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
@@ -204,15 +208,15 @@ def plans(rows, speeds, release_s, k0) -> list[dict]:
 
 class Partner:
     """The practice player: on each of its trials (one per round) a look down the runway from its far technique's
-    mark, the wind read there, then the stance and the plans of the technique the wind calls for; nothing on another
-    athlete's trial."""
+    mark, the wind read there, then the stance and the plans of the technique that wind and its best mark so far call for (choose); nothing
+    on another athlete's trial."""
 
     def __init__(self, spec, seat, seed=0, path=None):
         with open(path or os.path.join(HERE, "technique.json")) as f:
             data = json.load(f)
         self.spec, self.seat, self.seed = spec, seat, int(seed)
-        self.tech = {k: data[k] for k in ("far", "safe")}
-        self.tail = float(data.get("tail_m_s", TAIL))
+        self.tech = {k: t for k, t in data.items() if isinstance(t, dict) and "keys" in t}
+        self.winds = np.asarray(data["winds"], float)
         self.facing = {k: float(t["facing"]) for k, t in self.tech.items()}
         self.motion = {k: expand(t, spec["robot"]) for k, t in self.tech.items()}
         self.wind = Wind(spec)
@@ -234,13 +238,29 @@ class Partner:
                 return None
             w = self.wind.fit(view.get("observation"), self.look())
             tail = None if w is None else w[0] * math.cos(w[1])
-            self.pick = "safe" if tail is not None and tail >= self.tail else "far"
+            best = next((r.get("best") for r in st.get("standings") or [] if r.get("you")), None) or 0.0
+            self.pick = self.choose(tail, float(best))
             self.log.append({"round": self.round, "wind": None if w is None else [round(w[0], 2),
                              round(math.degrees(w[1]), 1)], "pick": self.pick})
             return self.stance(self.pick)
         if self.queue is None:
             self.queue = plans(*self.motion[self.pick], int(st.get("step", 0)) + LEAD)
         return self.queue.pop(0) if self.queue else None
+
+    def choose(self, tail, best: float) -> str:
+        """The technique whose trial adds most to its best mark: p x max(best, mark) + (1 - p) x best, with p its share
+        of valid trials and mark its mean valid mark in the wind down the runway it read (technique.json: over the
+        gripper's timing errors, by wind; p averaged over READ_SD of read error). Without a read: the far one."""
+        if tail is None:
+            return "far"
+        wgt = np.exp(-0.5 * ((self.winds - tail) / READ_SD) ** 2)
+
+        def gain(k):
+            t = self.tech[k]
+            p = float(wgt @ np.asarray(t["valid"], float) / wgt.sum())
+            m = float(np.interp(tail, self.winds, np.asarray(t["mark"], float)))
+            return p * max(best, m) + (1.0 - p) * best, p
+        return max(self.tech, key=gain)
 
     def stance(self, pick: str) -> dict:
         t = self.tech[pick]
@@ -253,7 +273,7 @@ class Partner:
 
     def learn(self, got):
         """Turn the facing of the technique thrown last by GAIN x the heading its release measured (0 = the middle of
-        the sector), once per release."""
+        the sector), once per release; within FACING_MAX (TR 38.3: never its back towards the arc)."""
         if got and self.pick and got != self.seen:
-            self.facing[self.pick] = max(-180.0, min(180.0, self.facing[self.pick] - GAIN * float(got["heading"])))
+            self.facing[self.pick] = max(-FACING_MAX, min(FACING_MAX, self.facing[self.pick] - GAIN * float(got["heading"])))
         self.seen = got
