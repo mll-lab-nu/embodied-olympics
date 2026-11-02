@@ -696,13 +696,19 @@ def test_engref_serves_a_random_legal_serve():
     def draws(seed):
         r = E.EngReference(spec, "A", seed)
         assert r.SERVE_AIM == "random" and r.serves is not None
-        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"]))
-                for right in (True, False) * 30]
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"], o["yaw"]))
+                for right in (True, False) * 300]
     a, b = draws(1), draws(1)
     assert a == b and draws(2) != a
     left = {o for right, o in a if not right}
     right = {o for right, o in a if right}
-    assert None in left and len(left) == 4 and None in right and len(right) == 2   # (0.8, 61), (1.1, 83): too close to a line
+    # D-g1fix-d (Chi 11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
+    # legal over 20 perturbed serves, >= 10 cm inside the lines): 18 right / 22 left, with the waist's yaw
+    assert None in left and len(left) == 23 and None in right and len(right) == 19
+    assert len({o[2] for o in left | right if o}) >= 5
+    tab = E.EngReference(spec, "A", 1).serves_measured
+    assert all(x["legal_n"][0] >= 0.95 * x["legal_n"][1] and x["margin_m"] >= 0.10 for x in tab)
+    assert {x["kind"] for x in tab} >= {"high", "flick", "short"}
 
 
 def test_practice_player_is_the_engineer_reference():
