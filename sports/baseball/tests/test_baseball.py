@@ -29,7 +29,8 @@ import scripted  # noqa: E402
 import skills  # noqa: E402
 import tactics  # noqa: E402
 import throwing  # noqa: E402
-from world import DT, GROUND, SUB, World  # noqa: E402
+from world import DT, GROUND, SUB, World, bat_radius, swept_touch  # noqa: E402
+import ball as BL  # noqa: E402
 
 _BASE: dict = {}
 
@@ -370,6 +371,47 @@ def test_bail_avoids_a_pitch_at_the_batter():
                                      e["result"] == "ball" and not e.get("touched")), (moved, e)
         else:
             assert e["result"] == "ball" and e.get("touched"), e
+
+
+def test_bat_meets_the_ball_on_the_step():
+    """world._off_the_bat meets the ball on the physics step's motion (world.swept_touch): a ball met square at the
+    barrel is met when its flight's line first touches it, its normal straight back along the flight, off the middle
+    the normal the touch's (not the step's end, deep in the barrel); a ball passing through the barrel between two
+    physics steps, clear of it at both, is met (at the step's end only it went through), the ball put at the touch
+    and parting from the bat there at the bat's restitution (the impulse's lever on the ball its radius)."""
+    knob, a, s = np.array([0.0, 0.0, 1.0]), np.array([0.0, 1.0, 0.0]), 0.55     # a bat along y, its barrel at s
+    p, rho = knob + s * a, bat_radius(s) + BL.RADIUS
+    x, z = np.array([1.0, 0.0, 0.0]), np.array([0.0, 0.0, 1.0])
+    tau, s1, g = swept_touch(p + 0.10 * x, knob, a, p + 0.02 * x, knob, a)        # square: met at x = rho
+    assert abs(tau - (0.10 - rho) / 0.08) < 1e-9 and abs(s1 - s) < 1e-9 and np.allclose(g, rho * x, atol=1e-9)
+    tau, _, g = swept_touch(p + 0.10 * x + 0.03 * z, knob, a, p + 0.02 * x + 0.03 * z, knob, a)   # 0.03 m high
+    xt = math.sqrt(rho * rho - 0.03 * 0.03)
+    assert abs(tau - (0.10 - xt) / 0.08) < 1e-9 and np.allclose(g, xt * x + 0.03 * z, atol=1e-9)
+    assert swept_touch(p + 0.10 * x + 0.07 * z, knob, a, p - 0.10 * x + 0.07 * z, knob, a) is None   # passes over it
+    w = b9.setup()                                     # the batter holding the bat in its stance
+    knob, a = w.bat_axis()
+    n0 = np.cross(a, z)
+    n0 /= np.linalg.norm(n0)
+    u = np.cross(n0, a)
+    p = knob + s * a
+    c0, c1 = p + 0.08 * n0 + 0.05 * u, p - 0.08 * n0 + 0.05 * u                   # through the barrel in one step
+    assert min(np.linalg.norm(c - p) for c in (c0, c1)) > rho
+    for last in (None, (c0, knob, a)):
+        v = w.copy()
+        v.hands.reset()
+        v.put_ball(c1, 20.0 * (c1 - c0) / np.linalg.norm(c1 - c0))   # 20 m/s (the step's 0.16 m: the test's)
+        v.bat_last = last
+        hit = v._off_the_bat()
+        if last is None:
+            assert hit is None                         # at the step's end only: through
+        else:
+            xt = math.sqrt(rho * rho - 0.05 * 0.05)
+            assert hit is not None and abs(hit["s"] - s) < 1e-3, hit
+            n = (xt * n0 + 0.05 * u) / rho
+            assert np.allclose(v.ball_pos(), p + rho * n, atol=1e-3)               # put out at the touch's normal
+            q = p + bat_radius(s) * n                                             # parting there at its restitution
+            rel = (BL._jac(v.model, v.data, v.ball, q) - BL._jac(v.model, v.data, v.bat, q)) @ v.data.qvel
+            assert abs(rel @ n - hit["cor"] * 20.0 * (n0 @ n)) < 0.01, (rel @ n, hit)
 
 
 def test_batted_ball_fair_foul_and_caught():
