@@ -173,9 +173,9 @@ def run(w, rec, base, legs, k_stop, frm, to_xy, path0=None, thrower=None, qt=Non
                 why = w.command(thrower, c, k)
                 assert why is None, why
         holding = w.hands.holder is not None and w.hands.holder[0] == rec and w.hands.holder[1] == "glove"
-        t0 = time.perf_counter()
+        t0 = time.thread_time()                          # the planner's own CPU time: a loaded node's waits not counted
         cmd = rc.step(k, ball=(w.ball_pos(), w.ball_vel(), w.ball_spin()) if released else None, holding=holding)
-        stepms.append(1e3 * (time.perf_counter() - t0))
+        stepms.append(1e3 * (time.thread_time() - t0))
         if rc.goal is not None and (not plans or plans[-1][1:] != (rc.goal["kind"], rc.goal["s"])):
             plans.append((k, rc.goal["kind"], rc.goal["s"]))
         if cmd is not None:

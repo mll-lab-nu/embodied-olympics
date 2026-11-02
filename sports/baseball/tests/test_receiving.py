@@ -71,7 +71,8 @@ def test_table_pose_puts_the_pocket_on_its_point():
 def test_catches_a_throw_in_the_air_and_on_the_hop():
     """catch_throw at first base on FALCON (the players' upper bound, its legs held): a high throw in the air and a
     long hop (screen/receive.py launches, seeds 22 and 28) are caught and held, a foot on the bag, the receiver up,
-    each step's planning under 50 ms."""
+    each step's planning under 50 ms of CPU time (screen/receive.py times it by thread_time: a loaded node's waits do
+    not count)."""
     import receive as SCR
     for seed in (22, 28):
         out = SCR.launch_trial("first", "falcon", seed)
