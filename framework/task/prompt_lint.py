@@ -42,6 +42,7 @@ LEGACY_HEAD = "\n## The skill contract (legacy task)"
 GAME_CMDS = {"spec", "rules", "status", "time", "start", "wait", "observe", "act", "ready", "resign", "say", "team",
              "program", "practice"}
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
+PRACTICE_SUB = {"set"}                    # `game practice set`: the short-scene hint (instruction.scene_line)
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -186,7 +187,7 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             bad.append(f"`game {cmd}` does not exist")
         if cmd == "program" and sub and sub not in PROGRAM_SUB:
             bad.append(f"`game program {sub}` does not exist")
-        if cmd == "practice" and (sub or not f["sidecar"]):
+        if cmd == "practice" and ((sub and sub not in PRACTICE_SUB) or not f["sidecar"]):
             bad.append("`game practice " + (sub or "") + "` named without a practice service or with a subcommand")
         if cmd in ("say", "team") and not f["team"]:
             bad.append(f"`game {cmd}` in a task without teammates")

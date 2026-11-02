@@ -1,25 +1,25 @@
 {
  "expect": {
-  "state_sha": "294f43b4e11be8a070c88e06a5165b7144431fc64e21b7ee31b8615b67642f2c",
+  "state_sha": "5ab323596ba43d3946a49f8f7d2629dd92485104f8d2a9e678fb23c2caf1d3a0",
   "scores": {
-   "A": 3,
+   "A": 2,
    "B": 0
   },
   "winner": "A",
-  "k": 82700
+  "k": 91700
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}",
  "re_recorded": {
-  "why": "soccer-rc-11 (HEADLOOK 10-31): the head moves (look; held against its weight; the skills read the trained head pose); the camera reference tracks the ball with the head, perceives off the control lock and fuses its detections robustly: 1:0, k 94700 -> 3:0, k 82700",
+  "why": "soccer-rc-13 (HSLFIX, Chi 11-02): a robot removed while fallen lies at its penalty spot until it gets up, penalty spots 1.6 m apart, one get-up attempt across rise-and-fall cycles within 2 s, fallen robots not 'against the goal', a pushed-over call needs 60 N s of contact, no review after a dropped ball; the old record diverges mid-match (3:0, k 82700 -> 2:0, k 91700); recorded on host-1 (Ryzen 9 7950X, AVX-512, native float, as before) with tools/golden.py record, fresh-process replay identical; replayed identical on the PR head rebased on main c324a1a5b",
   "previous": {
    "expect": {
-    "state_sha": "3559ec94b6ee15cb5f13da33aba22d20e58e68bc27945b38c840bfa6bbf0f1b1",
+    "state_sha": "294f43b4e11be8a070c88e06a5165b7144431fc64e21b7ee31b8615b67642f2c",
     "scores": {
-     "A": 1,
+     "A": 3,
      "B": 0
     },
     "winner": "A",
-    "k": 94700
+    "k": 82700
    },
    "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None}"
   }

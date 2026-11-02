@@ -1737,11 +1737,12 @@ class JointReference(Reference):
                 if self.head_on and not st.get("fallen") and not st.get("penalized"):
                     heads[r] = self.head_row(r, st, now)
                 w = self.walk[r]
-                if st.get("penalized"):
+                if st.get("penalized") and not (st.get("penalized") or {}).get("lying"):
                     w.reset()
                     self.kicks.pop(r, None)
                     continue
-                if st.get("fallen"):                 # HSL 2026: the program gets its robot up
+                if st.get("fallen"):                 # HSL 2026: the program gets its robot up (soccer-rc-13: also
+                    # lying at its penalty spot after a removal while fallen: it returns only once standing)
                     w.reset()
                     self.kicks.pop(r, None)
                     g = self.getup.get(r)

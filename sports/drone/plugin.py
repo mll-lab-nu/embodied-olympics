@@ -329,9 +329,10 @@ class Drone(MatchBase):
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
         pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
-        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+        if pr.get("opponent") == PP_NAME and seat != pr.get("seat") and pr.get("mode") != "fair":
             # practice only: the black-box practice player's drone (the seat you do not fly) reads its true state
-            # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does
+            # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does; mode
+            # fair (drone-race-19): the player's own telemetry, as yours
             return self._observe(seat, truth=True)
         return self._observe(seat)
 
@@ -687,6 +688,10 @@ class DroneSport:
                                    "the simulator runs none of your code (no on-board controller): your velocity "
                                    "loop, if any, runs in your own program"}
         out["skill_contract"] = FLY.describe()
+        pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
+        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+            # practice only (PRACTICEMAX 11-02): the practice player's drone learns its mode (scene practice_player)
+            out["practice_player"] = {"mode": pr.get("mode") or "strong"}
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
                                                "reported separately, not scored), not a rule of the match")
@@ -753,10 +758,13 @@ class DroneSport:
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
-        allowed = {"level"} | ({"first"} if kind != "none" else set())
+        allowed = {"level"} | ({"first"} if kind != "none" else set()) | ({"practice_player"} if kind == PP_NAME else set())
         bad = sorted(set(scene) - allowed)
         if bad:
             raise Refused(f"scene: unknown keys {bad} (only {', '.join(sorted(allowed))})")
+        mode = scene.get("practice_player")
+        if mode is not None and mode not in ("strong", "fair", "moderate"):
+            raise Refused('scene practice_player must be "strong" (default), "fair" or "moderate"')
         level = scene.get("level", level_of(cfg))
         if type(level) is not int or level not in R.LEVELS:
             raise Refused("scene level must be 1, 2 or 3")
@@ -772,7 +780,8 @@ class DroneSport:
             raise Refused("scene first must be " + (" or ".join(pick)))
         return replace(cfg, format="duel", seats=("A", "B"), sides=None, first=pick[first], level=level,
                        seed=PRACTICE_SEED0 + seed,
-                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level}})
+                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level,
+                                                                  **({"mode": mode} if mode else {})}})
 
     def practice_scene(self, match, seat, scene):
         """/new scene: already applied by practice_config (the circuit level is part of the world's config)."""

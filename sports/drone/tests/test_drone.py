@@ -794,22 +794,49 @@ def test_practice_player_and_self_worlds():
 
 
 def test_practice_partner_flies_from_its_own_view():
-    """The practice player (practice_player/partner.py) is a player program: it imports neither the simulator nor an official
-    module, and from a practice duel world's own observation (state + FPV image) it sends valid fly commands."""
+    """The practice player (practice_player/: partner.py, the strong pilot pilot.py, the moderate one moderate.py) is a
+    player program: it imports neither the simulator nor an official module, and from a practice duel world's own
+    observation (state + FPV image) it sends valid fly commands in both modes (drone-race-19, PRACTICEMAX: strong by
+    default, scene practice_player moderate); the mode reaches the practice player's /spec only."""
     import ast
     import sys
     if not (HERE / "practice_player" / "partner.py").is_file():
         return                                         # tools/check's simulator holds no practice_player/ (never in a task's sim):
                                                        # run from the sport's checkout (core.testkit tests sports/drone)
-    src = (HERE / "practice_player" / "partner.py").read_text()
-    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
-    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
-    assert mods <= {"__future__", "base64", "io", "math", "numpy", "PIL"}, mods
+    for f in ("partner.py", "pilot.py", "moderate.py"):
+        src = (HERE / "practice_player" / f).read_text()
+        mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+        mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+        assert mods <= {"__future__", "base64", "io", "math", "os", "random", "sys", "time", "threading", "numpy",
+                        "PIL", "pilot", "moderate"}, (f, mods)
+    # (the declaration's checks, framework/task/practice.practice_player_problems, run in the generator's release
+    # step, framework/task/release.py; a sport's tests import no framework module: tools/ci/check-sport-isolation.sh)
     sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     from core import local
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
-    c = SPORT.practice_config(duel, "A", "practice_player", 3, None)
+    for scene, mode in ((None, "strong"), ({"practice_player": "fair"}, "fair"), ({"practice_player": "moderate"}, "moderate")):
+        c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
+        m = SPORT.build(c)
+        m.step()
+        assert ("position" in m.observe("B")["robot"]) == (mode != "fair") and "position" not in m.observe("A")["robot"]
+        sp = local.seat_spec(SPORT, c, "B", m, PLUGIN)
+        assert sp["practice_player"] == {"mode": mode} and "practice_player" not in local.seat_spec(SPORT, c, "A", m, PLUGIN)
+        assert partner.Partner(sp, "B", 3).mode == mode
+    try:
+        SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "L3"})
+        raise AssertionError("scene practice_player must be strong or moderate")
+    except Refused:
+        pass
+    for scene in (None, {"practice_player": "fair"}, {"practice_player": "moderate"}):
+        _partner_flies(scene)
+
+
+def _partner_flies(scene):
+    import partner
+    from core import local
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
     m = SPORT.build(c)
     views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
     p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)

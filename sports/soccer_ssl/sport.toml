@@ -168,6 +168,7 @@ opponents = ["none", "self", "practice_player", "champion"]   # none: the other 
                                       # ([devworld.practice_player.variants.champion]); the scripted levels L1-L3 are official: never offered
 opponents_by_format = { match = ["none", "practice_player", "champion"], duel = ["none", "self", "practice_player", "champion"]}
 set = "place robots and the ball in your team's frame and let play run (the referee's state becomes RUNNING): {\"robots\": {\"N\": [x, y, theta]}, \"opponents\": {\"N\": [x, y, theta]}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; placed robots stand at rest until commanded; opponent none: the other team is off the field, so \"opponents\" is refused (409: there are no robots to place); /new takes the same as scene"
+set_scene = "the positions of your robots, the ball and (with an opponent) the opponents' robots"   # the instruction's short-scene hint (framework/task/instruction.py scene_line); opponent none: /set refuses "opponents"
 max_worlds = 2                        # an 11 v 11 world with its cameras is heavy for a seat's 2 cores
 formats = ["match", "duel"]
 levels = ["high", "low"]               # both tracks practise in the match's world (the Engineer: its robots' radio,
