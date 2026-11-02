@@ -188,6 +188,22 @@ class Runner:
                    for r in pre.get("checks") or [])
 
     # ------------------------------------------------------------------ one Run
+    @staticmethod
+    def _level(fixture: dict) -> str | None:
+        """The opponent level this Run plays, when the Fixture fixes one: its RCB_LEVEL override, else the level of
+        its hidden seed's cell (hidden-pool/match/l4/3 -> "4"); None otherwise."""
+        lv = (fixture.get("overrides") or {}).get("RCB_LEVEL")
+        if lv not in (None, ""):
+            return str(lv)
+        seed = fixture.get("seed") or {}
+        if seed.get("kind") != "dev" and seed.get("ref"):
+            try:
+                level = tasks.parse_hidden_ref(seed["ref"])[2]
+            except ValueError:
+                return None
+            return None if level is None else str(level)
+        return None
+
     def _seed_env(self, fixture: dict, task) -> dict:
         seed = fixture["seed"]
         if seed["kind"] == "dev":
@@ -272,6 +288,9 @@ class Runner:
         fxmod.save(fixture, run_dir / "fixture.json")   # the Run directory is self-contained: sealed as evidence
         try:
             req = task.requirements(persistent)
+            level = self._level(fixture)                   # core 0.5.13: the platform seat sized for this Run's level
+            if level is not None:
+                req["level"] = level
             if persistent:
                 req.update(snapshot_quota=self._snapshot_cap(fixture, task), snapshot_store=str(self.store.root))
             pre = self.backend.check(rec.run_id, req, ents, task=task, mode=mode, carry_in=cin)

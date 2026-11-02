@@ -15,9 +15,15 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
-  [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py"
-  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py"
+  [javelin]="tests/test_javelin.py tests/test_javelin_field.py tests/test_javelin_b9.py tests/test_javelin_practice.py tests/test_gpu_kit.py tests/test_specleak.py"
+  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py"
+  [drone]="tests/test_specleak.py"
+  [stuntcar]="tests/test_specleak.py"
+  [soccer_ssl]="tests/test_specleak.py"
+  [badminton_g1]="tests/test_specleak.py"
 )
+# test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
+# pose the observation contract withholds; a few hundred steps each, seconds
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
 # no longer in the file):
 # test_scripted_keeper_holds_its_line_at_a_penalty_kick: the Booster T2's scripted keeper leaves its line at about
