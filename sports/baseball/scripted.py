@@ -2423,6 +2423,30 @@ def robot_index(team, i) -> tuple:
     return np.r_[r.fqadr:r.fqadr + 7, a.qadr], np.r_[r.fvadr:r.fvadr + 6, a.vadr], kin
 
 
+def kin_index(index, own) -> list:
+    """The KINEMATICS fields of robots `own` at once (speed-up item 7: one read and one write per field, not one per
+    robot): [(field, the robots' indices concatenated, the shape of the field's rows)] (index(i): robot_index)."""
+    out = []
+    for j, (f, _) in enumerate(index(own[0])[2] if own else ()):
+        out.append((f, np.concatenate([index(i)[2][j][1] for i in own])))
+    return out
+
+
+def kin_read(d, ki) -> np.ndarray:
+    """The fields of kin_index from MuJoCo's data, as one flat array (the same values)."""
+    return np.concatenate([getattr(d, f)[ix].ravel() for f, ix in ki]) if ki else np.zeros(0)
+
+
+def kin_write(d, ki, flat):
+    """kin_read's array back into MuJoCo's data."""
+    o = 0
+    for f, ix in ki:
+        a = getattr(d, f)
+        n = len(ix) * (a[0].size if a.ndim > 1 else 1)
+        a[ix] = flat[o:o + n].reshape((len(ix),) + a.shape[1:])
+        o += n
+
+
 class Feed:
     """The world's side of the platform seat (module section): the official opponent's observation of each step
     (observe: Match.platform_observe) and, for the BOSS, your commands as they take effect (heard)."""
@@ -2435,6 +2459,7 @@ class Feed:
         self.k_last = None                      # the last step observed (one observation per step)
         self.log_sent = 0                       # the game's decisions already sent (the log only grows)
         self.idx: dict = {}                     # robot -> robot_index (fixed)
+        self.kin_ix: dict = {}                  # own robots -> kin_index
         self.plans_sent: dict = {}              # (robot, group) -> the plan rows sent (plans_out); only when every
         self.delta = self.lat["state"] == 0     # state is sent, the step it is built (state latency 0)
 
@@ -2451,16 +2476,16 @@ class Feed:
                 del self.heard_q[:-4096]
 
     def robot(self, i) -> bytes:
-        """Its robot i as the world carries it on (g1team.Players.save's: its joints, its bodies' last poses, its
-        arbiter's and walking policy's memory, its walk_plan, waiting and refused commands, its control and walker),
-        pickled at once (a copy: taken under the world's lock)."""
+        """Its robot i as the world carries it on (g1team.Players.save's: its joints (its bodies' last poses: state's
+        kin, every robot's at once), its arbiter's and walking policy's memory, its walk_plan, waiting and refused
+        commands, its control and walker), pickled at once (a copy: taken under the world's lock)."""
         W = self.m.W
         T, d = W.team, W.data
         a = T.arbs[i]
-        qi, vi, kin = self.index(i)
+        qi, vi, _ = self.index(i)
         pol = type(a.rig.policy).__name__
         return pickle.dumps({
-            "q": d.qpos[qi], "v": d.qvel[vi], "kin": [getattr(d, f)[ix] for f, ix in kin],
+            "q": d.qpos[qi], "v": d.qvel[vi],
             "arb": [plans_out(self.plans_sent, i, a.plans) if f == "plans" and self.delta else getattr(a, f)
                     for f in ARBITER_STATE], "tau": a.act.tau, "pol": pol,
             "pol_state": [getattr(a.rig.policy, f) for f in POLICY_STATE.get(pol, ())],
@@ -2478,7 +2503,13 @@ class Feed:
                 "swung": [p.get("swung") for p in m.pitches], "holder": W.hands.holder,
                 "batter_slot": W.batter_slot, "parked": sorted(W.team.parked), "team_k": W.team.k,
                 "fell": {i: W.fell[i] for i in own if i in W.fell}, "robots": {i: self.robot(i) for i in own},
-                "note": m.pnote}
+                "kin": (own, kin_read(W.data, self.kin_index(own))), "note": m.pnote}
+
+    def kin_index(self, own) -> list:
+        key = tuple(own)
+        if key not in self.kin_ix:
+            self.kin_ix[key] = kin_index(self.index, own)
+        return self.kin_ix[key]
 
     def camera(self, k: int) -> dict:
         m, W = self.m, self.m.W
@@ -2532,6 +2563,7 @@ class Mirror(Baseball):
         self.idx: dict = {}
         self.legs = runner_legs()
         self.plans_got: dict = {}               # (robot, group) -> the plan rows received (plans_in)
+        self.kin_ix: dict = {}                  # own robots -> kin_index
 
     def link_for(self, side) -> parity.PlatformLink:
         """Its commands run at once on its copy (the world receives them like a seat's acts: r + L there)."""
@@ -2563,6 +2595,11 @@ class Mirror(Baseball):
         T.k = st["team_k"]
         for i, blob in st["robots"].items():
             self.robot(i, pickle.loads(blob))
+        own, flat = st["kin"]                   # their bodies' last poses, every robot's at once (Feed.state)
+        key = tuple(own)
+        if key not in self.kin_ix:
+            self.kin_ix[key] = kin_index(self.index, own)
+        kin_write(d, self.kin_ix[key], flat)
         (q, v), bq, bv = cam["ball"], W.bq, W.bv
         d.qpos[bq:bq + 7], d.qvel[bv:bv + 6] = q, v
         for i, (q, v) in cam["robots"].items():
@@ -2571,7 +2608,8 @@ class Mirror(Baseball):
 
     def robot(self, i, b: dict):
         """Its robot i as the world carries it on (Feed.robot): its control and walker first (the arbiter and the
-        walking policy of their kinds), then their memory, its joints and its bodies' last poses."""
+        walking policy of their kinds), then their memory and its joints (its bodies' last poses: load, every robot's
+        at once)."""
         T, d = self.W.team, self.W.data
         legs = None if b["control"][1] is None else self.legs
         T.set_control(i, b["open"], legs, plain_hold=b["held_plain"])
@@ -2584,10 +2622,8 @@ class Mirror(Baseball):
             T.walkings[i], T.walker_on[i] = w["walking"], b["walker_on"]
         a = T.arbs[i]
         assert type(a.rig.policy).__name__ == b["pol"], (i, type(a.rig.policy).__name__, b["pol"])
-        qi, vi, kin = self.index(i)
+        qi, vi, _ = self.index(i)
         d.qpos[qi], d.qvel[vi] = b["q"], b["v"]
-        for (f, ix), x in zip(kin, b["kin"]):
-            getattr(d, f)[ix] = x
         for f, x in zip(ARBITER_STATE, b["arb"]):
             setattr(a, f, plans_in(self.plans_got, i, x) if f == "plans" else x)
         a.act.tau = b["tau"]
