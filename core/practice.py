@@ -190,6 +190,7 @@ class PracticeWorld(Views):
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.cfg, _, self.sport = self.practice_cfg(plugin, cfg, seat, opponent, seed, scene, first)
+        self.match_solo = len(cfg.seats) == 1    # the match is one seat's (against a scripted opponent, or none)
         self.protocol = self.sport.protocol
         self.proto = RealtimeService if self.protocol == "realtime" else TurnService
         self._outcome = Service.outcome
@@ -307,7 +308,10 @@ class PracticeWorld(Views):
     def state(self, seat, query=None):
         """The match's `now` (realtime: the status reply; turn: its `state`), by the protocol's own code."""
         self.turn()
-        return self.proto.state(self, seat, query)
+        out = self.proto.state(self, seat, query)
+        if self.match_solo:                      # a two-seat practice world (the practice player's) of a one-seat
+            out.pop("opponent_clock_left_s", None)   # match: the match's `now` has no opponent clock
+        return out
 
     def by_seat(self) -> dict:
         """Several seats under your control ("self"): {"now_by_seat": {seat: its `now`}} (no images), else {}."""
