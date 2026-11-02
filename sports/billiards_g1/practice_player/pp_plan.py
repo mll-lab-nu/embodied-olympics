@@ -402,15 +402,15 @@ def _kicks(pos, starts, legal, on_8, state):
     return cands
 
 
-def confirm(c, out, pos, state):
+def confirm(c, out, pos, state, legal_only=False):
     """The rehearsed stroke's measured cue state (pp_stroke.plan_shot's report) played out: does it still do what the
-    candidate was chosen for (a pot: 2 of 3 draws pot; a safety: all legal)?"""
+    candidate was chosen for (a pot: 2 of 3 draws pot; a safety, or legal_only: all legal)?"""
     legal = targets(state)
     call = None if c.call == "safety" else tuple(c.call.split(":"))
     res = outcomes(pos, c.cue, out["phi"], out["V0"], legal, call, legal == ["8"],
                    noise=((0.0, 1.0), (0.12, 1.0), (-0.12, 1.0)), theta=out.get("theta", 0.0),
                    a=out.get("a", 0.0), b=out.get("b", 0.0))
     js = [j for j, _ in res]
-    if call is None:
+    if call is None or legal_only:
         return all(j not in ("foul", "lose") for j in js)
     return sum(j in ("pot", "win") for j in js) >= 2

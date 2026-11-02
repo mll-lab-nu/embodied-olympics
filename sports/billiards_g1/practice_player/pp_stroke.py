@@ -20,8 +20,8 @@ it, the hand's V block on the rail top.
            bridge: its grip is ahead of the cue's balance point, so the cue tips up in the sleeve (the axis is aimed
            below the V, SEAT_ABOVE), and the cue's butt and the right arm behind the robot lean it back about its
            ankles (the ankles' targets tipped forward by the pelvis's measured pitch, LEAN0)
-  rehearse whole strokes: the aim and the speed corrected by the measured stroke (at most REHEARSALS); the best one is
-           sent (compact columns, stroke_codec)
+  rehearse whole strokes: the aim, the speed and the cue's line (sideways, by the tip's miss of the ball's centre)
+           corrected by the measured stroke (at most REHEARSALS); the best one is sent (compact columns, stroke_codec)
 """
 from __future__ import annotations
 
@@ -68,7 +68,9 @@ GRIPS = {"rest": (1.3, 1.15), "hand": (0.65,)}   # m: grip points tried (behind 
 STANCE = {"rest": (-0.1, 0.17), "hand": (-0.3, 0.12)}   # m: the grip point behind the pelvis (- : ahead), to its right
 STANCE_OUT = {"rest": 0.17, "hand": 0.05}   # m: the pelvis at least this far outside the table's outline
 REHEARSALS = 4                          # whole strokes rehearsed at most
-PHI_OK, V_OK = 0.5, 0.15                # deg, relative: a rehearsed stroke this near the shot may be sent
+PHI_OK, V_OK, A_OK = 0.5, 0.15, 0.2    # deg, relative, ball radii (the tip off the ball's centre, sideways): a
+                                        # rehearsed stroke this near the shot may be sent
+A_W, A_DONE = 2.0, 0.1                  # the sideways miss's weight in a stroke's cost; near enough to stop
 SETTLE_N, SETTLE_G = 0.002, 0.03        # m: the notch's and the grip point's errors that need no correction
 SETTLE_ITERS = 4                        # rehearsals that bring the address onto the line
 HOLD = 50                               # rows: the hold at the address before the push
@@ -676,7 +678,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
         if plan is None:
             continue
         best = clean = None
-        for _ in range(REHEARSALS):                # the stroke: its direction and speed
+        side = 0.0                                 # m: the cue line moved left by the tip's measured miss to the right
+        for _ in range(REHEARSALS):                # the stroke: its direction, speed and line
             if late():
                 break
             out = rehearse(plan, pos)
@@ -690,17 +693,26 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
             e_phi = (out["phi"] - aim_deg + 180.0) % 360.0 - 180.0
             e_v = out["V0"] / speed - 1.0
             log.append(("stroke", round(e_phi, 3), round(e_v, 3), round(out["a"], 3), round(out["b"], 3)))
-            near = abs(e_phi) < PHI_OK and abs(e_v) < V_OK
-            if near and (best is None or abs(e_phi) + 5 * abs(e_v) < best[0]):
-                best = (abs(e_phi) + 5 * abs(e_v), plan, out)
-            if clean is None or abs(e_phi) + 5 * abs(e_v) < clean[0]:
-                clean = (abs(e_phi) + 5 * abs(e_v), plan, out)
+            e_a = out["a"]                         # the tip's centre right of the ball's (ball radii)
+            near = abs(e_phi) < PHI_OK and abs(e_v) < V_OK and abs(e_a) < A_OK
+            cost = abs(e_phi) + 5 * abs(e_v) + A_W * abs(e_a)
+            if near and (best is None or cost < best[0]):
+                best = (cost, plan, out)
+            if clean is None or cost < clean[0]:
+                clean = (cost, plan, out)
             if accept is not None and accept(out):
                 return plan, out
-            if abs(e_phi) < 0.08 and abs(e_v) < 0.03:
+            if abs(e_phi) < 0.08 and abs(e_v) < 0.03 and abs(e_a) < A_DONE:
                 break
             aim, v = aim - e_phi, v / (1.0 + e_v)
-            plan, why = B.build(cue_xy, aim, v, dn, grip, dN, dG, dU, bridge, lean, push)
+            lat = np.array([-math.sin(math.radians(aim)), math.cos(math.radians(aim)), 0.0])
+            for f in (1.0, 0.5, 0.0):              # the whole sideways step, half of it, none (the way in may touch)
+                s = side + f * e_a * ST.R
+                plan, why = B.build(cue_xy, aim, v, dn, grip, dN + s * lat, dG + s * lat, dU, bridge, lean, push)
+                if plan is not None:
+                    side = s
+                    break
+                log.append(("rebuild", f, why))
             if plan is None:
                 break
         if best is None and far_ok:

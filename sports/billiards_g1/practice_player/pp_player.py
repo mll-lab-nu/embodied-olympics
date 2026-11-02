@@ -9,8 +9,9 @@ kit/, bodies/) and the image's pooltool only, imports no official code and reads
 A turn: the first call asks for LOOKS (6 views from both long sides); the second perceives the balls and sends the
 stroke: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
 measured cue state played out again (pp_plan.confirm) and checked as the arbiter checks it (stage.check_plan); the
-first that passes is sent; else a held stroke (a foul) so the game goes on. Asked again for the same shot (its act
-was refused), or on an error of its own, it sends the held stroke.
+first that passes is sent; else the first rehearsed one legal in every draw; else a held stroke (a foul) so the
+game goes on. Asked again for the same shot (its act was refused), or on an error of its own, it sends the held
+stroke.
 """
 from __future__ import annotations
 
@@ -100,8 +101,10 @@ class Player:
             if not bih and "cue" not in balls:      # not seen: nothing to aim from (a held stroke)
                 return self._hold(why="cue ball not seen")
             cands = P.rank(state, balls)
-            self.note.update(cands=len(cands), best=[repr(c) for c in cands[:3]], ranked_s=round(time.monotonic() - t0, 1))
+            self.note.update(cands=len(cands), best=[repr(c) for c in cands[:3]], ranked_s=round(time.monotonic() - t0, 1),
+                             cue=None if bih else [round(float(x), 3) for x in balls["cue"]])
         w0 = K.WORK[0]
+        legal = None                                # a rehearsed stroke not confirmed but legal in every draw
         for c in cands[:TRIES]:
             if time.monotonic() - t0 > WALL_S - 10.0 or K.WORK[0] - w0 >= WORK_TURN:
                 break
@@ -114,6 +117,8 @@ class Player:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):
                 self.note.setdefault("unconfirmed", []).append(c.call)
+                if legal is None and P.confirm(c, out, pos, state, legal_only=True):
+                    legal = (plan, c)
                 continue
             body = self._command(plan, c.cue, c.call, place=bih is not None)
             why = K.check(body)
@@ -122,6 +127,12 @@ class Player:
                 return body
             self.note.setdefault("refusable", []).append(why[:80])
         self.note["work"] = K.WORK[0] - w0
+        if legal is not None:                       # better than a held stroke (a foul): sent as it is
+            plan, c = legal
+            body = self._command(plan, c.cue, c.call, place=bih is not None)
+            if K.check(body) is None:
+                self.note.update(value=round(c.value, 2), fallback=True)
+                return body
         return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
 
     def _command(self, plan, cue, call, place):
