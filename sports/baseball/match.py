@@ -587,7 +587,8 @@ class Baseball(MatchBase):
             return None if a == b else ("A" if a > b else "B")
         return [("runs", lambda m: m.name.get(lead(m.game.runs))),
                 ("hits", lambda m: m.name.get(lead(m.game.hits))),
-                ("lot", lambda m: m.name[m.game.lot])]
+                ("walks", lambda m: m.name.get(lead(m.game.walks))),     # walks drawn: the side that drew more issued
+                ("lot", lambda m: m.name[m.game.lot])]                   # fewer (rules.py D3, sport.toml [tiebreaks])
 
     def state_digest(self):
         d = self.W.data

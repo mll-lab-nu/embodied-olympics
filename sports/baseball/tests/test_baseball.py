@@ -220,9 +220,13 @@ def test_exploit_skill_in_the_loop():
 
 # ---------------------------------------------------------------------------------------------- the game
 def test_level_game_tiebreaks():
-    """rules.py D3: runs, then hits, then the lot drawn from the seed (no draws)."""
+    """rules.py D3: runs, then hits, then fewer walks issued, then the lot drawn from the seed (no draws); the same
+    order as sport.toml [tiebreaks] and the referee's (core.outcome decides by Match.tiebreaks)."""
+    import match as M
     m = match()
-    assert [n for n, _ in m.tiebreaks()] == ["runs", "hits", "lot"]
+    assert [n for n, _ in m.tiebreaks()] == ["runs", "hits", "walks", "lot"] == M.DECL["tiebreaks"]["order"]
+    m.game.walks["A"] = 1                   # A drew a walk: B issued one, A none
+    assert [r(m) for _, r in m.tiebreaks()][:3] == [None, None, m.name["A"]]
     m.game.hits["B"] = 1
     assert [r(m) for _, r in m.tiebreaks()][:2] == [None, m.name["B"]]
     assert m.game.lot in ("A", "B")
