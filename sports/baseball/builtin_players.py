@@ -77,7 +77,7 @@ SCOOP_AT = (0.40, 0.30)                 # m: crouched, the ball the glove takes 
 RELEASE_AT = (0.07, -0.25, 0.72)        # m: a throw's release (forward, left of the pelvis, up: the throw's contract)
 THROW_S = 2.06                          # s from a fielder's throw's command to its release (the set, the throw)
 THROW_AZ = 15.5                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
-if (os.environ.get("RCB_BB_PHYS_MS") or "1").strip() == "2":   # the platform's 2 ms physics step: its tables'
+if (os.environ.get("RCB_BB_PHYS_MS") or "2").strip() == "2":   # the platform's 2 ms physics step (default): its tables'
     RELEASE_AT, THROW_AZ = (0.05, -0.28, 0.73), 19.1            # contract (fielding.py)
 RUN_BAG = 2.5                           # m: a holder this near first runs the ball there
 THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
