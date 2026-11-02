@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:678ef8e0daf6ddf8d3fcaae840dd2541e14bb61f539c167fc5ee25092985d46c",
+   "digest": "sha256:7a135adbc8e7f8570c09698459e74e8e26744bb6435341ff9fb74fb7f8578210",
    "in": "official_runtime",
    "ref": "eo-host@0.5.12"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0f42a21d79572b903536d70073c4263ff62b50090cfca749b59339a131029344",
+   "digest": "sha256:291511aaee023c8343b9325a0d914a8cc63a756afccb299d3ffd0c3461cb0f61",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:bd4c559776ec8e78151e45885729ed351859cdcf5d9bb121c87845f3f422fac3",
+   "digest": "sha256:c95a6ff2a9148f9eeb4c4cdb67a4cf11042ff1ca83f67270f145c4312b470ebc",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:851128f8c24e7ee2e536b65087af433303f047e7ff3aa7b16553b320cb0ba80e",
+   "digest": "sha256:021d7bd6abfe59699753bd49408c9be7b5f4d81f573bde7103556538144d668a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-10a"
   },
   "world_decl": {
-   "digest": "sha256:1ec6ee849441457fa6aad09f9e2650c47d17e6dc75fc13fc16a7e68c62ff0953",
+   "digest": "sha256:1c9e65c1937f2e2b4c7b428a177963c4efb283163ad63467d08bcbb1d0e35df9",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:6bedba9d73f4662b758341894ee986d0e847548812caebc6d8d26968fd67ddb3",
+   "digest": "sha256:95c3e3907a70e918be6a47678f1ea0bf94902f2d4893dd6a453010a1ae838c9a",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -132,7 +132,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6e25861a6db48ac6be5f0f5b606b30b39147fc8f4f7047e662812be966bbd53f",
+   "source": "sha256:d4e827a4c7c91ef20fbe096d90e32d4ec7ae6a02c8401a484ed1dc0bd83858f3",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -141,7 +141,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-engineer",
  "taskspec": {
-  "digest": "sha256:3ee8058168810bcd8bda0a2c5dee6976f02466fc6114611ed760c73052279459",
+  "digest": "sha256:589249a4f0e13964c8cfc51d89661f47c0f0dd131f109ecd5e2bfd805e6a3e80",
   "path": "taskspec.json"
  }
 }

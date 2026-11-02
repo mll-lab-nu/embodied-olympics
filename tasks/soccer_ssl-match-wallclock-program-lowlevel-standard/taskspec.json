@@ -52,8 +52,8 @@
    "vcpu": 4
   },
   "platform_seat": {
-   "basis": "the engineer track's seat size (not measured)",
-   "vcpu": 16
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): levels L1-L3, 6 matches per size at 1, 2, 4, 8 and 16 vCPU (x1, sslreal/seat-main 20e308c1f): the program 0.6-0.8 ms per 10 ms step (p99 2.4-3.2 ms), replies received 0.007-0.03 steps late on average (p99 1 step) at every size, 30/30 replays identical",
+   "vcpu": 2
   },
   "practice_players": {
    "count": 1,
@@ -68,7 +68,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 47,
+  "total_vcpu": 33,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
