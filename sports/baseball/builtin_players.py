@@ -52,9 +52,12 @@ VIEW_S = 0.05                           # s between views (measured from the vie
 DT = 0.01                               # s: the control step (an image's time from its frame's step)
 MARGIN = (-0.08, 0.05)                  # m outside the zone it still swings at (two strikes: the second); before two
                                         # strikes it takes all but the zone's core (wild pitchers walk or hit it)
-PITCH_SPEEDS = (8.0, 8.5)               # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
+PITCH_SPEEDS = (8.5,)                   # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
                                         # third of its pitches were strikes, a fifth of its batters walked or were hit;
-                                        # the platform's pitch table starts at 8)
+                                        # the platform's pitch table starts at 8). Not 8.0: aimed under gravity it is a
+                                        # lob of about 40 deg at the hand table's edge, refused by the plan (TOLERANCE)
+                                        # 31 of 59 times in a row of 120 of its pitches (b9's world, its learning), and
+                                        # a refused pitch is not sent again (the pitch timer runs out: a ball)
 PITCH_AIM = (-0.15, 0.53)               # (y, z) at the zone's plane: its middle, 0.15 m away from the batter (who
                                         # stands close to the plate: 5 cm away hit it in 3-5 of 8 plate appearances)
 BODY_X = 0.14                           # m: the batter's pelvis's x in the box (a pitch's plane there)
