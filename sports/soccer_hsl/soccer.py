@@ -730,8 +730,8 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
 
 
 # The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the official levels L1-L3 (SCRIPTED_LEVELS; not the truth
-# reference, the screening levels or the practice player) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
-# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (private like coach.py, imported only
+# reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
+# the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
 # itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
 # camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose

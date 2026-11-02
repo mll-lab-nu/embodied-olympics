@@ -1509,6 +1509,85 @@ def test_exploit_practice_offers_no_official_opponent():
         taskspec.reset()
 
 
+def test_practice_player_reads_the_true_state_declared():
+    """soccer-rc-14 (PRACTICEMAX, Chi 11-02; declared, sport.toml [devworld.practice_player] truth_state): in a practice
+    world against the practice player its team (B) reads the true state (referee.practice_truth: the ball and every
+    robot in its frame); the practising seat (A) never does, whatever its match seat; the mode (scene
+    practice_player: strong by default, camera) reaches the practice player's /spec only; the strong practice player
+    plays from the true state, the camera one from its images; neither imports an official module."""
+    from core import practice as practice_mod
+    from core import taskspec
+    from framework.task import practice as task_practice
+    import tomllib
+    practice_player_dir = os.path.join(HERE, "practice_player")
+    if practice_player_dir not in sys.path:
+        sys.path.insert(0, practice_player_dir)
+    decl = tomllib.loads(open(os.path.join(HERE, "sport.toml")).read())
+    assert decl["devworld"]["practice_player"]["truth_state"] is True
+    assert task_practice.practice_player_problems("soccer_hsl", decl) == []
+    duel = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    for my_seat in ("A", "B"):
+        c = P.SPORT.practice_config(duel, my_seat, "practice_player", 3, None)
+        m = P.SPORT.build(c)
+        m.step()
+        assert "practice_truth" not in m.observe("A")["referee"]
+        tr = m.observe("B")["referee"]["practice_truth"]
+        assert set(tr) == {"ball", "ball_v", "robots"} and {"us1", "them1"} <= set(tr["robots"])
+        assert abs(tr["ball"][0] + m.w.ball_xy()[0]) < 1e-3          # team B's frame
+        assert P.SPORT.spec(c, "B", m)["practice_player"] == {"mode": "strong"} and "practice_player" not in P.SPORT.spec(c, "A", m)
+        import nat_gait as NG                             # mode strong: team B walks on the scripted levels' gait
+        assert all(isinstance(m.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+        assert not m.w.skl["A1"]                         # your team: the joint level (no skill layer)
+    for opp in ("none", "self"):                          # no true state in the other practice worlds
+        m = P.SPORT.build(P.SPORT.practice_config(duel, "A", opp, 3, None))
+        m.step()
+        assert all("practice_truth" not in m.observe(s)["referee"] for s in m.cfg.seats)
+    c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "camera"})
+    mc = P.SPORT.build(c)
+    assert P.SPORT.spec(c, "B", mc)["practice_player"] == {"mode": "camera"}
+    import nat_gait as NG                                 # mode camera: on Loco, as before; loco: the strong plan on Loco
+    assert not any(isinstance(mc.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    c = P.SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "loco"})
+    ml = P.SPORT.build(c)
+    assert not any(isinstance(ml.w.skl[r]["loco"], NG.NatSwitch) for r in S.TEAM_ROBOTS["B"])
+    sys.path.insert(0, practice_player_dir)
+    import team
+    assert team.Practice(P.SPORT.spec(c, "B", ml), "B", 3).mode == "loco"
+    assert isinstance(team.Practice(P.SPORT.spec(c, "B", ml), "B", 3).p, team.Strong)
+    for bad in ({"practice_player": "L3"}, {"practice_player": "strong", "x": 1}):
+        try:
+            P.SPORT.practice_config(duel, "A", "practice_player", 3, bad)
+            raise AssertionError(f"scene {bad} must be refused")
+        except Refused:
+            pass
+    try:
+        P.SPORT.practice_config(duel, "A", "self", 3, {"practice_player": "camera"})
+        raise AssertionError("scene practice_player needs opponent practice_player")
+    except Refused:
+        pass
+    plugin_path = os.path.join(HERE, "plugin.py")
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=2, action_level="low")
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "team:Practice"
+    taskspec.reset()
+    try:
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0)
+        r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
+        assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["faults"] == 0, r["practice_player"]
+        p = next(iter(w.pp.players.values()))
+        assert p.mode == "strong" and p.stats["truth"] >= 1 and p.stats["camera"] == 0, p.stats
+        assert "practice_truth" not in w.state("A")["referee"]
+        w.close()
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "practice_player", 0,
+                                       {"first": "opponent", "practice_player": "camera"})   # /new scene (hook)
+        w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 10})
+        p = next(iter(w.pp.players.values()))
+        assert p.mode == "camera" and w.cfg.first == "B"
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+
+
 def test_exploit_decentralized_observation_has_no_pose():
     """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,

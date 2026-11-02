@@ -1,6 +1,8 @@
-"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L3 (the
-practice player stays on Loco, Chi 10-30), private like the coach (sport.toml [package] private_official; the world imports it only for those
-teams: soccer.World.use_nat_gait). The Athlete track's skill layer (skills.py) is unchanged.
+"""The scripted teams' gait (soccer-rc-9, L3GAIT 10-30, Chi): the walking skill of the official levels L1-L4 and, since
+soccer-rc-14 (PRACTICEMAX 11-02), of the strong practice player's team in the practice service's world (the world
+imports it only for those teams: soccer.World.use_nat_gait). A platform skill of the practice world (sport.toml
+[package] shared_physics, learned, skill_code), never in an Engineer seat's files (weights isolation). The Athlete
+track's skill layer (skills.py) is unchanged.
 """
 from __future__ import annotations
 

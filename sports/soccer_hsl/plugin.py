@@ -167,6 +167,23 @@ LOW_SCHEMA = {
 # with the true state would be a separate, declared Task.
 
 
+def _has_nat_gait() -> bool:
+    """The scripted teams' gait (nat_gait.py and rl/scripted/<body>/loco_nat.npz) is in this tree: the match's and the
+    practice service's (sport.toml [package] shared_physics + learned / skill_code), never an Engineer seat's sandbox."""
+    try:
+        import nat_gait as NG
+    except ImportError:
+        return False
+    return os.path.isfile(NG.nat_path(S.BODY_NAME))
+
+
+def practice_player_truth(w, team) -> dict:
+    """The true state the practice player's seat reads in a practice world (declared, sport.toml
+    [devworld.practice_player] truth_state): the ball (x, y, z) and its velocity and every robot ("us1".., "them1"..:
+    x, y, yaw, fallen, bench) in the team's frame, now (no latency)."""
+    return w.truth_full(team)
+
+
 def robots_of(seat: str) -> tuple[str, ...]:
     """The robots a seat commands: a team seat (A, B) both of its team's, a robot seat (A1 ... B2) its own."""
     return (seat,) if seat in SC.ROBOTS else S.TEAM_ROBOTS[seat[0]]
@@ -277,8 +294,14 @@ class SoccerMatch(MatchBase):
         # from the world's snapshot of every step (platform_observe), its commands received like a seat's acts and
         # applied through apply(OPP, ...); the world never asks its coach (World remote). A replay builds the same.
         self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
+        # soccer-rc-14 (PRACTICEMAX 11-02): the strong practice player's team walks on the scripted teams' gait (the
+        # nat gait, the official levels' walking skill; Chi 10-30 approved it for the practice player, kept off then
+        # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
+        # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
+        nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", "strong") == "strong" \
+            and S.SCRIPTED_GAIT == "nat" and _has_nat_gait() else None
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
                          absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
@@ -516,6 +539,12 @@ class SoccerMatch(MatchBase):
             out["stoppage"] = {"kind": st["kind"], "score": {"us": st["score"][team], "them": st["score"][S.OTHER[team]]},
                                **({"team": "us" if st.get("team") == team else "them"} if st.get("team") else {}),
                                **({"robot": self.rname(team, st["robot"])} if st.get("robot") else {})}
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
+            # practice only (PRACTICEMAX 11-02, declared: sport.toml [devworld.practice_player] truth_state): the
+            # black-box practice player's seat (the team you do not play) reads the true state, the ball and every
+            # robot in its team's frame; your seat never does
+            out["referee"] = dict(out["referee"], practice_truth=practice_player_truth(w, team))
         if w.done:
             pso = w.pso_score()
             out["result"] = {"score": {"us": w.score[team], "them": w.score[S.OTHER[team]]},
@@ -757,8 +786,12 @@ class Soccer:
         if not 0 <= seed < self.PRACTICE_SEED_BASE:
             raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")
         scene = dict(scene or {})
-        if set(scene) - {"first"}:
-            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B")')
+        if set(scene) - {"first", "practice_player"}:
+            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
+                          'practice_player, {"practice_player": "strong" | "loco" | "camera"}')
+        mode = scene.pop("practice_player", None)
+        if mode is not None and (opponent != "practice_player" or mode not in ("strong", "loco", "camera")):
+            raise Refused('scene.practice_player: "strong" (default), "loco" or "camera", opponent practice_player only')
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")
@@ -770,12 +803,18 @@ class Soccer:
         if opponent == "practice_player":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
                                        params={**params, "practice": {"opponent": "practice_player", "seat": seat,
-                                                                      "levels": {"B": "high"}}}, **base)
+                                                                      "levels": {"B": "high"},
+                                                                      **({"mode": mode} if mode else {})}}, **base)
         if opponent == "self":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
                                        params={**params, "practice": {"opponent": "self", "seat": seat}}, **base)
         raise Refused(f"opponent must be one of {list(self.PRACTICE_OPPONENTS)} (the official levels L1-L3 are "
                       "never a practice opponent)")
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config ({first}, {practice_player}: part of the world's config).
+        PRACTICEMAX 11-02: without this hook core/practice.py refused every scene, {first} included."""
+        return None
 
     def practice_seats(self, cfg_practice, seat):
         """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
@@ -870,6 +909,10 @@ class Soccer:
 
     def spec(self, cfg, seat, m):
         out = self._spec(cfg, seat, m)
+        pr = (cfg.params or {}).get("practice") or {}
+        if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
+            # practice only (PRACTICEMAX 11-02): the practice player's seat learns its mode (scene practice_player)
+            out["practice_player"] = {"mode": pr.get("mode") or "strong"}
         if m.overhead:
             out["camera"] = {
                 "overhead": OH.calibration(seat[0]),
