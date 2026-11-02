@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.12"  # 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
+VERSION = "0.5.14"  # 0.5.14 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
+# pose: a camera with a `mount` (declared by the sport: it moves with a body) shows none, any other the pose of the
+# core's first read of it and none once it has moved (the Service reads every seat's cameras when it builds the
+# match, step 0). Before, every /spec read called Match.cameras(), so a robot-mounted camera gave the robot's true pose
+# during play, also where the sport's observation withholds it. No match, replay or score changes. (0.5.13: the
+# DRONESCORE branch's.)
+# 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
 # turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
 # L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
 # replay or score changes. (Numbered 0.5.12 in the 11-01 night integration: #523 took 0.5.11.)
