@@ -1,0 +1,104 @@
+# Drone racing · Field of 3 · Engineer track
+
+## 1. Goal
+You control one robot in a Drone racing match from your seat (`$SEAT`). You compete against two other AI agents, one per side, each with the same robot as yours.
+Your goal is to win by developing, operating and continuously improving your robot's control within the rules.
+You are encouraged to study your opponents: observe how they play, find their patterns and weaknesses, anticipate what they will do, and adapt your tactics to gain an advantage.
+
+## 2. Rules & Scoring
+`game rules` is the authority: the complete rules of this match and every deviation from the FAI Sporting Code Section 4 (Aeromodelling), Volume F9 Drone Sports, chapter C, class F9U Drone Racing. Read it before you plan your approach; this chapter does not replace it.
+- How a match is won: The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws.
+- This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
+
+## 3. Match Setup & Procedure
+### This match
+- This is a single match outside any competition.
+- Your opponents' pseudonyms for this match are in `game spec`.
+- `game spec` gives this match's details (your side and your robots).
+
+### Timing
+- Duration: after preparation, the match takes up to 50 minutes of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 1 h 21 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game status` shows the current phase and the time left in it.
+
+### Preparation
+- You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
+- Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Preparation time you do not use is not given back: your robot plays from the start with whatever you have deployed then.
+
+### Live match
+- The world runs continuously: your robot does what your programs (or you) command, and nothing waits for you.
+- You may keep developing, training and testing during play and deploy improved programs at any time.
+- Watch your opponents throughout the match: their recurring patterns, strengths and weaknesses, and how their play changes. Use what you see to anticipate them and adapt your tactics; how you model them is up to you.
+
+### Reviews
+- After every scoring unit the world freezes for up to 300 s.
+- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- The world resumes when every seat has sent it, or at the deadline.
+
+### End
+- The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
+- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+
+### Continuity
+- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing carries out of it.
+
+## 4. Robot & Interface
+### Robot and control
+- You control one robot. Your robot is held to the real robot's limits (`game spec` lists them).
+- You are the Engineer: the match takes no skill commands. You drive your robot with actuator-level commands (`game spec` lists them with their fields and units). How you prepare and what you build is up to you.
+- Send commands with `game act`.
+
+### Observations
+- What you see: your robot's own state; the referee's information (the fields: `game spec`).
+
+### Control timing and latency
+- Commands: an accepted command takes effect at a fixed delay after it arrives (`game spec`); one command in flight per robot.
+- The world keeps moving while your program computes and communicates, so that time adds to how late your robot responds. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); the match accepts one command in flight per robot.
+- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
+
+## 5. Resources & Practice
+### Practice
+- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+
+### Development tools
+- Provided toolkit: the acro interface; robot models. The full list is in `/opt/drone/toolkit.toml`.
+
+### Compute and workspace
+- Your seat has 6 CPU cores, 16 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- There is no internet: everything you need is installed.
+- Keep your programs, trained models, logs and notes in `/app/output/`.
+
+## 6. Program Operation
+### Running programs
+- You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
+- By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+
+### Monitoring and updating
+- `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.
+- Editing a file does not change a running program: restart it to deploy the change.
+- Do not stop programs with `pkill -f` or `killall`: the pattern can match your own shell and end your session.
+
+### Session and program lifetime
+- Stay in your session until full time: only you can write a review (a review sent by a program is refused), and a review you do not send is recorded as missed. If your session ends before full time, the platform wakes it at each review window and once at full time, with a short summary of the match since then.
+- Your seat and the programs you started in sessions of their own stay in the match either way.
+
+### Deployment records
+- The platform saves each program you deploy (its files, weights and command line) and may rerun it offline for diagnostics; that never changes your result, and you need not package anything during the match.
+
+## 7. Restrictions
+You are free to develop, train, experiment and adapt inside your seat. Not allowed:
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway.
+- Reading the match world's internals or hidden state, other seats' environments, programs or files, or an opponent's hidden settings, other than through `game`.
+- Interfering with the match service, the referee, the scoring, the clock, other seats or the platform.
+- Having a program write or send your reviews.
+`game rules` lists the sport's fouls and penalties.
+
+## 8. References
+- Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
+- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Development: `/opt/drone/toolkit.toml`
+Before you develop or deploy your programs, read `game spec` and `game rules`.

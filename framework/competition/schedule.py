@@ -10,6 +10,8 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     open_board@1          one entrant against the Task's platform side, the same seed set for everyone, entrants
                           admitted over time (fresh only)
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
+    heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
+                          (drone racing after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
 
 Draws (core 0.5.2; Chi 10-28 / 10-30): params.draws = allowed | decided (default decided). Only the round robins
 (round_robin@1, round_robin_serial@1) may plan fixtures that allow a draw (a football Championship round robin: a
@@ -682,7 +684,174 @@ class Ladder(_Solo):
         return out
 
 
-STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), GrandPrix(), OpenBoard(), Ladder())}
+# ------------------------------------------------------------------ time trial -> heats -> final (drone racing)
+def snake(ranked: list, groups: int) -> list[list]:
+    """Snake seeding of a ranked list into `groups` groups: 1..G left to right, G+1..2G right to left, ... (6 into 2:
+    [1, 4, 5] and [2, 3, 6])."""
+    out = [[] for _ in range(groups)]
+    for i, e in enumerate(ranked):
+        r, j = divmod(i, groups)
+        out[j if r % 2 == 0 else groups - 1 - j].append(e)
+    return out
+
+
+class HeatsFinal(Strategy):
+    """Multi-drone racing after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
+    every entrant alone on the trial Task's seeds, ranked by its mean continuous score, else its mean score, higher
+    first); snake seeding puts them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and
+    [2, 3, 6]); the first `advance` of each heat fly the final (the final Task: heats x advance seats; heat winners
+    first in seat order, then the seconds); the final's places are places 1..F, the heat places below the advancing
+    ones are the next places by heat place, then by the time-trial rank (6 entrants: the two heat thirds are 5 and
+    6). Stages are planned as the previous one resolves (advance()); the time trial stays the main score (its own
+    table); this strategy's table is the event's classification.
+
+    params: trial {task, seeds}, heat {task, seeds: one per heat, or one for all}, final {task, seeds: [one]},
+            heats (2), advance (2), first (a side, default each Task's first)."""
+    name = "heats_final"
+
+    STAGES = ("trial", "heat", "final")
+
+    def _stage(self, ctx: Context, stage: str):
+        p = ctx.comp.params.get(stage)
+        if not isinstance(p, dict) or "task" not in p:
+            raise StrategyError(f"params.{stage}: {{task, seeds}}")
+        key, task = self._task(ctx, p["task"])
+        return key, task, p
+
+    def _numbers(self, ctx: Context) -> tuple[int, int, int]:
+        heats, adv = int(ctx.comp.params.get("heats", 2)), int(ctx.comp.params.get("advance", 2))
+        return heats, adv, heats * adv
+
+    def check(self, ctx: Context) -> tuple[list, list]:
+        errs, warns = [], []
+        if ctx.comp.mode != "fresh":
+            errs.append(f"{self.id} is a fresh format")
+        try:
+            heats, adv, fsize = self._numbers(ctx)
+            tk, tt, tp = self._stage(ctx, "trial")
+            hk, ht, hp = self._stage(ctx, "heat")
+            fk, ft, fp = self._stage(ctx, "final")
+            if tt is not None and (len(tt.entrant_sides) != 1 or tt.platform_sides):
+                errs.append(f"the trial task {tk} must have one entrant side and no platform side (a time trial)")
+            size = len(ht.seats) if ht is not None else None
+            if ht is not None and ft is not None:
+                if len(ht.entrant_sides) != size or len(ft.entrant_sides) != len(ft.seats):
+                    errs.append("the heat and final tasks have one seat per entrant side")
+                if len(ft.seats) != fsize:
+                    errs.append(f"the final task {fk} has {len(ft.seats)} entrant seats; heats x advance = {fsize}")
+                if not 0 < adv < size:
+                    errs.append(f"params.advance {adv}: between 1 and the heat's {size} seats - 1")
+                if len(ctx.entrants) != heats * size:
+                    errs.append(f"{len(ctx.entrants)} entrants for {heats} heats of {size}: exactly {heats * size}")
+            for stage, task, p, want in (("trial", tt, tp, None), ("heat", ht, hp, (1, heats)), ("final", ft, fp, (1,))):
+                sd = self._seeds(ctx, p.get("seeds"), task)
+                if want is not None and len(sd) not in want:
+                    errs.append(f"params.{stage}.seeds: {len(sd)} seeds (one{' or one per heat' if stage == 'heat' else ''})")
+                errs += seeds_mod.problems(sd, official=ctx.comp.official, task=task)
+        except StrategyError as e:
+            errs.append(str(e))
+        return errs, warns
+
+    def _total(self, ctx: Context) -> int:
+        _, _, tp = self._stage(ctx, "trial")
+        heats, _, _ = self._numbers(ctx)
+        return len(ctx.entrants) * len(self._seeds(ctx, tp.get("seeds"), self._stage(ctx, "trial")[1])) + heats + 1
+
+    def _first(self, ctx: Context, task) -> str:
+        f = ctx.comp.params.get("first")
+        return f if f in (task.first_choices or task.side_ids) else task.first_default
+
+    def plan(self, ctx: Context) -> list[Planned]:
+        key, task, p = self._stage(ctx, "trial")
+        if task is None:
+            raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
+        w = width_for(self._total(ctx))
+        rows, n = [], 0
+        for e in ctx.entrants:
+            for i, seed in enumerate(self._seeds(ctx, p.get("seeds"), task), 1):
+                n += 1
+                rows.append(Planned(fixture_id(ctx.comp, n, w), key, seats_for(task, {task.entrant_sides[0].id: e}),
+                                    seed, self._first(ctx, task), {"stage": "trial", "entrant": e, "seed_index": i}))
+        return rows
+
+    @staticmethod
+    def _rows(ctx: Context, stage: str) -> list:
+        return [r for r in ctx.state.ordered_rows() if r.labels.get("stage") == stage]
+
+    def trial_ranking(self, ctx: Context) -> list[tuple[str, float | None]]:
+        """(entrant, mean trial value) best first: the continuous metric when the results carry it, else the score;
+        an entrant without a valid trial result last; ties by the order of admission."""
+        _, task, _ = self._stage(ctx, "trial")
+        metric = getattr(task, "continuous_metric", None) if task is not None else None
+        vals: dict = {e: [] for e in ctx.entrants}
+        for r in self._rows(ctx, "trial"):
+            e, res = r.labels.get("entrant"), r.result
+            if r.status != "resolved" or not res or not (res.get("valid") or {}).get(e):
+                continue
+            v = ((res.get("metrics") or {}).get(e) or {}).get(metric) if metric else None
+            v = v if v is not None else (res.get("scores") or {}).get(e)
+            if v is not None:
+                vals.setdefault(e, []).append(float(v))
+        mean = {e: (sum(v) / len(v) if v else None) for e, v in vals.items()}
+        order = sorted(ctx.entrants, key=lambda e: (mean[e] is None, -(mean[e] or 0.0), ctx.entrants.index(e)))
+        return [(e, mean[e]) for e in order]
+
+    @staticmethod
+    def placing(row) -> list:
+        """A resolved fixture's entrants in rank order (an invalid side last, in seat order)."""
+        res = row.result or {}
+        ranks = res.get("ranks") or {}
+        seats = list(row.seats.values())
+        return sorted(seats, key=lambda e: (ranks.get(e) is None, ranks.get(e) or 0, seats.index(e)))
+
+    def advance(self, ctx: Context) -> list[Planned]:
+        if ctx.state is None:
+            return []
+        heats, adv, _ = self._numbers(ctx)
+        trial, heat_rows, final_rows = (self._rows(ctx, s) for s in self.STAGES)
+        w = width_for(self._total(ctx))
+        n0 = len(trial)
+        if trial and all(r.terminal for r in trial) and not heat_rows:
+            key, task, p = self._stage(ctx, "heat")
+            sd = self._seeds(ctx, p.get("seeds"), task)
+            ranked = [e for e, _ in self.trial_ranking(ctx)]
+            out = []
+            for h, group in enumerate(snake(ranked, heats), 1):
+                seats = {seat: e for seat, e in zip(task.seats, group)}
+                out.append(Planned(fixture_id(ctx.comp, n0 + h, w), key, seats, sd[(h - 1) % len(sd)],
+                                   self._first(ctx, task),
+                                   {"stage": "heat", "heat": h, "seeding": ",".join(str(ranked.index(e) + 1)
+                                                                                    for e in group)}))
+            return out
+        if len(heat_rows) == heats and all(r.terminal for r in heat_rows) and not final_rows:
+            key, task, p = self._stage(ctx, "final")
+            sd = self._seeds(ctx, p.get("seeds"), task)
+            places = [self.placing(r) for r in sorted(heat_rows, key=lambda r: r.labels["heat"])]
+            lineup = [pl[i] for i in range(adv) for pl in places]      # heat winners first, then the seconds
+            return [Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key, dict(zip(task.seats, lineup)), sd[0],
+                            self._first(ctx, task), {"stage": "final"})]
+        return []
+
+    def classification(self, ctx: Context) -> list[dict]:
+        """The event's places: the final's, then each heat place below the advancing ones (by heat place, then by the
+        time-trial rank); before the final: [] (no classification yet)."""
+        heats, adv, _ = self._numbers(ctx)
+        final = [r for r in self._rows(ctx, "final") if r.status == "resolved"]
+        heat_rows = sorted(self._rows(ctx, "heat"), key=lambda r: r.labels["heat"])
+        if not final:
+            return []
+        trank = [e for e, _ in self.trial_ranking(ctx)]
+        out = [{"entrant": e, "place": i + 1, "stage": "final"} for i, e in enumerate(self.placing(final[0]))]
+        places = [self.placing(r) for r in heat_rows]
+        size = max((len(p) for p in places), default=0)
+        for k in range(adv, size):
+            rest = sorted((p[k] for p in places if k < len(p)), key=trank.index)
+            for e in rest:
+                out.append({"entrant": e, "place": len(out) + 1, "stage": f"heat place {k + 1}"})
+        return out
+
+
+STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), GrandPrix(), OpenBoard(), Ladder(), HeatsFinal())}
 
 
 def get(strategy_id: str) -> Strategy:

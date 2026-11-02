@@ -69,7 +69,8 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 |---|---|---|---|
 | `racing` (`drone-racing-wallclock-program-standard`, `...-lowlevel-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | the score: the best round's course progress (`race.course_progress`, revision 16): a finish 1 + (180 s - time) / 180 s, an unfinished round (gates in order + 0.5 x (180 s - time at the last) / 180 s) / (3 N + 1) < 1; success: a score >= 1 (a finished round) in a complete event |
 | `duel` (`drone-duel-wallclock-program-standard`, `...-lowlevel-standard`) | A, B, level 2 | a heat (both drones in one world, start slots swapped between heats) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws); a third warning loses |
-| `race` (`drone-race-wallclock-program-standard`, `...-lowlevel-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
+| `race` (`drone-race-wallclock-program-standard`, `...-lowlevel-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | the four-drone final of a multi-drone event: 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
+| `heat` (`drone-heat-wallclock-program-standard`, `...-lowlevel-standard`; revision 14) | A-C, level 2 | a heat (three drones, start slots rotated) | a qualifying heat of a multi-drone event (time trial -> two snake-seeded heats of three -> the four-drone final, `framework/competition` `heats_final@1`): 3 heats, points 1-2-3 per place, the race kind's rules |
 | `match` (`drone-match-wallclock-program-standard`, `...-lowlevel-standard`) | A against the peer pilot (`opponent_pilot.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
 
 | File | Part of contract ② | What it is |
@@ -96,7 +97,8 @@ renderer. `game spec` gives the camera's mount on the drone and its intrinsics, 
 core 0.5.15: the camera entry carries `mount`). racing: the course scene holds no drone. duel, race, match: the players' scene (`race.players_scene_xml`)
 holds every drone as a mocap body with LED strips in its seat's colour (green A, yellow B and the peer pilot, teal C,
 lime D: outside the hue bands of the gates, shutters and panels), drawn where it was 30 ms ago. Mid-air collisions
-(`race.Race.blame`): both flights end; the drone at fault (correcting a missed gate; slow in a gate's approach; a brake
+(`race.Race.blame`): both flights end; formats heat and race (revision 14): no fault is called and nobody is warned
+for a contact (incidental contact is not penalised; each drone is placed by its progress); duel and match: the drone at fault (correcting a missed gate; slow in a gate's approach; a brake
 test; closing faster; behind) is placed last and warned; three warnings disqualify; a collision before gate 1
 restarts the heat once; a drone slow in a gate's approach for 3 s is stopped (obstruction). The replay video
 (spectators only, core 0.2.28) draws the same course plus every seat's drone (mocap bodies with the quad's look and a

@@ -178,6 +178,13 @@ MAX_HEATS = 5
 DUEL_LEVEL = 2             # duel and race fly level 2; the match the task's level (1-3)
 RACE_SEATS = 4             # format race: four drones per heat (F9U C.6: at most 4 per race)
 RACE_HEATS = 4             # one heat per start slot (rotated)
+HEAT_SEATS = 3             # format heat (revision 14): a qualifying heat of three drones, one heat per start slot (rotated)
+
+
+def race_heats(seats: int) -> int:
+    """The race kind's counted heats: one per start slot (rotated), so every seat starts once from every slot: 3 heats
+    of three drones (format heat), RACE_HEATS = 4 of four (format race)."""
+    return int(seats)
 RACE_GRACE_S = 10.0        # race: a heat ends this long after the first finish (the others placed by progress)
 MAX_UNITS = 10             # heats including restarts (a round number seeds the wind, gusts and shutters)
 FAILSAFE_S = 1.5           # the flight controller's failsafe (Betaflight failsafe_delay, stage 2 "drop"): no command in
@@ -1100,6 +1107,8 @@ class Race:
                 fault, how = back_, "behind"
         closing = {a.seat: round(self._towards(a, (b.pos() - a.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3),
                    b.seat: round(self._towards(b, (a.pos() - b.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3)}
+        if getattr(self, "no_fault", False) and fault is not None:   # formats heat and race (Chi 11-01, plan 1):
+            how, fault = f"incidental ({how})", None              # contact is not penalised; both flights end
         if fault is not None:
             fault.disqualified = True
         before_gate1 = a.passed == 0 and b.passed == 0
@@ -1479,6 +1488,7 @@ class Heat:
             everyone = self.seats + ((OPP,) if pilot is not None else ())
             self.slots = heat_slots(kind, everyone, self.index, seed)
             self.world = Race(seed, level, number, seats=everyone, slots=self.slots)
+            self.world.no_fault = kind == "race"      # heat / race: no fault call for a mid-air contact (NO_FAULT_TEXT)
             self.races = dict(self.world.crafts)
             if pilot is not None:
                 pilot.start(self.world)
@@ -1578,7 +1588,8 @@ class Heat:
 class Event:
     """The whole contest. single (racing): ROUNDS qualifying rounds, one world per round. duel (A, B), match (A against
     the scripted pilot) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
-    race: RACE_HEATS heats with rotated slots, F9U C.6.5.3 points (1, 2, 3, 4 per place, fewer is better). A heat
+    race (three or four drones: formats heat and race): one heat per start slot with the slots rotated, F9U C.6.5.3
+    points (1, 2, 3, 4 per place, fewer is better). A heat
     restarted after a mid-air collision before gate 1 does not count (the restart does). Every at-fault collision is a
     warning; the WARNINGS_OUT-th disqualifies the seat from the event (duel, match: it loses; race: retired)."""
 
@@ -1590,7 +1601,8 @@ class Event:
             kind = "single" if len(self.seats) == 1 else "duel"
         if kind not in ("single", "duel", "race", "match"):
             raise ValueError("unknown event kind")
-        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", RACE_SEATS), ("match", 1)):
+        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", HEAT_SEATS), ("race", RACE_SEATS),
+                                           ("match", 1)):
             raise ValueError("seats do not fit the event kind")
         self.kind = kind
         self.pilot = pilot if kind == "match" else None
@@ -1639,7 +1651,7 @@ class Event:
             self.over = len(self.closed) >= ROUNDS
         elif self.kind == "race":
             running = [x for x in self.seats if x not in self.retired]
-            self.over = n >= RACE_HEATS or len(running) <= 1
+            self.over = n >= race_heats(len(self.seats)) or len(running) <= 1
         else:
             wins = self.wins()
             self.over = self.out is not None or max(wins.values()) >= HEATS_TO_WIN or n >= MAX_HEATS

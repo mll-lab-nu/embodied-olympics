@@ -327,6 +327,56 @@ def test_exploit_ramming_is_at_fault():
     assert ev.over and ev.out == "A" and ev.duel_winner() == ("B", "disqualification"), ev.warnings
 
 
+def test_heat_and_race_contact_is_not_penalised():
+    """Formats heat and race (revision 14, Chi 11-01): a mid-air contact ends both flights, but nobody is at fault or
+    warned (incidental contact is not penalised); each drone keeps its progress, so the rammer (the faster closer)
+    gains no place on the drone it hit. The duel keeps the fault call (test_exploit_ramming_is_at_fault)."""
+    h = Heat(1, 2, 1, ("A", "B", "C"), kind="race")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    _place(w, b, (21.0, 0.03, 3.0))
+    _place(w, a, (20.0, 0.0, 3.0), (6.0, 0.0, 0.0))
+    _place(w, w.crafts["C"], (20.0, 6.0, 3.0))
+    inc = _fly(h, {"A": (6.0, 0.0, 0.0), "B": (0.0, 0.0, 0.0), "C": (0.0, 0.0, 0.0)})
+    assert inc and inc[-1]["at_fault"] is None and inc[-1]["rule"] == "incidental (closing)", inc
+    assert a.reason == b.reason == "collision" and not a.disqualified and not b.disqualified
+    ev = Event(1, 2, ("A", "B", "C"), kind="race")
+    ev.heat.world.incidents.append(dict(tick=1, time=0.01, drones=["A", "B"], at_fault=None, rule="incidental (closing)",
+                                        closing={}, before_gate_1=False))
+    for c in ev.heat.races.values():
+        c.reason, c.done = "collision", True
+    ev.heat.done, ev.heat.end = True, "all_done"
+    ev.close_heat()
+    assert ev.warnings == {"A": 0, "B": 0, "C": 0}
+
+
+def test_heat_format_three_drones_three_heats():
+    """Format heat (revision 14): seats A-C, three counted heats with the start slots rotated (every seat once from
+    every slot), F9U points 1-2-3, level 2; /spec says three drones and three heats."""
+    rot = [race.heat_slots("race", ("A", "B", "C"), n, 5) for n in (1, 2, 3)]
+    assert all(sorted(r[x] for r in rot) == [0, 1, 2] for x in "ABC")
+    cfg = MatchConfig(sport="drone", format="heat", seats=("A", "B", "C"), seed=2, first="A", action_level="low")
+    m = SPORT.build(cfg)
+    assert m.kind == "race" and m.level == race.DUEL_LEVEL and len(m.ev.heat.races) == 3
+    ef = SPORT.spec(cfg, "A", m)["event_format"]
+    assert ef["drones"] == 3 and ef["heats"] == 3 and "1, 2, 3 per place" in ef["points"]
+    assert "not penalised" in ef["airspace"]
+    for n in range(3):
+        for c in m.ev.heat.races.values():
+            c._finish("collision")
+            c.done_tick = m.ev.heat.world.tick
+        m.ev.heat.done, m.ev.heat.end = True, "all_done"
+        m.ev.close_heat()
+        assert m.ev.over == (n == 2)
+    assert set(m.ev.points()) == {"A", "B", "C"}
+    try:
+        SPORT.build(MatchConfig(sport="drone", format="heat", seats=("A", "B", "C", "D"), seed=2, first="A"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("format heat has three seats")
+
+
 def test_exploit_brake_test_is_at_fault():
     h, w, a, b = _pair()
     _place(w, a, (19.0, 0.0, 3.0), (7.0, 0.0, 0.0))     # A ahead, B 1.5 m behind at the same speed
@@ -761,8 +811,8 @@ def test_termination_bounds_hold():
     assert t["max_unit_sim_s"] >= max(c["limit"] for c in race.LEVELS.values())
     assert t["racing"]["max_units"] >= race.ROUNDS
     assert t["duel"]["max_units"] >= race.MAX_UNITS and t["match"]["max_units"] >= race.MAX_UNITS
-    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS
-    for f in ("racing", "duel", "match", "race"):
+    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS and t["heat"]["max_units"] >= 2 * race.HEAT_SEATS
+    for f in ("racing", "duel", "match", "race", "heat"):
         assert t[f]["max_sim_s"] >= t[f]["max_units"] * t["max_unit_sim_s"]
 
 

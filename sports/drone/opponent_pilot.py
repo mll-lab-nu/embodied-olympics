@@ -189,7 +189,7 @@ class Courteous(bp.Persistent):
         self.t.tracks = [list(x) for x in seen] + [[p + vo * (t - ts), vo, ts] for p, vo, ts in mem]
         return out
 
-    def adjust(self, v, pos, gate=None):
+    def adjust(self, v, pos, gate=None, corr=None):
         v = np.asarray(v, float)
         f = keep_clear_peer(v, pos, [(p, vo) for p, vo, _ in self.t.tracks])
         used, self.prev = max(f, self.prev), f
@@ -230,6 +230,7 @@ def _peer_player(spec, level, action_level, seed, lv=None):
                 self.next_t = 0.0
                 if self.traffic is not None:
                     self.traffic = Courteous(getattr(self.traffic, "t", self.traffic))
+                    self.traffic.t.MEMORY_S = 0.0     # Courteous keeps its own memory of drones out of view
                 if self.shared:                       # gate 1 is exact from /spec start: its slot's half exactly
                     lane, _ = bp.start_lane(int(st.get("start_slot") or 0),
                                             int((self.spec.get("other_drones") or {}).get("count", 1)) + 1, exact=True)

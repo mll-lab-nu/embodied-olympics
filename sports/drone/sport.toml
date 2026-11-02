@@ -58,6 +58,7 @@
 # flight; no position and no gate coordinate. The camera reference (and the match's L1 and L2, the same program) use the
 # referee's count instead of their own (builtin_players.PassCounter, kept as the fallback). World, rules, score and
 # interface unchanged.
+# REV20_PLACEHOLDER
 
 [sport]
 name = "drone"
@@ -89,7 +90,7 @@ affects_result = true
 [[deviations]]
 id = "D3"
 rule = "C.6.4, C.6.5"
-text = "format duel: a race of two pilots instead of four, flown as successive final races (C.6.5.3): the first to win two heats wins; a tied heat counts for nobody, at most 5 heats; then more heat wins, the C.6.3 a order (best, second best, ... heat result), the winner of the last heat that had one, and a seeded lot; format match: the same against the scripted pilot (D11); format race: four pilots, exactly four heats from start slots rotated by one per heat, each heat placed by C.6.5 and scored 1 / 2 / 3 / 4 points per place (C.6.5.3), the classification by points (fewer first), then the placing in the last heat, then a seeded lot"
+text = "format duel: a race of two pilots instead of four, flown as successive final races (C.6.5.3): the first to win two heats wins; a tied heat counts for nobody, at most 5 heats; then more heat wins, the C.6.3 a order (best, second best, ... heat result), the winner of the last heat that had one, and a seeded lot; format match: the same against the scripted pilot (D11); format race: four pilots, exactly four heats from start slots rotated by one per heat, each heat placed by C.6.5 and scored 1 / 2 / 3 / 4 points per place (C.6.5.3), the classification by points (fewer first), then the placing in the last heat, then a seeded lot; format heat (revision 14): the same with three pilots and three heats (1 / 2 / 3 points), the qualifying heats of a multi-drone event (a time trial ranks the entrants, two snake-seeded heats of three, the first two of each fly the four-drone final in format race, the heat thirds are places 5 and 6: framework/competition heats_final@1; FAI F9U allows at most 4 per race, MultiGP qualifies by a single-drone time trial)"
 affects_result = true
 [[deviations]]
 id = "D4"
@@ -99,7 +100,7 @@ affects_result = false
 [[deviations]]
 id = "D5"
 rule = "C.2, C.6.2"
-text = "racing: one drone per world. duel, race, match: every drone flies one shared world and is drawn in the others' FPV images with an LED colour per seat (F9U has no rule on who causes a mid-air collision; ours, after the RoboRacer crash rule): a contact between two drones ends both flights (C.7.3); the referee names the drone at fault: one correcting a missed gate (C.7.2), else one slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing), else the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test), else the one whose speed towards the other over the last 0.2 s is larger by 0.5 m/s, else the one behind in the race (fewer crossings, then further from its next gate), else nobody; the drone at fault is placed last in the heat (C.9.1) and warned; the third warning in an event disqualifies the seat (duel, match: it loses; race: it is retired); a collision before both drones passed gate 1 also restarts the heat once (C.6.2, C.8.2: the heat does not count, its restart does); a drone that stays slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate (C.9.1 hazardous piloting): its flight ends, it is placed last and warned; crashed and finished drones lie on the floor without contacts; no prop wash between drones"
+text = "racing: one drone per world. duel, heat, race, match: every drone flies one shared world and is drawn in the others' FPV images with an LED colour per seat (F9U has no rule on who causes a mid-air collision; ours, after the RoboRacer crash rule): a contact between two drones ends both flights (C.7.3); the referee names the drone at fault: one correcting a missed gate (C.7.2), else one slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing), else the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test), else the one whose speed towards the other over the last 0.2 s is larger by 0.5 m/s, else the one behind in the race (fewer crossings, then further from its next gate), else nobody; the drone at fault is placed last in the heat (C.9.1) and warned (formats heat and race, revision 14: no fault is called for a contact, nobody is warned for it and each drone is placed by its progress: incidental contact is not penalised, a crashed drone is out of that heat); the third warning in an event disqualifies the seat (duel, match: it loses; race: it is retired); a collision before both drones passed gate 1 also restarts the heat once (C.6.2, C.8.2: the heat does not count, its restart does); a drone that stays slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate (C.9.1 hazardous piloting): its flight ends, it is placed last and warned; crashed and finished drones lie on the floor without contacts; no prop wash between drones"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -145,6 +146,10 @@ first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot i
 [formats.race]                        # four drones, four heats, start slots rotated, F9U C.6.5.3 points; level 2
 seats = ["A", "B", "C", "D"]
 first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost slot in heat 1; one slot further each heat
+[formats.heat]                        # revision 14 (Chi 11-01, plan 1): a qualifying heat of three drones (the heats of the
+seats = ["A", "B", "C"]               # multi-drone competition: time trial -> two heats of three -> a four-drone final =
+first = ["A", "B", "C"]               # format race); the race kind's rules: three heats from rotated start slots, F9U
+                                      # points 1-2-3 per place, fewer is better; level 2
 [formats.match]                       # against the peer pilot (seat "opponent", D11; opponent_pilot.PeerPilot); success = winning the event
 seats = ["A"]
 opponent = true
@@ -242,6 +247,9 @@ max_sim_s = 1800
 [termination.race]                    # 4 heats, each restarted at most once
 max_units = 8
 max_sim_s = 1440
+[termination.heat]                    # 3 heats, each restarted at most once
+max_units = 6
+max_sim_s = 1080
 
 [safe_action]                         # what the drone does when its program is silent, and after its side left (eo-taskspec/1 action.safe_action; one table per track)
 [safe_action.athlete]
@@ -344,9 +352,9 @@ flight_end = "the flight ends when the drone finishes, touches anything (gate, s
 placing = "a finished flight beats an unfinished one; two finished flights by time; unfinished flights by the gates passed, then by the earlier time at the last gate passed; a flight without a gate comes last"
 racing_format = "racing: three qualifying rounds on one circuit, each one flight from the start, a review after rounds 1 and 2; your score is your best round's course progress (F9U C.6.3 Option 1, the best result counts): a finished round 1 + (180 s - its time) / 180 s (between 1 and 2), an unfinished round (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1) (below 1; the whole part of the score x (3 N + 1) is its gates), a round without a gate 0; so finished rounds rank first, by time, then unfinished ones by their gates, then the earlier time at the last gate (the placing rule); equal best rounds: the second best, then the third; success = at least one finished round (a score of at least 1) in a valid, complete event"
 duel_format = "duel: heats on one level-2 circuit; both drones fly each heat at the same time in one airspace from a start line 10 m before gate 1 (heat 1: FIRST_PLAYER on the left slot, heat 2 swapped, then a seeded lot); a heat goes to the better placed drone and ends as soon as its placing is decided; a tied heat counts for nobody; the first to two heat wins wins; both players review after every heat"
-race_format = "race: four drones (seats A-D) on one level-2 circuit in one airspace, four heats; start slots on a line 10 m before gate 1, rotated by one slot per heat (every seat starts once from every slot); a heat ends when every flight is over or 10 s after the first finish; its placing by C.6.5 (finish time, then gates and the time at the last gate; the drone at fault in a collision last); points 1 / 2 / 3 / 4 per place, fewer is better; the classification by points, then the last heat's placing, then a seeded lot; a seat that never starts, misses a review or gets its third warning is retired (no more heats, classified after the others)"
+race_format = "race (the four-drone final of a multi-drone event) and heat (a qualifying heat of three, seats A-C, three heats): race: four drones (seats A-D) on one level-2 circuit in one airspace, four heats; start slots on a line 10 m before gate 1, rotated by one slot per heat (every seat starts once from every slot); a heat ends when every flight is over or 10 s after the first finish; its placing by C.6.5 (finish time, then gates and the time at the last gate; no fault is called for a contact between drones: incidental contact is not penalised and a drone that crashes is out of that heat, placed by its progress); points 1 / 2 / 3 / 4 per place (heat: 1 / 2 / 3), fewer is better; the classification by points, then the last heat's placing, then a seeded lot; a seat that never starts, misses a review or gets its third warning is retired (no more heats, classified after the others)"
 match_format = "match: you (seat A) against the opponent of the match's level (seat opponent, yellow LEDs; game spec event_format.opponent and opponent_level; L1 on the level-1 circuit, L2 and L3 on the level-3 circuit; the observation's level is the circuit's) in one airspace; heats as in the duel (heat 1: you on the left slot); the first to two heat wins wins; success = winning the match"
-midair = "duel, race, match: every drone is in your world and in your FPV image (LED colours per seat: game spec other_drones); no position of another drone is given. A contact between two drones ends both flights. The referee's fault call, in order: the drone correcting a missed gate; a drone slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing); the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test); the drone whose speed towards the other over the last 0.2 s is larger by 0.5 m/s; the drone behind in the race (fewer gates, then further from its next gate); else nobody. The drone at fault is placed last in the heat and gets a warning; the third warning disqualifies (duel, match: you lose; race: you are retired). A collision before both drones passed gate 1 restarts the heat once (it does not count, the restart does). Staying slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate: your flight ends, you are placed last and warned. Crashed and finished drones lie on the floor and cannot be hit"
+midair = "duel, heat, race, match: every drone is in your world and in your FPV image (LED colours per seat: game spec other_drones); no position of another drone is given. A contact between two drones ends both flights. The referee's fault call, in order: the drone correcting a missed gate; a drone slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing); the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test); the drone whose speed towards the other over the last 0.2 s is larger by 0.5 m/s; the drone behind in the race (fewer gates, then further from its next gate); else nobody. The drone at fault is placed last in the heat and gets a warning; the third warning disqualifies (duel, match: you lose; race: you are retired). Formats heat and race (revision 14, after real multi-drone racing): no fault is called for a contact, nobody is warned for it and each drone is placed by its progress (incidental contact is not penalised; a crashed drone is out of that heat). A collision before both drones passed gate 1 restarts the heat once (it does not count, the restart does). Staying slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate: your flight ends, you are placed last and warned. Crashed and finished drones lie on the floor and cannot be hit"
 action_high = "high level, fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; |vx|, |vy| <= 25, |vz| <= 5, |yaw_rate| <= 6.9, 0.05 <= duration <= 1 (the ranges are the vehicle's: its velocity controller tracks a horizontal speed up to about 25 m/s within 0.2 m/s; the top speed is about 26 m/s, so a faster request is flown as fast as the vehicle goes, and the speed you choose is your risk); the platform's velocity controller (game spec fly) flies it through the acro flight controller (a new acro command every 20 ms) and replaces the one under way; after the duration the target is zero velocity and the heading is held (it brakes, it does not hold a position); the controller does not find gates or avoid obstacles"
 action_low = "low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred; with no new command for 1.5 s more the failsafe disarms the motors and the flight ends), taken by the Betaflight-like rate loop at 500 Hz; your program sends them at any time (open robot control; every command goes through act); the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py"
 drone = "a 5-inch racing quad: mass 0.752 kg, four rotors at (+-0.0775, +-0.10) m, 8.5 N each at full duty at 16 V (thrust to weight about 4.6), rotor lag 33 ms, a 4S 1800 mAh battery whose voltage sags under load, rotor drag 0.4 per second per kg at hover rotor speed plus body drag, gravity 9.81 m/s^2; starts each round hovering and facing gate 1 (racing: 5 m before it; the shared formats: your slot on the start line, game spec start.gate1_offset_m_by_slot and the observation's start_slot); physics 500 Hz, control 100 Hz"
@@ -417,7 +425,7 @@ test = "test_exploit_open_control_acro_at_any_time"
 
 [[exploits]]
 id = "E13"
-text = "ramming does not pay: a drone that flies into another (the faster closer) is at fault, placed last in the heat and warned; three warnings lose the duel or match (retire in the race)"
+text = "ramming does not pay: in the duel and the match a drone that flies into another (the faster closer) is at fault, placed last in the heat and warned, and three warnings lose the event; in the heat and the race (no fault call for a contact) ramming ends the rammer's own flight too and each drone keeps its progress, so a rammer never gains a place on the drone it hits"
 test = "test_exploit_ramming_is_at_fault"
 [[exploits]]
 id = "E14"
@@ -513,6 +521,16 @@ action_level = "high"
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-race-wallclock-program-lowlevel-standard"
 format = "race"
+action_level = "low"
+[[tasks]]
+track = "athlete"
+id = "drone-heat-wallclock-program-standard"
+format = "heat"
+action_level = "high"
+[[tasks]]
+track = "engineer"
+id = "drone-heat-wallclock-program-lowlevel-standard"
+format = "heat"
 action_level = "low"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)

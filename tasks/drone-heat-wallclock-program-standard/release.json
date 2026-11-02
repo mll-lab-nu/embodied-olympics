@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "drone-heat-athlete/4c85a7261d76",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:8a33f4395b60e1963bbc4b13c1852d3b3b3f6cefccc2d3c94509231be36a31db",
+  "lock": "sha256:ee931af78cc0846b902843c77b77c24f4befee10651a146200fb72e5b37d9eb4",
+  "taskspec": "sha256:8cbe0ae886e89d20d0f0da322cc86839d2b91bae80cb555d31e6f37fa699929e"
+ },
+ "release": "sha256:4c85a7261d769ef205f6d1a242eea1cf6d2814cdc8bc66760fc5f0a540b2c9ef",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "drone-heat-athlete"
+}
