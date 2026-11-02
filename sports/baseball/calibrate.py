@@ -1437,7 +1437,7 @@ def _check_cell(args) -> dict:
                          **{k: r.get(k) for k in ("power_w", "force_n", "depth_m", "zmin", "overspeed")},
                          "cross": [[n, *new[n]] for n in sorted(new)]})
         res["modes"][m] = runs
-        if T.seeds is not None and len(T.seeds) > 1:    # the seeds' mean: the cell as this world's table keeps it
+        if T.seeds is None or len(T.seeds) > 1:         # the stances' (and seeds') mean: the cell as kept
             res["new"][m] = {"scale": c["scale"], "tilt": c["tilt"], "yaw": c["yaw"], **kept(T.merge(got), side)}
     return res
 
@@ -1464,15 +1464,19 @@ def throws_check(side: str, part: int, parts: int, workers: int, out: str, modes
 def update_throw_cells(side: str, mode: str, parts: list):
     """Side's table's cells replaced by their runs again in mode's world (throws-check's parts: "new", the stances'
     and seeds' mean, _check_cell), each kept if it keeps the limits (the power: every run's within POWER_CAL) with
-    releases (else to "rejected"); the cells no part measured left as they were (counted)."""
+    releases (else to "rejected"); the cells no part measured left as they were (counted). mode "SRC:ALSO" (e.g.
+    platform:1+2+3+4): the releases of SRC's world, kept at the physics steps ALSO's world keeps too (its hold's load
+    the larger), the cell only if it keeps the limits in both: a table the platform's robots throw as it says (the
+    official opponents' and the reference's pitchers), the peers' robots too."""
+    src, also = (mode.split(":") + [None])[:2]
     with open(throwing.PATHS[side]) as f:
         table = json.load(f)
     new = {}
     for p in parts:
         with open(p) as f:
             for c in json.load(f):
-                if mode in c["new"]:
-                    new[tuple(c["cell"])] = c["new"][mode]
+                if src in c["new"] and (also is None or also in c["new"]):
+                    new[tuple(c["cell"])] = c["new"][src] if also is None else _both(c["new"][src], c["new"][also])
     cells, dropped, left = [], [], 0
     for c in table["cells"]:
         n = new.get((c["scale"], c["tilt"], c["yaw"]))
@@ -1486,10 +1490,37 @@ def update_throw_cells(side: str, mode: str, parts: list):
                                                   "power_w", "why")})
     table["cells"] = cells
     table.setdefault("rejected", []).extend(dropped)
-    table["sensing"] = f"the peer's world (peer_world), its sensing seeds {mode}: each cell their stances' mean"
+    table["sensing"] = (f"the peer's world (peer_world), its sensing seeds {mode}: each cell their stances' mean"
+                        if also is None else
+                        f"the releases of {_worlds(src)} (the official opponents' and the reference's robots), "
+                        f"kept where {_worlds(also)} keeps them too, their stances' mean within {AGREE} (m/s, deg, "
+                        "deg), the limits both's")
     with open(throwing.PATHS[side], "w") as f:
         json.dump(table, f, separators=(",", ":"))
     print(len(new), "cells measured:", len(cells) - left, "kept,", len(dropped), "dropped;", left, "left as they were")
+
+
+AGREE = (0.2, 2.0, 2.0)                         # m/s, deg, deg: a platform's release kept where the peers' mean
+                                                # agrees this well (_both; 1 deg is about 0.11 m at the plate). At
+                                                # 2 ms the peers' mean is 0.6 deg off the platform's (sd 0.6-0.8):
+                                                # at 0.5 deg the zone's near releases at 9 m/s were 8 of 107, at 2.0
+                                                # 85, the worst (up to 8.5 deg) gone
+
+
+def _both(a: dict, b: dict) -> dict:
+    """Cell a's run (a throws-check "new") at the physics steps cell b's keeps too and agrees within AGREE (speed,
+    elevation, azimuth), each release's load the larger; the limits the worse of both."""
+    if not (a.get("ok") and b.get("ok")):
+        return a if not a.get("ok") else b
+    B = {int(x[0]): x for x in b["samples"]}
+    out = dict(a)
+    out["samples"] = [[*x[:7], max(x[7], B[int(x[0])][7]), *x[8:]] for x in a["samples"] if int(x[0]) in B and
+                      all(abs(x[k] - B[int(x[0])][k]) <= t for k, t in zip((1, 2, 3), AGREE))]
+    out["ok"] = bool(out["samples"])
+    out.update({k: max(a[k], b[k]) for k in ("force_n", "depth_m", "overspeed")})
+    out["power_w"] = np.max([a["power_w"], b["power_w"]], axis=0).tolist()
+    out["zmin"] = min(a["zmin"], b["zmin"])
+    return out
 
 
 STAND_AT = (0.0, 0.5, 1.0)                      # a cell's safe releases thrown for real (throws-stand): the first,
@@ -1514,6 +1545,14 @@ def _stand_cell(args) -> dict:
     return res
 
 
+def _worlds(mode: str) -> str:
+    """A mode's worlds in words: "1+2+3+4" the peer's (its sensing seeds so); "platform+1+2+3+4" the platform's too."""
+    seeds = "+".join(x for x in mode.split("+") if x != "platform")
+    peer = f"the peer's world (peer_world), its sensing seeds {seeds}" if seeds else ""
+    return " and ".join(x for x in ("the platform's world (platform_world)" if "platform" in mode.split("+") else "",
+                                     peer) if x)
+
+
 def stand_drop(side: str, mode: str, parts: list):
     """Side's table's cells thrown for real (throws-stand's parts) in mode's world: a cell with a run that fell or broke
     a limit to "rejected" (why: "let go: ..."); the cells no part measured left as they were (counted)."""
@@ -1523,7 +1562,7 @@ def stand_drop(side: str, mode: str, parts: list):
     for p in parts:
         with open(p) as f:
             for c in json.load(f):
-                runs[tuple(c["cell"])] = c["runs"]
+                runs.setdefault(tuple(c["cell"]), []).extend(c["runs"])   # (parts of several modes: all their runs)
     cells, dropped, left, why = [], [], 0, {}
     for c in table["cells"]:
         rs = runs.get((c["scale"], c["tilt"], c["yaw"]))
@@ -1539,7 +1578,7 @@ def stand_drop(side: str, mode: str, parts: list):
     table["cells"] = cells
     table.setdefault("rejected", []).extend(dropped)
     table["let_go"] = (f"each cell thrown for real at {len(STAND_AT)} of its safe releases (first, middle, last), the "
-                       f"ball let go and the legs back as a match's, in the peer's world, its sensing seeds {mode}")
+                       f"ball let go and the legs back as a match's, in " + _worlds(mode))
     with open(throwing.PATHS[side], "w") as f:
         json.dump(table, f, separators=(",", ":"))
     print(len(runs), "cells thrown:", len(cells), "kept,", len(dropped), "dropped", why, ";", left, "not measured")
