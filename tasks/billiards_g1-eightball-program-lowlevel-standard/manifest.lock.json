@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:800fd0997c5249b248cbcec25576d707064167b3c9e2ad727a8d1e64714a0273",
+   "digest": "sha256:75bbe062ce0274ba2457536a2d96e6aec36dac353c6eb676989cdf0bafdc3b3c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.12"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:f2174891f2d54f336d493e0ff924f1ae230d72f62caad0f5c2b2857c5cdc15df",
+   "digest": "sha256:5d1fe765cff5b6207ec8e180db7779b2009d89c45ba086b5f28b255bc500fd07",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:9c1f9b349d5b9a0ab89294adfec46fb2dd0df73a45fdb9ecb6c26b1c2727b334",
+   "digest": "sha256:366f687186c08473c889915b9a1aad8bbb6dd78463543b3bc1d93d19078dde8b",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.12"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -34,7 +34,7 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9bc3e4513967b30794ad657b6ceef086c54a33fb5c5a933a5d78f5472c38e647",
+   "digest": "sha256:e3112846881fb0a9417a563eb21bcf79e9eabda5f3c052591432c23b4b3d55ab",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d735490633244f61f4113a952a64da165c8af74bfe1aec86540ebb0e6dcdee65",
+  "digest": "sha256:c9ebcd58491b94017ed3cbfa3b9c3645963692474a74e30849ee1ccd287b8532",
   "path": "instruction.md"
  },
  "private": {
@@ -69,7 +69,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.12",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

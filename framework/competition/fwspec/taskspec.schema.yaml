@@ -350,6 +350,10 @@ definitions:
         properties:
           vcpu: {type: integer, minimum: 0}
           basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
+          by_level:
+            type: object
+            description: "核心 0.5.13：大小和任务不同的级别（sport.toml [platform_seat] level_cpus，例如留出的评测对手）：{级别: vCPU}。任务按它格式列出的级别里最大的定大小；跑别的级别时，那一场按这里分配（框架后端；tools/pool_alloc.py alloc --platform N）。"
+            additionalProperties: {type: integer, minimum: 1}
       system:
         type: object
         additionalProperties: false
