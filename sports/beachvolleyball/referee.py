@@ -32,9 +32,10 @@ SERVE_S = 5.0                    # 12.4.4
 NEAR_NET = 1.0                   # m: a blocker is this close to the net (14.1.1)
 HOLD_S = 0.2                     # s: one hit's contacts lasting longer than this from its first are a catch (9.2.2);
                                  # the longest one hit in 320 reference matches (both sides): 0.112 s
-INTERFERE_M = 1.0                # m: a robot past the net's plane this close (horizontally, its pelvis) to the ball when
-                                 # an opponent hits it hinders that hit (11.2): about a G1's arm reach (0.6 m) and its
-                                 # half width (0.25 m) round the hitter's swing; farther off, being there is no fault
+INTERFERE_M = 1.0                # m: a robot past the net's plane this close (horizontally, its pelvis) to the ball
+                                 # when an opponent hits it hinders that hit (11.2): about a G1's arm reach (0.6 m) and
+                                 # its half width (0.25 m) round the hitter's swing; farther off, being there is no
+                                 # fault
 
 
 @dataclass
@@ -192,9 +193,9 @@ def net_touch(r: Rally, ev):
 
 def hinder(r: Rally, ev):
     """11.2 (a player may enter the opponent's space, court and/or free zone provided this does not interfere with the
-    opponent's play): a robot standing in the opponent's court or free zone (its pelvis past the net's plane) within INTERFERE_M of
-    the ball when an opponent hits it hinders that hit: a fault of its side. Past the plane, away from the ball and
-    touching no one, is no fault."""
+    opponent's play): a robot standing in the opponent's court or free zone (its pelvis past the net's plane) within
+    INTERFERE_M of the ball when an opponent hits it hinders that hit: a fault of its side. Past the plane, away from
+    the ball and touching no one, is no fault."""
     if ev.get("near"):
         return fault(r, -ev["side"], "11.2", "a robot in the opponent's court hindered their hit")
     return None
