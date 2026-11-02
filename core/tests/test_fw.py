@@ -415,6 +415,20 @@ def test_batch_same_boundary_duplicate_entity_and_busy_entity():
                 raise AssertionError(f"accepted {bad}")
             except Refused as exc:
                 assert exc.code == 400
+        # core 0.5.18 (HSLFIX): one act out of the schema's range is refused alone, the other takes effect
+        code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.3, "entity": "e0"},
+                                               {"type": "move", "v": 5.0, "entity": "e1"}]})
+        assert code == 200, (code, out)
+        res = {r["entity"]: r for r in out["results"]}
+        assert res["e0"]["took_effect"] is not None and res["e1"]["code"] == "invalid" and "error" in res["e1"], out
+        assert [x["cmd"]["entity"] for x in rows(svc) if x["ev"] == "cmd" and x["cmd"].get("v") == 0.3] == ["e0"]
+        assert not [x for x in rows(svc) if x["ev"] == "cmd" and x["cmd"].get("v") == 5.0]
+        try:                                                   # every act refused: the batch as a whole (400)
+            post["act"]("A", {"acts": [{"type": "move", "v": 5.0, "entity": "e0"},
+                                       {"type": "move", "v": -5.0, "entity": "e1"}]})
+            raise AssertionError("accepted a batch of bad acts")
+        except Refused as exc:
+            assert exc.code == 400
         with svc.cond:                                         # e1 has an act in flight (K = 1): the batch's
             svc.flight["A"]["e1"] = [10 ** 9]                  # e1 meets the in-flight limit
         code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.5, "entity": "e0"},
