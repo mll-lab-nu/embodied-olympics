@@ -9,8 +9,8 @@ the other team's stones in or near the house, both spins, each simulated once wi
 the sheet and its estimate of the ice; it plays the one that would score best if the end ended now (then: its own
 stone closest to the button). No guards, no look ahead, no scatter in the choice.
 The ice: its deceleration scale kd starts at the middle of the documented range and is learnt from its own throws
-that touched nothing: where the stone came to rest (seen at its next turn when no throw in between touched anything)
-against where its release would stop on the estimated ice.
+that touched nothing: the kd whose path from its release ends where the stone is seen at its next turn (a stone off
+that path was moved by the other team's throw: no fit).
 """
 from __future__ import annotations
 
@@ -33,16 +33,42 @@ import see  # noqa: E402
 
 KD0, KD_LO, KD_HI = 0.95, C.KD_RANGE[0], C.KD_RANGE[1]
 KD0_WEIGHT = 0.25                              # the prior's weight against one fit (a fit's error is about 1 %)
+KD_GRID = np.linspace(0.70, 1.20, 51)          # the kd a rest point is fitted over (then refined, KD_FINE)
+KD_FINE = np.linspace(-0.01, 0.01, 41)
+STEP = 10                                      # ms: the path's pieces in Ice.rest
+FIT_TOL = 0.12                                 # m off the throw's path: the stone was moved, no fit
 DRAWS = [(0.0, 0.0), (0.45, -0.2), (-0.45, -0.2), (0.0, -0.6), (0.0, 0.45)]     # (dx, dy) from the tee
 HIT_V = 2.2                                    # m/s at the struck stone: a firm takeout
 HIT_REACH = 1.0                                # m beyond the house: stones worth taking out
 V_TOP = 3.2                                    # m/s: the fastest release it plays (a delivery fault above 3.35)
 
 
+class Ice:
+    """A stone's path from its release to rest on the ice of scale kd, from the documented law's path at kd = 1
+    (curling.Master): the distance run and the heading turned between two speeds both scale by 1 / kd."""
+
+    def __init__(self):
+        self.m = {s: C.Master(s, 1.0) for s in ("ccw", "cw")}
+
+    def rest(self, rel: dict, spin: str, kds: np.ndarray):
+        """The rest points (x, y arrays over kds) of a stone released at rel (x, y, speed, direction_deg)."""
+        M = self.m[spin]
+        k = int(min(len(M.S) - 1, max(2, np.searchsorted(M.S, rel["speed"]))))
+        i = np.append(np.arange(k, 0, -STEP), 0)                # every STEP ms of the path, to rest
+        ds = np.hypot(np.diff(M.X[i]), np.diff(M.Y[i]))
+        phi = M.H[np.maximum(i[:-1] - STEP // 2, 1)] - M.H[k]  # the heading half way along each piece
+        kd = np.asarray(kds, float)[:, None]
+        lx = (np.sin(phi / kd) * ds).sum(1) / kd[:, 0]
+        ly = (np.cos(phi / kd) * ds).sum(1) / kd[:, 0]
+        h = math.radians(rel["direction_deg"])
+        return (rel["x"] + lx * math.cos(h) + ly * math.sin(h), rel["y"] - lx * math.sin(h) + ly * math.cos(h))
+
+
 class Player:
     def __init__(self, spec, seat, seed=0):
         self.spec, self.seat = spec, seat
         self.hands = lower.Hands()
+        self.ice = Ice()
         self.fits = []                         # kd fitted from its own throws
         self.last = None                       # its last throw: the end, the stones before, the release, the spin
 
@@ -53,38 +79,41 @@ class Player:
         return round(min(KD_HI, max(KD_LO, k)), 3)
 
     def learn(self, st: dict, stones: list):
-        """Fit kd from the last throw: its stone at rest (when nothing touched anything since) or, for a draw, its
-        loss short of the far hog line or over the back line."""
+        """Fit kd from the last throw when it touched nothing: the stone of its colour that is new since then and
+        lies on that throw's path (Ice.rest over kd; off the path: moved by a later throw, not used); or, for a draw,
+        its loss short of the far hog line or over the back line."""
         last, heard = self.last, st.get("throws_since_your_last") or []
         self.last = None
         if last is None or not heard or heard[0].get("by") != "you" or heard[0].get("end") != last["end"]:
             return
-        why = " ".join(heard[0].get("removed_why") or [])
+        mine_h = heard[0]
+        why = " ".join(mine_h.get("removed_why") or [])
         if "(the thrown one)" in why:
-            if not last["draw"]:               # a takeout that missed runs on: no bound on the ice
-                return
-            if "hog line" in why and "delivery fault" not in why:
-                self.fits.append(min(KD_HI, self.kd * 1.06))           # short of the far hog line: more friction
-            elif "back line" in why:
-                self.fits.append(max(KD_LO, self.kd * 0.94))
+            if last["draw"] and "delivery fault" not in why:      # a takeout that missed runs on: no bound
+                if "hog line" in why:
+                    self.fits.append(min(KD_HI, self.kd * 1.06))   # short of the far hog line: more friction
+                elif "back line" in why:
+                    self.fits.append(max(KD_LO, self.kd * 0.94))
             return
-        if any(h.get("collisions_heard") or h.get("pass") or h.get("free_guard_zone_violation") for h in heard):
-            return                             # something may have moved its stone (without a collision only the
-                                               # thrown stone leaves play)
-        mine = [(x, y) for x, y, c in stones if c == last["colour"]]
+        if mine_h.get("collisions_heard") or mine_h.get("free_guard_zone_violation"):
+            return
         before = [(x, y) for x, y, c in last["stones"] if c == last["colour"]]
-        new = [p for p in mine if all((p[0] - b[0]) ** 2 + (p[1] - b[1]) ** 2 > 0.1 ** 2 for b in before)]
-        if len(new) != 1:
+        new = [(x, y) for x, y, c in stones if c == last["colour"]
+               and all((x - b[0]) ** 2 + (y - b[1]) ** 2 > 0.1 ** 2 for b in before)]
+        if not new:
             return
-        rel, (xr, yr) = last["release"], new[0]
-        seen = math.hypot(xr - rel["x"], yr - rel["y"])
-        kd = self.kd
-        for _ in range(3):                     # chord ~ 1 / kd: refine on the master path of that kd
-            M = C.master(last["spin"], round(kd, 3))
-            k = int(min(len(M.S) - 1, max(1, np.searchsorted(M.S, rel["speed"]))))
-            pred = math.hypot(*M._local(k, 0))
-            kd = min(1.3, max(0.6, kd * pred / max(seen, 1e-3)))
-        self.fits.append(min(KD_HI, max(KD_LO, kd)))
+        fit = None
+        for x, y in new:
+            kd, kds = None, KD_GRID
+            for _ in range(2):                 # coarse, then fine around the best
+                xs, ys = self.ice.rest(last["release"], last["spin"], kds)
+                d = np.hypot(xs - x, ys - y)
+                j = int(np.argmin(d))
+                kd, kds = float(kds[j]), kds[j] + KD_FINE
+            if fit is None or d[j] < fit[0]:
+                fit = (float(d[j]), kd)
+        if fit is not None and fit[0] <= FIT_TOL:
+            self.fits.append(min(KD_HI, max(KD_LO, fit[1])))
 
     # ------------------------------------------------------------------ aiming
     def aim(self, tx: float, ty: float, v_at: float, spin: str):
