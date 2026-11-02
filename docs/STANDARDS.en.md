@@ -36,7 +36,7 @@ Host Python must be >= 3.11 (the tools use `tomllib`).
 
 ### R.1 The match machine
 
-One match = one 48-vCPU machine (3 L3 cache domains of 16 vCPU). 1 vCPU = one hardware thread (with SMT one physical
+**[11-02] A match must run on one 48-vCPU machine (a hard requirement)** (3 L3 cache domains of 16 vCPU). The table gives the default split; if x1 cannot be reached with it, the parts' CPU counts can be adjusted (e.g. a few more for the world, fewer for the platform seat), but the total must still fit this 48-vCPU machine. Bring the measurements and discuss it with us first; the platform makes the change. 1 vCPU = one hardware thread (with SMT one physical
 core = 2 vCPU).
 
 | Part | vCPU | Memory | pids limit | GPU | Set in | Can a sport change it? |
@@ -255,7 +255,7 @@ kick speed, gait); equipment sports: >= 90 % of balls returnable.
 ### B2 Time and latency
 
 **Rule**
-1. **[11-02] Every real-time sport plays in real time (x1, a hard requirement)**: one second of game time is one second of wall time and the world never waits for the player's program; a format that cannot run at x1 stays a preview and is not released. One camera frame per control
+1. **[11-02] Every real-time sport plays in real time (x1, a hard requirement)**: one second of game time is one second of wall time and the world never waits for the player's program; a format that cannot run at x1 is not released for now. If it truly cannot, bring the measurements and discuss it with us. One camera frame per control
    step, latency L = 2 steps; commands in effect at r + L; the world does not wait.
 2. **[11-02] What the seat is told about time must be true.** `game time` gives the current phase and the time left in
    one line (core 0.5.14); the real-time `game status` carries `deadlines` (`prepare_left_s`, `review_left_s`,
