@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dbe2a543693aa5d9528d03c34882bbfde37dbc4d127593a78353f0274c18f8e3",
+   "digest": "sha256:67cf02ff008b42db809f947b5a367c45c344c6aa520044426804edc7fc8f86b2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.17"
+   "ref": "eo-host@0.5.18"
   },
   "judge": {
-   "digest": "sha256:66ff556c3cfb26c4dcdf91f617f1a0920f78f54ea9dbdf8687a76198b56e232c",
+   "digest": "sha256:250ef09f81bb452d7d5b0e51fc68ea159cedb9e12b0ceddf2f09ed0db98ebf5c",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c8dfbcde3c3fb27a635cc16450f347829f85b955133ad974d8a109b33286c49c",
+   "digest": "sha256:b1610ac01310d001df82a7d467786a2fa27be6ac7cb1e238abb08f37c8c06e40",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:6d2aef3d85b20f3c887e7aa75f20a4562016c6d608869e9bfbbdbb09c8ae2c97",
+   "digest": "sha256:16937fb877d39592a6d7daa323ddcda02504f861928bfb558ec46645d1b934f4",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.17"
+   "ref": "renderers@0.5.18"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:af432e943dd48fbc35a7ff0fc2f7ed75c8434f28ba7dbf0eb8456f106cc4b00a",
+   "digest": "sha256:66ca6ab2656d845a43e45dd941060566e78c38f12eff3db108905c2310bd0c30",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.17",
+  "core": "0.5.18",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
