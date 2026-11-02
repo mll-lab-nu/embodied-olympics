@@ -784,6 +784,21 @@ def test_b9_feasible():
     assert pitches >= b9.PITCH_MIN and swings >= b9.SWING_MIN, (pitches, swings)
 
 
+def test_pitch_table_by_the_joint_sensing():
+    """throwing.hand: a pitcher with its joint sensing on (the open-control arbiter: a player's and every official
+    level's robots) pitches from the peers' table, one without (the plain arbiter: the high level's own robots) from
+    the platform's; at 2 ms two tables, at 1 ms throws.json for both."""
+    import simplify
+    peer, plain = (b9.setup(sense=x).team.arbs[R.PITCHER] for x in (1, None))
+    assert peer.sense is not None and plain.sense is None
+    assert throwing.hand(False) is throwing.TABLES["hand"]
+    if simplify.PHYS_MS == 2:
+        assert throwing.hand(True) is throwing.TABLES["hand_peer"] is not None
+        assert throwing.TABLES["hand_peer"]["cells"] != throwing.TABLES["hand"]["cells"]
+    else:
+        assert throwing.hand(True) is throwing.TABLES["hand"]
+
+
 def test_aim_pitch_faster_than_the_table():
     """A pitch asked faster than every hand-table release reaching the plate (levels 3-4: 10.5 m/s) is aimed from the
     band about the nearest speed one has, each spot its own release crossing the zone's plane in the air near it (it
@@ -801,9 +816,10 @@ def _released(base, ms: float):
     step, the ball's state at each physics step from 2 before the scheduled one: position and velocity)."""
     w = base.copy()
     team, i = w.team, R.PITCHER
-    el, az, c, _ = throwing.aim_pitch(9.25, (0.0, 0.53), team.pos(i), team.heading(i))
+    T = throwing.hand(team.arbs[i].sense is not None)
+    el, az, c, _ = throwing.aim_pitch(9.25, (0.0, 0.53), team.pos(i), team.heading(i), T=T)
     (plan, n, _), _ = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, team.arbs[i],
-                                    team.arbs[i].target()[12:29], throwing.TABLES["hand"])
+                                    team.arbs[i].target()[12:29], T)
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
     n = b9.phys_steps(n)                                    # the table's 1 ms rows in the world's physics steps

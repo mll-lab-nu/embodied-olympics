@@ -95,7 +95,8 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
         if fielding.crouched(float(W.data.qpos[team.rigs[i].fqadr + 2])):
             return {"type": "noop"}, {"not_done": "crouched: stand first"}
         setup, start, n_up = throwing.set_up(team, i)         # as calibrated: from the set position (a fielder's
-        table = throwing.TABLES["fielder" if setup else "hand"]   # set up first, the pitcher's there already)
+        table = throwing.TABLES["fielder"] if setup else throwing.hand(arb.sense is not None)   # set up first, the
+        # pitcher's there already; its table by its joint sensing (throwing.hand)
         got, why = throwing.plan(cmd["speed"], cmd["elevation"], cmd["azimuth"], team.heading(i), match.k + n_up,
                                  arb, start, table)
         if why:

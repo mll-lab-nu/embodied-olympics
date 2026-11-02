@@ -88,9 +88,9 @@ def pitch(w: World, speed: float, target, error: float = 0.0, steps: int = 400) 
     plane (None: never)."""
     team, i = w.team, R.PITCHER
     arb = team.arbs[i]
-    el, az, c, miss = throwing.aim_pitch(speed, target, team.pos(i), team.heading(i))
-    got, why = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, arb, arb.target()[12:29],
-                             throwing.TABLES["hand"])
+    T = throwing.hand(arb.sense is not None)        # the peers' table with the joint sensing on, else the platform's
+    el, az, c, miss = throwing.aim_pitch(speed, target, team.pos(i), team.heading(i), T=T)
+    got, why = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, arb, arb.target()[12:29], T)
     if why:
         return {"why": why}
     plan, n, cell = got
@@ -180,9 +180,10 @@ def at_bat(w: World, speed: float, target, error: float = 0.0, steps: int = 1200
     """A pitch and the upper-bound batter's swing at it, judged by the umpire (referee.Play) until its decision."""
     team, i = w.team, R.PITCHER
     arb = team.arbs[i]
-    el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(i), team.heading(i))
+    T = throwing.hand(arb.sense is not None)
+    el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(i), team.heading(i), T=T)
     (plan, n, _), why = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, arb,
-                                      arb.target()[12:29], throwing.TABLES["hand"])
+                                      arb.target()[12:29], T)
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
     w.release_after(i, phys_steps(n), plan["k0"], error)
@@ -560,7 +561,8 @@ def catcher_pitch(base, speed: float, target, draw: int) -> dict:
     m.step()                                       # the scripted team's unit begun: its own pitch left out
     m.scripted.done.add("pitch")
     team = W.team
-    el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(R.PITCHER), team.heading(R.PITCHER))
+    el, az, c, _ = throwing.aim_pitch(speed, target, team.pos(R.PITCHER), team.heading(R.PITCHER),
+                                      T=throwing.hand(team.arbs[R.PITCHER].sense is not None))
     low, _ = skills.lower(m, side, {"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)})
     m.do(side, low)
     hull, bodies = catching.world_hull(W), []

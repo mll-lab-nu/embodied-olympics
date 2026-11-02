@@ -177,7 +177,7 @@ def warm(open_control: bool = False):
     key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
-        throwing.crossings_at((x, y), h)
+        throwing.crossings_at((x, y), h, throwing.hand(open_control))   # the open team's pitcher senses (hand)
     for T in throwing.TABLES.values():
         if T:
             throwing.stacked(T)
@@ -473,7 +473,7 @@ class Team:
         if math.hypot(xy[0] - sx, xy[1] - sy) <= AIM_SNAP[0] and abs((h - sh + math.pi) % (2 * math.pi) - math.pi) \
                 <= AIM_SNAP[1]:
             xy, h = (sx, sy), sh                        # the settled pose's crossings, flown before the match (warm)
-        el, az, c, _ = throwing.aim_pitch(speed, target, xy, h)
+        el, az, c, _ = throwing.aim_pitch(speed, target, xy, h, T=throwing.hand(team.arbs[R.PITCHER].sense is not None))
         self.last_speed = speed
         tries = 0 if self.pitch_try is None else self.pitch_try[2] + 1
         low = self.send({"type": "pitch", "speed": c["speed"], "elevation": el, "azimuth": math.degrees(az)},

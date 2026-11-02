@@ -30,9 +30,10 @@ def stand(sense) -> dict:
         for spot in [(y, z) for z in (F.ZONE_LO, mid, F.ZONE_HI) for y in (-F.ZONE_HALF, 0.0, F.ZONE_HALF)]:
             w = base.copy()
             team, arb = w.team, w.team.arbs[i]
-            el, az, c, _ = throwing.aim_pitch(speed, spot, team.pos(i), team.heading(i))
+            T = throwing.hand(arb.sense is not None)
+            el, az, c, _ = throwing.aim_pitch(speed, spot, team.pos(i), team.heading(i), T=T)
             got, why = throwing.plan(c["speed"], el, math.degrees(az), team.heading(i), team.k, arb,
-                                     arb.target()[12:29], throwing.TABLES["hand"])
+                                     arb.target()[12:29], T)
             if why:
                 fell.append([speed, spot, why])
                 continue
