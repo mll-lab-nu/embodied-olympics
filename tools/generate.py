@@ -1993,7 +1993,16 @@ def machine(d, t) -> dict:
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
     m["fits"] = cm.fits([m["seats"]["vcpu_each"]] * len(seats), m["platform_seat"]["vcpu"],
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
+    multi = task_defaults.get("machine.multi")
+    if len(seats) > int(multi["seats_over"]):      # Chi 11-02: more than 2 player seats -> one 96-vCPU machine
+        m.update(machine_vcpu=int(multi["vcpu"]), machine_class=str(multi["class"]),
+                 machine_rule=MACHINE_MULTI_RULE, fits=m["total_vcpu"] <= int(multi["vcpu"]))
     return {"status": "set", **m}
+
+
+MACHINE_MULTI_RULE = ("Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, "
+                      "6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
+                      "formats use the 48-vCPU machine")
 
 
 MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, "
@@ -2025,6 +2034,7 @@ def machine_line(m: dict) -> str:
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
+            + (f" ({m['machine_class']}, more than 2 player seats)" if m.get("machine_class") else "")
             + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
@@ -2600,7 +2610,7 @@ def machine_table(names) -> int:
     the world container and its split, platform seat, system, practice players, the total against the machine, and
     the task's declared minimum stable world; unit vCPU)."""
     print(f"{'task':62} {'track':8} {'seats':>6} {'world(p/r/pl)':>13} {'platf':>5} {'sys':>3} {'pplay':>5} "
-          f"{'total':>5} {'fits':>4}  min world")
+          f"{'total':>5} {'of':>3} {'fits':>4}  min world")
     for s in generated_sports(names):
         d = sportlib.decl(s)
         for tid, t in tasks_of(s):
@@ -2614,9 +2624,10 @@ def machine_table(names) -> int:
             print(f"{tid:62} {track(d, t):8} {m['seats']['count']}x{m['seats']['vcpu_each']:<4} "
                   f"{w['vcpu']:>3} ({w['physics_referee']}/{w['render']}/{w['plan']}) {m['platform_seat']['vcpu']:>5} "
                   f"{m['system']['vcpu']:>3} {m['practice_players']['count'] * m['practice_players']['vcpu_each']:>5} "
-                  f"{m['total_vcpu']:>5} {'yes' if m['fits'] else 'NO':>4}  {low}")
-    print("vCPU = one hardware thread; world = the official cap (core/machine.py), split physics+referee / render / "
-          "plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
+                  f"{m['total_vcpu']:>5} {m['machine_vcpu']:>3} {'yes' if m['fits'] else 'NO':>4}  {low}")
+    print("vCPU = one hardware thread; of = the machine's vCPUs (48; more than 2 player seats: 96, Chi 11-02, "
+          "framework/task/defaults.toml [machine.multi]); world = the official cap (core/machine.py), split "
+          "physics+referee / render / plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
           "informational")
     return 0
 
