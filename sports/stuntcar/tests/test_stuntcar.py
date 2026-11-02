@@ -335,6 +335,39 @@ def test_exploit_rocking_and_slight_tilts_score_nothing():
     coast = S.flight_content([_tilted(25.0, (0.0, 1.0, 0.0))] * 200, [np.zeros(3)] * 200, dt)
     assert not coast["holds"]
 
+
+def test_exploit_wobble_inside_a_spin_adds_no_turns():
+    """E15 (stuntcar-14, D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's turns are its net rotation (the length of the
+    integral of the body rate), so a pitch wobble inside a roll adds no turns (the integral of |w| counted +5 % to +21 %);
+    a pure spin counts exactly as before and a wobble alone counts nothing."""
+    dt = 0.01
+
+    def rates(dur, amp, f=2.0, turns=1.0):     # a minimum-jerk roll with a pitch wobble of amp x the roll rate at f Hz
+        ws = []
+        for k in range(int(round(dur / dt))):
+            s = k * dt / dur
+            wr = 2 * math.pi * turns * (30 * s * s - 60 * s ** 3 + 30 * s ** 4) / dur
+            ws.append(np.array([wr, amp * wr * math.sin(2 * math.pi * f * k * dt), 0.0]))
+        return [np.zeros(3)] * 30 + ws + [np.zeros(3)] * 50
+
+    def content(ws):
+        return S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    spin = content(rates(1.6, 0.0))           # a pure spin: one turn as before (the slow ends under 0.5 rad/s: 0.993)
+    assert abs(spin["turns"] - 1.0) < 0.01 and len(spin["segments"]) == 1
+    assert abs(content(rates(2.4, 0.0, turns=4.0))["turns"] - 4.0) < 0.01
+    for amp in (0.5, 1.0):                                      # spin + wobble: never more than the spin
+        for f in (2.0, 4.0):                                    # (the same roll rate leaves the car short of the
+            ws = rates(1.6, amp, f)                             # full turn and tilted: fewer turns)
+            abs_w = sum(float(np.linalg.norm(w)) for w in ws) * dt / (2 * math.pi)
+            assert abs_w > 1.05                                 # what the integral of |w| paid (1.06-1.22 turns)
+            wob = content(ws)
+            assert 0.85 < wob["turns"] <= spin["turns"] + 1e-6, (amp, f, wob["turns"])
+    only = _content([((0.0, 4.0, 0.0), 0.125), ((0.0, -4.0, 0.0), 0.125)] * 12)   # a wobble alone (29 deg swings, 4 Hz)
+    assert only["turns"] == 0 and not only["segments"]
+    big = _content([((0.0, 6.0, 0.0), 0.3), ((0.0, -6.0, 0.0), 0.3)] * 4)        # +-103 deg swings: no half turn
+    assert big["turns"] == 0 and big["reversals"] == 0
+
+
 def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     """screen/trick_analysis.py labels each jump from its measured content (segments with axis and direction,
     reversals, holds with tilt and seconds) and recomputes each counted jump's novelty exactly as stunt.diverse_total
