@@ -697,13 +697,16 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 # axis labels and no trick list: any manoeuvre the car can fly counts.
 #   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
 #     and the rate's direction stays within 60 deg of the segment's mean axis (a pause over 0.3 s or a turn of the
-#     axis ends it); a segment COUNTS when it turns at least 90 deg (smaller ones: wobble and corrections, no credit)
+#     axis ends it); a segment COUNTS when it turns at least 90 deg (net) (smaller ones: wobble and corrections, no credit)
 #     and its chain turns the car at least 150 deg, a half turn within 30 deg: a chain = consecutive such segments with
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
 #   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
-#     turns = the counted segments' rotation (the integral of |w|) / 360 deg, at most 6 (linear: every turn the same)
+#     turns = the counted segments' net rotation / 360 deg, at most 6 (linear: every turn the same); a segment's net
+#       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
+#       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
+#       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
 #     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
@@ -771,6 +774,21 @@ def _qangle(a, b):
     return 2.0 * math.acos(min(1.0, abs(float(np.dot(a, b)))))
 
 
+def _turned_about(qs, i0, i1, vec):
+    """The rotation (rad, >= 0) of the attitude about the body axis vec from qs[i0] to qs[i1], unwrapped step by step
+    (the twist of qs[i0]^-1 qs[k] about the axis: the turn about it, the tilt away from it left out; full turns add)."""
+    a = np.asarray(vec, dtype=float) / max(float(np.linalg.norm(vec)), 1e-12)
+    q0 = np.asarray(qs[i0], dtype=float)
+    q0c = np.array([q0[0], -q0[1], -q0[2], -q0[3]])
+    acc = prev = 0.0
+    for k in range(i0 + 1, i1 + 1):
+        r = _qmul(q0c, np.asarray(qs[k], dtype=float))
+        ang = 2.0 * math.atan2(float(np.dot(r[1:], a)), float(r[0]))
+        acc += (ang - prev + math.pi) % (2.0 * math.pi) - math.pi
+        prev = ang
+    return abs(acc)
+
+
 def flight_content(qs, ws, dt):
     """The measured content of one flight (see SCORE): qs attitudes (w, x, y, z), ws body rates (rad/s), one per step of
     dt -> dict(turns, reversals, axis_changes, combo_turns, holds, segments, profile, hold_g, mirror profile...)."""
@@ -783,7 +801,7 @@ def flight_content(qs, ws, dt):
     def close():
         if cur is not None and cur["ang"] > 1e-9:
             segs.append(cur)
-    for w in ws:
+    for i, w in enumerate(ws):
         r = float(np.linalg.norm(w))
         if r < sc["seg_rate_min"]:
             gap += dt
@@ -799,11 +817,21 @@ def flight_content(qs, ws, dt):
                 close()
                 cur = None
         if cur is None:
-            cur = dict(vec=np.zeros(3), ang=0.0)
+            cur = dict(vec=np.zeros(3), ang=0.0, i0=i)
         cur["vec"] = cur["vec"] + w * dt
         cur["ang"] += r * dt
+        cur["i1"] = i
     close()
-    cand = [g for g in segs if math.degrees(g["ang"]) >= sc["seg_min_deg"]]
+    # stuntcar-14 (D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's rotation is its net angle: how far the attitude turned
+    # about the segment's axis from its first to its last sample (unwrapped, so multiple turns count), not the integral
+    # of |w|: a wobble inside a spin swings out and back and adds nothing (also the extra roll the spin needs to undo the
+    # wobble's tilt), at most the angle the body rates turned it through (their |w| over the same samples); a spin
+    # about a steady axis is unchanged
+    for g in segs:
+        i1 = min(g["i1"] + 1, len(qs) - 1)
+        path = sum(float(np.linalg.norm(w)) for w in ws[g["i0"]:i1]) * dt    # never more than the path turned
+        g["net"] = min(_turned_about(qs, g["i0"], i1, g["vec"]), path)
+    cand = [g for g in segs if math.degrees(g["net"]) >= sc["seg_min_deg"]]
     chains = []                     # STUNTGAME 11-01: consecutive segments with no reversal between them
     for g in cand:
         if chains:
@@ -819,7 +847,7 @@ def flight_content(qs, ws, dt):
             continue                # the chain does not turn the car a half turn: rocking, tilting out and back, coning
         for g in ch:
             a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
-            counted.append(dict(deg=round(math.degrees(g["ang"]), 1), axis=[round(float(v), 4) for v in a]))
+            counted.append(dict(deg=round(math.degrees(g["net"]), 1), axis=[round(float(v), 4) for v in a]))
     rev = axc = 0
     for g0, g1 in zip(counted, counted[1:]):
         if min(g0["deg"], g1["deg"]) < sc["link_min_deg"]:
