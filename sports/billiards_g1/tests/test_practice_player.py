@@ -80,6 +80,22 @@ def test_practice_player_plays_practice_world():
         taskspec.reset()
 
 
+def test_look_ahead():
+    """Its own look-ahead (pp_sim, pp_plan): a straight pot plays out as a pot, the 8 down early loses, a scratch
+    fouls; rank() puts that pot first and only offers shots the robot can stand for."""
+    import pp_plan as P
+    import pp_sim as S
+    pos = {"cue": (0.30, 0.30), "3": (0.50, 0.50), "8": (0.70, 1.50), "12": (0.80, 1.80)}
+    o = S.play(pos, 45.0, 1.0, P.theta_of((0.30, 0.30), 45.0))        # straight on the side pocket rc
+    assert S.judge(o, P.SOLIDS, ("3", "rc"), False) == "pot", o
+    assert S.judge({"first": "8", "potted": {"8": "rt"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "lose"
+    assert S.judge({"first": "3", "potted": {"cue": "lb"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "foul"
+    state = {"your_group": "solids", "opponent_group": "stripes", "balls_on_table": ["3", "8", "12"]}
+    c = P.rank(state, pos)
+    assert c and c[0].call.startswith("3:") and c[0].rates["pot"] >= 0.8, c[:3]
+    assert all(P.K.reachable(x.cue, x.aim) for x in c), c
+
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in dir() if n.startswith("test_")]
     for n in names:

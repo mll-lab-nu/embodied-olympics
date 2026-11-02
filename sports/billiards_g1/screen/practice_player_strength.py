@@ -59,18 +59,27 @@ def vs_practice_player(seed, spec_of):
                       action_level="low", level=1)
     w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", seed, first="you" if seed % 2 == 0 else "opponent")
     seat = "A"
+    refusals = []                                             # the practice player's refused acts, with the reason
+    turn_act = w.turn_act
+
+    def logged_turn_act(layer, s, body):
+        try:
+            return turn_act(layer, s, body)
+        except Exception as e:  # noqa: BLE001
+            if s != seat:
+                refusals.append(str(e)[:200])
+            raise
+    w.turn_act = logged_turn_act
     views = PracticeViews(w)                                  # noqa: F841  (builtin_players.observer() finds it)
     ref = bp.PLAYERS["reference"](spec_of(w.sport, cfg, seat), seat, seed)
-    r, acts, refused = {}, 0, 0
-    while not w.done if hasattr(w, "done") else True:
-        if w.m.phase().state == "finished":
-            break
-        if w.on_turn != seat:                                # the practice player is down: ask again
-            r = w.step({"acts": []})
-            if r.get("done"):
+    acts = refused = retries = 0
+    while w.phase != "over":
+        if w.on_turn != seat:                                # the practice player's turn left open: ask it again
+            retries += 1
+            if retries > 5:
                 break
-            if w.on_turn != seat and r["practice_player"]["faults"] > 20:
-                break
+            w.pp_turns()
+            w.turn()
             continue
         v = views.view(seat, {"phase": "play", "turn": "you", "your_turn": True, "done": False})
         r = w.step({"acts": [ref.act(v)]})
@@ -79,16 +88,21 @@ def vs_practice_player(seed, spec_of):
             refused += 1
             if refused > 20:
                 break
-        if r.get("done"):
-            break
     g = w.m.g
+    pl = w.pp.players.get((w.pp_world, "B"))
+    log = list(getattr(pl, "log", []))
+    mine = [s for s in g.shots if s["player"] == 1]
     out = {"vs": "practice_player", "seed": seed, "first": "you" if seed % 2 == 0 else "opponent",
-           "finished": bool(r.get("done")), "winner": (r.get("result") or {}).get("winner"),
+           "finished": w.phase == "over", "winner": w.result()["winner"] if w.phase == "over" else None,
            "scores": w.m.scores(), "shots": g.k, "reference_acts": acts, "reference_refused": refused,
-           "practice_player": r.get("practice_player"),
-           "pp_fouls": sum(1 for s in g.shots if s["player"] == 1 and s.get("foul")),
-           "pp_shots": sum(1 for s in g.shots if s["player"] == 1),
-           "pp_pots": sum(len(s.get("potted") or []) for s in g.shots if s["player"] == 1 and not s.get("foul"))}
+           "practice_player": dict(w.pp_info), "pp_refusals": refusals,
+           "pp_fouls": sum(1 for s in mine if s.get("foul")), "pp_shots": len(mine),
+           "pp_pots": sum(len(s.get("potted") or []) for s in mine if not s.get("foul")),
+           "pp_turns": [{"call": s.get("call"), "foul": s.get("foul"), "first_hit": s.get("first_hit"),
+                         "potted": s.get("potted"), "contact": (s.get("stroke") or {}).get("contact"),
+                         "in_groove": (s.get("stroke") or {}).get("in_groove"),
+                         "phi": (s.get("stroke") or {}).get("phi"), "V0": (s.get("stroke") or {}).get("V0"),
+                         **(log[i] if i < len(log) else {})} for i, s in enumerate(mine)]}
     w.close()
     return out
 
@@ -134,8 +148,13 @@ def summary(paths):
                 "reference_win_rate": round(won / max(1, len(done)), 3)}
         if rows and rows[0]["vs"] == "practice_player":
             pp = [r for r in rows if r.get("pp_shots")]
+            turns = [t for r in pp for t in r.get("pp_turns", [])]
+            sent = {}
+            for t in turns:
+                k = t.get("sent", "?") if t.get("sent") != "held" else "held: " + t.get("why", "")
+                sent[k] = sent.get(k, 0) + 1
             line.update(pp_shots=sum(r["pp_shots"] for r in pp), pp_fouls=sum(r["pp_fouls"] for r in pp),
-                        pp_pots=sum(r["pp_pots"] for r in pp),
+                        pp_pots=sum(r["pp_pots"] for r in pp), pp_sent=sent,
                         pp_faults=sum((r.get("practice_player") or {}).get("faults", 0) for r in pp),
                         pp_refused=sum((r.get("practice_player") or {}).get("refused", 0) for r in pp))
         print(json.dumps(line))

@@ -361,6 +361,9 @@ class Builder:
             return None, "the stance is inside the table"
         if not notch_ok(g["notch"][:2]):
             return None, "the rest's head is off the cloth"
+        why = ST.legal_stance(stance, BRIDGE, grip)
+        if why:
+            return None, why
         q0 = S.placed(stance, grip)
         S.stand(q0, stance)
         q0[S.qadr[12:15]] = WAIST
@@ -553,6 +556,30 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, grips=GRIPS, notches=D_NOTCH, log=
             if best is not None:
                 return best[1], best[2]
     return None, "no stroke reaches"
+
+
+def reachable(cue_xy, aim_deg):
+    """Whether some grip and notch of the shot puts the robot where it may stand (outside the table, 1 cm clear of it
+    in CARRY: stage.legal_stance), without building the stroke."""
+    for grip in GRIPS:
+        for dn in D_NOTCH:
+            g = geometry(cue_xy, aim_deg, dn, GAP0, grip)
+            stance = stance_for(g, grip)
+            if not in_table(stance[:2], 0.17) and notch_ok(g["notch"][:2]) and \
+                    ST.legal_stance(stance, BRIDGE, grip) is None:
+                return True
+    return False
+
+
+def check(body):
+    """Why the arbiter would refuse the act body (stage.check_plan on its decoded columns), or None."""
+    try:
+        rows = Z.decode(body["rows_z"], Z.SCALES["rows"], ST.NJ)
+        qd = Z.decode(body["qd_z"], Z.SCALES["qd"], ST.NJ)
+    except ValueError as e:
+        return f"columns: {e}"
+    return ST.check_plan(BRIDGE, (body["stance"][0], body["stance"][1], math.radians(body["stance"][2])), rows, qd,
+                         body["kp"], body["kd"], grip_m=body["grip_m"])
 
 
 def command(plan, extra=None):
