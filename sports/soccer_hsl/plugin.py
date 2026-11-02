@@ -177,6 +177,13 @@ def _has_nat_gait() -> bool:
     return os.path.isfile(NG.nat_path(S.BODY_NAME))
 
 
+# the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
+# scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
+PRACTICE_MODES = ("tactic", "strong", "loco", "camera")
+NAT_MODES = ("tactic", "strong")
+PRACTICE_DEFAULT = "tactic"                       # soccer-rc-15 (PPTRAIN 11-02); soccer-rc-14: strong
+
+
 def practice_player_truth(w, team) -> dict:
     """The true state the practice player's seat reads in a practice world (declared, sport.toml
     [devworld.practice_player] truth_state): the ball (x, y, z) and its velocity and every robot ("us1".., "them1"..:
@@ -298,7 +305,7 @@ class SoccerMatch(MatchBase):
         # nat gait, the official levels' walking skill; Chi 10-30 approved it for the practice player, kept off then
         # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
         # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
-        nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", "strong") == "strong" \
+        nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
             and S.SCRIPTED_GAIT == "nat" and _has_nat_gait() else None
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
                          seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
@@ -788,10 +795,10 @@ class Soccer:
         scene = dict(scene or {})
         if set(scene) - {"first", "practice_player"}:
             raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
-                          'practice_player, {"practice_player": "strong" | "loco" | "camera"}')
+                          'practice_player, {"practice_player": "tactic" | "strong" | "loco" | "camera"}')
         mode = scene.pop("practice_player", None)
-        if mode is not None and (opponent != "practice_player" or mode not in ("strong", "loco", "camera")):
-            raise Refused('scene.practice_player: "strong" (default), "loco" or "camera", opponent practice_player only')
+        if mode is not None and (opponent != "practice_player" or mode not in PRACTICE_MODES):
+            raise Refused('scene.practice_player: "tactic" (default), "strong", "loco" or "camera", opponent practice_player only')
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")
@@ -912,7 +919,7 @@ class Soccer:
         pr = (cfg.params or {}).get("practice") or {}
         if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
             # practice only (PRACTICEMAX 11-02): the practice player's seat learns its mode (scene practice_player)
-            out["practice_player"] = {"mode": pr.get("mode") or "strong"}
+            out["practice_player"] = {"mode": pr.get("mode") or PRACTICE_DEFAULT}
         if m.overhead:
             out["camera"] = {
                 "overhead": OH.calibration(seat[0]),

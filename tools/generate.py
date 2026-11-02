@@ -815,7 +815,7 @@ def resource(d, t) -> dict:
 
 def seat_cpus(d, t) -> int:
     """The seat's vCPUs (one vCPU = one hardware thread): the track's seat budget, the same for every sport (Chi 10-31;
-    framework/task/defaults.toml [seat.cpus]: Athlete 4, Engineer 8). All of the seat's containers share them (one
+    framework/task/defaults.toml [seat.cpus]: 16 on both tracks). All of the seat's containers share them (one
     cpuset); a platform seat that its sport has not measured gets the same budget (core/platform_seat.py TRACK_CPUS,
     which must agree; a measured one: platform_seat_cpus)."""
     tr = track(d, t)
@@ -1710,7 +1710,8 @@ def pool(d, t) -> dict | None:
     mib = pool_mib
     if "cpus" in p:                                # Chi 10-31: one seat budget per track for every sport
         raise ValueError(f"[pool] cpus = {p['cpus']}: a seat's vCPUs are its track's budget (framework/task/"
-                         "defaults.toml [seat.cpus]: Athlete 4, Engineer 8), never a sport's; delete cpus")
+                         f"defaults.toml [seat.cpus]: {seat_cpus(d, t)} on the {track(d, t)} track), never a "
+                         "sport's; delete cpus")
     unknown = set(p) - {"memory", "gpus", "split", "pids"}
     if unknown:
         raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")
@@ -2421,15 +2422,20 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         ref = d["modes"]["low"].get("oracle_class") or d.get("players", {}).get("reference_class",
                                                                                  "builtin_players:Reference")
     mod = ref.split(":")[0]
-    shutil.copy2(src / f"{mod}.py", sol / f"{mod}.py")
+    ppd = sportlib.practice_player_dir(d)          # an oracle that is also the sport's practice player lives in its
+    msrc = src / f"{mod}.py"                       # directory (badminton_g1 since G1FIX 11-02): its files are copied
+    if not msrc.exists() and ppd and (src / ppd / f"{mod}.py").exists():   # beside the oracle module, flat
+        msrc = src / ppd / f"{mod}.py"
+    shutil.copy2(msrc, sol / f"{mod}.py")
     install = ""
     if opened and d["modes"]["low"].get("reference"):    # our reference skill: a library the open oracle may use
         shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
     elif il is not None:                           # legacy: the oracle's skill in the loop (our reference skill)
         install = skill_gen.oracle_skill(d, src, sol, sportlib.IGNORE)
     for rel in (d["modes"]["low"].get("oracle_files") or []) if opened else []:   # the files the open oracle's
-        (sol / rel).parent.mkdir(parents=True, exist_ok=True)                   # module loads, at their sport-relative
-        shutil.copy2(src / rel, sol / rel)                                      # path (never the seat image)
+        dst = rel[len(ppd) + 1:] if ppd and rel.startswith(ppd + "/") else rel  # module loads, at their sport-relative
+        (sol / dst).parent.mkdir(parents=True, exist_ok=True)                   # path (never the seat image; the practice
+        shutil.copy2(src / rel, sol / dst)                                      # player's directory flattened)
     shutil.copy2(REPO / "core" / "client.py", sol / "ro_client.py")
     shutil.copy2(REPO / "core" / "taskspec.py", sol / "ro_taskspec.py")     # ro_client's settings reader (core 0.4.0)
     (sol / "oracle_play.py").write_text(

@@ -18,6 +18,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework")):
     if p not in sys.path:
