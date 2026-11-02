@@ -1331,6 +1331,18 @@ class Referee:
             self.last_touch, self.prev_touch = None, set()
             self.dribble.clear()
             return
+        if self.interference_punished:
+            # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "if a robot keeps interfering, the human
+            # referee may stop the placement and place the ball by hand"): a placement that runs out after the other
+            # team was called for interfering with it is no failure of the placing team: the referee places the ball
+            # and the command that was to follow stays
+            self.event("PLACEMENT_INTERFERED", team, time_s=el, remaining=round(rem, 3),
+                       interferers=len(self.interference_punished))
+            self.set_state("STOP")
+            self._referee_places("PLACEMENT_INTERFERED")
+            self.last_touch, self.prev_touch = None, set()
+            self.dribble.clear()
+            return
         self.event("PLACEMENT_FAILED", team, time_s=el, remaining=round(rem, 3))
         self.placement_failures[team] += 1
         self.placement_failed.append(team)

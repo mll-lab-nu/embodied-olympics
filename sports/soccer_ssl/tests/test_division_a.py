@@ -253,6 +253,26 @@ def test_placement_interference_is_timed_over_the_team():
     assert len(e) == 1 and e[0]["foul"], e
 
 
+def test_interfered_placement_that_fails_is_placed_by_the_referee():
+    """soccer_ssl-11 (Chi 11-02; §8.4.3.4 NOTE: the human referee may place the ball himself): a placement that runs
+    out after the other team was called for interfering is no failure of the placing team; the referee places the
+    ball and the original command (blue's free kick) follows."""
+    setup()
+    w = world()
+    sideline(w, keep=(Y1,))
+    place(w, Y1, 2.5, -1.0)
+    ball(w, 2.0, -3.0)
+    _placing(w, "blue", (3.0, 1.0))
+    assert run_until(w, lambda w: bool(events(w, "BOT_INTERFERED_PLACEMENT")), 2.5)
+    r = w.referee
+    assert run_until(w, lambda w: bool(events(w, "PLACEMENT_INTERFERED")), 41.0)
+    assert not events(w, "PLACEMENT_FAILED") and r.placement_failures["blue"] == 0
+    assert events(w, "BALL_PLACED_BY_REFEREE")[-1]["reason"] == "PLACEMENT_INTERFERED"
+    assert math.hypot(w.ball.pos[0] - 3.0, w.ball.pos[1] - 1.0) < 0.01
+    assert r.next_cmd == ("FREE_KICK", "blue")
+    assert run_until(w, lambda w: w.referee.state == "FREE_KICK", 3.0) and r.for_team == "blue"
+
+
 def test_placement_unreachable_ball_is_placed_by_the_referee():
     """§5.2: a ball in a goal (or behind it, or in a field corner) is not placed by the robots."""
     setup()
