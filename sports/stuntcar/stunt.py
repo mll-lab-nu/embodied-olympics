@@ -70,7 +70,11 @@ CAR = dict(
     m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.825,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
     travel_droop=0.10, mu_tyre=1.0, T_wheel_max=5880.0, CdA=0.60, T_brake_max=3000.0,
-    driven=(0.0, 0.0, 1.0, 1.0), motor_power_W=500e3, motor_ratio=8.4, motor_torque_Nm=1400.0, copv_kg_per_L=0.62)
+    driven=(0.0, 0.0, 1.0, 1.0), motor_power_W=500e3, motor_ratio=8.4, motor_torque_Nm=1400.0, copv_kg_per_L=0.62,
+    wheel_omega_max=320.0)
+# wheel_omega_max (stuntcar-12, EXPLOIT-STUNT #6: the rear wheels spun up to ~810 rad/s in the air): the motors' top
+#   speed at the wheel, 320 rad/s (est.: Tesla's announced top speed of over 250 mph, 112 m/s on the 0.352 m wheel;
+#   ~25,700 rpm at the motor through the 8.4 ratio); no motor torque spins a wheel faster
 TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.15, -0.40, 0.10)}   # COPV centres (body frame, est.): 200 L ahead of
                                                                     # the rear axle (in the trunk, on the motors), 400 L
                                                                     # in the passenger seat (11-01; was behind the seats)
@@ -238,14 +242,18 @@ def cg_full_body():
 
 def drive_torque(wheels, omega):
     """The motors' torque at the wheels (fl, fr, rl, rr; N m) for a command: the front wheels are not driven; each rear
-    wheel up to T_wheel_max, and above the base speed no more than motor_power_W / |wheel speed| (constant power)."""
+    wheel up to T_wheel_max, and above the base speed no more than motor_power_W / |wheel speed| (constant power); none
+    that would spin a wheel past wheel_omega_max (the motor's top speed; stuntcar-12)."""
     out = []
     for k, (t, w) in enumerate(zip(wheels, omega)):
         if not CAR["driven"][k]:
             out.append(0.0)
             continue
         lim = min(CAR["T_wheel_max"], CAR["motor_power_W"] / max(abs(float(w)), 1e-6))
-        out.append(float(np.clip(t, -lim, lim)))
+        t = float(np.clip(t, -lim, lim))
+        if abs(float(w)) >= CAR["wheel_omega_max"] and t * float(w) > 0.0:
+            t = 0.0                 # stuntcar-12: at the motor's top speed no torque spins the wheel faster
+        out.append(t)
     return out
 
 
@@ -1574,7 +1582,8 @@ def public_spec(course):
         version=VERSION, level=course["level"], format=course["format"], course=course,
         car=dict(CAR, tanks_body_frame=TANKS, tank_axis=TANK_AXIS, cg_full_body=cg_full_body(), steer_max_rad=STEER_MAX,
                  drive="rear-wheel drive: one motor per rear wheel (fl, fr not driven: their torque is ignored), each "
-                       "up to T_wheel_max at the wheel and motor_power_W above its base speed"),
+                       "up to T_wheel_max at the wheel and motor_power_W above its base speed, none past "
+                       "wheel_omega_max (the motor's top speed)"),
         nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5),
                       circuit=n[4]) for n in NOZZLES],
         groups=GROUPS, circuits=CIRCUITS,

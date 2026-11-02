@@ -186,6 +186,30 @@ def test_exploit_heading_at_touchdown_is_judged():
         assert "across the course" in r["fail"] and r["points"] == 0.0, psi
 
 
+def test_exploit_wheels_have_a_top_speed():
+    """E14 (stuntcar-12, EXPLOIT-STUNT 11-02 #6): the rear motors have a top speed (wheel_omega_max): no torque spins a
+    wheel past it (in the air they reached ~810 rad/s); braking torque against the spin stays."""
+    w = S.CAR["wheel_omega_max"]
+    assert S.drive_torque([0, 0, 5880.0, 5880.0], [0, 0, w + 1.0, -w - 1.0])[2:] == [0.0, S.CAR["motor_power_W"] / (w + 1.0)]
+    assert S.drive_torque([0, 0, -1000.0, 1000.0], [0, 0, w + 1.0, 0.5 * w])[2:] == [-1000.0, 1000.0]
+    ev = S.Event(1, 1, "trickopen")
+    run = ev.run
+    run.d.qpos[2] += 3.0                                           # in the air, full torque on the rear wheels
+    for _ in range(300):
+        run.set_command(np.zeros(S.NN), [0.0, 0.0, 5880.0, 5880.0], 0.01)
+        run.step()
+        if run.d.qpos[2] < 1.0:
+            break
+    assert max(abs(float(run.d.qvel[a])) for a in run.dadr_spin) <= w * 1.02
+
+
+def test_revision_is_the_declared_one():
+    """final.json and the episode header carry sport.toml's revision (it was a hard-coded "stuntcar-1+core-0.2")."""
+    import tomllib
+    with open(HERE / "sport.toml", "rb") as f:
+        assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
+
+
 def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
     j = S.Jump(0, 1.0)
     z = ev.course["jumps"][0]["zone"]
