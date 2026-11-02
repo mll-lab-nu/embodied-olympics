@@ -1,0 +1,28 @@
+{
+ "source": "PPTRAIN 11-02 (review doc pptrainsoccerhsl): the elite mean of the second generation of a cross-entropy search over these parameters (24 members x 40 matches per generation, official world in process, 2 x 300 s, opponents the strong practice player, L4 and two earlier tactic candidates), after a first round of 12 hand-made variants (360 matches)",
+ "params": {
+  "approach_v": 0.429,
+  "drib": 1,
+  "drib_block_m": 1.547,
+  "drib_block_w": 0.539,
+  "drib_goal_m": 2.712,
+  "drib_lat": 0.193,
+  "drib_through": 0.783,
+  "drib_v": 0.94,
+  "keeper_arc": 0,
+  "keeper_m": 1.207,
+  "keeper_rush": 1,
+  "lead_s": 0.477,
+  "opp_press_m": 0.778,
+  "opp_rep": 0.251,
+  "power_far": 0.567,
+  "press_s": 3.594,
+  "prio": 0,
+  "prio_ball": 2.216,
+  "shoot_m": 7.692,
+  "stage_m": 0.776,
+  "vlat": 0.453,
+  "vmax": 0.974,
+  "wait": 0
+ }
+}
