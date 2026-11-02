@@ -33,10 +33,15 @@ rules engine's event (rules.py, its module docstring):
   batter-runner leaving first along the foul line within OVERRUN_M (OBR 5.09(b)(4) Exception: overrun=True), then
   turning out of that lane towards second (reported again, liable).
 - the fielders: one holding the ball with a foot on a bag (force_base); its holding hand (the glove's leather, or the
-  throwing hand's box) within TAG_M of a runner's body (tag, every step it touches).
+  throwing hand's box) within TAG_M of a runner's body (tag, every step it touches); within ATTEMPT_M of a runner off
+  its base, a tag attempt: the runner more than PATH_M (3 ft) off its base path then is out (off_path, 5.09(b)(1)).
+- the running lane (5.09(a)(11)): a fielder's throw after a fair ball touching the batter-runner in the last half of
+  its way to first with a foot out of the lane (the 3 ft beyond the foul line): out (interference).
+- the batter hitting the ball with a foot on the ground entirely outside its box (6.03(a)(1)): out (interference).
 - contact (D12): a runner touching the fielder fielding the batted ball (its glove's pocket nearest the ball's
   predicted path, within FIELDING_M, before a fielder touched the ball) interferes (interference); a runner off its
-  base touching a fielder that neither holds the ball, fields it nor is the one a throw flies to is obstructed and
+  base touching a fielder that neither holds the ball, fields it nor is the one a throw flies to, standing in its way
+  (within OBSTRUCT_M of its base path: 6.01(h), the fielder "impedes the progress"), is obstructed and
   awarded the base after its last (obstruction; the batter-runner and the catcher touching within INCIDENTAL_M of the
   plate is incidental); the batter (its body or the bat) and the catcher touching before the pitch has reached the
   plate: where they touch says who caused it (batters_area). In the batter's box or over the plate the catcher
@@ -94,6 +99,17 @@ FIELDING_M = 1.0                       # m: a fielder fields the ball (or a thro
                                        # ball's predicted path (D12)
 PATH_S = 1.5                           # s: the predicted path's length
 INCIDENTAL_M = 3.0                     # m: the batter-runner touching the catcher this near the plate: incidental
+OBSTRUCT_M = F.PATH_CLEAR               # m: a fielder this near a runner's base path stands in its way (6.01(h); the
+                                       # distance a runner on the path touches it: D11's two G1 half widths and a margin)
+PATH_M = 0.914                         # m: 3 ft: a runner farther than this off its base path avoiding a tag is out
+                                       # (5.09(b)(1); the robot's size, not scaled)
+ATTEMPT_M = 1.2                        # m: a fielder holding the ball this near a runner (pelvises: NEAR_M) attempts a tag
+LANE_W = 0.914                         # m: the running lane's width beyond the first base line (5.09(a)(11): 3 ft)
+LANE_EXIT_M = 1.0                      # m: before first base's bag the batter-runner may leave the lane to touch it (a
+                                       # G1's stride and reach; 5.09(a)(11) Comment: "in the immediate vicinity")
+FOOT_OUT_M = 0.11                      # m: a foot's sole point this far beyond a line is entirely past it (half a G1
+                                       # sole's length)
+FOOT_UP_M = 0.05                       # m: a foot's sole point higher than this is off the ground
 BUMP_M = 0.2                           # m: after a bump, the batter's and the catcher's nearest geoms within this
 
 
@@ -158,6 +174,7 @@ class Umpire:
         self.forcing: set = set()        # (fielder, base): holding the ball with a foot on the bag
         self.still_since = None          # control step since which time's conditions hold (TIME_S / STALL_S)
         self.trail: dict = {}            # rid -> its robot's positions over the last TIME_S (moving: MOVING)
+        self.attempts: dict = {}         # rid -> its base path set at a tag attempt (from, to: x, y; 5.09(b)(1))
         self.judged_k = None             # control step time's wait began with no runner on the field
         self.over = False
         self.info: dict = {"result": None}   # the pitch's record (match.pitches)
@@ -214,6 +231,10 @@ class Umpire:
                 self._runners(k, w)
             if self.g.phase == rules.LIVE and self.g.halves == halves:
                 self._fielders(k, w)
+            if self.g.phase == rules.LIVE and self.g.halves == halves:
+                self._base_paths(k, w)
+            if self.g.phase == rules.LIVE and self.g.halves == halves:
+                self._lane(k, w, events)
             if self.g.phase == rules.LIVE and self.g.halves == halves:
                 self._contact(k, w, events)
             if self.g.phase == rules.LIVE and self.g.halves == halves:
@@ -346,6 +367,11 @@ class Umpire:
         batter = self.m.batter_slot()
         for e in events:
             if e["ev"] == "bat" and not self.judged:
+                if batter is not None and self._out_of_box(w, batter):   # 6.03(a)(1): the batter out, the ball dead
+                    self.judged = True
+                    self.info.update(result="batter_out_of_box")
+                    return self.report(k, "interference", self.g.batter, why="hitting the ball with a foot out of "
+                                       "the batter's box", rule="OBR 6.03(a)(1)")
                 self._reach(k)
                 sp = self._sweet_speed(w)
                 self.contact = (k, sp < BUNT_MPS)
@@ -420,6 +446,16 @@ class Umpire:
         away = float(move @ off) / n if n > 0.01 else float(np.linalg.norm(move))
         self.info.update(avoid_m=round(away, 3))
         return away >= AVOID_M
+
+    def _out_of_box(self, w, i) -> bool:
+        """A foot of robot i on the ground with its sole point FOOT_OUT_M beyond the batter's box's lines (6.03(a)(1):
+        entirely outside the box)."""
+        for site in w.team.arbs[i].foot_site.values():
+            x, y, z = w.data.site_xpos[site]
+            out = max(F.BOX_X[0] - x, x - F.BOX_X[1], F.BOX_IN - y, y - F.BOX_OUT)
+            if z <= FOOT_UP_M and out > F.LINE_W / 2 + FOOT_OUT_M:
+                return True
+        return False
 
     def _sweet_speed(self, w) -> float:
         m, d = w.model, w.data
@@ -628,9 +664,73 @@ class Umpire:
                     return self.report(k, "interference", rid)      # 6.01(a)
                 incidental = fld == R.CATCHER and info[rid]["base"] == 0 and \
                     math.hypot(*w.team.pos(run)) < INCIDENTAL_M          # leaving the plate past the catcher
-                if fld != holder and fld != on_ball and not info[rid]["on_base"] and not incidental:
+                if fld != holder and fld != on_ball and not info[rid]["on_base"] and not incidental and \
+                        self._in_way(w, fld, info[rid]):
                     self.info.setdefault("calls", []).append(["obstruction", rid, R.POSITIONS[fld]])
                     return self.report(k, "obstruction", rid, min(rules.HOME, info[rid]["base"] + 1))   # 6.01(h)
+
+    def _in_way(self, w, fld: int, r: dict) -> bool:
+        """6.01(h): a fielder impedes a runner only standing in its way: its pelvis within OBSTRUCT_M of the base path
+        from the base the runner last touched to the next (the batter-runner's on past first along its overrun)."""
+        a = np.asarray(F.base_xy(r["base"]))
+        c = np.asarray(F.base_xy(min(r["base"] + 1, rules.HOME)))
+        if r["base"] == 0:
+            c = c + (c - a) / np.linalg.norm(c - a) * OVERRUN_M
+        return F._to_segment(tuple(w.team.pos(fld)), a, c) <= OBSTRUCT_M
+
+    def _base_paths(self, k, w):
+        """5.09(b)(1): a fielder holding the ball within ATTEMPT_M of a runner off its base attempts a tag; the runner's
+        base path is then the straight line from where it is to the base it runs to (the next, or back to the one it
+        last touched: where its velocity points more); more than PATH_M off that line while the attempt lasts (until
+        they are ATTEMPT_M + PATH_M apart, the runner on a base or the ball not held): out."""
+        holder = w.hands.holder
+        if holder is None:
+            self.attempts = {}
+            return
+        me = np.asarray(w.team.pos(holder[0]))
+        info = {r["rid"]: r for r in self.g.runners()}
+        for rid, slot in self.runners().items():
+            r, p = info[rid], np.asarray(w.team.pos(slot))
+            far = float(np.linalg.norm(p - me))
+            if r["on_base"] or r["protected"] or far > ATTEMPT_M + PATH_M or (rid not in self.attempts and
+                                                                                far > ATTEMPT_M):
+                self.attempts.pop(rid, None)
+                continue
+            if rid not in self.attempts:
+                v = np.asarray(w.team.vel(slot))
+                ends = [np.asarray(F.base_xy(b)) for b in (min(r["base"] + 1, rules.HOME), r["base"])]
+                lean = [float(v @ (e - p)) / max(float(np.linalg.norm(e - p)), 1e-6) for e in ends]
+                self.attempts[rid] = (p.copy(), ends[0] if lean[0] >= lean[1] else ends[1])
+                continue
+            a, b = self.attempts[rid]
+            u = (b - a) / max(float(np.linalg.norm(b - a)), 1e-6)
+            off = abs(float((p - a) @ np.array([-u[1], u[0]])))
+            if off > PATH_M:
+                self.info.setdefault("calls", []).append(["off_path", rid, round(off, 2)])
+                self.report(k, "off_path", rid)
+                self.attempts.pop(rid, None)
+                if self.g.phase != rules.LIVE:
+                    return
+
+    def _lane(self, k, w, events):
+        """5.09(a)(11): a fielder's throw after a fair batted ball touching the batter-runner in the last half of its
+        way to first (from BASE / 2 to LANE_EXIT_M short of the bag) with a foot out of the running lane (the 3 ft
+        beyond the foul line, its lines in it; a sole point BAG_MARGIN past them): out (interference), the ball dead."""
+        if not self.thrown or w.hands.holder is not None or self.g.play.get("batted") != "fair":
+            return
+        br = next((r for r in self.g.runners() if r["start"] == 0 and r["base"] == 0), None)
+        slot = self.m.slots.get(br["rid"]) if br is not None else None
+        if slot is None or not any(e["ev"] == "touch" and e["what"] == slot for e in events):
+            return
+        x, y = w.team.pos(slot)
+        if not F.BASE / 2 <= (x - y) / math.sqrt(2) <= F.BASE - F.BAG - LANE_EXIT_M:
+            return
+        across = [(fx + fy) / math.sqrt(2) for fx, fy in self.feet(w, slot)]      # fair side positive
+        edge = F.LINE_W / 2 + BAG_MARGIN
+        if any(a > edge or a < -LANE_W - edge for a in across):
+            self.info.setdefault("calls", []).append(["running_lane", br["rid"]])
+            self.report(k, "interference", br["rid"], why="out of the running lane, the throw to first touching it",
+                        rule="OBR 5.09(a)(11)")
 
     def _batter_on_catcher(self, w, batter: int, bumped: bool):
         """Where the batter touches the catcher's body or glove: with the bat (which meets no robot in the physics:

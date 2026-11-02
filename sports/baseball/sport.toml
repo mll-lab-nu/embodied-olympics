@@ -67,7 +67,7 @@ affects_result = true
 [[deviations]]
 id = "D3"
 rule = "5.06, 5.09 (running the bases)"
-text = "the runners are robots: a base is touched when a runner's foot (its sole's point) is on the bag (15 in, 0.06 m for the foot's width) or within 0.3 m of the plate's middle, and left when no foot is; the batter-runner leaving first along the foul line within 2.5 m overruns it (5.09(b)(4) Exception) until it turns out of that lane towards second; no sliding; the rules engine's approximations (rules.py D4-D11): ball four is a dead ball, the forced runners advance (OBR: live); with five in the lineup a due batter on base is skipped; at time a batter-runner short of first and a forced runner short of its base are out, of two runners on a base the following one, others return to the base they last touched, appeals lapse; bases are credited in order only (no missed-base appeals); a dead ball in a play (obstruction, interference, a throw out of play) ends the runners' liability; LL 7.13's base value is the base the batter-runner reached; a thrown ball out of play gives two bases from the throw always; a hit is a fair ball on which the batter-runner reaches first with no preceding runner forced out (no scorer's error judgement)"
+text = "the runners are robots: a base is touched when a runner's foot (its sole's point) is on the bag (15 in, 0.06 m for the foot's width) or within 0.3 m of the plate's middle, and left when no foot is; the batter-runner leaving first along the foul line within 2.5 m overruns it (5.09(b)(4) Exception) until it turns out of that lane towards second; no sliding; a runner off its base more than 3 ft (0.914 m, the robot's size: not scaled) from its base path avoiding a tag is out, the ball live (OBR 5.09(b)(1)), its base path set when a fielder holding the ball comes within 1.2 m of it (the referee's tag check): the straight line from where it is to the base it runs to, the attempt over when they are 2.1 m apart; a fielder's throw after a fair ball touching the batter-runner in the last half of its way to first (from 5 m to 1 m short of the bag) with a foot out of the running lane (the 3 ft beyond the foul line, its lines in it) puts it out, the ball dead (OBR 5.09(a)(11)); the rules engine's approximations (rules.py D4-D11): ball four is a dead ball, the forced runners advance (OBR: live); with five in the lineup a due batter on base is skipped; at time a batter-runner short of first and a forced runner short of its base are out, of two runners on a base the following one, others return to the base they last touched, appeals lapse; bases are credited in order only (no missed-base appeals); a dead ball in a play (obstruction, interference, a throw out of play) ends the runners' liability; LL 7.13's base value is the base the batter-runner reached; a thrown ball out of play gives two bases from the throw always; a hit is a fair ball on which the batter-runner reaches first with no preceding runner forced out (no scorer's error judgement)"
 affects_result = true
 [[deviations]]
 id = "D4"
@@ -77,7 +77,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "8.00, Definitions (the umpire, the strike zone, a foul tip, a bunt, the infield fly)"
-text = "the umpire is automatic; the strike zone is MLB's automated ball-strike system's of 2026: from 27 % to 53.5 % of the batter's height (the G1's 1.32 m: 0.356 to 0.706 m) over the plate's width, judged where the ball crosses the plate's middle; a pitch that touches the ground first is a ball unless swung at; a swing is the bat coming square (across the plate) before the ball reaches the plate; the dropped third strike applies (LL 6.09(b)): the catcher holds a pitch when its glove catches it before it touched anything else; a contact the catcher holds within 0.3 s, before it touched anything else, is a foul tip; a contact with the bat's sweet spot slower than 3 m/s is a bunt; the infield fly is called at a fair fly's apex when the apex is at least 3 m high and its landing (the ball's true flight) is in the infield, with runners on first and second and fewer than two out"
+text = "the umpire is automatic; the strike zone is MLB's automated ball-strike system's of 2026: from 27 % to 53.5 % of the batter's height (the G1's 1.32 m: 0.356 to 0.706 m) over the plate's width, judged where the ball crosses the plate's middle; a pitch that touches the ground first is a ball unless swung at; a swing is the bat coming square (across the plate) before the ball reaches the plate; a batter meeting the pitch with a foot on the ground entirely outside the batter's box (its sole's point more than half a G1 sole's length, 0.11 m, past the box's lines) is out, the ball dead (OBR 6.03(a)(1)); the dropped third strike applies (LL 6.09(b)): the catcher holds a pitch when its glove catches it before it touched anything else; a contact the catcher holds within 0.3 s, before it touched anything else, is a foul tip; a contact with the bat's sweet spot slower than 3 m/s is a bunt; the infield fly is called at a fair fly's apex when the apex is at least 3 m high and its landing (the ball's true flight) is in the infield, with runners on first and second and fewer than two out"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -112,7 +112,7 @@ affects_result = true
 [[deviations]]
 id = "D12"
 rule = "6.01(a), 6.01(c), 6.01(h), 5.09(b)(7) (interference, obstruction, a runner touched by a batted ball)"
-text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) is awarded the base after the one it last touched (obstruction; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter: D18; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
+text = "the robots collide (a fall as D6) and contact is judged from the simulator's contacts between bodies: the fielder fielding a batted ball is the one whose glove's pocket comes nearest the ball's predicted path (1.5 s ahead), within 1.0 m, until a fielder has touched it; a runner touching it is out (interference); a runner off its base touching any other fielder that neither holds the ball nor is the one a thrown ball flies to (the same test once a fielder has touched the ball) and stands in its way, its pelvis within 0.6 m of the runner's base path from the base it last touched to the next (D11's clearance: a runner on the path touches it), is awarded the base after the one it last touched (obstruction, OBR 6.01(h): the fielder impedes the runner's progress; a runner leaving its path to walk into a fielder elsewhere is not obstructed; the batter-runner and the catcher touching within 3 m of the plate is incidental); the batter (its body, or the bat: it meets no robot in the physics) and the catcher touching before the pitch has reached the plate: where they touch says who caused it (OBR 6.01(c), 6.03(a)(3)): in the batter's box or over the plate the catcher reached in, catcher's interference (the batter to first); anywhere else the batter reached out, batter's interference (the batter out), or, its swing already square, a strike only (6.03(a)(3) Comment); a fair batted ball touching a runner (the batter-runner out of its box) before a fielder touched it puts it out, in the batter's box or in foul territory it is foul; a pitch touching the batter: D18; self-collisions are recorded, not judged (the platform's skills keep them below 20 N); the platform's move walks around the other robots"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -400,6 +400,34 @@ test = "test_boss_plays_and_its_privileges_are_wired"
 id = "E7"
 text = "covering the plate with the batter's body gains nothing: a pitch touching the batter is a strike when it is in the strike zone and a ball unless the batter tried to avoid it (D18)"
 test = "test_pitch_touching_the_batter_is_dead"
+[[exploits]]
+id = "E8"
+text = "pitching from nearer gains nothing: a release with the pitcher's pelvis more than 0.6 m from the rubber is a ball (D10)"
+test = "test_exploit_pitching_off_the_rubber_is_a_ball"
+[[exploits]]
+id = "E9"
+text = "crowding a base or a base path at the pitch gains nothing: a fielder off its station (D11) or the catcher out of its box makes the pitch a ball, and align refuses such a station"
+test = "test_exploit_crowding_the_bases_at_the_pitch_is_a_ball"
+[[exploits]]
+id = "E10"
+text = "a slow pitcher cannot run a half-inning out by the clock: 28 pitches each held to the 18 s pitch timer end the half (D15) within its 650 s limit (D13); running the timer out is a ball and a dropped ball does not restart it (D10, D17)"
+test = "test_exploit_a_slow_pitcher_meets_the_pitch_cap_before_the_time_limit"
+[[exploits]]
+id = "E11"
+text = "a runner walking into a fielder out of its way gains nothing: obstruction needs the fielder within 0.6 m of the runner's base path (D12, OBR 6.01(h)); one standing on the path still obstructs"
+test = "test_exploit_walking_into_a_fielder_out_of_the_runners_way_is_no_obstruction"
+[[exploits]]
+id = "E12"
+text = "dodging a tag far off the base path is out: more than 3 ft from the line set at the tag attempt (D3, OBR 5.09(b)(1))"
+test = "test_exploit_dodging_a_tag_more_than_3_ft_off_the_base_path_is_out"
+[[exploits]]
+id = "E13"
+text = "a batter-runner blocking the throw to first from inside the line is out: touched by the throw in the last half of its way with a foot out of the running lane (D3, OBR 5.09(a)(11))"
+test = "test_exploit_running_inside_the_line_into_the_throw_to_first_is_out"
+[[exploits]]
+id = "E14"
+text = "stepping out of the batter's box to meet the pitch earlier is out: a contact with a foot on the ground entirely outside the box (D5, OBR 6.03(a)(1))"
+test = "test_exploit_hitting_with_a_foot_out_of_the_box_is_out"
 
 [players]
 reference = "reference"

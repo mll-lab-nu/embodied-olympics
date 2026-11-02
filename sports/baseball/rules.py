@@ -52,7 +52,12 @@ EVENTS IN (methods; the first argument is always t, match seconds, never decreas
                                        the fence in flight: everyone scores, 5.05(a)(5), 5.06(b)(4)(A)).
   obstruction(t, rid, award)           rid obstructed: awarded base `award` (OBR 6.01(h)); rid = the batter at the
                                        plate: catcher's interference, the batter to 1st (6.01(c), 5.05(b)(3)).
-  interference(t, rid)                 rid interfered: out, ball dead (6.01(a)); the batter at the plate: 6.03(a)(3).
+  interference(t, rid, why=None, rule=None)
+                                       rid interfered: out, ball dead (6.01(a)); the batter at the plate: 6.03(a)(3).
+                                       why, rule: another interference's (the running lane 5.09(a)(11), the batter
+                                       hitting out of its box 6.03(a)(1)).
+  off_path(t, rid)                     rid ran more than 3 ft off its base path avoiding a tag: out, the ball live
+                                       (5.09(b)(1)).
   time(t)                              the ball is back with the pitcher and no runner moves: the play ends.
   power(t, rid, role)                  a robot went over the power cap (D16; the world's meter): role "fielding"
                                        (any fielder; rid: its name, for the log), "batter" (the batter, or the
@@ -61,9 +66,9 @@ EVENTS IN (methods; the first argument is always t, match seconds, never decreas
   time_limit(t)                        the half-inning's time limit is reached (the world measures the half's time):
                                        the ball is dead and the half is over (D13). Ignored when the half already
                                        ended (no pitch yet in the new half: the 3rd out, the cap in the same instant).
-Runner events (runner_left_base, base_touched, tag, force_base, obstruction, interference) are ignored while the ball
-is dead or the game is over; time() and time_limit() are taken in any phase and ignored after the game; the others
-raise ValueError out of their phase and RuntimeError after the game.
+Runner events (runner_left_base, base_touched, tag, force_base, obstruction, interference, off_path) are ignored while
+the ball is dead or the game is over; time() and time_limit() are taken in any phase and ignored after the game; the
+others raise ValueError out of their phase and RuntimeError after the game.
 
 DECISIONS OUT
 Every event returns the list of decisions it caused; all are also kept in `log`. A decision is a dict
@@ -553,13 +558,14 @@ class Game:
         self._dead_place(None, "OBR 6.01(h) (D8)")
 
     @_event(over_ok=True)
-    def interference(self, rid):
+    def interference(self, rid, why: str | None = None, rule: str | None = None):
         if self.phase != LIVE:
             return
         r = self._runner(rid)
         if r is None and rid == self.batter:
-            self._place_at_start("OBR 6.03(a)(3)")
-            self._batter_out("batter's interference", "OBR 6.03(a)(3)")
+            rule = rule or "OBR 6.03(a)(3)"
+            self._place_at_start(rule)
+            self._batter_out(why or "batter's interference", rule)
             return
         if r is None or r["base"] == HOME:
             return
@@ -568,8 +574,19 @@ class Game:
         if self.halves != halves or r not in self.on_field:
             return
         before_first = r["start"] == 0 and r["base"] == 0
-        self._dead_place(r, "OBR 6.01(a) (D8)")
-        self._out(r, "interference", "OBR 6.01(a)", "batter" if before_first else "other")
+        rule = rule or "OBR 6.01(a)"
+        self._dead_place(r, f"{rule} (D8)")
+        self._out(r, why or "interference", rule, "batter" if before_first else "other")
+
+    @_event(over_ok=True)
+    def off_path(self, rid):
+        """5.09(b)(1): rid ran more than 3 ft from its base path to avoid a tag: out, the ball live."""
+        r = self._runner(rid)
+        if self.phase != LIVE or r is None or r["base"] == HOME or r["on"] or r["protected"]:
+            return
+        before_first = r["start"] == 0 and r["base"] == 0
+        self._out(r, "more than 3 ft off its base path avoiding a tag", "OBR 5.09(b)(1)",
+                  "batter" if before_first else "other")
 
     @_event(over_ok=True)
     def power(self, rid, role: str):
