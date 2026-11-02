@@ -441,6 +441,46 @@ class Eye:
                 return {"x": (float(q[0]), ex), "y": (float(q[1]), ey), "z": (float(q[2]), ez), "drag": True}, "toss"
         return self.serve_prior(right), "spot"
 
+    ANTICIPATE = os.environ.get("ENGREF_ANTICIPATE", "1") == "1"   # D-g1fix-e B (Chi 11-02)
+    cur_serve = None
+    serve_memory = None
+
+    def remember(self):
+        """At the end of a serve's tracking: its fitted flight (at the heard time, relative to its launch point) kept
+        per service court, so the next serve to that court is anticipated (anticipate)."""
+        cs, fit = self.cur_serve, self.fit
+        if cs is None or fit is None or fit.est is None:
+            return
+        right, t_hit, mu = cs
+        e0, p, v, rms = fit.est
+        if rms > self.MAX_RMS:
+            return
+        pts = _integrate(np.r_[p, v][None], np.array([0.0, 0.01]))[0]
+        if self.serve_memory is None:
+            self.serve_memory = {}
+        self.serve_memory.setdefault(right, []).append({"dt": e0 - t_hit, "p": p - mu, "v": (pts[1] - pts[0]) / 0.01,
+                                                        "mu": mu})
+        self.serve_memory[right] = self.serve_memory[right][-6:]
+
+    def anticipate(self, k_now, me, fixed):
+        """The new serve's first plan before any frame of it: the remembered serve to this court whose launch point
+        is nearest the toss's (the server's toss and stance say which serve is coming), moved to this launch point;
+        the camera's fits replace it from the second frame on."""
+        if not self.ANTICIPATE or self.cur_serve is None or not self.serve_memory:
+            return None
+        right, t_hit, mu = self.cur_serve
+        mem = self.serve_memory.get(right) or []
+        if not mem:
+            return None
+        x = min(mem, key=lambda m: float(np.linalg.norm(m["mu"] - mu)))
+        if float(np.linalg.norm(x["mu"] - mu)) > 0.15:
+            return None
+        pl = self.plan((t_hit + x["dt"], mu + x["p"], x["v"], 0.0), k_now, me, fixed)
+        if pl is not None:
+            pl["anticipated"] = True
+            self.stats["anticipated"] = self.stats.get("anticipated", 0) + 1
+        return pl
+
     def serve_prior(self, right):
         """The launch prior of the other's serve to our `right` (bool) service court: its spot mirrored into our
         frame plus SERVE_HEAD, at the heard time, with the drag in the extrapolation back to it."""
@@ -467,7 +507,9 @@ class Eye:
         k_now: the world's step now; serve: "right" / "left" when the shot is the other's serve to that service
         court of ours (EngReference.serve_court). A plan or None."""
         t0 = time.perf_counter()
+        early = None
         if key != self.key:
+            self.remember()                          # D-g1fix-e B: the last serve's flight, for the next one
             if serve is not None and self.SERVE:
                 self.key, self.k_from = key, int(k_from) + self.SERVE_SKIP
                 pr, src = self.launch_prior(key[0] if isinstance(key, (list, tuple)) else None, (int(k_from) - 2) * DT,
@@ -478,11 +520,14 @@ class Eye:
                                                                  None if self.toss is None else len(self.toss.frames)])
                 self.fit = FlightFit(t_hit=(int(k_from) - 2) * DT, prior=pr, min_span=0.01 if src == "toss" else 0.03,
                                      min_frames=self.TOSS_MIN_FRAMES if src == "toss" else self.SERVE_MIN_FRAMES)
+                self.cur_serve = (serve == "right", (int(k_from) - 2) * DT, np.array([pr[a][0] for a in "xyz"]))
+                early = self.anticipate(k_now, me, fixed)
             else:
+                self.cur_serve = None
                 self.key, self.fit, self.k_from = key, FlightFit(t_hit=(int(k_from) - 2) * DT), int(k_from) + self.SKIP
             self.npx = []
         if key is None or k_frame < self.k_from or not png_b64:
-            return None
+            return early
         T = [png_b64] if isinstance(png_b64, list) else BP.tiles({"image_png_b64": png_b64})   # (one frame's tiles,
         if T is None:                                                                      # or a PNG: its newest
             return None                                                                    # frame, the last column)
