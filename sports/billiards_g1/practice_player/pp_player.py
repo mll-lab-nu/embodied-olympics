@@ -35,7 +35,7 @@ LOOKS = [{"x": -OFF, "y": y, "yaw": 0.0, "bridge": "rest"} for y in (0.35, L / 2
         [{"x": W + OFF, "y": y, "yaw": 180.0, "bridge": "rest"} for y in (0.35, L / 2, L - 0.35)]
 V_BREAK = 1.3                                       # m/s: the rest's cap (/spec bridges.speed_cap_m_s)
 BREAK_CUE = (W / 2, 0.40)                           # the cue ball for the break (above the head string)
-WORK_TURN, WORK_CAND = 48, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
+WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
 TRIES = 10                                          # candidates tried in the stroke stage, best first
