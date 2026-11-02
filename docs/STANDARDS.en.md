@@ -69,12 +69,13 @@ Every container has `memswap_limit` = `mem_limit` (no swap).
 
 ### R.3 GPU
 
-- **Only the humanoid / legged Engineer track gets a GPU**: per seat half an NVIDIA RTX PRO 6000 Blackwell, one MIG
+- **[11-02] GPUs are not limited to humanoids: any sport may have a GPU tier, decided by evidence**: build it on CPU first;
+  then try a GPU; a GPU tier is set (and written on the release card) only if GPU training brings a match benefit in the
+  same preparation time (controlled evidence). The humanoid / legged Engineer track gets a GPU by default today.
+- **GPU class**: per seat half an NVIDIA RTX PRO 6000 Blackwell, one MIG
   `2g.48gb+gfx` instance, 48 GB, about 1.1 x an RTX 4090. The task says `[pool] gpus = 1` (or
   `[[tasks]] pool = { gpus = 1 }`); the TaskSpec writes `gpu_class = "rtxpro6000/mig-2g.48gb+gfx"` and `gpu_slice`.
   A whole card or another slice is not this class. The class is in `defaults.toml [seat.gpu]`.
-- **The Athlete track has no GPU; the non-legged Engineer track has no GPU.** The generator does not check GPUs by
-  track yet: before you submit, check that `seat_resources.gpus` is 1 only in humanoid Engineer tasks.
 - **[11-02] A GPU tier needs evidence**: with the same preparation time, GPU training must bring a match gain. SSL
   measured no gain from budget-matched GPU training against L2 / L3 and the champion Sumatra, so no GPU tier is
   recommended there ([sslgpu](http://host-1.example.org:8042/read/?doc=sslgpu)).
@@ -277,7 +278,7 @@ prompt's statements one by one (time included); a full x1 match's `final.json`: 
 | Track | Gets | GPU | Preparation |
 |---|---|---|---|
 | Athlete | vendor walking interface and platform skills | none | about 30 min |
-| Engineer (non-legged) | nothing (`[seat.low] policies = []`) | none | 30-60 min |
+| Engineer (non-legged) | nothing (`[seat.low] policies = []`) | none by default; a GPU tier with evidence ([R.3](#res)) | 30-60 min |
 | Engineer (humanoid / legged) | nothing; gets up by itself after a fall | half an RTX PRO 6000 ([R.3](#res)) | 2 h |
 
 - Only when "nothing" is impossible does a sport list one fallback policy from `bodies/policies.toml`, with the reason
