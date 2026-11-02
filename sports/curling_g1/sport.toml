@@ -454,9 +454,9 @@ level = "low"                         # it delivers with deliver commands, as th
 toolkit = true                        # its container gets the seat's toolkit (/srv/robot: lib/slide.py, slide.json, bodies/)
 files = ["curling.py"]                # the sport's public ice and rules (shared_physics)
 looks = 1                             # it asks for no extra view (the house camera is in every observation)
-timeout_s = 20                        # its act: about 1-3 s on one core (perception, about 20 aimed and simulated shots, the plan)
+timeout_s = 20                        # its act: mean 1.9 s, at most 8.4 s on a cluster A core (perception, about 40 aimed shots, the best 8 under the scatter, the plan)
 resources = { cpus = 1, memory = "1g", pids = 64 }
-strength = "STRENGTH"
+strength = "about level 1: the low tasks' oracle (builtin_players.OpenReference) won 32 of 40 matches against it in the practice world (practice seeds 1-40, each player throwing first in end 1 in half of them; 216:102 points) and 32 of 40 against the scripted level 1 in the match format at the low level (seeds 1-40; 226:105 points), screen/practice_player_strength.py on cluster A CPU cores (2026-11-01); its act took at most 8.4 s (mean 1.9 s) on a cluster A core"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
