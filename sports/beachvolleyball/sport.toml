@@ -324,6 +324,8 @@ test = "test_exploit_hidden_cases_stay_in_the_simulator"
 [devworld]                            # D1 (core/practice.py): the practice service of the low tasks
 opponents = ["none", "L1"]            # none: your side alone with a ball launcher (the other side's robots off the field: not built); L1: the public scripted pair (a black box)
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side) or serve {depth, apex, seed} (a legal service drawn from a public distribution: hit 0.25-0.7 m behind the opponents' end line, |y| <= 1.2 m, 0.6-0.95 m high, coming down at any side of your half depth = [1.5, 2.8] m off the net, its top apex = [4.0, 4.6] m high (both ranges narrowable), aimed in the practice world's wind); the reply carries no world quantities"
+set_scene = "a ball launched from the opponents' side, or a serve"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
+set_opponents = ["none"]               # the practice opponents /set works with
 max_worlds = 4
 formats = ["single", "duel"]
 levels = ["low"]

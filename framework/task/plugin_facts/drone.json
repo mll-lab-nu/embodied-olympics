@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:253ef39879f9eff9766358539142a5c37b977acb724f12429a25d44da630eb6d",
+ "source": "sha256:075f45f9282e918b2e358ad9b310098500946ed15e87476e998d2a4bd3594185",
  "sport": "drone",
  "tasks": {
   "drone-duel-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -154,7 +154,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -236,421 +236,6 @@
      ],
      "entities": [],
      "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    }
-   }
-  },
-  "drone-heat-wallclock-program-lowlevel-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "low",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
-   "seats": {
-    "A": {
-     "actions": [
-      "acro",
-      "noop"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    },
-    "B": {
-     "actions": [
-      "acro",
-      "noop"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    },
-    "C": {
-     "actions": [
-      "acro",
-      "noop"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "C",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    }
-   }
-  },
-  "drone-heat-wallclock-program-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
-   "seats": {
-    "A": {
-     "actions": [
-      "fly"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    },
-    "B": {
-     "actions": [
-      "fly"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "B",
-     "skills_available": [],
-     "spec_keys": [
-      "action",
-      "action_high",
-      "action_level",
-      "action_low",
-      "actions",
-      "arena_bounds_m",
-      "camera",
-      "cameras",
-      "configuration",
-      "course",
-      "drone",
-      "duel_format",
-      "event_format",
-      "flight",
-      "flight_end",
-      "fly",
-      "format",
-      "gate_tag",
-      "gates",
-      "hall_m",
-      "imu",
-      "match_format",
-      "midair",
-      "moving_obstacles",
-      "observation",
-      "obstacles",
-      "other_drones",
-      "placing",
-      "play",
-      "protocol",
-      "race_format",
-      "race_timing",
-      "racing_format",
-      "real_time",
-      "revision",
-      "seat",
-      "sensors_onboard",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "start",
-      "start_pad",
-      "tiebreaks",
-      "vehicle",
-      "wind",
-      "world"
-     ]
-    },
-    "C": {
-     "actions": [
-      "fly"
-     ],
-     "cameras": [
-      {
-       "focal_px": 112.03325212742484,
-       "fovy_deg": 93.9329,
-       "height": 240,
-       "name": "fpv",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "C",
      "skills_available": [],
      "spec_keys": [
       "action",
@@ -710,7 +295,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -787,7 +372,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -863,7 +448,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1138,7 +723,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1409,7 +994,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1485,7 +1070,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-20+core-0.2",
+   "revision": "drone-race-19+core-0.2",
    "seats": {
     "A": {
      "actions": [

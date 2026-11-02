@@ -996,8 +996,8 @@ def test_practice_partner_flies_from_its_own_view():
         mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
         assert mods <= {"__future__", "base64", "io", "math", "os", "random", "sys", "time", "threading", "numpy",
                         "PIL", "pilot", "moderate"}, (f, mods)
-    from framework.task import practice as task_practice
-    assert task_practice.practice_player_problems("drone", _toml()) == []
+    # (the declaration's checks, framework/task/practice.practice_player_problems, run in the generator's release
+    # step, framework/task/release.py; a sport's tests import no framework module: tools/ci/check-sport-isolation.sh)
     sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     from core import local

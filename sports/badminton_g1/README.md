@@ -35,7 +35,8 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `scene.py`, `perceive.py` | the head cameras' drawing; cork detection and the ray fit |
 | `navigate.py`, `waiting.py` | walking (copies of beach volleyball's, byte-identical) |
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
-| `practice_player/partner.py` | the black-box practice player (its own container; never in the simulator or the seat) |
+| `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
+| `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
 | `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
@@ -126,11 +127,41 @@ in time, 16 % no stroke the planner could lower. Next round: a reference built o
 
 ## The practice player
 
-`practice_player/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
-stance), high serves to the middle of the service court. A black box in its own container (core/practice_player.py, sport.toml
-[devworld.practice_player]). Strength, in process (`diag/practice_player_play.py`, the partner on both robots, seed 1): of 16 points, 9 legal
-serves went unreturned and 7 serves were faults (5 misses, 2 feet moved); it returned nothing. It is a serving partner
-that also tries returns; the shuttle machine (`none`) is the better feeder for returns.
+Since G1FIX 11-02 (Chi: "the practice player is the agent's model to learn from") the practice player is the
+platform's strongest program, the Engineer reference (`practice_player/engref.py` with `walker_g1.py`, `rl/` and its
+own helpers `g1kit.py`; `refpartner.py` adapts it to the practice player's interface): the joint layer, the trained
+walking policy, the canned stroke library, the receive planned from the server's toss, a random legal serve each
+point. It plays robot B of a practice world at the joint layer (sport.toml [devworld.practice_player]: level low,
+every 2 steps, 2 CPUs of its own) in its own container, a black box to the seat; the same files make the Engineer
+task's oracle (generate.py copies them flat into solution/). Both duel seats meet the same practice player; the
+duel's opponent is the other model. Measurements: screening/g1fix_1102_zh.md.
+
+Receive (G1RECV 11-02, Chi's D-g1reach-a/b): the reference asks for a receiving stance per service court (the
+`stance` command; right court +0.15 / +0.3 m from the spot, left court -0.05 / 0) and receives the other's serve
+standing still with a short swing of the waist and right arm (`rl/g1_recv.npz`: 385 swings of 0.14-0.55 s from the
+ready posture to the contact, rebuilt from G1REACH's demonstrated returns of legal serves, screening/g1reach_1102_zh.md,
+by screening/g1recv_1102_data/kit/recvlib.py; per swing the rows, the contact row, the shuttle's point and velocity at
+the contact from the pelvis, the face, the head velocity, the Jacobians and its demonstrated return). The fitted flight
+picks the swing whose contact point it passes nearest (within 0.10 m, the head moved onto it by the arm) and whose
+return lands in, timed to the flight; with none, or when the walk to the canned stroke's stance is in time (the slow
+high serves), the walker and the canned strokes as before. Only swings that turn the waist at most 11 rad/s are used
+(faster ones spun the robot about its feet after the contact); 8 steps after the contact the walking policy takes the
+legs and waist.
+
+The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
+high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %
+legal serves. The first server in a practice world alternates with the practice seed (/new `first` chooses).
+
+## Scene drills (/set)
+
+In a practice world with opponent `none` (the shuttle machine), `/set` (`game practice set`, or a world's `set` in
+`/opt/practice`) queues receive scenes, one per point, so a seat drills receives without playing whole points
+(Chi 11-02): the opponent's serve of a kind (`high`, `flick`, `drive`, `short`; from its service position, hit
+1.10 m high, solved to the landing you give or the kind's depth of your service court) or any shuttle state
+(`launch`: position and velocity, e.g. a mid-rally shot), with your robot placed at a `stance`. A world with scenes
+runs until closed (no game end); after the queue the machine's own feeds resume. The text is sport.toml
+`[devworld] set`; `test_practice_set_drills_50_receives` drills 50 (2.6 s simulated per drill; about 0.2 s wall
+without images, about 2 s with the reference receiving on its cameras).
 
 ## GPU tier (not built)
 

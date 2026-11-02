@@ -167,6 +167,30 @@ LOW_SCHEMA = {
 # with the true state would be a separate, declared Task.
 
 
+def _has_nat_gait() -> bool:
+    """The scripted teams' gait (nat_gait.py and rl/scripted/<body>/loco_nat.npz) is in this tree: the match's and the
+    practice service's (sport.toml [package] shared_physics + learned / skill_code), never an Engineer seat's sandbox."""
+    try:
+        import nat_gait as NG
+    except ImportError:
+        return False
+    return os.path.isfile(NG.nat_path(S.BODY_NAME))
+
+
+# the practice player's modes (scene practice_player; practice_player/team.py) and those whose team walks on the
+# scripted levels' nat gait (PRACTICEMAX soccer-rc-14: strong; PPTRAIN 11-02: tactic)
+PRACTICE_MODES = ("tactic", "strong", "loco", "camera")
+NAT_MODES = ("tactic", "strong")
+PRACTICE_DEFAULT = "tactic"                       # soccer-rc-15 (PPTRAIN 11-02); soccer-rc-14: strong
+
+
+def practice_player_truth(w, team) -> dict:
+    """The true state the practice player's seat reads in a practice world (declared, sport.toml
+    [devworld.practice_player] truth_state): the ball (x, y, z) and its velocity and every robot ("us1".., "them1"..:
+    x, y, yaw, fallen, bench) in the team's frame, now (no latency)."""
+    return w.truth_full(team)
+
+
 def robots_of(seat: str) -> tuple[str, ...]:
     """The robots a seat commands: a team seat (A, B) both of its team's, a robot seat (A1 ... B2) its own."""
     return (seat,) if seat in SC.ROBOTS else S.TEAM_ROBOTS[seat[0]]
@@ -277,8 +301,14 @@ class SoccerMatch(MatchBase):
         # from the world's snapshot of every step (platform_observe), its commands received like a seat's acts and
         # applied through apply(OPP, ...); the world never asks its coach (World remote). A replay builds the same.
         self.seat_mode = bool(getattr(cfg, "platform_seat", None)) and self.single and not self.no_opponent
+        # soccer-rc-14 (PRACTICEMAX 11-02): the strong practice player's team walks on the scripted teams' gait (the
+        # nat gait, the official levels' walking skill; Chi 10-30 approved it for the practice player, kept off then
+        # only because the camera practice team needed the camera head hold); where the gait is not in the tree (an
+        # Engineer seat's own /opt/practice: weights isolation) it stays on Loco
+        nat = {"B": "own"} if pr.get("opponent") == "practice_player" and pr.get("mode", PRACTICE_DEFAULT) in NAT_MODES \
+            and S.SCRIPTED_GAIT == "nat" and _has_nat_gait() else None
         self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
-                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint,
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint, nat_gait=nat,
                          absent=("B",) if self.no_opponent else (), remote=("B",) if self.seat_mode else ())
         # a fixture that allows a draw (core 0.5.2, MatchConfig.draws = "goals": the Championship round robin): a level
         # full time ends the match as a draw, no shoot-out (HSL Law 14's shoot-out stays for every other fixture)
@@ -350,6 +380,8 @@ class SoccerMatch(MatchBase):
     def why_not(self, robot, kind=None):
         w = self.w
         if w.penalty[robot] is not None:
+            if robot in w.lying and robot in w.joint:      # soccer-rc-13: lying at its penalty spot, the program gets
+                return None                                # it up (rows act until it stands)
             return f"robot {robot[1]} is penalized ({w.penalty[robot]['why']})"
         if w.fallen[robot] is not None and robot not in w.joint:
             return (f"robot {robot[1]} has fallen; its skill layer is getting it up (HSL: started within "
@@ -423,8 +455,10 @@ class SoccerMatch(MatchBase):
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
         if w.stopped:
-            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once)
-            review = () if w.stopped["kind"] == "pso_kick" else tuple(self.cfg.seats)
+            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once); soccer-rc-13
+            # (Chi 11-02): none after a dropped ball either (a global game stuck, or a ball over the boards in 2 v 2):
+            # one side alone could produce one by keeping off the ball 30 s, 120 s of frozen development time each
+            review = () if w.stopped["kind"] in NO_REVIEW_STOPS else tuple(self.cfg.seats)
             return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
         return Phase(PLAYING)
 
@@ -512,6 +546,12 @@ class SoccerMatch(MatchBase):
             out["stoppage"] = {"kind": st["kind"], "score": {"us": st["score"][team], "them": st["score"][S.OTHER[team]]},
                                **({"team": "us" if st.get("team") == team else "them"} if st.get("team") else {}),
                                **({"robot": self.rname(team, st["robot"])} if st.get("robot") else {})}
+        pr = (self.cfg.params or {}).get("practice") or {}
+        if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
+            # practice only (PRACTICEMAX 11-02, declared: sport.toml [devworld.practice_player] truth_state): the
+            # black-box practice player's seat (the team you do not play) reads the true state, the ball and every
+            # robot in its team's frame; your seat never does
+            out["referee"] = dict(out["referee"], practice_truth=practice_player_truth(w, team))
         if w.done:
             pso = w.pso_score()
             out["result"] = {"score": {"us": w.score[team], "them": w.score[S.OTHER[team]]},
@@ -591,6 +631,8 @@ class RobotLayer(SchemaLayer):
         return {"robot": int(cmd["entity"]), **info}
 
 
+NO_REVIEW_STOPS = ("pso_kick", "global_game_stuck", "ball_out")   # stoppages without a review (the play goes on at once;
+                                                                  # ball_out stops only over the boards: a dropped ball)
 TRAJ_ABS = 3.3                      # |row value| a traj may carry (rad)
 _PLAIN = frozenset((int, float))
 
@@ -751,8 +793,12 @@ class Soccer:
         if not 0 <= seed < self.PRACTICE_SEED_BASE:
             raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")
         scene = dict(scene or {})
-        if set(scene) - {"first"}:
-            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B")')
+        if set(scene) - {"first", "practice_player"}:
+            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B") and, opponent '
+                          'practice_player, {"practice_player": "tactic" | "strong" | "loco" | "camera"}')
+        mode = scene.pop("practice_player", None)
+        if mode is not None and (opponent != "practice_player" or mode not in PRACTICE_MODES):
+            raise Refused('scene.practice_player: "tactic" (default), "strong", "loco" or "camera", opponent practice_player only')
         first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
         if first not in S.TEAMS:
             raise Refused("scene.first must be you or opponent (opponent self: A or B)")
@@ -764,12 +810,18 @@ class Soccer:
         if opponent == "practice_player":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
                                        params={**params, "practice": {"opponent": "practice_player", "seat": seat,
-                                                                      "levels": {"B": "high"}}}, **base)
+                                                                      "levels": {"B": "high"},
+                                                                      **({"mode": mode} if mode else {})}}, **base)
         if opponent == "self":
             return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
                                        params={**params, "practice": {"opponent": "self", "seat": seat}}, **base)
         raise Refused(f"opponent must be one of {list(self.PRACTICE_OPPONENTS)} (the official levels L1-L3 are "
                       "never a practice opponent)")
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config ({first}, {practice_player}: part of the world's config).
+        PRACTICEMAX 11-02: without this hook core/practice.py refused every scene, {first} included."""
+        return None
 
     def practice_seats(self, cfg_practice, seat):
         """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
@@ -864,6 +916,10 @@ class Soccer:
 
     def spec(self, cfg, seat, m):
         out = self._spec(cfg, seat, m)
+        pr = (cfg.params or {}).get("practice") or {}
+        if pr.get("opponent") == "practice_player" and seat[0] == "B":   # it plays team B (you: A)
+            # practice only (PRACTICEMAX 11-02): the practice player's seat learns its mode (scene practice_player)
+            out["practice_player"] = {"mode": pr.get("mode") or PRACTICE_DEFAULT}
         if m.overhead:
             out["camera"] = {
                 "overhead": OH.calibration(seat[0]),
@@ -1041,15 +1097,29 @@ class Soccer:
                                     "at least %g m high, within %g deg of vertical) for %g s ends the fall"
                                     % (S.UP_Z, math.degrees(S.UP_TILT), S.UP_HOLD_S),
                           "attempt": "the trunk rising %g m above its lowest since the fall (or the last failed "
-                                     "attempt); it fails when the trunk sinks back below that low + %g m or after %g s"
-                                     % (S.ATTEMPT_RISE_M, S.ATTEMPT_RISE_M / 2, S.ATTEMPT_MAX_S),
+                                     "attempt); it fails when the trunk sinks back below that low + %g m and does not "
+                                     "rise %g m above it again within %g s (quick rise-and-fall cycles are one "
+                                     "attempt), or after %g s"
+                                     % (S.ATTEMPT_RISE_M, S.ATTEMPT_RISE_M / 2, S.ATTEMPT_RISE_M, S.ATTEMPT_MERGE_S,
+                                        S.ATTEMPT_MAX_S),
                           "incapable": "no attempt within %g s, or %d failed attempts (%d when another robot touched "
                                        "it while it was down): a removal penalty that does not count towards the "
                                        "increments" % (S.GETUP_START_S, S.GETUP_ATTEMPTS, S.GETUP_ATTEMPTS_DISTURBED),
                           "athlete": "your fallen robot's skill layer gets it up (the learned get-up; limp %g s, then "
                                      "runs of at most %g s with %g s limp between); your commands are refused until it "
                                      "stands" % (S.FALL_SETTLE_S, S.GETUP_RUN_S, S.LIMP_S),
-                          "allowed": "getting up is allowed in ready, set, playing and during an in-place penalty"},
+                          "allowed": "getting up is allowed in ready, set, playing and during any penalty",
+                          "removed_while_fallen": "a robot removed while it is fallen (incapable, or any removal while "
+                                                  "down) is put down at its penalty spot lying on its back with its "
+                                                  "body along the touchline (the whole robot outside the field, "
+                                                  "nobody holds it); it may get up there (Athlete: its skill layer "
+                                                  "does; Engineer: your rows act on it, its state shows penalized."
+                                                  "lying); once it has stood %g s it is held standing at the spot; "
+                                                  "its penalty ends only once it stands (lying, the penalty runs on "
+                                                  "past its time); a half's end clears it as every penalty"
+                                                  % S.UP_HOLD_S,
+                          "goal": "a fallen robot against the goalposts or net is not leaving the field (the fall "
+                                  "rules apply)"},
                       "stance": "feet (outer edges) more than %g x the shoulder width (%g m) apart for more than %g s: "
                                 "incapable (a removal penalty)" % (S.STANCE_FACTOR, round(m.w.shoulder_w, 3), S.STANCE_S),
                       "arms": "an arm or hand moving into the ball relative to the trunk (outside a fall or get-up; the goalkeeper in its "
@@ -1074,8 +1144,10 @@ class Soccer:
                                "camera's mount and intrinsics, no world pose (soccer-rc-12)"},
             "penalties": {"removal_s": S.PENALTY_S, "increment_s": S.PENALTY_INC_S, "ball_holding_s": S.HOLD_S,
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
-                          "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
-                                    "it ends your robot walks back onto the field itself" % S.HALF_W},
+                          "served": "beside your own penalty mark just outside your touchline (your y < -%g; robot N "
+                                    "at x = -%g + %g (N - 1)); when it ends your robot walks back onto the field itself "
+                                    "(a robot removed while fallen: see fallen_robots.removed_while_fallen)"
+                                    % (S.HALF_W, S.HALF_L - S.PEN_MARK, S.BENCH_SPACING_M)},
             "referee": {"robot_radius_m": S.ROBOT_R,
                         "distances": "from a robot's edge = the distance from its trunk centre minus robot_radius_m "
                                      "(the HSL GameController autoreferee's)",
