@@ -464,6 +464,15 @@ class TurnService(Service):
             self.set_turn(self.m.to_move())
         self.cond.notify_all()
 
+    def deadlines_now(self) -> dict:
+        """With the lock held: Service.deadlines_now + (core 0.5.13) `review_left_s`: what is left of the review window
+        of the seat whose review is due (yours when state.awaiting_review), else None; `game time` shows it."""
+        out = super().deadlines_now()
+        rd = getattr(self, "review_deadline", None)
+        out["review_left_s"] = (max(0.0, round(rd - time.monotonic(), 1))
+                                if rd is not None and self.phase == "play" and self.review_due is not None else None)
+        return out
+
     def on_t0(self):
         """The start barrier opened (core/phases.py): the preparation deadline and the wall-clock cap count from t0."""
         if self.phase == "prepare":

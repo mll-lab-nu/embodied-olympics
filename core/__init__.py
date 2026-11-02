@@ -6,9 +6,12 @@ no physics, and changes only in its own commits with a version bump (VERSION) an
 """
 VERSION = "0.5.13"  # 0.5.13 (DRONESCORE 11-02): the real-time `status` reply carries `deadlines` (prepare_left_s,
 # review_left_s, match_left_s, wall_cap_left_s), as the turn protocol's status and the frozen start / wait replies
-# already did: the instruction says "`game status` shows the current phase and the time left in it", and on 11-01 a
-# stunt-car, a drone and an SSL seat each looked there in vain (exprun 11-01). core/practice.compare_shapes sets the
-# key aside (a practice world has no phase clock). No match, replay or score changes.
+# already did: the instruction says "`game status` shows the current phase and the time left in it", and on 11-01
+# three real-time seats each looked there in vain (exprun 11-01). core/practice.compare_shapes sets the
+# key aside (a practice world has no phase clock). The seat's `game time` (core/game.py, Chi 11-02): one `status`
+# request, one line: the phase, the time left in it, the other clocks that count (`phase=prepare left=1442s
+# wall_cap_left=29180s`); the turn protocol's deadlines gain `review_left_s` (the window of the review due). No match,
+# replay or score changes.
 # 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
 # turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
 # L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
