@@ -1420,6 +1420,26 @@ def placing_key(result):
     return (1, -g, result["last_gate_time_s"] if g else math.inf)
 
 
+PROGRESS_TIME_WEIGHT = 0.5     # an unfinished flight's time term: at most half a gate crossing (revision 16)
+
+
+def course_progress(result, limit):
+    """The score of one flight (revision 16, sport.toml [score]): one number in [0, 2) that orders flights as
+    placing_key does (F9U C.6.3 a, C.6.5: the finishers first, by time; then the others by their progress, then the
+    time of it). A finished flight: 1 + (limit - its time) / limit, in [1, 2). An unfinished one: (g + 0.5 x (limit -
+    the time at its last gate) / limit) / (3 N + 1), below 1, where g = its gate crossings in order (the whole part of
+    the score x (3 N + 1) is g); no gate: 0. A flight disqualified in a shared heat: 0."""
+    if result.get("disqualified"):
+        return 0.0
+    if result["finished"]:
+        return 1.0 + (limit - result["finish_time_s"]) / limit
+    g, total = int(result["gates_passed"]), int(result["gates_total"])
+    if g <= 0 or total <= 0:
+        return 0.0
+    t = min(max(float(result["last_gate_time_s"]), 0.0), limit)
+    return (g + PROGRESS_TIME_WEIGHT * (limit - t) / limit) / total
+
+
 def heat_slots(kind, seats, n, seed):
     """Start slots of the n-th counted heat of a shared event (slot 0 = leftmost facing gate 1; a restart keeps the
     slots of the heat it restarts and does not advance n). race: rotated by one slot per heat, so every seat starts

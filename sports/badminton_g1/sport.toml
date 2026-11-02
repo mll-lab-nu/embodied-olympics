@@ -111,6 +111,13 @@ levels = [1]                           # level 1 = the reference (opponent.LEVEL
 [formats.duel]                         # two seats, identical robots, each in its own frame
 seats = ["A", "B"]
 first = ["A", "B"]                     # the first server (Law 6, D7); the runner plays both orders
+[platform_seat]                        # Chi 11-02 (PLATSEAT option A): the reference G1's two planning processes
+cpus = 2                               # (opponent.py ProcessPoolExecutor, format match: opponent = true) get 2 vCPU of their
+                                       # own (one each) in the world's container (RO_PLATFORM_CPUS; the world's other
+                                       # threads and processes leave them, core/workers.leave_platform_cpus; before, they
+                                       # shared the world's CPUs at nice 10); the opponent itself stays in the world (no
+                                       # core platform-seat program), as before
+measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size"
 
 [tracks]                               # the one track mapping (decided 10-21, fwspec decision 5)
 athlete = "high"

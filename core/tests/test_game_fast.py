@@ -7,6 +7,7 @@ the image, behind a short launcher.
   - the same output, exit status and requests as before, per subcommand (golden text recorded with the `game` of
     core 0.5.0: fixture_game/golden.json; record again with --record OLD_CORE_DIR, a directory holding that core's
     game.py, client.py and taskspec.py);
+  - core 0.5.14: `game time`, one line from one `status` request (the golden `usage` text carries its lines);
   - the JSON helpers equal json.loads / json.dumps; the seat settings equal taskspec.seat_settings;
   - the identity headers equal ro_client's, so the review rule holds: a review from the agent's shell is accepted, one
     from a program refused (core/sources.py);
@@ -452,6 +453,119 @@ def test_timing_per_call_and_a_shell_loop():
         svc.end("collected")
         tc.finish(svc)
         srv.shutdown()
+
+
+# ------------------------------------------------------------------ `game time` (core 0.5.14, Chi 11-02)
+RT = {"phase": "prepare", "world": "frozen", "step": 0, "done": False, "ready": {"A": False, "B": False}}
+DL = {"prepare_left_s": 1442.7, "review_left_s": None, "match_left_s": None, "wall_cap_left_s": 29180.2}
+TB = {"seat": "A", "phase": "play", "turn": "you", "your_turn": True, "awaiting_review": False, "done": False,
+      "clock_left_s": 812.4, "opponent_clock_left_s": 790.0}
+TIME_CASES = [   # name, the status reply (code, body), exit code, the line (stdout) or a piece of stderr
+    ("rt_prepare", (200, {**RT, "deadlines": DL}), 0, "phase=prepare left=1442s wall_cap_left=29180s"),
+    ("rt_prepare_unopened", (200, {**RT, "deadlines": {**DL, "prepare_left_s": None}}), 0,
+     "phase=prepare left=not_started wall_cap_left=29180s"),
+    ("rt_running", (200, {**RT, "phase": "running", "world": "running",
+                          "deadlines": {**DL, "prepare_left_s": None, "wall_cap_left_s": 27311.9}}), 0,
+     "phase=running left=none wall_cap_left=27311s"),
+    ("rt_running_limit", (200, {**RT, "phase": "running", "deadlines": {**DL, "prepare_left_s": None,
+                                                                         "match_left_s": 1630.4}}), 0,
+     "phase=running left=1630s wall_cap_left=29180s"),
+    ("rt_review", (200, {**RT, "phase": "review", "deadlines": {**DL, "prepare_left_s": None, "review_left_s": 41.9,
+                                                                 "match_left_s": 1630.4, "wall_cap_left_s": 27210.0}}),
+     0, "phase=review left=41s match_left=1630s wall_cap_left=27210s"),
+    ("rt_over", (200, {**RT, "phase": "over", "done": True, "reason": "score_limit", "post_match": POST_MATCH,
+                       "deadlines": {k: None for k in DL}}), 0, "phase=over reason=score_limit"),
+    ("tb_prepare", (200, {"state": {**TB, "phase": "prepare", "turn": "start", "your_turn": False},
+                          "deadlines": {**DL, "prepare_left_s": 290.0}}), 0,
+     "phase=prepare left=290s wall_cap_left=29180s"),
+    ("tb_your_turn", (200, {"state": TB, "deadlines": {**DL, "prepare_left_s": None}}), 0,
+     "phase=play left=none turn=you clock_left=812s opponent_clock_left=790s wall_cap_left=29180s"),
+    ("tb_review", (200, {"state": {**TB, "turn": "review", "awaiting_review": True},
+                         "deadlines": {**DL, "prepare_left_s": None, "review_left_s": 118.0}}), 0,
+     "phase=play left=none turn=review review_left=118s clock_left=812s opponent_clock_left=790s "
+     "wall_cap_left=29180s"),
+    ("tb_opponent", (200, {"state": {**TB, "turn": "opponent", "your_turn": False},
+                           "deadlines": {**DL, "prepare_left_s": None, "review_left_s": 30.0}}), 0,
+     "phase=play left=none turn=opponent clock_left=812s opponent_clock_left=790s wall_cap_left=29180s"),
+    ("old_service", (200, {**RT, "phase": "running"}), 1, "gives no time left"),
+    ("error", (502, b"Bad gateway"), 1, "did not answer"),
+]
+
+
+def test_game_time_one_line_for_both_protocols():
+    """`game time`: one GET status, one line (the current phase, the time left in it, the other clocks), for the
+    real-time reply ({now keys, deadlines}) and the turn-based one ({state, deadlines}); exit 1 with a message when the
+    service gives no deadlines (an older core) or does not answer; the post-match step on stderr as `game status`."""
+    stub, prog = Stub(), program_dir()
+    _, cmd = seat_new(tempfile.mkdtemp(prefix="game-views-"))
+    env_ = {**os.environ, "SIM_URL": stub.url, "SEAT": "A", "RO_PROGRAM_DIR": str(prog)}
+    for k in ("http_proxy", "HTTP_PROXY", "PYTHONPATH"):
+        env_.pop(k, None)
+    try:
+        for name, reply, code, want in TIME_CASES:
+            stub.run([reply])
+            p = subprocess.run(cmd + ["time"], capture_output=True, text=True, timeout=60, env=env_, cwd=prog)
+            assert p.returncode == code, (name, p.returncode, p.stdout, p.stderr)
+            if code == 0:
+                assert p.stdout == want + "\n", (name, p.stdout, want)
+            else:
+                assert want in p.stderr and p.stderr.startswith("game time: ") and not p.stdout, (name, p.stderr)
+            assert [(r["method"], r["path"]) for r in stub.seen] == [("GET", "/A/status")], (name, stub.seen)
+            assert ("POST-MATCH STEP" in p.stderr) == (name == "rt_over"), (name, p.stderr)
+    finally:
+        stub.close()
+
+
+def game_time_live(url):
+    d, cmd = seat_new(tempfile.mkdtemp(prefix="game-views-"))
+    e = {**os.environ, "SIM_URL": url, "SEAT": "A", "RO_PROGRAM_DIR": str(program_dir())}
+    p = subprocess.run(cmd + ["time"], capture_output=True, text=True, timeout=60, env=e)
+    assert p.returncode == 0 and p.stdout.count("\n") == 1, (p.returncode, p.stdout, p.stderr)
+    return dict(kv.split("=", 1) for kv in p.stdout.split())
+
+
+def test_game_time_against_the_real_services():
+    """The live services (core/realtime.py, core/turn.py behind core/http.py): preparation left counts down from the
+    preparation window, the review left from the review window, the chess clock is the seat's; `over` at the end."""
+    from core.http import make_server
+    import test_core as tc
+    for proto in ("realtime", "turn"):
+        svc, post = tc.service(["A", "B"], fmt="duel") if proto == "realtime" else tc.turn_service(["A", "B"])
+        srv = make_server(svc, ("A", "B"), {}, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_address[1]}"
+        try:
+            prep = svc.prep_window()
+            t = game_time_live(url)
+            assert t["phase"] == "prepare" and 0 <= int(t["left"][:-1]) <= prep, (t, prep)
+            post["start"]("A", {})
+            post["start"]("B", {})
+            if proto == "realtime":
+                end = time.time() + 30
+                while svc.phase not in ("review", "over") and time.time() < end:
+                    time.sleep(0.01)
+                assert svc.phase == "review", svc.phase
+                t = game_time_live(url)
+                assert t["phase"] == "review" and 0 <= int(t["left"][:-1]) <= svc.review_window(), t
+                post["resign"]("A", {"confirm": True})
+            else:
+                t = game_time_live(url)
+                assert t["phase"] == "play" and t["left"] == "none" and t["turn"] == "you", t
+                assert abs(int(t["clock_left"][:-1]) - svc.seats["A"].clock_left()) <= 2, t
+                post["act"]("A", {"v": 0.5})
+                t = game_time_live(url)
+                assert t["turn"] == "review" and 0 <= int(t["review_left"][:-1]) <= svc.review_window(), t
+                post["resign"]("A", {"confirm": True})
+            end = time.time() + 30
+            while svc.phase != "over" and time.time() < end:
+                time.sleep(0.01)
+            t = game_time_live(url)
+            assert t["phase"] == "over" and "left" not in t and "wall_cap_left" not in t, t
+        finally:
+            if svc.phase != "over":
+                svc.end("collected")
+            tc.finish(svc)
+            srv.shutdown()
 
 
 def record(old: Path):

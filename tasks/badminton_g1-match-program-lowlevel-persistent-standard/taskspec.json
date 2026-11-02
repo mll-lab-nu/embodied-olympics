@@ -52,7 +52,8 @@
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 0
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the two planning processes pinned to 1, 2, 4, 8 and 16 vCPU of their own (L1, two seeds, x20): a plan 1.7-1.8 s on average (p99 4.1-4.3 s, single-threaded, CPU / wall 0.995) at every size, the same scores at every size",
+   "vcpu": 2
   },
   "practice_players": {
    "count": 1,
@@ -67,7 +68,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 33,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {

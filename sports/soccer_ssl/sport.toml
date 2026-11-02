@@ -151,6 +151,14 @@ formats = ["match"]                   # plays as a player seat: its program (plu
                                       # platform_seat.TRACK_CPUS, a whole L3 domain since #503), its view after every step at
                                       # the seat's latency, its commands received like the player's acts (r = the step
                                       # the world is at when they arrive, in effect at r + L) and recorded
+cpus = 2                              # Chi 11-02 (PLATSEAT option A): the measured size of levels L1-L3 (one core for the
+                                      # program, one for the pipe and the system threads)
+level_cpus = { "4" = 8 }              # core 0.5.13 (PLATCPU): level 4 (TIGERs Sumatra, a JVM; not a task level) measured 8:
+                                      # seed 7401 lost 0:8 at 1-2 vCPU, 0:1 from 4 (knee about 4, 2 seeds only: OPEN). The
+                                      # tasks stay sized for L1-L3 (2); a level-4 run reserves 8 (TaskSpec by_level; the
+                                      # framework backends, tools/pool_alloc.py alloc --platform 8) and refuses to start
+                                      # when pinned to fewer (core/platform_seat.pinned_short)
+measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): levels L1-L3, 6 matches per size at 1, 2, 4, 8 and 16 vCPU (x1, sslreal/seat-main 20e308c1f): the program 0.6-0.8 ms per 10 ms step (p99 2.4-3.2 ms), replies received 0.007-0.03 steps late on average (p99 1 step) at every size, 30/30 replays identical; level 4 (level_cpus): 8 vCPU, its scores weak at 1-2 vCPU and level from 4 (2 seeds, open)"
 
 [devworld]                            # the practice world (core/practice.py; plugin practice_config / practice_set /
                                       # practice_scene / practice_truth): public opponents only (decided 10-21)
