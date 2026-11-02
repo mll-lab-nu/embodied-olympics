@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b87d324840ef15e64a7de54634dffc50ceffd1f98f1a4aba9928419c2287da9f",
+   "digest": "sha256:564944ad8df86fb9fae4d4911a944f4c8c2dc496ac45ae878250324d283e4e55",
    "in": "official_runtime",
    "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:70931731dd8d4be736af3675c63517da8e2caa71da9ef80538f5a4955a09512f",
+   "digest": "sha256:2787acccd8e8212b244c2c945f0a58d74f3a19953c500cb93e17de5560dd056d",
    "ref": "drone-judge@drone-race-17+core-0.2"
   },
   "official_runtime": {

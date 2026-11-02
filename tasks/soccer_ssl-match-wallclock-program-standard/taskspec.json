@@ -60,7 +60,7 @@
   },
   "practice_players": {
    "count": 1,
-   "vcpu_each": 1
+   "vcpu_each": 8
   },
   "seats": {
    "count": 1,
@@ -71,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 33,
+  "total_vcpu": 40,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -96,7 +96,8 @@
    "max_worlds": 2,
    "opponents": [
     "none",
-    "practice_player"
+    "practice_player",
+    "champion"
    ],
    "realtime_rehearsal": true
   }

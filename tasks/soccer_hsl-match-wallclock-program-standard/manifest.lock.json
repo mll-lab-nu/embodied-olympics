@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5a03884c38737ff62acaac950019584e490eb581987937f7584d4f3f30d42aab",
+   "digest": "sha256:d3a65013bda5495589e4905371c482997716020763b7401b5a51fe2920f126ab",
    "in": "official_runtime",
    "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:fc0b97b81cbc7c19cf367e10cef37d5a3bce45c47c342ade3b69231b52946e36",
+   "digest": "sha256:dbfd6a7474738f57809f15e9d4e64efd4fac1dae70299ba6b32bcceec7ba178b",
    "ref": "soccer_hsl-judge@soccer-rc-12+core-0.2"
   },
   "official_runtime": {

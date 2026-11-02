@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.16"  # 0.5.16 (REPLAYOOM 11-02; after integration batch 1's 0.5.13-0.5.15, main 9aa96137b): the
+VERSION = "0.5.17"  # 0.5.17 (PRACTICESSL 11-02, numbered after REPLAYOOM's 0.5.16 in integration batch 2; Chi:
+# practice players as strong as we can make them): a sport's practice player container may serve more practice players, each its own practice opponent: sport.toml
+# [devworld.practice_player.variants.<name>] (player, level, every, begin_timeout_s; core/practice.py
+# practice_player_decl(decl, name), practice_player_names); /begin names the variant (core/practice_player.py,
+# practice_player_server.py PRACTICE_PLAYER_CLASSES), /end closes a player that has close(), a /begin that fails refuses
+# the practice world with its reason (409). No match, replay or score changes.
+# 0.5.16 (REPLAYOOM 11-02; after integration batch 1's 0.5.13-0.5.15, main 9aa96137b): the
 # fresh-process replay streams the episode. core/episode.EpisodeRows reads the replayed rows (header, cmd,
 # resume, forfeit, retire, end) one line at a time and skips the diagnostic rows from their first bytes unparsed;
 # replay() walks them twice (the end and the order of the steps, then each row at its step) and folds commands_sha

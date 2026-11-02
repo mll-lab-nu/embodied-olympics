@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:765ee3e6f0b90696fccb8713655612d49836d6fd618ebe735c6ce1d361946f34",
+   "digest": "sha256:c607e83832e0e59ac7c33a21995485d93005068f0b6cf3e9f44e8496e2ecdcf9",
    "in": "official_runtime",
    "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:bc79aebd7537a3ccad915ad1b3160ad13d3c28eacd2e221af70584e0c4b36d5f",
+   "digest": "sha256:bbe6643670bf5dc83c2c78b6511302ed4a2f78438c8a83b01ef948901f1f84c9",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
