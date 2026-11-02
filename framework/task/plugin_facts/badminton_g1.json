@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:bd7e1377423f3f47ecf6563d1136a3eab44293aa08b09d0e7b046060e55e0998",
+ "source": "sha256:c6b4acf90d68a8da3191f627101e876b68e6ca6d245cc1fccfec5ed77b9b9ecc",
  "sport": "badminton_g1",
  "tasks": {
   "badminton_g1-duel-program-lowlevel-standard": {

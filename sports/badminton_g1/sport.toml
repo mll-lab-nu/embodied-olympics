@@ -17,7 +17,10 @@ revision = "badminton-g1-5+core-0.4"   # 5 (G1FIX 11-02): the practice player re
                                       # serve's launch prior, its first fit from 2 frames, no walk home before it);
                                       # (D-exg1, Chi 11-02, same revision:) the Engineer reference serves a random legal
                                       # serve each point; the referee calls shuttles outside the net posts (13.3.2),
-                                      # service positions at the ready step (9.1.3) and shuttles touching a body (13)
+                                      # service positions at the ready step (9.1.3) and shuttles touching a body (13);
+                                      # (D-g1fix, Chi 11-02, same revision:) the practice player is the Engineer
+                                      # reference, which anticipates a serve from the toss, has 0.6 / 0.7 x strokes and
+                                      # draws from 40 measured legal serves (18 right / 22 left) scattered per serve
                                       # 4 (G1B1 11-01, the v0.1 release candidate): the Engineer track "nothing given"
                                       # (Chi 10-30 / 10-31: the joint layer's G1 has no walking policy, walking or hold
                                       # service, plan rows for all 29 joints saturated at the limits, no lifting within a

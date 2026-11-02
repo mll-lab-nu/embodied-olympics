@@ -35,7 +35,8 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `scene.py`, `perceive.py` | the head cameras' drawing; cork detection and the ray fit |
 | `navigate.py`, `waiting.py` | walking (copies of beach volleyball's, byte-identical) |
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
-| `practice_player/partner.py` | the black-box practice player (its own container; never in the simulator or the seat) |
+| `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
+| `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
 | `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
