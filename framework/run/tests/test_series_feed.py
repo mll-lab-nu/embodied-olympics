@@ -178,6 +178,14 @@ class Previous(unittest.TestCase):
         prev = sf.previous(fixture, store, tmp)
         self.assertEqual(set(prev), {"A"})
         self.assertEqual((prev["A"]["seat"], prev["A"]["position"], prev["A"]["run_dir"]), ("B", 1, rd))
+        # the line decides when the previous fixture names it (two seats with identical states share one snapshot)
+        store.put(tar, {"digest": "sha256:" + "1" * 64, "entries": []}, "FX-1/run-1", "A")
+        canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L2"}, "B": {"line": "L1"}}})
+        self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "B")
+        canon.write_json(rd / "fixture.json", {"carry_in": {"A": {"line": "L1"}, "B": {"line": "L2"}}})
+        self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "A")
+        canon.write_json(rd / "fixture.json", {})                  # no lines there: A is among the producers
+        self.assertEqual(sf.previous(fixture, store, tmp)["A"]["seat"], "A")
         self.assertEqual(sf.previous({"continuity": "fresh", "carry_in": {"A": "none"}}, store, tmp), {})
 
 

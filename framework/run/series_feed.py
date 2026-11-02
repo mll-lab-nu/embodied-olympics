@@ -16,9 +16,9 @@ persistent line gets its previous match's statistics and recording, as informati
                                       where the task gives the practice sandbox, `ro_practice.replay()` plays it back
                                       in the seat's own process.
 
-Which match is the previous one: the fixture's carry_in names, per seat, the Run whose carry-out it carries (from_run)
-and the snapshot, whose store record says which seat of that Run produced it (a seat may change sides between
-matches). A seat at position 1, or without a from_run, gets no feed. The feed is the platform's: it is written outside
+Which match is the previous one: the fixture's carry_in names, per seat, its line and the Run whose carry-out it
+carries (from_run); the seat it played there is the seat of the same line in that Run's fixture (a seat may change
+sides between matches), else the seat the snapshot's store record names. A seat at position 1, or without a from_run, gets no feed. The feed is the platform's: it is written outside
 the carried paths (/app/output, $HOME) and never counts against the carried-state cap, and it is rebuilt from the
 previous Run's sealed files for every match (nothing the seat changes there carries over).
 
@@ -81,14 +81,19 @@ def previous(fixture: dict, store, runs_dir: Path) -> dict:
         rd = Path(runs_dir) / c["from_run"]
         if not (rd / "world").is_dir():
             continue
-        prev_seat = s
-        try:
-            meta = store.meta(c["snapshot"]) or {}
-        except ValueError:
-            meta = {}
-        for p in meta.get("produced_by") or []:
-            if p.get("run_id") == c["from_run"] and p.get("seat"):
-                prev_seat = p["seat"]
+        prev_seat = None
+        prev_fx = canon.read_json(rd / "fixture.json") or {}
+        for ps, pc in (prev_fx.get("carry_in") or {}).items():     # the seat of the same line then (exact)
+            if isinstance(pc, dict) and c.get("line") and pc.get("line") == c.get("line"):
+                prev_seat = ps
+        if prev_seat is None:               # else the seat that produced the snapshot (identical states of two seats
+            try:                            # give one snapshot: then this seat's own name if it is among them)
+                meta = store.meta(c["snapshot"]) or {}
+            except ValueError:
+                meta = {}
+            cands = [p["seat"] for p in meta.get("produced_by") or []
+                     if p.get("run_id") == c["from_run"] and p.get("seat")]
+            prev_seat = s if (s in cands or len(set(cands)) != 1) else cands[0]
         pos = c.get("position")
         out[s] = {"run_dir": rd, "run_id": c["from_run"], "seat": prev_seat,
                   "position": (int(pos) - 1) if isinstance(pos, int) and pos > 1 else None}
