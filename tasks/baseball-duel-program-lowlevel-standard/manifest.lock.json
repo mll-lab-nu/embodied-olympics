@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:571bdf50e05f231bbae41ec63fdb7324b1cc9013eb181481d0375c5517d85e0b",
+   "digest": "sha256:bdd6d8e79f9842ab6dccffd84a41e424e556a28982f904af54da726012251069",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.17"
+   "ref": "eo-host@0.5.18"
   },
   "judge": {
-   "digest": "sha256:931d8abf883b551a34c14891f107b6a1ea2140f07d27b560a27395436ccbc0ed",
+   "digest": "sha256:d859482238f58c86361e0be9609faa6be668705746c21250a544e4291d59f2c4",
    "ref": "baseball-judge@baseball-g1-11+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1d11abaf98db2c62ad00dad68700d5bcdbf4748f9899bc4e3bef3f52212cafda",
+   "digest": "sha256:d1474fa9805811293de6cae186b8e81e88eec8a679835a5d27396674df86133f",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:733f1e9745eda4b27e5181ce8b72c5bc350ce7768c70503e99154dcfec651144",
+   "digest": "sha256:88fc600816b88dc22cc34a0222ace9d4f7b798391e21ea3157d39efb0263388e",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.17"
+   "ref": "renderers@0.5.18"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:69f7634d5a7d721619e3b5a83bdd581861e2ef5193a71ed6584d1c0b98585e18",
+   "digest": "sha256:7968824ebd84d6b4f512191fbc35f6c4111fbf11b074688a4b6149bdee08524e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,12 +69,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:59ed09bc818b2b5670a1aab38eac7c492d7b991e8ba163b30e54158c7a430e3b",
+  "digest": "sha256:a2123f7edbecf6b4d586f674eca0d18dd9e28386ff59bf60cf0352490188be33",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.17",
+  "core": "0.5.18",
   "gaps": [
    {
     "path": "slots.first.meaning",

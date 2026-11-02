@@ -282,6 +282,35 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
     return listing(text, "or")
 
 
+def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
+    """The short-scene hint (Chi 11-02): only for a practice world that takes /set (sport.toml [devworld] set, the
+    plugin's practice_set; core/practice.py). [devworld] set_scene names what /set places (a short phrase);
+    set_opponents lists the practice opponents /set works with (default: every one)."""
+    dw = (ctx.get("decl") or {}).get("devworld") or {}
+    pkg, sidecar = bool(ctx.get("pkg_open")), bool(ctx.get("sidecar_opponents"))
+    if not dw.get("set") or not (pkg or sidecar):
+        return None
+    opps = list(dict.fromkeys(opponents))
+    allowed = dw.get("set_opponents")
+    works = [o for o in opps if allowed is None or o in allowed]
+    if not works:
+        return None
+    if len(opps) <= 1:
+        against = ""
+    elif works == opps:
+        against = ", against any of the practice opponents"
+    elif works == ["none"]:
+        against = ", in a world without an opponent"
+    else:
+        against = ", against " + listing([f"`{o}`" for o in works], "or")
+    how = ("`game practice set` (or a world's `set` in `/opt/practice`)" if pkg and sidecar
+           else "`game practice set`" if sidecar else "a world's `set` in `/opt/practice`")
+    what = f": {dw['set_scene']}" if dw.get("set_scene") else ""
+    then = "then play it for a few seconds" if realtime else "then play on from there"
+    return (f"- You can reset a practice world and set up a short scene with {how}{what}{against}; {then}. You need "
+            "not play whole matches.")
+
+
 def skills_off(ctx) -> list[str]:
     """The skills `game spec` names but marks unavailable for this match (the plugin facts' skills_available: a spec
     section whose `available` list names which of its skills the seat's robots have; framework/task/facts.py)."""
@@ -845,6 +874,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         prac.append("- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own "
                     "programs.")
+    scene = scene_line(ctx, [*sb_opp, *sc_opp], f["realtime"])
+    if scene:
+        prac.append(scene)
     if ctx.get("pkg_open") or sc_opp:
         prac.append("- Practice results never count, and the official opponent's code, state and settings are not "
                     "available in practice.")

@@ -581,6 +581,10 @@ def test_reference_play_acts_every_step():
     assert pl.loop["acts"] == seat.acts and set(pl.loop["lead"]) == {1}          # every act from the state before it
     assert seat.acts >= 0.95 * seat.steps, (seat.acts, seat.steps)                 # an act at (almost) every step
     assert m.ev.success() == 1, m.ev.total()
+    # stuntcar-13: the straight practice hop measured both front yaw jets from the INS alone (no hidden state)
+    P = pl.pilot
+    assert pl.yaw_cal and sorted(pl.yaw_cal) == sorted(P.YAW), pl.yaw_cal
+    assert all(0.8 < v < 3.0 for v in pl.yaw_cal.values()), pl.yaw_cal
 
 
 def test_exploit_start_bounce_is_no_jump():
