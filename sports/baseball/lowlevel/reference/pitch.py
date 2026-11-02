@@ -6,8 +6,8 @@ The tables (tables.json.gz, beside this file): the pitcher's hand throws and the
 the match's world (our calibration, sports/baseball/calibrate.py: a base throwing motion stretched, pitched and turned
 over a grid, every physics step's release recorded; the platform's grid of swings, heights by places across the plate,
 each optimised for its contact with its legs' offsets from the stance), trimmed to the releases that keep the ball in
-the hand. At run time the joint interface only: a pitch is the cell and release nearest the request; a swing blends
-the stored swings around its contact (their rows and their legs' offsets alike). The
+the hand. At run time the joint interface only: a pitch is the cell and release nearest the request; a swing is the
+stored swing whose contact is nearest the request (its rows and its legs' offsets). The
 rows are joined to where the arms' targets are, with their speeds, and the upper body's gravity and velocity torques
 (the toolkit's kinematics library on this robot's model: /opt/ro/g1_batter.xml, g1_fielder.xml) asked for as target
 offsets at the platform's gains (no gravity compensation on the joints the player commands: a target off the posture
@@ -189,56 +189,22 @@ def pitch(speed, elevation, azimuth, *, state, spec):
 
 
 # ------------------------------------------------------------------ swing
-def _bilinear(C, u):
-    n, m = C.shape[:2]
-    i, j = (min(int(u[k]), size - 2) if size > 1 else 0 for k, size in enumerate((n, m)))
-    a, b = u[0] - i, u[1] - j
-    i1, j1 = min(i + 1, n - 1), min(j + 1, m - 1)
-    return (1 - a) * (1 - b) * C[i, j] + a * (1 - b) * C[i1, j] + (1 - a) * b * C[i, j1] + a * b * C[i1, j1], \
-        (i, j, a, b)
-
-
-def _solve(f, target, hi):
-    lo = 0.0
-    if hi <= 0.0 or target <= f(lo):
-        return lo
-    if target >= f(hi):
-        return hi
-    for _ in range(30):
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if f(mid) < target else (lo, mid)
-    return 0.5 * (lo + hi)
-
-
-def _blend(height, y):
-    """The stored swings around the contact (height, y) blended row by row, their legs' offsets alike (a swing
-    without them: zeros; None if none has them), and its time from row 0."""
-    G = T["swing"]
-    C = np.array([[(s["contact"]["z"], s["contact"]["y"]) for s in row] for row in G])
-    n, m = C.shape[:2]
-    u = [0.0, 0.0]
-    for _ in range(6):
-        u[0] = _solve(lambda a: _bilinear(C, (a, u[1]))[0][0], height, n - 1)
-        u[1] = _solve(lambda b: _bilinear(C, (u[0], b))[0][1], y, m - 1)
-    _, (i, j, a, b) = _bilinear(C, u)
-    ws = [(G[min(i + di, n - 1)][min(j + dj, m - 1)], w) for di, dj, w in
-          ((0, 0, (1 - a) * (1 - b)), (1, 0, a * (1 - b)), (0, 1, (1 - a) * b), (1, 1, a * b)) if w > 1e-9]
-    R = [np.asarray(s["rows"], float) for s, _ in ws]
-    Lg = [np.asarray(s["legs"], float) if s.get("legs") else np.zeros((len(r), 12)) for (s, _), r in zip(ws, R)]
-    k = max(len(r) for r in R)
-
-    def pad(X):
-        return np.vstack([X, np.repeat(X[-1:], k - len(X), axis=0)])
-    legs = sum(w * pad(x) for (_, w), x in zip(ws, Lg)) if any(s.get("legs") for s, _ in ws) else None
-    return sum(w * pad(r) for (_, w), r in zip(ws, R)), legs, sum(w * s["contact"]["t"] for s, w in ws)
+def _nearest(height, y):
+    """The stored swing whose contact is nearest (height, y): its rows, its legs' offsets (None without them) and its
+    contact's time from row 0. No blend: the stored swings' contacts, measured under open control, stray from the
+    grid's targets (the grid folds), and a blend of such different swings misses and falls where each of them stays
+    up handed over (calibrate.py reference keeps only those)."""
+    s = min((s for row in T["swing"] for s in row),
+            key=lambda s: math.hypot(s["contact"]["z"] - height, s["contact"]["y"] - y))
+    return np.asarray(s["rows"], float), np.asarray(s["legs"], float) if s.get("legs") else None, s["contact"]["t"]
 
 
 def swing(t, height, y, *, state, spec):
-    """The blended swing timed for its contact at match time t (started at the next step at the latest: a swing asked
-    too late meets the pitch late), its rows led by SLACK rows holding the arms where they are: a command that arrives
+    """The nearest stored swing timed for its contact at match time t (started at the next step at the latest: a
+    swing asked too late meets the pitch late), its rows led by SLACK rows holding the arms where they are: a command that arrives
     up to SLACK steps after its row 0 (the world runs on while the request travels) skips only those, and the swing
     keeps its timing. Its legs' offsets from the swing's first row (none before it)."""
-    rows, legs, t_contact = _blend(height, y)
+    rows, legs, t_contact = _nearest(height, y)
     now = np.asarray(state["targets"], float)[UPPER]
     Q, lead = lead_in(now, rows)
     k0 = max(int(round((t - t_contact) / DT)) - lead, int(state["k"]) + 1)
