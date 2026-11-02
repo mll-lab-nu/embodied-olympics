@@ -11,6 +11,10 @@ Events (from the world, in time order):
   antenna   {t}                                                               the ball touched an antenna
   land      {t, point, top}                                                   the ball touched the sand
   toss      {robot, side, t}                                                  the server tossed it
+  bump      {robots: [i, j], sides: [si, sj], t, point}                       two robots in contact (the plugin's,
+                                                                              sampled every control step)
+A touch also carries near: the robots of the other side standing past the net's plane within INTERFERE_M of the ball
+(the plugin's; for 11.2).
 A side is -1 or +1: the half of the court (x < 0 or x > 0) it defends at the moment. The service hit is the server's
 palm touch after its toss (service_hit).
 """
@@ -26,6 +30,12 @@ from court import HALF_L, HALF_W, NET_TOP, in_court
 ONE_ACTION_S = 0.08              # contacts of one robot this close in time are one hit (9.2.2.1-2, the two palms)
 SERVE_S = 5.0                    # 12.4.4
 NEAR_NET = 1.0                   # m: a blocker is this close to the net (14.1.1)
+HOLD_S = 0.2                     # s: one hit's contacts lasting longer than this from its first are a catch (9.2.2);
+                                 # the longest one hit in 320 reference matches (both sides): 0.112 s
+INTERFERE_M = 1.0                # m: a robot past the net's plane this close (horizontally, its pelvis) to the ball
+                                 # when an opponent hits it hinders that hit (11.2): our choice (the rules give no
+                                 # distance), about a G1's arm reach (0.6 m) and its half width (0.25 m) round the
+                                 # hitter's swing; farther off, being there is no fault
 
 
 @dataclass
@@ -52,10 +62,12 @@ def decide(r: Rally, ev: dict):
         r.tossed, r.toss_t = True, ev["t"]
         return None
     if kind == "touch" and service_hit(r, ev):
-        return serve_position(r, ev) or start_play(r, ev)
+        return hinder(r, ev) or serve_position(r, ev) or start_play(r, ev)
     if kind == "touch":
-        return (touch_before_serve(r, ev) or block_on_serve(r, ev) or reach_over(r, ev)
+        return (touch_before_serve(r, ev) or hinder(r, ev) or block_on_serve(r, ev) or reach_over(r, ev)
                 or count_hit(r, ev))
+    if kind == "bump":
+        return opponent_contact(r, ev)
     if kind == "net":
         return net_touch(r, ev)
     if kind == "cross":
@@ -104,7 +116,7 @@ def serve_position(r: Rally, ev):
 
 def start_play(r: Rally, ev):
     r.served, r.owner, r.hits, r.last_side = True, r.serving_side, 1, r.serving_side
-    r.last = dict(ev, kind="serve")
+    r.last = dict(ev, kind="serve", t0=ev["t"])
     r.attack_done = True
     return None
 
@@ -122,9 +134,11 @@ def touch_before_serve(r: Rally, ev):
 
 
 def is_block(r: Rally, ev) -> bool:
-    """14.1.1: a contact close to the net, above its top, with a ball coming from the opponent."""
-    return (ev["part"] == "palm" and abs(ev["robot_x"]) < NEAR_NET and ev["palm_z"] > NET_TOP
-            and r.owner == -ev["side"])
+    """14.1.1: a contact close to the net, above its top, with a ball coming from the opponent; by any part of the robot
+    (14.1.1: blocking is reaching higher than the top of the net, with any part of the body; before this, the palms
+    only: a forearm or a wrist above the net met the service unjudged, 14.5). The part's height is its centre's
+    (palm_z: the palm's, else the part's)."""
+    return abs(ev["robot_x"]) < NEAR_NET and ev["palm_z"] > NET_TOP and r.owner == -ev["side"]
 
 
 def block_on_serve(r: Rally, ev):
@@ -148,6 +162,9 @@ def count_hit(r: Rally, ev):
     side, last = ev["side"], r.last
     if last and last.get("robot") == ev["robot"] and ev["t"] - last["t"] < ONE_ACTION_S:
         last["t"] = ev["t"]                                 # the same action (both palms, a long contact)
+        if ev["t"] - last.get("t0", ev["t"]) > HOLD_S:     # 9.2.2: the ball is hit, not caught or thrown: one hit's
+            return fault(r, side, "9.2.2",                  # contacts longer than HOLD_S (the ball resting on a palm)
+                         "held the ball: one hit's contacts lasted over 0.2 s (caught or carried)")
         return None
     if side == r.serving_side and not r.received:
         return fault(r, side, "12.7.2", "the service touched a player of the serving team")
@@ -160,7 +177,7 @@ def count_hit(r: Rally, ev):
     r.hits += 1
     if r.hits == 1:
         r.blocked = block
-    r.last, r.last_side = dict(ev, block=block), side
+    r.last, r.last_side = dict(ev, block=block, t0=ev["t"]), side
     r.attack_done = ev["vx"] * side < 0 or r.hits >= 3       # 13.1.1: the hit directs the ball towards the opponent
     if r.hits > 3:
         return fault(r, side, "9.3.1", "four hits")
@@ -171,6 +188,31 @@ def net_touch(r: Rally, ev):
     """11.3.1: a player touches the net between the antennae while the ball is in play."""
     if r.served:
         return fault(r, ev["side"], "11.3.1", "touched the net")
+    return None
+
+
+def hinder(r: Rally, ev):
+    """11.2 (a player may enter the opponent's space, court and/or free zone provided this does not interfere with the
+    opponent's play): a robot standing in the opponent's court or free zone (its pelvis past the net's plane) within
+    INTERFERE_M of the ball when an opponent hits it hinders that hit: a fault of its side. Past the plane, away from
+    the ball and touching no one, is no fault."""
+    if ev.get("near"):
+        return fault(r, -ev["side"], "11.2", "a robot in the opponent's court hindered their hit")
+    return None
+
+
+def opponent_contact(r: Rally, ev):
+    """11.4.1 (2025-2028: a player touches the ball or an opponent in the opponent's space before or during the
+    opponent's attack hit) and 11.2 (entering it only without interfering): from the whistle on (our choice, stricter
+    than 11.4.1's "before or during the attack hit": a push is interference whenever it comes), a robot touching an
+    opponent robot at a point in the opponent's space (past the net's plane, on the opponent's side) is at fault.
+    Teammates touching is no fault."""
+    (si, sj), x = ev["sides"], ev["point"][0]
+    if si == sj:
+        return None
+    for side in (si, sj):
+        if x * side < 0:                                    # the point on this robot's opponent's side
+            return fault(r, side, "11.4.1", "touched an opponent robot in the opponent's space")
     return None
 
 
