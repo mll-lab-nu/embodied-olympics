@@ -56,7 +56,8 @@
    "vcpu": 4
   },
   "platform_seat": {
-   "vcpu": 0
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the peer pilot's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1, L2 two seeds each; L3 at 1 and 16): a decision (render + vision + plan) round trip 9-13 ms on average, p99 80-85 ms, the decision delay p90 8 steps (L1), 3-4 (L2), 1 (L3) at every size",
+   "vcpu": 2
   },
   "practice_players": {
    "count": 1,
@@ -71,7 +72,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 33,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {

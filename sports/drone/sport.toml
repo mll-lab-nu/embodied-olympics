@@ -142,6 +142,13 @@ first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost sl
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the opponent's level (RCB_LEVEL; default 1): L1 flies the level-1 circuit, L2 and L3 the level-3 circuit (plugin.MATCH_COURSE)
+[platform_seat]                       # Chi 11-02 (PLATSEAT option A): the peer pilot's process (opponent_pilot._PeerProcess,
+cpus = 2                              # format match: opponent = true) gets 2 vCPU of its own (one core) in the world's
+                                      # container (RO_PLATFORM_CPUS; the world's other threads and processes leave them,
+                                      # core/workers.leave_platform_cpus); opponent_pilot.peer_cpus pins it there unless
+                                      # RO_PEER_opponent_CPUS names others (it keeps its own process and pipe: no core
+                                      # platform-seat program)
+measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the peer pilot's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1, L2 two seeds each; L3 at 1 and 16): a decision (render + vision + plan) round trip 9-13 ms on average, p99 80-85 ms, the decision delay p90 8 steps (L1), 3-4 (L2), 1 (L3) at every size"
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer

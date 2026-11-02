@@ -23,9 +23,15 @@ The sport (all optional; a sport without them keeps its platform side inside the
 Match.platform_commands):
 
     sport.toml [platform_seat]        formats = [...] (default: the formats that declare opponent = true), cpus = N
-                                      (default: the track's seat budget)
-    MatchConfig.platform_seat         set by the Host before it builds the match ({"cpus", "mode"}; the episode header
-                                      records it, so a replay builds the same match: no inline decisions)
+                                      (default: the track's seat budget), level_cpus = {"L" = N} (core 0.5.13: a level
+                                      measured to need another size, e.g. a held-out opponent; a task is sized for the
+                                      largest of the levels its format names, a run of another level sizes its own)
+    MatchConfig.platform_seat         set by the Host before it builds the match ({"cpus", "mode"}; cpus the match's
+                                      level's; the episode header records it, so a replay builds the same match: no
+                                      inline decisions)
+    RO_PLATFORM_CPUS                  pinned (a deployment's CPUs) and fewer than cpus: a real-time match refuses to
+                                      start (core 0.5.13: never a starved opponent in silence), unless
+                                      RO_PLATFORM_UNDERSIZE=allow (a measurement; integrity.platform_seat undersized)
     Match.platform_seats() -> [side]  the sides played by a platform seat in this match ([] : none, e.g. a duel)
     Match.platform_observe(side, k)   under the lock: the observation of step k (plain, picklable data), or None
                                       (nothing this step)
@@ -61,14 +67,60 @@ def declared(decl: dict, fmt: str | None) -> dict | None:
     return dict(ps)
 
 
-def cpus_for(decl: dict, fmt: str | None, track: str | None) -> int | None:
-    """The platform seat's CPUs for a task of format `fmt` and track `track` (None: no platform seat)."""
+def level_cpus(ps: dict | None) -> dict:
+    """[platform_seat] level_cpus as {level (int): CPUs (int)} (core 0.5.13; {} without one)."""
+    return {int(k): int(v) for k, v in ((ps or {}).get("level_cpus") or {}).items()}
+
+
+def cpus_for(decl: dict, fmt: str | None, track: str | None, level=None) -> int | None:
+    """The platform seat's CPUs for format `fmt` and track `track` (None: no platform seat): of a match at `level`
+    (its level_cpus entry, else cpus), or, level None, of the task: the largest over the levels the format names
+    (core 0.5.13; a level outside them, e.g. a held-out opponent, is sized by its run)."""
     ps = declared(decl, fmt)
     if ps is None:
         return None
-    if ps.get("cpus") is not None:
-        return int(ps["cpus"])
-    return TRACK_CPUS.get(str(track or "athlete"), TRACK_CPUS["athlete"])
+    base = int(ps["cpus"]) if ps.get("cpus") is not None else \
+        TRACK_CPUS.get(str(track or "athlete"), TRACK_CPUS["athlete"])
+    by = level_cpus(ps)
+    if level not in (None, ""):
+        try:
+            return by.get(int(level), base)
+        except (TypeError, ValueError):
+            return base
+    named = set()
+    for x in ((decl.get("formats") or {}).get(fmt) or {}).get("levels") or []:
+        try:
+            named.add(int(x))
+        except (TypeError, ValueError):
+            pass
+    return max([base] + [n for lv, n in by.items() if lv in named])
+
+
+def pinned_short(need: int, environ=None) -> dict | None:
+    """core 0.5.13: {"need", "have"} when the deployment pins the platform seat (RO_PLATFORM_CPUS) to fewer CPUs than
+    its match needs (cpus_for at the match's level), else None (enough, or not pinned: a test, a tool)."""
+    from . import taskspec, workers
+    if not (taskspec.setting("RO_PLATFORM_CPUS", environ=environ) or "").strip():
+        return None
+    have = len(workers.platform_cpus())
+    return {"need": int(need), "have": have} if have < int(need) else None
+
+
+def admit_size(cfg, environ=None) -> dict | None:
+    """core 0.5.13: a real-time platform seat (its own process) pinned to fewer CPUs than its match's level needs
+    (cfg.platform_seat cpus) refuses to start (ValueError: never a starved opponent in silence), unless
+    RO_PLATFORM_UNDERSIZE=allow (a measurement at a smaller size) -> {"need", "have"} recorded in final.json
+    integrity.platform_seat; None: enough, or not pinned."""
+    short = pinned_short(int((getattr(cfg, "platform_seat", None) or {}).get("cpus") or 0), environ)
+    if short is None:
+        return None
+    from . import taskspec
+    if (taskspec.setting("RO_PLATFORM_UNDERSIZE", environ=environ) or "refuse").strip().lower() != "allow":
+        raise ValueError(f"platform seat: this match (level {getattr(cfg, 'level', None)}) needs {short['need']} CPUs "
+                         f"(sport.toml [platform_seat] cpus / level_cpus) and RO_PLATFORM_CPUS gives {short['have']}: "
+                         f"allocate {short['need']} (tools/pool_alloc.py alloc --platform {short['need']}, or "
+                         "RCB_PLATFORM_CPUS / RCB_SIM_CPUS), or RO_PLATFORM_UNDERSIZE=allow for a measurement")
+    return short
 
 
 def config(cfg, decl: dict, ts=None, environ=None):
@@ -77,7 +129,7 @@ def config(cfg, decl: dict, ts=None, environ=None):
     if getattr(cfg, "platform_seat", None) is not None:
         return cfg
     track = getattr(cfg, "track", None) or getattr(ts, "track", None)
-    n = cpus_for(decl, getattr(cfg, "format", None), track)
+    n = cpus_for(decl, getattr(cfg, "format", None), track, getattr(cfg, "level", None))
     if n is None:
         return cfg
     from . import taskspec
@@ -156,6 +208,9 @@ class PlatformSeats:
         self.accept = accept if accept is not None else (lambda unit: m.unit() == unit)
         self.on_error = on_error
         self.mode = (cfg.platform_seat or {}).get("mode", "process") if self.sides else None
+        self.undersized = None                            # core 0.5.13: pinned to fewer CPUs than the level needs
+        if self.sides and self.live and self.mode == "process" and worker_factory is None:
+            self.undersized = admit_size(cfg)
         self.workers: dict = {}
         self.queues: dict = {}
         self.replies: dict = {}
@@ -281,7 +336,8 @@ class PlatformSeats:
                          "commands": st["commands"], "dropped_replies": st["dropped_replies"],
                          "backlog_max": st["backlog_max"], "cpus": st["cpus"], "failed": side in self.dead,
                          "program_s": st["program_s"].report(), "receipt_steps": st["receipt_steps"].report(3),
-                         "observe_s": st["observe_s"].report()}
+                         "observe_s": st["observe_s"].report(),
+                         **({"undersized": dict(self.undersized)} if self.undersized else {})}
         return out
 
     def close(self):

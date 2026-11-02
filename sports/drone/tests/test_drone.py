@@ -1013,3 +1013,32 @@ def test_practice_player_seat_reads_the_true_state():
     m.step()
     assert "position" in m.observe("B")["robot"] and "position" not in m.observe("A")["robot"]
     assert _toml()["devworld"]["practice_player"]["truth_state"] is True
+
+
+def test_peer_process_runs_on_the_platform_seat_cpus():
+    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    cpus = 2); the peer pilot's process is pinned to the platform seat's CPUs (RO_PLATFORM_CPUS), which the world's
+    other threads leave; RO_PEER_opponent_CPUS, the deployment's own choice, still wins."""
+    import opponent_pilot
+    ps = _toml()["platform_seat"]
+    assert ps["cpus"] == 2 and ps["measured"].strip() and "formats" not in ps    # the formats with opponent = true
+    assert [f for f, v in _toml()["formats"].items() if v.get("opponent")] == ["match"]
+    have = sorted(os.sched_getaffinity(0))
+    if len(have) < 3:
+        print("skip: fewer than 3 CPUs")
+        return
+    keys = ("RO_PLATFORM_CPUS", "RO_CPUS_ALL", "RO_PEER_opponent_CPUS")
+    old = {k: os.environ.get(k) for k in keys}
+    try:
+        os.environ.pop("RO_PEER_opponent_CPUS", None)
+        os.environ["RO_CPUS_ALL"] = ",".join(map(str, have))
+        os.environ["RO_PLATFORM_CPUS"] = f"{have[-2]},{have[-1]}"
+        assert opponent_pilot.peer_cpus() == have[-2:]
+        os.environ["RO_PEER_opponent_CPUS"] = str(have[0])
+        assert opponent_pilot.peer_cpus() == [have[0]]
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v

@@ -32,6 +32,17 @@ from framework.run import alloc, canon, ids
 from framework.run.tasks import size_bytes, size_text
 
 
+def platform_vcpu(taskspec: dict | None, level=None) -> int:
+    """The platform seat's vCPUs to reserve for a Run: the TaskSpec's machine.platform_seat.vcpu (the task's size: the
+    largest of its format's levels), or, for a Run of a level with a size of its own (core 0.5.13, sport.toml
+    [platform_seat] level_cpus: machine.platform_seat.by_level), that level's; 0 without a platform seat."""
+    ps = ((taskspec or {}).get("machine") or {}).get("platform_seat") or {}
+    n = int(ps.get("vcpu") or 0)
+    if n and level not in (None, ""):
+        n = int((ps.get("by_level") or {}).get(str(level), n))
+    return n
+
+
 class BackendError(RuntimeError):
     """A backend failure during provision / start / collect (the Run is aborted, sealed, judged, cleaned up)."""
 
@@ -362,8 +373,8 @@ class Backend(abc.ABC):
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
-                plat = int((((getattr(task, "taskspec", None) or {}).get("machine") or {}).get("platform_seat")
-                            or {}).get("vcpu") or 0)      # the platform seat: a whole L3 domain of its own
+                # the platform seat: its Run's level's size (core 0.5.13: by_level), else the task's
+                plat = platform_vcpu(getattr(task, "taskspec", None), request.get("level"))
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
                                     request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
