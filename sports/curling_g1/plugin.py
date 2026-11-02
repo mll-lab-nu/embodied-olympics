@@ -548,8 +548,10 @@ class CurlingMatch(MatchBase):
 
 # ---------------------------------------------------------------------------------------------- the practice world
 PRACTICE_SEED0 = 1_000_000              # practice seed S runs the world of seed 1 000 000 + S (official: < 1 000 000)
-PRACTICE_OPPONENTS = ("none", "self")   # sport.toml [devworld] opponents: public content only (decided 10-21): the
-                                        # empty sheet, self-play; never a scripted level (L1-L4 are official opponents)
+PRACTICE_OPPONENTS = ("none", "practice_player", "self")   # sport.toml [devworld] opponents: public content only
+                                        # (decided 10-21): the empty sheet, the black-box practice player (its own
+                                        # container: practice_player/, [devworld.practice_player]), self-play; never a
+                                        # scripted level (L1-L4 are official opponents)
 SET_KEYS = ("stones", "hammer", "throw_in_end")
 
 
@@ -749,8 +751,10 @@ class Curling:
         the match's; deviation D8), at the task's action level, every throw the G1's delivery as in the match.
         Opponents (public content only, decided 10-21; no scripted level, the BOSS never): "none", a one-seat `match`
         world (you are yellow) whose other team never throws (its turns pass), so every act is one throw of yours;
-        "self", a `duel` world of seats A (yellow) and B (red), both yours. Who throws first in end 1: `first` (or
-        scene.first): "you" / your seat, or "opponent" / any other seat; default the coin toss of the practice seed."""
+        "self", a `duel` world of seats A (yellow) and B (red), both yours; "practice_player", that `duel` world with
+        your seat yours (a match task's seat: A) and the other seat the practice player's (core/practice.py plays its
+        turns). Who throws first in end 1: `first` (or scene.first): "you" / your seat, or "opponent" / any other
+        seat; default the coin toss of the practice seed."""
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
             raise Refused(f"seed must be an integer 0-{PRACTICE_SEED0 - 1}")
         if opponent not in PRACTICE_OPPONENTS:
@@ -762,7 +766,7 @@ class Curling:
         practice = {"opponent": opponent}
         base = dict(sport=cfg.sport or self.name, seed=PRACTICE_SEED0 + seed, action_level=cfg.action_level,
                     play=cfg.play, renderer=cfg.renderer)
-        if opponent == "self":
+        if opponent in ("self", "practice_player"):
             me = seat if seat in D.SIDES else "A"
             if first is not None:
                 practice["throws_first"] = {"you": me, "opponent": D.OTHER[me], **{x: x for x in D.SIDES}}.get(first)
@@ -774,9 +778,12 @@ class Curling:
             practice["hammer_end_1"] = "opponent" if first in ("you", seat) else "you"
         return MatchConfig(format="match", seats=(seat,), level=None, params={"practice": practice}, **base)
 
-    def practice_seats(self, cfg_practice, seat):
-        """The seats you drive: yours ("none"), both ("self")."""
-        return tuple(cfg_practice.seats) if cfg_practice.format == "duel" else (seat,)
+    def practice_seats(self, cfg_practice, seat, opponent=None):
+        """The seats you drive: yours ("none"; "practice_player": your seat of the duel world, cfg.first), both
+        ("self")."""
+        if cfg_practice.format != "duel":
+            return (seat,)
+        return (cfg_practice.first,) if opponent == "practice_player" else tuple(cfg_practice.seats)
 
     def practice_scene(self, match, seat, scene):
         """/new scene: {"first"?} (practice_config) plus the /set fields; with "stones" the stones are placed."""
