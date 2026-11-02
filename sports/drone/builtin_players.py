@@ -1681,7 +1681,7 @@ class Planner:
     QUEUE_GAP_M = 3.0                             # shared heats: wait this far behind a drone seen in the approach
 
     ZONE_LAT_M, ZONE_CLEAR_S = 3.0, 1.0           # a shutter gate's approach: one drone at a time
-    WAIT_GIVEUP_S = 12.0                          # revision 20: waiting this long for one shutter gate (in a shared
+    WAIT_GIVEUP_S = 20.0                          # revision 20: waiting this long for one shutter gate (in a shared
     wait_num, wait_t0, impatient = None, {}, False   # heat), it stops yielding (queue, start rank) and takes the next
                                                   # window as the first in line (the heats of 11-02 stalled 40 s+)
     HOLD_SIDE_M = 1.0                             # shared heats: a hold point this far beside the axis (rank > 0)
@@ -3137,6 +3137,7 @@ class Reference:
     PASS = True
     PASS_REACH_M, PASS_LAT_M, PASS_V, PASS_CLOSE = 10.0, 1.6, 3.0, 1.0
     PASS_GATE_M, PASS_AFTER_M, PASS_PANEL_M = 3.5, 3.0, 2.0
+    PASS_SHUTTER_M = 15.0                         # no passing this close to its next gate when that gate has a shutter
 
     def _overtake(self, v, pos, traffic, corr):
         """(velocity, the drone being passed or None, the pull back onto the line to keep)."""
@@ -3145,6 +3146,13 @@ class Reference:
         sp = float(np.linalg.norm(v))
         if not self.PASS or self.pilot.mode == "search" or sp < 3.0 or math.hypot(float(v[0]), float(v[1])) < 2.5:
             self.passing = None
+            return v, None, c
+        plan = self.pilot.plan
+        num = int(getattr(self.pilot, "passed", 0) or 0) % self.pilot.map.n + 1
+        nxt = self.pilot.map.by_number(num)
+        if (num in getattr(plan, "shutter_gates", ()) and nxt is not None
+                and float(np.linalg.norm(np.asarray(nxt.center, float) - pos)) < self.PASS_SHUTTER_M):
+            self.passing = None                   # a shutter gate's approach is one lane: the queue there is kept
             return v, None, c
         vh = v / sp
         lat = np.array([-vh[1], vh[0], 0.0])
