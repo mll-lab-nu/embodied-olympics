@@ -113,6 +113,7 @@ def test_exploit_contact_and_zone_rules():
     row = ev.course["jumps"][0]["row"]
     j.mt.update(touchdown_t=2.0, touchdown_x=row[-1]["x_max"] - 1.0, touchdown_y=0.0, touchdown_vn=-1.0, touchdown_pitch_deg=0.0,
                 touchdown_roll_deg=0.0, four_wheels_t=2.05, min_clearance=0.3, peak_g=2.0)
+    j.over = {v["name"] for v in row}                               # some part of the car passed over every vehicle
     assert run.judge_jump(j)["fail"]                               # landed on / before the row
     j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=35.0)
     assert "tilted" in run.judge_jump(j)["fail"]                   # gen-2: roll fails beyond 30 deg
@@ -129,12 +130,48 @@ def test_exploit_contact_and_zone_rules():
     assert not ok["fail"] and ok["points"] > 0
 
 
+def test_exploit_row_bypass_clears_nothing():
+    """E12 (stuntcar-12, EXPLOIT-STUNT 11-02 #2): the row is cleared only by a jump that lifted off before it and passed
+    some part of the car over every vehicle; driving round the row on the floor and hopping past it (no vehicle under
+    the flight: its clearance never measured), or flying past one vehicle beside it, clears nothing."""
+    ev = S.Event(3, 2, "trickopen")
+    run, row = ev.run, ev.course["jumps"][0]["row"]
+    names = {v["name"] for v in row}
+    j = _flat_jump(ev, [0.0, 0.0, 0.0])
+    assert not run.judge_jump(j)["fail"]
+    j.over = set()                                                  # went round the whole row
+    j.mt.update(min_clearance=1e9, liftoff_x=row[-1]["x_max"] + 5.0)
+    r = run.judge_jump(j)
+    assert r["fail"].startswith("did not clear the row") and r["points"] == 0.0 and not r["cleared"]
+    j.mt.update(liftoff_x=-3.0)                                     # lifted off before the row, beside the vehicles
+    r = run.judge_jump(j)
+    assert "never over" in r["fail"] and set(r["not_over"]) == names
+    j.over = names - {row[0]["name"]}                               # beside one vehicle
+    assert run.judge_jump(j)["not_over"] == [row[0]["name"]]
+    j.over = set(names)
+    j.mt.update(min_clearance=0.5, liftoff_x=row[0]["x_min"] + 0.5)  # over every vehicle but lifted off past the first
+    assert "lifted off past" in run.judge_jump(j)["fail"]
+    j.mt.update(liftoff_x=-3.0)
+    assert not run.judge_jump(j)["fail"]
+    # in the world: a run's referee marks the vehicles some hull corner or tyre passed over in the air
+    v = row[0]
+    over = set()
+    run.d.qpos[0:3] = [0.5 * (v["x_min"] + v["x_max"]), 0.5 * (v["y_extent"][0] + v["y_extent"][1]), v["height"] + 2.0]
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) > 0.5 and v["name"] in over
+    over = set()
+    run.d.qpos[1] = v["y_extent"][1] + 4.0                           # beside it: never over
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) == 1e9 and not over
+
+
 def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
     j = S.Jump(0, 1.0)
     z = ev.course["jumps"][0]["zone"]
     j.mt.update(touchdown_t=1.0 + airtime, touchdown_x=z["x0"] + 5.0, touchdown_y=0.0, touchdown_vn=sink,
                 touchdown_pitch_deg=pitch, touchdown_roll_deg=roll, four_wheels_t=1.0 + airtime + 0.05, min_clearance=clearance,
                 peak_g=g, max_height=S.CAR["h_cg"] + rise, liftoff_x=liftoff_x, rot_deg=list(rot))
+    j.over = {v["name"] for v in ev.course["jumps"][0]["row"]}
     return j
 
 

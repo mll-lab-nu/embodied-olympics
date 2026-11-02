@@ -960,6 +960,7 @@ class Jump:
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.qs, self.ws = [], []               # the attitude (w, x, y, z) and body rates every control step in the air
         self.lift = 0
+        self.over = set()                       # stuntcar-12: the row's vehicles some part of the car passed over in the air
 
 
 def jump_confirmed(run, j):
@@ -1139,18 +1140,23 @@ class Run:
                 hit = hit or (self.m.geom(other).name or f"geom{other}")
         return tyre, hit
 
-    def _clearance(self, row):
+    def _clearance(self, row, over=None):
+        """The smallest height of the car's hull corners and tyre bottoms above a vehicle's top while over its footprint
+        (1e9: never over one); the names of the vehicles passed over go into `over` (stuntcar-12)."""
         d, m = self.d, self.m
         g = m.geom("hull").id
         R = d.geom_xmat[g].reshape(3, 3)
         sz = m.geom_size[g]
-        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
-        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]
-        best = 1e9
+        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 0, 1) for b in (-1, 1) for c in (-1, 1)]
+        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]   # stuntcar-12: + the hull's
+        best = 1e9                                                    # mid-length edges (a car centred over a narrow
+                                                                      # vehicle has no corner or tyre over it)
         for v in row:
             for p in pts:
                 if v["x_min"] <= p[0] <= v["x_max"] and v["y_extent"][0] <= p[1] <= v["y_extent"][1]:
                     best = min(best, float(p[2]) - v["height"])
+                    if over is not None:
+                        over.add(v["name"])
         return best
 
     def _referee(self):
@@ -1178,7 +1184,7 @@ class Run:
         if cur is not None and cur.mt["touchdown_t"] is None:
             cur.qs.append(np.array(d.qpos[3:7], dtype=float))
             cur.ws.append(np.array(d.qvel[3:6], dtype=float))
-            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
+            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"], cur.over))
             if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
                 self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
@@ -1258,7 +1264,15 @@ class Run:
             res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]
-        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end
+        # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #2): the row is cleared only by a jump that lifted off before it and passed
+        # some part of the car (a hull corner or a tyre) over every vehicle's footprint, clear of its top; driving round
+        # the row on the floor and hopping past it clears nothing
+        missed = [v["name"] for v in spec_j["row"] if v["name"] not in j.over]
+        early = (not spec_j["row"] or mt["liftoff_x"] is None
+                 or mt["liftoff_x"] < min(v["x_min"] for v in spec_j["row"]))
+        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end and not missed and early
+        if missed:
+            res["not_over"] = missed
         fail = None
         line = c.get("takeoff_line")
         if td is None:
@@ -1267,6 +1281,10 @@ class Run:
             fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:
             fail = "did not clear the row"
+            if not early:
+                fail += " (lifted off past its first vehicle)"
+            elif missed:
+                fail += f" (never over {', '.join(missed)})"
         elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (Chi 10-22, option c): no hard
             fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"   # g line; the load only deducts
         elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
