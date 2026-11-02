@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:86f67e435e611466834a53106ad0b63f601ecbaa31263463b824fdb11dcce959",
+   "digest": "sha256:92bbf05e59017975187b36f6bcf19dbca97376fcbbbe505a641868f73b5b0aed",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:08ffa49097b0ca81ab1ac5a0d9eea235ccceb80d591de73148a35c7bf0c23dbc",
+   "digest": "sha256:36447bb5ba675f85436f3cf5d8e06408625796a2ce4dec0518730ae631310a76",
    "ref": "racing_full-judge@racing-full-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.16"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.16",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

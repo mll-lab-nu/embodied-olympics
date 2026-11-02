@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5d555c8382ca475dac39b25b8c1ca14a1b671bed2f91ba448107fbaa84596ab2",
+   "digest": "sha256:7a8dd635212be1c1a04bc50d048ec99f8eac1317071fcddc41132843634f2785",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:88e0b4c5ee257a8b41636bd09588d8ecf04cc3a6bec3cfa94d9b6fbd3d4bd6ea",
+   "digest": "sha256:8e38534be35c91ca3c56de89e9213d475b740a1a03a3dfd1b91dc329ca301e6f",
    "ref": "soccer_ssl-judge@soccer_ssl-10a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5349cc14d402cae00346aa1c74bccc04ff3bd827dbc4bd9714cb83efbf362b15",
+   "digest": "sha256:6c4d3b8e474aca9b159407aeaffd0e4b44b0b5cd215f03b34b0efea7a40b03d2",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:1591722e78fdc49e336fd3d131ed4adebe31f86715691ede0394a8e89616327f",
+   "digest": "sha256:55cb19078fb79eea0d00575211c053efe3614b4af6589971701f31f7a5c4c575",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.16"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e3d944515168449ec79b395c89b5ea021cfbfca27782654f8cf787eadaf6d3b8",
+   "digest": "sha256:669472e56a3d2766cf1e15e7b70268f10b94b393b2c342acdd5b969bcb92f98d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.16",
   "gaps": [
    {
     "path": "slots.first.meaning",

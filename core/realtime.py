@@ -1076,12 +1076,12 @@ class RealtimeService(Service):
         held the GIL off the world thread (56 000 rows: 42 ms)."""
         if not (self.finalized or self.grading):
             return None
-        with self.ep.lock:
-            rows = list(self.ep.commands)
+        with self.ep.lock:                       # core 0.5.16: the packed fields, not every command row
+            rows = self.ep.reactions.copy()
         seats, delay, plan, replay = self.cfg.seats, self.delay, self.plan, self.replay
 
         def report():
-            out = reaction_report(rows, seats, delay, plan)
+            out = reaction_report(rows.rows(), seats, delay, plan)
             if platform:                         # core 0.5.0: the platform sides' program latency, as the seats'
                 out["platform"] = platform
             rr = (replay or {}).get("reaction")

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5605ee987c817c4efe4e89b22fd675c7d7bc000f1f519b47bea86abacce47573",
+   "digest": "sha256:dee608f8b3b705c66074ef10aa90fb8daac0175dbee11fd70a7440e76805146d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.16"
   },
   "judge": {
-   "digest": "sha256:0d4a32e974a56a1871ad77f1176cc63db8dfddad0e1726eb46920ef19b599880",
+   "digest": "sha256:0458284469232e28923330715aee187ea771a20b0ae8c743a704884a15b1ed83",
    "ref": "drone-judge@drone-race-17+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ee8d23f81c1cfebe1ce7d5a6c3726ac1f0f5e19000d867bf4fbd213e3cef3769",
+   "digest": "sha256:fbfa90b17eeb828c4b127950dda2276bdab5c52e75f446c3a341ba28e99093f0",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-17+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-17+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:0536589a1608f5befc35e8eed6cbf2bba7e567f434f3fc1e3aeeca3ff1fe0331",
+   "digest": "sha256:a84dcff8b0e5a7091da034c6d65fc9ce97b7c9d0586f333d3091c06942a18920",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-17+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.16"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:471f5d8b5ea3987572fd62a27152086f093ffa18fb68f689146491d0e7421096",
+   "digest": "sha256:3fd7d3b26444830fbda5ac4a60d1d89704b6807f43ec8094d141ff4fb7433fe9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.16",
   "gaps": [
    {
     "path": "slots.first.meaning",
