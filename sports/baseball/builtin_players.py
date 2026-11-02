@@ -713,14 +713,16 @@ class Reference:
     def runner_ways(self, g, t, on_base=True) -> list:
         """The opponent's runners' ways, each (where it is guessed, its next base): on its base while the referee has
         it there, else runner_guess from when it was seen leaving it (it sees no robot of theirs). on_base: those bound
-        for second or beyond, off their bases or forced off (the coverer's yield_spot); not on_base: all off their
-        bases, the batter-runner's too (clear_spots, as the others' clear_paths)."""
+        for second or beyond, off their bases, forced off them or on first, forced or not (forced only once the ball
+        is fair: at the contact the coverer set off for the inside spot, across the way of the runner leaving first;
+        26 obstruction awards in 20 matches, 11-02) (the coverer's yield_spot and its waiting side); not on_base: all
+        off their bases, the batter-runner's too (clear_spots, as the others' clear_paths)."""
         at = {0: self.bases[3], 1: self.first, 2: self.bases[1], 3: self.bases[2]}
         to = {0: self.first, **self.bases}
         ways = []
         for r in g.get("runners") or []:
             b = r.get("base")
-            if b not in at or on_base and b == 0 or r["on_base"] and not (on_base and r["forced"]):
+            if b not in at or on_base and b == 0 or r["on_base"] and not (on_base and (r["forced"] or b == 1)):
                 continue
             s = 0.0 if r["on_base"] else t - self.t_off.get((r["name"], b), t)
             ways.append((runner_guess(at[b], to[b], s), to[b]))
