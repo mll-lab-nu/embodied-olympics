@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:439896524f4cb423e8acc1adc8e46092a9051cdb06897023bc318f9cb3c602d7",
+   "digest": "sha256:6d61bd1f9a010684be85aee8cf679198f57366e69d71e3b99751fe24874fc47d",
    "in": "official_runtime",
    "ref": "eo-host@0.5.18"
   },
   "judge": {
-   "digest": "sha256:4c04820656bfe11290462ceff5c028e21d3286a735c42bb8c6f6168224538d52",
-   "ref": "drone-judge@drone-race-19+core-0.2"
+   "digest": "sha256:8bdb196e461db9fc49d3e7071d92d7d8b8a4c5ef0d34b1592d0a1c034fc79325",
+   "ref": "drone-judge@drone-race-20+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ce47958c031c73a385aba7aae7fc74792b400f306c55a389562d1dd39c47b20b",
+   "digest": "sha256:e0d667a83778a0c5e65834196562d8e476b1c595e54585daa66d2182a05afbc0",
    "in": "seat_runtime",
-   "ref": "drone-practice@drone-race-19+core-0.2"
+   "ref": "drone-practice@drone-race-20+core-0.2"
   },
   "practice_player": {
    "digest": "sha256:2a4fa6cb984a9c9a5f390a26bb1f2b8054a5248cdfc187f01a8c175ce30e363e",
    "in": "official_runtime",
-   "ref": "drone-practice-player@drone-race-19+core-0.2"
+   "ref": "drone-practice-player@drone-race-20+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:493acf2f269e77bb67da05ffb1998bb84d5d7f60a40df853c97d5db7489915d6",
+   "digest": "sha256:2fb2430dd5cfae18940dbf9034ca8567b508e9e43b97cca9729589f088115dfa",
    "in": "official_runtime",
-   "ref": "drone-practice-world@drone-race-19+core-0.2"
+   "ref": "drone-practice-world@drone-race-20+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,28 +39,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:5ee6e3c50560195b8c11f29e578c64b1bc993643a11cd2e5153a923400bac18d",
+   "digest": "sha256:33952717f7b749425b4e1b82c21b60e7883ff30ba4d5bf075ed5e23e858068eb",
    "in": "seat_runtime",
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e0434f621e567a97de4f8ebad53b677e70e236632cbb3eb71716de16177cf421",
+   "digest": "sha256:b22e4d4746f29db9d619bed84dacde2c01801b5be15f37c76a6156534eddb53f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:521bf581f51cf85f1ad33c0c0c88db3f7c9be111f80de91d488c356df52bd043",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-19+core-0.2"
+   "ref": "drone-toolkit@drone-race-20+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:61e917a54537e8a76654519d99e378913f629e43e1208b24f61eb58294e7740a",
+   "digest": "sha256:6e59307826cc748caaff00de9e8def5fff39368a6ebc2ec009794629acd18667",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-19+core-0.2"
+   "ref": "drone-world-decl@drone-race-20+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:96333f3f862e90a34e96d9340da009e4f3e6df370a99db3fbdcac132b37e8d0d",
+   "digest": "sha256:4c4c3ce0353896d3167e72cd86f7574730bba8e1c8724db82576b6de1ca73d2e",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-19+core-0.2"
+   "ref": "drone-world@drone-race-20+core-0.2"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b4650c6875489c62c661b09af5222d3a4db81d2a1249e44929e61e8abc8c3672",
+  "digest": "sha256:3313682df16a07669f7990e57c214005acbadca7f9d05b1a6e267b8feb26735d",
   "path": "instruction.md"
  },
  "private": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:075f45f9282e918b2e358ad9b310098500946ed15e87476e998d2a4bd3594185",
+   "source": "sha256:afdde0159d5b4450bf164afe9a6c523b54ed09faf4cf62b5435fca343b7d1d82",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-19+core-0.2"
+  "sport_revision": "drone-race-20+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-engineer",
  "taskspec": {
-  "digest": "sha256:88501ace7a6ed7c9c327e42fbf01f0e2910762e45f451d85bbf900f0a7a18eb7",
+  "digest": "sha256:78dd643cd028351e56c8990c63fb680a550c61c3b86e8ee6e832435ed7b9c2f7",
   "path": "taskspec.json"
  }
 }
