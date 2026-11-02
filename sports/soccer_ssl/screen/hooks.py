@@ -61,8 +61,13 @@ VARIANTS = {
     "idle": dict(team="idle"),
     "ref_shoot0": dict(team="reference", opts=dict(shoot_range=0.0)),   # the reference before 10-12 (no shooting rule)
     "ref_shoot1": dict(team="reference", opts=dict(shoot_range=5.5, shoot_margin=-0.15)),   # calibration probes
-    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4)),   # = the reference now
-    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4)),
+    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                   shoot_always=False)),   # the reference of 10-12 to soccer_ssl-10a
+    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                      shoot_always=False)),
+    # soccer_ssl-11's two changes apart (sslref_1101_zh.md): the Engineer reference with the former shooting rule
+    "reference_low_rule10a": dict(team="reference_low", opts=dict(shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                                  shoot_always=False)),
     "a1_weak": dict(team="reference", opts=dict(ball_noise=0.01)),
     "a1_strong": dict(team="reference", opts=dict(ball_noise=0.05)),
     "a2_weak": dict(team="reference", opts=dict(roll_dec=0.675)),

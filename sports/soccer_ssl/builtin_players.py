@@ -1656,8 +1656,8 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=6.5, shoot_margin=-0.4,
-                 **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=10.0, shoot_margin=-0.4,
+                 shot_reach=10.0, shoot_always=True, **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
@@ -1674,6 +1674,13 @@ class Reference(TeamBase):
         # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
         # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
         self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
+        # soccer_ssl-11 (review-notes/screening/sslref_1101_zh.md): within 10 m of the goal the carrier shoots,
+        # whatever the margin (shoot_always), and passes only to get there. Once the Engineer base controller drove
+        # at the robot's real braking, shoot-on-sight beat this team's margin rule by 5.5 / 3.9 goals a match on L2 /
+        # L3 (dev seeds 9033-9048), and the same rule within 10 m drew level with it (+0.07 / +0.75). The scripted
+        # levels keep their own rule (opponents.Scripted: 6.5 m, the margin).
+        self.shot_reach = float(shot_reach)   # best_shot looks at the goal from within this far
+        self.shoot_always = bool(shoot_always)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -2007,6 +2014,9 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
+        if self.shoot_always and dg < self.shoot_range:
+            return dict(num=n, kind="shot", target=shot["target"] if shot is not None else OPP_GOAL,
+                        speed=self.kick_speed, mode="flat", t=v.t, margin=shot["margin"] if shot is not None else -1.0)
         if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)
                                  or (dg < self.shoot_range and shot["margin"] > self.shoot_margin)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
@@ -2249,7 +2259,7 @@ class Reference(TeamBase):
         return best
 
     def best_shot(self, b, n=None):
-        if dist(b, OPP_GOAL) > 6.0:
+        if dist(b, OPP_GOAL) > self.shot_reach:
             return None
         cand = []
         for y in np.linspace(-0.33 * SG, 0.33 * SG, 7):
