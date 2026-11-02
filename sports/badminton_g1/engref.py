@@ -1314,11 +1314,21 @@ class EngReference:
         r = next(r for r in self.serves.options if r["scale"] == o["scale"] and r["row"] == o["row"])
         return {**o, "rel": r["rel"]}
 
+    SERVE_MARGIN = 0.10                          # m: random serves land at least this far inside the lines (two
+                                                 # measured serves 6 cm and 1 cm inside faulted 36 % of the time
+                                                 # in the x1 duels, G1FIX 11-02)
+
     def serve_random(self, right):
         """D-exg1-a: a legal serve drawn at random (serve_rng) from the court's set: the canned one (None) and the
-        measured legal serves (rl/g1_serves_measured.json)."""
+        measured legal serves (rl/g1_serves_measured.json) landing SERVE_MARGIN inside the lines."""
+        c = self.court
+        short = 1.98 * c.scale
+
+        def margin(x):                           # the landing's distance inside the service court's lines (the
+            lx, ly = abs(float(x["land"][0])), float(x["land"][1])   # measured landing, the server's frame)
+            return min(lx, c.X - lx, ly - short, c.Y - ly)
         cands = [None] + [x for x in (self.serves_measured or []) if x["right"] == right and x["legal"] and
-                          x.get("hit") and x.get("scale") is not None]
+                          x.get("hit") and x.get("scale") is not None and margin(x) >= self.SERVE_MARGIN]
         x = cands[int(self.serve_rng.integers(len(cands)))]
         self.stats.setdefault("serve_draws", []).append([bool(right), None if x is None else [x["scale"], x["row"]]])
         if x is None:

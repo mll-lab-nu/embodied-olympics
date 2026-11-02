@@ -698,4 +698,4 @@ def test_engref_serves_a_random_legal_serve():
     assert a == b and draws(2) != a
     left = {o for right, o in a if not right}
     right = {o for right, o in a if right}
-    assert None in left and len(left) >= 4 and None in right and len(right) == 2
+    assert None in left and len(left) == 4 and None in right and len(right) == 2   # (0.8, 61), (1.1, 83): too close to a line
