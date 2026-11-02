@@ -19,7 +19,7 @@
    "ref": "badminton_g1-practice@badminton-g1-5+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:c83ae2596fe515aa018da9656b3c279ba0cd499eb5bc00edd62b718e6e885676",
+   "digest": "sha256:badc283d442d4d83dc9870df75b5a40aab7d1773e0712c90845469d638b60626",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-5+core-0.4"
   },
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:b044ac6e6aae3fa7235c2f72248a7a2c80b9a83d5774aaf46f9d80b5743522ef",
+   "source": "sha256:941ebe8ef480e7bdebe0da9da86eea62be05ca683083cee158c20ca41b948928",
    "stale": null
   },
   "resolver": "framework.task.lock",

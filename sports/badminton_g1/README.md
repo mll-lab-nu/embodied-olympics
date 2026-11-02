@@ -143,7 +143,10 @@ ready posture to the contact, rebuilt from G1REACH's demonstrated returns of leg
 by screening/g1recv_1102_data/kit/recvlib.py; per swing the rows, the contact row, the shuttle's point and velocity at
 the contact from the pelvis, the face, the head velocity, the Jacobians and its demonstrated return). The fitted flight
 picks the swing whose contact point it passes nearest (within 0.10 m, the head moved onto it by the arm) and whose
-return lands in, timed to the flight; with none, the walker and the canned strokes as before.
+return lands in, timed to the flight; with none, or when the walk to the canned stroke's stance is in time (the slow
+high serves), the walker and the canned strokes as before. Only swings that turn the waist at most 11 rad/s are used
+(faster ones spun the robot about its feet after the contact); 8 steps after the contact the walking policy takes the
+legs and waist.
 
 The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %

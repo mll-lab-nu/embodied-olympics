@@ -1083,9 +1083,13 @@ class EngReference:
                                                  # contact; the policy keeps it up: camera drills 17 -> 0 falls)
     RECV_RECOVER_K = int(os.environ.get("ENGREF_RECV_RECOVER", "30"))   # then it stands (no walking target) this long
     recover_until = -1
-    RECV_SOFT = os.environ.get("ENGREF_RECV_SOFT", "0") == "1"   # 1: the receiver's legs at the stand's gains until
-                                                 # the serve (x1 duels: serves won outright 15.9 % against 12.6 %
-                                                 # with the swing's stiff ones from the placement, the default)
+    RECV_SLACK = float(os.environ.get("ENGREF_RECV_SLACK", "0"))   # s: walk instead when the walking receive is
+                                                 # in time by this much (-1: never; camera drills: the slow high
+                                                 # serves to the right court G2B_R 4 -> 14 / 24, G2B_stdL 6 -> 16)
+    RECV_SOFT = os.environ.get("ENGREF_RECV_SOFT", "1") == "1"   # the receiver's legs at the stand's gains until the
+                                                 # serve is delivered, the swing's stiff ones from then on (0: stiff
+                                                 # from the placement: the walking strokes after a machine feed fell
+                                                 # from 88.4 / 93.1 % to 84.4 / 87.2 %, the gate drill)
     RECV_SETTLE_K = int(os.environ.get("ENGREF_RECV_SETTLE", "20"))   # steps standing at the hand-over gains after
                                                  # the swing's rows (back at the ready posture), then the walker
 
@@ -1240,10 +1244,10 @@ class EngReference:
             self.mode, self.plan, self.swing, self.serving, self.key = "stand", None, None, None, None
             self.recv = None
             if self.recv_lib is not None and not st.get("you_serve") and len(robot.get("joints") or []) == 29:
-                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the swing's stiff stance
-                if not self.RECV_SOFT:                               # from the placement (a foot lifted 3 cm
-                    return self.recv_lib.stand(self.stand_q)         # before 1-6 of ~450 duel serves: a receive
-                L = self.recv_lib                                    # fault; the soft stand let more serves win
+                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver (RECV_SOFT: the stand's leg
+                if not self.RECV_SOFT:                               # gains until the serve is delivered)
+                    return self.recv_lib.stand(self.stand_q)
+                L = self.recv_lib
                 return BP.stand_plan(self.stand_q, L.kp[12:].round(3).tolist(), L.kd[12:].round(4).tolist())
             self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
@@ -1382,6 +1386,16 @@ class EngReference:
             return None
         rc["n"] += 1
         me = (float(robot.get("x", 0.0)), float(robot.get("y", -1.6)))
+        if self.RECV_SLACK >= 0 and rc["n"] >= 3 and pl.get("k_c") is not None and pl.get("ret_good") and \
+                pl.get("rel") is not None and pl.get("contact") is not None:
+            # the walking receive has time to spare (the eye's lateness: the walk to the stroke's stance at the
+            # walker's speeds + 0.45 s against the time to the contact): the walker and the canned strokes, which
+            # return the slow high serves to the right court more often than the stance's swings (drills, G1RECV)
+            dx = abs(pl["contact"][0] - pl["rel"][0] - me[0])
+            dy = abs(pl["contact"][1] - pl["rel"][1] - me[1])
+            late = 0.45 + max(dx / Eye.SPEED[0], dy / Eye.SPEED[1]) - (int(pl["k_c"]) - k) * DT
+            if late <= -self.RECV_SLACK:
+                return self._recv_fallback(rc, k, "walk in time")
         ch = L.choose(pl["est"], k, me, float(robot.get("yaw", math.pi / 2)), self.court)
         if len(rc.setdefault("trace", [])) < 40:
             rc["trace"].append([int(k), None if ch is None else ch["i"], None if ch is None else ch["d"],
