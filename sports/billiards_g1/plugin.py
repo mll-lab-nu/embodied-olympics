@@ -147,7 +147,7 @@ MAX_LOOKS = 12                                  # looks (observations with a loo
 LOOK_KEYS = ("x", "y", "yaw", "q", "bridge")
 BALL_IN_HAND = {None: None, "kitchen": "above the head string (y < L/4)", "anywhere": "anywhere"}
 PRACTICE_SEED0 = 1_000_000                      # a practice world's seed: 1 000 000 + S (core/practice.py)
-PRACTICE_OPPONENTS = ("none", "self")           # public content only (decided 10-21): never a scripted level
+PRACTICE_OPPONENTS = ("none", "practice_player", "self")   # public content only (decided 10-21): never a scripted level
 _VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PNG, a small cache
 
 
@@ -1117,8 +1117,9 @@ class Billiards:
         task's action level, every stroke the G1's in MuJoCo as in the match. Opponents (public content only, decided
         10-21; no scripted level, the BOSS never): "none", a one-seat eightball world whose opponent never shoots (its
         turns pass: you break and shoot every shot, a foul of yours leaves you ball in hand); "self", a duel world of
-        seats A and B, both yours; who breaks there: `first` (or scene.first) "you" / your seat (the default) or
-        "opponent" / the other seat."""
+        seats A and B, both yours; "practice_player", the same duel world with the other seat the practice player's
+        ([devworld.practice_player]: our own player program, not an official level); who breaks in a duel world:
+        `first` (or scene.first) "you" / your seat (the default) or "opponent" / the other seat."""
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < PRACTICE_SEED0:
             raise Refused(f"seed must be an integer 0-{PRACTICE_SEED0 - 1}")
         if opponent not in PRACTICE_OPPONENTS:
@@ -1129,12 +1130,12 @@ class Billiards:
             raise Refused("first must be you, opponent or a seat")
         base = dict(sport=cfg.sport or self.name, seed=PRACTICE_SEED0 + seed, action_level=cfg.action_level,
                     play=cfg.play, renderer=cfg.renderer, track=cfg.track)
-        if opponent == "self":
+        if opponent in ("self", "practice_player"):
             me = seat if seat in D.SIDES else "A"
             breaks = {"you": me, "opponent": D.OTHER[me], **{x: x for x in D.SIDES}}.get(first or "you")
             if breaks is None:
                 raise Refused("first must be you, opponent, A or B")
-            practice = {"opponent": "self", "breaks": breaks}
+            practice = {"opponent": opponent, "breaks": breaks, "seat": me}
             return MatchConfig(format="duel", seats=D.SIDES, first=me, level=None, params={"practice": practice},
                                **base)
         if first not in (None, "you", seat):
@@ -1142,9 +1143,14 @@ class Billiards:
         return MatchConfig(format="eightball", seats=(seat,), first=seat, level=None,
                            params={"practice": {"opponent": "none"}}, **base)
 
-    def practice_seats(self, cfg_practice, seat):
-        """The seats you drive: yours ("none"), both ("self")."""
-        return tuple(cfg_practice.seats) if cfg_practice.format == "duel" else (seat,)
+    def practice_seats(self, cfg_practice, seat, opponent=None):
+        """The seats you drive: yours ("none"; "practice_player": the practice player drives the other), both
+        ("self")."""
+        if cfg_practice.format != "duel":
+            return (seat,)
+        if opponent == "practice_player":
+            return (((cfg_practice.params or {}).get("practice") or {}).get("seat") or "A",)
+        return tuple(cfg_practice.seats)
 
     def practice_scene(self, match, seat, scene):
         """/new scene: {"first"?} (practice_config) plus the /set fields; with "balls" the table is set."""

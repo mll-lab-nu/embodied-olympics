@@ -28,8 +28,8 @@ def cut_names() -> list:
 
 
 def test_exploit_practice_world_public_only():
-    """E13: the practice world offers public content only (decided 10-21): opponents none and self on the practice
-    seed (its own rack); never a scripted level or the BOSS (refused). A practice world runs without the private files
+    """E13: the practice world offers public content only (decided 10-21): opponents none, self and our own practice
+    player on the practice seed (its own rack); never a scripted level or the BOSS (refused). A practice world runs without the private files
     (a fresh process with eightball.py's cut names removed, as in the sandbox: skill.py, builtin_players.py and the
     scripted opponent never used); /set replies {ok} only and no reply or observation holds a ball coordinate. The
     platform skill's public facts (robot_facts.json) are its current ones."""
@@ -38,8 +38,8 @@ def test_exploit_practice_world_public_only():
     sport = load_plugin(PLUGIN)
     import skill                                             # (the plugin's directory is on sys.path now)
     dw, pk = DECL["devworld"], DECL["package"]
-    assert dw["opponents"] == ["none", "self"] and "practice_player" not in dw
-    assert dw["opponents_by_format"] == {"eightball": ["none"], "duel": ["self"]}
+    assert dw["opponents"] == ["none", "practice_player", "self"] and dw["practice_player"]["official"] is False
+    assert dw["opponents_by_format"] == {"eightball": ["none", "practice_player"], "duel": ["self", "practice_player"]}
     for f in ("skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "builtin_players.py",
               "lowlevel/reference", "lowlevel/cases/hidden.jsonl"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
@@ -50,11 +50,12 @@ def test_exploit_practice_world_public_only():
         "robot_facts.json is stale: python3 sports/billiards_g1/lowlevel/evaluator.py make-facts"
     match = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=4021, first="A",
                         action_level="low", level=2)
-    for opp, fmt, seats in (("none", "eightball", ("A",)), ("self", "duel", ("A", "B"))):
+    for opp, fmt, seats, mine in (("none", "eightball", ("A",), ("A",)), ("self", "duel", ("A", "B"), ("A", "B")),
+                                  ("practice_player", "duel", ("A", "B"), ("A",))):
         cfg = sport.practice_config(match, "A", opp, 4021, None)
         assert (cfg.format, cfg.seats, cfg.seed, cfg.level) == (fmt, seats, 1_004_021, None), cfg
-        assert sport.practice_seats(cfg, "A") == seats
-    for seed, opp in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "practice_player"), (1, "opponent"),
+        assert sport.practice_seats(cfg, "A", opponent=opp) == mine
+    for seed, opp in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "opponent"),
                       (-1, "none"), (1_000_000, "none"), (True, "none"), (3.0, "none")):
         try:
             sport.practice_config(match, "A", opp, seed, None)

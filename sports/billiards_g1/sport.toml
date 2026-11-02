@@ -350,7 +350,7 @@ text = "open robot control (the Engineer track, [modes.low] official = \"open\")
 test = "test_exploit_open_robot_control"
 [[exploits]]
 id = "E13"
-text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level and never the BOSS: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the eightball tasks: a one-seat world whose opponent never shoots, its turns pass) and self (the duel tasks: a duel world, both seats yours) and practice_player (every task: a duel world, the other seat our own black-box practice player, not an official level) on the practice seed 1 000 000 + S (its own rack and coin toss, never the match's); no scripted level and never the BOSS: a practice world never imports the platform's stroke skill (skill.py, its reach models and calibration), the scripted opponent's planner (eightball.py's cut region) or the built-in players, all private in the practice sandbox ([package]); /set places balls and replies {ok} only; no reply or observation holds a ball coordinate"
 test = "test_exploit_practice_world_public_only"
 
 [pool]                                # one pool per seat for the seat and its practice service (as sports/curling); memory and pids: the framework's (#533)
@@ -361,16 +361,29 @@ gpus = 1                              # UPDATE v0.1 1.1: a humanoid Engineer sea
 min_world_vcpu = "VCPUMIN"            # not measured: a turn sport (the stroke runs between turns, images on request)
 
 [devworld]                            # the practice service (core/practice.py; sports/curling_g1's practice world)
-opponents = ["none", "self"]          # public content only (decided 10-21): none = your shots only (the opponent's turns
-                                      # pass), self = a duel world, both seats yours. Never a scripted level (each is an
-                                      # official opponent) and never the BOSS. No [devworld.practice_player]: the black-box
-                                      # practice player plays real-time sports only (core/practice.py), and this is a turn sport
-opponents_by_format = { eightball = ["none"], duel = ["self"] }   # each task's practice world has its match's shape
-                                      # (tools/practice_check.py): the eightball tasks' one-seat world (none), the duel
-                                      # tasks' two-seat world (self)
+opponents = ["none", "practice_player", "self"]   # public content only (decided 10-21): none = your shots only (the
+                                      # opponent's turns pass), practice_player = a duel world, the other seat our practice
+                                      # player's ([devworld.practice_player]), self = a duel world, both seats yours. Never a
+                                      # scripted level (each is an official opponent) and never the BOSS
+opponents_by_format = { eightball = ["none", "practice_player"], duel = ["self", "practice_player"] }
+                                      # the eightball tasks' one-seat world (none), the duel tasks' two-seat world (self),
+                                      # and for both the duel world against the practice player (its now has the match's
+                                      # fields: tools/practice_check.py)
 set = "opponent none: set the table: {\"balls\": {\"cue\"?: [x, y], \"1\".. \"15\": [x, y]} (with the 8; each on the cloth, clear of the pockets and of the others), \"groups\"?: {\"you\": \"solids\" | \"stripes\"}}; the table becomes exactly these balls, the break is over and it is your shot (no cue ball: ball in hand anywhere; with groups the table is closed). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you (opponent none: you always break) | opponent | A | B (opponent self: who breaks; default you)"
 max_worlds = 2
-note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). The official scripted opponent (any level, the BOSS included) is not available in practice, and there is no practice player (a turn sport). Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
+note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). Opponent practice_player (every task): a duel world, your seat yours and the other seat the practice player's, a camera-only player program of the platform's own in its own container (a black box): it looks at the table from both long sides, calls a ball and a pocket by plain geometry (no position play, no spin) and strokes with the mechanical bridge at the low level, about as strong as the scripted opponent's level 1; it plays its turns inside your /new and /step (first: you | opponent: who breaks). The official scripted opponent (any level, the BOSS included) is not available in practice. Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
+
+[devworld.practice_player]             # the black-box practice player (core/practice_player.py): our own player program, not an official level
+official = false                      # its own code (practice_player/: pp_eyes.py its eyes, pp_stroke.py its strokes with the
+                                      # rest, pp_player.py its shots); framework/task/practice.py refuses a practice player that
+                                      # is official, holds an official file or imports an official module
+player = "pp_player:Player"
+level = "low"                         # whole strokes of joint rows, as a low-level seat (the high level's stroke skill is private)
+looks = 12                            # head-camera looks a turn (it takes 6: both long sides); the sport's own limit is 12 a shot
+timeout_s = 240                       # one call: its looks' perception, then up to 4 shots rehearsed in the toolkit's stroke stage
+resources = { cpus = 1, memory = "2g", pids = 64 }
+toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
+strength = "STRENGTH"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "api"              # the practice service only (the world on the platform side), not package 1: the

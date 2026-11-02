@@ -55,8 +55,8 @@
    "vcpu": 0
   },
   "practice_players": {
-   "count": 0,
-   "vcpu_each": 0
+   "count": 2,
+   "vcpu_each": 1
   },
   "seats": {
    "count": 2,
@@ -67,7 +67,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 46,
+  "total_vcpu": 48,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -88,10 +88,11 @@
    "truth": false
   },
   "sidecar": {
-   "exposes": "public_only",
+   "exposes": "public_and_practice_player",
    "max_worlds": 2,
    "opponents": [
-    "self"
+    "self",
+    "practice_player"
    ],
    "realtime_rehearsal": false
   }
