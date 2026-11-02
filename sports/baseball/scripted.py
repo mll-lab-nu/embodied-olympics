@@ -2054,7 +2054,8 @@ class PeerTeam(Team):
                 air seen by one camera: its own quick throw from the release it planned, a batted ball from its first
                 paired look in the play), its receivers' flight (flight_rows) and its fielders' ball.
       referee   the observation's game and its own robots' state; never the other side's robots (a runner where the
-                referee's bases put it, assumed RUNNER_GUESS m/s along its way from the contact).
+                referee's bases put it, assumed RUNNER_GUESS m/s along its way from when it was seen leaving its
+                base: the batter-runner from the contact).
       commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
                 at once (D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward
                 torques); its glove's reach its own (fielding.Reacher's IK in its program, each solution a plan through
@@ -2086,7 +2087,8 @@ class PeerTeam(Team):
         self.need = NEED[level]
         self.layer = SideLayer()
         self.track, self.track_key = Track("play"), None
-        self.k_play = None                      # the step its play began (the stage turned to play)
+        self.k_off = {}                         # (runner, base) -> the step it was first seen off that base in the
+                                                # play (the referee's bases: runner_xy's clock)
         self.rt, self.rt_kind, self.rt_k0 = None, None, None   # its ray track of the ball in flight (RayTrack):
                                                 # its own quick throw's ("throw", from its planned release at step
                                                 # rt_k0) or the batted ball's ("bat", once per play: "tried")
@@ -2103,8 +2105,14 @@ class PeerTeam(Team):
             self.track = Track("pitch" if key[1] else "play")
             if key[1]:
                 self.look_k = None              # a new pitch: no look of it yet
-            self.k_play = m.k if m.stage == "play" else None
+            self.k_off = {}
             self.rt, self.rt_kind = None, None
+        if m.stage == "play":
+            for r in m.game.runners():
+                if r["on_base"]:
+                    self.k_off.pop((r["rid"], r["base"]), None)
+                else:
+                    self.k_off.setdefault((r["rid"], r["base"]), m.k)
         h = m.W.hands.holder                    # its own robot holding the ball (its robots' state): no flight
         if h is not None and m.entity_of(h[0]) in m.roles_of(self.side) and self.rt is not None and \
                 (self.rt_kind != "throw" or m.k > self.rt_k0 + 2):
@@ -2190,7 +2198,8 @@ class PeerTeam(Team):
             return F.base_xy(0)
         if r["on_base"] or r["base"] >= rules.HOME:
             return F.base_xy(min(r["base"], rules.HOME))
-        return BP.runner_guess(F.base_xy(r["base"]), F.base_xy(r["base"] + 1), (m.k - (self.k_play or m.k)) * DT)
+        return BP.runner_guess(F.base_xy(r["base"]), F.base_xy(r["base"] + 1),
+                               (m.k - self.k_off.get((rid, r["base"]), m.k)) * DT)
 
     def record(self) -> dict:
         return {"level": self.level, "kind": "peer", "refused": dict(sorted(self.refused.items())),

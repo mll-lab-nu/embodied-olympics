@@ -404,8 +404,11 @@ def yield_spot(p, q, ways, walk):
 
 
 def runner_guess(a, b, s) -> tuple[float, float]:
-    """Where a runner off base a towards base b is guessed s seconds after the play's start (RUNNER_GUESS along its
-    way, at b at the most): a program that sees no robot of the other side's."""
+    """Where a runner off base a towards base b is guessed s seconds after it was first seen off a in the play (the
+    referee's on_base; one off it as the play starts: from the play's start), RUNNER_GUESS along its way, at b at the
+    most: a program that sees no robot of the other side's. (From the play's start until 11-02: a runner leaving late
+    was guessed past at once, and the coverer walked onto the bag in its way: 28 of the reference's 36 obstruction
+    awards of 20 matches.)"""
     (x0, y0), (x1, y1) = a, b
     run = RUNNER_GUESS * max(0.0, s)
     f = min(1.0, run / max(1e-6, math.dist((x0, y0), (x1, y1))))
@@ -453,7 +456,7 @@ class Reference:
         exact = self.eye.EXACT
         self.t_rel, self.pitch_fl, self.ball_fl = None, Flight(exact), Flight(exact)  # the pitch's; the ball's in play
         self.sent, self.swung, self.pitched, self.roles, self.throw = {}, False, None, {}, None
-        self.t_play = None              # the play's start (the stage turned "play"): the other side's runners' clock
+        self.t_off = {}                 # (runner, base) -> when it was first seen off that base in the play
         self.down = set()               # the fielders it crouched to scoop
         self.eye.forget()
 
@@ -474,9 +477,13 @@ class Reference:
         if stage == "ready" and self.stage != "ready":          # a new pitch: the last one's lessons, then afresh
             self.learn()
             self.fresh()
-        if stage == "play" and self.stage != "play":
-            self.t_play = t
         self.stage = stage
+        if stage == "play":             # the runners' clocks (runner_guess): from leaving their bases
+            for r in g.get("runners") or []:
+                if r.get("on_base"):
+                    self.t_off.pop((r.get("name"), r.get("base")), None)
+                else:
+                    self.t_off.setdefault((r.get("name"), r.get("base")), t)
         robots = st.get("robots") or {}
         p = self.look(view, image_time(view, t), stage) if stage in ("pitch", "play") else None
         if stage == "pitch" and self.t_rel is None:
@@ -657,15 +664,15 @@ class Reference:
 
     def runner_ways(self, g, t) -> list:
         """The opponent's runners bound for second or beyond (off their bases, or forced off), each (where it is
-        guessed, its next base): on its base while the referee has it there, else runner_guess from the play's start
-        (it sees no robot of theirs)."""
+        guessed, its next base): on its base while the referee has it there, else runner_guess from when it was seen
+        leaving it (it sees no robot of theirs)."""
         at = {1: self.first, 2: self.bases[1], 3: self.bases[2]}
         ways = []
         for r in g.get("runners") or []:
             b = r.get("base")
             if b not in at or r["on_base"] and not r["forced"]:
                 continue
-            s = 0.0 if r["on_base"] or self.t_play is None else t - self.t_play
+            s = 0.0 if r["on_base"] else t - self.t_off.get((r["name"], b), t)
             ways.append((runner_guess(at[b], self.bases[b], s), self.bases[b]))
         return ways
 
