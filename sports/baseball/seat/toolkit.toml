@@ -62,7 +62,7 @@ name = "robot_model_batter"
 kind = "model"
 file = "/opt/ro/g1_batter.xml"
 source = "seat/g1_batter.xml"
-sha256 = "50c18834c51c89b0253d4ae8665565c3b63179b2d1ad2f53b107533d7343a417"
+sha256 = "d0a02fcfefa8b1f86d2d111324572ac03eb11ea0d671e68a7c477c57151585f9"
 api = ["MJCF of your batter alone as this sport mounts it (floating base, no world): the library's joints, inertias, armature, frictions, its motors m_<joint>; the youth bat rigid in its left hand (sites bat_knob, bat_rgrip, bat_sweet, bat_tip; in the match the right palm holds the handle too); the palm sites left_palm / right_palm; the head camera tilted as in the match; no mesh geoms (python3 robot_model.py writes it)"]
 
 [[tools]]
@@ -70,7 +70,7 @@ name = "robot_model_fielder"
 kind = "model"
 file = "/opt/ro/g1_fielder.xml"
 source = "seat/g1_fielder.xml"
-sha256 = "158556a4227af1af1f603c5b3c38a194a2ee0b57607cf987a634425e6c55de8e"
+sha256 = "e9e55eeb050dbc1cbefce093a598228c131b7de25ac7a10ec6dd18edc4f8f97a"
 api = ["MJCF of a fielder (the pitcher too) alone as this sport mounts it (floating base, no world): the library's G1 with the youth glove on its left hand (its leather parts glove_*, the site pocket: its z the opening's normal) and the Dex3-1-sized throwing hand on its right (the box hand, the site right_palm); the head camera tilted as in the match; no mesh geoms (python3 robot_model.py writes it)"]
 
 [[tools]]
@@ -96,8 +96,8 @@ name = "sim_robots"
 kind = "library"
 file = "/opt/ro/sim/robot_model.py"
 source = "robot_model.py"
-sha256 = "1142e69a4b6dea74c1520111c0f791f63370c39ceda4f8d806277b6418902295"
-version = "2.0.0"
+sha256 = "8aabc28f7f8e8d2a043150e10e6861bbd8eb1f3e31773891c85aeb416d4cc1d4"
+version = "2.1.0"
 api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models), static_leg_torques(role, q) (a flat-footed stance's static leg torques: the match's placing feeds them forward)"]
 
 [[tools]]

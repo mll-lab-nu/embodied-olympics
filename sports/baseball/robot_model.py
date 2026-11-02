@@ -31,6 +31,8 @@ from bodies import selfcollision as SC
 from bodies.control.arbiter import layout
 
 B = load_body("unitree_g1")
+PHYS_S, CONE = 0.002, "elliptic"             # the match's physics step (s) and friction cone (the release's: simplify.py,
+                                             # the user's decision of 2026-11-01): the seat's models and robot_sim
 JOINTS = layout(B)[0]                        # the arbiter's order: legs (left, right), waist, left arm, right arm
 N = 9
 BATTER, PITCHER, FIELDERS, CATCHER = 0, 1, (2, 3, 4), 5   # robot 0: the first offence slot (the batter of the small
@@ -260,7 +262,8 @@ def robot_only_xml(r: int) -> str:
     library (bodies/control/kinematics.py): the joints, the bodies' masses and inertias (the implements' included),
     no mesh file needed (the mesh geoms, looks and collision hulls, and the self-collision pairs naming them, left
     out)."""
-    root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=False))
+    root = ET.fromstring(B.robot_only_xml(hand=None, fixed_base=False, self_collision=False,
+                                          option={"timestep": f"{PHYS_S}", "integrator": "implicitfast", "cone": CONE}))
     b = next(b for b in root.iter("body") if b.get("name") == "head_cam")
     b.set("pos", fmt(D435I_POS))
     b.set("quat", "1 0 0 0")
