@@ -34,7 +34,7 @@ POWER_PEAK_W, POWER_SUSTAINED_W = 2700.0, 1000.0   # W: the whole robot's cap (t
                                              # sports; estimates: _local/g1-power-cap.md): the sum over the joints of
                                              # the positive mechanical power max(tau qd, 0), its mean over a 10 ms
                                              # control step at most POWER_PEAK_W, its 1 s moving mean at most
-                                             # POWER_SUSTAINED_W (world.py meters it; audited, not enforced)
+                                             # POWER_SUSTAINED_W (world.py meters it; over a cap is a foul, D20)
 POWER_WINDOW_S = 1.0
 
 # the platform's own holds' gains (the stances it places, the partner's held legs, the quick throw's ceiling): the G1's

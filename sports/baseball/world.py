@@ -623,7 +623,7 @@ class World:
     def meter_power(self, p: np.ndarray):
         """This control step's mean positive mechanical power per robot (the sum over its 29 joints of max(tau qd, 0),
         the motors' applied torques (MuJoCo's actuator_force) and the joints' speeds every physics step): into power and the 1 s ring (power_1s); an
-        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W: audited, not enforced)."""
+        event when a robot's goes over a cap (robots.POWER_PEAK_W, POWER_SUSTAINED_W; the umpire judges it a foul, D20)."""
         for i in self.team.parked:
             p[i] = 0.0
         before = self.power_1s()
