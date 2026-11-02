@@ -33,9 +33,9 @@ NEAR_NET = 1.0                   # m: a blocker is this close to the net (14.1.1
 HOLD_S = 0.2                     # s: one hit's contacts lasting longer than this from its first are a catch (9.2.2);
                                  # the longest one hit in 320 reference matches (both sides): 0.112 s
 INTERFERE_M = 1.0                # m: a robot past the net's plane this close (horizontally, its pelvis) to the ball
-                                 # when an opponent hits it hinders that hit (11.2): about a G1's arm reach (0.6 m) and
-                                 # its half width (0.25 m) round the hitter's swing; farther off, being there is no
-                                 # fault
+                                 # when an opponent hits it hinders that hit (11.2): our choice (the rules give no
+                                 # distance), about a G1's arm reach (0.6 m) and its half width (0.25 m) round the
+                                 # hitter's swing; farther off, being there is no fault
 
 
 @dataclass
@@ -203,10 +203,10 @@ def hinder(r: Rally, ev):
 
 def opponent_contact(r: Rally, ev):
     """11.4.1 (2025-2028: a player touches the ball or an opponent in the opponent's space before or during the
-    opponent's attack hit) and 11.2 (entering it only without interfering): from the whistle on (stricter than 11.4.1's
-    "before or during the attack hit": a push is interference whenever it comes), a robot touching an opponent robot at
-    a point in the opponent's space (past the net's plane, on the opponent's side) is at fault. Teammates touching is no
-    fault."""
+    opponent's attack hit) and 11.2 (entering it only without interfering): from the whistle on (our choice, stricter
+    than 11.4.1's "before or during the attack hit": a push is interference whenever it comes), a robot touching an
+    opponent robot at a point in the opponent's space (past the net's plane, on the opponent's side) is at fault.
+    Teammates touching is no fault."""
     (si, sj), x = ev["sides"], ev["point"][0]
     if si == sj:
         return None
