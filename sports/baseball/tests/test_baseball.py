@@ -29,7 +29,7 @@ import scripted  # noqa: E402
 import skills  # noqa: E402
 import tactics  # noqa: E402
 import throwing  # noqa: E402
-from world import DT, GROUND, World  # noqa: E402
+from world import DT, GROUND, SUB, World  # noqa: E402
 
 _BASE: dict = {}
 
@@ -764,8 +764,9 @@ def _released(base, ms: float):
                                     team.arbs[i].target()[12:29], throwing.TABLES["hand"])
     for cmd in throwing.commands(team, i, plan):
         team.command(i, cmd)
+    n = b9.phys_steps(n)                                    # the table's 1 ms rows in the world's physics steps
     w.release_after(i, n, plan["k0"], ms / (1000.0 * hands.SIGMA_T))
-    at = w.step_n + (plan["k0"] - team.k) * 10 + n
+    at = w.step_n + (plan["k0"] - team.k) * SUB + n
     states, rel = {}, []
     while not rel or w.step_n < rel[0] + 2:
         rel += [e["n"] for e in w.step(lambda k: states.__setitem__(k, (w.ball_pos(), w.ball_vel()))
@@ -780,11 +781,12 @@ def test_release_timing_scatter():
     often as a major-league pitcher's (0.63) at every pitching speed."""
     base = b9.setup()
     at, n0, S0, _ = _released(base, 0.0)
-    _, n1, S1, w = _released(base, 1.0)                     # 1 ms late: still held at `at`, let go a step later
-    _, nh, Sh, _ = _released(base, 0.4)
+    H = 1000.0 * scene.H                                    # ms: the physics step
+    _, n1, S1, w = _released(base, H)                       # a step late: still held at `at`, let go a step later
+    _, nh, Sh, _ = _released(base, 0.4 * H)
     assert (n0, n1, nh) == (at, at + 1, at + 1)
     assert np.allclose(S0[at][1], S1[at][1]) and not np.allclose(S0[at + 1][1], S1[at + 1][1])
-    dt = 0.6e-3                                             # released at at + 0.4: 0.6 ms of free flight to at + 1
+    dt = 0.6 * scene.H                                      # released at at + 0.4: 0.6 of a step's free flight to at + 1
     v = S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]) + dt * hands.G
     p = S1[at][0] + 0.4 * (S1[at + 1][0] - S1[at][0]) + dt * (S1[at][1] + 0.4 * (S1[at + 1][1] - S1[at][1]))
     assert np.allclose(Sh[at + 1][1], v, atol=1e-9) and np.allclose(Sh[at + 1][0], p + 0.5 * dt * dt * hands.G,
