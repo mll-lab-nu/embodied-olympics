@@ -679,7 +679,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.15, hold_max=0.6,   # tilt 20 -> 60; 0.3 -> 0.15, 1.2 -> 0.6 (Chi 11-01)
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
-             novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
+             novelty_full=0.4, novelty_min=0.1, profile_k=16)
 # The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
@@ -705,10 +705,11 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #   diversity (Event.total): the counted jumps (trickopen and trick: 2, the FIS Big Air rule of 11-01: the best two
 #     scored jumps of different tricks, "different" judged by novelty) each score points x novelty, novelty =
 #     min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; the jumps and
-#     their order that give the highest total count. d (0-1) = 0.75 x the rotation-axis profile distance (the counted
-#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates) + 0.25 x the hold
-#     distance (gravity's direction in the body during the longest hold; 1 when only one holds); a left-right mirror of a
-#     jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0)
+#     their order that give the highest total count. d (0-1) = the rotation-axis profile distance (the counted
+#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates); a left-right mirror of
+#     a jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0).
+#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude does not make a jump a different trick (it was 0.25 of d:
+#     a straight hop and the same hop with a hold counted 0.625); holds keep their value inside the jump's own D
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
@@ -867,10 +868,6 @@ def _mirror_axis(a):            # left-right mirror (y -> -y): the body rate is 
     return [-a[0], a[1], -a[2]]
 
 
-def _mirror_g(g):               # gravity in the body is a polar vector: (x, y, z) -> (x, -y, z)
-    return [g[0], -g[1], g[2]]
-
-
 def _dist_one(a, b):
     pa, pb = a.get("profile") or [], b.get("profile") or []
     if not pa and not pb:
@@ -879,21 +876,12 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
-    ga, gb = a.get("hold_g"), b.get("hold_g")
-    if ga is None and gb is None:
-        hold = 0.0
-    elif ga is None or gb is None:
-        hold = 1.0
-    else:
-        hold = float(np.linalg.norm(np.array(ga) - np.array(gb))) / 2.0
-    w = SCORE["hold_weight"]
-    return (1.0 - w) * rot + w * hold
+    return rot                  # stuntcar-12: rotations only (a hold does not make a different trick; Chi 11-02)
 
 
 def trajectory_distance(a, b):
     """The distance (0-1) of two jumps' measured content (see SCORE): the smaller of the plain and the mirrored one."""
-    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []],
-              hold_g=None if b.get("hold_g") is None else _mirror_g(b["hold_g"]))
+    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []])
     return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
 
 

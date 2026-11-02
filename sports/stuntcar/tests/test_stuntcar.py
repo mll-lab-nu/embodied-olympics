@@ -213,7 +213,12 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert not short["holds"]
     held = dict(profile=[], hold_g=steady["hold_g"])
     plain = dict(profile=[], hold_g=None)
-    assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
+    assert S.trajectory_distance(held, plain) == 0.0                                   # stuntcar-12 (Chi 11-02): a hold
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # does not make a different trick
+    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"])             # (it was d 0.25, novelty 0.625)
+    assert S.trajectory_distance(roll, roll_held) == 0.0
+    assert S.novelty(S.trajectory_distance(roll, roll_held)) == S.SCORE["novelty_min"]
+    assert S.content_value(roll_held)["holds"] > 0.2                                   # the hold keeps its D
 
 
 
