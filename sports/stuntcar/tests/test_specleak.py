@@ -2,7 +2,13 @@
 every /spec read called Match.cameras(), whose pose follows the INS estimate (which the state gives anyway: `ins`).
 A few hundred steps of the reference; every number of the seat's /spec and of its whitelisted observation other than
 `ins` (what /observe and /status give) is compared with the car's true position."""
+import sys
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+for _d in (str(_ROOT), str(_ROOT / "framework")):   # framework/: skilleval (the skill contracts the plugin imports)
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
 from core import local, testkit
 from core.episode import load_plugin

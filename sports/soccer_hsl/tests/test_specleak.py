@@ -5,9 +5,13 @@ the robot's exact pose, also in the formats without exact self-localization. Now
 `mount` and the core drops the pose. A few hundred steps of the built-in players; every number of the seat's /spec and
 of its whitelisted observation (what /observe and /status give) is compared with every robot's true position and the
 ball's (world frame, and mirrored for team B's frame)."""
-import os
 import sys
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+for _d in (str(_ROOT), str(_ROOT / "framework")):   # framework/: skilleval (the skill contracts the plugin imports)
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
 HERE = Path(__file__).resolve().parents[1]
 from core import local, testkit  # noqa: E402

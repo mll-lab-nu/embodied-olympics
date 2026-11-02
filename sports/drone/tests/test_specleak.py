@@ -3,7 +3,13 @@ Revision 14 took position and velocity out of the telemetry, but GET /spec read 
 returned the FPV camera's true world pose 30 ms old (EXPLOIT-DRONE 11-02). Now the camera entry carries its `mount`
 and the core drops the pose. A few hundred steps of the built-in players; every number of the seat's /spec and of its
 whitelisted observation (what /observe and /status give) is compared with the true position of every drone."""
+import sys
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+for _d in (str(_ROOT), str(_ROOT / "framework")):   # framework/: skilleval (the skill contracts the plugin imports)
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
 from core import testkit
 from core.episode import load_plugin

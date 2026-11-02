@@ -3,7 +3,13 @@ beyond what the observation grants (its own robot's pose and racket). badminton_
 the head cameras' poses in the image metadata are the own robot's, from its granted pose), so the core's camera path
 never served a pose in /spec; this test keeps it so. A few hundred steps of the reference in the duel; every number of
 A's /spec and of its whitelisted observation is compared with the shuttle and robot B (both frames: mirrored too)."""
+import sys
 from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[3]
+for _d in (str(_ROOT), str(_ROOT / "framework")):   # framework/: skilleval (the skill contracts the plugin imports)
+    if _d not in sys.path:
+        sys.path.insert(0, _d)
 
 from core import testkit
 from core.episode import load_plugin
