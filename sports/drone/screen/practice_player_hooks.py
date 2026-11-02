@@ -90,7 +90,7 @@ def summary(result, players):
     ev = (result.get("final_fields") or {}).get("event") or {}
     if fmt == "racing":
         rounds = ev.get("rounds") or ev.get("heats") or []
-        return {"won": bool((result.get("scores") or {}).get("A")), "point_share": 0.0,
+        return {"won": float((result.get("scores") or {}).get("A") or 0) >= 1, "point_share": 0.0,
                 "report": {"final": result.get("final_fields", {}).get("standing")}}
     heats = [h for h in ev.get("heats") or [] if h.get("end") != "restart"]
     fin = {s: sum(1 for h in heats if (h.get("results") or {}).get(s, {}).get("finished")) for s in players}

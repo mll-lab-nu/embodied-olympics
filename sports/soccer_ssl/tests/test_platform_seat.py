@@ -60,8 +60,10 @@ def test_seat_is_the_in_world_match_and_replays():
     assert log_seat and log_seat == log_old, "the scripted team's commands differ"
     assert seat["digest"] == old["digest"] and seat["k"] == old["k"] == STEPS
     rows = read_rows(data / "episode.jsonl")
-    from core.platform_seat import TRACK_CPUS
-    assert rows[0]["cfg"]["platform_seat"]["cpus"] == TRACK_CPUS["athlete"]  # the Athlete seat budget (16 since #503)
+    # the sport's measured size (sport.toml [platform_seat] cpus, PLATSEAT 11-01: 2 for L1-L3), not the track's 16
+    import tomllib
+    decl = tomllib.loads(Path(SPORT, "sport.toml").read_text())
+    assert rows[0]["cfg"]["platform_seat"]["cpus"] == decl["platform_seat"]["cpus"] == 2
     assert any(x["ev"] == "cmd" and x["seat"] == "opponent" for x in rows)
     rp = replay(load_plugin(PLUGIN), rows)
     assert rp["state_sha"] == seat["digest"], (rp["state_sha"], seat["digest"])

@@ -76,7 +76,13 @@ def head_camera(pos, T, name):
     it, so it turns with the waist and leans with the trunk (T = the pelvis's orientation x the waist's yaw, roll and
     pitch joints)."""
     p = np.asarray(pos, float) + T @ D435I_POS
-    return {"name": name, "pos": p.tolist(), "lookat": (p + T[:, 0]).tolist(), "up": T[:, 2].tolist(), **HEAD}
+    return {"name": name, "pos": p.tolist(), "lookat": (p + T[:, 0]).tolist(), "up": T[:, 2].tolist(), **HEAD,
+            "mount": HEAD_MOUNT}
+
+
+HEAD_MOUNT = {"body": "torso_link", "position_m": [round(float(x), 5) for x in D435I_POS],   # SPECLEAK 11-02 (core
+              "convention": "on the trunk (torso_link), level: looks along the trunk's +x, image up = its +z; it "  # 0.5.15):
+                            "turns with the waist's yaw and leans with the trunk"}  # /spec gives a moving camera's mount only
 
 
 def facing_home(x, y) -> float:

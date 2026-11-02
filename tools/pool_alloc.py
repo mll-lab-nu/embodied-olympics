@@ -18,6 +18,9 @@ host the runner allocates disjoint sets here before `harbor run` and releases th
             with another seat or the sim); a group stays inside one L3 domain when it fits. CPUs already held by the
             ledger or pinned by any running container (docker inspect CpusetCpus) are never handed out. Exit 3 when the
             host has no room (try another host; --allow-smt-share relaxes the whole-core rule).
+            --platform N (core 0.5.13): the platform seat's CPUs instead of the compose's, for a run of a level with a
+            size of its own (sport.toml [platform_seat] level_cpus, TaskSpec machine.platform_seat.by_level; e.g. a
+            held-out opponent); the world's own CPUs stay the compose's. A compose without a platform seat refuses it.
   release   frees the trial's CPUs / GPUs.   show   prints the ledger.
 
 Ledger: $RCB_POOL_LEDGER (default /tmp/rcb_pool_ledger.json, flock-protected); entries older than --ttl-h (default 12)
@@ -283,6 +286,12 @@ def cmd_alloc(a) -> int:
     else:
         seats = {s: a.cpus for s in a.seats.split(",")}
         sim, gseats, plat = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s], 0
+    if a.platform is not None:                     # core 0.5.13: the run's level's platform seat (level_cpus)
+        if a.platform < 1 or (a.compose and not plat):
+            print(f"--platform {a.platform}: a whole number >= 1, for a task with a platform seat (its compose names "
+                  "RCB_PLATFORM_CPUS)", file=sys.stderr)
+            return 2
+        plat = a.platform
     try:
         out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h, plat)
     except NoRoom as e:
@@ -314,6 +323,7 @@ def main(argv=None) -> int:
     p.add_argument("--cpus", type=int, default=6)
     p.add_argument("--sim-cpus", type=int, default=4)
     p.add_argument("--gpu-seats", default="")
+    p.add_argument("--platform", type=int, default=None)
     p.add_argument("--allow-smt-share", action="store_true")
     p.add_argument("--allow-gpu-share", action="store_true")
     p.add_argument("--ttl-h", type=float, default=12)

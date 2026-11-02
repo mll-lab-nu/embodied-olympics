@@ -15,9 +15,15 @@ set -uo pipefail
 cd "$(dirname "$0")/../../.."
 py="$(bash tools/ci/runner/venv.sh)"
 declare -A FILES=(
-  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py"
-  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py"
+  [soccer_hsl]="tests/test_soccer_hsl.py tests/test_gpu_kit.py tests/test_specleak.py"
+  [drone]="tests/test_specleak.py"
+  [stuntcar]="tests/test_specleak.py"
+  [soccer_ssl]="tests/test_specleak.py"
+  [badminton_g1]="tests/test_specleak.py"
+  [baseball]="tests/test_rules.py tests/test_base_path.py tests/test_batting.py tests/test_receiving.py tests/test_practice_player.py tests/test_opponents.py tests/test_baseball.py tests/test_gpu_kit.py tests/test_platform_seat.py tests/test_calibrate.py tests/test_end_pitch.py tests/test_one_move.py tests/test_exploits.py tests/test_specleak.py"
 )
+# test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
+# pose the observation contract withholds; a few hundred steps each, seconds
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is
 # no longer in the file):
 # test_scripted_keeper_holds_its_line_at_a_penalty_kick: the Booster T2's scripted keeper leaves its line at about

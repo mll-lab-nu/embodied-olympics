@@ -279,8 +279,10 @@ class _PeerBrain:
 def peer_cpus() -> list[int]:
     """The cores its process is pinned to, so that its strength does not follow the host's load (as table tennis'
     planner's reserved cores; the world's thread keeps off them): RO_PEER_opponent_CPUS (core/taskspec.py
-    RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the last two of this process's cores when it has
-    four or more (the last one with two or three; none with one: unpinned)."""
+    RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the platform seat's CPUs (sport.toml
+    [platform_seat] cpus, RO_PLATFORM_CPUS: the world's other threads and processes leave them; PLATSEAT, Chi 11-02),
+    else the last two of this process's cores when it has four or more (the last one with two or three; none with one:
+    unpinned)."""
     v = os.environ.get(f"RO_PEER_{R.OPP}_CPUS", "")
     if v:
         out = set()
@@ -288,6 +290,10 @@ def peer_cpus() -> list[int]:
             a = part.split("-")
             out.update(range(int(a[0]), int(a[-1]) + 1))
         return sorted(out)
+    from core import workers
+    plat = workers.platform_cpus()
+    if plat:
+        return sorted(plat)
     try:
         have = sorted(os.sched_getaffinity(0))
     except (AttributeError, OSError):

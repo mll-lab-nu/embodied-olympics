@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:341269c60024d8b01752df56d5bfe8f737e28b721e4a763de508ec2403b46f31",
+   "digest": "sha256:3d23cb57acc088e903891c46cc2a15efcfa2080732a338421922a8d6518955d2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.12"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:9a2980a6bc8fcdfcdf7a40b9d442edbf2bed1c4ee0e8b0bb6319401e11faca69",
+   "digest": "sha256:66de333db1b2df06766c1c22bff422e09827dce9a6c74420f38c8529c5dc4fe6",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c72f410cfe734a6240645c6439d410a515a8dd7e0bb02ede036c9412175e059d",
+   "digest": "sha256:830439402daebd6d79db54204bfbefbc3ee9f8ba841f9f91c4e51fdc092990bb",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:e05541600d38416febcf9e71c178ec60c3bc9d898cdb935d68370d953a386b20",
+   "digest": "sha256:137a9ebf8c35a0359229fedb3646c0114b4e2496d68c462f2bbfc2583ce4e07a",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.12"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fb64c0ac446841343992bb2349af214af32e705376c7845afc287dfe439ae4fc",
+   "digest": "sha256:6c89443f1bd64d78d47880ea8e2ecd019ddc6c3e66bb1183e165b5fe46c0c1ab",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:704b2366a6dd248116078d08fa25924ed3c34bdc3f91f7b3ffcb52393a3e943b",
+  "digest": "sha256:5e598f08f19aed76bd56b9eefc74d918b1c44523a3fa8449be922ca642f6deb8",
   "path": "instruction.md"
  },
  "private": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.12",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.first.meaning",

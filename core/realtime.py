@@ -421,9 +421,12 @@ class RealtimeService(Service):
         return {**core, **self.observation(seat, query, since)}
 
     def status(self, seat, body=None):
+        """The seat's `now` state and (core 0.5.14) `deadlines`: what is left of the current phase (prepare_left_s,
+        review_left_s, match_left_s, wall_cap_left_s; None where it does not apply), as the turn protocol's status and
+        the frozen wait / start replies give it; the instruction sends a seat to `game status` for it."""
         since = self.team_since(body)
         with self.cond:
-            out = self.state(seat, since=since)
+            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now()}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out = {**out, "disk": disk}

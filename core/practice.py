@@ -1212,8 +1212,10 @@ def compare_shapes(match_reply: dict, practice_reply: dict, allowed=None) -> lis
             return {}
         for k in ("now", "state"):
             if isinstance(r.get(k), dict):
-                return r[k]
-        return r
+                r = r[k]
+                break
+        return {k: v for k, v in r.items() if k != "deadlines"}   # core 0.5.14: the match's phase clock (realtime
+                                                                    # status), which a practice world has none of
 
     a, b = now_of(match_reply), now_of(practice_reply)
     if set(a) != set(b):
