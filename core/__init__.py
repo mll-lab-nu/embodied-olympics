@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.13"  # 0.5.13 (PLATCPU, Chi 11-02): a platform seat sized per level. sport.toml [platform_seat]
+VERSION = "0.5.14"  # 0.5.14 (DRONESCORE 11-02): the real-time `status` reply carries `deadlines` (prepare_left_s,
+# review_left_s, match_left_s, wall_cap_left_s), as the turn protocol's status and the frozen start / wait replies
+# already did: the instruction says "`game status` shows the current phase and the time left in it", and on 11-01
+# three real-time seats each looked there in vain (exprun 11-01). core/practice.compare_shapes sets the
+# key aside (a practice world has no phase clock). The seat's `game time` (core/game.py, Chi 11-02): one `status`
+# request, one line: the phase, the time left in it, the other clocks that count (`phase=prepare left=1442s
+# wall_cap_left=29180s`); the turn protocol's deadlines gain `review_left_s` (the window of the review due). No match,
+# replay or score changes. (Numbered 0.5.14 in the 11-02 integration: #547 took 0.5.13.)
+# 0.5.13 (PLATCPU, Chi 11-02): a platform seat sized per level. sport.toml [platform_seat]
 # level_cpus = {"L" = N} gives a level its own measured size (core/platform_seat.cpus_for(..., level)): MatchConfig.
 # platform_seat.cpus is the match's level's (the episode header records it); a task is sized for the largest of the
 # levels its format names, a run of another level (a held-out opponent) sizes its own. A real-time platform seat that
