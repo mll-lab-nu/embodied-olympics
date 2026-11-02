@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7ce3e4fa117479f41cc99db2d0c57bbd828bcd5be52e50f9ac45cbbf88e9ac06",
+   "digest": "sha256:ef6807fc074e0abe8bb8ae9da078927c6aa8b434200824a1411569181999709b",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-5+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:fe52c3513c6544965d02a7f6d52009a4663b5eec0ae260d22160c7ce0df71a5f",
+   "digest": "sha256:5ded6092442231a5f0b32557cd16fa4c31d86b7b5c148fd8538cfc4457bb1cd1",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-5+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:e22ba9122912817a2379deb3cab288fa2414d064d2878d8ab1b69a3ad6c8fc8d",
+   "digest": "sha256:87ed9dc616860f4c2c1a05126c15c11a297d4db631a93ccd24f54d5c55a2930d",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a035e3068ab171414ed2fca5671f7fee9cb7a22213eddd4a2b7b605a861ebabe",
+   "digest": "sha256:7134a3b891034460b4cef98f3a14788d3e75c3615cc9a220cf0fb4486b5d44bf",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-5+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:0c0759f7accce62942af42f67675ac120f73911c3002084a0185457d3ccf9cb6",
+   "digest": "sha256:73558e394313fe229c034ed63b77ee16edd14321e77508c5298427a97995a867",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-5+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:aa1462c966080ace30b11ac8a3f2c05082d032107cd3ec5807d4903364ecc85d",
+   "digest": "sha256:3d2c23d0352202489e81ab3ea589f4a375df3ee82d3fc04353decbb3b76c5234",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-5+core-0.4"
   }
@@ -119,7 +119,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:23a27d4fd31700b7f9fe7a2706cb72731e60c28da5ba28e6f9f18519bbaf8fef",
+   "source": "sha256:f0d78005f33d98f3eefc313111c68c65cd7d8411fb6e5f4417c69462e5245466",
    "stale": null
   },
   "resolver": "framework.task.lock",

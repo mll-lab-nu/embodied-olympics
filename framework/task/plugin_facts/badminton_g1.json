@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:23a27d4fd31700b7f9fe7a2706cb72731e60c28da5ba28e6f9f18519bbaf8fef",
+ "source": "sha256:f0d78005f33d98f3eefc313111c68c65cd7d8411fb6e5f4417c69462e5245466",
  "sport": "badminton_g1",
  "tasks": {
   "badminton_g1-duel-program-lowlevel-standard": {
@@ -17,7 +17,8 @@
      "actions": [
       "plan",
       "toss",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -83,7 +84,8 @@
      "actions": [
       "plan",
       "toss",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -173,7 +175,8 @@
       "act",
       "toss",
       "move",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -240,7 +243,8 @@
       "act",
       "toss",
       "move",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -329,7 +333,8 @@
      "actions": [
       "plan",
       "toss",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -418,7 +423,8 @@
      "actions": [
       "plan",
       "toss",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -508,7 +514,8 @@
       "act",
       "toss",
       "move",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -598,7 +605,8 @@
       "act",
       "toss",
       "move",
-      "none"
+      "none",
+      "stance"
      ],
      "cameras": [
       {
