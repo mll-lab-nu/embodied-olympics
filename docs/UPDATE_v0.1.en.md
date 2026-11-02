@@ -2,6 +2,8 @@
 
 [中文](UPDATE_v0.1.md)
 
+**Before you submit**: the common standards and the shared resource settings (with the 11-01 / 11-02 rules) are in [STANDARDS.en.md](STANDARDS.en.md); go through them before you submit. This document covers only how to migrate to v0.1.
+
 ## Focus of this version
 
 - What we want most now is **the humanoid Engineer track in GPU mode with nothing given**: `[seat.low] policies = []`, one half RTX PRO 6000 per seat, and the agent trains its own controllers in the preparation time. **The Athlete track is not required in this version**: a release PR may leave it out; say so in the card's "Blockers". Every rule below that concerns only the Athlete track is marked "If the sport supports the Athlete track:".
