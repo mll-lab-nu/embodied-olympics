@@ -732,8 +732,8 @@ class DroneSport:
             shared_race = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
                            "their seat's LED colour; a mid-air collision knocks both drones down (both flights end, "
                            "each placed by its progress); incidental contact is not penalised (no fault, no warning), "
-                           "but correcting a missed gate, slowing in a gate's opening or exit and hovering on the "
-                           "course are (the drone at fault is placed last and warned; game spec rules: midair); a "
+                           "but correcting a missed gate, slowing in a gate's opening or exit, hovering on the "
+                           "course and cutting in on a drone beside or behind you are (the drone at fault is placed last and warned; game spec rules: midair); a "
                            "collision before gate 1 restarts the heat once (it does not count, the restart does); a "
                            "drone that blocks a gate or another drone is stopped, placed last and warned (the third "
                            "warning retires it); pass a slower drone beside it, away from gates")

@@ -450,22 +450,45 @@ def test_exploit_flying_into_a_hoverer_is_its_fault():
 
 
 def test_exploit_merging_into_a_drone_beside_is_at_fault():
-    """Revision 20 (the exploit hunt's duels: two drones through gate 1 side by side, one moving across into the
-    other): side by side (offset more across the stream than along it), the drone whose sideways speed towards the
-    other is larger is at fault (merging) in the duel and the match; in heat and race it is incidental."""
-    for kind, seats, want in (("duel", ("A", "B"), "A"), ("race", ("A", "B", "C"), None)):
-        h = Heat(1, 2, 1, seats, kind=kind)
+    """Revision 20 (Chi 11-02, D3; the exploit hunt's duels: two drones through gate 1 side by side, one moving across
+    into the other): the drone that changes line sideways into the path of a drone that kept its line (beside or
+    behind it) and makes contact is at fault (merging), in every shared format (heat and race too)."""
+    for kind, seats in (("duel", ("A", "B")), ("heat", ("A", "B", "C")), ("race", ("A", "B", "C", "D"))):
+        h = Heat(1, 2, 1, seats, kind="race" if kind == "heat" else kind)
         w = h.world
         a, b = w.crafts["A"], w.crafts["B"]
-        a.passed = b.passed = 2
         k = _clear_gate(w, (14.0, 0.0, 3.0), (24.0, 0.0, 3.0))
         a.passed = b.passed = k
         _place(w, a, (15.0, 0.0, 3.0), (5.0, 0.0, 0.0))      # both straight, side by side 0.8 m apart; then A turns
         _place(w, b, (15.0, -0.8, 3.0), (5.0, 0.0, 0.0))     # across into B (B keeps its line)
-        inc = _fly(h, {"A": (5.0, -2.5, 0.0), "B": (5.0, 0.0, 0.0), **({"C": (0.0, 0.0, 0.0)} if "C" in seats else {})},
-                   steps=200)
-        assert inc and inc[-1]["at_fault"] == want, (kind, inc, a.pos(), b.pos(), a.reason, b.reason, a.hit, b.hit)
-        assert inc[-1]["rule"] == ("merging" if want else "incidental (merging)"), (kind, inc)
+        rest = {s: (0.0, 0.0, 0.0) for s in seats if s not in ("A", "B")}
+        for s, x in zip(rest, (7.0, -7.0)):
+            _place(w, w.crafts[s], (20.0, x, 3.0))
+        inc = _fly(h, {"A": (5.0, -2.5, 0.0), "B": (5.0, 0.0, 0.0), **rest}, steps=200)
+        assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "merging", (kind, inc, a.hit, b.hit)
+        assert inc[-1]["cut_in"]["A"]["closer_m"] >= race.MERGE_M, inc
+
+
+def test_cut_in_needs_the_other_to_keep_its_line():
+    """Chi 11-02 (D3), no false calls: both drones moving across into each other is no cut-in (the other rules decide);
+    a drone behind that drifts into the line of the drone ahead is not cutting in either (it ran into it)."""
+    h = Heat(1, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    k = _clear_gate(w, (14.0, 0.0, 3.0), (24.0, 0.0, 3.0))
+    a.passed = b.passed = k
+    _place(w, a, (15.0, 0.0, 3.0), (5.0, 0.0, 0.0))
+    _place(w, b, (15.0, -0.8, 3.0), (5.0, 0.0, 0.0))
+    inc = _fly(h, {"A": (5.0, -1.5, 0.0), "B": (5.0, 1.5, 0.0)}, steps=200)
+    assert inc and inc[-1]["rule"] != "merging", inc
+    h = Heat(1, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    a.passed = b.passed = k
+    _place(w, a, (13.0, 0.0, 3.0), (6.0, 0.0, 0.0))      # A 2 m behind B and 0.6 m to the side, faster
+    _place(w, b, (15.0, -0.6, 3.0), (4.0, 0.0, 0.0))
+    inc = _fly(h, {"A": (6.0, -1.0, 0.0), "B": (4.0, 0.0, 0.0)}, steps=300)
+    assert inc and inc[-1]["rule"] != "merging", inc
 
 
 def test_shutter_wait_and_start_pad_are_not_loitering():
@@ -484,6 +507,7 @@ def test_shutter_wait_and_start_pad_are_not_loitering():
     b.passed = 1
     _hover(h, ("A", "B"), steps=int((sh.period + 1.0) / DT))
     assert w.loitering_s(a) == 0.0 and w.loitering_s(b) > 1.0
+    assert race.SHUTTER_WAITS == 5 and w._allow_s(a) == 5 * sh.period    # Chi 11-02 (D1): up to 5 periods
 
 
 def test_heat_seeding_tiebreak():

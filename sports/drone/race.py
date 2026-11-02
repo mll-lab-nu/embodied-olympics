@@ -205,20 +205,29 @@ BLOCK_LOITER_S, BLOCK_S, BLOCK_NEAR_M = 5.0, 3.0, 6.0   # revision 20: a drone l
                                 # itself not held up, while another drone not ahead of it in the race is held up behind
                                 # it (slower than OBSTRUCT_V, within BLOCK_NEAR_M, further from its next gate than the
                                 # loiterer) for BLOCK_S blocks it: obstruction
-MERGE_WINDOW_S, MERGE_M = 0.5, 0.2   # revision 20: the cut-in rule's look-back and the extra sideways move that counts
+MERGE_WINDOW_S = 0.75           # revision 20 (Chi 11-02, D3): the cut-in rule's look-back (s)
+MERGE_M = 0.3                   # the cutter moved at least this much closer to the other drone's line over the window
+MERGE_KEEP_M = 0.15             # the other kept its line: it moved at most this far sideways towards the cutter (from
+                                # the straight line it was on at the window's start)
+MERGE_CLEAR_M = 0.4             # the cutter was at least this far off the other's line at the window's start (two
+                                # collision radii: not already in line behind or ahead of it)
+MERGE_BESIDE_M = 0.5            # beside or ahead of the other: at most this far behind it along its line
+MERGE_V = 1.0                   # the other was flying (at least this fast at the window's start): it had a line
 EXIT_V = 2.0                    # revision 20: slower than this up to EXIT_M past a gate's plane is slow there (a drone
                                 # coming through behind it is at speed)
 EXIT_M = 3.0                    # revision 20: a drone slow up to this far past a gate's plane (inside the frame's
                                 # extent) is obstructing the gate's exit in a contact (the exploit hunt's hoverer)
 SHUTTER_ZONE_M, SHUTTER_ZONE_LAT_M = 12.0, 4.0   # revision 20: waiting for a shutter is no loitering: up to this far
                                 # before its next gate's plane (shutter gates), this far off its axis, for at most the
-                                # shutter's period x SHUTTER_WAITS (a queue of up to three drones ahead of it)
-SHUTTER_WAITS = 3
+                                # shutter's period x SHUTTER_WAITS (Chi 11-02, D1: waiting for a closed shutter is no
+                                # obstruction for up to 5 of its periods; beyond that the general rules apply)
+SHUTTER_WAITS = 5               # Chi 11-02 (D1): up to 5 shutter periods
 START_ZONE_M = 1.5              # revision 20: waiting on its start pad (no gate passed yet) is no loitering
-FAULT_IN_NO_FAULT = ("correcting", "obstructing")   # revision 20: the calls kept in formats heat and race (no
-                                # fault call for an incidental contact, but C.7.2 and C.9.1 still apply)
+FAULT_IN_NO_FAULT = ("correcting", "obstructing", "merging")   # revision 20: the calls kept in formats heat and race
+                                # (no fault call for an incidental contact, but C.7.2 and C.9.1 still apply; Chi 11-02,
+                                # D3: a cut-in is a fault)
                                                       # (either side, inside its frame) below this speed
-HISTORY = 60               # control steps of velocity history per drone
+HISTORY = 100              # control steps of velocity history per drone (1 s: the cut-in look-back)
 FPV_COLOURS = {"A": (0.15, 0.95, 0.25), "B": (0.95, 0.85, 0.1), "C": (0.1, 0.9, 0.7), "D": (0.6, 0.95, 0.1),
                OPP: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
 FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", OPP: "yellow"}   # hue bands
@@ -1103,15 +1112,15 @@ class Race:
         """F9U has no general rule on who caused a mid-air collision; ours (sport.toml D5, after the RoboRacer crash
         rule): (1) a drone correcting a missed gate is at fault (C.7.2); (2, revision 20) a drone that has loitered
         LOITER_FAULT_S (hovered within LOITER_R of one point outside its start pad and a shutter's approach), LOITER_S
-        longer than the other: obstructing (F9U C.9.1); (3, revision 20) side by side MERGE_WINDOW_S before the contact,
-        the one that moved across towards the other MERGE_M more: merging (it left its line); (4) a drone slow within
+        longer than the other: obstructing (F9U C.9.1); (3, revision 20, Chi 11-02 D3) a cut-in: the drone that moved
+        sideways into the path of the other while the other kept its line (_cut_in): merging; (4) a drone slow within
         OBSTRUCT_M of a gate's plane inside its frame (below OBSTRUCT_V; revision 20: or up to EXIT_M past it, below
         EXIT_V), the other not: obstructing; (5, revision 20) both drones between the start line and gate 1: a start
         incident, nobody (the heat restarts once); (6) the drone ahead in the race that braked
         harder than BRAKE_DECEL over BRAKE_WINDOW_S with no gate or shutter within BRAKE_EXEMPT_M ahead (a brake
         test); (7) the drone whose speed towards the other (averaged over BLAME_WINDOW_S) is larger by BLAME_MARGIN;
         (8) the drone behind in the race (fewer crossings, then further from its next gate); (9) else nobody.
-        Formats heat and race keep (1), (2) and (4) only (FAULT_IN_NO_FAULT): every other contact is incidental."""
+        Formats heat and race keep (1) to (4) only (FAULT_IN_NO_FAULT): every other contact is incidental."""
         how, fault = "none", None
         corr = [c for c in (a, b) if c.correcting]
         front, back_ = (a, b) if a.progress() > b.progress() else (b, a)
@@ -1154,43 +1163,58 @@ class Race:
         if fault is not None:
             fault.disqualified = True
         before_gate1 = a.passed == 0 and b.passed == 0
-        self.incidents.append(dict(tick=self.tick, time=round(float(self.data.time), 4), drones=sorted([a.seat, b.seat]),
-                                   at_fault=None if fault is None else fault.seat, rule=how, closing=closing,
-                                   before_gate_1=before_gate1))
+        rec = dict(tick=self.tick, time=round(float(self.data.time), 4), drones=sorted([a.seat, b.seat]),
+                   at_fault=None if fault is None else fault.seat, rule=how, closing=closing, before_gate_1=before_gate1)
+        if how in ("merging", "incidental (merging)"):  # Chi 11-02 (D3): the cut-in's numbers, per drone as the cutter
+            rec["cut_in"] = self._merge_nums
+        self.incidents.append(rec)
         if before_gate1:
             self.restart = True
 
     @staticmethod
-    def _merging(a, b):
-        """Revision 20: a cut-in. Over the last MERGE_WINDOW_S (positions rolled back by each drone's own velocity
-        history) the two were side by side at its start (their offset more across the stream than along it; the
-        stream = the mean velocity of the drone whose direction turned less); the one that moved across towards the other by MERGE_M more than the other
-        left its line into it (C.9.1). None when they were not side by side or neither moved across."""
+    def _cut_in(c, v):
+        """Revision 20 (Chi 11-02, D3): did drone c cut in on drone v? Over the last MERGE_WINDOW_S (positions rolled
+        back by each drone's own velocity history): v was flying (at least MERGE_V at the window's start) and kept its
+        line (its sideways move from the straight line it was on then, towards c, at most MERGE_KEEP_M); c was beside
+        or ahead of v (at most MERGE_BESIDE_M behind it along v's line) and at least MERGE_CLEAR_M off v's line, and
+        moved at least MERGE_M closer to that line (into v's path). Returns (yes, numbers)."""
         k = int(round(MERGE_WINDOW_S / DT))
-        if len(a.history) < k or len(b.history) < k:
-            return None
-        va = np.array([h[0] for h in a.history[-k:]])
-        vb = np.array([h[0] for h in b.history[-k:]])
+        if len(c.history) < k or len(v.history) < k:
+            return False, None
+        T = k * DT
+        vc = np.array([h[0] for h in c.history[-k:]])
+        vv = np.array([h[0] for h in v.history[-k:]])
+        pc1, pv1 = c.pos(), v.pos()
+        pc0, pv0 = pc1 - vc.sum(axis=0) * DT, pv1 - vv.sum(axis=0) * DT
+        v0 = vv[0]
+        if float(np.linalg.norm(v0)) < MERGE_V:
+            return False, None                       # v was not flying: no line (the hovering rules decide)
+        f = v0 / float(np.linalg.norm(v0))           # v's line: through pv0 along f
 
-        def turn(v):                                 # how far its direction turned over the window (rad)
-            p, q = v[:10].mean(axis=0), v[-10:].mean(axis=0)
-            n = float(np.linalg.norm(p) * np.linalg.norm(q))
-            return math.pi if n < 0.25 else math.acos(max(-1.0, min(1.0, float(p @ q) / n)))
-        f = (va if turn(va) <= turn(vb) else vb).mean(axis=0)   # the stream: the straighter drone's direction
-        if float(np.linalg.norm(f)) < 0.5:
-            return None                              # no stream (hovering drones): the other rules decide
-        f = f / float(np.linalg.norm(f))
-        da, db = va.sum(axis=0) * DT, vb.sum(axis=0) * DT   # each one's displacement over the window
-        d0 = (b.pos() - db) - (a.pos() - da)
-        along = float(d0 @ f)
-        perp = d0 - along * f
-        if float(np.linalg.norm(perp)) < max(abs(along), 1e-6):
-            return None                              # one behind the other: closing / behind decide
-        u = perp / float(np.linalg.norm(perp))
-        xa, xb = float(da @ u), float(-db @ u)       # how far each moved across towards the other
-        if xa - xb >= MERGE_M:
+        def off(p):                                  # sideways offset from v's line
+            r = p - pv0
+            return r - float(r @ f) * f
+        o0 = off(pc0)
+        d0 = float(np.linalg.norm(o0))
+        along0 = float((pc0 - pv0) @ f)
+        u = o0 / max(d0, 1e-9)                       # from v's line towards c (at the window's start)
+        keep = float(((pv1 - pv0) - v0 * T) @ u)     # v's own sideways move towards c (off its straight line)
+        closer = d0 - float(np.linalg.norm(off(pc1)))
+        nums = dict(off_m=round(d0, 3), closer_m=round(closer, 3), other_sideways_m=round(keep, 3),
+                    along_m=round(along0, 3))
+        yes = (d0 >= MERGE_CLEAR_M and along0 >= -MERGE_BESIDE_M and closer >= MERGE_M and keep <= MERGE_KEEP_M)
+        return yes, nums
+
+    def _merging(self, a, b):
+        """Revision 20 (Chi 11-02, D3): a cut-in: the drone that changed line sideways into the path of a drone that
+        kept its own line (beside or behind it) and made contact is at fault (_cut_in, F9U C.9.1). None when neither or
+        both did. The numbers of both checks go to the incident (merge)."""
+        ya, na = self._cut_in(a, b)
+        yb, nb = self._cut_in(b, a)
+        self._merge_nums = {a.seat: na, b.seat: nb}
+        if ya and not yb:
             return a
-        if xb - xa >= MERGE_M:
+        if yb and not ya:
             return b
         return None
 

@@ -8,8 +8,11 @@ the seat order (F9U C.6.4). Rules (`race.Race.blame`, `_obstruction`; F9U C.7.2,
 drones down; in a contact the drone slow in a gate's opening or up to 3 m past it, or one that has hovered 3 s on the
 course (`loitering_s`: within 1 m of one point beyond what waiting on its pad or before a shutter gate allows), is at
 fault (obstructing); hovering 5 s while a drone not ahead is held up behind it within 6 m for 3 s is obstruction (stopped, last, warned);
-contacts between the start line and gate 1 are start incidents (nobody at fault, restart once); formats heat and race
-call only correcting and obstructing. The reference (and the match's L1, L2) pass a slower drone beside it away from
+contacts between the start line and gate 1 are start incidents (nobody at fault, restart once); a cut-in (`_cut_in`,
+Chi 11-02 D3: over the 0.75 s before the contact a drone moved 0.3 m or more into the line of a drone beside or behind
+it that kept its line) is at fault (merging); formats heat and race call only correcting, obstructing and merging
+(every other contact is incidental). Waiting before a shutter gate is no hovering for up to 5 of its periods (Chi 11-02
+D1). The reference (and the match's L1, L2) pass a slower drone beside it away from
 gates and panels (`Reference._overtake`). Practice: heat and race worlds against practice players on every other drone.
 
 Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; Chi: a program
