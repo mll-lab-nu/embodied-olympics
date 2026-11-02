@@ -350,6 +350,8 @@ class SoccerMatch(MatchBase):
     def why_not(self, robot, kind=None):
         w = self.w
         if w.penalty[robot] is not None:
+            if robot in w.lying and robot in w.joint:      # soccer-rc-13: lying at its penalty spot, the program gets
+                return None                                # it up (rows act until it stands)
             return f"robot {robot[1]} is penalized ({w.penalty[robot]['why']})"
         if w.fallen[robot] is not None and robot not in w.joint:
             return (f"robot {robot[1]} has fallen; its skill layer is getting it up (HSL: started within "
@@ -423,8 +425,10 @@ class SoccerMatch(MatchBase):
         if w.done:
             return Phase(FINISHED, reason=w.end_reason or "match_over")
         if w.stopped:
-            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once)
-            review = () if w.stopped["kind"] == "pso_kick" else tuple(self.cfg.seats)
+            # Chi 2026-10-22: no review between the shoot-out's kicks (the next kick is set up at once); soccer-rc-13
+            # (Chi 11-02): none after a dropped ball either (a global game stuck, or a ball over the boards in 2 v 2):
+            # one side alone could produce one by keeping off the ball 30 s, 120 s of frozen development time each
+            review = () if w.stopped["kind"] in NO_REVIEW_STOPS else tuple(self.cfg.seats)
             return Phase(UNIT_OVER, review=review, reason=w.stopped["kind"])
         return Phase(PLAYING)
 
@@ -591,6 +595,8 @@ class RobotLayer(SchemaLayer):
         return {"robot": int(cmd["entity"]), **info}
 
 
+NO_REVIEW_STOPS = ("pso_kick", "global_game_stuck", "ball_out")   # stoppages without a review (the play goes on at once;
+                                                                  # ball_out stops only over the boards: a dropped ball)
 TRAJ_ABS = 3.3                      # |row value| a traj may carry (rad)
 _PLAIN = frozenset((int, float))
 
