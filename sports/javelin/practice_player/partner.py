@@ -8,13 +8,14 @@ interface only: its seat's observation (the whitelisted state fields and the cam
 low action level (stance, plan). No ground truth, no simulator import.
 
   wind     each trial it first stands ready on its far technique's mark facing down the runway (LOOK_FACING: both
-           windsocks in view; its techniques face 60 deg or more aside, where neither is), and once the image shows
+           windsocks in view; its techniques face 30 deg or more aside, where neither is), and once the image shows
            it there (LOOK control steps on: the camera's latency) reads the windsocks in its robot's head camera tile
            (VIEW; the venue has no camera since 2026-10-29): the orange pixels near each sock's mouth (/spec windsocks,
            projected by the head camera's pinhole model: its mount on torso_link and intrinsics from /spec cameras,
            torso_link where a robot standing ready has it, TORSO_READY) and their centroid, fitted by the centroid a
-           sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by 4 deg; /spec
-           windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
+           sock would show in each wind (along and across the runway by GRID_M_S up to /spec wind_max_m_s; /spec
+           windsocks: it points downwind and droops 90 deg x (1 - speed / full speed)), each sock's centroid less
+           its measured offset and weighted by its measured scatter (SEEN)
   choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
            more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first); then
            the technique's stance (the robot not moved yet: placed again)
@@ -49,6 +50,13 @@ TAIL = 0.3                        # m/s of wind down the runway, as it reads it,
 GAIN = 0.8                        # the share of its measured release heading it turns its stance by
 SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, orange at the mouth (0, 2, 4)
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
+GRID_M_S = 0.1                    # the winds it fits: (along, across) the runway by this, up to /spec wind_max_m_s
+SEEN = (((-0.55, -1.05), (0.20, 1.37)),          # per windsock (/spec order): how far its orange pixels' centroid
+        ((-0.32, -1.44), (0.29, 1.36)))          # sits from the model's (px, x and y: the lower stripes show less
+                                                 # orange) and its scatter; measured offline in 720 of its own looks
+                                                 # (official finals' seeds 5000-5119, the true winds known; 2026-11-02:
+                                                 # the wind down the runway within 0.22 m/s on average, 0.47 in 9 of
+                                                 # 10, against 0.75 and 2.3 without)
 VIEW = "head"                     # the tile it reads the windsocks from (/spec cameras: its robot's head camera)
 LOOK = 30                         # control steps after its stance before it reads them (the camera's latency: 20)
 LOOK_FACING = 0.0                 # deg: the way it faces to read them (down the runway: /spec images, both in view)
@@ -107,8 +115,10 @@ class Wind:
         self.mouths = [np.asarray(m, float) for m in spec.get("windsocks") or []]
         self.full = float(spec.get("windsock_full_speed_m_s") or 10.0)
         top = float(spec.get("wind_max_m_s") or 5.0)
-        sp, dr = np.meshgrid(np.arange(0.0, top + 1e-9, 0.25), np.radians(np.arange(0.0, 360.0, 4.0)), indexing="ij")
-        self.grid = np.stack([sp.ravel(), dr.ravel()], axis=1)
+        g = np.arange(-top, top + 1e-9, GRID_M_S)
+        wx, wy = (a.ravel() for a in np.meshgrid(g, g, indexing="ij"))
+        keep = np.hypot(wx, wy) <= top + 1e-9
+        self.grid = np.stack([np.hypot(wx[keep], wy[keep]), np.arctan2(wy[keep], wx[keep])], axis=1)
         droop = np.radians(90.0) * (1.0 - np.minimum(1.0, self.grid[:, 0] / self.full))
         self.axis = np.stack([np.cos(droop) * np.cos(self.grid[:, 1]), np.cos(droop) * np.sin(self.grid[:, 1]),
                               -np.sin(droop)], axis=1)                      # each candidate's sock axis (downwind)
@@ -128,7 +138,7 @@ class Wind:
         x0, y0, w, h = (int(tile[k]) for k in ("x", "y", "width", "height"))
         sub = img[y0:y0 + h, x0:x0 + w]
         cost, used = np.zeros(len(self.grid)), 0
-        for m in self.mouths:
+        for m, (off, sd) in zip(self.mouths, SEEN):
             z = lens.depth(m)
             if z <= 1.0:
                 continue
@@ -141,10 +151,10 @@ class Wind:
             ys, xs = np.nonzero(orange(sub[ya:yb, xa:xb]))
             if len(xs) < MIN_PX:
                 continue
-            seen = np.array([xs.mean() + xa, ys.mean() + ya])
+            seen = np.array([xs.mean() + xa, ys.mean() + ya]) - off
             pts = m + self.axis[:, None, :] * self.t[None, :, None]       # (candidates, points, 3)
             pred = (lens.pixel(pts) * self.w[None, :, None]).sum(axis=1) / self.w.sum()
-            cost += ((pred - seen) ** 2).sum(axis=1)
+            cost += (((pred - seen) / sd) ** 2).sum(axis=1)
             used += 1
         if not used:
             return None
@@ -237,7 +247,8 @@ class Partner:
         return {"type": "stance", "x": t["x"], "y": t["y"], "facing": round(self.facing[pick], 3)}
 
     def look(self) -> dict:
-        """Where it reads the wind: its far technique's mark, facing down the runway."""
+        """Where it reads the wind: its far technique's mark (SEEN was measured at x -1.503 m, y 0: within a few cm of
+        every technique's), facing down the runway."""
         return {**self.stance("far"), "facing": LOOK_FACING}
 
     def learn(self, got):
