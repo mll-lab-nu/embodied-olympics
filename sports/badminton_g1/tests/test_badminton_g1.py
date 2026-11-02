@@ -22,6 +22,8 @@ import rally as RL  # noqa: E402
 import world as W  # noqa: E402
 
 DATA = Path(__file__).resolve().parent / "data"
+import sys  # noqa: E402
+sys.path.insert(0, str(Path(PLUGIN).parent / "practice_player"))   # the Engineer reference (G1FIX: the practice player)
 
 
 def cfg(fmt="match", level="high", seed=1, first="A"):
@@ -346,12 +348,18 @@ def test_practice_partner_world():
     assert n.seats == ("A",) and n.level is None
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))
+    # G1FIX: the first server alternates with the practice seed (you on even seeds), or /new's "first"
+    assert c.first == "B" and SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None).first == "A"
+    assert SPORT.build(c).g.first == 1
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 3, None, first="you").first == "A"
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="opponent").first == "B"
+    assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="C"))
 
 
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
 def test_joint_layer_nothing_given():
     """Chi 10-30: the Engineer track's robot has no walking policy, walking service, hold service or get-up; the
-    platform's robots (the reference opponent, the practice player) keep FALCON; robot B of the practice machine at the
+    platform's robots (the reference opponent) keep FALCON, the practice player (the Engineer reference, G1FIX) is at the joint layer; robot B of the practice machine at the
     joint layer is a prop; a joint-layer world never asks FALCON's module for its weights."""
     import robot as RB
     import bodies.unitree_g1.falcon as FM
@@ -370,7 +378,9 @@ def test_joint_layer_nothing_given():
     pn = SPORT.practice_config(cfg("match", level="low"), "A", "none", 3, None)
     assert SPORT.build(pn).g.modes == ("joint", "absent")       # robot B off the field (Chi 10-30)
     pp = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
-    assert SPORT.build(pp).g.modes == ("joint", "falcon")
+    assert SPORT.build(pp).g.modes == ("joint", "joint")      # G1FIX: the practice player is the Engineer reference
+    hp = SPORT.practice_config(cfg("match", level="high"), "A", "practice_player", 3, None)
+    assert SPORT.build(hp).g.modes == ("falcon", "joint")     # (the joint layer) on either track
     real = FM.Falcon
 
     class NoWeights:
@@ -568,3 +578,324 @@ def test_planners_run_on_the_platform_seat_cpus():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+# ---------------------------------------------------------------------------------------------- G1FIX (11-02)
+def _toss_rays(p_toss, ts, cams=((0.27, -1.6, 1.25), (0.32, -1.6, 1.25)), noise=0.0, seed=0):
+    """Rays (t, origin, direction) of a cork released from rest at p_toss (straight down, the real drag) seen by
+    two cameras, at the times ts after the release."""
+    rng = np.random.default_rng(seed)
+    out = []
+    z, v, t, k = p_toss[2], 0.0, 0.0, 0
+    for tt in ts:
+        while t < tt - 1e-9:
+            v -= (C.GRAV + C.K_DRAG * abs(v) * v) * 0.001
+            z += v * 0.001
+            t += 0.001
+        q = np.array([p_toss[0], p_toss[1], z])
+        for o in cams:
+            o = np.asarray(o, float)
+            d = q - o + rng.normal(0.0, noise, 3)
+            out.append((float(tt), o, d / np.linalg.norm(d)))
+    return out
+
+
+def test_engref_toss_track_fixes_the_serve_start():
+    """The Engineer reference tracks the other's toss (a straight fall from rest) and finds where the serve starts
+    to about a centimetre from a few frames (G1FIX: the serve receive planned earlier)."""
+    import engref as E
+    p = np.array([-0.9, 0.95, 1.2])
+    tt = E.TossTrack((1, 100), 1.0)
+    for t, o, d in _toss_rays(p, [0.04 + 0.02 * i for i in range(8)], noise=0.002):
+        tt.add(1.0 + t, [(o, d)])
+    q = tt.at(1.0 + 0.27)
+    assert q is not None and abs(q[0] - p[0]) < 0.02 and abs(q[1] - p[1]) < 0.03
+    assert 0.85 < q[2] < 0.97                     # 0.35 m below the release after 0.27 s
+    eye = E.Eye(325.0, __import__("builtin_players").Court({}))
+    eye.toss = tt
+    pr, src = eye.launch_prior(1, 1.27, True)
+    assert src == "toss" and abs(pr["y"][0] - p[1]) < 0.03
+    pr, src = eye.launch_prior(2, 1.27, True)     # another point: the service law's prior
+    assert src == "spot" and abs(pr["x"][0] - (-0.268 - 0.4)) < 0.05
+
+
+def test_practice_player_toss_and_serve_timing():
+    """The practice player's own toss fit, and its serve: the toss goes out on its own call grid (every 4 steps),
+    TOSS_LEAD steps after the serve act's effect, and the act's contact time matches the toss's fall."""
+    import importlib.util
+    spec_ = importlib.util.spec_from_file_location("partner_t", Path(PLUGIN).parent / "practice_player" / "partner.py")
+    PP = importlib.util.module_from_spec(spec_)
+    spec_.loader.exec_module(PP)
+    pl = PP.Partner({"court": C.COURT.describe(), "action": {"layer_delay_steps": 11}}, "B", 1)
+    p = np.array([0.7, 1.2, 1.1])
+    pl.toss = {"key": (1, 100), "point": 1, "t0": 1.0, "rays": _toss_rays(p, [0.04 + 0.04 * i for i in range(5)]),
+               "seen": set(), "fit": None}
+    pl.toss["rays"] = [(1.0 + t, o, d) for t, o, d in pl.toss["rays"]]
+    pl.toss["fit"] = pl._toss_fit()
+    q = pl._toss_at(1.0)
+    assert q is not None and np.allclose(q, p, atol=0.02)
+    act = pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 3, np.array([0.268, -1.6]), 400)
+    assert act["type"] == "act" and act["base"] == [0.268, -1.6]
+    n_fall = pl._fall(PP.SERVES["0.4"]["right"][0]["drop"])
+    assert abs(act["t"] - (PP.TOSS_LEAD + n_fall) * 0.01) < 1e-9 and PP.TOSS_LEAD % pl.EVERY == 0
+    assert pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 460) is None
+    toss = pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 464)
+    assert toss["type"] == "toss" and toss["height"] == 0.0
+    assert pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 4, np.array([0.268, -1.6]),
+                     900)["normal"] == PP.SERVES["0.4"]["right"][1]["normal"]     # normal, then hard
+
+
+def test_referee_net_post_and_service_positions():
+    """G1FIX / D-exg1-d (Chi 11-02): a shuttle crossing the net plane outside the posts does not pass over the net
+    (BWF Law 13.3.2), and at the ready step both robots must stand in their service courts (Law 9.1.3)."""
+    c = C.COURT
+    x = C.net_cross((c.POST_X + 0.05, -0.05, 0.8), (c.POST_X + 0.05, 0.05, 0.8))
+    assert x is not None and x[2] is True
+    assert C.net_cross((0.3, -0.05, 1.9), (0.3, 0.05, 1.9)) is None          # over the net between the posts
+    assert C.net_cross((0.3, -0.05, 1.0), (0.3, 0.05, 1.0))[2] is False      # into the net
+    for side, place, who in ((0, (-0.6, -1.6), "serve_fault:position"), (1, (0.268, -3.0), "receive_fault:position")):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        g.worlds[side].place(0, place[0], place[1], W.FACE)
+        for _ in range(130):
+            g.step()
+            if g.points:
+                break
+        assert g.points and g.points[0]["how"].startswith(who) and g.points[0]["winner"] == 1 - side, g.points
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    for _ in range(130):
+        g.step()
+    assert not g.points                          # both at their spots: no call
+
+
+def test_shuttle_touching_a_body_is_that_sides_fault():
+    """G1FIX (Chi 11-02, BWF Law 13): a shuttle that meets a robot's body (any link but the racket) stops there and
+    the point goes to the other side; a planning copy's shuttle (rehearsals) does not check bodies."""
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    while g.k < g.leg["ready"] + 5:
+        g.step()
+    g.toss(0, [0.6, -1.5, 1.2], 0.0)
+    g.sh.launch((-0.268, 0.5, 1.0), (0.0, 7.0, 0.9), hitter=1)   # straight at B's trunk (B's spot, A's frame)
+    g.leg.update(state="served", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+    for _ in range(100):
+        g.step()
+        if g.points:
+            break
+    p = g.points[0]
+    assert p["how"].startswith("receive_fault:body") and p["winner"] == 0 and p["fault"] == 1, p
+    assert not g.sh.live and 1.0 < g.sh.p[1] < 1.9                     # stopped at B's body, not behind it
+    assert g.sh.stopped and g.snapshot_view()["live"]                   # and shown there in the frames
+    assert RL.Shuttle().body_sides == ()
+
+
+def test_engref_serves_a_random_legal_serve():
+    """D-exg1-a (Chi 11-02): the Engineer reference draws each point's serve from its legal set (the canned serve and
+    the measured legal ones of the court), seeded: the same seed draws the same sequence, another seed another one."""
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(seed):
+        r = E.EngReference(spec, "A", seed)
+        assert r.SERVE_AIM == "random" and r.serves is not None
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"], o["yaw"]))
+                for right in (True, False) * 300]
+    a, b = draws(1), draws(1)
+    assert a == b and draws(2) != a
+    left = {o for right, o in a if not right}
+    right = {o for right, o in a if right}
+    # D-g1fix-d (Chi 11-02, "a real player has many serve types"): the canned serve and the measured ones (>= 95 %
+    # legal over 20 perturbed serves, the mean >= 10 cm and every serve >= 3 cm inside the lines, hit <= 1.13 m):
+    # 12 right / 18 left, with the waist's yaw
+    assert None in left and len(left) == 19 and None in right and len(right) == 13
+    assert len({o[2] for o in left | right if o}) >= 5
+    tab = E.EngReference(spec, "A", 1).serves_measured
+    assert all(x["legal_n"][0] >= 0.95 * x["legal_n"][1] and x["margin_m"] >= 0.10 and x["worst_margin_m"] >= 0.03
+               and x["hit_z_max"] <= 1.13 for x in tab)
+    assert {x["kind"] for x in tab} >= {"high", "flick", "short"}
+
+
+def test_practice_player_is_the_engineer_reference():
+    """G1FIX (Chi 11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
+    layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
+    import ast
+    d = Path(PLUGIN).parent / "practice_player"
+    official = {Path(x).stem for x in DECL["package"]["private_official"]} | {"opponent", "builtin_players"}
+    for f in d.glob("*.py"):
+        mods = {n.name.split(".")[0] for x in ast.walk(ast.parse(f.read_text())) if isinstance(x, ast.Import)
+                for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
+                                       if isinstance(x, ast.ImportFrom) and x.module}
+        assert not mods & official, (f.name, mods & official)
+    assert DECL["devworld"]["practice_player"]["player"] == "refpartner:RefPartner"
+    import refpartner
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
+    m = SPORT.build(c)
+    spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+    pl = refpartner.RefPartner(spec, "B", 3)
+    layer = SPORT.action_layer("low")
+    import builtin_players as BPL
+    kinds, placed = [], None
+    for _ in range(400):
+        jl = (m.observe("A")["robot"].get("joint_layer") or {})
+        if jl.get("placed") != placed:          # the seat stands still (else its feet move: a receive fault)
+            placed = jl.get("placed")
+            m.apply("A", layer.parse("A", BPL.stand_plan(m.observe("A")["robot"]["joints"]), m, None))
+        if m.k % 2 == 0:
+            o = m.observe("B")
+            body = pl.act({"state": {**o, "step": m.k}, "observation": {}})
+            if body is not None:
+                kinds.append(body["type"])
+                m.apply("B", layer.parse("B", body, m, None))
+        m.step()
+        if m.g.shots:
+            break
+    assert "toss" in kinds and "plan" in kinds and m.g.shots and m.g.shots[0]["serve"], (kinds[-5:], m.g.points[-1:])
+
+
+def dataclasses_replace(c, **kw):
+    import dataclasses
+    return dataclasses.replace(c, **kw)
+
+
+def test_practice_set_drills_50_receives():
+    """G1FIX (Chi 11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
+    opponent's serve of a kind (high, flick, drive, short) to a service court or a landing, or any shuttle state (a
+    mid-rally shot), with the seat's robot at a stance; a scripted seat (a joint-level stand) drills 50 of them through
+    core/practice.py, one point each, without serving or playing whole points; the time per drill is printed."""
+    import time
+    import builtin_players as bp
+    from core import practice, taskspec
+    taskspec.reset()
+    w = practice.PracticeWorld(PLUGIN, cfg("match", level="low"), "A", "none", 5)
+    try:
+        sc = [{"serve": k, "court": ct, "stance": [0.35 if ct == "right" else -0.35, -1.9]}
+              for k in ("high", "flick", "drive", "short") for ct in ("right", "left")] * 6
+        sc.append({"launch": {"pos": [0.2, 1.5, 2.0], "vel": [0.0, -6.0, 2.0]}, "stance": [0.0, -1.5, 0.2]})
+        sc.append({"serve": "short", "land": [0.4, -1.0], "delay_s": 0.0})
+        r = w.set({"id": "w", "scenes": sc})
+        assert r["ok"] and r["queued"] == 50 and "shuttle" not in json.dumps(r), r
+        for bad in ({"serve": "smash"}, {"serve": "high", "launch": {"pos": [0, 1, 2], "vel": [0, -5, 1]}},
+                    {"serve": "high", "stance": [0.0, 1.0]}, {"launch": {"pos": [0, 1, 2], "vel": [0, -500, 0]}},
+                    {"serve": "high", "land": [0.0, 1.0]}, {"serve": "high", "speed": 3}):
+            try:
+                w.set({"id": "w", **bad})
+                raise AssertionError(f"accepted {bad}")
+            except Refused:
+                pass
+        m, g = w.m, w.m.g
+        placed, t0, k0 = None, time.time(), g.k
+        while len(g.points) < 50 and g.k < k0 + 50 * 600:
+            acts = []
+            if g.worlds[0].placed[0] != placed:
+                placed = g.worlds[0].placed[0]
+                acts = [bp.stand_plan(g.worlds[0].robot_state(0)["joints"])]
+            w.step({"acts": acts, "n": 10})
+        wall = time.time() - t0
+        L = m.machine.launches
+        assert len(g.points) >= 50 and len(L) >= 50, (len(g.points), len(L))
+        assert [x["scene"] for x in L[:48]] == [k for k in ("high", "flick", "drive", "short") for _ in (0, 1)] * 6
+        assert L[48]["scene"] == "launch" and L[48]["v0"] == [0.0, -6.0, 2.0] and L[49]["target"] == [0.4, -1.0]
+        lands = [p for p in g.points[:48] if "landed in" in p["how"] or "touched" in p["how"]]
+        assert len(lands) >= 44, [p["how"] for p in g.points[:48]]           # the serves arrive in your court
+        assert g.falls[0] == 0 and not any(sh["side"] == 0 and sh["serve"] for sh in g.shots)   # it never served
+        print(f"50 receive drills: {wall:.1f} s wall, {wall / 50:.2f} s per drill, "
+              f"{(g.k - k0) * W.DT / 50:.2f} s simulated per drill")
+    finally:
+        w.close()
+        taskspec.reset()
+
+
+def test_receiver_chooses_its_stance():
+    """G1RECV (Chi 11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+    stance command, at both layers, sets the pelvis point where a side is placed when it receives in each service
+    court (at once when that side receives in that court this point and the serve opens >= 0.5 s later, else from the
+    next point it receives there); points outside the service court are refused; the feet are judged at the ready
+    step wherever the robot stands; the server stays at its spot."""
+    hi, lo = SPORT.action_layer("high"), SPORT.action_layer("low")
+    m = SPORT.build(cfg("duel"))
+    for layer in (hi, lo):
+        for bad in ({"type": "stance"}, {"type": "stance", "right": [0.3]}, {"type": "stance", "right": [0.3, -1.6],
+                                                                              "speed": 1}):
+            assert refused(lambda: layer.parse("A", bad, m, None)), bad
+        assert layer.parse("B", {"type": "stance", "right": [0.5, -1.4]}, m, None)["type"] == "stance"
+    g = m.g                                      # first server A (side 0): B (side 1) receives in its right court
+    assert g.leg["receiver"] == 1 and g.leg["right"]
+    r = m.apply("B", hi.parse("B", {"type": "stance", "right": [0.5, -1.4], "left": [-0.6, -2.0]}, m, None))
+    assert r.get("placed_now") and r["stance"] == {"right": [0.5, -1.4], "left": [-0.6, -2.0]}, r
+    st = g.worlds[1].robot_state(0)
+    assert abs(st["x"] - 0.5) < 0.03 and abs(st["y"] + 1.4) < 0.03, st
+    sp = g.worlds[0].robot_state(0)
+    assert abs(sp["x"] - C.COURT.spot(True)[0]) < 0.03                     # the server at its spot
+    for bad in ({"right": [-0.2, -1.6]}, {"left": [0.3, -1.6]}, {"right": [0.5, -0.6]}, {"left": [-0.5, -2.9]}):
+        assert "rejected" in g.set_stance(1, bad), bad
+    assert g.stance[1] == {"right": (0.5, -1.4), "left": (-0.6, -2.0)}     # a refused command changes nothing
+    while g.k < g.leg["ready"] + 20:
+        g.step()
+    assert not g.points                          # inside its service court, feet still: no call
+    late = g.set_stance(1, {"right": [0.6, -1.5]})
+    assert not late.get("placed_now") and g.receive_spot(1, True).tolist() == [0.6, -1.5]
+    g.set_stance(1, {"right": None})
+    assert g.receive_spot(1, True).tolist() == C.COURT.spot(True).tolist()
+    g2 = M.G1Match(first=0, modes=("falcon", "falcon"))     # a stance with a foot on the side line: the receiver's
+    assert "placed_now" in g2.set_stance(1, {"right": [C.COURT.X - 0.05, -1.6]})   # fault at the ready step
+    for _ in range(130):
+        g2.step()
+        if g2.points:
+            break
+    assert g2.points and g2.points[0]["how"].startswith("receive_fault:position"), g2.points
+    g3 = M.G1Match(first=0, modes=("falcon", "falcon"))     # the next point it receives there: placed at its stance
+    g3.set_stance(1, {"left": [-0.6, -2.0]})
+    g3.score = [1, 0]
+    g3.leg["state"] = "done"
+    g3.points.append({"server": 0, "winner": 0})
+    g3.next_point()
+    assert g3.leg["receiver"] == 1 and not g3.leg["right"]
+    st = g3.worlds[1].robot_state(0)
+    assert abs(st["x"] + 0.6) < 0.03 and abs(st["y"] + 2.0) < 0.03, st
+
+
+def test_engref_receives_serves_with_short_swings():
+    """G1RECV (Chi 11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
+    stance with a short swing of its library (rl/g1_recv.npz: G1REACH's demonstrated swings, 0.14-0.55 s), timed to the
+    flight (here the true flight given as its fit), and returns it into the other court without falling; it asks for
+    its stance with the stance command."""
+    import engref as E
+    serves = json.loads((DATA / "recv_serves.json").read_text())
+    lo = SPORT.action_layer("low")
+    L = E.RecvLib()
+    assert L.n >= 300 and 0.13 <= float(L.D.min()) and float(L.D.max()) <= 0.56 and len(L.kp) == 29
+    for f in serves:
+        right = bool(f["right"])
+        m = SPORT.build(cfg("duel", level="low", seed=3, first="B"))   # B serves the first point: A receives
+        g = m.g
+        g.score[1] = 0 if right else 1
+        g.leg["state"] = "done"
+        g.points.append({"point": 0, "server": 1, "winner": 1, "how": "test setup", "score": list(g.score), "step": 0})
+        g.next_point()
+        assert g.leg["receiver"] == 0 and g.leg["right"] == right
+        ref = E.EngReference(SPORT.spec(m.cfg, "A", m), "A", 3)
+        assert ref.recv_lib is not None
+        k_serve, won = None, None
+        for _ in range(600):
+            st = {**m.observe("A"), "step": m.k}
+            if k_serve is not None:
+                sk = ref.shot_key(st)
+                if sk is not None:
+                    ref.take_plan({"key": sk[0], "est": [k_serve * W.DT, f["p0"], f["v0"]], "in": True, "k_c": None})
+            body = ref.decide(st)
+            if body is not None:
+                r = m.apply("A", lo.parse("A", body, m, None))
+                assert "rejected" not in r, r
+            if k_serve is None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+                k_serve = g.k
+                g.sh.launch(np.array(f["p0"], float), np.array(f["v0"], float), hitter=1)
+                g.leg.update(state="served", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
+                g.sh.hitter = 0
+                m.heard[0].append({"k": g.k, "who": "opponent", "what": "serve"})
+            n0 = len(g.points)
+            m.step()
+            if len(g.points) > n0:
+                won = g.points[-1]
+                break
+        st0 = g.worlds[0].robot_state(0)
+        assert ref.stats["recv_swings"] == 1 and ref.stats["recv_fallback"] == 0, ref.stats["recv_log"]
+        assert won is not None and won["winner"] == 0 and "landed in" in won["how"], (f["cls"], won)
+        assert g.falls[0] == 0 and st0["z"] > 0.6

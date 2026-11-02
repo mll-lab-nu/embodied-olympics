@@ -5,7 +5,7 @@
 
 [toolkit]
 id = "badminton_g1-g1-racket-low"
-version = "2.0.2"   # 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+version = "2.0.3"   # 2.0.3 (G1FIX 11-02): court.py's net_cross reports a crossing outside the posts (Law 13.3.2); 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
 sport = "badminton_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
@@ -22,7 +22,7 @@ name = "court_library"
 kind = "library"
 file = "/opt/ro/lib/court.py"
 source = "court.py"
-sha256 = "e0e9403e15e60cf1da8ef254245ab1ed3db13fbf3e6061ac27d312d2a22d0185"
+sha256 = "cb65a7087c9811434226000bc4fab34cdd04b14db0543f5b7c27dbe706e7253c"
 version = "1.0.0"
 api = ["the court's lines, the shuttle's flight with its drag, the launch solver, the serve's toss rules (numpy; the simulator's own file)"]
 

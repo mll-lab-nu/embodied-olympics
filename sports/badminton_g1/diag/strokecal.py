@@ -16,6 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(SPORT, "practice_player"))   # the Engineer reference (G1FIX 11-02)
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
 for p in (SPORT, ROOT, os.path.join(ROOT, "framework"), HERE):
     if p not in sys.path:
@@ -85,6 +86,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(SPORT, "rl", "g1_strokes.json"))
     ap.add_argument("--stand", action="store_true", help="the serve's stiff stance (rl/g1_serves.json)")
     ap.add_argument("--before", type=int, default=30, help="rows before the contact row kept (engref's reach check)")
+    ap.add_argument("--scales", default=None, help="G1FIX: only these time scales (comma list), e.g. 0.6,0.7")
     a = ap.parse_args()
     table = {"schema": "g1strokes/1", "policy_sha": None, "scales": {}}
     import hashlib
@@ -94,7 +96,7 @@ def main():
     table["bases"] = {}
     for base in bases:
       table["bases"][base] = {}
-      for sc in SCALES:
+      for sc in ([float(x) for x in a.scales.split(",")] if a.scales else SCALES):
         runs = [m for m in (measure(a.policy, sc, t, stand=a.stand, base=base, before=a.before)
                                for t in range(a.trials)) if m]
         if not runs:
