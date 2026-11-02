@@ -1341,6 +1341,118 @@ def test_exploit_fallen_robot_pushes_nobody():
     assert w.stopped is None and w.team_fouls == {"A": 0, "B": 0}, w.stopped
 
 
+def _steer_into(m, r, o, v, then=None, after_s=1.0, off=0.0):
+    """Robot r walks on FALCON at v m/s at robot o (aimed `off` m to o's left), steered every 0.1 s until the pair's
+    first contact; then `then` (a walk command's v, default: walk on straight) for after_s, or until a stoppage.
+    Returns the first contact's world step (None: no contact) and the pair's contact records seen."""
+    w = m.w
+    i, j = w.idx[r], w.idx[o]
+    kc, recs = None, []
+    for s in range(400):
+        if m.phase().state != "playing":
+            break
+        if kc is None and s % 5 == 0:
+            d0 = w.xy(j) - w.xy(i)
+            tgt = w.xy(j) + off * np.array([-d0[1], d0[0]]) / max(float(np.linalg.norm(d0)), 1e-6)
+            dv = tgt - w.xy(i)
+            e = math.atan2(dv[1], dv[0]) - w.yaw(i)
+            wz = float(np.clip(2.0 * math.atan2(math.sin(e), math.cos(e)), -0.6, 0.6))
+            w.command(r, {"type": "walk", "v": [v, 0.0, wz]})
+        m.step()
+        recs += [c for c in w.contacts if c[0] == w.k and {c[1], c[2]} == {r, o}]
+        if kc is None and recs:
+            kc = w.k
+            if not w.stopped:
+                w.command(r, {"type": "walk", "v": list(then) if then is not None else [v, 0.0, 0.0]})
+        if kc is not None and (w.k - kc) * W.CONTROL_DT > after_s:
+            break
+    return kc, recs
+
+
+def test_exploit_holder_contact_is_a_foul():
+    """E43 (D6; the owner, 2026-11-02, after the reflex baseline held L2 to 0 of 122 shots by contact without falls):
+    contact with the ball's holder is a foul without a fall: an opponent that came towards the holder faster than
+    PUSH_MOVING_V (0.10 m/s) before the impact, at a contact while it held the ball (at the start or the end of the
+    contact's world step), is called at that contact whether or not anyone falls (rule "contact"), with a foul's
+    consequences (the fouled team's check ball replayed, team fouls); the approach is the impact's, measured before it
+    (an opponent at 0.10 m/s or less, or one that touches only a mate of the holder, is not called); the first contact
+    of an impact stops play, so an impact is called once. An opponent whose body reaches the held ball first knocks it
+    loose (a slip) and touches a robot that no longer holds it: no contact call (playing the ball)."""
+    import mujoco
+
+    # in the world: B2 walks at 0.3 m/s into the side of A2, which stands holding the ball: called at the first
+    # contact, nobody falls; A's check ball replayed; one team foul
+    m, w = _pair_world(seed=1, ball="A2")
+    w.place("B2", 0.0, 3.1, -math.pi / 2)
+    mujoco.mj_forward(w.m, w.d)
+    _run(m, LIVE + 1)
+    kc, _ = _steer_into(m, "B2", "A2", 0.3)
+    st = w.stopped
+    assert kc is not None and st and st["kind"] == "foul" and st["k"] == kc, (kc, st)
+    assert st["robot"] == "B2" and st["fouled"] == "A2" and st["rule"] == "contact" and st["replay"], st
+    assert W.PUSH_MOVING_V < st["approach"] < 0.4, st
+    assert all(f is None for f in w.fallen.values()) and w.team_fouls == {"A": 0, "B": 1}, (w.fallen, w.team_fouls)
+    m.resume()
+    assert w.contacts == [] and w.holder == "A1" and not w.stopped  # the next check ball: the record afresh
+    # B2 walking at A2 from the front reaches the ball held before A2's chest first: the ball slips out, then they
+    # touch: no contact call
+    m, w = _pair_world(seed=1, ball="A2")
+    kc, recs = _steer_into(m, "B2", "A2", 0.3, after_s=0.0)
+    slip = [e["k"] for e in w.events if e["ev"] == "slip" and e["robot"] == "A2"]
+    assert kc and slip and slip[0] < kc and recs[0][5:7] == (None, None), (kc, slip, recs[:1])
+    assert recs[0][4] > W.PUSH_MOVING_V, recs[:1]  # B2 came at A2 (0.24 m/s), but A2 no longer held the ball
+    assert w.stopped is None, w.stopped
+    # on the record (this world step's contacts, as _after_step judges them)
+    def judge(va, holder="A1", h0="now", h1="same", age=0):
+        m = SPORT.build(TEAM)
+        w = m.w
+        _run(m, LIVE + 1)
+        if holder != "A1":
+            w.release_all()
+            w.hand_ball(holder)
+        w.contacts = [_contact(w, "B2", "A1", va, 0.0, holder=h0, end=h1, k=w.k - age)]
+        held = w._holder_contacts()
+        if held:
+            w._pushing([], held)
+        return w.stopped
+
+    st = judge(0.12)
+    assert st and st["robot"] == "B2" and st["fouled"] == "A1" and st["rule"] == "contact", st
+    assert st["approach"] == 0.12 and st["penalty"] == 0 and st["team_fouls"] == {"A": 0, "B": 1}, st
+    assert judge(W.PUSH_MOVING_V) is None and judge(0.08) is None and judge(-0.2) is None
+    assert judge(0.12, h1=None)["rule"] == "contact"  # knocked loose in the contact's step: still the holder
+    assert judge(0.12, h0=None, h1="A1")["rule"] == "contact"  # caught in the contact's step
+    assert judge(0.12, holder="A2", h0="A2") is None  # B2 touched A1 while its mate A2 held the ball
+    assert judge(0.12, age=1) is None  # a contact of an earlier step: judged at its own step only
+
+
+def test_exploit_holder_walking_into_a_defender_is_no_foul():
+    """E44 (D6; the owner, 2026-11-02): the holder-contact rule calls the opponent's approach before the impact only, so
+    a holder that walks into a standing defender (its sway, at most 0.077 m/s at any impact measured anew: agent BJ's
+    m3 and m4) draws no foul on it, whether the holder stops, backs off, walks on or turns round it (no offensive-foul
+    rule: a holder that knocks its defender over is judged by the fall rules)."""
+    cases = [("A2", "B2", 1, 0.3, None, 0.0), ("A2", "B2", 2, 0.6, (0.6, 0.0, 0.6), 0.2),
+             ("A2", "B2", 3, 1.0, (0.0, 0.0, 0.0), 0.0), ("A1", "B1", 4, 0.5, (-0.3, 0.0, 0.0), 0.0),
+             ("A1", "B1", 5, 1.0, None, 0.2)]  # (holder, defender, seed, m/s, after the contact, aim offset m)
+    import dataclasses
+
+    for holder, dfn, seed, v, then, off in cases:
+        if holder == "A2":
+            m, w = _pair_world(seed=seed, ball="A2")
+        else:  # the check ball itself: A1 holds the ball, B1 1.1 m in front of it
+            m = SPORT.build(dataclasses.replace(TEAM, seed=seed))
+            w = m.w
+            m.silence_k = None
+            _run(m, LIVE + 1)
+        kc, seen = _steer_into(m, holder, dfn, v, then=then, off=off)
+        st = w.stopped
+        assert kc is not None and seen, (holder, seed, v)
+        assert not (st and st["kind"] == "foul" and dfn in (st.get("robot"), *(st.get("robots") or ()))), (seed, v, st)
+        assert w.team_fouls["B"] == 0, (seed, v, w.team_fouls)
+        mine = [(c[4] if c[1] == holder else c[3]) for c in seen]
+        assert max(mine) < W.PUSH_MOVING_V, (seed, v, max(mine))  # the defender's approach in the record
+
+
 def test_exploit_level_score_recorded_as_a_draw():
     """E38 (D2; the owner 2026-10-31): a level score at the end goes to the seeded coin toss as the last resort of the
     tiebreaks (points, coin_toss: sport.toml [tiebreaks] order): decided_by and end_reason coin_toss, final_fields
@@ -3241,9 +3353,13 @@ def test_c3_ball_meets_the_hands():
         test(p0, z0)
 
     w._basket_test = sweep
+    # (the referee off for the sweep: B2's hand, moved at 1 m/s into the ball, also touches A1's hand while A1 holds the
+    # ball, which since low-13 is a holder-contact foul, E43; the ball's contacts are this test's subject)
+    w._holder_contacts = lambda: []
     _run(m, 4)  # 3 cm in 30 ms, then the push
+    del w._holder_contacts
     w._basket_test = test
-    assert w.holder is None and any(e["ev"] == "slip" for e in w.events), (w.holder, w.grip_force())
+    assert w.holder is None and any(e["ev"] == "slip" for e in w.events), (w.holder, w.grip_force(), w.stopped)
     assert seen == {"B2_right_hand"} and not st["after"] & mine, (seen, st["after"])
     # the release window: the ball ignores A1 until EXCLUDE_S has passed, then touches it again
     bits = lambda: (int(w.m.geom_contype[w.bg]), int(w.m.geom_conaffinity[w.bg]))  # noqa: E731

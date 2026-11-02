@@ -148,7 +148,8 @@ The format (the owner's decisions of 2026-10-31 13:40 and 14:30 UTC, agent BF; t
   its own speed when it held the ball at that contact; every other fall keeps low-10's relative rule (the opponent
   faster towards it by more than 0.15 m/s). Since agent BR's review (2026-11-01) both are judged on the approaches
   before the impact, the holder at the start or the end of the contact's world step, and on the contacts of the check
-  ball under way only: "The pushing call before the impact" below.
+  ball under way only: "The pushing call before the impact" below. Since low-13 (the owner, 2026-11-02; E43, E44)
+  the holder's contact itself is the foul, fall or not: "The holder-contact foul" below.
 * **A level score: the seeded coin toss, a draw for the analyses** (E8, E38; `[tiebreaks] order = ["points",
   "coin_toss"]`, `plugin.tiebreaks`): a level score at the end (also 0 : 0, after the 16th check ball or at the cap)
   goes to the seeded fair coin toss as the last resort (end_reason and decided_by `coin_toss`; the end's `after`:
@@ -302,6 +303,28 @@ ball (or ends the opponent's) and from the opponent's 7th team foul scores a poi
   reflex chaser that fell away from it, B1 coming at -0.002 m/s: finding 1 in play), after 10, every one the holder
   rule with the chaser coming at 0.38-0.62 m/s before the impact; 16 check balls each, in order, 10 replays before and
   after; reflex's 7th and 8th team fouls in one game gave L1 2 points (0 : 2; before 0 : 0 and the coin toss).
+
+## The holder-contact foul (low-13, the owner 2026-11-02; agent BJ)
+
+The reflex baseline (every robot chases the ball) held L2, which makes 72 % of its walk-ins against the camera
+reference coach, to 0 of 122 shots in 20 games by contact with its holder; in 42 of the missed shots nobody fell and
+nothing was called (`bb3rel_scratch/bb3rel/BJ/`). The owner's rule:
+
+* **The holder's contact is a foul, fall or not** (`World._holder_contacts`, judged with the step's falls in
+  `World._pushing`; rule `contact`): an opponent that came towards the ball's holder faster than `PUSH_MOVING_V`
+  (0.10 m/s) before the impact (the measure above: the 0.1 s before the pair's contact; a lying robot comes towards
+  nobody), at a contact while the holder held the ball (at the start or the end of the contact's world step), is
+  called at that contact, with a foul's consequences (the fouled team's check ball replayed, team fouls and from the
+  7th a point). Its first contact step stops play, so an impact is called once. The fall rules stay (a fall's own
+  rule wins a tie in the same step).
+* **Playing the ball**: an opponent whose body reaches the held ball first knocks it loose (a slip) and then touches a
+  robot that no longer holds it: no contact call (E43: B2 walking at 0.3 m/s at the front of a standing holder hits the
+  ball held before its chest 8 steps before the bodies touch). From the side or behind the bodies touch first: called
+  (E43: 0.26 m/s, nobody falls).
+* **No offensive foul**: a holder that walks into its defender is judged by the defender's approach alone; a standing
+  defender's is its sway (E44; agent BJ's m4: the check ball's holder walking at 0.3-1.0 m/s into its standing
+  defender, head-on or 0.2-0.35 m to the side, then stopping, backing off, walking on or turning round it).
+  A holder that knocks its defender over is judged by the fall rules (the relative rule: the holder's own foul).
 
 ## The court (low-10, the owner 2026-10-26; study C of 2026-10-22/23)
 

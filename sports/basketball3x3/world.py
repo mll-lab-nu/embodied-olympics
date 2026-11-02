@@ -32,7 +32,7 @@ Art. 31, interference): a violation, never a basket; the
 ball cleared beyond the arc after a change of possession; the 12 s shot clock; walking with the ball is dribbling, a
 dribbled ball can be stolen by an opponent's closed hand, a second dribble is travelling (D19); out of bounds; pushing
 fouls (D6: a fall within 0.5 s of a contact, judged on the approaches before the impact; the ball's holder on any
-approach above PUSH_MOVING_V), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul, that one included, also gives
+approach above PUSH_MOVING_V, at the contact itself whether or not anyone falls), team fouls (from a team's TEAM_FOUL_PENALTY-th each foul, that one included, also gives
 the fouled team PENALTY_POINTS); held ball (a ball on the floor is live: a robot may pick it up, D22 dropped in
 low-10). A stoppage freezes the world for the reviews (the first MAX_REVIEWED_STOPS; every later one restarts at once,
 D23). The world ends at TIME_CAP_S of world time (D23) if the check balls have not ended it.
@@ -105,7 +105,10 @@ PUSH_MOVING_V = 0.10  # ... and the ball's holder whenever the opponent came tow
 # above a standing robot's sway and below FALCON's slowest walk (agent BX 2026-11-01, low-12, the pre-contact measure
 # below: a robot standing on FALCON 0.5-1 s after a placement at most 0.062 m/s, later at most 0.032; a standing
 # robot walked into by the holder at 0.6-1.0 m/s at most 0.054 before any of its contacts; FALCON walking at 0.2 m/s
-# into a standing robot 0.107-0.181, at 0.3 m/s 0.23-0.26)
+# into a standing robot 0.107-0.181, at 0.3 m/s 0.23-0.26). Since low-13 (the owner 2026-11-02) the holder's contact
+# itself is a foul at this floor, fall or not (_holder_contacts: called at the contact, once per impact; no offensive
+# foul): the floor stays above a standing robot struck by a walker at every impact measured anew (agent BJ, m3: at
+# most 0.077 m/s, 216 runs) and above a standing defender walked into by the check ball's holder (agent BJ, m4)
 PUSH_PRE_S = 0.1  # D6 (agent BR's review, 2026-11-01): the approaches are measured before the impact: each robot's mean
 # pelvis velocity along the line to the other over the 0.1 s before the pair's contact (the pair out of contact for
 # that long; a contact within 0.1 s of the pair's last one is the same impact). At the fall (low-10 to low-11's
@@ -1219,8 +1222,9 @@ class World:
                 )
                 mujoco.mj_forward(self.m, self.d)
                 self.event("get_up", robot=name)
-        if fell and self.game:
-            self._pushing(fell)
+        hc = self._holder_contacts() if self.game else []
+        if (fell or hc) and self.game:
+            self._pushing(fell, hc)
             if self.stopped or self.done:
                 return
         self._set_ball_contacts()  # a release window may have ended with this step
@@ -1351,7 +1355,22 @@ class World:
         self.arbs[i].limp(self.d)
         self.event("fall", robot=name)
 
-    def _pushing(self, fell):
+    def _holder_contacts(self):
+        """D6's holder contact (the owner 2026-11-02: contact with the ball's holder is a foul without a fall): this
+        world step's contacts at which an opponent came towards the ball's holder faster than PUSH_MOVING_V, the holder
+        as the holder rule's (holding the ball at the start or the end of the contact's world step), the approach the
+        impact's (_record_contact: measured before it; a lying robot comes towards nobody). The first such contact of
+        an impact stops play, so an impact is called once. -> [(the opponent's approach, the opponent, the holder)]"""
+        out = []
+        for c in self.contacts:
+            if c[0] != self.k:
+                continue
+            for name, f, vf in ((c[1], c[2], c[4]), (c[2], c[1], c[3])):
+                if name in (c[5], c[6]) and f[0] != name[0] and vf > PUSH_MOVING_V:
+                    out.append((vf, f, name))
+        return out
+
+    def _pushing(self, fell, contact=()):
         """The robots that fell in this step, judged together (no robot goes first; D6) on their contacts with an
         opponent whose chain reaches into the window (its last contact at most PUSH_WINDOW_K world steps before the
         fall's step; the chain's earlier impacts count too), each impact's approaches as measured before it
@@ -1362,7 +1381,9 @@ class World:
         whatever its own speed (the owner 2026-10-31). Per team the hardest push is its foul (team fouls: from a team's
         TEAM_FOUL_PENALTY-th, each of its fouls, that one included, also gives the fouled team PENALTY_POINTS). One
         team fouled: the ball to the fouled team (its check ball replayed, or the next one its own anyway: _stop);
-        both: a double foul (both counted, no points), the ball stays with the team in possession."""
+        both: a double foul (both counted, no points), the ball stays with the team in possession. `contact`: this step's
+        holder contacts (_holder_contacts: the owner 2026-11-02, a foul whether or not anyone falls; rule "contact"),
+        judged with the step's falls (a fall's own rule first at the same speed)."""
         fouls = {}  # the fouling team -> (speed, pusher, fallen robot, rule)
         k0 = self.k - PUSH_WINDOW_K
         for i in fell:
@@ -1388,6 +1409,9 @@ class World:
                     hard = (rel, "relative")
                 if hard is not None and (f[0] not in fouls or hard[0] > fouls[f[0]][0]):
                     fouls[f[0]] = (hard[0], f, name, hard[1])
+        for v, f, name in contact:
+            if f[0] not in fouls or v > fouls[f[0]][0]:
+                fouls[f[0]] = (v, f, name, "contact")
         if not fouls:
             return
         for t, (_, f, _, _) in fouls.items():
