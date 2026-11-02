@@ -91,7 +91,6 @@ class Player:
         M = C.master(spin, self.kd)
         H = self.hands
         angle, push = math.degrees(math.atan2(tx, ty)), 2.5
-        rel = None
         for _ in range(6):
             rel = H.release(push, angle, spin)
             a = M.aim_rel(tx - rel["x"], ty - rel["y"], v_at)
@@ -144,11 +143,10 @@ class Player:
                 own = min([C.dist_tee(s["x"], s["y"]) for s in sh.stones if s["team"] == me] or [9.0])
                 key = (value, -own)
                 if best is None or key > best[0]:
-                    best = (key, spin, a)
-                    self.target = (tx, ty, v_at)
+                    best = (key, spin, a, (tx, ty, v_at))
         if best is None:                       # nothing in reach: a draw to the tee by the straight line
-            best = ((0, 0), "ccw", (2.5, 0.0, self.hands.release(2.5, 0.0, "ccw")))
-        key, spin, (push, angle, rel) = best
+            best = ((0, 0), "ccw", (2.5, 0.0, self.hands.release(2.5, 0.0, "ccw")), C.TEE + (0.0,))
+        key, spin, (push, angle, rel), target = best
         self.last = {"end": st.get("end"), "stones": stones, "release": rel, "spin": spin, "colour": colour}
-        self.choice = {"value": key, "spin": spin, "push": push, "angle": angle}
+        self.choice = {"value": key, "spin": spin, "target": target, "push": push, "angle": angle}   # for screening
         return self.hands.command(push, angle, spin)
