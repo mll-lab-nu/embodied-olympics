@@ -733,6 +733,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "- Each match uses a new seed" + ("." if platform or solo else
                                                  f"; your {opp_word} may change from match to match.")
                 + " `game spec` says which match of the series this is.",
+                "- From the second match on, your previous match is in `/app/series/prev/`: its statistics "
+                "(`stats.md`, `stats.json`) and its recording"
+                + (", which `game replay open` loads so that you can go to any moment of it, step through it, look "
+                   "through your cameras or a spectator camera and read the full recorded state (`game` lists the "
+                   "commands)" if f["sidecar"] else " (`replay.jsonl.gz`)")
+                + ". It does not count toward the carried state.",
                 "- Each match is a chance to learn: build on what worked, what failed and what you observed"
                 + ("." if solo else f" of your {opp_word}.")]
     else:

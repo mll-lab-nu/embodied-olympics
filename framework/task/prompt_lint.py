@@ -40,7 +40,7 @@ from . import bodyfacts, instruction as ins, season
 
 LEGACY_HEAD = "\n## The skill contract (legacy task)"
 GAME_CMDS = {"spec", "rules", "status", "time", "start", "wait", "observe", "act", "ready", "resign", "say", "team",
-             "program", "practice"}
+             "program", "practice", "replay"}
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
 PRACTICE_SUB = {"set"}                    # `game practice set`: the short-scene hint (instruction.scene_line)
 REPO = Path(__file__).resolve().parents[2]
@@ -189,6 +189,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             bad.append(f"`game program {sub}` does not exist")
         if cmd == "practice" and ((sub and sub not in PRACTICE_SUB) or not f["sidecar"]):
             bad.append("`game practice " + (sub or "") + "` named without a practice service or with a subcommand")
+        if cmd == "replay" and (sub not in (None, "open") or not f["sidecar"]):
+            bad.append("`game replay` named without a practice service or with a subcommand other than open")
         if cmd in ("say", "team") and not f["team"]:
             bad.append(f"`game {cmd}` in a task without teammates")
     # paths
@@ -197,6 +199,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
+        allowed_paths |= {"/app/series/prev/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
         if p:
             if seat and p not in seat:

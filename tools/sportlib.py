@@ -46,6 +46,7 @@ NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/:
               "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
+              "series_stats.py",                           # the previous-match feed's sport statistics (runner host)
               "practice_player"}                                       # the black-box practice player: only its own container mounts it
                                                            # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz

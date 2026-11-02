@@ -250,6 +250,14 @@ class Runner:
             if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
                 cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
         cap = self._snapshot_cap(fixture, task) if persistent else None
+        feed = {}
+        if persistent and self.options.get("series_feed", "on") != "off":
+            # PERSISTFEED (Chi 11-02): each seat's previous match, its statistics and recording, as information
+            # (framework/run/series_feed.py); written under the Run's series/ and sealed with its evidence
+            from . import series_feed  # noqa: PLC0415
+            feed = series_feed.prepare(fixture, self.store, self.runs_dir, rec.dir / "series", log=self.log)
+            if feed:
+                self.log(f"{rec.run_id}: previous-match feed for seat(s) {', '.join(sorted(feed))}")
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
@@ -265,7 +273,7 @@ class Runner:
                     grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
                                   else task.grace_s),
                     inject=inject, hooks=hooks, options=self.options,
-                    controllers=ckpt.config(task, self.runs_dir, self.options))
+                    controllers=ckpt.config(task, self.runs_dir, self.options), series_feed=feed)
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
