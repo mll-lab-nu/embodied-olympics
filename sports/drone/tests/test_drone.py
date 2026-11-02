@@ -463,6 +463,37 @@ def test_exploit_no_draw_tiebreak_chain():
     assert not ev2.over and ev2.heat.number == 4
 
 
+def test_score_ranks_like_the_placing():
+    """Revision 16: the racing score is the best round's course progress (race.course_progress), one number that
+    orders flights as the referee's placing does: every finish above every unfinished flight (score >= 1 iff a
+    round finished: the success line), finishers by time, the others by gate crossings, then the earlier time at
+    the last one; no gate scores 0. The racing hook's score is the continuous score."""
+    limit = 180.0
+
+    def res(g, last=None, fin=None, total=19):
+        return dict(finished=fin is not None, finish_time_s=fin, gates_passed=total if fin else g,
+                    gates_total=total, last_gate_time_s=fin if fin else last)
+    flights = [res(0), res(1, 30.0), res(1, 2.0), res(4, 40.0), res(4, 17.1), res(18, 175.0), res(18, 100.0),
+               res(19, fin=179.0), res(19, fin=120.0), res(19, fin=60.0)]
+    for a, b in zip(flights, flights[1:]):             # worst to best
+        assert race.placing_key(b) < race.placing_key(a)
+        assert race.course_progress(b, limit) > race.course_progress(a, limit)
+    for r in flights:
+        v = race.course_progress(r, limit)
+        assert (v >= 1.0) == r["finished"] and 0.0 <= v < 2.0
+        if not r["finished"]:
+            assert math.floor(v * r["gates_total"]) == r["gates_passed"]
+    assert race.course_progress(dict(res(19, fin=60.0), disqualified=True), limit) == 0.0
+    m = SPORT.build(SINGLE)                             # level 3: 10 gates, 31 crossings
+    lim3 = race.LEVELS[3]["limit"]
+    m.ev.closed = [dict(number=i + 1, end="all_done", results={"A": r}) for i, r in
+                   enumerate([res(3, 20.0, total=31), res(5, 50.0, total=31), res(2, 9.0, total=31)])]
+    want = round(race.course_progress(res(5, 50.0, total=31), lim3), 6)
+    assert m.scores() == m.continuous_score() == {"A": want} and want < 1.0
+    m.ev.closed.append(dict(number=4, end="all_done", results={"A": res(31, fin=90.0, total=31)}))
+    assert m.scores()["A"] == round(1.0 + (lim3 - 90.0) / lim3, 6) >= 1.0
+
+
 def test_exploit_vehicle_limits_hold():
     """Full throttle: no motor beyond its full duty at the battery's (sagging) voltage; the body rates stay within the
     flight controller's; the battery sags under load; the duty never leaves [idle, 1]."""

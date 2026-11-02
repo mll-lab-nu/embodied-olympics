@@ -252,7 +252,7 @@ class Drone(MatchBase):
         if self.kind == "race":
             pts = self.ev.points()
             return {s: -pts[s] for s in self.seats}          # F9U C.6.5.3: fewer points is better
-        return {"A": self.ev.standing("A")["finished"]}
+        return {"A": self.continuous_score()["A"]}         # revision 16: the best round's course progress (F9U C.6.3 a)
 
     def ranking(self):
         """race: the classification (points, the last heat's placing, a seeded lot; then the retired seats)."""
@@ -271,19 +271,17 @@ class Drone(MatchBase):
         return done
 
     def continuous_score(self):
-        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2]: an unfinished flight the
-        share of the course's gate crossings it made, a finished one 1 + (time limit - time) / time limit."""
+        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2) (race.course_progress,
+        revision 16): a finished flight 1 + (time limit - time) / time limit; an unfinished one its gate crossings in
+        order plus at most half a crossing for an earlier time at its last gate, as a share of the 3 N + 1 crossings.
+        Format racing: this is the score (Match.scores); the shared formats: the best counted heat's flight."""
         limit = R.LEVELS[self.level]["limit"]
         out = {}
         for s in self.seats:
-            best = 0.0
             flights = (self.ev.flights(s) if not self.shared else
                        [h["results"][s] for h in self.ev.counted() if s in h["results"]
                         and not h["results"][s].get("disqualified")])
-            for r in flights:
-                v = (1.0 + (limit - r["finish_time_s"]) / limit if r["finished"]
-                     else r["gates_passed"] / r["gates_total"])
-                best = max(best, v)
+            best = max((R.course_progress(r, limit) for r in flights), default=0.0)
             out[self.cfg.side_of(s)] = round(best, 6)
         return out
 

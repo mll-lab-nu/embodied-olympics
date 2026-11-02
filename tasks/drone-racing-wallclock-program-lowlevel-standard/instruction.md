@@ -6,7 +6,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the FAI Sporting Code Section 4 (Aeromodelling), Volume F9 Drone Sports, chapter C, class F9U Drone Racing. Read it before you plan your approach; this chapter does not replace it.
-- How the result is decided: You play alone; success is a valid, complete match with a score of at least 1.
+- How the result is decided: You play alone; your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0; success is a valid, complete match with a score of at least 1.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
