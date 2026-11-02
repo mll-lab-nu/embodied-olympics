@@ -57,6 +57,14 @@ def _modes_low():
     import tomllib
     with open(os.path.join(HERE, "sport.toml"), "rb") as f:
         return ((tomllib.load(f).get("modes") or {}).get("low")) or {}
+def _revision():
+    """sport.toml [sport] revision: the one place it is bumped (stuntcar-12: final.json and the episode header carried
+    a hard-coded "stuntcar-1+core-0.2" since revision 2; VIDREVIEW 11-02)."""
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return tomllib.load(f)["sport"]["revision"]
+
+
 CHASE = dict(back=11.0, up=3.5, ahead=4.0, fovy_deg=50, width=320, height=240)
 # stuntcar-11 (SPECLEAK 11-02): /spec gives the chase camera's mount, no world pose (core 0.5.15)
 MOUNT = {"body": "a boom behind the car (follows the INS estimate's position and heading, not its roll or pitch)",
@@ -336,7 +344,7 @@ class SkillLayer:
 
 
 class StuntSport:
-    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", "stuntcar-1+core-0.2", [HERE], ()
+    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", _revision(), [HERE], ()
 
     def build(self, cfg):
         return Stunt(cfg)

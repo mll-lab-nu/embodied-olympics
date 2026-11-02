@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d8c3173909fa6a8c8b898e230344690f8a4e794a85b5e5d0c086a2e0190a456f",
+   "digest": "sha256:b9ee4933f8d030d81caa421a89906b5dcd4f4f4beb084b1208021421f73b341f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:614dc0a9a0162d53511f266fa065487736372d7125fc5298335b8c3306309a94",
+   "digest": "sha256:f498e8f2a753cdd0fde55e6c45becb956cc6d7c349efb39fffef88f8bc766cb7",
    "ref": "soccer_hsl-judge@soccer-rc-12+core-0.2"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:b842886bf6e2db4677caecb2df088e4834b267d3f4317ddd54180b002931580e",
+   "digest": "sha256:9d0fbaf9ecc3b1822d5d917b021fbcf4e0c78e3c0ca1fe50fa4dccdb784ae43a",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-12+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:7d3bf64897f65fc2afca515f5219eed91b1d04c342eae98ef3b2ceb53588ed7d",
+   "digest": "sha256:3433ff70d8fe4a5b62d695a1487655357ac7a62b16b0da13390432fedb73ab01",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-12+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:56c88f22e582bff51e8ab5a793ebf58fb83b0352837bf77753762cd5d3e9c716",
+   "digest": "sha256:e509024ffdf6b2ba70de6e655b6d988596cd250542634ed742f6f6bfdad69952",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-12+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ad07017f2464311b4c66c24eee9e7c2af487a6d0398f2b338dd546f7383ef606",
+   "digest": "sha256:84fa9ee1205fd28b99dde33f7ddd451b9c3a422045924cee13eee8d3af9c7503",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",

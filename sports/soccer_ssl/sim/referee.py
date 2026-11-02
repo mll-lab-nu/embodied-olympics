@@ -235,6 +235,7 @@ class Referee:
         self.placement_t0 = 0.0
         self.placement_counted = False  # §8.4.3.4: one interference foul per placement counts
         self.interference: dict = {}  # rid -> t when it entered the forbidden stadium
+        self.interference_team_t0 = None  # soccer_ssl-11: since when any robot of the other team has been inside
         self.interference_punished: set = set()
         self.robot_placed = False  # the ball rests where the robots put it (or where it lay: no placement needed)
         self.quick_continue = False  # GC: the placing team's own free kick continues at once after the placement
@@ -1258,6 +1259,7 @@ class Referee:
         self.placement_deadline = self.t + PLACEMENT_TIME_S
         self.placement_counted = False
         self.interference, self.interference_punished = {}, set()
+        self.interference_team_t0 = None
         self.place_ema = (float(bx), float(by))
         self.event("BALL_PLACEMENT", team, target=[round(v, 3) for v in self.placement],
                    location=[round(bx, 3), round(by, 3)])
@@ -1266,17 +1268,38 @@ class Referee:
         """BALL_PLACEMENT: the interference foul (§8.4.3.4), success and failure (§5.2)."""
         team = self.placement_team
         tx, ty = self.placement
+        # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "the human referee may punish obvious
+        # interference"): the 2 s run over the whole non-placing team, from when any of its robots entered the
+        # stadium until none is left in it, so that robots cannot take turns inside it; every robot inside once the
+        # team's time has run out is called (each once per placement). Before: each robot's own 2 s (TIGERs
+        # BallPlacementInterferenceDetector).
+        inside = []
         for rid, r in self._robots_on(other(team)):
             if _seg_dist(r[0], r[1], bx, by, tx, ty) < INTERFERENCE_DIST + F.ROBOT_R:
-                t0 = self.interference.setdefault(rid, self.t)
-                if self.t - t0 > INTERFERENCE_S and rid not in self.interference_punished:
+                self.interference.setdefault(rid, self.t)
+                inside.append((rid, r))
+            else:
+                self.interference.pop(rid, None)
+        if not inside:
+            self.interference_team_t0 = None
+        else:
+            if self.interference_team_t0 is None:
+                self.interference_team_t0 = self.t
+            if self.t - self.interference_team_t0 > INTERFERENCE_S:
+                for rid, r in inside:
+                    if rid in self.interference_punished:
+                        continue
                     self.interference_punished.add(rid)
                     self.placement_deadline += PLACEMENT_TOP_UP_S
                     self.foul("BOT_INTERFERED_PLACEMENT", rid[0], rid, counts=not self.placement_counted,
                               location=[round(r[0], 3), round(r[1], 3)])
                     self.placement_counted = True
-            else:
-                self.interference.pop(rid, None)
+                if self.interference_punished:
+                    # the referee stops the placement at once and places the ball (no failure, _placement_done):
+                    # waiting out 30 s + 10 s per interferer made a blocked placement the longest stop of a match
+                    # (exploit_soccer_ssl_1102_zh.md 1: blocking and stalling drove matches to 1500-1800 s)
+                    self._placement_done(team, False, math.hypot(bx - tx, by - ty))
+                    return
         rem = math.hypot(bx - tx, by - ty)
         # "the ball is stationary" as the TIGERs AutoReferee judges it (BallPlacementSucceededDetector): an exponential
         # moving average of the ball's position (alpha 0.97 per update) less than 5 mm from the ball (before
@@ -1311,6 +1334,18 @@ class Referee:
             self.set_state("STOP")
             self.placed, self.robot_placed, self.placed_t = True, True, self.t
             self.quick_continue = self.next_cmd is not None and self.next_cmd[1] == team
+            self.last_touch, self.prev_touch = None, set()
+            self.dribble.clear()
+            return
+        if self.interference_punished:
+            # soccer_ssl-11 (Chi 11-02; the rulebook's NOTE to §8.4.3.4, "if a robot keeps interfering, the human
+            # referee may stop the placement and place the ball by hand"): once the other team is called for
+            # interfering, the referee stops the placement and places the ball; it is no failure of the placing team
+            # and the command that was to follow stays
+            self.event("PLACEMENT_INTERFERED", team, time_s=el, remaining=round(rem, 3),
+                       interferers=len(self.interference_punished))
+            self.set_state("STOP")
+            self._referee_places("PLACEMENT_INTERFERED")
             self.last_touch, self.prev_touch = None, set()
             self.dribble.clear()
             return
