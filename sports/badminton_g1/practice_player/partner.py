@@ -299,8 +299,7 @@ class Partner:
                 break
         rr = res(x[None])[0]
         rms = float(np.sqrt(np.mean(rr[:-3] ** 2) * 3))
-        far = S["prior"][2] == "toss" and np.any(np.abs(rr[-3:]) > 3 * 0.005)   # a toss's start within 3 spreads
-        if not np.isfinite(rms) or rms > 0.03 or far:
+        if not np.isfinite(rms) or rms > 0.03:
             return None
         return t0, x[:3], x[3:]
 
@@ -400,6 +399,8 @@ class Partner:
         vi = S["vi"]
         base = None if r_ is None else [float(np.clip(q[0] - r_, -1.5, 1.5)), float(np.clip(q[1] - f_, -3.4, -0.4))]
         body = self._stroke(q, qv, tc - now - self.lead, th_, base)
+        if body is None and len(self.VARIANTS) > 1:        # no return this variant can play: the next one
+            S["vi"] += 1
         return self._sent(S, body, now, tc, q, me, fit, vi)
 
     def _sent(self, S, body, now, tc, q, me, fit, how):
