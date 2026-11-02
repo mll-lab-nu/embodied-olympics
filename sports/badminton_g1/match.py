@@ -229,6 +229,7 @@ class G1Match:
                 out.append({"kind": "fall", "side": s, "k": self.k})
         if self.k == self.leg["ready"]:
             self.feet0 = [w.feet() for w in self.worlds]
+            self.leg["positions"] = self._positions()
         if self.k % CAM_EVERY == 0:
             self.hist.append(self.snapshot_view())
         n0 = len(self.points)
@@ -256,10 +257,37 @@ class G1Match:
                 bad.append((s, moved, lift))
         return bad
 
+    def _positions(self):
+        """Law 9.1.3 at the ready step (G1FIX / D-exg1-d): the sides with a foot outside their service court (the
+        server's and the receiver's diagonally opposite ones; both feet inside, not on a line: [(side, foot xy)])."""
+        bad = []
+        if self.leg.get("machine"):
+            return bad
+        for s, w in enumerate(self.worlds):
+            if self.modes[s] in ("frozen", "absent"):
+                continue
+            for f in w.feet():
+                x, y = float(f[0]), float(f[1])
+                c = self.court
+                inside = ((0.0 < x < c.X) if self.leg["right"] else (-c.X < x < 0.0)) and -c.Y < y < -c.SHORT
+                if not inside:
+                    bad.append((s, (round(x, 3), round(y, 3))))
+                    break
+        return bad
+
     def _referee(self):
         leg, sh = self.leg, self.sh
         ev, sh.events = list(sh.events), []
         server, receiver = leg["server"], leg["receiver"]
+        pos = leg.pop("positions", None)
+        if pos:
+            if len(pos) == 2:
+                return self._end_point(None, "let: both robots stood outside their service courts at the serve "
+                                             "(Law 9.1.3)")
+            s, f = pos[0]
+            who = "serve_fault:position" if s == server else "receive_fault:position"
+            return self._end_point(1 - s, f"{who}: side {s}'s foot at {f} is outside its service court when the "
+                                          "serve opens (Law 9.1.3)", fault=s)
         bad = self._feet()
         if bad:
             if len(bad) == 2:
@@ -303,6 +331,9 @@ class G1Match:
             return
         if net is not None:
             what = "serve_fault:net: the serve" if serve else "fault: the shot"
+            if net.get("outside"):                     # Law 13.3.2 (G1FIX / D-exg1-d)
+                return self._end_point(t, f"{what} of side {h} passed outside the net post (x={net['x']:.2f}, "
+                                          f"height {net['z']:.2f} m; Law 13.3.2)", fault=h)
             return self._end_point(t, f"{what} of side {h} hit the net (x={net['x']:.2f}, height {net['z']:.2f} m)",
                                    fault=h)
         if land is not None:

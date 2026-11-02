@@ -657,3 +657,25 @@ def test_engref_serves_a_random_legal_serve():
     right = {o for right, o in a if right}
     assert None in left and len(left) >= 4 and None in right and len(right) == 2
 
+
+def test_referee_net_post_and_service_positions():
+    """G1FIX / D-exg1-d (Chi 11-02): a shuttle crossing the net plane outside the posts does not pass over the net
+    (BWF Law 13.3.2), and at the ready step both robots must stand in their service courts (Law 9.1.3)."""
+    c = C.COURT
+    x = C.net_cross((c.POST_X + 0.05, -0.05, 0.8), (c.POST_X + 0.05, 0.05, 0.8))
+    assert x is not None and x[2] is True
+    assert C.net_cross((0.3, -0.05, 1.9), (0.3, 0.05, 1.9)) is None          # over the net between the posts
+    assert C.net_cross((0.3, -0.05, 1.0), (0.3, 0.05, 1.0))[2] is False      # into the net
+    for side, place, who in ((0, (-0.6, -1.6), "serve_fault:position"), (1, (0.268, -3.0), "receive_fault:position")):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        g.worlds[side].place(0, place[0], place[1], W.FACE)
+        for _ in range(130):
+            g.step()
+            if g.points:
+                break
+        assert g.points and g.points[0]["how"].startswith(who) and g.points[0]["winner"] == 1 - side, g.points
+    g = M.G1Match(first=0, modes=("falcon", "falcon"))
+    for _ in range(130):
+        g.step()
+    assert not g.points                          # both at their spots: no call
+
