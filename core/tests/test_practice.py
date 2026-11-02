@@ -202,6 +202,68 @@ def test_practice_player_opponent():
             taskspec.reset()
 
 
+class _Still:
+    """A second practice player for the variant test: it never moves; close() is recorded."""
+
+    closed = 0
+
+    def __init__(self, spec, seat, seed):
+        self.seat = seat
+
+    def act(self, view):
+        return {"type": "move", "v": 0}
+
+    def close(self):
+        _Still.closed += 1
+
+
+class _Broken:
+    def __init__(self, spec, seat, seed):
+        raise RuntimeError("not installed here")
+
+
+def test_practice_player_variants():
+    """core 0.5.16: [devworld.practice_player.variants.<name>] are practice opponents of their own, served by the same
+    container (Local with {name: class}); their keys over the practice player's; /end closes a player with close(); a
+    /begin that fails refuses the world (409, its reason)."""
+    from core import practice_player as pp_mod
+    from core import spec as spec_mod
+    from core import taskspec
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = _pp_fixture(Path(tmp))
+        toml = Path(plugin).with_name("sport.toml")
+        txt = toml.read_text().replace('opponents = ["none", "practice_player", "self"]',
+                                       'opponents = ["none", "practice_player", "still", "broken", "self"]')
+        txt += ('\n[devworld.practice_player.variants.still]\nplayer = "test_practice:_Still"\nevery = 1\n'
+                '\n[devworld.practice_player.variants.broken]\nplayer = "test_practice:_Broken"\n')
+        toml.write_text(txt)
+        decl = spec_mod.load(plugin)
+        assert practice.practice_player_names(decl) == ["practice_player", "still", "broken"]
+        assert practice.practice_player_decl(decl, "still")["every"] == 1
+        assert practice.practice_player_decl(decl)["every"] == 2 and practice.practice_player_decl(decl, "nope") is None
+        cfg = rt_cfg(("A", "B"), fmt="duel")
+        os.environ["PRACTICE_PLAYER_LOCAL"] = json.dumps({"practice_player": "test_practice:_Mirror",
+                                                          "still": "test_practice:_Still",
+                                                          "broken": "test_practice:_Broken"})
+        taskspec.reset()
+        try:
+            w = practice.PracticeWorld(plugin, cfg, "A", "still", 0)
+            still = w.pp.players[(w.pp_world, "B")]       # (the class as the loader imported it: module test_practice)
+            assert isinstance(w.pp, pp_mod.Local) and type(still).__name__ == "_Still"
+            r = w.step({"acts": [], "n": 4})
+            assert r["practice_player"]["name"] == "still" and r["practice_player"]["acts"] == 4, r   # every = 1
+            w.close()
+            assert type(still).closed == 1
+            try:
+                practice.PracticeWorld(plugin, cfg, "A", "broken", 0)
+                raise AssertionError("a practice player that cannot begin must refuse the world")
+            except practice.Refused as exc:
+                assert exc.code == 409 and "not installed here" in str(exc), exc
+        finally:
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+            taskspec.reset()
+
+
 def test_render_worker_starts_lazily():
     import core.episode as episode
     load = episode.load_plugin

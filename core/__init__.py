@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.15"  # 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
+VERSION = "0.5.16"  # 0.5.16 (PRACTICESSL 11-02, Chi: practice players as strong as we can make them): a sport's
+# practice player container may serve more practice players, each its own practice opponent: sport.toml
+# [devworld.practice_player.variants.<name>] (player, level, every, begin_timeout_s; core/practice.py
+# practice_player_decl(decl, name), practice_player_names); /begin names the variant (core/practice_player.py,
+# practice_player_server.py PRACTICE_PLAYER_CLASSES), /end closes a player that has close(), a /begin that fails refuses
+# the practice world with its reason (409). No match, replay or score changes.
+# 0.5.15 (SPECLEAK 11-02): /spec `cameras` (service.spec_cameras) never carries a live world
 # pose: a camera with a `mount` (declared by the sport: it moves with a body) shows none, any other the pose of the
 # core's first read of it and none once it has moved (the Service reads every seat's cameras when it builds the
 # match, step 0). Before, every /spec read called Match.cameras(), so a robot-mounted camera gave the robot's true pose
