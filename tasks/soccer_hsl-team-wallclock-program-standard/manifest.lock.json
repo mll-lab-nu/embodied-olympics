@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1ef17c62cf245e95212fb44c2935b4af34cee304866d0e1076cbb16acab55414",
+   "digest": "sha256:49e4a98872b41f9393838bbfca1f0456e80c4e3e1744d4e053c154a88468d426",
    "in": "official_runtime",
    "ref": "eo-host@0.5.18"
   },
   "judge": {
-   "digest": "sha256:2f8557ee67b0eb655abafcdee2045d8e9b045da143dce6979c0cdae4360332c3",
-   "ref": "soccer_hsl-judge@soccer-rc-13+core-0.2"
+   "digest": "sha256:6afa83fb561540449f45e134194f4b5fd16d6723d2c49ca9c65010d7b66e8be1",
+   "ref": "soccer_hsl-judge@soccer-rc-14+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
@@ -29,23 +29,23 @@
    "ref": "booster_t1_23dof"
   },
   "rules": {
-   "digest": "sha256:0c8745060365908317b0050a38929442ca6d622fa1b9723a2164e4f808363da8",
+   "digest": "sha256:93842ca5118640e57f7ea5a58388c7f60728dfc40c57f5f39aa3f9515eeb6070",
    "in": "seat_runtime",
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b185bf7b2a58a5bd451bcdcfc8776dc818da9884584f5947baf0e8d8ec79df81",
+   "digest": "sha256:89024e36c59b7ef0767e4476346779e40dbd559e6f45cc74c469411e39250a2e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:e50c8ff46e53d1aab38837bbdd626b40d9597dc1d0a4181ac62e7c83b22fefd9",
+   "digest": "sha256:a9c6f6aec7d25ff99f327783243b33dcd194c33d6c7f14239bdf623fe6da4a63",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world-decl@soccer-rc-13+core-0.2"
+   "ref": "soccer_hsl-world-decl@soccer-rc-14+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3652f762c22dd674af4a7e3723a3346cb1427abbcbc372b8f6ad150c833e1615",
+   "digest": "sha256:7bb94816f5f850db0238330e48295913e124fd9ce902b64caa2390c789704631",
    "in": "official_runtime",
-   "ref": "soccer_hsl-world@soccer-rc-13+core-0.2"
+   "ref": "soccer_hsl-world@soccer-rc-14+core-0.2"
   }
  },
  "compat": {
@@ -104,16 +104,16 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:ead9c3fa4e54abc81115f26894e182938bbaacb6b41cfc5b653a33f3d2c4ae57",
+   "source": "sha256:5f30ba79134929d007a265b3ee068625072ebc7d89de282aef3819ecc4042941",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "soccer-rc-13+core-0.2"
+  "sport_revision": "soccer-rc-14+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:830f75085ca9a74f730b56d6134e8f35b1302eed776f3ed93d25a9dceaf6863a",
+  "digest": "sha256:1bd622a8353d4a3140ec7845acaa0d7f2ab48a6e4e1ffa62b21cd59893f1984b",
   "path": "taskspec.json"
  }
 }
