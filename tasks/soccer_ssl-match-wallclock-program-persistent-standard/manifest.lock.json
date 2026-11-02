@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:af6b33a1de206254ffc4a15a7326d06ef73a0f697bafddbb656b42e3d23f1dff",
+   "digest": "sha256:944e133c7aba51a4f09f80406b2dd45ac3f2eb481220931c326c5be78c936b89",
    "ref": "private://soccer_ssl/opponent"
   },
   "seed_pool": {
