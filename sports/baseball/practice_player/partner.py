@@ -360,6 +360,8 @@ class Partner:
     SPEED = 0.8                          # m/s: its walking speed (the walking service's forward limit)
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
+    AIM_GAIN, AIM_MAX = 0.4, 0.5         # its pitch's aim: the share of each miss it corrects, the largest bias (m)
+    LEARN_S = 0.5                        # s: the part of its pitch's flight it learns from (the flight about 0.8 s)
 
     def __init__(self, spec, seat, seed=0, lead=None):
         self.seat = seat
@@ -373,6 +375,8 @@ class Partner:
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
         self.legs = RunLegs(spec)
+        self.aim_bias = np.zeros(2)      # m (y, z): where its pitches have crossed off its aim, learned (learn_pitch)
+        self.pitched = None              # (y, z): the aim of the pitch it sent last, until it has learned from it
         self.key = None
         self.k = 0
         self.to_hold: dict = {}
@@ -408,6 +412,7 @@ class Partner:
         key = self.context(g)
         if g.get("stage") == "ready" and key != self.key:
             self.key = key
+            self.learn_pitch()
             self.reset()
             self.legs.state.clear()
             self.legs.policy.mem.clear()
@@ -475,7 +480,9 @@ class Partner:
             y += float(self.rng.uniform(-0.05, 0.08))
             z += float(self.rng.uniform(-0.06, 0.06))
         tab = self.ptab
-        i = int(np.argmin(np.hypot(tab[:, 4] - y, tab[:, 5] - z)))
+        ay, az = y - self.aim_bias[0], z - self.aim_bias[1]
+        i = int(np.argmin(np.hypot(tab[:, 4] - ay, tab[:, 5] - az)))
+        self.pitched = (y, z)
         waist, swing_s, t_open = tab[i, 0], tab[i, 1], tab[i, 2]
         P = self.pitch
         start = np.asarray((st.get("targets") or st["joints"])[12:], float)
@@ -488,9 +495,34 @@ class Partner:
             return q
         T = P["times"]
         q = keyrows(start, [(arm(P["back"]), T[0]), (arm(P["fwd"]), swing_s), (arm(P["fwd"]), T[2])])
-        self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist()})
+        self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist(),
+                         "bias": self.aim_bias.round(3).tolist()})
         return {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist(),
                 "k0": k + 80, "open": round(float(t_open), 3)}
+
+    def learn_pitch(self):
+        """After its pitch: where its eyes saw it cross the plate's middle plane (its fitted flight, before any bounce)
+        against the aim; the aim's bias moves by AIM_GAIN of the miss (each pitch's release scatter averaged out over
+        a few pitches), at most AIM_MAX. A pitcher's own correction: the table was fitted once, the world may differ."""
+        if self.pitched is None:
+            return
+        aim, self.pitched = self.pitched, None
+        tr = self.track
+        if tr is None or tr.p0 is None or not hasattr(tr, "first"):
+            return
+        early = Track(tr.t0, tr.p0, tr.v0)                # its rays of the flight's first LEARN_S only (later ones
+        early.obs = [o for o in tr.obs if o[0] <= tr.first[0] + self.LEARN_S]   # may be the glove's, the bounce's)
+        if len(early.obs) < 6 or not early.fit():
+            return
+        c = self.plane_crossing(early)
+        if c is None:
+            return
+        miss = np.asarray(c[1][1:3], float) - np.asarray(aim, float)
+        if np.abs(miss).max() > 1.0 or early.err > 0.05:  # not its pitch's flight (a bad fit): nothing learned
+            return
+        self.aim_bias = np.clip(self.aim_bias + self.AIM_GAIN * miss, -self.AIM_MAX, self.AIM_MAX)
+        self.log.append({"k": self.k, "crossed": np.round(c[1][1:3], 3).tolist(), "fit_err": round(early.err, 4),
+                         "bias": self.aim_bias.round(3).tolist()})
 
     # ------------------------------------------------------------------ seeing the ball
     def see(self, g, robots, rays, t):
@@ -537,20 +569,23 @@ class Partner:
 
     def cross(self):
         """Where and when the fitted pitch crosses the plate's middle plane."""
-        tr = self.track
+        c = self.plane_crossing(self.track)
+        if c is not None:
+            self.crossing = c
+        self.t_cross = None if c is None else c[0]
+
+    def plane_crossing(self, tr):
+        """(t, point) where a fitted flight crosses the plate's middle plane, or None."""
         p, v, t = tr.p0.copy(), tr.v0.copy(), tr.t0
         if v[0] >= -1.0:
-            self.t_cross = None
-            return
+            return None
         for _ in range(300):
             p2, v2 = fly(p, v, 0.005, 0.005)
             if p2[0] <= self.field.zone_x:
                 f = (p[0] - self.field.zone_x) / max(1e-9, p[0] - p2[0])
-                self.crossing = (t + 0.005 * f, p + f * (p2 - p))
-                self.t_cross = self.crossing[0]
-                return
+                return t + 0.005 * f, p + f * (p2 - p)
             p, v, t = p2, v2, t + 0.005
-        self.t_cross = None
+        return None
 
     def see_batted(self, rays, t):
         """The batted ball: a 3D point where two cameras see it at once (near its last estimate), else a fixed
