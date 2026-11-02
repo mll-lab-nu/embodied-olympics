@@ -693,7 +693,7 @@ def test_practice_hooks():
     assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
     g = r.gates[2]
     assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and r.next_gate() == 3
-    assert m.observe("A")["next_gate"] is None            # revision 14: in flight the timing system's laps only
+    assert m.observe("A")["next_gate"] == 3 and m.observe("A")["gate_times"] is None   # revision 18: the count in flight
     assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
     for _ in range(100):
         m.step()
@@ -955,8 +955,9 @@ def test_telemetry_is_a_flight_controllers():
     """E21 (revision 14, Chi 11-01): the observation holds what a real racer's flight controller gives: no position,
     no velocity, no true attitude or body rates; the IMU (gyro, accelerometer) agrees with the true motion within its
     declared noise, the attitude estimate is exact on the start line, the noise is seeded (the same world twice gives
-    the same telemetry); in flight only the timing system's laps (gate 1's passes) and no per-gate calls, which come
-    after the flight; the platform's own controllers and the RL opponent read the true state."""
+    the same telemetry); in flight the timing system's laps (gate 1's passes) and (revision 18) the referee's count of
+    the gates passed with the next gate's number, the gate times after the flight; the platform's own controllers and
+    the RL opponent read the true state."""
     import plugin as P
     m = SPORT.build(SINGLE)
     obs = m.observe("A")
@@ -988,12 +989,13 @@ def test_telemetry_is_a_flight_controllers():
     for k in range(5):
         m3.step()
     assert m2.observe("A")["robot"] == m3.observe("A")["robot"]
-    # in flight: the laps of the timing system only
-    assert obs["gates_passed"] is None and obs["next_gate"] is None and obs["gate_times"] is None
+    # in flight: the laps of the timing system and the referee's count (revision 18), no gate times
+    assert obs["gates_passed"] == 0 and obs["next_gate"] == 1 and obs["gate_times"] is None
     assert obs["lap"] == 0 and obs["lap_times"] == []
     r.passed, r.gate_times = 1, [1.25]
     o = m.observe("A")
-    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] is None
+    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] == 1 and o["next_gate"] == 2
+    assert o["gate_times"] is None
     assert m._observe("A", truth=True)["gates_passed"] == 1 and "position" in m._observe("A", truth=True)["robot"]
     assert P.FlyLayer.state("A", m)["robot"]["position"] == r.truth()["position"]   # the platform's fly: true state
     r._finish("time_limit")
@@ -1002,6 +1004,41 @@ def test_telemetry_is_a_flight_controllers():
     sp = SPORT.spec(SINGLE, "A", m)
     assert sp["start"]["position_m_by_slot"][0] == [round(float(x), 9) for x in r.start]
     assert sp["sensors_onboard"]["imu"]["history_steps"] == race.IMU["history_steps"]
+
+
+def test_in_flight_count_is_the_referees_with_a_missed_gate():
+    """Revision 18 (DRONEGATES, Chi 11-02): in flight the observation's gates_passed and next_gate are the referee's
+    count of the gates passed in order, at every control step, also when the drone misses a gate: gate 1, then gate 3
+    (gate 2 missed: not counted, the next gate stays 2), gate 2, gate 3, gate 4. The other gates' times stay hidden
+    until the flight is over, and no position is added (E21)."""
+    cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    m = SPORT.build(cfg)
+    r = m.ev.heat.races["A"]
+    seen = []
+
+    def through(i):                                     # 0.6 m before gate i + 1, 3 m/s along its axis, coast
+        g = r.gates[i]
+        r.data.qpos[r.qa:r.qa + 3] = g.center - 0.6 * g.normal
+        r.data.qvel[r.va:r.va + 6] = 0.0
+        r.data.qvel[r.va:r.va + 3] = 3.0 * g.normal
+        mujoco.mj_forward(r.model, r.data)
+        for k in range(60):
+            if k % 50 == 0:
+                r.act({"throttle": r.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 1.0})
+            m.step()
+            assert m.ev.heat.races["A"] is r and not r.done, r.reason
+            o = m.observe("A")
+            assert (o["gates_passed"], o["next_gate"]) == (r.passed, r.next_gate()), (i, k, o["gates_passed"], r.passed)
+            assert o["gate_times"] is None and o["lap"] == r.lap() and len(o["lap_times"]) == r.lap()
+            assert not {"position", "velocity", "quaternion_wxyz"} & set(o["robot"])
+        seen.append((i + 1, o["gates_passed"], o["next_gate"]))
+
+    for i in (0, 2, 1, 2, 3):
+        through(i)
+    assert seen == [(1, 1, 2), (3, 1, 2), (2, 2, 3), (3, 3, 4), (4, 4, 5)], seen
+    r._finish("time_limit")
+    o = m.observe("A")
+    assert o["gates_passed"] == 4 and len(o["gate_times"]) == 4                      # after the flight: every call
 
 
 def test_practice_player_seat_reads_the_true_state():
