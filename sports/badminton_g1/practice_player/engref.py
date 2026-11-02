@@ -1224,9 +1224,6 @@ class EngReference:
                 self.stats["falls_seen"] += 1
             self.mode = "down"
             return None
-        if self.recv_lib is not None and not self.stance_sent:   # G1RECV: where it stands to receive (once)
-            self.stance_sent = True
-            return self.stance_act()
         if jl.get("placed") is not None and jl.get("placed") != self.placed:      # a new rally: stand stiff
             self.placed = jl.get("placed")
             self.mode, self.plan, self.swing, self.serving, self.key = "stand", None, None, None, None
@@ -1236,6 +1233,10 @@ class EngReference:
                 return self.recv_lib.stand(self.stand_q)
             self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
+        if self.recv_lib is not None and not self.stance_sent and self.placed is not None:
+            self.stance_sent = True              # G1RECV: where it stands to receive (once, the decision after its
+            return self.stance_act()             # first stand: sent before it, the stand came 2 steps late and the
+                                                 # first serve of 12 of 24 duels faulted, a foot lifted 3.3 cm)
         serve = st.get("serve") or {}
         bs = st.get("ball_state")
         if self.mode == "stand":
