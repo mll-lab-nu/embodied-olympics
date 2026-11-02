@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9c71c93aa80af88a3928184a57738ba3f4a5a1f4dbae0d86b8dec1a52d5a45ba",
+   "digest": "sha256:7eca28ad8f4d7f8bf2cecfdeddfc45aab6f855fb6bcc154b6e94b909c9a95f34",
    "in": "official_runtime",
    "ref": "eo-host@0.5.12"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:15817fb8211ec2ad0c19265ea1b425885d975a8b325f5b039b84d3b350e2bdf6",
+   "digest": "sha256:0dc426f1f64fa1e9500a7bb147d3593d435a81b254036700c745339486c21ffc",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-14+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-14+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:a05cdb19360ec305d20e9a54fcf410e6e0c228dd02544388c32dbe283700e327",
+   "digest": "sha256:030d13338d6fab6b4649cf3a8748e16708bae954e28d5b54738593fc4dee38ac",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-14+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4a3b91aea91aa5831795690aab8c1897783cc506c3535bd09060680d64d4c2ec",
+   "digest": "sha256:5d14d8f2bbd9782b7f7b22221a56c491b5bc4b9df12a771757f9ea25c81da16e",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-14+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:74ea91355c383ff88ed6a1d5278ae62a55a5ac0ef14c1a1c5d86a6285a9944f1",
+   "digest": "sha256:d29623c5192b76219473276bbe76116486bb863fc3498290557b6abed93101f5",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-14+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:03eb49b7854abf9098592c0b861dcc5e0049e51a16b7e669e5832877918958ac",
+   "digest": "sha256:6961e1adc6b08e6e774f00f01836da380c720b2b5b8addede27ce5ea5a2da2e2",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-14+core-0.2"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:f5eb8a48ce35c575dfd507fbd02a7f8e0b0f1628e90e0a2d3cf26fdbd7dd3b36",
+   "digest": "sha256:6146b51850dcd6f2198ea2c3bc9fbf938ef4d5e13998a22e4b4c2b61957d8778",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "drone-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:a669be7e30ab7904869cad988e31936992e184bccd3e16007ca51d311f9ddeff",
+   "source": "sha256:3d27b68e49cfe60143e107f06394e56443b3e6dba456ed9719e0f88cb018dc79",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:d66f14ab230eb7c6a5d8f8e2ae214f9dd9e819d82c00c8cccec764c6db413354",
+  "digest": "sha256:38f066a7813725d7b7e93e73661c1ffd3bc63ca249c6058e807db38c64b16484",
   "path": "taskspec.json"
  }
 }
