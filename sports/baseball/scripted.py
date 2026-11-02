@@ -275,7 +275,7 @@ class Team:
         self.due()                                      # its commands decided D + L steps ago (none: D + L = 0)
         if m.n_unit != self.unit:                       # a new pitch: nothing done, sent or under way
             self.unit, self.done, self.sent, self.moves = m.n_unit, set(), {}, {}
-            self.pitch_try = None                      # its pitch's plan sent: (k0, its arbiter's step then, tries)
+            self.pitch_try = None                      # its pitch's plan sent: (k0, its arbiter's step at k0, tries)
             self.busy, self.thrown, self.cover, self.chaser, self.down = {}, False, None, None, {}
             self.approach = None                       # (the chaser's ball point, the way it faces it, head-on)
             self.held = None                           # the holder last seen
@@ -480,7 +480,7 @@ class Team:
                         lead=REPITCH_LEAD * tries)
         k0 = min((c["k0"] for c in (low or {}).get("cmds", [low or {}]) if c.get("type") == "plan" and
                   c.get("k0") is not None), default=None)
-        self.pitch_try = None if k0 is None else (k0, int(team.arbs[R.PITCHER].step_i), tries)
+        self.pitch_try = None if k0 is None else (k0, int(team.arbs[R.PITCHER].step_i) + k0 - m.k, tries)
         self.ease_due["pitcher"] = m.k + 400            # its arms back to the ready pose after the pitch (eases: the
                                                         # runner took the legs at the follow-through: 2 falls in 4 L2
                                                         # matches 1-2 s after the hand-off)
@@ -494,8 +494,9 @@ class Team:
                 m.k < t[0] + REPITCH_AFTER:
             return
         self.pitch_try = None
-        if m.W.team.arbs[R.PITCHER].last_plan_step > t[1]:
-            return                                      # taken
+        if m.W.team.arbs[R.PITCHER].last_plan_step >= t[1]:
+            return                                      # taken (a plan taken before k0 is another's: one sent before,
+                                                        # as late)
         if (m.k - m.ump.k0 + REPITCH_LEAD * (t[2] + 1)) * DT + REPITCH_S > referee.PITCH_CLOCK:
             return                                      # no time left: the timer's ball
         self.pitch_try = (None, None, t[2])
