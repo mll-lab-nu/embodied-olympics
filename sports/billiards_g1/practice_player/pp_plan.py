@@ -1,9 +1,13 @@
 """billiards_g1 practice player: the shot choice, with its own look-ahead (pp_sim: pooltool from the balls where its
 eyes put them). Every candidate is played out at NOISE draws (its aim and speed errors) and valued:
 
-    a called pot    its pot rate x (1 + POS_W x the next pot's ease from where the cue ball stops: position play),
-                    + WIN_V x its rate of winning on the 8, - LOSE_C x losing (the 8 down illegally), - FOUL_C x a foul
-    a safety        SAFE_W x (1 - the opponent's best pot's ease left) x its legal rate, - the same costs
+    a called pot    its pot rate x (1 + POS_W x the next pot's chance from where the cue ball stops: position play),
+                    + WIN_V x its rate of winning on the 8, - LOSE_C x losing (the 8 down illegally), - FOUL_C x a foul,
+                    - MISS_C x its miss rate x the opponent's chance on the table a miss leaves
+    a safety        SAFE_W x (1 - the opponent's chance left) x its legal rate, - the same costs
+
+A chance is the next shot played out too (chance(): its best few pots at the aim errors), so it looks two shots
+ahead: its own and the next one (its own after a pot, the opponent's after a miss or a safety).
 
 Pots: each legal ball into each pocket by the ghost ball, its pot window searched on the table (aim offsets), three
 speeds. Safeties: each legal ball hit full or thinner either side, two speeds; with neither, kicks (every direction
@@ -39,7 +43,9 @@ SAFE_SPEEDS = (0.75, 1.1)
 SAFE_FRACS = (-0.75, -0.4, 0.0, 0.4, 0.75)          # of the half-angle that still hits the ball
 POTS_MAX, SAFE_MAX = 10, 6
 KICK_STEP, KICK_SPEED = 2.0, 1.2                    # deg, m/s: the kick search
-POS_W, SAFE_W, WIN_V, LOSE_C, FOUL_C = 0.8, 0.35, 3.0, 10.0, 0.6
+POS_W, SAFE_W, WIN_V, LOSE_C, FOUL_C, MISS_C = 0.8, 0.5, 3.0, 10.0, 1.0, 0.6
+NEXT_SHOTS = 3                                      # the next shot's look-ahead: its best geometric pots played out
+NEXT_NOISE = ((0.0, 1.0), (AIM_ERR, 1.0), (-AIM_ERR, 1.0))
 EASE_REF = 0.5                                      # a geometric shot score worth ease 1
 
 
@@ -178,6 +184,27 @@ def ease(cue, balls, legal):
     return 0.0
 
 
+def chance(rest, legal, reach=True):
+    """The next shot's chance from a table (rest: the balls where they stopped, the cue ball in it): of its
+    NEXT_SHOTS best geometric pots (reach: only those the robot can stand for), the best pot rate played out at the
+    aim errors (the 8 legally down counts as a pot)."""
+    if "cue" not in rest:
+        return 1.0                                   # a scratch: ball in hand for the next player
+    cue = np.asarray(rest["cue"], float)
+    pos = {k: p for k, p in rest.items() if k != "cue"}
+    on_8 = legal == ["8"]
+    best, n = 0.0, 0
+    for sc, b, pk, aim, v in shots(cue, rest, legal):
+        if n >= NEXT_SHOTS:
+            break
+        if reach and not K.reachable(cue, aim):
+            continue
+        n += 1
+        r = _rates(outcomes(pos, cue, aim, v, legal, (b, pk), on_8, noise=NEXT_NOISE))
+        best = max(best, r["pot"] + r["win"])
+    return best
+
+
 def outcomes(pos, cue, aim, v, legal, call, on_8, noise=NOISE, theta=None, a=0.0, b=0.0):
     """[(judgement, outcome)] of the shot at the noise draws (aim offset deg, speed factor)."""
     p = dict(pos)
@@ -237,6 +264,11 @@ def _next_legal(state, call, rest, legal):
     return group(g, left)
 
 
+def _opp_legal(state, rest):
+    """The balls the opponent may hit first on that table."""
+    return group(state.get("opponent_group"), [k for k in rest if k != "cue"])
+
+
 def _pots(pos, starts, legal, on_8, state):
     geo = []
     for cue, balls_for in starts:
@@ -265,12 +297,15 @@ def _pots(pos, starts, legal, on_8, state):
         for v in sorted({*SPEEDS, round(v0, 2)}):
             res = outcomes(pos, cue, aim_c, v, legal, call, on_8)
             r = _rates(res)
-            nominal = res[0][1]
-            nxt = 0.0
-            if res[0][0] == "pot" and nominal is not None and "cue" in nominal["rest"]:
-                rest = nominal["rest"]
-                nxt = ease(np.asarray(rest["cue"]), rest, _next_legal(state, call, rest, legal))
-            value = r["pot"] * (1.0 + POS_W * nxt) + WIN_V * r["win"] - LOSE_C * r["lose"] - FOUL_C * r["foul"]
+            nxt = opp = 0.0
+            pot = next((o for j, o in res if j == "pot" and o is not None), None)
+            if pot is not None:                      # position: the next pot's chance from where the cue ball stops
+                nxt = chance(pot["rest"], _next_legal(state, call, pot["rest"], legal))
+            miss = next((o for j, o in res if j == "miss" and o is not None), None)
+            if miss is not None:                     # a miss: what it leaves the opponent
+                opp = chance(miss["rest"], _opp_legal(state, miss["rest"]), reach=False)
+            value = r["pot"] * (1.0 + POS_W * nxt) + WIN_V * r["win"] - LOSE_C * r["lose"] - FOUL_C * r["foul"] \
+                - MISS_C * r["miss"] * opp
             if top is None or value > top.value:
                 top = Cand(cue, f"{b}:{pk}", aim_c, v, value, r)
         out.append(top)
@@ -304,17 +339,21 @@ def _safeties(pos, starts, hit, legal, on_8, state):
                     if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
                         continue
                     rest = o["rest"]
-                    opp = group(state.get("opponent_group"), [k for k in rest if k != "cue"])
-                    nominal.append((SAFE_W * (1.0 - ease(np.asarray(rest["cue"]), rest, opp)), cue, aim, v))
+                    nominal.append((SAFE_W * (1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest))),
+                                    cue, aim, v))
     nominal.sort(key=lambda n: -n[0])
     best = {}                                        # one speed a line (the stroke fails or not by its line)
     for n in nominal:
         best.setdefault((round(float(n[1][0]), 3), round(float(n[1][1]), 3), round(n[2], 2)), n)
     out = []
     for val, cue, aim, v in list(best.values())[:SAFE_MAX]:
-        r = _rates(outcomes(pos, cue, aim, v, legal, None, on_8, noise=NOISE[1:]))
+        res = outcomes(pos, cue, aim, v, legal, None, on_8)
+        r = _rates(res)
+        o = res[0][1]
+        opp = chance(o["rest"], _opp_legal(state, o["rest"]), reach=False) if o is not None else 1.0
         legal_rate = 1.0 - r["foul"] - r["lose"]
-        out.append(Cand(cue, "safety", aim, v, val * legal_rate - LOSE_C * r["lose"] - FOUL_C * r["foul"], r))
+        out.append(Cand(cue, "safety", aim, v, SAFE_W * (1.0 - opp) * legal_rate - LOSE_C * r["lose"]
+                        - FOUL_C * r["foul"], r))
     return out
 
 
@@ -329,8 +368,8 @@ def _kicks(pos, starts, legal, on_8, state):
             if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
                 continue
             rest = o["rest"]
-            opp = group(state.get("opponent_group"), [k for k in rest if k != "cue"])
-            out.append((SAFE_W * (1.0 - ease(np.asarray(rest["cue"]), rest, opp)), cue, float(aim)))
+            out.append((SAFE_W * (1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest))), cue,
+                        float(aim)))
     out.sort(key=lambda n: -n[0])
     cands = []
     for val, cue, aim in out[:SAFE_MAX]:
