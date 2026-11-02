@@ -3,7 +3,9 @@ tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets th
 tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a given tree).
 
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,
-                a hidden seed cell; realtime, the seats pinned by the task's own pool, a practice sidecar per seat
+                a hidden seed cell; realtime, the seats pinned by the task's own pool, a practice sidecar per seat;
+                one whose only sidecars are the practice ones first, else one with practice players (their own
+                containers and networks: the tests read the picked task's services and networks)
     team()      four entrant seats A1 A2 B1 B2 on sides A and B
     single()    one entrant seat against a scripted platform side
     turn_duel() a two-seat turn-based duel (the backend contract tests: short matches), generated example tasks first
@@ -51,12 +53,18 @@ def _services(tv) -> set:
     return set((tasks.load_yaml_compose(f).get("services") or {}))
 
 
-def _pick(env: str, ok) -> str:
+def _pick(env: str, ok, prefer=None) -> str:
+    """The first task `ok` accepts; with `prefer`, the first of those it also accepts, else the first."""
     if os.environ.get(env):
         return os.environ[env]
+    first = None
     for tv in _views():
         if ok(tv):
-            return tv.path.name
+            if prefer is None or prefer(tv):
+                return tv.path.name
+            first = first or tv.path.name
+    if first:
+        return first
     raise LookupError(f"no task of this shape under {[str(r) for r in tasks.task_dirs()]} (set ${env})")
 
 
@@ -71,10 +79,11 @@ def duel() -> str:
                 and (tv.hidden_cells or tv.seed_cell)):
             return False
         tv = _packaged(tv)
-        svc = _services(tv)                 # the practice sidecars and nothing else per seat: a task with practice
-        return bool(tv.pool) and {"practice_a", "practice_b"} <= svc and \
-            not any(x.startswith("practice_player") for x in svc)   # players (their own containers and networks) has more
-    return _pick("EO_TEST_DUEL", ok)
+        return bool(tv.pool) and {"practice_a", "practice_b"} <= _services(tv)
+
+    def lean(tv):                           # no practice-player containers (and so no networks of theirs)
+        return not any(x.startswith("practice_player") for x in _services(_packaged(tv)))
+    return _pick("EO_TEST_DUEL", ok, prefer=lean)
 
 
 @lru_cache(maxsize=None)

@@ -578,12 +578,13 @@ class IntegrityMonitor(Base):
 
     def test_model_access_lost_aborts_only_at_a_certain_breach(self):
         """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (Chi 10-21;
-        no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
-        threshold too."""
+        declared bounds: termination.wall_bound_s; none: its safety cap wall_cap_s), so a match the Runner aborts is
+        void by the verdict's threshold too."""
         tv, f = self.fixture()
-        cap = tv.taskspec["timing"]["wall_cap_s"]
-        limit = max(120.0, 0.05 * cap)
-        self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
+        bound = (tv.taskspec.get("termination") or {}).get("wall_bound_s")
+        worst = float(bound or tv.taskspec["timing"]["wall_cap_s"])
+        self.assertEqual(monitor.worst_session_s(tv.taskspec), worst)
+        limit = max(120.0, 0.05 * worst)
         lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
         under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
         be = FakeBackend(live={1: [{"model_access": {"A": under}}] * 3 + [{"model_access": {"A": lost}}]})

@@ -507,7 +507,9 @@ class PreStart(unittest.TestCase):
         row = next(c for c in pre["checks"] if c["name"] == "networks")
         self.assertFalse(row["ok"] or row.get("waived"))
         ents = {s: entries.resolve("oracle") for s in ents}
-        self.assertEqual(self.check(be, ents)["result"], "accept")   # built-in entries: as before (lean compose)
+        tv = view(shapes.duel())        # built-in entries: as before (lean: a network per seat, per practice NPC)
+        be.free_networks = lambda: be.networks_needed(tv.requirements(), ents, task=tv)
+        self.assertEqual(self.check(be, ents)["result"], "accept")
 
     def test_built_in_entries_need_neither(self):
         tv = view(shapes.duel())
