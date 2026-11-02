@@ -679,7 +679,11 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.15, hold_max=0.6,   # tilt 20 -> 60; 0.3 -> 0.15, 1.2 -> 0.6 (Chi 11-01)
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
-             novelty_full=0.4, novelty_min=0.1, profile_k=16)
+             novelty_full=0.4, novelty_min=0.1, profile_k=16,
+             # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
+             # nearer of forward and switch), is judged from 0 deg: E minus 0.02 per deg up to 10 deg, then 0.1 per deg;
+             # beyond 45 deg the jump fails (crosswise)
+             head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0)
 # The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
@@ -946,6 +950,17 @@ def dd_of(c, j, turns):
         return 1.0 + 0.3 * (c["level"] - 1) + SCORE["dd_turn"] * turns
     row = j["row"]
     return 1.0 + 0.1 * max(0, len(row) - 2) + (0.3 if any(v["kind"] == "semi" for v in row) else 0.0) + SCORE["dd_turn"] * turns
+
+
+def heading_error_deg(psi_deg):
+    """The heading's distance (deg, 0-90) to the course axis, forward or switch (the nearer of +x and -x)."""
+    return abs(((float(psi_deg) + 90.0) % 180.0) - 90.0)
+
+
+def heading_deduction(err_deg):
+    """E's heading deduction (stuntcar-12, Chi 11-02): 0.02 per deg up to 10 deg, then 0.1 per deg (the fail line above)."""
+    sc = SCORE
+    return sc["head_per_deg_soft"] * min(err_deg, sc["head_soft_deg"]) + sc["head_per_deg"] * max(0.0, err_deg - sc["head_soft_deg"])
 
 
 class Jump:
@@ -1273,6 +1288,8 @@ class Run:
         res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end and not missed and early
         if missed:
             res["not_over"] = missed
+        if mt["touchdown_heading_deg"] is not None:
+            res["heading_err_deg"] = round(heading_error_deg(mt["touchdown_heading_deg"]), 2)
         fail = None
         line = c.get("takeoff_line")
         if td is None:
@@ -1294,6 +1311,9 @@ class Run:
             if abs(rel_pitch) > sc["pitch_land_max_deg"] or abs(mt["touchdown_roll_deg"]) > sc["roll_land_max_deg"]:
                 fail = (f"landed tilted (beyond {sc['pitch_land_max_deg']:.0f} deg pitch or {sc['roll_land_max_deg']:.0f} deg "
                         "roll to the surface)")
+            elif res.get("heading_err_deg") is not None and res["heading_err_deg"] > sc["head_fail_deg"]:
+                fail = (f"landed across the course (heading {res['heading_err_deg']:.0f} deg off the course axis, beyond "
+                        f"{sc['head_fail_deg']:.0f} deg)")
         pad = c["pad"]
         miss = None
         if pad is not None and td is not None:
@@ -1318,6 +1338,8 @@ class Run:
         att = max(abs(rel_pitch), abs(mt["touchdown_roll_deg"]))
         if att > sc["att_ok_deg"]:
             ded["attitude"] = round(0.1 * (att - sc["att_ok_deg"]), 3)
+        if res.get("heading_err_deg") is not None and res["heading_err_deg"] > 0.0:
+            ded["heading"] = round(heading_deduction(res["heading_err_deg"]), 3)
         if mt["four_wheels_t"] is None or mt["four_wheels_t"] - mt["touchdown_t"] > sc["four_wheels_s"]:
             ded["four_wheels"] = 1.0
         if mt["wheel_lift"]:

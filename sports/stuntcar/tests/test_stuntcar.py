@@ -165,6 +165,27 @@ def test_exploit_row_bypass_clears_nothing():
     assert run._clearance(row, over) == 1e9 and not over
 
 
+def test_exploit_heading_at_touchdown_is_judged():
+    """E13 (stuntcar-12, Chi 11-02; EXPLOIT-STUNT 11-02 #1): the heading at touchdown (the body x axis to the course
+    axis, forward or switch, the nearer) is judged from 0 deg: E minus 0.02 per deg up to 10 deg, 0.1 per deg beyond;
+    beyond 45 deg (crosswise) the jump scores 0. A yaw spun at any length and landed across no longer pays."""
+    ev = S.Event(3, 2, "trickopen")
+    run = ev.run
+    assert S.heading_error_deg(0.0) == 0.0 and S.heading_error_deg(-178.0) == 2.0 and S.heading_error_deg(91.0) == 89.0
+    assert S.heading_error_deg(360.0 + 7.0) == 7.0
+    for psi, ded in ((0.0, 0.0), (1.5, 0.03), (10.0, 0.2), (20.0, 1.2), (180.0 - 30.0, 2.2), (45.0, 3.7)):
+        j = _flat_jump(ev, [0.0, 0.0, -360.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert not r["fail"] and abs(r["deductions"].get("heading", 0.0) - ded) < 1e-6, (psi, r["deductions"])
+        assert abs(r["execution"] - (10.0 - sum(r["deductions"].values()))) < 1e-6
+    for psi in (46.0, 90.0, -120.0):
+        j = _flat_jump(ev, [0.0, 0.0, -400.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert "across the course" in r["fail"] and r["points"] == 0.0, psi
+
+
 def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
     j = S.Jump(0, 1.0)
     z = ev.course["jumps"][0]["zone"]
