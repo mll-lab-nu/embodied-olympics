@@ -508,6 +508,10 @@ def test_practice_player_turns():
                                             "faults": 0}, r
             assert L.seen == [[True, True]] and w.m.scores() == {"A": 0.5, "B": 0.4}, (L.seen, w.m.scores())
             assert r["now"]["turn"] == "you" and "waiting_for" not in r, r["now"]
+            assert "opponent_clock_left_s" in w.now()                                     # the match is a duel
+            w.match_solo = True                                                             # a one-seat match: none
+            assert "opponent_clock_left_s" not in w.now()
+            w.match_solo = False
             r = w.step({"acts": [{"v": 0.5}]})                                              # B's last turn ends it
             assert r["done"] and r["result"]["winner"] == "A" and r["practice_player"]["acts"] == 2, r
             w.close()
