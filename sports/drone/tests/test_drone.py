@@ -1112,3 +1112,69 @@ def test_revision_is_the_declared_one():
     """final.json and the episode header carry sport.toml's revision (it was a hard-coded "drone-race-11+core-0.2")."""
     with open(HERE / "sport.toml", "rb") as f:
         assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
+
+
+def test_practice_racer_variant():
+    """PPTRAIN (drone-race-20): the practice racer (sport.toml [devworld.practice_player.variants.practice_racer],
+    practice_player/racer.py: an RL racing policy, low level, every 3 steps) is a practice opponent of formats duel and
+    match; its drone's observation has the true state and `truth_world` (the true course and the other drone), the
+    practising seat's never; it imports neither the simulator nor an official module, and from a practice duel world's
+    own observation it sends valid acro commands, deterministically."""
+    import ast
+    import sys
+    dw = _toml()["devworld"]
+    v = dw["practice_player"]["variants"]["practice_racer"]
+    assert v["player"] == "racer:Racer" and v["level"] == "low" and v["every"] == 3
+    assert all("practice_racer" in dw["opponents_by_format"][f] for f in ("duel", "match"))
+    assert "practice_racer" not in dw["opponents_by_format"]["racing"]
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    match = MatchConfig(sport="drone", format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+    c = SPORT.practice_config(match, "A", "practice_racer", 4, None)
+    assert c.format == "duel" and SPORT.practice_seats(c, "A") == ("A",) and SPORT.build(c).level == 3
+    c = SPORT.practice_config(duel, "A", "practice_racer", 3, {"first": "opponent"})
+    assert c.first == "B" and SPORT.practice_seats(c, "A") == ("A",)
+    try:
+        SPORT.practice_config(duel, "A", "practice_racer", 3, {"practice_player": "moderate"})
+        raise AssertionError("scene practice_player is the practice player's (practice_player) only")
+    except Refused:
+        pass
+    m = SPORT.build(c)
+    m.step()
+    ob, oa = m.observe("B"), m.observe("A")
+    tw = ob["truth_world"]
+    assert "position" in ob["robot"] and "position" not in oa["robot"] and "truth_world" not in oa
+    assert "truth_world" in _toml()["observation"]["fields"]    # else the practice service's whitelist drops it
+    w = m.ev.heat.races["B"].w
+    assert (len(tw["gates"]), len(tw["shutters"]), len(tw["panels"])) == (w.n, len(w.shutters), len(w.panels))
+    assert tw["shutters"][0]["period"] == w.shutters[0].period and tw["gates"][0]["center"] == w.gates[0].center.tolist()
+    assert [o["seat"] for o in tw["others"]] == ["A"] and tw["others"][0]["flying"] is True
+    from core import local
+    assert local.seat_spec(SPORT, c, "B", m, PLUGIN)["practice_player"] == {"mode": "racer"}
+    assert "practice_player" not in local.seat_spec(SPORT, c, "A", m, PLUGIN)
+    if not (HERE / "practice_player" / "racer.py").is_file():
+        return                                         # tools/check's simulator holds no practice_player/
+    src = (HERE / "practice_player" / "racer.py").read_text()
+    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+    assert mods <= {"__future__", "math", "pathlib", "numpy"}, mods
+    sys.path.insert(0, str(HERE / "practice_player"))
+    import racer
+    assert racer.OBS_DIM == 75 and np.allclose(racer.RATE_MAX, race.RATE_MAX) and racer.CENTRE == race.CENTRE
+    assert racer.HALF == race.OPENING / 2
+    views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
+    p = racer.Racer(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    q = racer.Racer(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    layer = SPORT.action_layer("low")
+    sent = 0
+    for k in range(1, 91):
+        if k % 3 == 0:
+            vw = views.view("B", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt, "done": False})
+            vw["state"]["truth_world"] = m.observe("B")["truth_world"]
+            vw["state"]["robot"] = m.observe("B")["robot"]
+            body = p.act(vw)
+            assert body == q.act(vw)                    # deterministic
+            if body is not None:
+                m.apply("B", layer.lower("B", layer.parse("B", body, m, {}), None, m)[0])
+                sent += 1
+        m.step()
+    assert sent >= 25 and m.ev.heat.races["B"].passed >= 0 and not m.ev.heat.races["B"].done

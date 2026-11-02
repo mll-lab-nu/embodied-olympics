@@ -17,6 +17,9 @@ import torch.nn as nn
 
 import rlenv
 
+if os.environ.get("PPTRAIN_ROCBLAS"):           # AMD MI210 (gfx90a): hipBLASLt fails there; rocBLAS (torch's "cublas")
+    torch.backends.cuda.preferred_blas_library("cublas")
+
 
 def mlp(i, hs, o, act=nn.ELU):
     layers, d = [], i
@@ -123,6 +126,8 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--hours", type=float, default=100.0)
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--it0", type=int, default=0, help="PPTRAIN: the iteration number of this segment's first iteration "
+                    "(a run continued from its last.pt in segments)")
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -142,10 +147,14 @@ def main():
     o = env.observe()
     log = open(os.path.join(args.out, "log.jsonl"), "a")
     best = -1e9
+    if os.path.exists(os.path.join(args.out, "best.pt")):      # a continued run keeps its best so far
+        ev0 = torch.load(os.path.join(args.out, "best.pt"), map_location="cpu").get("eval") or {}
+        if all(f"L{L}_fin" in ev0 for L in (1, 2, 3)):
+            best = sum(ev0[f"L{L}_fin"] for L in (1, 2, 3)) - 0.01 * sum(ev0[f"L{L}_t"] or 180 for L in (1, 2, 3))
     t_start = time.time()
     steps_total = 0
     ep = {"ret": [], "len": [], "fin": [], "crash": [], "sl_t": [], "hit_other": []}
-    for it in range(args.iters):
+    for it in range(args.it0, args.it0 + args.iters):
         t0 = time.time()
         buf_o = torch.zeros(T, N, rlenv.OBS_DIM, device=dev)
         buf_a = torch.zeros(T, N, 4, device=dev)
@@ -155,7 +164,7 @@ def main():
         buf_v = torch.zeros(T + 1, N, device=dev)
         with torch.no_grad():
             for t in range(T):
-                ac.update_norm(o) if it < 2000 else None
+                ac.update_norm(o) if it < 2000 else None   # PPTRAIN: it counts across segments
                 on = ac.norm(o)
                 dist = ac.dist(on)
                 a = dist.sample()
@@ -230,7 +239,7 @@ def main():
                        hit_other=round(float(np.mean(ep["hit_other"])), 3), n_ep=len(ep["ret"]),
                        sl_t=round(float(np.median(ep["sl_t"])), 2) if ep["sl_t"] else None)
             ep = {k: [] for k in ep}
-        if it % args.eval_every == 0 or it == args.iters - 1:
+        if it % args.eval_every == 0 or it == args.it0 + args.iters - 1:
             te = time.time()
             keep = {k: env.cfg[k] for k in ("delay_p", "fault_aware", "other_r", "other_v", "other_ds", "other_stop",
                                             "other_crash") if k in env.cfg}
@@ -250,6 +259,8 @@ def main():
         if it % 10 == 0:
             print(json.dumps(row), flush=True)
         if time.time() - t_start > args.hours * 3600:
+            ck = {"model": ac.state_dict(), "it": it, "eval": row.get("eval"), "args": vars(args)}
+            torch.save(ck, os.path.join(args.out, "last.pt"))      # PPTRAIN: the next segment continues from here
             break
 
 

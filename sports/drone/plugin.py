@@ -329,12 +329,36 @@ class Drone(MatchBase):
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
         pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
-        if pr.get("opponent") == PP_NAME and seat != pr.get("seat") and pr.get("mode") != "fair":
+        if pr.get("opponent") in PP_KINDS and seat != pr.get("seat") and pr.get("mode") != "fair":
             # practice only: the black-box practice player's drone (the seat you do not fly) reads its true state
             # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does; mode
             # fair (drone-race-19): the player's own telemetry, as yours
-            return self._observe(seat, truth=True)
+            out = self._observe(seat, truth=True)
+            if pr.get("opponent") == PP_RACER:
+                out["truth_world"] = self.truth_world(seat)   # drone-race-20 (PPTRAIN): the racer's declared world truth
+            return out
         return self._observe(seat)
+
+    def truth_world(self, seat):
+        """The practice racer's declared world truth (sport.toml [devworld.practice_player.variants.practice_racer];
+        practice worlds only, its own drone's seat only, never a practising seat's observation): this heat's true
+        course (gates: centre and yaw; panels: centre and yaw; shutters: gate number, amplitude, width, period, phase)
+        and the other drones' true position and velocity (flying: not yet out of this heat)."""
+        heat = self.ev.heat
+        race = heat.races.get(seat)
+        if race is None:
+            return None
+        w = race if isinstance(race, R.Race) else race.w   # racing: a world per seat; shared formats: one world
+        others = []
+        for s, c in heat.races.items():
+            if s != seat and getattr(c, "w", None) is w:
+                others.append({"seat": s, "position": c.pos().tolist(), "velocity": c.vel().tolist(),
+                               "flying": not c.done})
+        return {"gates": [{"center": g.center.tolist(), "yaw": float(g.yaw)} for g in w.gates],
+                "panels": [{"center": p.center.tolist(), "yaw": float(p.yaw)} for p in w.panels],
+                "shutters": [{"gate": int(h.gate.number), "amplitude": float(h.amplitude), "width": float(h.width),
+                              "period": float(h.period), "phase": float(h.phase)} for h in w.shutters],
+                "wind_mean_m_s": float(w.cfg["wind"]), "others": others}
 
     def _observe(self, seat, truth=False):
         """The seat's observation; truth=True (the platform's own controllers only: the high level's fly, the RL
@@ -692,6 +716,8 @@ class DroneSport:
         if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
             # practice only (PRACTICEMAX 11-02): the practice player's drone learns its mode (scene practice_player)
             out["practice_player"] = {"mode": pr.get("mode") or "strong"}
+        elif pr.get("opponent") == PP_RACER and seat != pr.get("seat"):
+            out["practice_player"] = {"mode": "racer"}
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
                                                "reported separately, not scored), not a rule of the match")
@@ -746,15 +772,16 @@ class DroneSport:
         No official opponent (the match's scripted pilot at any level) is ever a practice opponent (decided 10-21)."""
         if opponent in (None, "none"):
             kind = "none"
-        elif opponent in (PP_NAME, "self"):
+        elif opponent in (*PP_KINDS, "self"):
             kind = opponent
         else:
-            raise Refused(f"drone practice opponents: none, {PP_NAME} (format duel and match) and self (format duel)")
+            raise Refused(f"drone practice opponents: none, {PP_NAME} and {PP_RACER} (format duel and match) and self "
+                          "(format duel)")
         own = kind_of(cfg)
         if kind == "self" and own != "duel":
             raise Refused("opponent self: format duel only (both drones yours)")
-        if kind == PP_NAME and own not in ("duel", "match"):
-            raise Refused(f"opponent {PP_NAME}: the duel's world, for formats duel and match")
+        if kind in PP_KINDS and own not in ("duel", "match"):
+            raise Refused(f"opponent {kind}: the duel's world, for formats duel and match")
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
@@ -774,8 +801,8 @@ class DroneSport:
                            seed=PRACTICE_SEED0 + seed)
         me = seat if own == "duel" and seat in ("A", "B") else "A"
         other = "B" if me == "A" else "A"
-        first = scene.get("first", "you" if kind == PP_NAME else "A")
-        pick = {"you": me, "opponent": other} if kind == PP_NAME else {"A": "A", "B": "B"}
+        first = scene.get("first", "you" if kind in PP_KINDS else "A")
+        pick = {"you": me, "opponent": other} if kind in PP_KINDS else {"A": "A", "B": "B"}
         if first not in pick:
             raise Refused("scene first must be " + (" or ".join(pick)))
         return replace(cfg, format="duel", seats=("A", "B"), sides=None, first=pick[first], level=level,
@@ -793,7 +820,7 @@ class DroneSport:
         pr = (cfg_practice.params or {}).get("practice") or {}
         if pr.get("opponent") == "self":
             return ("A", "B")
-        if pr.get("opponent") == PP_NAME:
+        if pr.get("opponent") in PP_KINDS:
             return (pr["seat"],)
         return ("A",)
 
@@ -883,6 +910,8 @@ class DroneSport:
 
 PRACTICE_SEED0 = 1_000_000        # the practice world's seed = PRACTICE_SEED0 + S (D1 spec §0.2)
 PP_NAME = "practice_player"                  # sport.toml [devworld.practice_player] name: the black-box practice player (practice_player/partner.py)
+PP_RACER = "practice_racer"                  # its variant (core 0.5.17; drone-race-20, PPTRAIN 11-02): the RL racing policy (practice_player/racer.py)
+PP_KINDS = (PP_NAME, PP_RACER)
 PRACTICE_SEEDS = 1_000_000
 
 

@@ -65,7 +65,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `practice_racer` (the practice racer: a racing policy trained with reinforcement learning (PPO on progress through the gates, the Swift method) in a GPU copy of this world, flying acro commands every 3 control steps; declared: it reads its own drone's true state and the per-gate calls, the true course (gates, panels, each heat's shutter timing) and the other drone's true position and velocity (yours never does); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace

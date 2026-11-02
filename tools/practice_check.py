@@ -199,8 +199,13 @@ def main(argv):
         # network) it runs in the checking container instead: its tree mounted apart, never in /srv
         pp = (tomllib.loads((task / "environment" / "sim" / "sport" / "sport.toml").read_text()).get("devworld")
                or {}).get("practice_player") or {}
+        variants = {k: v["player"] for k, v in (pp.get("variants") or {}).items() if isinstance(v, dict) and v.get("player")}
         if argv[1] == pp.get("name", "practice_player"):
             env = {**env, "PRACTICE_PLAYER_URL": "", "PRACTICE_PLAYER_LOCAL": pp["player"], "PYTHONPATH": "/practice_player"}
+            cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
+        elif argv[1] in variants:                 # a variant (core 0.5.17): the same container's classes by name
+            env = {**env, "PRACTICE_PLAYER_URL": "", "PYTHONPATH": "/practice_player",
+                   "PRACTICE_PLAYER_LOCAL": json.dumps({"practice_player": pp["player"], **variants})}
             cmd += ["-v", f"{practice_player_dir}:/practice_player:ro"]
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]

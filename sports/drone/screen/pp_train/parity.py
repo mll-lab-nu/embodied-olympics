@@ -1,6 +1,7 @@
-"""Closed-loop parity: the trained policy flies race.Race (MuJoCo, the match world's physics and referee) through the
-deployment code (rl_pilot.observe + Policy, decision every 3 steps, effect 3 steps later); the same commands and gusts
-are replayed in the training env (float64). Compares: the observation (deployment vs training env), positions, gate
+"""Closed-loop parity of the PRACTICE RACER (PPTRAIN): the trained policy flies race.Race (MuJoCo, the match world's
+physics and referee) through the deployment code (practice_player/racer.py: observe + Policy, decision every 3 steps,
+effect at once, as the practice service applies it: every 3, L = 0); the same commands and gusts are replayed in the
+training env (float64, effect delay d = 0). Compares: the observation (deployment vs training env), positions, gate
 crossings and the end of the flight (contact model: the training env's 0.19 m sphere vs MuJoCo's geoms).
 
 python parity.py POLICY.npz OUT.json [seeds...]"""
@@ -12,14 +13,23 @@ import numpy as np
 import torch
 
 import race as R
-import rl_pilot as RP
+import racer as RP
 import rlenv
 import dronevec as DV
 
 
+def truth_world(r):
+    """plugin.Drone.truth_world's course part for a single-player race.Race."""
+    return {"gates": [{"center": g.center.tolist(), "yaw": float(g.yaw)} for g in r.gates],
+            "panels": [{"center": p.center.tolist(), "yaw": float(p.yaw)} for p in r.panels],
+            "shutters": [{"gate": int(h.gate.number), "amplitude": float(h.amplitude), "width": float(h.width),
+                          "period": float(h.period), "phase": float(h.phase)} for h in r.shutters],
+            "wind_mean_m_s": float(r.cfg["wind"]), "others": []}
+
+
 def fly_race(seed, level, policy, max_steps=9000):
     r = R.Race(seed, level, 1)
-    course = RP.Course(seed, level, 1)
+    course = RP.Course(truth_world(r))
     c = r.crafts["A"]
     pending = np.array([2 * c.command["throttle"] - 1, 0, 0, 0.0])
     acts, gusts, obs, poss = [], [], [], []
@@ -29,8 +39,6 @@ def fly_race(seed, level, policy, max_steps=9000):
     prev_v = c.vel().copy()
     for k in range(max_steps):
         if k % 3 == 0:
-            if queue is not None:
-                r.act({x: queue[x] for x in ("throttle", "rates", "duration")})
             st = r.status(truth=True)
             o = RP.observe(course, st["robot"], st["gates_passed"], st["time_s"], pending)
             a = policy(o)
@@ -41,6 +49,7 @@ def fly_race(seed, level, policy, max_steps=9000):
             phys["rate_sat"] += int(np.any(np.abs(a[1:]) >= 0.999))
             phys["thr_full"] += int(a[0] >= 0.999)
             pending = a
+            r.act({x: queue[x] for x in ("throttle", "rates", "duration")})   # at once (L = 0)
             obs.append(o)
             poss.append(c.pos().copy())
         before = c.passed
@@ -90,6 +99,7 @@ def replay(r, seed, level, acts, gusts):
     env.cmd_rates[0] = 0
     env.pend[0] = torch.tensor([2 * float(ph.duty[0, 0]) - 1, 0, 0, 0], dtype=torch.float64)
     env.has_pend[0] = False
+    env.delay[0] = 0
     env.o_on[0] = False
     env.o_crash[0] = -1
     it = iter(list(gusts) + [gusts[-1]] * 3)       # the step that ends the race: the env runs its whole decision

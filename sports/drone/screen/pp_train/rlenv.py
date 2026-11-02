@@ -145,7 +145,8 @@ class Env:
                         max_steps=1500, w_prog=1.0, w_crash=5.0, w_rate=2e-4, w_dact=1e-4, other_r=0.5,
                         level_p=(0.15, 0.25, 0.6), soc=(0.55, 0.95), gate_bonus=0.0,
                         other_ds=(-15.0, 15.0), w_prox=0.0, prox_r=1.5,
-                        delay_p=(0.0, 0.0, 0.0, 1.0))   # PPTRAIN: P(effect delay d = 0, 1, 2, 3 control steps)
+                        delay_p=(0.0, 0.0, 0.0, 1.0),   # PPTRAIN: P(effect delay d = 0, 1, 2, 3 control steps)
+                        other_stop_s=(0.5, 4.5))        # PPTRAIN: the other drone's standing time (s) when it stops
         self.cfg.update(cfg or {})
         self.gen = torch.Generator(device=dev).manual_seed(seed)
         T = lambda x, d=dt: torch.as_tensor(x, dtype=d, device=dev)   # noqa: E731
@@ -324,7 +325,8 @@ class Env:
         stop = self.rand(k) < c["other_stop"]
         st0 = (ph.t[idx] - self.o_t0[idx]) + self.rand(k) * 15.0
         self.o_stop0[idx] = torch.where(stop, st0, torch.full_like(st0, 1e9))
-        self.o_stop1[idx] = torch.where(stop, st0 + 0.5 + self.rand(k) * 4.0, torch.full_like(st0, 1e9))
+        lo_s, hi_s = c["other_stop_s"]                   # PPTRAIN: how long it stands (a blocker hovers long)
+        self.o_stop1[idx] = torch.where(stop, st0 + lo_s + self.rand(k) * (hi_s - lo_s), torch.full_like(st0, 1e9))
         crash = self.rand(k) < c["other_crash"]
         self.o_crash[idx] = torch.where(crash, ph.t[idx] + 1.0 + self.rand(k) * 20.0, torch.full_like(st0, 1e9))
         self.o_pos[idx], self.o_vel[idx] = self.other_at(idx, ph.t[idx])
