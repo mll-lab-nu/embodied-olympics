@@ -504,19 +504,22 @@ class Partner:
             self.see_batted(rays, t)
 
     def see_pitch(self, rays, t):
-        """The pitch: rays near the corridor from the rubber to the plate (or near the fitted flight), the start
-        state from the first triangulated points, then fitted."""
+        """The pitch: the fixed cameras' rays near the corridor from the rubber to the plate (or near the fitted
+        flight), the start state from the first triangulated points, then fitted. The head cameras' rays are left out:
+        their poses from the robots' sensed joints miss by a few degrees (0.2-0.5 m at the pitch; the two fixed
+        cameras alone fit it within 1 cm)."""
+        rays = [r for r in rays if r["fixed"]]
         tr = self.track
         if tr is None or tr.p0 is None:
             near = [r for r in rays if corridor(r, self.field)]
-            pts = triangulate([r for r in near if r["fixed"]])
+            pts = triangulate(near)
             if not pts:
                 return
             if tr is None:
                 self.track = tr = Track(t)
                 tr.first = (t, pts[0])
             for r in near:
-                if r["fixed"] and ray_gap(r["o"], r["d"], pts[0]) < 0.15:
+                if ray_gap(r["o"], r["d"], pts[0]) < 0.15:
                     tr.add(t, r["o"], r["d"])
             if t > tr.first[0] + 1e-6:                   # a second point: the start state
                 p1 = tr.first[1]
