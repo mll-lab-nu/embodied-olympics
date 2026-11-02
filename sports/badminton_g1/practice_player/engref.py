@@ -1229,8 +1229,11 @@ class EngReference:
             self.mode, self.plan, self.swing, self.serving, self.key = "stand", None, None, None, None
             self.recv = None
             if self.recv_lib is not None and not st.get("you_serve") and len(robot.get("joints") or []) == 29:
-                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the receive swing's stance gains
-                return self.recv_lib.stand(self.stand_q)
+                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the stand's leg gains until
+                L = self.recv_lib                                    # the serve (stiff legs from the placement
+                return BP.stand_plan(self.stand_q, L.kp[12:].round(3).tolist(),   # lifted a foot 3 cm before
+                                     L.kd[12:].round(4).tolist())                 # 6 of 471 duel serves), the
+                                                                     # swing's stiff ones from the serve on
             self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
         if self.recv_lib is not None and not self.stance_sent and self.placed is not None:
@@ -1249,6 +1252,7 @@ class EngReference:
                     self.mode = "recv"                                            # still, receive with a short swing
                     self.recv = {"key": sk0[0], "k_serve": k, "sent": None, "n": 0}
                     self.stats["recv_serves"] += 1
+                    return self.recv_lib.stand(self.stand_q)                      # the swing's stance gains now
                 else:
                     self.mode = "walk"
                     self.walker.reset()
