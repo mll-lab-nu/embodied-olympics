@@ -146,7 +146,9 @@ class Env:
                         level_p=(0.15, 0.25, 0.6), soc=(0.55, 0.95), gate_bonus=0.0,
                         other_ds=(-15.0, 15.0), w_prox=0.0, prox_r=1.5,
                         delay_p=(0.0, 0.0, 0.0, 1.0),   # PPTRAIN: P(effect delay d = 0, 1, 2, 3 control steps)
-                        other_stop_s=(0.5, 4.5))        # PPTRAIN: the other drone's standing time (s) when it stops
+                        other_stop_s=(0.5, 4.5),        # PPTRAIN: the other drone's standing time (s) when it stops
+                        pair_frac=0.0, pair_r=0.45)     # PPTRAIN self-play: the share of envs flown in pairs (the other
+                                                        # drone = the partner env's drone, the same policy), contact radius
         self.cfg.update(cfg or {})
         self.gen = torch.Generator(device=dev).manual_seed(seed)
         T = lambda x, d=dt: torch.as_tensor(x, dtype=d, device=dev)   # noqa: E731
@@ -186,6 +188,13 @@ class Env:
         self.ret, self.len_ = z(), z(d=torch.long)
         self.sl = z(d=torch.bool)
         self.spd_hist = z(17)
+        m = int(n * float(self.cfg["pair_frac"]) / 2)  # PPTRAIN self-play: envs i < m and i + m fly one heat together
+        self.npair = m
+        self.partner = torch.full((n,), -1, dtype=torch.long, device=dev)
+        if m:
+            ar = torch.arange(m, device=dev)
+            self.partner[ar], self.partner[ar + m] = ar + m, ar
+        self.is_pair = self.partner >= 0
         self.reset(torch.arange(n, device=dev))
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -243,6 +252,10 @@ class Env:
                 pool = self.lv_idx[li]
                 b[m] = pool[torch.randint(len(pool), (int(m.sum()),), generator=self.gen, device=self.dev)]
         self.bi[idx] = b
+        pb = idx[(idx >= self.npair) & (idx < 2 * self.npair)] if self.npair else idx[:0]   # pair members B in idx
+        if len(pb):                                   # (pairs always reset together: step() ends both)
+            self.bi[pb] = self.bi[self.partner[pb]]
+            b = self.bi[idx]
         n = self.b_ng[b]
         lvl = self.b_lv[b]
         ph = self.ph
@@ -255,9 +268,19 @@ class Env:
         per_hi = torch.tensor([R.SHUTTERS[i]["periods"][1] for i in (1, 2, 3)], dtype=self.dt, device=self.dev)
         self.sh_per[idx] = per_lo[lvl - 1, None] + self.rand(k, 4) * (per_hi - per_lo)[lvl - 1, None]
         self.sh_pha[idx] = self.rand(k, 4) * 2 * math.pi
+        if len(pb):                                   # one heat: the same shutter timing and wind
+            pa = self.partner[pb]
+            self.sh_per[pb], self.sh_pha[pb] = self.sh_per[pa], self.sh_pha[pa]
+            ph.wind_phase[pb] = ph.wind_phase[pa]
         self.refresh_cache(idx)
-        startline = self.rand(k) < c["p_startline"]
+        inpair = self.is_pair[idx]
+        startline = (self.rand(k) < c["p_startline"]) | inpair
         slot = (self.rand(k) < 0.5).long()
+        if len(pb):                                   # side by side: B takes the other slot
+            full = torch.zeros(self.n, dtype=torch.long, device=self.dev)
+            full[idx] = slot
+            full[pb] = 1 - full[self.partner[pb]]
+            slot = full[idx]
         # --- start line: hovering in its slot, facing +x (gate 1's yaw is 0)
         g1 = self.b_gc[b, 0]
         lat = torch.tensor(R.slot_offsets(2), dtype=self.dt, device=self.dev)[slot]
@@ -330,6 +353,14 @@ class Env:
         crash = self.rand(k) < c["other_crash"]
         self.o_crash[idx] = torch.where(crash, ph.t[idx] + 1.0 + self.rand(k) * 20.0, torch.full_like(st0, 1e9))
         self.o_pos[idx], self.o_vel[idx] = self.other_at(idx, ph.t[idx])
+        pm = idx[inpair]
+        if len(pm):                                   # the partner's drone, never stopping, crashing or ending its path
+            self.o_on[pm] = True
+            self.o_crash[pm] = 1e9
+            self.o_stop0[pm] = 1e9
+            self.o_stop1[pm] = 1e9
+            self.o_end[pm] = False
+            self.o_pos[pm], self.o_vel[pm] = ph.pos[self.partner[pm]], ph.vel[self.partner[pm]]
         self.ret[idx] = 0
         self.len_[idx] = 0
         self.spd_hist[idx] = torch.linalg.norm(ph.vel[idx], dim=-1)[:, None].expand(-1, 17)
@@ -403,6 +434,8 @@ class Env:
             self.cmd_rates = torch.where(now[:, None], rates_new, self.cmd_rates)
             self.cmd_left = torch.where(now, full, self.cmd_left)
             ph.update_gust()
+            if self.npair:                            # one wind field per heat
+                ph.gust[self.npair:2 * self.npair] = ph.gust[:self.npair]
             rates = torch.where((self.cmd_left > 0)[:, None], self.cmd_rates, torch.zeros_like(self.cmd_rates))
             st, self.passed, alive, crash, finished = self.ctrl(ph.state(), self.cmd_thr, rates, self.passed, alive,
                                                                 crash, finished, total, self.E, ph.c)
@@ -411,9 +444,14 @@ class Env:
             # the other drone (control-step resolution)
             self.o_pos, self.o_vel = self.other_at(torch.arange(self.n, device=self.dev), ph.t)
             on = self.o_on & (ph.t < self.o_crash) & ~self.o_end
+            if self.npair:                            # self-play: the partner's drone while it flies
+                P = 2 * self.npair
+                self.o_pos[:P], self.o_vel[:P] = ph.pos[self.partner[:P]], ph.vel[self.partner[:P]]
+                self.o_end[:P] = False
+                on = torch.where(self.is_pair, alive[self.partner.clamp_min(0)], on)
             dvec = self.o_pos - ph.pos
             dist = torch.linalg.norm(dvec, dim=-1)
-            near = on & (dist < c["other_r"]) & alive
+            near = on & (dist < torch.where(self.is_pair, torch.full_like(dist, c["pair_r"]), torch.full_like(dist, c["other_r"]))) & alive
             # the referee's fault call (race.Race.blame, closing speeds): the drone closing faster by 0.5 m/s is at
             # fault; a collision the other drone caused ends the flight without the crash penalty
             u = dvec / dist.clamp_min(1e-6)[:, None]
@@ -455,6 +493,13 @@ class Env:
         self.steps += 1
         trunc = (self.steps >= c["max_steps"]) & ~crash & ~finished & ~ended_ok
         done = crash | finished | trunc | ended_ok
+        if self.npair:                                # a pair's heat ends for both: the one still flying is truncated
+            pd = done & self.is_pair                  # (its value bootstraps the rest of its flight)
+            other_done = torch.zeros_like(done)
+            other_done[self.is_pair] = pd[self.partner[self.is_pair]]
+            cut = other_done & ~done
+            trunc = trunc | cut
+            done = done | cut
         self.ret += r
         self.len_ += 1
         info = dict(crash=crash, finished=finished, trunc=trunc, hit_other=hit_other,
