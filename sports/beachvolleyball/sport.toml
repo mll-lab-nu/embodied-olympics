@@ -5,7 +5,7 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on an 8.4 x 4.2 m court (a 1.56 m net, the official ball): at the high level FALCON's walking policy carries them and the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: no walking policy is given); they play the ball with their rubber palms (a palm of its effective mass at the contact: a hard stroke comes from the whole arm, or a wrist on its stop); three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-20"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+revision = "beachvolleyball-21"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
                                       # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up;
                                       # 6 (2026-10-18, open robot control, the user's decision; low tasks only): the low
                                       # level's players' robots on OpenArbiter at the platform's fixed gains with FALCON on
@@ -75,6 +75,12 @@ revision = "beachvolleyball-20"        # bump on any change that alters play (4:
                                       # Engineer seat ([seat.low] policies = [], v0.1 1.6); L1-L3 and the BOSS a
                                       # platform seat (v0.1 1.4: they see the world L steps late, their commands go
                                       # through the players' interface); L3 and the BOSS receive staggered
+                                      # 21 (2026-11-01, task 30's exploit tests): three referee rules: a hit longer than
+                                      # 0.2 s is a catch (FIVB 9.2.2; normal play's longest hit 0.112 s in 320 matches);
+                                      # touching an opponent robot in the opponent's space (11.4.1), or standing in the
+                                      # opponent's court within 1 m of the ball at its hit (11.2), is a fault (1 m and
+                                      # "from the service whistle on" are ours); a block of the service by any body part
+                                      # (14.5, 14.1.1)
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz; at the low level the players' robots through its open-control arbiter, every joint the player's, no walking policy); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms and bodies (of their effective mass at the contact, the robot getting the opposite impulse) and the net by an impulse law, resting on the server's palm before the service"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
