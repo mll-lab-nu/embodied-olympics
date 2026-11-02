@@ -1092,6 +1092,7 @@ class EngReference:
                                                  # from 88.4 / 93.1 % to 84.4 / 87.2 %, the gate drill)
     RECV_SETTLE_K = int(os.environ.get("ENGREF_RECV_SETTLE", "20"))   # steps standing at the hand-over gains after
                                                  # the swing's rows (back at the ready posture), then the walker
+    HOLD_RALLY = os.environ.get("ENGREF_HOLD_RALLY", "0") == "1"   # PPTRAIN-G1 (test): nor before any shot's first plan
 
     def __init__(self, spec, seat, seed=0, walker_path=None):
         self.spec = spec
@@ -1297,7 +1298,7 @@ class EngReference:
         t_rem = 1.0
         if k < self.recover_until:              # G1RECV: just after a receive swing: stand (the policy balances)
             tgt = me.copy()
-        elif pl is None and key is not None and self.HOLD_SERVE and self.serve_court(st) is not None:
+        elif pl is None and key is not None and ((self.HOLD_SERVE and self.serve_court(st) is not None) or self.HOLD_RALLY):
             tgt = me.copy()                     # G1FIX: receiving a serve, no plan yet: stay at the spot (home is up
                                                 # to 0.8 m off it; the first plan comes about 0.1 s after the serve)
         if pl is not None and pl.get("k_c") is not None and pl.get("in", True):
