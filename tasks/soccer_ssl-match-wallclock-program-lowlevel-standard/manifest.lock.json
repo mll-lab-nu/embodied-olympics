@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:df31c9c01daac90327706d517e73a8dd9c6de6826519e67fbaf23e7bbb0a20ab",
+   "digest": "sha256:950f038c6caffe7da5e64e16ab38d29d3aa84d95ec1a5ded46a0437024621b8c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.13"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:bab7d3ec18b135993a37014ad306d5bbca0546a977c96c3514e37b884eb44b12",
+   "digest": "sha256:63720583e66543248d6e52a2008664f5af75e033dfe438fc8e2c190c29d23d14",
    "ref": "soccer_ssl-judge@soccer_ssl-10a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:434e1b0f7efed471dcb51470745951589492d248405ceae11c03307025d0f7c1",
+   "digest": "sha256:c9cc639edb6b04f3ffbf23106dfff6023cf8150c859c5fe7a3e7b3ad4f9409d6",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:92407fe403e16bc2aae6f6d45c1b5de1ae5bcfbe8978b550057d3346a34c9603",
+   "digest": "sha256:8db0a3a8ccb37e08bfa9a0602c7c9d70a8fca1236677b7e9dd77e10bd46c7397",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.13"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0cc38b9bf58c08cafbc3f0ff7d1e2ca17e0fedd31bcde831ab90d0d130e223af",
+   "digest": "sha256:d7344b5e906b38f79ec3f1ec3b31e07540383ffa025f2d0e9387bcaa392b1549",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6426b1dab92dcd5dd771842dc5cf1e039faebc8442ff1d0b1ee2574571e6e8ef",
+  "digest": "sha256:e251f2bf7b2db9f9f1c3733a02f679c2eee943a4c226f7d5d32afa217811b382",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.13",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b89a9d5a34b4b2e581cf3453b4380e8beb00508173d9b7f3408a035c72ef5720",
+   "digest": "sha256:c4d1ba7dedbfb514ab891714dc939df1b903fb9e36df6d62f113c0ef0d37048d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.13"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:225e6875da135f1924b942f1cf11e19fc1f66688b26ed056d4fe4528f77442e4",
+   "digest": "sha256:41fa4734ef9c67782026b56a61438498da20461756a4eaab88e8a8da6fe39d72",
    "ref": "soccer_ssl-judge@soccer_ssl-10a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:263d4cffc076a644a0560093a622728a4b14beccbeb43bfeefd30b17eb826ea7",
+   "digest": "sha256:4dbaf5205dafbe0d31ca5758d5f4931b66c36f87b996c483d5e965ae751dcaeb",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.13"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:950b50946bcf044af132e39c04a3ccc024666161caf3c8c6610fb723144e92e8",
+   "digest": "sha256:af0b3a9ddda092d8cc5086bf20724b912160def5e06f1f3e465c8b19013f63fe",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b01e5005f7d77cb60529775e0db815b5207014d66b126f0d44f81e13d714d90e",
+  "digest": "sha256:0046897c9d0671d362d96b3c6a1fcd8f5401184df813fc38792c8bf72e83fc3b",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.13",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

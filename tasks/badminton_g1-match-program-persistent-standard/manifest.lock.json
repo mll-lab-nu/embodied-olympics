@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9dc3353818ed9f1c0aaf86b8339c8aafbcac9ba94f33836b63a2a760f8e9fc41",
+   "digest": "sha256:0f2d15434bb279e0fe6c072edd0f474e8b4087e68f02affce106d34453beb213",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.13"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:b90dd21a64517763dc21bb5e7cce8c392ea3e40d0e6e1f0a8a9395f12d2a7814",
+   "digest": "sha256:dceaeb43e762d1c922eef24603e610f54ad2eba5322c1f8607dcad1d8e1d9c2b",
    "ref": "badminton_g1-judge@badminton-g1-4+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:532be9e2bed51720bc4a443ffc04de823e9935cd9df409242550812d63f1d5e2",
+   "digest": "sha256:833101d67321b6e1982f5b45137f62cb8f17d37f4e37a936421540ecfc6b4b68",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-4+core-0.4"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.13"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b8766db7fc7d36fef68a2838eb20a7503ad135c14ad1f941a233ae5abd321bb4",
+   "digest": "sha256:ab3ccf334481de50a04c6a2d2b1fd3ec91752cdfbc27eacf105baaa47e617486",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0e86d4fa5ed04bc7b59b3ef797671760c12d965796855e7bc627dbc7360c2871",
+  "digest": "sha256:8d92bd359842fc610ee20d6284c87656a7c2bb34373bd3a8f639b4775873f9f8",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.13",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.first.meaning",

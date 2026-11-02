@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:994b0cbdc43d03d78b98e57afb0de30b9e9bc4496af2d550ad3ffca772d16f19",
+   "digest": "sha256:976824ffda43224ccc7d598f57db9b579f33a5dfcfbb8c62c6afaacb7f196101",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.13"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:555ea9b9a391c775312f88ebd8a41a51c998e42aa5cc73b0ad5ee2e5eed84160",
+   "digest": "sha256:26ea5e64b0df70c4fa5d8f8394afa2a0df378786ee159f57a6cf194f420c13ae",
    "ref": "soccer_ssl-judge@soccer_ssl-10a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3c9128d0a260a7d061f4199c5f442ccd7a54d76933ded9d8c31bd2d7142e7e57",
+   "digest": "sha256:4bd4c196a314181603275ab5f5b397b272a36cf28d3e091f1d7ab1321441de7f",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.13"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b5f9fec63d6050c801144a9606db56f483701f0d8eb05d36f7318a3cecb5a6f5",
+   "digest": "sha256:8fe1e5f66ef9219984bda15188d437434a12671bf1006f84ffceb1714b08e798",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9efe9c2a5842a4bc11a79706544be319b75af116783ceccad0f8506de3ec0d54",
+  "digest": "sha256:56b9795a72f0c55fe3d2660da2fe67608e08e2e9e665a8bbf085d2e74da1c889",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.13",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.first.meaning",
