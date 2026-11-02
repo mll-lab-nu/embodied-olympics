@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7de2fd18ca222d970549ea4019f86f6174ab32c2f0494b003770a75938986d4",
+   "digest": "sha256:ecb4c35879c8ee6067e2d7f460408d3a8376d0000a15c240d70f4610c4e4a86f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:b325d32ed3b196205eb76d532e26c8b975f2138e48b2e0ff39a29e108ed4ada3",
+   "digest": "sha256:83e38484f560878bc533d6cf4f8c429089883302be4ccbf61003ca303dc4f9c1",
    "ref": "drone-judge@drone-race-18+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -43,12 +43,12 @@
    "ref": "drone-toolkit@drone-race-18+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:8ffbfb2c07b96f7eb7aad8620a2be0180a2ee095f34f0638334dc8a4ad053669",
+   "digest": "sha256:361651da06d73b96046bcd588c0c63f3430cdd15489dd818763fba2e588f1ca7",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-18+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:53de20068e74d6b921c029204b16f96d897e644ed0dfe71d308bcead92c30541",
+   "digest": "sha256:0a1d99f28397cfc02f8f2f5bab192337fe55345e3e34fb43c863b25a5bffbd32",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-18+core-0.2"
   }
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -110,7 +110,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:e9a518aa617045cb4dd845c96a4de4c0cc98e850d6ebcf4888439e0bf9d27644",
+   "source": "sha256:983ad7523cf39a1bc81a76a4ec48c3c2aeb287ffa2aa167b1a115610ba022cd7",
    "stale": null
   },
   "resolver": "framework.task.lock",

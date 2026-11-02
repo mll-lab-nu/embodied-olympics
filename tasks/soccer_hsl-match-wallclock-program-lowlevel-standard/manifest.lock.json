@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:be8719be2c701a8e8bbb2755f3dd019964e41b0a07e7fb79edf0ba8f4c29cfd2",
+   "digest": "sha256:bd18928fc3c82fb7d6a96d6bf11dbef813e29a607c2b4f863b500f9284a7011d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.16"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:2d4aa9a1f96b5c8a111c6dda0185bf81993c26d8b6d0afe9efd66225defa4639",
+   "digest": "sha256:c0a07913a2622c61f493f4124218cc2eadb1d509f90cf02d7664b2a0b89544ed",
    "ref": "soccer_hsl-judge@soccer-rc-12+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:c69040c6457f220fb9ab7b53e9a0491e638af7dde4f338edaf34780bd181aabb",
+   "digest": "sha256:fd03053cea3a1e88d6f7046bce34a5c9c9eb662c46037f249c4b97947463abcf",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-12+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-12+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:33ac080a41f2d422a8e64dc0cbe73b3d1d007841388fca3105061e6efc51d2b9",
+   "digest": "sha256:0e6754d0f8809bddc624208707f71d1767c383f2c615c7406693825b21b0e451",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-12+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.16"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cf0b5927d2c17b481d2a1de2e22ede0827c73af2c37f6aa0f80da28ac2b51f3f",
+   "digest": "sha256:41bd67d7acaca283d010a5c51da5518d0a2ec317e75a100f2d6e1c9be9b02282",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.16",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
