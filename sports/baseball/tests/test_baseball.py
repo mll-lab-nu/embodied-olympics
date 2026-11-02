@@ -1405,7 +1405,7 @@ def test_robot_sim_needs_no_walking_policy():
 def test_head_camera_is_the_real_g1s():
     """A seat sees its robots' head cameras and the broadcast's two cameras only (the user's decisions of 2026-10-29
     and 2026-10-30); a head camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5
-    deg, 424 x 240), level on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw,
+    deg, 320 x 180), level on the trunk, whose orientation is the pelvis's (observation pelvis_quat) x the waist's yaw,
     roll and pitch."""
     import mujoco
     import match as M
@@ -1422,7 +1422,7 @@ def test_head_camera_is_the_real_g1s():
     T, st = team.data.xmat[team.torso[i]].reshape(3, 3), team.state(i)
     assert np.allclose(cam["pos"], team.data.xpos[team.torso[i]] + T @ M.D435I_POS)
     assert np.allclose(np.subtract(cam["lookat"], cam["pos"]), T[:, 0]) and np.allclose(cam["up"], T[:, 2])
-    assert (cam["fovy_deg"], cam["width"], cam["height"]) == (42.5, 424, 240)
+    assert (cam["fovy_deg"], cam["width"], cam["height"]) == (42.5, 320, 180)
     P = np.zeros(9)
     mujoco.mju_quat2Mat(P, np.array(st["pelvis_quat"]))
     y, r, p = st["joints"][12:15]
