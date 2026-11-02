@@ -3,6 +3,7 @@
 the seat and the practice sandbox, identical to beach volleyball's copy). Run alone: pytest with framework on the
 path (PYTHONPATH=framework python -m pytest sports/baseball/tests/test_practice_player.py)."""
 import hashlib
+import json
 import math
 import os
 import re
@@ -119,6 +120,46 @@ def test_practice_player_world_runs():
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
+
+
+def test_practice_truth_practice_player_only():
+    """C3.3, D1.2 (11-02): practice_truth (sport.toml [devworld.practice_player] truth_state, plugin.py pp_truth) is in
+    the practice player's observation only: never in the practising seat's (practice opponents none, practice_player,
+    self), never in a match; the practice player's /spec names its mode (scene practice_player: strong | l1, opponent
+    practice_player only), the seat's does not."""
+    from core import taskspec
+    assert DECL["devworld"]["practice_player"].get("truth_state") is True
+    sys.path.insert(0, str(HERE / "practice_player"))
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
+    taskspec.reset()
+    try:
+        for cfg, opp, scene in ((SINGLE, "none", None), (SINGLE, "practice_player", {"first": "you"}),
+                                (DUEL, "self", None), (DUEL, "practice_player", {"practice_player": "l1"})):
+            w = world(cfg, "A", opp, scene=scene)
+            w.step({"acts": [], "n": 20})
+            for s in w.mine:
+                assert "practice_truth" not in json.dumps(w.state(s), default=str), (opp, s)
+                assert "practice_player" not in SPORT.spec(w.cfg, s, w.m), (opp, s)
+            if opp == "practice_player":
+                pp = w.pp_seats[0]
+                ball = w.pp_view(pp)["state"]["game"]["practice_truth"]["ball"]
+                assert len(ball["pos"]) == 3 and len(ball["vel"]) == 3 and "held_by" in ball
+                assert w.pp_spec(pp)["practice_player"]["mode"] == (scene or {}).get("practice_player", "strong")
+            w.close()
+        for bad in (("none", {"practice_player": "l1"}), ("practice_player", {"practice_player": "boss"})):
+            try:
+                world(SINGLE, "A", bad[0], scene=bad[1]).close()
+                raise AssertionError(f"scene {bad} taken")
+            except Refused:
+                pass
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+    m = SPORT.build(DUEL)                                # a match: no seat observes the truth
+    for _ in range(20):
+        m.step()
+    for s in ("A", "B"):
+        assert "practice_truth" not in json.dumps(m.observe(s), default=str), s
 
 
 def test_runner_private():

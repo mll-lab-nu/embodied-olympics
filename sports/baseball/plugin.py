@@ -18,7 +18,7 @@ import os
 
 import lowcmd
 from core.spec import load
-from core.sport import LowLayer, check_command
+from core.sport import LowLayer, Refused, check_command
 import robots as R
 from match import LINEUP, Baseball
 from renderers.base import Scene
@@ -35,6 +35,8 @@ LOD_MESHES = (os.path.join(HERE, DECL["observation"]["camera_lod"]["meshes"])  #
 REVISION = DECL["sport"]["revision"]
 PITCH_ON = ("ready", "pitch")           # the stages of a pitch: the pitcher set with the ball, the ball on its way
 SKILL_ROBOT = {"pitch": "pitcher", "swing": "batter"}   # "batter": the lineup member at the plate
+PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state"))
+PP_MODES = ("strong", "l1")             # the practice player's modes (scene practice_player; practice_player/partner.py)
 
 
 class HighLayer(LowLayer):
@@ -66,14 +68,24 @@ class BaseballSport:
         if (cfg.params or {}).get("practice"):          # a practice world (devworld.py): its pitching machine
             import devworld
             devworld.install(m)
+            pp_truth(m)
         return m
 
     # the practice world's hooks (core/practice.py; devworld.py, sport.toml [devworld])
     def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """devworld.config; scene {"practice_player": "strong" | "l1"} (opponent practice_player only) picks the
+        practice player's mode (default strong), which its /spec names (spec: practice_player.mode)."""
         import devworld
+        scene = dict(scene or {})
+        mode = scene.pop("practice_player", None)
+        if mode is not None and (opponent != devworld.PP or mode not in PP_MODES):
+            raise Refused('scene practice_player: "strong" (the default) or "l1", with opponent practice_player only')
         if first is not None:
-            scene = {**(scene or {}), "first": first}
-        return devworld.config(cfg, seat, opponent, seed, scene)
+            scene["first"] = first
+        cfg_p = devworld.config(cfg, seat, opponent, seed, scene)
+        if opponent == devworld.PP:
+            cfg_p.params["practice"]["mode"] = mode or "strong"
+        return cfg_p
 
     def practice_seats(self, cfg_p, seat):
         import devworld
@@ -123,10 +135,13 @@ class BaseballSport:
     def spec(self, cfg, seat, match):
         import field as F                               # bases: their centres (m, to the mm as [spec] field states them)
         bases = {n: [round(v, 3) for v in F.base_xy(b)] for b, n in ((1, "first"), (2, "second"), (3, "third"))}
+        pr = (cfg.params or {}).get("practice") or {}
+        mine = {"practice_player": {"mode": pr.get("mode") or "strong"}} \
+            if pr.get("opponent") == "practice_player" and seat == pr.get("other") else {}   # the practice player only
         if cfg.action_level == "high":
             return {"skill_contract": {k: CONTRACTS[k].describe() for k in DECL["modes"]["high"]["skills"]},
-                    "bases": bases}
-        out = {"skill_contract": skill_spec()["skill_contract"], "bases": bases}
+                    "bases": bases, **mine}
+        out = {"skill_contract": skill_spec()["skill_contract"], "bases": bases, **mine}
         lo = DECL["modes"]["low"]
         out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                           "tools": lo["tools"], "forbidden": lo["forbidden"]}
@@ -154,6 +169,28 @@ class BaseballSport:
         import builtin_players as BP
         return {"reference": BP.Reference, "random": BP.Random, "skill_reference": BP.SkillReference,
                 "open_reference": BP.OpenReference}
+
+
+def pp_truth(m) -> None:
+    """sport.toml [devworld.practice_player] truth_state: in a practice world with opponent practice_player, the
+    practice player's seat (never the practising seat; never in a match) also observes game.practice_truth: the
+    ball's position (m), velocity (m/s) and holder (its side and entity, or None). Its mode strong reads it."""
+    pr = (m.cfg.params or {}).get("practice") or {}
+    if not PP_TRUTH or pr.get("opponent") != "practice_player" or not pr.get("other"):
+        return
+    seat, observe = pr["other"], m.observe
+
+    def observed(s, query=None):
+        out = observe(s, query)
+        if s == seat:
+            W, h = m.W, m.W.hands.holder
+            held = None if h is None else {"side": m.fielding() if h[0] in R.DEFENCE else m.batting(),
+                                           "entity": m.entity_of(h[0])}
+            out["game"] = {**out["game"], "practice_truth": {      # (inside game: [observation] fields)
+                "ball": {"pos": [round(float(x), 4) for x in W.ball_pos()],
+                         "vel": [round(float(x), 4) for x in W.ball_vel()], "held_by": held}}}
+        return out
+    m.observe = observed
 
 
 PLACING = ("at every pitch your batter (in the box with the bat), pitcher (behind the rubber at the set position, the "
