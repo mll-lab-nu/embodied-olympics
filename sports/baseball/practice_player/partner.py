@@ -337,9 +337,6 @@ class Partner:
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
-    AIMS = ((-0.12, 0.42, 0.5), (-0.20, 0.53, 0.2), (-0.12, 0.64, 0.15), (0.0, 0.64, 0.15))
-    # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: low and away, away on the edge,
-    # high and away, high in the middle
     AIM_GAIN, AIM_MAX = 0.4, 0.5         # its pitch's aim: the share of each miss it corrects, the largest bias (m)
     LEARN_S = 0.5                        # s: the part of its pitch's flight it learns from (the flight about 0.8 s)
 
@@ -452,19 +449,13 @@ class Partner:
         return out
 
     # ------------------------------------------------------------------ pitching
-    def pitch_aim(self, g) -> tuple[float, float]:
-        """Where its next pitch is aimed at the zone's plane (y, z; m): one of its spots (AIMS, all in the zone, drawn by
-        their shares from its own stream), a little off it. (Its spot study, 4 half-innings a spot against the
-        reference: low and away 0.25 runs a half-inning, away on the edge 0.5, high in the middle 1.75, high and away
-        2.0, away 2.5, the zone's middle 4.0, low 3.75.)"""
-        w = np.array([a[2] for a in self.AIMS])
-        y, z, _ = self.AIMS[int(self.rng.choice(len(w), p=w / w.sum()))]
-        return y + float(self.rng.uniform(-0.03, 0.03)), z + float(self.rng.uniform(-0.03, 0.03))
-
     def pitch_cmd(self, g, st, k) -> dict:
-        """The underhand pitch about a second after the placing, at its aim (pitch_aim): the table's entry nearest the
-        aim less its learned bias."""
-        y, z = self.pitch_aim(g)
+        """The underhand pitch about a second after the placing, aimed at the zone's middle (with no balls a little
+        off it, drawn from its own stream): the table's entry nearest the aim."""
+        y, z = 0.0, 0.53
+        if g.get("balls", 0) == 0 and g.get("strikes", 0) < 2:
+            y += float(self.rng.uniform(-0.05, 0.08))
+            z += float(self.rng.uniform(-0.06, 0.06))
         tab = self.ptab
         ay, az = y - self.aim_bias[0], z - self.aim_bias[1]
         i = int(np.argmin(np.hypot(tab[:, 4] - ay, tab[:, 5] - az)))
