@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4b6a9f16f9ee6a985fe2fde1a265de2e2a4cd775fd1fb783e67d31d2bc900c3f",
+   "digest": "sha256:719d46b2836dbb4d79bc72c0cf72e8ab0967a68347a96cd3ca741b88dd000f8e",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7f1a42474678e0fd4e6e4fdb4ca993c220d8e92d738ef1050edff974176c973a",
+   "digest": "sha256:424e3acbaade83caef32a4d447de79b7b6c20e958249f15d1f6295e00667b0a1",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-17+core-0.2"
   }
@@ -106,7 +106,7 @@
   "legacy_task_id": "drone-race-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:3e4e318b8dc4a279d4cf9bb4d2785dd0f5650a4d28b29e3fea644f951a88b536",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-17+core-0.2"

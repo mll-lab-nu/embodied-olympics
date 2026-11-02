@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3b83067bdd3c25963d713ffe972e7b3124b6a9ce981ffb9acba5e44d8efbb08b",
+   "digest": "sha256:30ef852b79f0c9883ced63305e50fc05d268d493c53f517d32f1687ad8770740",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-11+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:3994c55b9a6bbdd332d310a124bb6245b6afb540e4aaf2e906066d8acfcef502",
+   "digest": "sha256:b9f662aa23a98005bf2c1961f915be1bcd7dd9827995cfdd8ea71c34cdcda80c",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-11+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2fd4fe93b01dfde0b2b0c4c9b61dd9743ceae8d3a99215918530c80dcba45912",
+   "digest": "sha256:b1b90aae26a8c574a8c6e1f27f4e3e254d822c6d53e43f1fe03d20f27598f3f3",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "stuntcar-toolkit@stuntcar-11+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:0be91e739036e8cdf39a7694b9c46dbdcb417999997c10cdb225a594be6970b7",
+   "digest": "sha256:8749aa61e8fce8cf2df51da46046965d709c5ec1660ead70639f7b930e0a099e",
    "in": "official_runtime",
    "ref": "stuntcar-world-decl@stuntcar-11+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:823402a849ab410839066e61cd4b2b57d1f6f23e05bf6cdcfe685233dff2fb0b",
+   "digest": "sha256:1ca353555e5ce1d7fd4fe0c0dfa75cb245a4e31bc6552d649ca5d67fb55b367f",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-11+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:47688d7643384eefc60dc86e383ec3d0ca416c64320ab7cb072d34414b51e5d2",
+  "digest": "sha256:ed2eb52d34d226e1ac99ef7836ecb93faad1318c575dc0da0ebe91382ee1cbee",
   "path": "instruction.md"
  },
  "private": {
@@ -116,7 +116,7 @@
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:00edffc43bbd2b64095c21e99b6b70cc271714fca383d4dbda1df44b13f4e30e",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "stuntcar-11+core-0.4"

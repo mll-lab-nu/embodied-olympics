@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f8022f321c1b349167eebfb3e229cdbab715f86f1c753141538ceed9b83be444",
+   "digest": "sha256:6e70750f78ab5a01bcae67a309bdbf6d24686e7426efbae9c12cf22680fe508d",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-17+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-17+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:29d9cccd0cecca7a18bac09f5ba241e82cb08879ada8977bfc05a7ec7d51e252",
+   "digest": "sha256:61d70dcd5f727f3d30e24e0ca3a8421ce4ba90bcc6a1b61934b23d33aa60deb5",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-17+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:af22c0375192ff246da4ce712287aeda9c39e905183d6e2814c6fa309d644654",
+   "digest": "sha256:ba0b20a2c11c0c44798bac4012f9dcd72fab05cf63c637406f17930ca5ca4e4c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-17+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:1766bdb9828a147db923c0521fdd8c4e3cab2c04f1cc498c972b3af43f234308",
+   "digest": "sha256:d77ed998bcfd9dd8e83de07597004dfdcbc758605854507c73b811dd3e933c19",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:7f1a42474678e0fd4e6e4fdb4ca993c220d8e92d738ef1050edff974176c973a",
+   "digest": "sha256:424e3acbaade83caef32a4d447de79b7b6c20e958249f15d1f6295e00667b0a1",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-17+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:b4f5fe7527c0e10ee48a69dcc5dcb33b04b5636c624b87ee8e5526c8f489e07b",
+  "digest": "sha256:908bd9cfe97ccb63e2f12e558a5b73b565df62e17bc0c1bda8c4b6d798ac0c63",
   "path": "instruction.md"
  },
  "private": {
@@ -125,7 +125,7 @@
   "legacy_task_id": "drone-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:3e4e318b8dc4a279d4cf9bb4d2785dd0f5650a4d28b29e3fea644f951a88b536",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-17+core-0.2"

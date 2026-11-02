@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e22e1c2def0b62fce75bfbc410b33b7ab6e1a86adc3074a78df9ece75c6c8edc",
+   "digest": "sha256:f9dfa89091145fdbcf7fcc044aee050355859031990415b3dbe1d859dcb7ab5b",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:d182094f6f8df1541a93d4c7e79c75f012ce5468a6b7e18deef85a9e3ac6e9bc",
+   "digest": "sha256:c86a6527a53daac8d95132640081fbaf0ffa78aa5dde722dac12a8899154076e",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:016a1d271e425cd3c8f90e19eb8267f3123c6d8687a982dd74cf4039baef2116",
+   "digest": "sha256:1845c9db2b8f96386ff8a1e11297137b9b4f10cd8cf7ed3247ff498699a8f4e7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-10a"
   },
   "world_decl": {
-   "digest": "sha256:8eb4ef81ea122f080916246cbd13cae13b7d78083f5cf4567ecb7bdd3563a70d",
+   "digest": "sha256:a4afdc6e62bf94d66ebbf06b7c26dd053db2729b1d9c5f5ac977d38234f24351",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:d9a390e39a3db5e5898bc81befe9c37f81c581b69756cd38e19cfc7ab7002f30",
+   "digest": "sha256:9edfd695b2547504678f48736d84bd5fbdee75a03fa63a1bb67cbecb7b770ed7",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:eb679facc3afdd4427be9b316a18066d541bc3551013e14e43a3274be2aa7e14",
+  "digest": "sha256:e982aa1e23da1ffb0ec286a76b1595c9b7bfff66090568ecfe1ef577c0bbc6b4",
   "path": "instruction.md"
  },
  "private": {
@@ -133,7 +133,7 @@
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:08333de226cc9cc4024b5f577f35f51b2990f7cc8e53b12577711b5d3d7fec6d",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-10a"

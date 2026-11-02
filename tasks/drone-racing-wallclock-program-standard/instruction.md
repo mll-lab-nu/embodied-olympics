@@ -63,6 +63,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 5. Resources & Practice
 ### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): your drone's position, heading and speed, such as just before any gate of any lap; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace

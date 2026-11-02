@@ -178,6 +178,7 @@ half_time = { window_s = 600, max_units = 1 }
 [devworld]                            # the practice service (core/practice.py, D1; plugin.py practice_config): full copies of the match world (decided 10-21: public content + a declared non-official practice player)
 opponents = ["none", "practice_player", "self"]   # none: format match's world, team B off the field (World absent); practice_player: the practice player team ([devworld.practice_player]) plays team B at the high level; self: the duel with both teams yours. The official scripted levels L1-L3 are never a practice opponent (decided 10-21)
 set = "place your robots, the opponents and the ball (team A's frame: you attack +x): {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}}, \"opponents\": {...} (opponent practice_player or self only), \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; robots 1-3; a placed robot stands upright at the body's rest pose (the joint level: held 1 s); reply {ok, placed}, nothing derived"
+set_scene = "the positions of your robots, the opponents' robots and the ball"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
 max_worlds = 2                        # each world: a 0.7 GB world process + a render worker (three 480 x 360 tiles); the practice share of the seat's pool is 4 GB
 formats = ["match", "duel"]
 levels = ["low"]                      # the Engineer tasks (the Athlete tasks keep their resources and have no practice service yet)

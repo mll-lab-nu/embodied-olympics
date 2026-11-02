@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:1517540baa12fbd431dfb5367ca7d6e60953220a23c2d4bfb82278d58dc6397c",
+   "digest": "sha256:5290a638b7e44222d1652969de6b7033a10354b61284d0547021e8053cf247b5",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-12+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-12+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:4c57e0cc26fabd26bd57bbf3f9465170c6ee113a2b753b8179c68121f7d3f1d4",
+   "digest": "sha256:6a978f5e43f9c392a5a529ea988fd56dd82049b3136c99759356f04700d9ccea",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-12+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:da6697f02b135fefcdcfda6c15ea2ba2265aad15389de7bb9cdf7612d566abee",
+   "digest": "sha256:95281833a21c9709d5957e9b23f236dac5b43acc3030200a954325f0f2760c1c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-12+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:e61372ac3a38147565bd8e6792b4ca5f6e06d2614449a1d7697af7d0e3d69c6d",
+   "digest": "sha256:e3a768caecc02dbb21d25ea65f6f92e68fb5afe487c19445caa039dbe725f60e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-12+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:ca036496a9a104507c3afeb2cfc409ed14ca7c82fb6a8bff09cd206237b55e53",
+   "digest": "sha256:69ffc3c2667636c4e60125878a9568a8d57c9be32d6f803877c59a7e03b009b8",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-12+core-0.2"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c470c7748c79f8444bc21fca45cdb34c77ee1416569453d1684eb8c1d1e079d9",
+  "digest": "sha256:0315cbc14516be157a59d09134f8107f6ed032acc807d13912925f9c0a225465",
   "path": "instruction.md"
  },
  "private": {
@@ -124,7 +124,7 @@
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:94b52ef36268a50b17162fc926a6711a83e6237b3756aed4684510a05b956aa6",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-12+core-0.2"

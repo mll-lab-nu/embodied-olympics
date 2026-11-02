@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5349cc14d402cae00346aa1c74bccc04ff3bd827dbc4bd9714cb83efbf362b15",
+   "digest": "sha256:d0b6e777bc1ab93edbf24c9f5f4e19374607be4434cd4fff2713f339bc0b2889",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:1591722e78fdc49e336fd3d131ed4adebe31f86715691ede0394a8e89616327f",
+   "digest": "sha256:724b07458d04ebc96d4a0e034a729210dcb782a83c5c44f7a5963520c5cbf3eb",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e3d944515168449ec79b395c89b5ea021cfbfca27782654f8cf787eadaf6d3b8",
+   "digest": "sha256:ba13f9e8541227ebe28f1a31175ec15d71a328a637e4dedc9005fd50db32a120",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-10a"
   },
   "world_decl": {
-   "digest": "sha256:a07b9644aadba21e2ddae9816b30cccd28322d8338a67bd9d2cdf9e6d2cbd9fc",
+   "digest": "sha256:5a6fa4af6b7b9ea8c3e239da088e73c21c408a5b24d7240a9b496ba268b51f12",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:d9a390e39a3db5e5898bc81befe9c37f81c581b69756cd38e19cfc7ab7002f30",
+   "digest": "sha256:9edfd695b2547504678f48736d84bd5fbdee75a03fa63a1bb67cbecb7b770ed7",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9f151f1d322976c44c3c13641580b30f6de9e7b469bb70ec4e33f3fd3008e1da",
+  "digest": "sha256:05081d314f1004795f4eb75d4c934fa4727747699ee55c672ccaf3f312a3180c",
   "path": "instruction.md"
  },
  "private": {
@@ -125,7 +125,7 @@
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
    "source": "sha256:08333de226cc9cc4024b5f577f35f51b2990f7cc8e53b12577711b5d3d7fec6d",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-10a"

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c9cc639edb6b04f3ffbf23106dfff6023cf8150c859c5fe7a3e7b3ad4f9409d6",
+   "digest": "sha256:83cd9ac069ed08df2cc90b83e65829f4349407428ec8950f86c9ceb7a4a7591a",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-10a"
   },
   "practice_world": {
-   "digest": "sha256:8db0a3a8ccb37e08bfa9a0602c7c9d70a8fca1236677b7e9dd77e10bd46c7397",
+   "digest": "sha256:cdcf975db1a49f1d488ba6811693f740846055b9c289605c9f835c0472d024de",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-10a"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d7344b5e906b38f79ec3f1ec3b31e07540383ffa025f2d0e9387bcaa392b1549",
+   "digest": "sha256:a4e389cfd1c1a9ecf6b994d645f82c90b1f7d4bd3cdfb2ec6fd7f23f6b382fdc",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-10a"
   },
   "world_decl": {
-   "digest": "sha256:8eb4ef81ea122f080916246cbd13cae13b7d78083f5cf4567ecb7bdd3563a70d",
+   "digest": "sha256:a4afdc6e62bf94d66ebbf06b7c26dd053db2729b1d9c5f5ac977d38234f24351",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:d9a390e39a3db5e5898bc81befe9c37f81c581b69756cd38e19cfc7ab7002f30",
+   "digest": "sha256:9edfd695b2547504678f48736d84bd5fbdee75a03fa63a1bb67cbecb7b770ed7",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e251f2bf7b2db9f9f1c3733a02f679c2eee943a4c226f7d5d32afa217811b382",
+  "digest": "sha256:cbb87d4ac6623d02c3976934f78c00390c4471c85c03d3423ec6cdbed2874c54",
   "path": "instruction.md"
  },
  "private": {
@@ -133,7 +133,7 @@
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:08333de226cc9cc4024b5f577f35f51b2990f7cc8e53b12577711b5d3d7fec6d",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-10a"
