@@ -985,8 +985,8 @@ def sidecar_opponents(d, t) -> list[str]:
     sidecar_mode()                                 # the one mount: public
     if not practice_runnable(d):
         return []
-    pp = practice_player_name(d)                              # + the sport's declared non-official black-box practice player (10-21)
-    return [x for x in opponents if x in PUBLIC_OPPONENTS or (pp is not None and x == pp)]
+    pps = task_practice.practice_player_names(d)            # + the sport's declared non-official black-box practice player (10-21)
+    return [x for x in opponents if x in PUBLIC_OPPONENTS or x in pps]    # and its variants (core 0.5.16)
 
 
 def practice_player_name(d) -> str | None:
@@ -996,7 +996,9 @@ def practice_player_name(d) -> str | None:
 
 
 def offers_practice_player(d, t) -> bool:
-    return practice_player_name(d) is not None and practice_player_name(d) in sidecar_opponents(d, t)
+    """The task's practice sidecar offers the practice player or one of its variants (they share one container)."""
+    offered = sidecar_opponents(d, t)
+    return any(x in offered for x in task_practice.practice_player_names(d))
 
 
 def practice_player_tree(d, out: Path) -> None:
@@ -1014,9 +1016,14 @@ def practice_player_tree(d, out: Path) -> None:
 
 
 def practice_player_resources(d) -> dict:
-    """The practice player container's limits ([devworld.practice_player] resources over cpus 1, memory 1g, pids 64)."""
+    """The practice player container's limits ([devworld.practice_player] resources over cpus 1, memory 1g, pids 64;
+    cpuset "seat" (core 0.5.16): pinned to its seat's own vCPUs, so that its CPU is the seat's, as its practice service's;
+    default: no cpuset, the cpus cap only)."""
     n = task_practice.practice_player_decl(d)
-    return {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
+    r = {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
+    if r.get("cpuset") not in (None, "seat"):
+        raise ValueError(f"[devworld.practice_player] resources cpuset = {r['cpuset']!r}: only \"seat\" (its seat's vCPUs)")
+    return r
 
 
 def practice_player_service(d, t, s, single) -> list[str]:
@@ -1025,13 +1032,19 @@ def practice_player_service(d, t, s, single) -> list[str]:
     n = task_practice.practice_player_decl(d)
     r = practice_player_resources(d)
     name, net = ("practice_player", "practice_player_net") if single else (f"practice_player_{s.lower()}", f"practice_player_net_{s.lower()}")
+    variants = {v: task_practice.practice_player_decl(d, v)["player"] for v in task_practice.practice_player_names(d)
+                if v != n["name"]}
+    lay = cpu_layout(d, t) if r.get("cpuset") == "seat" else None
+    pin = ([f'    cpuset: "{cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))}"']
+           if r.get("cpuset") == "seat" else [])
     return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
             "    working_dir: /srv", '    command: ["python3", "/srv/practice_player_server.py", "serve"]',
-            f"    cpus: {r['cpus']}", f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
+            f"    cpus: {r['cpus']}", *pin, f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
             f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',
             "    networks:", f"      {net}:", "        aliases: [practice-player]", "    environment:",
             f"      PRACTICE_PLAYER_CLASS: {json.dumps(n['player'])}", '      PRACTICE_PLAYER_PORT: "8200"', '      OMP_NUM_THREADS: "1"',
-            '      OPENBLAS_NUM_THREADS: "1"']
+            '      OPENBLAS_NUM_THREADS: "1"',
+            *([f"      PRACTICE_PLAYER_CLASSES: {json.dumps(json.dumps(variants, sort_keys=True))}"] if variants else [])]
 
 
 def has_sidecar(d, t) -> bool:
