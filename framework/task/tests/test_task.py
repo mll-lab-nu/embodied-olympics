@@ -256,6 +256,28 @@ class Instruction(unittest.TestCase):
                     text.replace(instruction.ADHOC_SETUP, "x")):
             self.assertTrue(lint(bad), bad[-200:])
 
+    def test_short_scene_hint(self):
+        """Chi 11-02: a practice world that takes /set ([devworld] set) gets the short-scene line, naming
+        `game practice set`, what /set places ([devworld] set_scene) and whom it works against ([devworld]
+        set_opponents); without set, no line. The lint accepts `game practice set` only."""
+        hint = "set up a short scene with `game practice set`"
+        d, t, ctx, ts, _ = built()                              # TT low duel: the ball machine, opponent none only
+        text = instruction.render(ts, d, t, ctx)
+        self.assertIn(hint, text)
+        self.assertIn("balls from the ball machine", text)
+        self.assertIn("in a world without an opponent; then play it for a few seconds", text)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("`game practice set`", "`game practice new`", 1), ts, d, t, ctx))
+        d2 = copy.deepcopy(d)
+        d2["devworld"]["set_opponents"] = ["practice_player_x"]   # works with none of this task's opponents: no line
+        self.assertNotIn(hint, instruction.render(ts, d2, t, dict(ctx, decl=d2)))
+        del d2["devworld"]["set"]
+        self.assertNotIn("short scene", instruction.render(ts, d2, t, dict(ctx, decl=d2)))
+        del d2["devworld"]["set_opponents"]
+        d2["devworld"]["set"] = "x"
+        text = instruction.render(ts, d2, t, dict(ctx, decl=d2))
+        self.assertIn("against any of the practice opponents; then play it for a few seconds", text)
+
     def test_body_facts(self):
         from framework.task import bodyfacts
         names = ["aahead_yaw_joint", "aahead_pitch_joint"] + [f"{s}_{j}_joint" for s in ("left", "right") for j in

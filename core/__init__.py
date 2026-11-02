@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.17"  # 0.5.17 (PRACTICESSL 11-02, numbered after REPLAYOOM's 0.5.16 in integration batch 2; Chi:
+VERSION = "0.5.18"  # 0.5.18 (HSLFIX, Chi 11-02): an act batch's act that the action layer refuses (400: a bad value,
+# e.g. a joint target out of the schema's range; 409: a robot that cannot act now) is refused alone, its result carries
+# the error (code invalid / refused), the batch's other acts take effect; only a batch whose every act is refused is
+# refused as a whole (as before). Before, one out-of-range value refused the whole batch (a model match: 1435 refused
+# acts, the seat's three robots without new commands for 64.5 s). (Numbered 0.5.18
+# after integration batch 2.)
+# 0.5.17 (PRACTICESSL 11-02, numbered after REPLAYOOM's 0.5.16 in integration batch 2; Chi:
 # practice players as strong as we can make them): a sport's practice player container may serve more practice players, each its own practice opponent: sport.toml
 # [devworld.practice_player.variants.<name>] (player, level, every, begin_timeout_s; core/practice.py
 # practice_player_decl(decl, name), practice_player_names); /begin names the variant (core/practice_player.py,

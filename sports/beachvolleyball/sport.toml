@@ -520,6 +520,8 @@ test = "test_exploit_blocking_the_service_with_the_body"
 opponents = ["none", "practice_player", "self"]   # none: your side alone with a ball launcher (the other side's robots off the field: not built); practice_player: the practice partner (the black-box practice player, [devworld.practice_player]); self: format duel only, both sides yours. The official scripted pairs (any level) are never offered (decided 10-21)
 opponents_by_format = { single = ["none", "practice_player"], duel = ["none", "practice_player", "self"] }
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side at v, |v| <= 25 m/s, within the boards; no serve: a legal service is yours to work out from /spec flight); the reply carries no world quantities"
+set_scene = "a ball launched from the opponents' side"   # the instruction's short-scene hint (framework/task/instruction.py scene_line; Chi 11-02)
+set_opponents = ["none"]               # the practice opponents /set works with (the ball launcher of opponent none)
 max_worlds = 4
 formats = ["single", "duel"]
 levels = ["low"]
