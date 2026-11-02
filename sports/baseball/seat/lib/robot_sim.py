@@ -5,8 +5,8 @@ the library's rest pose, or with the 29 joints you give it (e.g. those a pitch p
 robots[R].joints), its legs yours, held where they stand as the match's placing holds them (the stance gains 1000 /
 20 with the stance's static torques fed forward), driven by the robot library code the match runs (bodies: the rig
 with no walking policy, OpenArbiter with your gains and feed-forward torques, the servo's motor curves and torque
-limits) at the match's steps (10 ms control steps of ten 1 ms physics steps, MuJoCo's implicitfast). No field,
-ball, other robot or umpire: the match's world runs in the simulator, not in your container.
+limits) at the match's steps (10 ms control steps of five 2 ms physics steps, MuJoCo's implicitfast, the elliptic
+friction cone). No field, ball, other robot or umpire: the match's world runs in the simulator, not in your container.
 
     from robot_sim import RobotSim
     sim = RobotSim("batter")                 # or "pitcher", "catcher", "fielder"; at (x, y) facing yaw (default the
@@ -49,6 +49,9 @@ from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 from bodies.unitree_g1 import body as G1B  # noqa: E402
 from bodies.unitree_g1.body import STAND_Z  # noqa: E402
 
+R.B.substeps = int(round(R.B.dt / R.PHYS_S))  # the match's physics step (robot_model.PHYS_S; the match's robots.py
+                                              # sets the same): every rig's arbiter and servo at it
+
 ROLES = {"batter": R.BATTER, "pitcher": R.PITCHER, "catcher": R.CATCHER, "fielder": R.FIELDERS[0]}
 
 
@@ -66,7 +69,7 @@ FOOT_Z = 0.035                                       # m: the soles' sites above
                                                      # (the sites sit 3.5 cm above the soles' contact spheres' bottom)
 SCENE = f"""<mujoco model="g1_alone">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{1.0 / R.B.substeps / 100}" integrator="implicitfast"/>
+  <option timestep="{R.PHYS_S}" integrator="implicitfast" cone="{R.CONE}"/>
   <default/>
   <asset/>
   <worldbody>

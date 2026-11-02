@@ -87,8 +87,8 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "264f89e3b672e3ab8dda5a9dc6568d705fda0de9d42c2b95a9f7c71fe5bee80d"
-version = "4.0.0"
+sha256 = "63dcbf109addc44c2886efd1952fbe211e5abf6f3aef92917989c50b32f93b38"
+version = "4.1.0"
 api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, joints=None, hold=True): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the body's stance with the rest pose, or placed with the 29 joints given (its soles' sites FOOT_Z = 0.035 m above the ground); its legs yours, held there as the match's placing holds them (hold False: at the platform's gains, no torques); robot-only physics: the robot library's rig with no walking policy (rig_without_walker: Stance, body.toml [legs], stands in for the walker the seat does not hold), OpenArbiter with your gains and feed-forward torques, the servo, the match's steps; no ball", "command(q, qd, tau, kp, kd): as the joints action", "plan(groups, Q, QD, TAU, kp, kd): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
 
 [[tools]]
