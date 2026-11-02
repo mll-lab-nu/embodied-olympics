@@ -22,11 +22,13 @@
     python3 calibrate.py throws-stand hand PART PARTS WORKERS OUT MODE  # a part of its cells thrown for real (the
                                                                    # ball let go: STAND_AT of its releases; an array)
     python3 calibrate.py stand-drop hand MODE STAND.json ...       # the cells that fell or broke a limit so dropped
-    python3 calibrate.py reference [WORKERS] [--rebase]            # the open reference's tables (tables.json.gz;
-                                                                   # --rebase: on throws.json's base motion)
+    python3 calibrate.py reference [WORKERS] [--rebase] [--pitch]  # the open reference's tables (tables.json.gz;
+                                                                   # --rebase: on throws.json's base motion;
+                                                                   # --pitch: the pitch's cells only)
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
                                                                    # reference's tables' "bail")
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
+                                                                   # (at 2 ms: the pitcher's, robots.SETTLED_2MS)
     python3 calibrate.py quick [WORKERS] [LEGS]                    # the quick throw's releases (throws_quick.json;
                                                                    # LEGS: runner,falcon)
     python3 calibrate.py quick-stand [WORKERS] [LEGS] [COUNT]      # the quick throw let go for real at COUNT of its
@@ -85,7 +87,7 @@ import throwing
 from fielding import minjerk, quintic
 from g1team import lead_in
 from bodies.unitree_g1.body import quat_z
-from world import DT, SUB, World
+from world import DT, HOLD, SUB, World
 
 PJ = [0, 2, 3, 4, 5, 6, 7, 8, 9]                # the swing's own columns (of the 17): waist yaw, pitch, left arm
 RJ = list(range(10, 17))                        # the right arm: on the handle
@@ -403,14 +405,23 @@ def hop_fit(workers: int):
     print(Q["hop"])
 
 
+SETTLED_HOLD_2MS = 900                          # control steps the placed robots stand for robots.SETTLED_2MS: at a
+                                                # 2 ms physics step the pitcher held in its stance sways about 9 s (its
+                                                # pelvis 16 mm at first, a period of about 1 s; after HOLD steps still
+                                                # 1 mm/s); at 1 ms HOLD is enough (its sway then 0.06 mm)
+
+
 def settled() -> dict:
     """robots.SETTLED (python3 calibrate.py settled): the batter (with its bat), the pitcher (the ball in its hand)
     and the catcher placed as at a pitch in a world of six, under open robot control and on the plain arbiter with
     the platform's runner (the scripted team's), held in their stances and standing HOLD steps in frozen time
     (World.stand_ready(settled=False)): each one's state then relative to its placement (World.state_of), rounded;
-    written into robots.py."""
+    written into robots.py. At a 2 ms physics step (RCB_BB_PHYS_MS=2): the pitcher's only, standing
+    SETTLED_HOLD_2MS steps, into robots.SETTLED_2MS (the batter's and the catcher's stay the 1 ms ones: placed so,
+    the batter moves 0.6 mm and is still within 0.6 s, the catcher not at all)."""
     import re
     import scripted
+    two = simplify.PHYS_MS == 2
     out = {}
     for on in (True, False):
         w = World(6, looks=False)
@@ -424,8 +435,11 @@ def settled() -> dict:
         w.settle()
         w.hands.give(R.PITCHER, "hand")
         w.stand_ready(settled=False)
+        if two:
+            w.stand_still(SETTLED_HOLD_2MS - HOLD)
         for i, name in ((R.BATTER, "batter"), (R.PITCHER, "pitcher"), (R.CATCHER, "catcher")):
-            out[w.settled_key(i, name)] = {k: [round(float(x), 7) for x in v] for k, v in w.state_of(i).items()}
+            if not two or name == "pitcher":
+                out[w.settled_key(i, name)] = {k: [round(float(x), 7) for x in v] for k, v in w.state_of(i).items()}
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "robots.py")
     src = open(path).read()
     body = "".join(f"    {k!r}: {v!r},\n" for k, v in out.items())
@@ -436,11 +450,13 @@ def settled() -> dict:
             lines.append(line[:cut])
             line = "        " + line[cut + 1:]
         lines.append(line)
-    new = "SETTLED: dict = {\n" + "\n".join(lines) + "\n}"
-    src, n = re.subn(r"SETTLED: dict = \{.*?\n\}|SETTLED: dict = \{\}", lambda _: new, src, count=1, flags=re.S)
-    assert n == 1, "robots.py: no SETTLED"
+    name = "SETTLED_2MS" if two else "SETTLED"
+    new = f"{name}: dict = {{\n" + "\n".join(lines) + "\n}"
+    src, n = re.subn(rf"\b{name}: dict = \{{.*?\n\}}|\b{name}: dict = \{{\}}", lambda _: new, src, count=1,
+                     flags=re.S)
+    assert n == 1, f"robots.py: no {name}"
     open(path, "w").write(src)
-    print("robots.SETTLED:", {k: {f: (round(v["pos"][0], 4), round(v["pos"][1], 4), round(v["pos"][2], 4))
+    print(f"robots.{name}:", {k: {f: (round(v["pos"][0], 4), round(v["pos"][1], 4), round(v["pos"][2], 4))
                                   for f in ("pos",)} for k, v in out.items()})
     return out
 
@@ -1932,10 +1948,11 @@ REF_GRID = (np.round(np.arange(0.45, 0.951, 0.05), 3), np.round(np.arange(-0.4, 
 #                                               the reference's pitch grid (scales, tilts, yaws: rebase)
 
 
-def reference_tables(workers: int, rebase: bool = False):
+def reference_tables(workers: int, rebase: bool = False, pitch_only: bool = False):
     """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
     grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the grid's
     swings slowed as needed. rebase: the pitch's base motion the hand table's (throws.json, after its throw-base), its grid all of REF_GRID.
+    pitch_only: the pitch's cells only, the swings kept as they are (the pitcher's settled state changed alone).
     A swing that keeps no limit within 30 % (handed over too: _ref_swing) is the reference's own swing at its place if
     that one keeps them, else the nearest one that does (the blend's grid keeps its size)."""
     import gzip
@@ -1957,6 +1974,12 @@ def reference_tables(workers: int, rebase: bool = False):
     kept = [{k: c[k] for k in ("scale", "tilt", "yaw", "releases")} for c in cells if c.get("ok")]
     print(f"pitch: {len(kept)} of {len(cells)} cells kept ({sum(len(c['releases']) for c in kept)} releases), "
           f"{time.time() - t0:.0f} s", flush=True)
+    if pitch_only:
+        T["pitch"]["cells"] = kept
+        with gzip.open(path, "wt") as f:
+            json.dump(T, f, separators=(",", ":"))
+        print("written", path, "(the pitch only)")
+        return
     jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in batting.GRID for s in row]   # swings.json's
     n = len(batting.GRID[0])
     old = [s for row in T["swing"] for s in row]            # the reference's swings so far (same grid)
@@ -1996,7 +2019,8 @@ if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kind = sys.argv[1]
     if kind == "reference":
-        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:])
+        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:],
+                         "--pitch" in sys.argv[3:])
         sys.exit()
     if kind == "bail":
         bail()
