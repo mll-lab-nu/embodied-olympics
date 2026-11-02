@@ -86,7 +86,7 @@ def test_look_ahead():
     import pp_plan as P
     import pp_sim as S
     pos = {"cue": (0.30, 0.30), "3": (0.50, 0.50), "8": (0.70, 1.50), "12": (0.80, 1.80)}
-    o = S.play(pos, 45.0, 1.0, P.tilt_of((0.30, 0.30), 45.0)[0])     # straight on the side pocket rc
+    o = S.play(pos, 45.0, 1.0, P.theta_of((0.30, 0.30), 45.0))        # straight on the side pocket rc
     assert S.judge(o, P.SOLIDS, ("3", "rc"), False) == "pot", o
     assert S.judge({"first": "8", "potted": {"8": "rt"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "lose"
     assert S.judge({"first": "3", "potted": {"cue": "lb"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "foul"
