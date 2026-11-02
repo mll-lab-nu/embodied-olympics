@@ -39,8 +39,8 @@ from pathlib import Path
 from . import bodyfacts, instruction as ins, season
 
 LEGACY_HEAD = "\n## The skill contract (legacy task)"
-GAME_CMDS = {"spec", "rules", "status", "start", "wait", "observe", "act", "ready", "resign", "say", "team", "program",
-             "practice"}
+GAME_CMDS = {"spec", "rules", "status", "time", "start", "wait", "observe", "act", "ready", "resign", "say", "team",
+             "program", "practice"}
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
 REPO = Path(__file__).resolve().parents[2]
 

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d3b8a2566685168e58038f26c4c670c831a12075645b806bd2fe13400ec1813c",
+   "digest": "sha256:155c5816b358d4a186a9a1ac38bb8470fd42e0d95e35c3c2ef949257dd19465b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.12"
+   "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:db65686bfc3b87b6792dd512f8449e356b4cb05141a0cd3dd0a070c9d8073e77",
+   "digest": "sha256:0372e1a3ea2e53a0b369ea540f6f378a50c10fcab61a1892241353da01af4615",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3bd2e1c7ea569e40dc190bd70d9bf381873d660f0ca04c469ecdaa8b69b826cc",
+   "digest": "sha256:eacdc1c7904cbc16790dbced8adb71863cf4c83b27febec43da4bcab095b71f6",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:6f9937029dadf1cb5292f71e8cb45d0b6b768f0f15ab12ebb0b151cf0ecdf20e",
+   "digest": "sha256:eeb4d0f83f91dc0a391e2b941753184a7529c2afad92cb0f65b71f5e90ba7246",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.12"
+   "ref": "renderers@0.5.15"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5b43c40463146ae882e22817df8f0785ecdd426ad9c380bec1c4b306b8e4d7e",
+   "digest": "sha256:4ad3ec6f7567694c6727bd49c637c88d6e67c9768649da22337b0157256cdda4",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:811341a31051f5d804acc089e117f941744f1bb1d3f0067ff62e1fb79cfbbe5b",
+  "digest": "sha256:ed43d9a689ee3f6f83e02d0cbb0cd1848111791d5f2db26c67ccb917cef7d2cc",
   "path": "instruction.md"
  },
  "private": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.12",
+  "core": "0.5.15",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

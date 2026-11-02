@@ -40,13 +40,24 @@
 # start pads' positions. The camera reference (and the match's L1 and L2) localize themselves (builtin_players.Nav:
 # IMU + drag-aided error-state EKF with gate fixes); the platform's own controllers (the high level's fly, the fly
 # diagnostic), the RL opponent L3 (DP2) and the practice player read the true state (declared).
+# Revision 15 (2026-11-01, DRONEREAL round 2; Chi: camera + IMU only, no track map, no optical flow): the camera
+# reference improved (builtin_players.py; also the match's L1 and L2, the same program): velocity from the tracked
+# ceiling lights, the heading from the light tubes' direction (a venue cue: the tubes run along the hall, looks.py),
+# gate-edge tracking, the lap-1 map's drift spread over its gates at the loop closure, guarded gate-pass counting
+# and slower gate passages in wind. The world, the rules, the observation and the interface are unchanged.
+# Revision 16 (2026-11-02, DRONESCORE; Chi: keep the difficulty, rank the flights that do not finish): the racing
+# score is the best round's course progress (race.course_progress; F9U C.6.3 Option 1, the best result counts): a
+# finished round 1 + (180 s - its time) / 180 s as before, an unfinished one its gate crossings in order plus at most
+# half a crossing for an earlier time at its last gate, as a share of the 3 N + 1 crossings (below 1); it was the
+# number of finished rounds. The success line (a score of at least 1 = a finished round), the world, the referee's
+# placing, the observation and the interface are unchanged; the shared formats' continuous score gets the same time term.
 
 [sport]
 name = "drone"
 title = "Drone racing"
 summary = "fly a simulated 5-inch racing quadrotor three laps round a seeded F9U-sized circuit of numbered gates by its 110-degree FPV camera and its flight controller's telemetry (an IMU, its attitude estimate, battery and rotor speeds; no position or velocity: your program localizes itself, as a real autonomous racer does); high level: world-frame velocity and yaw-rate commands through the platform's velocity controller; low level: the flight controller's throttle and body-rate (acro) commands, sent by your own program (open robot control); format racing: three qualifying rounds alone (level 1-3); in the formats duel (two players), race (four players) and match (you against the platform's pilot of level 1-3, with the same camera, telemetry, commands and delay as yours; L1 and L2 see only what a player sees, L3 flies with knowledge of the true course) the drones fly the same circuit in one airspace: you see the others in your FPV image and a mid-air collision ends both flights, the referee placing the drone at fault last and warning it; duel and match: the first to two heat wins wins; race: four heats from rotated start slots, F9U points 1-2-3-4 per place, fewer is better"
 protocol = "realtime"
-revision = "drone-race-14+core-0.2"    # drone-race-14 (11-01): the telemetry of a real flight controller (no position or velocity: IMU, attitude estimate), in-flight timing at gate 1 only; drone-race-13 (10-31): the reference retuned for real time (also the match's L1, L2); drone-race-12 (10-31): real time x1, the every-step camera, the players' FPV scene of race.camera_lite; drone-race-11 (core 0.4.7, Chi 10-24): the peer pilot's FPV image is the one a player's observe delivers (2 steps older; core/parity.py); bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
+revision = "drone-race-17+core-0.2"    # drone-race-17 (11-02, SPECLEAK; numbered after #543 = 15 and DRONESCORE = 16): /spec `cameras` gives the FPV camera's mount, never its world pose (core 0.5.15; before, every /spec read gave the camera's true pose 30 ms old); world, rules, observation and images unchanged; drone-race-16 (11-02): the racing score is the best round's course progress (unfinished rounds ranked by gates, then the time at the last one); drone-race-15 (11-01): the camera + IMU reference improved (also the match's L1, L2; the world, the rules, the observation and the interface unchanged); drone-race-14 (11-01): the telemetry of a real flight controller (no position or velocity: IMU, attitude estimate), in-flight timing at gate 1 only; drone-race-13 (10-31): the reference retuned for real time (also the match's L1, L2); drone-race-12 (10-31): real time x1, the every-step camera, the players' FPV scene of race.camera_lite; drone-race-11 (core 0.4.7, Chi 10-24): the peer pilot's FPV image is the one a player's observe delivers (2 steps older; core/parity.py); bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
 physics = "mujoco (CPU, 500 Hz rigid-body 5-inch quadrotor: first-order rotors with an inflow loss, battery sag, rotor and body drag in a seeded wind with gusts, a Betaflight-like acro rate loop; kinematic shutters)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -66,7 +77,7 @@ affects_result = true
 [[deviations]]
 id = "D2"
 rule = "C.6.3"
-text = "format racing: exactly 3 qualifying rounds, Option 1 ranking (the best result; the 2nd and 3rd results split ties); a round's result is its finish time, or the gates passed and the time at the last gate when it did not finish (gates as the sectors C.2 allows)"
+text = "format racing: exactly 3 qualifying rounds, Option 1 ranking (the best result counts; the 2nd and 3rd results split ties); a round's result is its finish time, or, when it did not finish, its gate crossings in order and the time at the last of them: C.6.3 a counts the laps completed and their registered time and ranks a pilot without a completed lap at the end; ours counts gates (the sectors C.2 allows), so an unfinished round is ranked by its gates even within a lap or before the first lap is complete (C.6.1 disregards unfinished laps); the score is one number for this order, the best round's course progress ([score]); the clock runs from the start, not from a timing gate (D6)"
 affects_result = true
 [[deviations]]
 id = "D3"
@@ -117,8 +128,9 @@ affects_result = true
 
 [formats.racing]                      # the qualifying stage, flown alone
 seats = ["A"]
-opponent = false                      # solo: success = at least one finished round (the score) in a complete event
+opponent = false                      # solo: success = at least one finished round (a score >= 1) in a complete event
 success = { score_at_least = 1 }
+result_text = "your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0"
 levels = [1, 2, 3]                    # the circuit level (RCB_LEVEL; default 1)
 [formats.duel]                        # successive final races, level 2, one shared airspace
 seats = ["A", "B"]
@@ -130,6 +142,13 @@ first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost sl
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the opponent's level (RCB_LEVEL; default 1): L1 flies the level-1 circuit, L2 and L3 the level-3 circuit (plugin.MATCH_COURSE)
+[platform_seat]                       # Chi 11-02 (PLATSEAT option A): the peer pilot's process (opponent_pilot._PeerProcess,
+cpus = 2                              # format match: opponent = true) gets 2 vCPU of its own (one core) in the world's
+                                      # container (RO_PLATFORM_CPUS; the world's other threads and processes leave them,
+                                      # core/workers.leave_platform_cpus); opponent_pilot.peer_cpus pins it there unless
+                                      # RO_PEER_opponent_CPUS names others (it keeps its own process and pipe: no core
+                                      # platform-seat program)
+measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the peer pilot's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1, L2 two seeds each; L3 at 1 and 16): a decision (render + vision + plan) round trip 9-13 ms on average, p99 80-85 ms, the decision delay p90 8 steps (L1), 3-4 (L2), 1 (L3) at every size"
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
@@ -150,7 +169,7 @@ implementation = "plugin.py:FlyLayer" # our implementation (flyskill.FlyControll
 official = "open"                     # the player's program sends acro commands at any time; fly.py below is the optional
                                       # diagnostic's deliverable (the fly contract, post-match), never an on-board controller
 oracle_class = "builtin_players:OpenReference"   # the camera reference's decisions lowered locally to acro commands
-open_note = "Latency: an acro command takes effect at the first control-step boundary after the service receives it (/spec action: L = 0), and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (two threads: an acro command at every control step from its own state estimate (revision 14: IMU propagation, the vehicle's drag model and gate fixes from the camera in a Kalman filter; the telemetry has no position or velocity) at the last act's reply, rolled forward over the measured steps from state to effect with quad_model.py, and a camera thread that plans a velocity every 0.1 s)."
+open_note = "Latency: an acro command takes effect at the first control-step boundary after the service receives it (/spec action: L = 0), and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (two threads: an acro command at every control step from its own state estimate (revision 14: IMU propagation, the vehicle's drag model, gate fixes and gate-edge tracking from the camera, velocity from tracked ceiling lights and the heading from the light tubes' direction, in a Kalman filter; the telemetry has no position or velocity) at the last act's reply, rolled forward over the measured steps from state to effect with quad_model.py, and a camera thread that plans a velocity every 0.1 s)."
 implements = ["fly"]                  # the optional diagnostic's skill (the fly contract, skill_api.py)
 machine = "a 5-inch racing quadrotor with a Betaflight-like acro flight controller: throttle (0-1) and body rates within 670 / 670 / 400 deg/s (the acro schema); no library robot"
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
@@ -315,7 +334,7 @@ start_pad = "each unit starts on the start pad: game spec start.position_m_by_sl
 flight = "3 laps: pass the gates 1, 2, ..., N in order from their front (the side facing the previous gate) to their back, three times, then gate 1 once more (the finish): 3 N + 1 crossings; a gate counts when the drone's centre crosses the gate's plane forwards at least 0.2 m inside all four edges; a gate passed out of order, backwards or too close to an edge does not count (you may turn and fly it again); the flight's time is the moment the centre crosses gate 1 at the end of lap 3, measured from the start of the round"
 flight_end = "the flight ends when the drone finishes, touches anything (gate, stand, panel, shutter, floor, wall, ceiling), leaves the arena (-5.5 < x < 45.5, |y| < 13.5, 0.15 < z < 7.5 m), reaches the round's time limit (180 s, race_timing.max_race_s) or is disarmed by the flight controller's failsafe (no acro command in force for 1.5 s: low level only, the high level's velocity controller always has one)"
 placing = "a finished flight beats an unfinished one; two finished flights by time; unfinished flights by the gates passed, then by the earlier time at the last gate passed; a flight without a gate comes last"
-racing_format = "racing: three qualifying rounds on one circuit, each one flight from the start, a review after rounds 1 and 2; ranked by the best round (finish time), then the second and third best, then the gates passed; success = at least one finished round in a valid, complete event"
+racing_format = "racing: three qualifying rounds on one circuit, each one flight from the start, a review after rounds 1 and 2; your score is your best round's course progress (F9U C.6.3 Option 1, the best result counts): a finished round 1 + (180 s - its time) / 180 s (between 1 and 2), an unfinished round (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1) (below 1; the whole part of the score x (3 N + 1) is its gates), a round without a gate 0; so finished rounds rank first, by time, then unfinished ones by their gates, then the earlier time at the last gate (the placing rule); equal best rounds: the second best, then the third; success = at least one finished round (a score of at least 1) in a valid, complete event"
 duel_format = "duel: heats on one level-2 circuit; both drones fly each heat at the same time in one airspace from a start line 10 m before gate 1 (heat 1: FIRST_PLAYER on the left slot, heat 2 swapped, then a seeded lot); a heat goes to the better placed drone and ends as soon as its placing is decided; a tied heat counts for nobody; the first to two heat wins wins; both players review after every heat"
 race_format = "race: four drones (seats A-D) on one level-2 circuit in one airspace, four heats; start slots on a line 10 m before gate 1, rotated by one slot per heat (every seat starts once from every slot); a heat ends when every flight is over or 10 s after the first finish; its placing by C.6.5 (finish time, then gates and the time at the last gate; the drone at fault in a collision last); points 1 / 2 / 3 / 4 per place, fewer is better; the classification by points, then the last heat's placing, then a seeded lot; a seat that never starts, misses a review or gets its third warning is retired (no more heats, classified after the others)"
 match_format = "match: you (seat A) against the opponent of the match's level (seat opponent, yellow LEDs; game spec event_format.opponent and opponent_level; L1 on the level-1 circuit, L2 and L3 on the level-3 circuit; the observation's level is the circuit's) in one airspace; heats as in the duel (heat 1: you on the left slot); the first to two heat wins wins; success = winning the match"
@@ -329,7 +348,7 @@ world = { "+x" = "along the hall", "+y" = "left", "+z" = "up", units = "SI" }
 
 [score]                               # the continuous score (CONTRIBUTING "Freeze a sport")
 name = "course_progress"
-text = "the best flight's course progress: an unfinished flight the share of the 3 N + 1 gate crossings it made, a finished one 1 + (180 s - its time) / 180 s"
+text = "the best flight's course progress (format racing: your score): a finished flight 1 + (180 s - its time) / 180 s; an unfinished one (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), below 1; no gate 0; the shared formats: the best counted heat, a disqualified flight 0"
 from = "hook"
 forfeit = 0.0
 range = [0, 2]

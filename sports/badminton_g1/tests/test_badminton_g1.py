@@ -536,3 +536,35 @@ def test_joint_practice_machine_world():
     ca = SPORT.practice_config(cfg("match"), "A", "none", 3, None)          # the Athlete track's machine world too
     ma = SPORT.build(ca)
     assert ma.g.modes == ("falcon", "absent")
+
+
+def test_planners_run_on_the_platform_seat_cpus():
+    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    cpus = 2); the reference G1's planning processes pin themselves to its CPUs (RO_PLATFORM_CPUS), which the world's
+    other threads leave; without them they keep the CPUs they inherited."""
+    import concurrent.futures as cf
+    import multiprocessing as mp
+    import os
+    import opponent as OP
+    d = tomllib.loads((Path(PLUGIN).parent / "sport.toml").read_text())
+    ps = d["platform_seat"]
+    assert ps["cpus"] == 2 and ps["measured"].strip() and "formats" not in ps     # the formats with opponent = true
+    assert [f for f, v in d["formats"].items() if v.get("opponent")] == ["match"]
+    have = sorted(os.sched_getaffinity(0))
+    if len(have) < 3:
+        print("skip: fewer than 3 CPUs")
+        return
+    keys = ("RO_PLATFORM_CPUS", "RO_CPUS_ALL")
+    old = {k: os.environ.get(k) for k in keys}
+    try:
+        os.environ["RO_CPUS_ALL"] = ",".join(map(str, have))
+        os.environ["RO_PLATFORM_CPUS"] = f"{have[-2]},{have[-1]}"
+        with cf.ProcessPoolExecutor(max_workers=1, mp_context=mp.get_context("spawn"),
+                                    initializer=OP._worker_init) as pool:
+            assert sorted(pool.submit(os.sched_getaffinity, 0).result(timeout=120)) == have[-2:]
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v

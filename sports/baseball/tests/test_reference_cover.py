@@ -18,7 +18,6 @@ import math
 from pathlib import Path
 
 import numpy as np
-import pytest
 
 from core.episode import load_plugin
 from core.sport import MatchConfig
@@ -64,8 +63,12 @@ def play(ref, runners, until, holder=None, ball=None):
         t += VIEW
 
 
-@pytest.mark.parametrize("speed, late", [(BP.RUNNER_GUESS, 0.0), (BP.RUNNER_GUESS, 1.0), (0.45, 0.0), (0.3, 1.0)])
-def test_the_coverer_waits_off_the_path_for_the_runner_from_first(speed, late):
+def test_the_coverer_waits_off_the_path_for_the_runner_from_first():
+    for speed, late in ((BP.RUNNER_GUESS, 0.0), (BP.RUNNER_GUESS, 1.0), (0.45, 0.0), (0.3, 1.0)):
+        coverer_waits(speed, late)
+
+
+def coverer_waits(speed, late):
     ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (12.0, 6.0, 0.04)))
     first, second = np.array(F.base_xy(1)), np.array(F.base_xy(2))
     u = (second - first) / np.linalg.norm(second - first)

@@ -1,5 +1,17 @@
 # drone: drone racing (FAI F9U)
 
+Revision 16 (`drone-race-16+core-0.2`, 2026-11-02, DRONESCORE; Chi: keep the difficulty, rank the flights that do not
+finish): the racing score is the best round's course progress (`race.course_progress`, F9U C.6.3 Option 1): a finished
+round 1 + (180 s - its time) / 180 s as before, an unfinished one (its gate crossings in order + 0.5 x (180 s - the time
+at the last of them) / 180 s) / (3 N + 1), below 1; it was the number of finished rounds. The success line (a score of
+at least 1), the world, the referee's placing, the observation and the interface are those of revision 15.
+
+Revision 15 (`drone-race-15+core-0.2`, 2026-11-01, DRONEREAL round 2): only the platform's camera reference
+(`builtin_players.py`) changes, and with it the match's L1 and L2 (the same program): velocity from the tracked ceiling
+lights (`CeilingVO`), the heading from the light tubes' direction, gate-edge tracking, the lap-1 map's drift spread
+over its gates at the loop closure, guarded gate-pass counting (`PassCounter`) and slower gate passages in wind. The
+world, the rules, the observation and the interface are those of revision 14.
+
 Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the Engineer track, follow real autonomous
 racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
 and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
@@ -46,7 +58,7 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 
 | Format (task) | Seats | Unit | Result |
 |---|---|---|---|
-| `racing` (`drone-racing-wallclock-program-standard`, `...-lowlevel-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | rounds finished (success: >= 1 in a complete event); ranked by `best_time_s`, then 2nd, 3rd, `best_gates` |
+| `racing` (`drone-racing-wallclock-program-standard`, `...-lowlevel-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | the score: the best round's course progress (`race.course_progress`, revision 16): a finish 1 + (180 s - time) / 180 s, an unfinished round (gates in order + 0.5 x (180 s - time at the last) / 180 s) / (3 N + 1) < 1; success: a score >= 1 (a finished round) in a complete event |
 | `duel` (`drone-duel-wallclock-program-standard`, `...-lowlevel-standard`) | A, B, level 2 | a heat (both drones in one world, start slots swapped between heats) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws); a third warning loses |
 | `race` (`drone-race-wallclock-program-standard`, `...-lowlevel-standard`) | A-D, level 2 | a heat (four drones in one world, start slots rotated) | 4 heats, F9U C.6.5.3 points 1-2-3-4 per place (fewer first), `Match.ranking()`; retirement (`Match.retire`) |
 | `match` (`drone-match-wallclock-program-standard`, `...-lowlevel-standard`) | A against the peer pilot (`opponent_pilot.PeerPilot`, side `opponent`), L1-L3 (L1: the camera reference, slow, level-1 circuit; L2: the reference with the true course, level-3 circuit; L3: the RL pilot, level-3 circuit) | a heat (one world) | first to 2 heat wins (success = winning the match) |
@@ -71,7 +83,8 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `golden/` | golden replays | recorded with built-in players (`tools/golden.py record`) |
 
 The players' images: the FPV camera's world pose 30 ms before the observation (`Match.cameras`) drawn by the task's
-renderer. racing: the course scene holds no drone. duel, race, match: the players' scene (`race.players_scene_xml`)
+renderer. `game spec` gives the camera's mount on the drone and its intrinsics, never its world pose (revision 17,
+core 0.5.15: the camera entry carries `mount`). racing: the course scene holds no drone. duel, race, match: the players' scene (`race.players_scene_xml`)
 holds every drone as a mocap body with LED strips in its seat's colour (green A, yellow B and the peer pilot, teal C,
 lime D: outside the hue bands of the gates, shutters and panels), drawn where it was 30 ms ago. Mid-air collisions
 (`race.Race.blame`): both flights end; the drone at fault (correcting a missed gate; slow in a gate's approach; a brake

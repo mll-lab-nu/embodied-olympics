@@ -69,6 +69,10 @@ TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", 
              "last_heat_placing", "lot")
 SEATS = ("A", "B", "C", "D")
 KINDS = {"racing": "single", "duel": "duel", "race": "race", "match": "match"}
+# revision 17 (SPECLEAK 11-02): the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
+# world pose (core 0.5.15 service.spec_cameras); before, /spec read Match.cameras() and gave the camera's true pose
+MOUNT = {"body": "the drone", "position_m": list(R.CAMERA["body_position"]), "uptilt_deg": R.CAMERA["uptilt_deg"],
+         "camera_to_body_rotation": R.CAM_TO_BODY.tolist(), "frame": "the drone's body frame (spec camera)"}
 
 
 def kind_of(cfg) -> str:
@@ -252,7 +256,7 @@ class Drone(MatchBase):
         if self.kind == "race":
             pts = self.ev.points()
             return {s: -pts[s] for s in self.seats}          # F9U C.6.5.3: fewer points is better
-        return {"A": self.ev.standing("A")["finished"]}
+        return {"A": self.continuous_score()["A"]}         # revision 16: the best round's course progress (F9U C.6.3 a)
 
     def ranking(self):
         """race: the classification (points, the last heat's placing, a seeded lot; then the retired seats)."""
@@ -271,19 +275,17 @@ class Drone(MatchBase):
         return done
 
     def continuous_score(self):
-        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2]: an unfinished flight the
-        share of the course's gate crossings it made, a finished one 1 + (time limit - time) / time limit."""
+        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2) (race.course_progress,
+        revision 16): a finished flight 1 + (time limit - time) / time limit; an unfinished one its gate crossings in
+        order plus at most half a crossing for an earlier time at its last gate, as a share of the 3 N + 1 crossings.
+        Format racing: this is the score (Match.scores); the shared formats: the best counted heat's flight."""
         limit = R.LEVELS[self.level]["limit"]
         out = {}
         for s in self.seats:
-            best = 0.0
             flights = (self.ev.flights(s) if not self.shared else
                        [h["results"][s] for h in self.ev.counted() if s in h["results"]
                         and not h["results"][s].get("disqualified")])
-            for r in flights:
-                v = (1.0 + (limit - r["finish_time_s"]) / limit if r["finished"]
-                     else r["gates_passed"] / r["gates_total"])
-                best = max(best, v)
+            best = max((R.course_progress(r, limit) for r in flights), default=0.0)
             out[self.cfg.side_of(s)] = round(best, 6)
         return out
 
@@ -383,7 +385,8 @@ class Drone(MatchBase):
         v = self.ev.heat.races[seat].view()
         c = R.CAMERA
         return [{"name": "fpv", "pos": v["pos"].tolist(), "lookat": (v["pos"] + v["forward"]).tolist(),
-                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"]}]
+                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"],
+                 "mount": MOUNT}]                         # revision 17: it moves with the drone, /spec gives the mount only
 
     def render_state(self):
         """The players' scene has no physics bodies (nq = 0): the shutters, and in a shared format every drone (mocap
@@ -667,8 +670,6 @@ class DroneSport:
         sp = races[seat].spec() if seat in races else match.ev.heat.races[next(iter(races))].spec()
         sp.pop("protocol", None)
         out = {"simulator_version": sp.pop("version"), "race_timing": sp.pop("timing"), **sp}
-        out["camera"]["world_definition"] = ("the `cameras` entry fpv is this camera's world pose 30 ms before /spec "
-                                              "was read; it moves with the drone (use your own pose from the state)")
         out["fly"] = {"skill": "fly(vx, vy, vz, yaw_rate, duration)",
                       "high_level": "the platform's velocity controller (flyskill.py) on the acro flight controller: "
                                     "a new acro command every 20 ms; after the duration zero velocity and the heading "

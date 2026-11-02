@@ -1969,7 +1969,8 @@ def machine(d, t) -> dict:
          "world": {"vcpu": int(cm.WORLD_VCPU), "physics_referee": split["physics_referee"], "render": split["render"],
                    "plan": split["plan"], "plan_workers_per_seat": pw, "plan_vcpu_per_seat": split["plan_per_seat"]},
          "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0),
-                           **({"basis": platform_seat_basis(d, t)} if platform_seat_cpus(d, t) else {})},
+                           **({"basis": platform_seat_basis(d, t)} if platform_seat_cpus(d, t) else {}),
+                           **({"by_level": platform_seat_by_level(d, t)} if platform_seat_by_level(d, t) else {})},
          "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
                               "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
@@ -2040,21 +2041,41 @@ def platform_seat_cpus(d, t) -> int | None:
     """core 0.5.6 (core/platform_seat.py): the CPUs of the task's platform seat (its scripted opponent's program), None
     without one. Chi 11-01: a sport declares them from a measurement (sport.toml [platform_seat] cpus, with `measured`
     naming the measurement: at most a player seat's size); a sport that has not measured keeps the track's seat size
-    (core/platform_seat.py TRACK_CPUS = seat_cpus)."""
+    (core/platform_seat.py TRACK_CPUS = seat_cpus). core 0.5.13 (PLATCPU, Chi 11-02): [platform_seat] level_cpus =
+    {"L" = N} sizes a level of its own (also measured); the task is sized for the largest of the levels its format
+    names (core/platform_seat.cpus_for), a run of another level sizes its own (TaskSpec machine.platform_seat.by_level;
+    tools/pool_alloc.py alloc --platform N)."""
     n = core_platform_seat().cpus_for(d, t["format"], track(d, t))
     if n is None:
         return None
     ps = d.get("platform_seat") or {}
-    if ps.get("cpus") is not None:
-        name = d["sport"]["name"]
-        if isinstance(ps["cpus"], bool) or not isinstance(ps["cpus"], int) or not 1 <= ps["cpus"] <= seat_cpus(d, t):
-            raise ValueError(f"{name}: [platform_seat] cpus = {ps['cpus']!r}: a whole number of vCPUs from 1 to a "
+    name = d["sport"]["name"]
+    sizes = ([("cpus", ps["cpus"])] if ps.get("cpus") is not None else []) + \
+        [(f"level_cpus.{k}", v) for k, v in (ps.get("level_cpus") or {}).items()]
+    if ps.get("level_cpus") is not None and not isinstance(ps["level_cpus"], dict):
+        raise ValueError(f"{name}: [platform_seat] level_cpus must be a table {{\"L\" = N}}")
+    for k in (ps.get("level_cpus") or {}):
+        if not str(k).isdigit():
+            raise ValueError(f"{name}: [platform_seat] level_cpus key {k!r}: a level number")
+    for key, v in sizes:
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= seat_cpus(d, t):
+            raise ValueError(f"{name}: [platform_seat] {key} = {v!r}: a whole number of vCPUs from 1 to a "
                              f"player seat's size ({seat_cpus(d, t)} on the {track(d, t)} track)")
         if not str(ps.get("measured") or "").strip():
-            raise ValueError(f"{name}: [platform_seat] cpus = {ps['cpus']} needs `measured` (where the measurement is: "
+            raise ValueError(f"{name}: [platform_seat] {key} = {v} needs `measured` (where the measurement is: "
                              "the program's time per step and its late replies at this size; Chi 11-01); without a "
                              "measurement leave cpus out (the track's seat size)")
     return int(n)
+
+
+def platform_seat_by_level(d, t) -> dict:
+    """core 0.5.13: {level (str): vCPUs} of the levels with a size of their own (sport.toml [platform_seat]
+    level_cpus) that differs from the task's (TaskSpec machine.platform_seat.by_level), {} without them."""
+    n = platform_seat_cpus(d, t)
+    if not n:
+        return {}
+    by = core_platform_seat().level_cpus(core_platform_seat().declared(d, t["format"]))
+    return {str(k): int(v) for k, v in sorted(by.items()) if int(v) != int(n)}
 
 
 def platform_seat_basis(d, t) -> str | None:

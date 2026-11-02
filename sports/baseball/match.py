@@ -57,9 +57,11 @@ CENTREFIELD = {"name": "centrefield", "pos": [F.MOUND[0] + 4.75, -1.3, 3.2], "lo
                "fovy_deg": 20.0, "width": 640, "height": 360}   # the pitch from behind the pitcher: the broadcast's
                                                                 # second camera (the user's decision of 2026-10-30)
 BROADCAST_SCALE = float(((DECL.get("observation") or {}).get("camera_lod") or {}).get("broadcast_scale", 1))
-PLAYER_FIXED = [BROADCAST, CENTREFIELD] if BROADCAST_SCALE == 1 else [   # the broadcast's two cameras in the players'
-    dict(c, width=round(c["width"] * BROADCAST_SCALE), height=round(c["height"] * BROADCAST_SCALE))   # images and /spec
-    for c in (BROADCAST, CENTREFIELD)]          # (sport.toml [observation.camera_lod] broadcast_scale, baseball's own:
+PLAYER_FIXED = [dict(c, up=[0.0, 0.0, 1.0]) if BROADCAST_SCALE == 1 else dict(   # the broadcast's two cameras in the
+    c, up=[0.0, 0.0, 1.0], width=round(c["width"] * BROADCAST_SCALE), height=round(c["height"] * BROADCAST_SCALE))
+    for c in (BROADCAST, CENTREFIELD)]          # players' images and /spec, their full pose (pos, lookat, up: core 0.5.15
+                                                # gives a fixed camera's pose in /spec only when all three are there)
+                                                # (sport.toml [observation.camera_lod] broadcast_scale, baseball's own:
                                                 # the same pose and field of view, fewer pixels; the spectators' video and
                                                 # the peer levels' sight (scripted.Sight) keep BROADCAST and CENTREFIELD)
 HEAD = {"fovy_deg": R.D435I_FOVY, "width": 424, "height": 240}  # the real G1's head camera: the D435i's colour camera
@@ -77,7 +79,13 @@ def head_camera(pos, T, name):
     it, so it turns with the waist and leans with the trunk (T = the pelvis's orientation x the waist's yaw, roll and
     pitch joints)."""
     p = np.asarray(pos, float) + T @ D435I_POS
-    return {"name": name, "pos": p.tolist(), "lookat": (p + T[:, 0]).tolist(), "up": T[:, 2].tolist(), **HEAD}
+    return {"name": name, "pos": p.tolist(), "lookat": (p + T[:, 0]).tolist(), "up": T[:, 2].tolist(), **HEAD,
+            "mount": HEAD_MOUNT}
+
+
+HEAD_MOUNT = {"body": "torso_link", "position_m": [round(float(x), 5) for x in D435I_POS],   # SPECLEAK 11-02 (core
+              "convention": "on the trunk (torso_link), level: looks along the trunk's +x, image up = its +z; it "  # 0.5.15):
+                            "turns with the waist's yaw and leans with the trunk"}  # /spec gives a moving camera's mount only
 
 
 def facing_home(x, y) -> float:

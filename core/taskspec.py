@@ -240,6 +240,10 @@ ENV: dict = {
                             "opponent deciding as a player seat): 'last:N' (the last N of the world container's "
                             "affinity) or a list; the worker processes without their own RO_<KIND>_<SEAT>_CPUS leave "
                             "them free (sport.toml [formats.<f>] platform_cpus)"),
+    "RO_PLATFORM_UNDERSIZE": Var("deploy", "refuse", "core 0.5.13: a real-time platform seat pinned (RO_PLATFORM_CPUS) "
+                                 "to fewer CPUs than its match's level needs (sport.toml [platform_seat] cpus / "
+                                 "level_cpus): refuse (the match does not start) or allow (a measurement; final.json "
+                                 "integrity.platform_seat.<side>.undersized)"),
     "RO_PLATFORM_SEAT": Var("deploy", "process", "core 0.5.6: how a platform seat's program runs (core/platform_seat.py): "
                             "process (the rule: its own process on RO_PLATFORM_CPUS) or inline (in the world's process; "
                             "a diagnostic, recorded as an override, never official)"),

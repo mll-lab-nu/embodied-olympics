@@ -5,6 +5,8 @@ bases loaded). Here its camera thread's steps (decide, acts_of, send) in a pract
 fielding first, the first pitch's first part held back until LATE steps past its k0: refused, its later parts not
 sent, the next view's pitch taken, the ball released before the pitch clock runs out.
 Run alone: PYTHONPATH=framework:. python -m pytest sports/baseball/tests/test_open_repitch.py (a minute)."""
+import os
+import sys
 from pathlib import Path
 
 from core import local, practice, taskspec
@@ -21,9 +23,21 @@ LATE = 40                        # control steps past its k0: the first pitch's 
 STEPS = 2000
 
 
-def test_a_refused_pitch_is_pitched_again(monkeypatch):
-    monkeypatch.setenv("PRACTICE_PLAYER_LOCAL", "partner:Partner")
-    monkeypatch.syspath_prepend(str(HERE / "practice_player"))
+def test_a_refused_pitch_is_pitched_again():
+    saved_env, saved_path = os.environ.get("PRACTICE_PLAYER_LOCAL"), list(sys.path)
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "partner:Partner"
+    sys.path.insert(0, str(HERE / "practice_player"))
+    try:
+        refused_pitch_is_pitched_again()
+    finally:
+        sys.path[:] = saved_path
+        if saved_env is None:
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        else:
+            os.environ["PRACTICE_PLAYER_LOCAL"] = saved_env
+
+
+def refused_pitch_is_pitched_again():
     taskspec.reset()
     cfg = MatchConfig(sport=SPORT.name, format="single", seats=("A",), seed=1, level=1, action_level="low")
     w = practice.PracticeWorld(PLUGIN, cfg, "A", "practice_player", 1, {"first": "opponent"})
