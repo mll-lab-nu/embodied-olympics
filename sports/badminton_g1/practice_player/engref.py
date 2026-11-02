@@ -1365,7 +1365,7 @@ class EngReference:
             score = slack if self.SERVE_AIM == "corner" else -slack
             if best is None or score > best[0]:
                 best = (score, {"scale": x["scale"], "row": x["row"], "base": "fh", "land": x["land"],
-                                "slack_s": round(float(slack), 3)})
+                                "slack_s": round(float(slack), 3), "yaw": float(x.get("yaw", 0.0))})
         if best is None:
             return None
         o = best[1]
