@@ -67,7 +67,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program, the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `champion` (the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), the strongest practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools

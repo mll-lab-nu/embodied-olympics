@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:bf830e13ec5cde821f418c8b5d64b1383e595baeed69b8162aaccca2d82f53d9",
+   "digest": "sha256:d02483f42043d18992730ab9ab0d2164646999b14dbf538baa3eeed37d09ef60",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:2cea5c2998fc60e2cc8a2050b5637f500f638649e94eb73ece8b60500208e880",
+   "digest": "sha256:ba163cf8c89e3ac5584dc20a039dc0cf0fa22fae464bb9b75e6695c58eb7f9fd",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",

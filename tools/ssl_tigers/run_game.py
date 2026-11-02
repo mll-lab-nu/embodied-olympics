@@ -15,6 +15,8 @@ The task package is <repo>/tasks/<TID> when it holds environment/sim (tools/gene
 generated into OUT/pkg first (tools/generate.py --out). Every port is a free port on 127.0.0.1 (several games may
 share a host). Writes OUT/summary.json (the result from the world's final.json, integrity, the adapters' counters),
 OUT/data/ (final.json, episode.jsonl.gz) and every process's log. The match ends as the world ends it; --wall caps it.
+After the match the world stays up until it has replayed the episode and written the graded final.json (`finalized`;
+--finalize-wait caps that wait), so summary.json's valid_trial and replay check are the service's.
 
 --env K=V (repeatable): extra environment of the world process (experiment switches a branch may read; the official
 task sets none). Sumatra's own settings are --sync (its SimulationControlModule.delay: the command-to-vision delay it
@@ -138,9 +140,13 @@ def main():
     ap.add_argument("--A", default="sumatra", help="sumatra | reference | team:NAME (builtin_players.make)")
     ap.add_argument("--B", default=None, help="duel: sumatra | reference | team:NAME")
     ap.add_argument("--level", type=int, default=2)
+    ap.add_argument("--track", choices=("engineer", "athlete"), default="engineer",
+                    help="the task's track: engineer (the low level, RobotControl) or athlete (the skills)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
     ap.add_argument("--wall", type=float, default=3 * 3600.0)
+    ap.add_argument("--finalize-wait", type=float, default=1800.0,
+                    help="seconds to wait after the match for the fresh-process replay and the graded final.json")
     ap.add_argument("--java-mem", default="3g")
     ap.add_argument("--sync", type=float, default=SB.SYNC_DEFAULT_S, help="Sumatra's command-to-vision delay (s)")
     ap.add_argument("--bot-params", default=SB.BOT_PARAMS_DEFAULT, choices=SB.BOT_PARAMS_CHOICES,
@@ -157,7 +163,7 @@ def main():
     with open(claim, "w") as f:
         f.write(socket.gethostname())
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
-    tid = TASK[a.format]
+    tid = TASK[a.format] if a.track == "engineer" else TASK[a.format].replace("-lowlevel", "")
     pkg = package(tid, out)
     srv = os.path.join(pkg, "environment", "sim")
     seats = {"A": a.A} if a.format == "match" else {"A": a.A, "B": a.B or "reference"}
@@ -172,7 +178,7 @@ def main():
     world_env = dict(base_env, **compose_env(pkg))
     world_env.update(RCB_PORT=str(port), RCB_DATA=os.path.join(out, "data"), RO_PLUGIN=os.path.join(srv, "sport",
                      "plugin.py"), RO_SEED=str(a.seed), RO_FIRST=a.first, SEAT_HOSTS="", RCB_RENDER_VIDEO="0",
-                     RCB_BROADCAST="0", RO_T0="service_start", RO_REPLAY_TIMEOUT_S="60", PYTHONUNBUFFERED="1",
+                     RCB_BROADCAST="0", RO_T0="service_start", RO_REPLAY_TIMEOUT_S=str(int(a.finalize_wait)), PYTHONUNBUFFERED="1",
                      **{f"PLAYER_MODE_{s}": "oracle" for s in seats})
     world_env.pop("RO_PLATFORM_CPUS", None)          # the compose layout's CPU numbers are the official machine's
     world_env.pop("RO_DEVWORLD_GATE", None)
@@ -185,14 +191,26 @@ def main():
                "first": a.first, "sync": a.sync, "bot_params": a.bot_params, "env": extra, "host": socket.gethostname(), "task": tid,
                "cpus": len(os.sched_getaffinity(0))}
     try:
-        P.start("world", [sys.executable, "-m", "core.serve"], cwd=srv, env=world_env)
-        url = f"http://127.0.0.1:{port}"
-        for _ in range(600):
-            try:
-                urllib.request.urlopen(f"{url}/A/spec", timeout=5).read()
+        for attempt in range(5):
+            # free_port() only finds a port that was free a moment ago: another game starting on the same host may
+            # take it first (the world then exits at once, "Address already in use"); start again on a new port
+            P.start("world", [sys.executable, "-m", "core.serve"], cwd=srv, env=world_env)
+            url = f"http://127.0.0.1:{port}"
+            up = False
+            for _ in range(600):
+                try:
+                    urllib.request.urlopen(f"{url}/A/spec", timeout=5).read()
+                    up = True
+                    break
+                except OSError:
+                    if P.p["world"].poll() is not None:
+                        break
+                    time.sleep(1)
+            if up:
                 break
-            except OSError:
-                time.sleep(1)
+            summary.setdefault("world_restarts", []).append(port)
+            port = free_port()
+            world_env["RCB_PORT"] = str(port)
         seat_py = f"{os.path.join(pkg, 'solution')}:{HERE}:/opt/sslproto"
         for s, who in seats.items():
             senv = dict(base_env, PYTHONPATH=seat_py, SIM_URL=url, SEAT=s, OMP_NUM_THREADS="1",
@@ -226,8 +244,7 @@ def main():
                     final = json.load(f)
             except (OSError, ValueError):
                 pass
-            if final.get("phase") in ("over", "done", "finished") or final.get("finalized") or \
-                    final.get("end_how") or final.get("winner_team"):
+            if final.get("finalized") or final.get("phase") in ("over", "done", "finished"):
                 break
             if not P.alive().get("world", True):
                 break
@@ -236,16 +253,25 @@ def main():
                 print(json.dumps({"wall": round(time.time() - t0), "phase": final.get("phase"),
                                   "score": final.get("score"), "steps": final.get("steps"),
                                   "alive": P.alive()}), flush=True)
-        time.sleep(5)
+        wall_s, wall_capped = round(time.time() - t0, 1), time.time() - t0 >= a.wall
+        t1 = time.time()
+        while not final.get("finalized") and time.time() - t1 < a.finalize_wait and P.alive().get("world", True):
+            time.sleep(5)
+            try:
+                with open(fpath) as f:
+                    final = json.load(f)
+            except (OSError, ValueError):
+                pass
         try:
             with open(fpath) as f:
                 final = json.load(f)
         except (OSError, ValueError):
             pass
-        summary.update({"wall_s": round(time.time() - t0, 1), "wall_capped": time.time() - t0 >= a.wall,
+        summary.update({"wall_s": wall_s, "wall_capped": wall_capped, "finalize_s": round(time.time() - t1, 1),
                         "alive_at_end": P.alive(), "final_keys": sorted(final)})
         for k in ("phase", "reason", "score", "scores", "winner", "winner_team", "end_how", "shootout", "fouls",
-                  "cards", "goals", "placements", "steps", "valid_trial", "technical_failure", "timing_invalid",
+                  "cards", "goals", "placements", "steps", "finalized", "replay_ok", "valid_trial", "technical_failure",
+                  "timing_invalid",
                   "faults", "integrity", "seats", "reaction"):
             if k in final:
                 summary[k] = final[k]

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e5dd40c30adfab63700e0fe708104a979e4b420bac200996d893179f42b6032b",
+   "digest": "sha256:bd18928fc3c82fb7d6a96d6bf11dbef813e29a607c2b4f863b500f9284a7011d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:29e0cab00a62b5f6dfaa875880b75932f35285a1666b8c3a0f478b04862cd818",
+   "digest": "sha256:c0a07913a2622c61f493f4124218cc2eadb1d509f90cf02d7664b2a0b89544ed",
    "ref": "soccer_hsl-judge@soccer-rc-12+core-0.2"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:05261efe583089560b204922c73c3081f54bc40c0a0d44062f56429a73bb63ba",
+   "digest": "sha256:97bba9f013d0ac8ba544c3c3ff320fed812b5284e831cb10038ba7e90c7cfecb",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-12+core-0.2"
   },
   "practice_player": {
-   "digest": "sha256:7d3bf64897f65fc2afca515f5219eed91b1d04c342eae98ef3b2ceb53588ed7d",
+   "digest": "sha256:3433ff70d8fe4a5b62d695a1487655357ac7a62b16b0da13390432fedb73ab01",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-player@soccer-rc-12+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:23715d09e6d4f3d341a161d53381ae00b1184233b1ae8effc063e96ddec23832",
+   "digest": "sha256:c3726f6d31e1ab7aa75ea62da298bd28937f954dd816c644a77eda7ce1e70002",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-12+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:32c604302341a41022c38a3a55902a06f7be356946926467533bdf4a4af887c4",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:b677040f58156b25b00bc03cd411cb853e0c1859a1dbdfd35bb452a143a65c3d",
+   "digest": "sha256:a481e32cbd3f4dda086849a89f4fd7d4d06ed58d36d49aad480b94789ca66b57",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",

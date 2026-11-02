@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6695a05ed47fd3da22bd4aad677d56fed8249fb32d6a7ef9db71c691c0e7cb91",
+   "digest": "sha256:571bdf50e05f231bbae41ec63fdb7324b1cc9013eb181481d0375c5517d85e0b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:0fa3eb2bbac6c7d78d35484b128af270c5ed1a0ede378106273c6ef18bf21c92",
+   "digest": "sha256:931d8abf883b551a34c14891f107b6a1ea2140f07d27b560a27395436ccbc0ed",
    "ref": "baseball-judge@baseball-g1-11+core-0.5"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4bed08a2e875d82e27afe5cce0698700a9d7d9ae6441d420c6b4ab95c76b6c35",
+   "digest": "sha256:1d11abaf98db2c62ad00dad68700d5bcdbf4748f9899bc4e3bef3f52212cafda",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:c4969235cb5a31638becff13aa3baccdbec68fd50b92d9df89fdd5bf1998ef62",
+   "digest": "sha256:76c3f0c95a0155da34f1b523367ee0d79b8560035de9a971cda53b949d84ca57",
    "in": "official_runtime",
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:fd9bc90a6666dd6063f9d303424a9574edbdbb089253b9841589f491de9173da",
+   "digest": "sha256:733f1e9745eda4b27e5181ce8b72c5bc350ce7768c70503e99154dcfec651144",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4173f200f50690a7454564b7376f45fa472396d9cd30efb22dcd7b19bb1e43f7",
+   "digest": "sha256:69f7634d5a7d721619e3b5a83bdd581861e2ef5193a71ed6584d1c0b98585e18",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -74,7 +74,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",
