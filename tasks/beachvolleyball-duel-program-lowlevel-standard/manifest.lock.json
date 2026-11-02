@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2d95014f969238a47d602e2b6a666a2dfcb93ca0d16e68f86b0391844171f245",
+   "digest": "sha256:ae2b57e89f080b7d420e8622cfe90fa47a3d097a3ff54fa5c42b8fb3742dec8b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:cd050110035873818df983c3c3fd2feae7bdb5f2a73824c3609fffb9165f46c1",
+   "digest": "sha256:6a4bd4714720a27a71f169fc4211a4d26b99e9f69553b0eeb934b0ed543973c9",
    "ref": "beachvolleyball-judge@beachvolleyball-21"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:0b0e73fc926c433b193a829902b86abcdcb4aefea7eb2ca260a7719d8dcbe5f6",
+   "digest": "sha256:c61c4c69d444850e5d18667027ba1e5064aa6e2ec77e217c6b9ed85b8325e401",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-21"
   },
   "practice_player": {
-   "digest": "sha256:f5f96656f86720da91fd00c6a48cbd515935784fb7a4b11424d007ec59811a96",
+   "digest": "sha256:d6d58014f3e7285f6e0657438d75e7946012f2c2c27b68a761ce58bd56ed8466",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-player@beachvolleyball-21"
   },
   "practice_world": {
-   "digest": "sha256:739d38d5c62456707405e9356deaf126b2524d05401ab72604f43ab127a60381",
+   "digest": "sha256:83ed536186d2e91ce42b5f1a4731205850977e90e3dda281126d9569787dac9f",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-21"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6de88f53847758a5d1a7abdc7e73ae4e9090981229b7f2da25ed8818bca48a58",
+   "digest": "sha256:dab35ae22c6255c46b4e87fa2a84221ac96dd84761eba3204738a8f1398144da",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",

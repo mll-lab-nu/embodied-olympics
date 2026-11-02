@@ -70,7 +70,11 @@ CAR = dict(
     m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.825,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
     travel_droop=0.10, mu_tyre=1.0, T_wheel_max=5880.0, CdA=0.60, T_brake_max=3000.0,
-    driven=(0.0, 0.0, 1.0, 1.0), motor_power_W=500e3, motor_ratio=8.4, motor_torque_Nm=1400.0, copv_kg_per_L=0.62)
+    driven=(0.0, 0.0, 1.0, 1.0), motor_power_W=500e3, motor_ratio=8.4, motor_torque_Nm=1400.0, copv_kg_per_L=0.62,
+    wheel_omega_max=320.0)
+# wheel_omega_max (stuntcar-12, EXPLOIT-STUNT #6: the rear wheels spun up to ~810 rad/s in the air): the motors' top
+#   speed at the wheel, 320 rad/s (est.: Tesla's announced top speed of over 250 mph, 112 m/s on the 0.352 m wheel;
+#   ~25,700 rpm at the motor through the 8.4 ratio); no motor torque spins a wheel faster
 TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.15, -0.40, 0.10)}   # COPV centres (body frame, est.): 200 L ahead of
                                                                     # the rear axle (in the trunk, on the motors), 400 L
                                                                     # in the passenger seat (11-01; was behind the seats)
@@ -238,14 +242,18 @@ def cg_full_body():
 
 def drive_torque(wheels, omega):
     """The motors' torque at the wheels (fl, fr, rl, rr; N m) for a command: the front wheels are not driven; each rear
-    wheel up to T_wheel_max, and above the base speed no more than motor_power_W / |wheel speed| (constant power)."""
+    wheel up to T_wheel_max, and above the base speed no more than motor_power_W / |wheel speed| (constant power); none
+    that would spin a wheel past wheel_omega_max (the motor's top speed; stuntcar-12)."""
     out = []
     for k, (t, w) in enumerate(zip(wheels, omega)):
         if not CAR["driven"][k]:
             out.append(0.0)
             continue
         lim = min(CAR["T_wheel_max"], CAR["motor_power_W"] / max(abs(float(w)), 1e-6))
-        out.append(float(np.clip(t, -lim, lim)))
+        t = float(np.clip(t, -lim, lim))
+        if abs(float(w)) >= CAR["wheel_omega_max"] and t * float(w) > 0.0:
+            t = 0.0                 # stuntcar-12: at the motor's top speed no torque spins the wheel faster
+        out.append(t)
     return out
 
 
@@ -679,7 +687,11 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=1.5, hold_min_tilt_deg=60.0, per_hold_s=0.15, hold_max=0.6,   # tilt 20 -> 60; 0.3 -> 0.15, 1.2 -> 0.6 (Chi 11-01)
              air_from_s=2.0, air_per_s=0.1, air_max=0.2,             # A: max 0.2 (airtime >= 4 s)
              height_from_m=4.0, height_per_m=0.1, height_max=0.3,   # H: max 0.3 (CG rise >= 7 m)
-             novelty_full=0.4, novelty_min=0.1, profile_k=16, hold_weight=0.25)
+             novelty_full=0.4, novelty_min=0.1, profile_k=16,
+             # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #1): the heading at touchdown, the body x axis to the course axis (the
+             # nearer of forward and switch), is judged from 0 deg: E minus 0.02 per deg up to 10 deg, then 0.1 per deg;
+             # beyond 45 deg the jump fails (crosswise)
+             head_soft_deg=10.0, head_per_deg_soft=0.02, head_per_deg=0.1, head_fail_deg=45.0)
 # The trick show's degree of difficulty (gen-2, Chi 10-23 evening; published in /spec scoring and RULES): from the
 # attitude trajectory between lift-off and touchdown (the true attitude and body rates, every control step), with no
 # axis labels and no trick list: any manoeuvre the car can fly counts.
@@ -705,10 +717,11 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #   diversity (Event.total): the counted jumps (trickopen and trick: 2, the FIS Big Air rule of 11-01: the best two
 #     scored jumps of different tricks, "different" judged by novelty) each score points x novelty, novelty =
 #     min(1, max(0.1, d / 0.4)) with d the smallest trajectory distance to the jumps counted before it; the jumps and
-#     their order that give the highest total count. d (0-1) = 0.75 x the rotation-axis profile distance (the counted
-#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates) + 0.25 x the hold
-#     distance (gravity's direction in the body during the longest hold; 1 when only one holds); a left-right mirror of a
-#     jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0)
+#     their order that give the highest total count. d (0-1) = the rotation-axis profile distance (the counted
+#     segments' axes sampled at 16 points along the rotation; 1 when only one of the two rotates); a left-right mirror of
+#     a jump is the same jump (d = the smaller of the two), and 2 vs 3 rolls the same way are near-duplicates (d ~ 0).
+#     stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #4): a held attitude does not make a jump a different trick (it was 0.25 of d:
+#     a straight hop and the same hop with a hold counted 0.625); holds keep their value inside the jump's own D
 # The display label (trick_name, signature) stays the completed units per body axis; it does not score.
 AXES = ("roll", "pitch", "yaw")
 INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
@@ -867,10 +880,6 @@ def _mirror_axis(a):            # left-right mirror (y -> -y): the body rate is 
     return [-a[0], a[1], -a[2]]
 
 
-def _mirror_g(g):               # gravity in the body is a polar vector: (x, y, z) -> (x, -y, z)
-    return [g[0], -g[1], g[2]]
-
-
 def _dist_one(a, b):
     pa, pb = a.get("profile") or [], b.get("profile") or []
     if not pa and not pb:
@@ -879,21 +888,12 @@ def _dist_one(a, b):
         rot = 1.0
     else:
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
-    ga, gb = a.get("hold_g"), b.get("hold_g")
-    if ga is None and gb is None:
-        hold = 0.0
-    elif ga is None or gb is None:
-        hold = 1.0
-    else:
-        hold = float(np.linalg.norm(np.array(ga) - np.array(gb))) / 2.0
-    w = SCORE["hold_weight"]
-    return (1.0 - w) * rot + w * hold
+    return rot                  # stuntcar-12: rotations only (a hold does not make a different trick; Chi 11-02)
 
 
 def trajectory_distance(a, b):
     """The distance (0-1) of two jumps' measured content (see SCORE): the smaller of the plain and the mirrored one."""
-    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []],
-              hold_g=None if b.get("hold_g") is None else _mirror_g(b["hold_g"]))
+    mb = dict(profile=[_mirror_axis(x) for x in b.get("profile") or []])
     return round(min(_dist_one(a, b), _dist_one(a, mb)), 4)
 
 
@@ -960,6 +960,17 @@ def dd_of(c, j, turns):
     return 1.0 + 0.1 * max(0, len(row) - 2) + (0.3 if any(v["kind"] == "semi" for v in row) else 0.0) + SCORE["dd_turn"] * turns
 
 
+def heading_error_deg(psi_deg):
+    """The heading's distance (deg, 0-90) to the course axis, forward or switch (the nearer of +x and -x)."""
+    return abs(((float(psi_deg) + 90.0) % 180.0) - 90.0)
+
+
+def heading_deduction(err_deg):
+    """E's heading deduction (stuntcar-12, Chi 11-02): 0.02 per deg up to 10 deg, then 0.1 per deg (the fail line above)."""
+    sc = SCORE
+    return sc["head_per_deg_soft"] * min(err_deg, sc["head_soft_deg"]) + sc["head_per_deg"] * max(0.0, err_deg - sc["head_soft_deg"])
+
+
 class Jump:
     def __init__(self, index, t):
         self.index, self.airborne_t = index, t
@@ -972,6 +983,7 @@ class Jump:
         self.rot = np.zeros(3)                  # the body-rate integral (rad) about body x, y, z in the air
         self.qs, self.ws = [], []               # the attitude (w, x, y, z) and body rates every control step in the air
         self.lift = 0
+        self.over = set()                       # stuntcar-12: the row's vehicles some part of the car passed over in the air
 
 
 def jump_confirmed(run, j):
@@ -1151,18 +1163,23 @@ class Run:
                 hit = hit or (self.m.geom(other).name or f"geom{other}")
         return tyre, hit
 
-    def _clearance(self, row):
+    def _clearance(self, row, over=None):
+        """The smallest height of the car's hull corners and tyre bottoms above a vehicle's top while over its footprint
+        (1e9: never over one); the names of the vehicles passed over go into `over` (stuntcar-12)."""
         d, m = self.d, self.m
         g = m.geom("hull").id
         R = d.geom_xmat[g].reshape(3, 3)
         sz = m.geom_size[g]
-        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
-        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]
-        best = 1e9
+        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 0, 1) for b in (-1, 1) for c in (-1, 1)]
+        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]   # stuntcar-12: + the hull's
+        best = 1e9                                                    # mid-length edges (a car centred over a narrow
+                                                                      # vehicle has no corner or tyre over it)
         for v in row:
             for p in pts:
                 if v["x_min"] <= p[0] <= v["x_max"] and v["y_extent"][0] <= p[1] <= v["y_extent"][1]:
                     best = min(best, float(p[2]) - v["height"])
+                    if over is not None:
+                        over.add(v["name"])
         return best
 
     def _referee(self):
@@ -1190,7 +1207,7 @@ class Run:
         if cur is not None and cur.mt["touchdown_t"] is None:
             cur.qs.append(np.array(d.qpos[3:7], dtype=float))
             cur.ws.append(np.array(d.qvel[3:6], dtype=float))
-            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
+            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"], cur.over))
             if (c.get("flat") and any(tyre) and (t - cur.airborne_t < SCORE["jump_min_air_s"]
                                                  or cur.mt["max_height"] - cur.z0 < SCORE["jump_min_rise_m"])):
                 self.jumps.pop()                         # gen-2 flat formats: a hop shorter than 0.3 s or lower than
@@ -1270,7 +1287,17 @@ class Run:
             res["turns"] = meas[2]["roll"]
         row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
         td = mt["touchdown_x"]
-        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end
+        # stuntcar-12 (Chi 11-02, EXPLOIT-STUNT #2): the row is cleared only by a jump that lifted off before it and passed
+        # some part of the car (a hull corner or a tyre) over every vehicle's footprint, clear of its top; driving round
+        # the row on the floor and hopping past it clears nothing
+        missed = [v["name"] for v in spec_j["row"] if v["name"] not in j.over]
+        early = (not spec_j["row"] or mt["liftoff_x"] is None
+                 or mt["liftoff_x"] < min(v["x_min"] for v in spec_j["row"]))
+        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end and not missed and early
+        if missed:
+            res["not_over"] = missed
+        if mt["touchdown_heading_deg"] is not None:
+            res["heading_err_deg"] = round(heading_error_deg(mt["touchdown_heading_deg"]), 2)
         fail = None
         line = c.get("takeoff_line")
         if td is None:
@@ -1279,6 +1306,10 @@ class Run:
             fail = f"took off past the take-off line ({mt['liftoff_x'] - line:.2f} m)"
         elif not res["cleared"]:
             fail = "did not clear the row"
+            if not early:
+                fail += " (lifted off past its first vehicle)"
+            elif missed:
+                fail += f" (never over {', '.join(missed)})"
         elif not c.get("flat") and mt["peak_g"] > sc["peak_fail_g"]:   # gen-2 flat formats (Chi 10-22, option c): no hard
             fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"   # g line; the load only deducts
         elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
@@ -1288,6 +1319,9 @@ class Run:
             if abs(rel_pitch) > sc["pitch_land_max_deg"] or abs(mt["touchdown_roll_deg"]) > sc["roll_land_max_deg"]:
                 fail = (f"landed tilted (beyond {sc['pitch_land_max_deg']:.0f} deg pitch or {sc['roll_land_max_deg']:.0f} deg "
                         "roll to the surface)")
+            elif res.get("heading_err_deg") is not None and res["heading_err_deg"] > sc["head_fail_deg"]:
+                fail = (f"landed across the course (heading {res['heading_err_deg']:.0f} deg off the course axis, beyond "
+                        f"{sc['head_fail_deg']:.0f} deg)")
         pad = c["pad"]
         miss = None
         if pad is not None and td is not None:
@@ -1312,6 +1346,8 @@ class Run:
         att = max(abs(rel_pitch), abs(mt["touchdown_roll_deg"]))
         if att > sc["att_ok_deg"]:
             ded["attitude"] = round(0.1 * (att - sc["att_ok_deg"]), 3)
+        if res.get("heading_err_deg") is not None and res["heading_err_deg"] > 0.0:
+            ded["heading"] = round(heading_deduction(res["heading_err_deg"]), 3)
         if mt["four_wheels_t"] is None or mt["four_wheels_t"] - mt["touchdown_t"] > sc["four_wheels_s"]:
             ded["four_wheels"] = 1.0
         if mt["wheel_lift"]:
@@ -1546,7 +1582,8 @@ def public_spec(course):
         version=VERSION, level=course["level"], format=course["format"], course=course,
         car=dict(CAR, tanks_body_frame=TANKS, tank_axis=TANK_AXIS, cg_full_body=cg_full_body(), steer_max_rad=STEER_MAX,
                  drive="rear-wheel drive: one motor per rear wheel (fl, fr not driven: their torque is ignored), each "
-                       "up to T_wheel_max at the wheel and motor_power_W above its base speed"),
+                       "up to T_wheel_max at the wheel and motor_power_W above its base speed, none past "
+                       "wheel_omega_max (the motor's top speed)"),
         nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5),
                       circuit=n[4]) for n in NOZZLES],
         groups=GROUPS, circuits=CIRCUITS,

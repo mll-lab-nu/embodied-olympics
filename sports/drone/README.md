@@ -1,5 +1,14 @@
 # drone: drone racing (FAI F9U)
 
+Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; Chi: a program
+that misses a gate should not fly blind): in flight the observation carries the referee's count of the gates passed in
+order, `gates_passed` (a gate missed, passed out of order or backwards is not counted, so the count stays until the
+missed gate is passed), and the number of the gate to pass next, `next_gate` (`plugin.IN_FLIGHT_TIMING = "count"`).
+Revisions 14-17 gave only the timing system's passes of gate 1 (`lap`, `lap_times`) until the flight was over. Still not
+reported in flight: the other gates' times (`gate_times`, after the flight), any position, velocity or gate coordinate.
+The camera reference (and the match's L1 and L2, the same program) use the referee's count instead of their own
+(`PassCounter`, kept as the fallback when an observation has no count). World, rules, score and interface unchanged.
+
 Revision 16 (`drone-race-16+core-0.2`, 2026-11-02, DRONESCORE; Chi: keep the difficulty, rank the flights that do not
 finish): the racing score is the best round's course progress (`race.course_progress`, F9U C.6.3 Option 1): a finished
 round 1 + (180 s - its time) / 180 s as before, an unfinished one (its gate crossings in order + 0.5 x (180 s - the time
@@ -16,8 +25,8 @@ Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the E
 racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
 and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
 vibration and per-round biases; the last 32 samples in each observation), the flight controller's own Mahony attitude
-estimate, battery and rotor speeds. In flight the race's timing system gives only the passes of gate 1 (`lap`,
-`lap_times`); the per-gate calls come after the flight (`plugin.IN_FLIGHT_TIMING`). /spec `start.position_m_by_slot`
+estimate, battery and rotor speeds. In flight the race's timing system gave only the passes of gate 1 (`lap`,
+`lap_times`); the per-gate calls came after the flight (`plugin.IN_FLIGHT_TIMING`; revision 18 adds the count). /spec `start.position_m_by_slot`
 gives the start pads. The camera reference localizes itself (`builtin_players.Nav`: an error-state Kalman filter over
 the IMU, the vehicle's drag model and gate fixes from the camera; `PassCounter`); so do the match's L1 and L2. The
 platform's own controllers (the high level's `fly`, the fly diagnostic), the RL opponent L3 (declared DP2) and the

@@ -375,8 +375,9 @@ def test_unchanged_commands_do_not_flood_the_events():
 # ------------------------------------------------------------------------------------------------ the oracle
 def test_engineer_oracle_drives_to_a_pose():
     """builtin_players.BaseDriver (the Engineer reference's base controller) brings a robot to a goal pose through the
-    local velocity alone, as the oracle's loop does (an observation every 8 control steps, its command taking effect 2
-    steps later): within 2 cm and 0.03 rad, without overshooting the goal by more than 5 cm."""
+    local velocity alone, as the oracle's loop does (an observation every 3 control steps, its command taking effect 2
+    steps later; soccer_ssl-11: the oracle waits DECISION_EVERY_S after a decision): within 2 cm and 0.03 rad, without
+    overshooting the goal by more than 3 cm."""
     import builtin_players as BP
 
     m, low = build_low()
@@ -391,7 +392,7 @@ def test_engineer_oracle_drives_to_a_pose():
         if pending is not None and pending[0] == k:
             T.act(m, low, "A", pending[1])
             pending = None
-        if k % 8 == 0:
+        if k % 3 == 0 and pending is None:
             st = m.observe("A")["robots"]["3"]
             bot = BP.Bot(tuple(st["pose"][:2]), st["pose"][2], tuple(st["vel"][:2]), st["vel"][2])
             pending = (k + 2, rc({"id": 3, "move_command": {"local_velocity": drv.command(3, bot)}}))
@@ -401,7 +402,7 @@ def test_engineer_oracle_drives_to_a_pose():
         over = max(over, along - d0)
     p, v = m.w.robot_pose(rid)
     assert math.hypot(p[0] - goal[0], p[1] - goal[1]) < 0.02 and abs(math.remainder(p[2] - goal[2], 2 * math.pi)) < 0.03, p
-    assert over < 0.05, over
+    assert over < 0.03, over
 
 
 def test_engineer_oracle_plays_through_the_low_level():

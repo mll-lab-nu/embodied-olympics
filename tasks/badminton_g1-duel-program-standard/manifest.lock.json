@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:09f3eb311666268212dc2bdbf70d42bf5944b33e8148c4ae31e9704439cc3e3e",
+   "digest": "sha256:f79bafac882f75fcae907b6de8ad333466dd324c45aa869c9c77ed76543bc9df",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:add878fd81a1ec754b2052f3e60f987aef7c926a5e941fac88696c89c4241e38",
+   "digest": "sha256:3157e35058b81a3486b171c33818743007f32b454320e8b11a260caee3a9c57d",
    "ref": "badminton_g1-judge@badminton-g1-4+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:68db5c56efa9f5662d22d73dc12a34efb4738031e576e4177994566fb62bd5dc",
+   "digest": "sha256:419837c7fe8e685d7e9e1678318ce6943eb2457bcaa236a60626475b24376185",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-4+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:6c79ec8efec52b353f027976d8240d564caf41dc2695c0f5535db87c006b4a24",
+   "digest": "sha256:33e5ab1450dcad044540cdb3a2294e9bf916881165818900c4ba998e35d1ce7b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-4+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:e3c80fe349a83afd1ea8c6b63bf4e6cc41a7c929d8733c99101197e8352ce1ef",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:373ba1413e31b850f73032cd9f6186f15b2b5e4f4aa9dfc667a1a0e62ddb2893",
+   "digest": "sha256:eaa076c3cc6cfaa24e4b8afa73313acb6b077b950ba4ac7aefd30e3cf292175d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",

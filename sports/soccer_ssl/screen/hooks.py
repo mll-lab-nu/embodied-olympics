@@ -38,6 +38,16 @@ VARIANTS = {
     # simulation protocol, its moves lowered to local velocities by builtin_players.BaseDriver (the Engineer oracle)
     "reference_low": dict(team="reference_low"),
     "reference_low_lead03": dict(team="reference_low", opts=dict(lead=0.03)),   # the first driver (10-21: 4/0/1 vs L1)
+    "shootonly_low": dict(team="shootonly_low"),
+    "allchase_low": dict(team="allchase_low"),
+    # the Engineer reference with one ability taken away (the card's C1-C4; only this team's robots and decisions, never
+    # the scripted team's: step1_soccer_ssl_1101_zh.md 3 for what a shared switch did)
+    "c1_kick2": dict(team="reference_low", kick_scatter=2.0),                   # C1 the kicker's scatter doubled
+    "c2_lag": dict(team="reference_low", opts=dict(lag=0.16, lookahead=0.0)),   # C2 the world 0.2 s old, uncompensated
+    "c2_noise2": dict(team="reference_low", opts=dict(ball_noise=0.02)),        # C2 2 cm of ball position noise
+    "c2_noise5": dict(team="reference_low", opts=dict(ball_noise=0.05)),        # C2 5 cm
+    "c3_swarm": dict(team="reference_low", opts=dict(roles="swarm")),           # C3 everyone chases the ball
+    "c4_noguard": dict(team="reference_low", opts=dict(crash_guard=False)),     # C4 no crash guard (this team only)
     # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).
     # (Until 10-12 the replicas added 0.1 mm ball noise, which also switched the velocity to 0.1 s differences of
     # positions: a real impairment on L2, -2.1 goals/match; replaced.)
@@ -51,8 +61,13 @@ VARIANTS = {
     "idle": dict(team="idle"),
     "ref_shoot0": dict(team="reference", opts=dict(shoot_range=0.0)),   # the reference before 10-12 (no shooting rule)
     "ref_shoot1": dict(team="reference", opts=dict(shoot_range=5.5, shoot_margin=-0.15)),   # calibration probes
-    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4)),   # = the reference now
-    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4)),
+    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                   shoot_always=False)),   # the reference of 10-12 to soccer_ssl-10a
+    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                      shoot_always=False)),
+    # soccer_ssl-11's two changes apart (sslref_1101_zh.md): the Engineer reference with the former shooting rule
+    "reference_low_rule10a": dict(team="reference_low", opts=dict(shoot_range=6.5, shoot_margin=-0.4, shot_reach=6.0,
+                                                                  shoot_always=False)),
     "a1_weak": dict(team="reference", opts=dict(ball_noise=0.01)),
     "a1_strong": dict(team="reference", opts=dict(ball_noise=0.05)),
     "a2_weak": dict(team="reference", opts=dict(roll_dec=0.675)),

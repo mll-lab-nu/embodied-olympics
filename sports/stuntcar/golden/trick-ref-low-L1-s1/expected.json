@@ -1,8 +1,8 @@
 {
  "expect": {
-  "state_sha": "7caf94af4052d94edc87455ab4f7913134e8702c2c49426c3fa157f6d6d98c5f",
+  "state_sha": "3b51af4ef99e22fe4e5b3cfdedde98f1fb3b9eb9dc7909634953095ac3a871a2",
   "scores": {
-   "A": 29.937
+   "A": 29.901
   },
   "winner": null,
   "k": 4376

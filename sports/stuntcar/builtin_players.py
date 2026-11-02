@@ -864,6 +864,9 @@ class FlatPilot:
     H_TD = -0.07              # m: the wheels hang ~0.07 m lower in the air (spring sag), so they touch at h ~ +0.07
     KP_Y, KD_Y = 3.0, 3.5     # the line (y = line_y): wanted side acceleration per m and per m/s
     WN_YAW = 3.0              # rad/s heading loop (front yaw nozzles)
+    YAW_A_FRAC = 0.8          # stuntcar-12 yaw_turn: brake at this share of the yaw acceleration measured while spinning up
+    YAW_KR = 8.0              # 1/s: the yaw turn's rate loop
+    YAW_A_NOM = 2.0           # rad/s^2: the front jets' yaw acceleration assumed until it is measured
     BANK_MAX = math.radians(40.0)  # the line's lift tilt limit
     TILT_H = 1.0              # m: below this the tilt limit falls to 8 deg at touchdown
 
@@ -898,6 +901,7 @@ class FlatPilot:
         self.roll_base = 0.0
         self.push = None            # (t_end, throttle)
         self.yawj = None            # (t_end, left, right)
+        self.yawt = None            # stuntcar-12: a closed-loop yaw turn to the course axis (yaw_turn)
         self.reorient_after = None  # (t, duration)
         self.roll_pending = None    # a roll that starts at the top of the climb
         self.pitch_prof = None      # (11-01, measurement tricks) a flip: (t0, duration, angle) on the integrated body-y rate
@@ -950,6 +954,10 @@ class FlatPilot:
             if cmd.get("at_vz") is not None:            # (11-01) open them at the top of the climb, like a roll
                 self.yawj = None
                 self.yaw_pending = dict(cmd, vz_top=-1e9)
+        elif k == "yaw_turn":                          # stuntcar-12: turns x 360 deg about the vertical, ending on the
+            sgn = -1.0 if cmd.get("side", "right") == "right" else 1.0   # course axis (forward or switch), from lift-off
+            self.yawt = dict(ang=sgn * 2 * math.pi * float(cmd.get("turns", 1.0)), frac=float(cmd.get("a_frac", self.YAW_A_FRAC)),
+                             t0=None, psi=None, psi_u=None, target=None, r0=0.0, a=None)
         elif k == "flip":                              # (11-01, measurement) front (nose down) or back, at the climb's top
             sgn = 1.0 if cmd.get("side", "front") == "front" else -1.0
             self.pitch_pending = dict(ang=sgn * 2 * math.pi * float(cmd.get("turns", 1.0)), dur=float(cmd.get("duration", 1.4)),
@@ -968,7 +976,7 @@ class FlatPilot:
         elif k == "main":
             self.main = (t + float(cmd.get("duration", 1.0)), float(cmd.get("throttle", 1.0)))
         elif k == "cut":
-            self.vert = self.land = self.roll_prof = self.push = self.yawj = self.main = None
+            self.vert = self.land = self.roll_prof = self.push = self.yawj = self.main = self.yawt = None
 
     # ------------------------------------------------------------------ helpers
     def supply_scale(self, p_tank):
@@ -1212,6 +1220,12 @@ class FlatPilot:
                     self.tilt = None
             if ax != 0.0:
                 pitch_ref = -heading * float(np.clip(math.atan2(ax, gz), -tilt_max, tilt_max))
+            if self.yawt is not None and R[2, 2] > 0.5:  # stuntcar-12: during a yaw turn the wanted side force is
+                psi = math.atan2(R[1, 0], R[0, 0])     # taken into the turning body (bank on body y, pitch on body x);
+                aby = -math.sin(psi) * ax + math.cos(psi) * ay   # the plain bank above assumes the car along the course
+                abx = math.cos(psi) * ax + math.sin(psi) * ay
+                bank = -float(np.clip(math.atan2(aby, gz), -tilt_max, tilt_max))
+                pitch_ref = -float(np.clip(math.atan2(abx, gz), -tilt_max, tilt_max)) + math.radians(-1.0) * math.cos(psi)
             err = bank - math.atan2(R[2, 1], R[2, 2]) if R[2, 2] > 0.0 else 0.0
         wn, ze = self.WN, self.ZETA
         tx = float(np.clip(self.Ix * (ra + wn * wn * err + 2 * ze * wn * (rr - om[0])), -self.TX_MAX, self.TX_MAX))
@@ -1263,6 +1277,8 @@ class FlatPilot:
             return
         if not air:
             return
+        if self.yawt is not None and R[2, 2] > 0.5 and self._yaw_turn(u, R, om, t):
+            return
         w = self.WN_YAW
         if R[2, 2] > 0.5:
             psi = math.atan2(R[1, 0], R[0, 0])
@@ -1274,6 +1290,34 @@ class FlatPilot:
             arm = self.yaw_arm[k] * self.F[k]
             if arm * tz > 0:
                 u[k] = float(np.clip(tz / arm, 0.0, 1.0))
+
+    def _yaw_turn(self, u, R, om, t):
+        """stuntcar-12 (EXPLOIT-STUNT #1: the open-loop yaw jets of the old yaw 360 landed 48 of 89 jumps crosswise): the
+        turn's heading tracked to the course axis + turns x 360 deg from lift-off: full jets up to the rate from which the
+        car still stops on the target at YAW_A_FRAC of the yaw acceleration measured while spinning up, then that rate
+        down to the target (the heading hold takes over once it is reached). -> True while the turn has the jets."""
+        yt = self.yawt
+        psi = math.atan2(R[1, 0], R[0, 0])
+        wz = float((R @ np.asarray(om, float))[2])      # the heading rate (world vertical)
+        if yt["psi_u"] is None:
+            yt.update(t0=t, psi=psi, psi_u=psi, r0=wz, target=round(psi / math.pi) * math.pi + yt["ang"])
+        else:
+            yt["psi_u"] += (psi - yt["psi"] + math.pi) % (2 * math.pi) - math.pi
+            yt["psi"] = psi
+        e = yt["target"] - yt["psi_u"]
+        if yt["a"] is None and t - yt["t0"] >= 0.4:      # spun up at full jets for 0.4 s (the valve lag included)
+            yt["a"] = max(0.5, abs(wz - yt["r0"]) / (t - yt["t0"]))
+        a = yt["frac"] * (yt["a"] or self.YAW_A_NOM)
+        if abs(e) < math.radians(2.0) and abs(wz) < 0.15:
+            self.yawt = None
+            return False
+        r_d = math.copysign(min(math.sqrt(2 * a * abs(e)), 3.0 * abs(e) + 1e-9), e)
+        tz = self.Iz * self.YAW_KR * (r_d - wz)
+        for k in self.YAW:
+            arm = self.yaw_arm[k] * self.F[k]
+            if arm * tz > 0:
+                u[k] = float(np.clip(tz / arm, 0.0, 1.0))
+        return True
 
 
 
@@ -1299,7 +1343,15 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     # heading loop catches the rotation before touchdown (in-process, a 1-step lead, trickopen L1-L3 x seeds 1-20: the
     # yaw jumps land 54/71, was 46/78; event mean 37.3, was 32.5; >= 19 in 18 / 19 / 18 of 20 events; H 9 m with 1.8 s
     # of the jet drifted out of the corridor at L1, H 8 m with a harder brake landed less)
-    "yaw360": dict(H=9.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # stuntcar-12 (Chi 11-02, the heading at touchdown judged; EXPLOIT-STUNT: the open-loop 2.0 s jet above landed 48 of
+    # 89 jumps more than 45 deg across): the turn tracked from lift-off to the course axis + 360 deg (FlatPilot
+    # yaw_turn); "yaw360_open" keeps the old open-loop jet (measurement only)
+    "yaw360": dict(H=9.0, v_up=13.0, roll=None, yaw=None, yaw_turn=("right", 1.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # yaw180t (stuntcar-12): the tracked half turn, landing switch (backwards along the course); the retry after a
+    # yaw 360 that did not land (the 360 needs most of the ~4 s flight with the front jets' ~1.3-2.1 rad/s^2: on the
+    # seeds whose jets are weak it over- or under-turns, a half turn lands)
+    "yaw180t": dict(H=9.0, v_up=13.0, roll=None, yaw=None, yaw_turn=("right", 0.5), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    "yaw360_open": dict(H=9.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "roll_yaw": dict(H=6.5, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, yaw_at=(1.0, 6.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip_back": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("back", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
@@ -1347,7 +1399,8 @@ class FlatReference:
         if self.fmt == "trickopen":                 # Chi 11-01 (FIS Big Air): 3 scored runs, the best two different
             # tricks count (novelty: a roll and a yaw rotation are far apart; a left-right mirror is the same trick): a
             # left roll (it lands softer than the right one with the centre of mass right of the centreline), a yaw 360,
-            # then a retry of the one that did not land, else the right roll (it replaces the left only if it scores
+            # then a retry of the one that did not land (stuntcar-12: a yaw 360 that did not land is retried as a
+            # tracked half turn, yaw180t), else the right roll (it replaces the left only if it scores
             # more). The 690 bar fill (11-01, final): the air 180 often does not land at L1 (a short flight)
             if k == 1:
                 return "roll_left"
@@ -1356,7 +1409,7 @@ class FlatReference:
             if not landed & {"roll_right_1", "roll_left_1"}:
                 return "roll_left"
             if not any(str(x).startswith(("yaw_right_3", "yaw_right_5", "yaw_left_3", "yaw_left_5")) for x in landed):
-                return "yaw360"
+                return "yaw180t"                # stuntcar-12: the yaw 360 did not land (heading judged): a half turn
             return "roll"
         if k == 1:
             return "roll"
@@ -1433,6 +1486,8 @@ class FlatReference:
                 P.request({"type": "tilt", "deg": deg, "duration": dur, "at_vz": at_vz}, t)
             if tr.get("yaw_at"):                        # yaw jets from the climb's top: (seconds, at_vz)
                 P.request({"type": "yaw_jets", "left": 1.0, "right": 0.0, "duration": tr["yaw_at"][0], "at_vz": tr["yaw_at"][1]}, t)
+            if tr.get("yaw_turn"):                      # stuntcar-12: a closed-loop yaw turn from lift-off (side, turns)
+                P.request({"type": "yaw_turn", "side": tr["yaw_turn"][0], "turns": tr["yaw_turn"][1]}, t)
             s["phase"], s["t_hop"] = "launch", t
         elif s["phase"] == "launch" and not any(ins["tyre_contact"]):
             s["phase"], s["t_lo"] = "air", t

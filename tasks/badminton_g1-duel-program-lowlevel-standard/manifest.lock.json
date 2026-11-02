@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2451998895ecd20f6aef8cbc6232a50ceef74b1c25eded825b4b9b193b017839",
+   "digest": "sha256:48adde3b25c5ef1c55c335da740d17f9a7d07b32cb8629a7ed61fe9787681842",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:0e08cc46591bc7e0f5850bef1b6d4b61ca0645a646c6c94cf80bad2b1778ce31",
+   "digest": "sha256:9784cbd59dd2387364ac7062c940d50bfdda5ed8c10d47d091cae8be0de91039",
    "ref": "badminton_g1-judge@badminton-g1-4+core-0.4"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6f3eb43d2dbb08aa3929e85dc45bb2f9c13d3e0e0997a6edd477e06052eb1c55",
+   "digest": "sha256:2cca7aa9a7f9624ab1cb4f9a44b83f2ea950ea0ae31a05629218ddb0b09b8e56",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-4+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:6c79ec8efec52b353f027976d8240d564caf41dc2695c0f5535db87c006b4a24",
+   "digest": "sha256:33e5ab1450dcad044540cdb3a2294e9bf916881165818900c4ba998e35d1ce7b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-4+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:945e1a15a64ec45a3314cd4eb39b001c74f0fc587232e499485294050ece1b25",
+   "digest": "sha256:5604425e2393d9069e2fa758218618830d06d753276a24592ed9150a40405c1a",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-4+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:e3c80fe349a83afd1ea8c6b63bf4e6cc41a7c929d8733c99101197e8352ce1ef",
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e0f5a1bf7d82b0cb92d070910b5829585edee20a5486971c2e47c0f3e617b8d4",
+   "digest": "sha256:2d03d15a4e25b96e7704325ab921002dc1e32237b68953423f0a526c63501c8e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",

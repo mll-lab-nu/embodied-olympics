@@ -195,8 +195,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     """practice.sidecar.exposes: public_and_practice_player when the sidecar offers the sport's declared black-box practice player
     (sport.toml [devworld.practice_player]), else public_only (framework/task/practice.py checks either)."""
     from . import practice as practice_mod  # noqa: PLC0415
-    n = practice_mod.practice_player_decl(d)
-    offers = n is not None and n["name"] in (ctx.get("sidecar_opponents") or [])
+    offers = any(x in (ctx.get("sidecar_opponents") or []) for x in practice_mod.practice_player_names(d))   # or a variant
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 

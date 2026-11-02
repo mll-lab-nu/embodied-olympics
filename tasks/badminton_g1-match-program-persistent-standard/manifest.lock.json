@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b6a34e4ca99b72706c2a011141381df3e16ca65d2c9d41302ecfa0d53c18e433",
+   "digest": "sha256:65d66e78d734637c229c1ec140ae6d1846065bc32870ceb7e01394269bbdded0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.15"
+   "ref": "eo-host@0.5.17"
   },
   "judge": {
-   "digest": "sha256:dceaeb43e762d1c922eef24603e610f54ad2eba5322c1f8607dcad1d8e1d9c2b",
+   "digest": "sha256:1cdd2c41910cb8d9ddc068c74e91acdc61e3bd1821ff527708caf443f4aa4092",
    "ref": "badminton_g1-judge@badminton-g1-4+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:70bb92301247c38fca4b6b1182708f86a88be2ec4fd9819bf45d9b760168b992",
+   "digest": "sha256:e6c8b7cfc8ba47c2aa13dacb7c147d008415740f496e745885f52c900f060d9f",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-4+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:6c79ec8efec52b353f027976d8240d564caf41dc2695c0f5535db87c006b4a24",
+   "digest": "sha256:33e5ab1450dcad044540cdb3a2294e9bf916881165818900c4ba998e35d1ce7b",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-4+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.15"
+   "ref": "renderers@0.5.17"
   },
   "robot_assets": {
    "digest": "sha256:e3c80fe349a83afd1ea8c6b63bf4e6cc41a7c929d8733c99101197e8352ce1ef",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a9ef4c21a77a1b7f8f1988e943b94323edb0c13d0983b1cec79e03726dc83302",
+   "digest": "sha256:1f08956f85640ad67015072a41bb405fe954d25d607522c24623c57c2b8c7549",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -84,7 +84,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.15",
+  "core": "0.5.17",
   "gaps": [
    {
     "path": "slots.first.meaning",
