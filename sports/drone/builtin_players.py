@@ -1626,9 +1626,11 @@ class Planner:
             if s_gate > -0.2:
                 model = cmap.shutter_model.get(num)
                 wait = model is None
-                if self.shared and self.queue_ahead(tr, pos):
+                w0 = self.wait_t0.get(num) if self.wait_num == num else None
+                self.impatient = (self.shared and w0 is not None and t_now - w0 > self.WAIT_GIVEUP_S)
+                if self.shared and not self.impatient and self.queue_ahead(tr, pos):
                     self.busy_until = t_now + self.ZONE_CLEAR_S   # another drone in the approach: it goes first
-                if self.shared and t_now < self.busy_until and s_gate > 1.5:
+                if self.shared and not self.impatient and t_now < self.busy_until and s_gate > 1.5:
                     wait = True
                 if not wait:
                     cap2, wait, y = self._shutter_cap(path[j:], v[j:], ds[j:], tr, model, t_now, s_gate, num)
@@ -1638,7 +1640,11 @@ class Planner:
                     if not wait and cap2 is not None:
                         vmax = min(vmax, cap2)
                         mode = "timed"
+                if not wait:
+                    self.wait_num = None                  # going: the wait clock restarts at the next wait
                 if wait:
+                    if self.wait_num != num:              # revision 20: how long it has waited for this gate
+                        self.wait_num, self.wait_t0 = num, {num: t_now}
                     hold = self._hold_point(tr, cmap, pos)
                     ih = j + int(np.argmin(np.linalg.norm(path[j:] - hold, axis=1)))
                     if np.linalg.norm(hold - pos) < 2.0 or ih <= j + 5 or s_gate < float(tr.center @ tr.normal
@@ -1675,7 +1681,12 @@ class Planner:
     QUEUE_GAP_M = 3.0                             # shared heats: wait this far behind a drone seen in the approach
 
     ZONE_LAT_M, ZONE_CLEAR_S = 3.0, 1.0           # a shutter gate's approach: one drone at a time
+    WAIT_GIVEUP_S = 12.0                          # revision 20: waiting this long for one shutter gate (in a shared
+    wait_num, wait_t0, impatient = None, {}, False   # heat), it stops yielding (queue, start rank) and takes the next
+                                                  # window as the first in line (the heats of 11-02 stalled 40 s+)
     HOLD_SIDE_M = 1.0                             # shared heats: a hold point this far beside the axis (rank > 0)
+    HOLD_EXTRA_MAX = 2.5                          # revision 20: at most this much further back by the start rank
+                                                  # (further, the shutter is too small in the image to time it)
     HOLD_MAX_M, HOLD_CLEAR_M = 10.0, 3.0          # a hold point at most this far before its gate, this far from any
                                                   # other gate's centre
 
@@ -1697,7 +1708,8 @@ class Planner:
         """Where to wait for a shutter: HOLD m before the gate on its axis (shared heats: further back by the start
         rank, and QUEUE_GAP_M behind the last drone seen waiting there), nearer when a panel stands there."""
         c, n = tr.center, tr.normal
-        dist = self.HOLD + self.hold_extra
+        impatient = getattr(self, "impatient", False)
+        dist = self.HOLD + (0.0 if impatient else min(self.hold_extra, self.HOLD_EXTRA_MAX))
         if self.los_hold and tr.near_w == 0.0 and self.pos is not None:
             # revision 14: a gate seen only from afar has an uncertain axis (a far fit's yaw can be off by tens of
             # degrees): wait on the line of sight to it, where it stays in view and the near views fix its axis
@@ -1708,7 +1720,7 @@ class Planner:
         if self.shared and self.rank:             # its own spot: further back by its start rank and to one side
             lat = np.array([-n[1], n[0], 0.0])    # (odd ranks left, even ranks right): two copies' spots stay apart
             side = self.HOLD_SIDE_M * (1.0 if self.rank % 2 else -1.0) * lat   # even when their gate maps differ
-        if self.shared and pos is not None:
+        if self.shared and pos is not None and not impatient:
             q = self.queue_ahead(tr, pos)
             self.queue = len(q)
             if q:                                 # behind the last one in the approach, never back from where it is
@@ -1785,6 +1797,8 @@ class Planner:
         # in a shared heat a copy further back in the file (rank > 0) crosses only where the shutter has been clear
         # YIELD_S x rank longer before it (the one ahead takes the window's start), if the shutter has such windows
         rank = max(self.rank, len(self.queue_ahead(tr, path[0]))) if self.shared else self.rank
+        if getattr(self, "impatient", False):     # revision 20: waited WAIT_GIVEUP_S: the next window, first in line
+            rank = 0
         for before in ((self.YIELD_S * rank, 0.0) if rank else (0.0,)):
             y = side(tt, before)
             if y is not None:
@@ -2734,6 +2748,8 @@ def keep_clear(v, pos, others, cpa=None, clear=None, stop=1.5, slow=2.0, reach=8
 
 
 CPA_S, CLEAR_M = 2.0, 0.8                     # look-ahead (s) and the closest approach that counts as meeting
+EXIT_STOP_M, GATE_STOP_M = 4.0, 1.5           # revision 20: a drone up to EXIT_STOP_M past my next gate's plane (or in
+                                              # its opening): stop GATE_STOP_M before the plane, out of the opening
 
 
 LED_HSV = ((24, 60, 30), (97, 255, 255))      # revision 14: the LED mask for range (dim, anti-aliased LED pixels of a
@@ -2789,19 +2805,23 @@ def follow_factor(v, pos, others, stop=2.5, dec=5.0, clear=1.5, reach=20.0, gate
         ahead = float(d @ vh)
         if ahead <= 0.0:
             continue
-        at_gate = False                           # it is at or before my next gate, nearer the gate than I am: the
+        at_gate = beyond = False                  # it is at or before my next gate, nearer the gate than I am: the
         if gc is not None and my_g is not None and my_g > 0.0:   # gate is one lane, it goes first (a merge)
             pg = float((gc - np.asarray(p, float)) @ gn)
             lat = float(np.linalg.norm((np.asarray(p, float) - gc) + pg * gn))
             at_gate = -1.0 < pg < min(my_g - 0.5, 6.0) and lat < 2.5
-        if not at_gate and float(np.linalg.norm(d - ahead * vh)) > clear + 0.1 * ahead:
+            beyond = -EXIT_STOP_M < pg <= 0.0 and lat < 2.5   # revision 20: just past the gate (its exit)
+        if not at_gate and not beyond and float(np.linalg.norm(d - ahead * vh)) > clear + 0.1 * ahead:
             continue                              # not on its way
         u = d / dist
         along = float(v @ u)
         if along <= 1e-6:
             continue
         away = max(0.0, float(np.asarray(vo, float) @ u)) * 0.5
-        allowed = away + math.sqrt(2.0 * dec * max(0.0, dist - stop))
+        room = dist - stop
+        if beyond or (at_gate and pg < 1.0):      # revision 20: a drone in the gate or its exit: stop GATE_STOP_M
+            room = min(room, my_g - GATE_STOP_M)  # before the gate's plane (never in its opening, rule obstruction)
+        allowed = away + math.sqrt(2.0 * dec * max(0.0, room))
         f = min(f, max(0.0, allowed / along))
     return float(min(1.0, max(0.0, f)))
 
@@ -2857,27 +2877,39 @@ class Traffic:
         return [(np.asarray(p, float) + np.asarray(vo, float) * max(0.0, t - ts), np.asarray(vo, float))
                 for p, vo, ts in self.tracks]
 
-    def factor(self, v, pos):
+    def factor(self, v, pos, skip=None):
         """follow_factor with the drones in view moved on to now; while it searches for its next gate (`loose`: no
         line to follow, it turns about), only keep_clear's close rule (two searching drones that both stop for the
-        other on their way would wait for each other for ever)."""
+        other on their way would wait for each other for ever). Revision 20: `skip`, the drone it is passing
+        (Reference._overtake): only keep_clear's close rule on it (its closest approach at the passing velocity)."""
         t_now = getattr(self, "t_now", None)
         others = self.now(t_now) if t_now is not None else [(p, vo) for p, vo, _ in self.tracks]
+        v = np.asarray(v, float)
+        f_skip = 1.0
+        if skip is not None and others:
+            k = min(range(len(others)), key=lambda i: float(np.linalg.norm(others[i][0] - skip)))
+            if float(np.linalg.norm(others[k][0] - skip)) < 0.5:
+                f_skip = keep_clear(v, pos, [others[k]], clear=PASS_CLEAR_M, stop=1.0)
+                others = others[:k] + others[k + 1:]
         if getattr(self, "loose", False) and getattr(self, "stuck_s", 0.0) > self.STUCK_S:
-            return keep_clear(np.asarray(v, float), pos, others)
-        return follow_factor(np.asarray(v, float), pos, others, stop=self.STOP_M, dec=self.DEC,
-                             gate=getattr(self, "gate", None))
+            return min(f_skip, keep_clear(v, pos, others))
+        return min(f_skip, follow_factor(v, pos, others, stop=self.STOP_M, dec=self.DEC,
+                                         clear=getattr(self, "lane_clear", None) or 1.5,
+                                         gate=getattr(self, "gate", None)))
 
-    def adjust(self, v, pos, gate=None, corr=None):
+    def adjust(self, v, pos, gate=None, corr=None, skip=None):
         """The traffic rule on a planned command (it does not swerve to pass: sideways moves near gates cost more
         than they gain; a slower drone ahead that gives way is passed on the line): only the forward part of the
         command slows (v - corr); the pull back onto the racing line (corr, the planner's) stays, so a drone that
         slows behind another still holds its line through a gate in the wind."""
         v = np.asarray(v, float)
         self.gate = gate
-        f = self.factor(v, pos)
+        f = self.factor(v, pos, skip)
         c = np.zeros(3) if corr is None else np.asarray(corr, float)
         return f * (v - c) + c if f < 1.0 else v
+
+
+PASS_CLEAR_M = 0.9                            # revision 20: passing, the closest approach that counts as meeting
 
 
 class Clock:
@@ -3011,8 +3043,8 @@ class Reference:
                     self.traffic = Persistent(self.traffic)
                 slot = int(st.get("start_slot") or 0)
                 slots = int((self.spec.get("other_drones") or {}).get("count", 1)) + 1
-                lane, self.go_t = start_lane(slot, slots, exact=self.truth is not None)
-                self.go_t = max(self.go_t, self.start_gap(slot, slots, f))
+                lane, self.go_t = start_lane(slot, slots, exact=True)   # revision 20: gate 1 is exact from /spec
+                self.go_t = max(self.go_t, self.start_gap(slot, slots, f))   # start (its slot's half, as the truth's)
                 self.pilot.plan.rank = self.start_rank(slot, slots, f)
                 self.pilot.plan.shared = True
                 self.pilot.plan.hold_extra = self.HOLD_SPACING_M * self.pilot.plan.rank
@@ -3038,20 +3070,146 @@ class Reference:
                                    self.image_tick(view, st) if est else None)
         if self.traffic is not None:
             tt = getattr(self.traffic, "t", self.traffic)
-            tt.loose = self.pilot.mode == "search"
+            tt.loose = self.pilot.mode == "search" or getattr(tt, "stall_s", 0.0) > self.STALL_S
             tr = self.pilot.map.by_number(int(st["next_gate"]))
             v0 = np.asarray(v, float)
-            v = self.traffic.adjust(v, np.asarray(st["robot"]["position"], float),
-                                    None if tr is None else (tr.center, tr.normal), corr=self.pilot.plan.corr)
+            pos = np.asarray(st["robot"]["position"], float)
+            tt.t_now = float(st["time_s"])
+            tt.lane_clear = self.LANE_CLEAR_M if self._in_lane_hold(pos, int(st.get("gates_passed") or 0)) else None
+            v, skip, corr = self._overtake(v0, pos, tt, self.pilot.plan.corr)
+            v = self.traffic.adjust(v, pos, None if tr is None else (tr.center, tr.normal), corr=corr, skip=skip)
             v = self._through_gate(v, v0, np.asarray(st["robot"]["position"], float), tt)
+            v = self._hold_lane(v, pos, int(st.get("gates_passed") or 0))
             held = tt.loose and float(np.linalg.norm(v)) < 0.3 * float(np.linalg.norm(v0))
             tt.stuck_s = (getattr(tt, "stuck_s", 0.0) + CADENCE) if held else 0.0
             if tt.stuck_s > 2 * tt.STUCK_S:
                 tt.stuck_s = 0.0
+            # revision 20: held back by the traffic rule for STALL_S on any leg (the heats of 11-02: a file of drones
+            # waiting for each other until the 180 s limit): its close rule only for a while (keep_clear), as searching
+            now_t = float(st["time_s"])
+            dt_ = max(0.0, now_t - getattr(tt, "stall_t", now_t))
+            tt.stall_t = now_t
+            stalled = float(np.linalg.norm(v0)) > 0.5 and float(np.linalg.norm(v)) < 0.3 * float(np.linalg.norm(v0))
+            tt.stall_s = (getattr(tt, "stall_s", 0.0) + dt_) if stalled else 0.0
         self.clock.done(time.perf_counter() - w0)
         return fly_cmd(v, yr)
 
     GATE_ZONE_M, GATE_MIN_V = 1.2, 1.4            # in a gate's opening it never slows below this (obstruction rule)
+    STALL_S = 5.0                                 # revision 20: held back this long: keep_clear's close rule only
+
+    LANE_HOLD_M = 6.0                             # revision 20: past gate 1, hold its start lane this far
+
+    LANE_CLEAR_M = 0.5                            # revision 20: holding its lane, only a drone this close to its line
+                                                  # (not one abreast in the other lane) slows it down
+
+    def _in_lane_hold(self, pos, passed):
+        lane = float(self.pilot.plan.cross_off.get(1, 0.0) or 0.0)
+        tr = self.pilot.map.by_number(1)
+        if not self.shared or passed != 1 or abs(lane) < 1e-6 or tr is None:
+            return False
+        return 0.0 < float((pos - np.asarray(tr.center, float)) @ np.asarray(tr.normal, float)) < self.LANE_HOLD_M
+
+    def _hold_lane(self, v, pos, passed):
+        """Revision 20 (the exploit hunt's duels: two drones through gate 1 side by side, then merging into each other
+        out of each other's view): from gate 1's plane to LANE_HOLD_M past it the drone does not move towards the
+        other half of the opening (a drone abreast in the other lane is out of its 110-degree view; its own position
+        estimate is decimetres off, so the rule is on its velocity, not its position); it may move away from the axis."""
+        lane = float(self.pilot.plan.cross_off.get(1, 0.0) or 0.0)
+        tr = self.pilot.map.by_number(1)
+        if not self.shared or passed != 1 or abs(lane) < 1e-6 or tr is None:
+            return v
+        c, n = np.asarray(tr.center, float), np.asarray(tr.normal, float)
+        if not 0.0 < float((pos - c) @ n) < self.LANE_HOLD_M:
+            return v
+        lat = np.array([-n[1], n[0], 0.0])
+        lat /= max(float(np.linalg.norm(lat)), 1e-9)
+        sgn = 1.0 if lane > 0 else -1.0
+        v = np.asarray(v, float)
+        if sgn * float(v @ lat) < 0.0:            # no move towards the other lane (whatever its own estimate says:
+            v = v - float(v @ lat) * lat          # decimetres off, it drifted into a drone abreast in the 11-02 runs)
+        return v
+
+    # revision 20 (DRONEMULTI2): passing. A slower drone ahead on its way (within PASS_REACH_M ahead, less than
+    # PASS_LAT_M to the side, closing faster than PASS_CLOSE) is passed on the side away from it, PASS_LAT_M off its
+    # line at up to PASS_V sideways, when the passing lane is clear: no gate within PASS_GATE_M of its way to
+    # PASS_AFTER_M beyond that drone, no panel within PASS_PANEL_M of the lane, the lane inside the hall. Otherwise
+    # it follows (follow_factor). The pull back onto the racing line towards that drone waits until it is passed.
+    PASS = True
+    PASS_REACH_M, PASS_LAT_M, PASS_V, PASS_CLOSE = 10.0, 1.6, 3.0, 1.0
+    PASS_GATE_M, PASS_AFTER_M, PASS_PANEL_M = 3.5, 3.0, 2.0
+
+    def _overtake(self, v, pos, traffic, corr):
+        """(velocity, the drone being passed or None, the pull back onto the line to keep)."""
+        v = np.asarray(v, float)
+        c = None if corr is None else np.asarray(corr, float)
+        sp = float(np.linalg.norm(v))
+        if not self.PASS or self.pilot.mode == "search" or sp < 3.0 or math.hypot(float(v[0]), float(v[1])) < 2.5:
+            self.passing = None
+            return v, None, c
+        vh = v / sp
+        lat = np.array([-vh[1], vh[0], 0.0])
+        lat /= max(float(np.linalg.norm(lat)), 1e-9)
+        t_now = getattr(traffic, "t_now", None)
+        others = traffic.now(t_now) if t_now is not None and hasattr(traffic, "now") else []
+        best = None
+        for p, vo in others:
+            d = np.asarray(p, float) - pos
+            ahead = float(d @ vh)
+            if not 0.5 < ahead < self.PASS_REACH_M or abs(float(d[2])) > 1.2:
+                continue
+            side = float(d @ lat)
+            if abs(side) >= self.PASS_LAT_M:
+                continue                          # clear of its way already
+            if sp - float(np.asarray(vo, float) @ vh) < self.PASS_CLOSE:
+                continue                          # not slower: follow it
+            if best is None or ahead < best[0]:
+                best = (ahead, np.asarray(p, float), side)
+        if best is None:
+            self.passing = None
+            return v, None, c
+        ahead, p, side = best
+        prev = getattr(self, "passing", None)
+        if prev is not None and float(np.linalg.norm(prev[0] - p)) < 2.0:
+            sgn = prev[1]                         # keep the side chosen for this drone
+        elif abs(side) > 0.2:
+            sgn = -1.0 if side > 0 else 1.0       # away from it
+        else:
+            room = [float(np.min(np.minimum(pos + s_ * self.PASS_LAT_M * lat - self.pilot.plan.lo,
+                                            self.pilot.plan.hi - (pos + s_ * self.PASS_LAT_M * lat))[:2]))
+                    for s_ in (1.0, -1.0)]
+            sgn = 1.0 if room[0] >= room[1] else -1.0
+        u = sgn * lat
+        end = ahead + self.PASS_AFTER_M
+        lane = [pos + vh * x + u * self.PASS_LAT_M for x in np.linspace(0.0, end, 6)]
+        lo, hi = self.pilot.plan.lo, self.pilot.plan.hi
+        ok = all(np.all(q[:2] > lo[:2] + 0.5) and np.all(q[:2] < hi[:2] - 0.5) for q in lane)
+        if ok:
+            for t in self.pilot.map.tracks:       # no gate near its way or the lane (the gate is one lane)
+                g = np.asarray(t.center, float)
+                x = float(np.clip((g - pos) @ vh, 0.0, end))
+                if float(np.linalg.norm(pos + vh * x - g)) < self.PASS_GATE_M or float(
+                        np.linalg.norm(pos + vh * x + u * self.PASS_LAT_M - g)) < self.PASS_GATE_M:
+                    ok = False
+                    break
+        if ok:
+            ob = self.spec.get("obstacles") or {}
+            for pn in self.pilot.map.solid_panels(ob.get("count")):
+                pc = np.asarray(pn["center"], float)
+                if any(float(np.linalg.norm((q - pc)[:2])) < self.PASS_PANEL_M for q in lane):
+                    ok = False
+                    break
+        if not ok:
+            self.passing = None
+            return v, None, c
+        self.passing = (p, sgn)
+        need = self.PASS_LAT_M - float(side * sgn)    # how much further to the side it must go
+        vs = self.PASS_V * min(1.0, max(0.0, need) / 0.5)
+        if c is not None:                         # no pull back onto the line towards the drone being passed
+            k = float(c @ u)
+            c_keep = c - min(k, 0.0) * u
+            v = v - c + c_keep
+            c = c_keep
+        return v + vs * u, p, c
 
     def _through_gate(self, v, v0, pos, traffic):
         """Shared heats: a drone held back by the traffic rule inside a gate's opening (within GATE_ZONE_M of its
@@ -3359,11 +3517,11 @@ class Persistent:
     def see(self, *a, **k):
         return self.t.see(*a, **k)
 
-    def adjust(self, v, pos, gate=None, corr=None):
+    def adjust(self, v, pos, gate=None, corr=None, skip=None):
         v = np.asarray(v, float)
         self.t.t_now = getattr(self, "t_now", None)
         self.t.gate = gate
-        f = self.t.factor(v, pos)
+        f = self.t.factor(v, pos, skip)
         used, self.prev = max(f, self.prev), f
         c = np.zeros(3) if corr is None else np.asarray(corr, float)
         return used * (v - c) + c if used < 1.0 else v

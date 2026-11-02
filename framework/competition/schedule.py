@@ -699,8 +699,10 @@ class HeatsFinal(Strategy):
     """Multi-drone racing after FAI F9U / MultiGP (Chi 11-01, plan 1): a time trial ranks the entrants (stage `trial`:
     every entrant alone on the trial Task's seeds, ranked by its mean continuous score, else its mean score, higher
     first); snake seeding puts them into `heats` heats of the heat Task's seat count (6 entrants: [1, 4, 5] and
-    [2, 3, 6]); the first `advance` of each heat fly the final (the final Task: heats x advance seats; heat winners
-    first in seat order, then the seconds); the final's places are places 1..F, the heat places below the advancing
+    [2, 3, 6]; the heat's seats in seeding order: seat A the best seed, which the sport's heat format uses to break a
+    points tie, F9U C.6.4); the first `advance` of each heat fly the final (the final Task: heats x advance seats; heat
+    winners first, then the seconds, each tier in time-trial order, F9U Annex C.1 3: the better performer starts
+    first); the final's places are places 1..F, the heat places below the advancing
     ones are the next places by heat place, then by the time-trial rank (6 entrants: the two heat thirds are 5 and
     6). Stages are planned as the previous one resolves (advance()); the time trial stays the main score (its own
     table); this strategy's table is the event's classification.
@@ -827,7 +829,9 @@ class HeatsFinal(Strategy):
             key, task, p = self._stage(ctx, "final")
             sd = self._seeds(ctx, p.get("seeds"), task)
             places = [self.placing(r) for r in sorted(heat_rows, key=lambda r: r.labels["heat"])]
-            lineup = [pl[i] for i in range(adv) for pl in places]      # heat winners first, then the seconds
+            trank = [e for e, _ in self.trial_ranking(ctx)]
+            lineup = [e for i in range(adv)                             # heat winners first, then the seconds,
+                      for e in sorted((pl[i] for pl in places if i < len(pl)), key=trank.index)]   # each by trial rank
             return [Planned(fixture_id(ctx.comp, n0 + heats + 1, w), key, dict(zip(task.seats, lineup)), sd[0],
                             self._first(ctx, task), {"stage": "final"})]
         return []

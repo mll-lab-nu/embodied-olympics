@@ -67,7 +67,7 @@ SCHEMA = {
 }
 HIGH_SCHEMA = FLY.request_schema()             # the skill API fly(vx, vy, vz, yaw_rate, duration) (skill_api.py)
 TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
-             "last_heat_placing", "lot")
+             "seeding", "last_heat_placing", "lot")   # seeding: format heat only (revision 20, F9U C.6.4)
 SEATS = ("A", "B", "C", "D")
 KINDS = {"racing": "single", "duel": "duel", "race": "race", "heat": "race", "match": "match"}
 HEAT_SEATS = SEATS[:3]                         # format heat: three drones, the race kind's rules
@@ -330,6 +330,8 @@ class Drone(MatchBase):
         pts = ev.points()
         if pts[a] != pts[b]:
             return a, "points"
+        if ev.seeded():                           # revision 20: format heat, the better seed (seat order)
+            return a, "seeding"
         last = ev.counted()[-1]["placing"] if ev.counted() else []
         if a in last and b in last and last.index(a) != last.index(b):
             return a, "last_heat_placing"
@@ -705,9 +707,12 @@ class DroneSport:
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
                                                "reported separately, not scored), not a rule of the match")
         shared = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
-                  "their seat's LED colour; a mid-air collision ends both flights and the referee names the one at "
-                  "fault (placed last in the heat and warned; the third warning disqualifies from the event); a "
-                  "collision before gate 1 also restarts the heat once (it does not count, the restart does)")
+                  "their seat's LED colour; a mid-air collision knocks both drones down (both flights end) and the "
+                  "referee names the one at fault (placed last in the heat and warned; the third warning disqualifies "
+                  "from the event): correcting a missed gate, slow in a gate's opening or exit, hovering on the course "
+                  "(game spec rules: midair); both before gate 1: a start incident, nobody at fault, the heat restarts "
+                  "once (it does not count, the restart does); hovering while another drone is held up behind you "
+                  "blocks it (stopped, placed last, warned)")
         if match.kind in ("duel", "match"):
             out["event_format"] = {"kind": match.kind, "heats_to_win": R.HEATS_TO_WIN, "max_heats": R.MAX_HEATS,
                                    "start_slots": "heat 1 in seat order (A leftmost), heat 2 swapped, then a seeded lot",
@@ -725,15 +730,26 @@ class DroneSport:
         elif match.kind == "race":
             n = len(match.seats)
             shared_race = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
-                           "their seat's LED colour; a mid-air collision ends both flights (each placed by its progress); "
-                           "no fault is called and no warning given for a contact (incidental contact is not penalised: "
-                           "a crashed drone is out of that heat); a collision before gate 1 restarts the heat once (it "
-                           "does not count, the restart does); a drone that blocks a gate is stopped, placed last and "
-                           "warned (the third warning retires it)")
+                           "their seat's LED colour; a mid-air collision knocks both drones down (both flights end, "
+                           "each placed by its progress); incidental contact is not penalised (no fault, no warning), "
+                           "but correcting a missed gate, slowing in a gate's opening or exit and hovering on the "
+                           "course are (the drone at fault is placed last and warned; game spec rules: midair); a "
+                           "collision before gate 1 restarts the heat once (it does not count, the restart does); a "
+                           "drone that blocks a gate or another drone is stopped, placed last and warned (the third "
+                           "warning retires it); pass a slower drone beside it, away from gates")
+            seeding = ("format heat: seat A is the best seed of the time trial, then B, C (the competition runner "
+                       "seats each heat in seeding order); a points tie goes to the better seed (F9U C.6.4)"
+                       if n == R.HEAT_SEATS else
+                       "the final: the heat winners on A, B, the heat seconds on C, D (each pair in time-trial order); "
+                       "a points tie goes to the better placing in the last heat (F9U C.6.5.3)")
             out["event_format"] = {"kind": "race", "drones": n, "heats": R.race_heats(n),
                                    "points": "F9U C.6.5.3: " + ", ".join(str(i + 1) for i in range(n)) + " per "
-                                   "place in each heat, fewer is better; ties by the last heat's placing, then a seeded "
-                                   "lot", "start_slots": "rotated by one slot per heat (every seat starts once from "
+                                   "place in each heat, fewer is better; ties by " + ("the seeding (seat order)"
+                                   if n == R.HEAT_SEATS else "the last heat's placing") + ", then a seeded lot",
+                                   "seeding": seeding, "event": ("time trial (format racing) ranks the entrants -> "
+                                   "two snake-seeded heats of three (format heat) -> the first two of each fly the "
+                                   "four-drone final (format race); the heat thirds are 5th and 6th"),
+                                   "start_slots": "rotated by one slot per heat (every seat starts once from "
                                    "every slot)", "heat_end": f"every flight over, or {R.RACE_GRACE_S:g} s after the "
                                    "first finish (the others placed by progress)", "airspace": shared_race}
         else:
@@ -760,6 +776,11 @@ class DroneSport:
                  {"first": "you" | "opponent"}: who starts from the left slot in heat 1 (default you)
           self   format duel only: the duel's world with both drones yours (acts {"A": [...], "B": [...]})
 
+        Revision 20: formats heat and race against the practice player: the format's own world (three or four drones,
+        its heats, points and rules), you on your seat, the practice player (mode: scene practice_player; default
+        strong, the strongest pilot we have) on every other drone; scene {"first": "you" | "opponent"}: who starts
+        from the leftmost slot in heat 1.
+
         No official opponent (the match's scripted pilot at any level) is ever a practice opponent (decided 10-21)."""
         if opponent in (None, "none"):
             kind = "none"
@@ -770,8 +791,8 @@ class DroneSport:
         own = kind_of(cfg)
         if kind == "self" and own != "duel":
             raise Refused("opponent self: format duel only (both drones yours)")
-        if kind == PP_NAME and own not in ("duel", "match"):
-            raise Refused(f"opponent {PP_NAME}: the duel's world, for formats duel and match")
+        if kind == PP_NAME and own not in ("duel", "match", "race"):
+            raise Refused(f"opponent {PP_NAME}: the shared worlds of formats duel, match, heat and race")
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
@@ -789,6 +810,16 @@ class DroneSport:
         if kind == "none":
             return replace(cfg, format="racing", seats=("A",), sides=None, first="A", level=level,
                            seed=PRACTICE_SEED0 + seed)
+        if own == "race" and kind == PP_NAME:     # revision 20: formats heat and race, the format's own world (three or
+            seats = HEAT_SEATS if cfg.format == "heat" else SEATS   # four drones), you on your seat, practice players
+            me = seat if seat in seats else "A"   # (the strongest we have, scene practice_player) on all the others
+            first = scene.get("first", "you")
+            if first not in ("you", "opponent"):
+                raise Refused("scene first must be you or opponent")
+            lead = me if first == "you" else seats[(seats.index(me) + 1) % len(seats)]
+            return replace(cfg, seats=tuple(seats), sides=None, first=lead, level=level, seed=PRACTICE_SEED0 + seed,
+                           params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level,
+                                                                      **({"mode": mode} if mode else {})}})
         me = seat if own == "duel" and seat in ("A", "B") else "A"
         other = "B" if me == "A" else "A"
         first = scene.get("first", "you" if kind == PP_NAME else "A")

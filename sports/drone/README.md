@@ -1,5 +1,17 @@
 # drone: drone racing (FAI F9U)
 
+Revision 20 (`drone-race-20+core-0.2`, 2026-11-02, DRONEMULTI2; numbered after PRACTICEMAX's 19; Chi: this release
+ships the multi-drone races): format `heat` (three drones; DRONEMULTI's revision-14 work, PR #520) and the final (`race`)
+release-ready. The event (time trial -> snake-seeded heats of three -> four-drone final; heat thirds 5th / 6th) is
+`framework/competition` `heats_final@1`; it seats each heat in seeding order and format heat breaks a points tie by
+the seat order (F9U C.6.4). Rules (`race.Race.blame`, `_obstruction`; F9U C.7.2, C.7.3, C.9.1): a contact knocks both
+drones down; in a contact the drone slow in a gate's opening or up to 3 m past it, or one that has hovered 3 s on the
+course (`loitering_s`: within 1 m of one point beyond what waiting on its pad or before a shutter gate allows), is at
+fault (obstructing); hovering 5 s while a drone not ahead is held up behind it within 6 m for 3 s is obstruction (stopped, last, warned);
+contacts between the start line and gate 1 are start incidents (nobody at fault, restart once); formats heat and race
+call only correcting and obstructing. The reference (and the match's L1, L2) pass a slower drone beside it away from
+gates and panels (`Reference._overtake`). Practice: heat and race worlds against practice players on every other drone.
+
 Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; Chi: a program
 that misses a gate should not fly blind): in flight the observation carries the referee's count of the gates passed in
 order, `gates_passed` (a gate missed, passed out of order or backwards is not counted, so the count stays until the

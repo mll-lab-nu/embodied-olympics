@@ -132,7 +132,7 @@ class Strategy(unittest.TestCase):
         st.add(heats[1], ranks={"zeta": 1, "epsilon": 2, "delta": 3})
         final = self.hf.advance(ctx)
         self.assertEqual(len(final), 1)
-        self.assertEqual(final[0].seats, {"A": "alpha", "B": "zeta", "C": "beta", "D": "epsilon"})
+        self.assertEqual(final[0].seats, {"A": "zeta", "B": "alpha", "C": "beta", "D": "epsilon"})   # tiers by trial rank
         self.assertEqual(self.hf.classification(ctx), [])
         st.add(final[0], ranks={"epsilon": 1, "alpha": 2, "zeta": 3, "beta": 4})
         cls = self.hf.classification(ctx)
