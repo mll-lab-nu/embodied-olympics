@@ -4,13 +4,13 @@ lowlevel/reference/throw.py), plays
   pp   the practice player in the practice world (core/practice.PracticeWorld, opponent practice_player, in process:
        PRACTICE_PLAYER_LOCAL = player:Player), the reference on seat A; practice seed S, odd S: the reference throws
        first in end 1, even S: the practice player does;
-  l1   the scripted team at level 1 in the match format at the low level (as refcheck.py, camera perception: the
-       reference reviews the reply image of each of its throws), seed S;
+  l1 .. l4   the scripted team at that level (4: the BOSS) in the match format at the low level (as refcheck.py, camera
+       perception: the reference reviews the reply image of each of its throws), seed S;
 one match per seed, one JSON row per match.
 
     python3 sports/curling_g1/screen/practice_player_strength.py pp --seeds 1-40 --out pp.jsonl
-    python3 sports/curling_g1/screen/practice_player_strength.py l1 --seeds 1-40 --out l1.jsonl
-    python3 sports/curling_g1/screen/practice_player_strength.py summary pp.jsonl l1.jsonl
+    python3 sports/curling_g1/screen/practice_player_strength.py l2 --seeds 1-40 --out l2.jsonl
+    python3 sports/curling_g1/screen/practice_player_strength.py summary pp.jsonl l*.jsonl
 """
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def pp_match(seed: int) -> dict:
             "pp_act_s": [round(min(times), 2), round(sum(times) / max(1, len(times)), 2), round(max(times), 2)]}
 
 
-def l1_match(seed: int) -> dict:
+def level_match(seed: int, level: int) -> dict:
     from core import local
     from core.episode import load_plugin
     from core.observe import CameraWorker, players_scene, reply_job
@@ -89,7 +89,7 @@ def l1_match(seed: int) -> dict:
     from core import spec as spec_mod
     decl = spec_mod.load(PLUGIN)
     cfg = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=seed, first="A", action_level="low",
-                      level=1)
+                      level=level)
     m = sport.build(cfg)
     layer = sport.action_layer("low")
     views = local.Views(sport, cfg, m, decl, True, PLUGIN)
@@ -112,14 +112,14 @@ def l1_match(seed: int) -> dict:
         ref.review(reply)
     oc = decide(m, None, None, cfg.side_list(), cfg.side_of)
     sc = m.scores()
-    return {"mode": "l1", "seed": seed, "ref_won": oc.winner == "A", "winner": oc.winner,
+    return {"mode": f"l{level}", "seed": seed, "ref_won": oc.winner == "A", "winner": oc.winner,
             "scores": [sc["A"], sc["opponent"]], "ref_hammer_end_1": m.hammer1 == 0, "kd": m.g.kd,
             "ref_kd": ref.ref.ice.kd}
 
 
 def summary(paths):
     rows = [json.loads(x) for p in paths for x in Path(p).read_text().splitlines() if x.strip()]
-    for mode in ("pp", "l1"):
+    for mode in ("pp", "l1", "l2", "l3", "l4"):
         R = [r for r in rows if r["mode"] == mode]
         if not R:
             continue
@@ -138,17 +138,16 @@ def summary(paths):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["pp", "l1", "summary"])
+    ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "summary"])
     ap.add_argument("files", nargs="*")
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.mode == "summary":
         return summary(a.files)
-    fn = pp_match if a.mode == "pp" else l1_match
     for s in seeds(a.seeds):
         t = time.time()
-        row = fn(s)
+        row = pp_match(s) if a.mode == "pp" else level_match(s, int(a.mode[1]))
         row["wall_s"] = round(time.time() - t, 1)
         line = json.dumps(row, default=float)
         print(line, flush=True)
