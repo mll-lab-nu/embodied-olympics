@@ -455,7 +455,15 @@ class Scripted(BP.Reference):
                 self._keeper_intercept(n, r, b, bv)
                 return
         if BP.own_da_dist(b) == 0.0 and sp < 0.8:
-            return super().keeper(n, react, clear_fn)   # a slow ball in the own area: clear it
+            # a slow ball in the own area: clear it. soccer_ssl-11 (Chi 11-02; exploit_soccer_ssl_1102_zh.md: a ball
+            # rolled softly into the area drew 7.9 KEEPER_HELD_BALL fouls a match from L2): whoever stands near, and
+            # with a clearance's tolerance (0.15 rad; the shot's 0.02 rad left the keeper turning on the ball)
+            if self.has_ball(n):
+                side = -b[1] if abs(b[1]) > 0.1 else 1.0
+                self.turn_and_kick(n, (0.0, math.copysign(2.0 * BP.SY, side)), 4.0, "chip", tol=0.15)
+            else:
+                self.collect(n, aim=(0.0, 0.0))
+            return
         p = self._keeper_wait_spot(b)
         self.move(n, p, math.atan2(b[1] - p[1], b[0] - p[0]), da=False, avoid=False, vmax=BP.V_MAX)
         self.dribble(n, 0)
