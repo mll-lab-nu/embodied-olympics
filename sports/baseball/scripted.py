@@ -147,8 +147,25 @@ def runner_legs(level: int | None = None) -> tuple:
     def install(arb):
         import importlib
         mod = importlib.import_module(RUNNER_POLICY)
-        mod.install(arb, mod.Runner(), cap=cap, accel=RUNNER_ACCEL)
+        mod.install(arb, shared_runner(mod), cap=cap, accel=RUNNER_ACCEL)
     return f"{RUNNER_POLICY}-{'platform' if level is None else f'L{level}'}", install, walking
+
+
+_RUNNER_WEIGHTS: dict = {}                      # policy module -> its Runner's weights, read-only, one per process
+
+
+def shared_runner(mod):
+    """mod.Runner() on weights shared by every robot's runner: each Runner makes its own float64 copy of the ~3 MB
+    weights (five to nine in a match missed the cache at every tick); the first one's arrays, read-only, serve every
+    later one (the same values: bit for bit). runner/ stays byte-identical to beach volleyball's copy."""
+    pol = mod.Runner()
+    w = _RUNNER_WEIGHTS.get(mod.__name__)
+    if w is None:
+        w = _RUNNER_WEIGHTS[mod.__name__] = (pol.layers, pol.mean, pol.std)
+        for x in (*(a for layer in pol.layers for a in layer), pol.mean, pol.std):
+            x.flags.writeable = False
+    pol.layers, pol.mean, pol.std = w
+    return pol
 
 
 def warm(open_control: bool = False):
