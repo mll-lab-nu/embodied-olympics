@@ -62,6 +62,7 @@ CUE_ABOVE = 0.03                        # m: the cue this far above the V while 
 LIFT = 0.06                             # m: the hand's block lifted off the rail (the way in, backwards) before it turns
 GAP0 = 0.16                             # m: the tip behind the ball at the address (the push's run-up)
 RAMP_M = 0.11                           # m: the push reaches its speed over this
+PUSH_ON = 0.06                          # m: the push goes on past the contact
 GRIPS = {"rest": (1.3, 1.15), "hand": (0.65,)}   # m: grip points tried (behind the tip; the hand's: both arms reach
                                                  # its V and grip, the butt clears the floor when carried upright)
 STANCE = {"rest": (-0.1, 0.17), "hand": (-0.3, 0.12)}   # m: the grip point behind the pelvis (- : ahead), to its right
@@ -301,9 +302,28 @@ class Stroker:
             worst = min(worst, float(d.contact.dist[c]))
         return worst
 
-    def best(self, qpos, sel, seeds, **tgt):
+    def push_room(self, qpos, u):
+        """How far (m) the grip point can move along u (the hand's axis and the left hand's V kept; the waist and
+        both arms) before a joint reaches its limit, linearised at qpos."""
+        sel = np.concatenate([np.arange(12, 15), LEFT, RIGHT])
+        cols = self.vadr[sel]
+        self._pose(qpos)
+        d, Js = self.d, []
+        for b, off in ((self.rw, self.palm), (self.lw, self.bp)):
+            mujoco.mj_jac(self.m, d, self.jp, self.jr, d.xpos[b] + d.xmat[b].reshape(3, 3) @ off, b)
+            Js += [self.jp[:, cols].copy(), self.jr[:, cols].copy()]
+        J = np.vstack(Js)
+        e = np.concatenate([u, np.zeros(9)])
+        dq = J.T @ np.linalg.solve(J @ J.T + 1e-4 * np.eye(12), e)     # rad per m along u
+        j = qpos[self.qadr[sel]]
+        up = np.where(dq > 1e-9, (self.hi[sel] - j) / np.maximum(dq, 1e-9), np.inf)
+        down = np.where(dq < -1e-9, (j - self.lo[sel]) / np.maximum(-dq, 1e-9), np.inf)
+        return float(np.minimum(up, down).min())
+
+    def best(self, qpos, sel, seeds, room=None, need=0.0, **tgt):
         """The solution from the seeds (rows of sel's joints) that converges, nearest its own seed's joints to
-        CARRY and farthest from the joint limits; -> (qpos, residual)."""
+        CARRY and farthest from the joint limits (and with room(q) >= need m for the push, if room); -> (qpos,
+        residual)."""
         out = None
         for s in [qpos[self.qadr[sel]]] + list(seeds):   # from where it is first
             q = qpos.copy()
@@ -314,6 +334,8 @@ class Stroker:
             j = q[self.qadr[sel]]
             margin = np.minimum(j - self.lo[sel], self.hi[sel] - j).min()
             cost = float(np.sum((j - self.carry[sel]) ** 2)) - 4.0 * min(margin, 0.2)
+            if room is not None:
+                cost += 10.0 * max(0.0, need - room(q)) / need
             if out is None or cost < out[0]:
                 out = (cost, q, r)
         return (qpos, 1.0) if out is None else (out[1], out[2])
@@ -441,7 +463,9 @@ class Builder:
         # the address (the seeds' best), then the way in from it: raised, the head down with the cue above the V
         q_ad, r1 = S.best(q0, LEFT, SEEDS[0], left=L(0.0), waist=True)
         both = [np.concatenate([q_ad[S.qadr[LEFT]], s]) for s in SEEDS[1]]   # the right arm, the left kept on
-        q_ad, r2 = S.best(q_ad, np.concatenate([LEFT, RIGHT]), both, left=L(0.0), right=Rt(0.0), waist=True)
+        room = None if bridge == "rest" else (lambda q: S.push_room(q, g["u3"]))   # the hand: room for its push
+        q_ad, r2 = S.best(q_ad, np.concatenate([LEFT, RIGHT]), both, room=room, need=gap + PUSH_ON + 0.03,
+                          left=L(0.0), right=Rt(0.0), waist=True)
         if max(r1, r2) > 0.01:
             return None, f"out of reach ({r1:.3f}, {r2:.3f})"
         # the way in, worked out backwards from the address in small steps (each from the last: a continuous path):
@@ -510,7 +534,7 @@ class Builder:
         u3, x, k_contact, q = g["u3"] if push is None else np.asarray(push, float), 0.0, None, q_ad
         step = S.W.arb.speed * DT * 0.9
         ramp = min(RAMP_M, 0.8 * gap)
-        while x < gap + 0.06:
+        while x < gap + PUSH_ON:
             v = max(0.15, speed * (math.sqrt(max(x, 1e-4) / ramp) if x < ramp else 1.0))
             x += v * DT
             if bridge == "rest":
