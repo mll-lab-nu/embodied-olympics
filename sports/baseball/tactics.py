@@ -87,10 +87,6 @@ COVER_OFF, RUN_OFF, OVERRUN = 0.15, 0.25, 0.35   # m: the coverer's pelvis insid
                                                  # outside it (a foot on the bag each), the runner past it
 
 
-COVER_WAIT = 1.3                                 # m: inside first base (towards the mound's side, between the paths to
-                                                 # home and to second: 0.9 m from each), the coverer waits there
-
-
 def first_base_spots(geo) -> tuple[tuple, tuple]:
     """Where the fielder covering first base stands (inside the bag, towards fair territory) and where the
     batter-runner runs to (through the bag's foul side, past it along the line)."""
@@ -99,13 +95,6 @@ def first_base_spots(geo) -> tuple[tuple, tuple]:
     cover = (bx + COVER_OFF * n[0], by + COVER_OFF * n[1])
     run = (bx + OVERRUN * u[0] - RUN_OFF * n[0], by + OVERRUN * u[1] - RUN_OFF * n[1])
     return cover, run
-
-
-def cover_wait(geo) -> tuple:
-    """Where the coverer waits off the runners' ways (home to first, first to second) until a teammate has the ball (a
-    fielder on the bag or the path without the ball obstructs a runner: D12)."""
-    bx, by = base_xy(geo, 1)
-    return bx, by + COVER_WAIT                  # the bisector of the inside angle at first: +y (off both base paths)
 
 
 def spot_for(geo, fielder_xy, ball, low: bool, face: float | None = None) -> tuple[float, float, float]:

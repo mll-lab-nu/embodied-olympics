@@ -1,9 +1,19 @@
-"""The reference's coverer on first (builtin_players.Reference.cover_cmd) gives a runner leaving first its way (OBR
-6.01(h)): with a runner on first forced by a ground ball, the first baseman walks from its station to the bag's inner
-half (cover_spot), waiting off the first-second path (yield_spot) until the runner is guessed past (runner_guess, from
-the referee's bases and the play's start: it sees no robot of the other side's). It is never within the referee's
-OBSTRUCT_M of that path before the runner has passed it, and it is on the bag afterwards. Kinematic: its robots' moves
-taken in straight lines at WALK, the runner at RUNNER_GUESS leaving its base at the contact or a second later."""
+"""The reference's fielders give the other side's runners their ways (OBR 6.01(h)), with the same geometry as the
+others' (builtin_players cover_wait, cover_spot, yield_spot, clear_spots).
+
+The coverer on first (builtin_players.Reference.cover_cmd): with a runner on first forced by a ground ball, the first
+baseman walks from its station off the bag to cover_wait and waits there until a teammate holds the ball, then to the
+bag's inner half (cover_spot), on either walk waiting off the first-second path (yield_spot) until the runner is
+guessed past (runner_guess, from the referee's bases and when it was seen leaving first: it sees no robot of the other
+side's). While the runner is off its base and not BODY past the coverer, the coverer is never within the referee's
+OBSTRUCT_M of that path; it is on the bag afterwards, and the holder's throw is aimed there. Kinematic: its robots'
+moves taken in straight lines at WALK (turns at once), the runner at RUNNER_GUESS or slower (the 20 matches' obstructed
+runners from first made 0.30-0.56 m in a second, 11-02) leaving its base at the contact or later (guessed from the
+contact until 11-02, a slow or late runner was taken for past: (0.45, 0) and (0.3, 1) failed).
+
+A fielder with nothing to do in a runner's way (clear_spots): the shortstop at its station (1 m beside the
+second-third path) steps out to CLEAR_M + CLEAR_OUT from it before the runner from second comes by (the reference's
+idle fielders stood still until 11-02)."""
 import math
 from pathlib import Path
 
@@ -23,34 +33,88 @@ import reference_check as RC  # noqa: E402
 import referee  # noqa: E402
 
 VIEW = 0.05                     # s between views
-END = 8.0                       # s after the contact
+HOLD = 7.0                      # s after the contact: the pitcher holds the ball (by the mound: in its throw's reach)
+END = 12.0                      # s after the contact
+BODY = 0.3                      # m: a runner this far past the coverer along the path has passed it (their bodies)
 
 
-@pytest.mark.parametrize("late", [0.0, 1.0])
-def test_the_coverer_waits_off_the_path_for_the_runner_from_first(late):
-    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (12.0, 6.0, 0.04)))
-    first, second = np.array(F.base_xy(1)), np.array(F.base_xy(2))
-    u = (second - first) / np.linalg.norm(second - first)
+def play(ref, runners, until, holder=None, ball=None):
+    """Views every VIEW s from the contact to `until`: runners(t) -> the referee's runners; holder (role, from t) holds
+    the ball. Yields (t, positions, the command)."""
     pos = {"pitcher": np.array([F.PITCH - 0.5, 0.0]),
            **{r: np.array(xy) for r, xy in zip(("first", "short", "centre"), F.default_stations())}}
     goal = {r: p.copy() for r, p in pos.items()}
-    closest, t = math.inf, 0.0
-    while t < END:
-        s_run = BP.RUNNER_GUESS * max(0.0, t - late)            # the runner's way from first's middle
-        game = {"stage": "play", "batted": "fair", "batting": "opponent", "outs": 0,
-                "runners": [{"name": "r1", "base": 1, "on_base": s_run < F.BAG / 2, "forced": True},
-                            {"name": "b", "base": 0, "on_base": False, "forced": True}]}
-        robots = {r: {"x": float(p[0]), "y": float(p[1]), "yaw": 0.0, "holding": None} for r, p in pos.items()}
+    yaw = {r: 0.0 for r in pos}
+    t = 0.0
+    while t < until:
+        game = {"stage": "play", "batted": "fair", "batting": "opponent", "outs": 0, "runners": runners(t)}
+        robots = {r: {"x": float(p[0]), "y": float(p[1]), "yaw": yaw[r],
+                      "holding": "ball" if holder and r == holder[0] and t >= holder[1] else None}
+                  for r, p in pos.items()}
         cmd = ref.act({"state": {"world": "running", "t_sim": t, "game": game, "robots": robots}, "observation": {}})
         if cmd and cmd["type"] == "move":
             goal[cmd["entity"]] = np.array([cmd["x"], cmd["y"]])
+            if cmd.get("face") is not None:
+                yaw[cmd["entity"]] = float(cmd["face"])
         for r, p in pos.items():                                # each robot WALK m/s straight to its goal
             d = goal[r] - p
             n = float(np.linalg.norm(d))
             pos[r] = goal[r].copy() if n <= BP.WALK * VIEW else p + d / n * BP.WALK * VIEW
-        c = pos["first"]
-        if s_run <= float((c - first) @ u):                     # the runner not past the coverer yet
-            closest = min(closest, F._to_segment(tuple(c), first, second))
+        yield t, pos, cmd
         t += VIEW
-    assert closest >= referee.OBSTRUCT_M, (late, closest)
-    assert np.linalg.norm(pos["first"] - first) < 0.3, (late, pos["first"])         # then on the bag's inner half
+
+
+@pytest.mark.parametrize("speed, late", [(BP.RUNNER_GUESS, 0.0), (BP.RUNNER_GUESS, 1.0), (0.45, 0.0), (0.3, 1.0)])
+def test_the_coverer_waits_off_the_path_for_the_runner_from_first(speed, late):
+    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (12.0, 6.0, 0.04)))
+    first, second = np.array(F.base_xy(1)), np.array(F.base_xy(2))
+    u = (second - first) / np.linalg.norm(second - first)
+
+    def runners(t):
+        s_run = speed * max(0.0, t - late)                      # the runner's way from first's middle
+        return [{"name": "r1", "base": 1, "on_base": s_run < F.BAG / 2, "forced": True},
+                {"name": "b", "base": 0, "on_base": False, "forced": True}]
+
+    closest, waited, throw = math.inf, None, None
+    for t, pos, cmd in play(ref, runners, END, holder=("pitcher", HOLD)):
+        s_run = speed * max(0.0, t - late)
+        c = pos["first"]
+        if F.BAG / 2 <= s_run <= float((c - first) @ u) + BODY:  # off its base, not past the coverer yet
+            closest = min(closest, F._to_segment(tuple(c), first, second))
+        if t < HOLD:
+            waited = c.copy()
+        if cmd and cmd["type"] == "throw":
+            throw = ref.throw, pos["pitcher"].copy()
+    assert closest >= referee.OBSTRUCT_M, (speed, late, closest)
+    assert np.linalg.norm(waited - BP.cover_wait(first, outside=True)) < 0.05, (speed, late, waited)     # off the bag till held
+    assert np.linalg.norm(pos["first"] - first) < 0.3, (speed, late, pos["first"])         # then on the bag's inner half
+    (th, at) = throw
+    (cx, cy), _ = BP.cover_spot(first, at)
+    miss = min(np.linalg.norm(BP.path(th["from"], BP.THROW_SPEED, th["el"], th["az"], s) - (cx, cy, BP.CATCH_Z))
+               for s in np.linspace(0.0, 3.0, 3001))
+    assert miss < 0.05, (speed, late, miss)                     # the throw at the bag's coverer spot
+
+
+def test_an_idle_fielder_steps_out_of_the_way_of_the_runner_from_second():
+    ref = BP.Reference(SPORT.spec(HIGH, "A", None), "A", eye=RC.TruthEye(lambda: (22.0, 0.0, 0.04)))
+    second, third = np.array(F.base_xy(2)), np.array(F.base_xy(3))
+    u = (third - second) / np.linalg.norm(third - second)
+
+    def runners(t):
+        s_run = BP.RUNNER_GUESS * t
+        return [{"name": "r2", "base": 2, "on_base": s_run < F.BAG / 2, "forced": False}]
+
+    out = BP.CLEAR_M + BP.CLEAR_OUT - 1e-6
+    closest, start, ahead = math.inf, None, None
+    for t, pos, _ in play(ref, runners, 8.0):
+        s = pos["short"]
+        start = s.copy() if start is None else start
+        gap = float((s - second) @ u) - BP.RUNNER_GUESS * t     # the runner this far behind it along the path
+        if ahead is None and F._to_segment(tuple(s), second, third) >= out:
+            ahead = gap
+        if ahead is not None and gap >= -BODY:
+            closest = min(closest, F._to_segment(tuple(s), second, third))
+    assert ahead is not None and ahead > 1.0, ahead                             # out with the runner well behind
+    assert closest >= out, closest                                              # and out till it passed
+    left = lambda p: float(u[0] * (p - second)[1] - u[1] * (p - second)[0])   # noqa: E731
+    assert left(pos["short"]) * left(start) > 0                                 # on its own side

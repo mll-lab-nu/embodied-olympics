@@ -350,6 +350,9 @@ class Team:
             infos = [self.do(c, reach) for c in low["cmds"]]
             bad = [x["rejected"] for x in infos if "rejected" in x]
             return {"rejected": "; ".join(bad)} if bad else {}
+        if kind == "release" and low.get("group") == "legs" and low.get("walker") != "stand" and \
+                low.get("entity") in R_OF:      # the runner takes the legs back at its walking height (v2: a lower
+            self.runner_height(low["entity"])   # left in force crouched it at once from the plan's stance, 2.2-3.1 kW)
         if self.OPEN and kind == "reach":
             i = m.robot_of(self.side, low["entity"])
             if i is None:
@@ -681,7 +684,7 @@ class Team:
             elif self.cover is not None and chaser is not None and br is not None and not self.first_taken(bag):
                 self.cover_move(pos, *cover_spot(pos[chaser]))
             elif self.cover is not None:
-                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)
+                self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)
             if chaser is None or chaser in busy and chaser not in self.down:
                 return
             k_scoop = self.scooped.get(chaser)
@@ -796,7 +799,7 @@ class Team:
         if self.racing or self.race_s(pos[role], bag) + RACE_S < math.dist(runner, bag) / RUNNER_GUESS:
             self.racing = True                               # there before the batter-runner: it walks the ball over
             if self.cover not in (None, role):
-                self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
+                self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)        # off the bag
             if math.dist(pos[role], bag) > ARRIVE:
                 self.move(role, bag, None)
             return
@@ -806,7 +809,7 @@ class Team:
         if role != self.cover and self.cover in self.recv:
             pass                                             # its catch's glove still coming back (receives)
         elif role != self.cover and self.first_taken(bag, throw=True):
-            self.cover_move(pos, tactics.cover_wait(geo), WAIT_FACE)   # the runner still on the bag: beside it
+            self.cover_move(pos, BP.cover_wait(tactics.base_xy(geo, 1)), WAIT_FACE)   # the runner still on the bag: beside it
         elif role != self.cover:
             self.cover_move(pos, *cover_spot(pos[role]))   # on the bag now, facing the holder
         if math.dist(pos[role], bag) < RUN_BAG or role == self.cover:
@@ -1060,26 +1063,11 @@ class Team:
         a runner off its base to its next base, ahead of it, steps out square to that way to CLEAR_M + CLEAR_OUT, on
         its own side (a fielder neither holding nor fielding the ball that impedes a runner obstructs it: OBR 6.01(h),
         Definitions: Obstruction); one in two runners' ways, out of the nearer one's (one move a step)."""
-        m, out = self.m, {}
-        for r in m.game.runners():
-            if r["on_base"] or r["base"] >= rules.HOME or r["rid"] not in m.slots:
-                continue
-            a = np.asarray(self.runner_xy(m.slots[r["rid"]]), float)
-            b = np.asarray(F.base_xy(r["base"] + 1), float)
-            u = b - a
-            L = float(np.hypot(*u))
-            if L < 1e-6:
-                continue
-            u /= L
-            for role in idle:
-                q = np.asarray(pos[role], float) - a
-                t = float(q @ u)
-                off = float(u[0] * q[1] - u[1] * q[0])        # left of the way
-                if 0.0 < t <= L + CLEAR_M and abs(off) < CLEAR_M and float(np.hypot(*q)) < out.get(role, (np.inf,))[0]:
-                    side = 1.0 if off >= 0.0 else -1.0
-                    out[role] = (float(np.hypot(*q)), a + t * u + side * (CLEAR_M + CLEAR_OUT) * np.array([-u[1], u[0]]))
-        for role, (_, to) in out.items():
-            self.move(role, (float(to[0]), float(to[1])), None)
+        m = self.m
+        ways = [(self.runner_xy(m.slots[r["rid"]]), F.base_xy(r["base"] + 1)) for r in m.game.runners()
+                if not r["on_base"] and r["base"] < rules.HOME and r["rid"] in m.slots]
+        for role, to in BP.clear_spots(pos, idle, ways).items():       # builtin_players.clear_spots (the reference's
+            self.move(role, to, None)                                   # idle fielders step out there too)
 
     def cover_move(self, pos, to, face):
         """The coverer to `to` facing `face`, unless its walk there crosses the way of a runner bound for second or
@@ -1629,7 +1617,7 @@ STILL_MPS = 0.1                                 # m/s: a chaser this slow at its
 SCOOP_FACE = 0.4                                # rad, scoops
 SWITCH_S = 0.5                                  # s: another fielder takes over the chase only if this much sooner
 APPROACH_KEEP = 0.3                             # m: the ball's point moving less, the chaser keeps its way in
-WAIT_FACE = math.pi * 3 / 4                     # rad: the waiting coverer faces the infield
+WAIT_FACE = BP.WAIT_FACE                        # rad: the waiting coverer faces the infield (shared)
 CATCHER_WAIT = 0.1                              # s: the catcher left to its catch this long past the catch's time
 FIRST_TAKEN = 1.2                               # m: a runner this near the coverer's spot on first is still there
 RUNNER_CLOSE = 2.0                              # m: the batter-runner this near first with no throw coming: too late,
@@ -2054,7 +2042,8 @@ class PeerTeam(Team):
                 air seen by one camera: its own quick throw from the release it planned, a batted ball from its first
                 paired look in the play), its receivers' flight (flight_rows) and its fielders' ball.
       referee   the observation's game and its own robots' state; never the other side's robots (a runner where the
-                referee's bases put it, assumed RUNNER_GUESS m/s along its way from the contact).
+                referee's bases put it, assumed RUNNER_GUESS m/s along its way from when it was seen leaving its
+                base: the batter-runner from the contact).
       commands  every command through the players' low-level interface (SideLayer: lowcmd.PlanLayer's parse and checks),
                 at once (D = 0), its robots on the players' open-control arbiter (gains within the caps, feed-forward
                 torques); its glove's reach its own (fielding.Reacher's IK in its program, each solution a plan through
@@ -2086,7 +2075,8 @@ class PeerTeam(Team):
         self.need = NEED[level]
         self.layer = SideLayer()
         self.track, self.track_key = Track("play"), None
-        self.k_play = None                      # the step its play began (the stage turned to play)
+        self.k_off = {}                         # (runner, base) -> the step it was first seen off that base in the
+                                                # play (the referee's bases: runner_xy's clock)
         self.rt, self.rt_kind, self.rt_k0 = None, None, None   # its ray track of the ball in flight (RayTrack):
                                                 # its own quick throw's ("throw", from its planned release at step
                                                 # rt_k0) or the batted ball's ("bat", once per play: "tried")
@@ -2103,8 +2093,14 @@ class PeerTeam(Team):
             self.track = Track("pitch" if key[1] else "play")
             if key[1]:
                 self.look_k = None              # a new pitch: no look of it yet
-            self.k_play = m.k if m.stage == "play" else None
+            self.k_off = {}
             self.rt, self.rt_kind = None, None
+        if m.stage == "play":
+            for r in m.game.runners():
+                if r["on_base"]:
+                    self.k_off.pop((r["rid"], r["base"]), None)
+                else:
+                    self.k_off.setdefault((r["rid"], r["base"]), m.k)
         h = m.W.hands.holder                    # its own robot holding the ball (its robots' state): no flight
         if h is not None and m.entity_of(h[0]) in m.roles_of(self.side) and self.rt is not None and \
                 (self.rt_kind != "throw" or m.k > self.rt_k0 + 2):
@@ -2190,7 +2186,8 @@ class PeerTeam(Team):
             return F.base_xy(0)
         if r["on_base"] or r["base"] >= rules.HOME:
             return F.base_xy(min(r["base"], rules.HOME))
-        return BP.runner_guess(F.base_xy(r["base"]), F.base_xy(r["base"] + 1), (m.k - (self.k_play or m.k)) * DT)
+        return BP.runner_guess(F.base_xy(r["base"]), F.base_xy(r["base"] + 1),
+                               (m.k - self.k_off.get((rid, r["base"]), m.k)) * DT)
 
     def record(self) -> dict:
         return {"level": self.level, "kind": "peer", "refused": dict(sorted(self.refused.items())),
