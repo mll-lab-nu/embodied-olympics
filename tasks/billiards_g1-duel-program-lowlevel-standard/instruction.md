@@ -58,6 +58,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 5. Resources & Practice
 ### Practice
 - A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: your own program. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set`; then play on from there. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
