@@ -70,6 +70,12 @@ def series_check(feed="/app/series/prev"):
     base = os.environ.get("PRACTICE_URL") or "http://practice:8100"
     if not os.path.isfile(rp):
         return r
+    host = base.split("//", 1)[-1].split(":", 1)[0].split("/", 1)[0]
+    try:
+        socket.getaddrinfo(host, None)
+    except OSError:                          # a task without a practice service: the recording is a file only
+        r["replay"] = {"skipped": f"no practice service ({host} does not resolve)"}
+        return r
 
     def post(ep, data, ctype="application/json", timeout=300):
         req = urllib.request.Request(base + "/" + ep, data=data, headers={"Content-Type": ctype})
