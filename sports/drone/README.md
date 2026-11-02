@@ -13,7 +13,8 @@ Chi 11-02 D3: over the 0.75 s before the contact a drone moved 0.3 m or more int
 it that kept its line) is at fault (merging); formats heat and race call only correcting, obstructing and merging
 (every other contact is incidental). Waiting before a shutter gate is no hovering for up to 5 of its periods (Chi 11-02
 D1). The reference (and the match's L1, L2) pass a slower drone beside it away from
-gates and panels (`Reference._overtake`). Practice: heat and race worlds against practice players on every other drone.
+gates and panels (`Reference._overtake`); in heats and finals its copies leave 3 s apart (`MULTI_GAP_S`, 1 s before:
+most mid-air contacts were in the queue at the first shutter gate). Practice: heat and race worlds against practice players on every other drone.
 
 Revision 18 (`drone-race-18+core-0.2`, 2026-11-02, DRONEGATES; numbered after SPECLEAK's revision 17; Chi: a program
 that misses a gate should not fly blind): in flight the observation carries the referee's count of the gates passed in
