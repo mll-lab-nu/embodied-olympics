@@ -11,6 +11,8 @@
     python3 calibrate.py grid-merge hand OUT ...                   # the parts as its table's cells
     python3 calibrate.py throws-part hand PART PARTS WORKERS OUT   # a part of its refined grid (REFINE: an array job)
     python3 calibrate.py throws-merge hand OUT ...                 # the parts into its table
+    python3 calibrate.py throws-zone hand PART PARTS WORKERS OUT   # a part of its grid refined about the zone
+                                                                   # (zone_grid: an array job; merged by throws-merge)
     python3 calibrate.py throws-update hand MODE CHECK.json ...    # its cells replaced by throws-check's runs (MODE:
                                                                    # its seeds, e.g. 1+2+3+4: their mean)
     python3 calibrate.py swings-check [WORKERS] [MODES]            # swings.json's swings run again in today's world
@@ -22,11 +24,15 @@
     python3 calibrate.py throws-stand hand PART PARTS WORKERS OUT MODE  # a part of its cells thrown for real (the
                                                                    # ball let go: STAND_AT of its releases; an array)
     python3 calibrate.py stand-drop hand MODE STAND.json ...       # the cells that fell or broke a limit so dropped
-    python3 calibrate.py reference [WORKERS] [--rebase]            # the open reference's tables (tables.json.gz;
-                                                                   # --rebase: on throws.json's base motion)
+    python3 calibrate.py stand-aim hand MODE STAND.json ...        # its cells moved onto their real throws' crossings
+                                                                   # (MODE: the table's world; after stand-drop)
+    python3 calibrate.py reference [WORKERS] [--rebase] [--pitch]  # the open reference's tables (tables.json.gz;
+                                                                   # --rebase: on throws.json's base motion;
+                                                                   # --pitch: the pitch's cells only)
     python3 calibrate.py bail                                      # the batter's bail (bail.json; the open
                                                                    # reference's tables' "bail")
     python3 calibrate.py settled                                   # robots.SETTLED: the placed stances' state
+                                                                   # (at 2 ms: the pitcher's, robots.SETTLED_2MS)
     python3 calibrate.py quick [WORKERS] [LEGS]                    # the quick throw's releases (throws_quick.json;
                                                                    # LEGS: runner,falcon)
     python3 calibrate.py quick-stand [WORKERS] [LEGS] [COUNT]      # the quick throw let go for real at COUNT of its
@@ -85,7 +91,7 @@ import throwing
 from fielding import minjerk, quintic
 from g1team import lead_in
 from bodies.unitree_g1.body import quat_z
-from world import DT, SUB, World
+from world import DT, HOLD, SUB, World
 
 PJ = [0, 2, 3, 4, 5, 6, 7, 8, 9]                # the swing's own columns (of the 17): waist yaw, pitch, left arm
 RJ = list(range(10, 17))                        # the right arm: on the handle
@@ -403,14 +409,23 @@ def hop_fit(workers: int):
     print(Q["hop"])
 
 
+SETTLED_HOLD_2MS = 900                          # control steps the placed robots stand for robots.SETTLED_2MS: at a
+                                                # 2 ms physics step the pitcher held in its stance sways about 9 s (its
+                                                # pelvis 16 mm at first, a period of about 1 s; after HOLD steps still
+                                                # 1 mm/s); at 1 ms HOLD is enough (its sway then 0.06 mm)
+
+
 def settled() -> dict:
     """robots.SETTLED (python3 calibrate.py settled): the batter (with its bat), the pitcher (the ball in its hand)
     and the catcher placed as at a pitch in a world of six, under open robot control and on the plain arbiter with
     the platform's runner (the scripted team's), held in their stances and standing HOLD steps in frozen time
     (World.stand_ready(settled=False)): each one's state then relative to its placement (World.state_of), rounded;
-    written into robots.py."""
+    written into robots.py. At a 2 ms physics step (RCB_BB_PHYS_MS=2): the pitcher's only, standing
+    SETTLED_HOLD_2MS steps, into robots.SETTLED_2MS (the batter's and the catcher's stay the 1 ms ones: placed so,
+    the batter moves 0.6 mm and is still within 0.6 s, the catcher not at all)."""
     import re
     import scripted
+    two = simplify.PHYS_MS == 2
     out = {}
     for on in (True, False):
         w = World(6, looks=False)
@@ -424,8 +439,11 @@ def settled() -> dict:
         w.settle()
         w.hands.give(R.PITCHER, "hand")
         w.stand_ready(settled=False)
+        if two:
+            w.stand_still(SETTLED_HOLD_2MS - HOLD)
         for i, name in ((R.BATTER, "batter"), (R.PITCHER, "pitcher"), (R.CATCHER, "catcher")):
-            out[w.settled_key(i, name)] = {k: [round(float(x), 7) for x in v] for k, v in w.state_of(i).items()}
+            if not two or name == "pitcher":
+                out[w.settled_key(i, name)] = {k: [round(float(x), 7) for x in v] for k, v in w.state_of(i).items()}
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "robots.py")
     src = open(path).read()
     body = "".join(f"    {k!r}: {v!r},\n" for k, v in out.items())
@@ -436,11 +454,13 @@ def settled() -> dict:
             lines.append(line[:cut])
             line = "        " + line[cut + 1:]
         lines.append(line)
-    new = "SETTLED: dict = {\n" + "\n".join(lines) + "\n}"
-    src, n = re.subn(r"SETTLED: dict = \{.*?\n\}|SETTLED: dict = \{\}", lambda _: new, src, count=1, flags=re.S)
-    assert n == 1, "robots.py: no SETTLED"
+    name = "SETTLED_2MS" if two else "SETTLED"
+    new = f"{name}: dict = {{\n" + "\n".join(lines) + "\n}"
+    src, n = re.subn(rf"\b{name}: dict = \{{.*?\n\}}|\b{name}: dict = \{{\}}", lambda _: new, src, count=1,
+                     flags=re.S)
+    assert n == 1, f"robots.py: no {name}"
     open(path, "w").write(src)
-    print("robots.SETTLED:", {k: {f: (round(v["pos"][0], 4), round(v["pos"][1], 4), round(v["pos"][2], 4))
+    print(f"robots.{name}:", {k: {f: (round(v["pos"][0], 4), round(v["pos"][1], 4), round(v["pos"][2], 4))
                                   for f in ("pos",)} for k, v in out.items()})
     return out
 
@@ -869,22 +889,31 @@ class Thrower:
         yaw0, pelvis, p0 = team.heading(i), team.rigs[i].base_body, team.pos(i)
         c, s = math.cos(yaw0), math.sin(yaw0)
         samples, turns, zmin, over, lost, pw, fell = [], [], 9.0, 0.0, [], [0.0, 0.0], False
+        flight: dict = {}                               # (release) the ball as let go, its path, its crossing
 
-        def probe(n):                                   # the ball's own state (xpos, cvel lag a physics step)
+        def sample(n, v, sp) -> list:                   # the ball's own state (xpos, cvel lag a physics step)
+            el = math.degrees(math.asin(np.clip(v[2] / sp, -1, 1)))
+            az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
+            b, sw = w.ball_pos(), w.ball_spin()
+            fx, fy = b[0] - p0[0], b[1] - p0[1]              # the ball from the pelvis, the robot's frame
+            return [_tn(n - n0), round(sp, 3), round(el, 2), round(az, 2), round(c * fx + s * fy, 4),
+                    round(-s * fx + c * fy, 4), round(float(b[2]), 4), round(hold(i), 1),
+                    round(c * sw[0] + s * sw[1], 2), round(-s * sw[0] + c * sw[1], 2), round(sw[2], 2)]
+
+        def probe(n):
             if w.hands.holder is None and not lost:
                 lost.append(_tn(n - n0))
+                if release is not None:                 # the hand opened after this step: the ball as held to it
+                    v = w.ball_vel()
+                    flight["let_go"] = sample(n, v, max(float(np.linalg.norm(v)), 1e-9))
             if n > n_from and w.hands.holder is not None:
                 v = w.ball_vel()
                 sp = float(np.linalg.norm(v))
                 if sp > 2.0:
-                    el = math.degrees(math.asin(np.clip(v[2] / sp, -1, 1)))
-                    az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
-                    b, sw = w.ball_pos(), w.ball_spin()
-                    fx, fy = b[0] - p0[0], b[1] - p0[1]              # the ball from the pelvis, the robot's frame
-                    samples.append([_tn(n - n0), round(sp, 3), round(el, 2), round(az, 2), round(c * fx + s * fy, 4),
-                                    round(-s * fx + c * fy, 4), round(float(b[2]), 4), round(hold(i), 1),
-                                    round(c * sw[0] + s * sw[1], 2), round(-s * sw[0] + c * sw[1], 2), round(sw[2], 2)])
+                    samples.append(sample(n, v, sp))
                     turns.append(round(math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi), 2))
+            elif "let_go" in flight and "cross" not in flight:
+                _plate_cross(flight, w.ball_pos(), p0, yaw0)
         for _ in range(n_up + len(Q) + THROW_POST + 2):
             fell |= any(e["ev"] == "fall" and e.get("robot") == i for e in w.step(probe))     # (World.down)
             pw = metered(w, i, pw)
@@ -897,7 +926,26 @@ class Thrower:
                "samples": samples, "turns": turns, "fell": fell}
         out["ok"] = (out["force_n"] <= FORCE_N and out["depth_m"] <= DEPTH_M and zmin >= STAND_MIN and not fell and
                      over <= 1.0 and power_pen(pw) == 0.0 and len(samples) > 0)
+        if release is not None:
+            out.update(let_go=flight.get("let_go"), cross=flight.get("cross"))
         return out
+
+
+def _plate_cross(flight: dict, ball, p0, yaw0: float):
+    """A thrown ball's path (Thrower._run, after the hand opened) moved onto the mound (its offset from the thrower's
+    start, in the thrower's frame, from F.MOUND facing home, as _crossings moves a release): flight["cross"], its
+    crossing of the zone's plane (y, z), or [0, -1] if it lands first."""
+    fx, fy = ball[0] - p0[0], ball[1] - p0[1]
+    fwd, left = math.cos(yaw0) * fx + math.sin(yaw0) * fy, -math.sin(yaw0) * fx + math.cos(yaw0) * fy
+    cm, sm = math.cos(F.MOUND[2]), math.sin(F.MOUND[2])
+    p = (F.MOUND[0] + fwd * cm - left * sm, F.MOUND[1] + fwd * sm + left * cm, float(ball[2]))
+    q = flight.get("at")
+    if q is not None and p[0] <= F.ZONE_X < q[0]:
+        f = (q[0] - F.ZONE_X) / (q[0] - p[0])
+        flight["cross"] = [round(q[1] + f * (p[1] - q[1]), 4), round(q[2] + f * (p[2] - q[2]), 4)]
+    elif p[2] < throwing.BL.RADIUS:
+        flight["cross"] = [0.0, -1.0]
+    flight["at"] = p
 
 
 TJ = [0, 2] + list(range(10, 17))               # the hand throw's own columns: waist yaw, pitch, the throwing arm
@@ -1254,16 +1302,49 @@ def optimise_throw(side: str, gens: int, workers: int, seed: int = 1):
         json.dump(table, f, separators=(",", ":"))
 
 
-def throw_cells_part(side: str, part: int, parts: int, workers: int, out: str):
-    """Part `part` of `parts` of side's REFINE grid (the cells not in its table yet) measured into `out` (JSON: the
-    kept cells and the rejected): a job of an array (calibrate.py throws-part; merged by throws-merge)."""
+ZONE_NEAR = (0.15, 0.1)                         # m: beside the zone, above or below it: a cell is the zone's
+                                                # (zone_grid) if a safe release of it crosses within this
+
+
+def zone_grid(side: str) -> list:
+    """The pitch's grid refined about the zone (throws-zone): the half steps of REFINE (scale, tilt, yaw, each by
+    -1/2, 0 or +1/2 of its step) about the zone's cells, those of side's table or the peers' (throwing.PEER_PATH)
+    with a safe release that a pitcher on the rubber sends within ZONE_NEAR of the zone. At a 2 ms physics step a
+    cell's releases a step apart cross the zone's plane about 0.36 m apart: the zone's middle had its nearest release
+    0.05-0.10 m off at 8 and 8.75 m/s (11-02)."""
+    steps = [float(np.diff(REFINE[side][k][:2])[0]) / 2 for k in ("scales", "tilts", "yaws")]
+    zone = set()
+    for path in dict.fromkeys((throwing.PATHS[side], throwing.PEER_PATH)):
+        if not os.path.exists(path):
+            continue
+        with open(path) as f:
+            T = {**json.load(f), "side": side}
+        X = throwing._crossings(F.MOUND[:2], F.MOUND[2], T)
+        y, z = X["cross"][:, 0], X["cross"][:, 1]
+        near = (np.abs(y) <= F.ZONE_HALF + ZONE_NEAR[0]) & (z >= F.ZONE_LO - ZONE_NEAR[1]) & \
+            (z <= F.ZONE_HI + ZONE_NEAR[1])
+        for k in np.flatnonzero(near):
+            c = T["cells"][X["ref"][k][0]]
+            zone.add((c["scale"], c["tilt"], c["yaw"]))
+    out = set()
+    for c in zone:
+        for d in np.ndindex(3, 3, 3):
+            if d != (1, 1, 1):
+                out.add(tuple(round(c[k] + (d[k] - 1) * steps[k], 5) for k in range(3)))
+    return sorted(out - zone)
+
+
+def throw_cells_part(side: str, part: int, parts: int, workers: int, out: str, zone: bool = False):
+    """Part `part` of `parts` of side's REFINE grid (zone: zone_grid's) (the cells not in its table yet) measured into
+    `out` (JSON: the kept cells and the rejected): a job of an array (calibrate.py throws-part, throws-zone; merged by
+    throws-merge)."""
     import multiprocessing as mp
     with open(throwing.PATHS["hand"]) as f:
         table = {**json.load(f), "side": side, "legs": SIDES[side]["legs"]}
     have = {(c["scale"], c["tilt"], c["yaw"]) for c in table["cells"]}
     G = REFINE[side]
-    jobs = [(round(float(s), 4), round(float(t), 4), round(float(y), 4), table) for s in G["scales"]
-            for t in G["tilts"] for y in G["yaws"]]
+    grid = zone_grid(side) if zone else [(s, t, y) for s in G["scales"] for t in G["tilts"] for y in G["yaws"]]
+    jobs = [(round(float(s), 4), round(float(t), 4), round(float(y), 4), table) for s, t, y in grid]
     jobs = [j for j in jobs if j[:3] not in have][part::parts]
     with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
         cells = pool.map(_throw_cell, jobs)
@@ -1525,24 +1606,163 @@ def _both(a: dict, b: dict) -> dict:
 
 STAND_AT = (0.0, 0.5, 1.0)                      # a cell's safe releases thrown for real (throws-stand): the first,
                                                 # the middle and the last of them
+AIM_AT = (0.25, 0.75)                           # throws-stand's hand cells thrown for real here too: stand-aim's
+                                                # check of its correction fitted at STAND_AT
+AIM_TOL = 0.05                                  # m: a real throw's crossing this near the table's (stand-aim)
+AIM_DEG = 0.2                                   # deg: stand-aim's step for the crossing's slope by elevation, azimuth
+
+
+def _let_go_cross(row, side: str):
+    """The crossing (_zone_cross: y, z) of a release row (Thrower._run's let_go: the ball as held to the step the
+    hand opened) as the table flies a release, or None."""
+    if row is None:
+        return None
+    x = _zone_cross([[*row[:7], 0.0, *row[8:]]], side)      # (its load: no matter to the flight)
+    return x.get(int(row[0]))
 
 
 def _stand_cell(args) -> dict:
     """A table's cell thrown for real (Thrower._run's release: the ball let go, the held legs back as a match's) at
-    STAND_AT of its safe releases, in each stance of the one mode's world (_check_init): per release and stance
-    whether it keeps the limits, standing to THROW_POST after the rows (the cells were kept with the ball held
-    through, never let go: a throw whose recoil and follow-through tip the thrower over is found only so)."""
+    STAND_AT of its safe releases (a pitch's, side hand: AIM_AT too), in each stance of the one mode's world
+    (_check_init): per release and stance whether it keeps the limits, standing to THROW_POST after the rows (the
+    cells were kept with the ball held through, never let go: a throw whose recoil and follow-through tip the thrower
+    over is found only so), and (hand) where the ball let go crosses the zone's plane from the rubber (cross: its
+    flight in the world, _plate_cross) and where the table flies it from its state as held to that step (held:
+    _let_go_cross; the same stance and noise, so their difference is the letting go's and the flight's alone)."""
     c, table = args
-    side, (T,) = table["side"], _T.values()
+    side, ((mode, T),) = table["side"], _T.items()
     rows = throwing.motion(table["base"], table["swing_row"], c["scale"], c["tilt"], c["yaw"])
     ns = np.asarray(c["samples"], float).reshape(-1, throwing.COLUMNS[side])[throwing.safe(c, side), 0]
-    res = {"cell": [c["scale"], c["tilt"], c["yaw"]], "runs": []}
-    for n in sorted({int(ns[int(round(q * (len(ns) - 1)))]) for q in STAND_AT} if len(ns) else ()):
+    at: dict = {}                                           # release -> its quantile (one both: STAND_AT's)
+    for q in (STAND_AT + (AIM_AT if side == "hand" else ())) if len(ns) else ():
+        at.setdefault(int(ns[int(round(q * (len(ns) - 1)))]), q)
+    res = {"cell": [c["scale"], c["tilt"], c["yaw"]], "mode": mode, "runs": []}
+    for n in sorted(at):
         for b in T.bases:
             r = T._run(b, rows, table["swing_row"], table["lead_s"], release=n)
-            res["runs"].append({"n": n, "ok": bool(r.get("ok")), "fell": r.get("fell"), "why": r.get("why"),
-                                **{k: r.get(k) for k in ("power_w", "force_n", "depth_m", "zmin", "overspeed")}})
+            res["runs"].append({"n": n, "q": at[n], "ok": bool(r.get("ok")), "fell": r.get("fell"),
+                                "why": r.get("why"),
+                                **{k: r.get(k) for k in ("power_w", "force_n", "depth_m", "zmin", "overspeed")},
+                                **({"cross": r.get("cross"), "held": _let_go_cross(r.get("let_go"), side)}
+                                   if side == "hand" else {})})
     return res
+
+
+def _fly(rows, side: str, d=None) -> np.ndarray:
+    """Release rows' crossings of the zone's plane as the table flies them (_crossings, from the rubber), their
+    elevation and azimuth moved by d (deg, a row each: elevation, azimuth)."""
+    S = np.array(rows, float).reshape(-1, throwing.COLUMNS[side])
+    S[:, 7] = 0.0                                           # (the load: no matter to the flight)
+    if d is not None:
+        S[:, 2:4] += d
+    return throwing._crossings(F.MOUND[:2], F.MOUND[2], {"cells": [{"samples": S}], "side": side})["cross"]
+
+
+def _aim_angles(rows, want, side: str) -> np.ndarray:
+    """The elevation and azimuth offsets (deg) moving each release row's flight (_fly) to `want` (y, z): two Newton
+    steps on AIM_DEG's slopes; NaN where a flight lands or the slopes are flat."""
+    d = np.zeros((len(rows), 2))
+    for _ in range(2):
+        x0, xe, xa = (_fly(rows, side, d + s) for s in ([0.0, 0.0], [AIM_DEG, 0.0], [0.0, AIM_DEG]))
+        Je, Ja = (xe - x0) / AIM_DEG, (xa - x0) / AIM_DEG       # (y, z) per degree of elevation, of azimuth
+        det = Je[:, 0] * Ja[:, 1] - Ja[:, 0] * Je[:, 1]
+        r = want - x0
+        bad = (np.abs(det) < 1e-6) | (np.minimum.reduce([x0[:, 1], xe[:, 1], xa[:, 1]]) <= -1.0)
+        det = np.where(bad, np.nan, det)
+        d = d + np.c_[(Ja[:, 1] * r[:, 0] - Ja[:, 0] * r[:, 1]) / det, (Je[:, 0] * r[:, 1] - Je[:, 1] * r[:, 0]) / det]
+    return d
+
+
+def stand_aim(side: str, mode: str, parts: list):
+    """Side's table moved onto its real throws (calibrate.py stand-aim, after stand-drop): throws-stand's runs in
+    mode's world (the table's own: the peers' 1+2+3+4, the platform's platform), per release and stance the ball let
+    go's crossing ("cross": its flight in the world) less the table's flight of its state as held to that step
+    ("held"; at 2 ms the real ones crossed 0.015-0.023 m lower, beside within 1 mm: 11-02); per release the stances'
+    mean offset (y, z), a stance whose throw and table flight disagree on reaching the plane in the air left out.
+    The offset fitted at STAND_AT's releases (interpolated over the physics step, the nearest's beyond them) must hold
+    at AIM_AT's within AIM_TOL (beside and in height): a cell it fails goes to "rejected" (why "let go: aim"). A
+    cell that passes: its offset at every sample interpolated over all its thrown releases (a cell with none in the
+    air: the table's median), each sample's elevation and azimuth moved so the table's flight moves by it
+    (_aim_angles: the slope differs along a cell, a lob's height barely moving with the elevation); a sample whose
+    flight lands is left as it was; a cell moved already (its "aim") too (a table's re-measured cells come anew)."""
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    runs: dict = {}
+    for p in parts:
+        with open(p) as f:
+            for c in json.load(f):
+                if c.get("mode") == mode:
+                    runs.setdefault(tuple(c["cell"]), []).extend(c["runs"])
+    at, mixed = {}, 0                                       # cell -> [(n, q, offset)]
+    done = {ci for ci, c in enumerate(table["cells"]) if "aim" in c}   # moved already: left as they are
+    for ci, c in enumerate(table["cells"]):
+        if ci in done:
+            continue
+        by_n: dict = {}
+        for r in runs.get((c["scale"], c["tilt"], c["yaw"]), ()):
+            by_n.setdefault(r["n"], (r["q"], []))[1].append((r.get("cross"), r.get("held")))
+        for n, (q, pairs) in sorted(by_n.items()):
+            air = [(a, b) for a, b in pairs if a and b and a[1] > -1.0 and b[1] > -1.0]
+            mixed += sum(bool(a and b) and (a[1] > -1.0) != (b[1] > -1.0) for a, b in pairs)
+            if air:
+                at.setdefault(ci, []).append((n, q, np.mean([np.subtract(a, b) for a, b in air], axis=0)))
+    every = np.array([o for got in at.values() for _, _, o in got]).reshape(-1, 2)
+    med = np.median(every, axis=0) if len(every) else np.zeros(2)
+
+    def interp(ns, got) -> np.ndarray:
+        return np.c_[[np.interp(ns, [x[0] for x in got], [x[2][k] for x in got]) for k in (0, 1)]].T
+
+    fails, checked = set(), 0
+    for ci, got in at.items():
+        fit, check = [x for x in got if x[1] in STAND_AT], [x for x in got if x[1] in AIM_AT]
+        if fit and check:
+            checked += len(check)
+            if (np.abs(interp([x[0] for x in check], fit) - [x[2] for x in check]) > AIM_TOL).any():
+                fails.add(ci)
+    rows, want = [], []
+    for ci, c in enumerate(table["cells"]):
+        if ci not in fails and ci not in done:
+            S = np.asarray(c["samples"], float).reshape(-1, throwing.COLUMNS[side])
+            rows += S.tolist()
+            want += (interp(S[:, 0], at[ci]) if ci in at else np.tile(med, (len(S), 1))).tolist()
+    if not rows:
+        print("no cell to move: every cell moved already or dropped")
+        return
+    x0 = _fly(rows, side)
+    d = _aim_angles(rows, x0 + np.array(want), side)
+    moved = np.isfinite(d).all(axis=1)
+    d[~moved] = 0.0
+    cells, dropped, k = [], [], 0
+    for ci, c in enumerate(table["cells"]):
+        if ci in fails:
+            dropped.append({key: c.get(key) for key in ("scale", "tilt", "yaw")} | {"why": "let go: aim"})
+            continue
+        if ci in done:
+            cells.append(c)
+            continue
+        S = np.asarray(c["samples"], float).reshape(-1, throwing.COLUMNS[side])
+        S[:, 2:4] = np.round(S[:, 2:4] + d[k:k + len(S)], 2)
+        k += len(S)
+        got = at.get(ci, ())
+        cells.append({**c, "samples": S.tolist(), "aim": {"n": [x[0] for x in got],
+                                                           "offset": [np.round(x[2], 4).tolist() for x in got]}})
+    table["cells"] = cells
+    table.setdefault("rejected", []).extend(dropped)
+    table["aimed"] = (f"each cell's samples moved onto its real throws in {_worlds(mode)} (stand-aim): the ball let go "
+                      f"at {len(STAND_AT) + len(AIM_AT)} of its safe releases, its crossing less the table's flight of "
+                      f"it as held; fitted at {len(STAND_AT)}, within {AIM_TOL} m at the others or dropped; cells "
+                      f"with none in the air the median offset ({med[0]:+.4f}, {med[1]:+.4f}) m")
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    air = moved & (x0[:, 1] > -1.0)
+    err = np.abs(_fly(rows, side, d) - x0 - np.array(want))[air]
+    own = sum(ci in at for ci in range(len(table["cells"]) + len(dropped)) if ci not in fails) + len(done)
+    print(f"{len(runs)} cells thrown, {len(at)} with releases in the air ({mixed} stances landing on one side "
+          f"only): offset y {every[:, 0].mean():+.4f} sd {every[:, 0].std():.4f}, z {every[:, 1].mean():+.4f} sd "
+          f"{every[:, 1].std():.4f} m; {len(cells)} kept ({len(cells) - own} by the median), {len(dropped)} "
+          f"dropped (not within {AIM_TOL} m at {checked} checked releases); samples moved {int(air.sum())} of "
+          f"{len(rows)} (left: landing), their flight off the offset by at most "
+          f"{err.max() if len(err) else 0.0:.4f} m")
 
 
 def _worlds(mode: str) -> str:
@@ -1577,8 +1797,9 @@ def stand_drop(side: str, mode: str, parts: list):
         dropped.append({k: c.get(k) for k in ("scale", "tilt", "yaw")} | {"why": f"let go: {w}"})
     table["cells"] = cells
     table.setdefault("rejected", []).extend(dropped)
-    table["let_go"] = (f"each cell thrown for real at {len(STAND_AT)} of its safe releases (first, middle, last), the "
-                       f"ball let go and the legs back as a match's, in " + _worlds(mode))
+    at = "first, middle, last" + (", a quarter and three quarters in" if side == "hand" else "")
+    table["let_go"] = (f"each cell thrown for real at {len(STAND_AT) + (len(AIM_AT) if side == 'hand' else 0)} of its "
+                       f"safe releases ({at}), the ball let go and the legs back as a match's, in " + _worlds(mode))
     with open(throwing.PATHS[side], "w") as f:
         json.dump(table, f, separators=(",", ":"))
     print(len(runs), "cells thrown:", len(cells), "kept,", len(dropped), "dropped", why, ";", left, "not measured")
@@ -1932,10 +2153,11 @@ REF_GRID = (np.round(np.arange(0.45, 0.951, 0.05), 3), np.round(np.arange(-0.4, 
 #                                               the reference's pitch grid (scales, tilts, yaws: rebase)
 
 
-def reference_tables(workers: int, rebase: bool = False):
+def reference_tables(workers: int, rebase: bool = False, pitch_only: bool = False):
     """lowlevel/reference/tables.json.gz measured anew under open robot control (the section's comment): the pitch
     grid's cells kept where the pitcher stays up within the limits and the power cap with releases kept; the grid's
     swings slowed as needed. rebase: the pitch's base motion the hand table's (throws.json, after its throw-base), its grid all of REF_GRID.
+    pitch_only: the pitch's cells only, the swings kept as they are (the pitcher's settled state changed alone).
     A swing that keeps no limit within 30 % (handed over too: _ref_swing) is the reference's own swing at its place if
     that one keeps them, else the nearest one that does (the blend's grid keeps its size)."""
     import gzip
@@ -1957,6 +2179,12 @@ def reference_tables(workers: int, rebase: bool = False):
     kept = [{k: c[k] for k in ("scale", "tilt", "yaw", "releases")} for c in cells if c.get("ok")]
     print(f"pitch: {len(kept)} of {len(cells)} cells kept ({sum(len(c['releases']) for c in kept)} releases), "
           f"{time.time() - t0:.0f} s", flush=True)
+    if pitch_only:
+        T["pitch"]["cells"] = kept
+        with gzip.open(path, "wt") as f:
+            json.dump(T, f, separators=(",", ":"))
+        print("written", path, "(the pitch only)")
+        return
     jobs = [(s, (s["contact"]["z"], s["contact"]["y"])) for row in batting.GRID for s in row]   # swings.json's
     n = len(batting.GRID[0])
     old = [s for row in T["swing"] for s in row]            # the reference's swings so far (same grid)
@@ -1996,7 +2224,8 @@ if __name__ == "__main__":
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     kind = sys.argv[1]
     if kind == "reference":
-        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:])
+        reference_tables(int(sys.argv[2]) if len(sys.argv) > 2 else 4, "--rebase" in sys.argv[3:],
+                         "--pitch" in sys.argv[3:])
         sys.exit()
     if kind == "bail":
         bail()
@@ -2017,6 +2246,9 @@ if __name__ == "__main__":
     if kind == "throws-stand":                 # throws-stand hand PART PARTS WORKERS OUT.json MODE (an array's job)
         throws_check(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6], (sys.argv[7],),
                      fn=_stand_cell)
+        sys.exit()
+    if kind == "stand-aim":                    # stand-aim hand MODE STAND.json ... (after stand-drop)
+        stand_aim(sys.argv[2], sys.argv[3], sys.argv[4:])
         sys.exit()
     if kind == "stand-drop":                   # stand-drop hand MODE STAND.json ...
         stand_drop(sys.argv[2], sys.argv[3], sys.argv[4:])
@@ -2058,6 +2290,9 @@ if __name__ == "__main__":
         sys.exit()
     if kind == "throws-part":                  # throws-part hand PART PARTS WORKERS OUT.json (an array's job)
         throw_cells_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
+        sys.exit()
+    if kind == "throws-zone":                  # throws-zone hand PART PARTS WORKERS OUT.json (an array's job)
+        throw_cells_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6], zone=True)
         sys.exit()
     if kind == "throws-grid":                  # throws-grid hand PART PARTS WORKERS OUT (an array's job)
         throw_grid_part(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), sys.argv[6])
