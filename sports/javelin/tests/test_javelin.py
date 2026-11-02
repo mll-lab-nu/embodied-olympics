@@ -162,12 +162,15 @@ def test_exploit_images_only_on_own_turn():
 
 def test_camera_warm_up_once_before_the_first_step():
     """The camera workers' warm-up (core/stream.py FrameStream warm_job, taken by core/realtime.py init_streams before
-    the world's first step): a seat off turn gets its head camera once at step 0 (the job its K workers draw as they
-    start, never delivered), then nothing until its own trial; never after the first step."""
+    the world's first step): a seat off turn gets its head camera at step 0 for the job its K workers draw as they
+    start (never delivered), also after the Service's build read (core 0.5.15 spec_cameras), then nothing until its
+    own trial (the world's first frame included); never after the first step."""
+    from core.service import spec_cameras
     m = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
     assert m.k == 0 and not m.on_turn("A")                              # the field throws first (seated: none yet)
-    assert [c["name"] for c in m.cameras("A")] == ["head"]              # the warm-up job
-    assert not m.cameras("A")                                           # once
+    spec_cameras(m, "A")                                                # the Service's read as it builds the match
+    assert [c["name"] for c in m.cameras("A", None)] == ["head"]        # the warm-up job (init_streams)
+    assert not m.cameras("A", None)                                     # the world's first frame: none off turn
     m2 = SPORT.build(MatchConfig(**{**SINGLE.__dict__, "platform_seat": {"cpus": 8, "mode": "inline"}}))
     m2.step()
     assert not m2.on_turn("A") and not m2.cameras("A")                  # the world moved: no warm-up any more

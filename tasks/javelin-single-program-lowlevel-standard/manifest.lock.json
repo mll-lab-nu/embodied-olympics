@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fdbb024eb4cb644c229b48436f4821b77c1e71ed44cf2ec532019bc56cbbb5fd",
+   "digest": "sha256:252331b39c215bf50eb5abf168635272a4b0c38f5e0561a41a4929f073b8d94c",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:4297bf85306c7f389db95ae22d8155a894037de9b5f8068d403aa604f5aac8d1",
+   "digest": "sha256:33cdcc5916563ba2b7a776594220f4d114d0884b7700ccc32206aef788f59218",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0835e1757ec326e29e82caae609831bc3e7ba96bd2f761f906df23328ae1e514",
+   "digest": "sha256:326494c0e899fecde37f25351cec6ec4e18288f3fe36e2419630a62ded8adca2",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:cd499e2fbd6d4dd1fc54e9a11e729aebe60a5215e989384f9caa4190772d6cde",
+   "digest": "sha256:d9e8c8c078ea609b32db057e6b7c0c54cec6e66c29596e61095120cfda9beccf",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }

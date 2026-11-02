@@ -66,6 +66,7 @@ TIEBREAKS = ("best", "next_best", "lot")
 READY = {"circle": {"x": 0.0, "y": 0.0, "facing": 0.0},          # where the robot stands until the athlete says
          "arc": {"x": -12.0, "y": 0.0, "facing": 0.0}}
 STANCE_M = 0.6                    # in a circle the robot stands ready within this of the centre (its feet inside)
+WARM_READS = 2                    # a seat's camera reads at step 0 that get its warm-up job (Throws.warm_up)
 ALONE = "alone"                   # cfg.params key: a practice final of the player alone (opponent none), no field
 
 
@@ -113,7 +114,7 @@ class Throws(MatchBase):
             self.F.react = self.lead
         self.far = None                               # the field's process's measured BOSS timing (platform_report)
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
-        self.warmed: set = set()                      # the seats whose camera warm-up job was taken (warm_up)
+        self.warmed: dict = {}                        # seat -> its camera reads at step 0 (warm_up)
         self.waiting = False
         self.pending = None                           # the scripted athletes' trials being thrown in a thread
         self.ahead = None                             # their process (fieldproc.Ahead: attach()), else this one
@@ -399,11 +400,14 @@ class Throws(MatchBase):
         seat's first camera job, asked once before the world's first step, is drawn by each of its K workers as it
         starts and never delivered. Off turn its cameras are otherwise empty, so no worker drew before the seat's first
         frame, and that frame built every worker's contexts at once (0.46 s each, 3 workers: frames up to 45 steps
-        late at the first trial, the x1 finals' only late observation, 11-01). Once a seat, at step 0 only."""
-        if not self.stream or self.k != 0 or seat in self.warmed:
+        late at the first trial, the x1 finals' only late observation, 11-01). At step 0 only, a seat's first WARM_READS
+        reads: core 0.5.15 reads every seat's cameras once when it builds the match (core/service.py spec_cameras),
+        before init_streams asks the warm-up job; the next read is the world's first frame (off turn: none). With one
+        read the build took the warm-up: 17 of 2499 frames late, up to 43 steps (11-02, x1 on AWS c8a)."""
+        if not self.stream or self.k != 0:
             return False
-        self.warmed.add(seat)
-        return True
+        n = self.warmed[seat] = self.warmed.get(seat, 0) + 1
+        return n <= WARM_READS
 
     def render_state(self):
         nx = self.series.next()
