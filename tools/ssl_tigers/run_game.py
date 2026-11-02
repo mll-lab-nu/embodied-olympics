@@ -189,14 +189,26 @@ def main():
                "first": a.first, "sync": a.sync, "bot_params": a.bot_params, "env": extra, "host": socket.gethostname(), "task": tid,
                "cpus": len(os.sched_getaffinity(0))}
     try:
-        P.start("world", [sys.executable, "-m", "core.serve"], cwd=srv, env=world_env)
-        url = f"http://127.0.0.1:{port}"
-        for _ in range(600):
-            try:
-                urllib.request.urlopen(f"{url}/A/spec", timeout=5).read()
+        for attempt in range(5):
+            # free_port() only finds a port that was free a moment ago: another game starting on the same host may
+            # take it first (the world then exits at once, "Address already in use"); start again on a new port
+            P.start("world", [sys.executable, "-m", "core.serve"], cwd=srv, env=world_env)
+            url = f"http://127.0.0.1:{port}"
+            up = False
+            for _ in range(600):
+                try:
+                    urllib.request.urlopen(f"{url}/A/spec", timeout=5).read()
+                    up = True
+                    break
+                except OSError:
+                    if P.p["world"].poll() is not None:
+                        break
+                    time.sleep(1)
+            if up:
                 break
-            except OSError:
-                time.sleep(1)
+            summary.setdefault("world_restarts", []).append(port)
+            port = free_port()
+            world_env["RCB_PORT"] = str(port)
         seat_py = f"{os.path.join(pkg, 'solution')}:{HERE}:/opt/sslproto"
         for s, who in seats.items():
             senv = dict(base_env, PYTHONPATH=seat_py, SIM_URL=url, SEAT=s, OMP_NUM_THREADS="1",
