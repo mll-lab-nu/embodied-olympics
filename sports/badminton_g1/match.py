@@ -396,7 +396,8 @@ class G1Match:
         self.sh.live, self.sh.hitter = False, None
         if self.match_over():
             self.winner, self.done = (0 if self.score[0] > self.score[1] else 1), True
-        elif self.hits >= MAX_HITS or len(self.points) >= MAX_POINTS:
+        elif not getattr(self, "balls_cap", None) and (self.hits >= MAX_HITS or len(self.points) >= MAX_POINTS):
+            # (a practice machine drill of N feeds, or /set's scene drills: the drill's own end, G1FIX 11-02)
             last = next((p["winner"] for p in reversed(self.points) if p["winner"] is not None), 1 - self.first)
             self.winner = 0 if self.score[0] > self.score[1] else 1 if self.score[1] > self.score[0] else last
             self.points[-1]["cap"] = True

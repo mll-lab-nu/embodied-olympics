@@ -140,6 +140,17 @@ The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tr
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %
 legal serves. The first server in a practice world alternates with the practice seed (/new `first` chooses).
 
+## Scene drills (/set)
+
+In a practice world with opponent `none` (the shuttle machine), `/set` (`game practice set`, or a world's `set` in
+`/opt/practice`) queues receive scenes, one per point, so a seat drills receives without playing whole points
+(Chi 11-02): the opponent's serve of a kind (`high`, `flick`, `drive`, `short`; from its service position, hit
+1.10 m high, solved to the landing you give or the kind's depth of your service court) or any shuttle state
+(`launch`: position and velocity, e.g. a mid-rally shot), with your robot placed at a `stance`. A world with scenes
+runs until closed (no game end); after the queue the machine's own feeds resume. The text is sport.toml
+`[devworld] set`; `test_practice_set_drills_50_receives` drills 50 (2.6 s simulated per drill; about 0.2 s wall
+without images, about 2 s with the reference receiving on its cameras).
+
 ## GPU tier (not built)
 
 What a GPU training world for this sport needs:

@@ -751,3 +751,51 @@ def test_practice_player_is_the_engineer_reference():
 def dataclasses_replace(c, **kw):
     import dataclasses
     return dataclasses.replace(c, **kw)
+
+
+def test_practice_set_drills_50_receives():
+    """G1FIX (Chi 11-02): /set in the practice world (opponent none, the shuttle machine) queues receive scenes: the
+    opponent's serve of a kind (high, flick, drive, short) to a service court or a landing, or any shuttle state (a
+    mid-rally shot), with the seat's robot at a stance; a scripted seat (a joint-level stand) drills 50 of them through
+    core/practice.py, one point each, without serving or playing whole points; the time per drill is printed."""
+    import time
+    import builtin_players as bp
+    from core import practice, taskspec
+    taskspec.reset()
+    w = practice.PracticeWorld(PLUGIN, cfg("match", level="low"), "A", "none", 5)
+    try:
+        sc = [{"serve": k, "court": ct, "stance": [0.35 if ct == "right" else -0.35, -1.9]}
+              for k in ("high", "flick", "drive", "short") for ct in ("right", "left")] * 6
+        sc.append({"launch": {"pos": [0.2, 1.5, 2.0], "vel": [0.0, -6.0, 2.0]}, "stance": [0.0, -1.5, 0.2]})
+        sc.append({"serve": "short", "land": [0.4, -1.0], "delay_s": 0.0})
+        r = w.set({"id": "w", "scenes": sc})
+        assert r["ok"] and r["queued"] == 50 and "shuttle" not in json.dumps(r), r
+        for bad in ({"serve": "smash"}, {"serve": "high", "launch": {"pos": [0, 1, 2], "vel": [0, -5, 1]}},
+                    {"serve": "high", "stance": [0.0, 1.0]}, {"launch": {"pos": [0, 1, 2], "vel": [0, -500, 0]}},
+                    {"serve": "high", "land": [0.0, 1.0]}, {"serve": "high", "speed": 3}):
+            try:
+                w.set({"id": "w", **bad})
+                raise AssertionError(f"accepted {bad}")
+            except Refused:
+                pass
+        m, g = w.m, w.m.g
+        placed, t0, k0 = None, time.time(), g.k
+        while len(g.points) < 50 and g.k < k0 + 50 * 600:
+            acts = []
+            if g.worlds[0].placed[0] != placed:
+                placed = g.worlds[0].placed[0]
+                acts = [bp.stand_plan(g.worlds[0].robot_state(0)["joints"])]
+            w.step({"acts": acts, "n": 10})
+        wall = time.time() - t0
+        L = m.machine.launches
+        assert len(g.points) >= 50 and len(L) >= 50, (len(g.points), len(L))
+        assert [x["scene"] for x in L[:48]] == [k for k in ("high", "flick", "drive", "short") for _ in (0, 1)] * 6
+        assert L[48]["scene"] == "launch" and L[48]["v0"] == [0.0, -6.0, 2.0] and L[49]["target"] == [0.4, -1.0]
+        lands = [p for p in g.points[:48] if "landed in" in p["how"] or "touched" in p["how"]]
+        assert len(lands) >= 44, [p["how"] for p in g.points[:48]]           # the serves arrive in your court
+        assert g.falls[0] == 0 and not any(sh["side"] == 0 and sh["serve"] for sh in g.shots)   # it never served
+        print(f"50 receive drills: {wall:.1f} s wall, {wall / 50:.2f} s per drill, "
+              f"{(g.k - k0) * W.DT / 50:.2f} s simulated per drill")
+    finally:
+        w.close()
+        taskspec.reset()
