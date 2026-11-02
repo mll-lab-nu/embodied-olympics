@@ -357,6 +357,7 @@ counts = { "trickopen/L1" = 20, "trickopen/L2" = 20, "trickopen/L3" = 20 }
 [devworld]                            # the practice world (core/practice.py): copies of the match world, stepped by the seat
 opponents = ["none"]                  # solo events: no opponent, no practice player
 set = "place your car anywhere above the floor of the practice course (/set {pos: [x, y, z], vel: [vx, vy, vz], quat: [w, x, y, z], omega: [p, q, r] body rates, fill_bar: 0-690 refills both tanks}) to practise a manoeuvre or a landing from a chosen state"
+set_scene = "your car's position, velocity, attitude, body rates and tank pressure"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
 max_worlds = 4
 formats = ["trick", "distanceflight", "trickopen"]
 note = "Practice courses come from the match's course generator with world seed 1000000 + S (never a match course); /new scene {\"level\": 1-3} picks the level (default: the task's). A practice world is a whole event (its runs, its review stops answered at once) with its own hidden nozzle errors; it runs only when you step it, so your program can fly its controller in the loop (n = 1 step per /step); every act takes effect as in the match. /truth (the open practice package) adds the world's true state and its car's nozzle errors."
