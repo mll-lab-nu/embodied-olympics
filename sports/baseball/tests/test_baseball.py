@@ -1402,6 +1402,32 @@ def test_robot_sim_needs_no_walking_policy():
         sys.modules.update(saved)
 
 
+def test_players_scene_merge_draws_the_same():
+    """[observation.camera_lod] merge (scene.merge_meshes): each body's boxes and meshes of one material as one mesh,
+    the bodies fixed to the world as the world's, draw every camera of a seat pixel for pixel as the geoms one by one,
+    with fewer geoms (the CPU renderer pays per geom) and the same kinematics."""
+    import plugin as PL
+    import renderers
+    from core.observe import camera_opts, camera_scene
+    from renderers.base import CameraDef, Scene
+    m = SPORT.build(DUEL)
+    for _ in range(20):
+        m.step()
+    st, cams = m.render_state(), [CameraDef.from_dict(c) for c in m.cameras("B")]
+    look = {k: v for k, v in PL.PLAYERS_LOOK.items() if k != "merge"}
+    drawn, geoms = [], []
+    for lk in (look, {**look, "merge": True}):
+        xml = scene.players_xml(lk, PL.LOD_MESHES)
+        r = renderers.load("mujoco")(camera_scene(Scene(xml=xml, assets=scene.scene_assets(xml)),
+                                                  str(HERE / "plugin.py"), PL.DECL), **camera_opts(PL.DECL))
+        drawn.append(r.render(st, cams))
+        geoms.append(sum(1 for g in range(r.m.ngeom) if r.m.geom_group[g] < 3 and r.m.geom_rgba[g, 3] > 0))
+        assert r.m.nq == len(st["qpos"])
+        r.close()
+    assert geoms[1] <= geoms[0] - 9 * 3 - 35          # each G1's torso and wrists, the fence's 36 pads
+    assert all(np.array_equal(a, b) for a, b in zip(*drawn))
+
+
 def test_head_camera_is_the_real_g1s():
     """A seat sees its robots' head cameras and the broadcast's two cameras only (the user's decisions of 2026-10-29
     and 2026-10-30); a head camera is the real G1's D435i (Unitree's URDF place on torso_link, its colour camera's 42.5

@@ -352,7 +352,14 @@ scenery = ["ground", "chalk", "fence", "backstop"]     # baseball's own (scene.p
                                       # clay, the lines, the bases and plates, the fence and its pads, the backstop): no
                                       # stands, crowd, scoreboard, towers or land beyond
 flat = true                           # baseball's own: textures as their mean colours, no sky box, no fence digits
-glove_mesh = 10                       # baseball's own: each glove's 17 ellipsoids and capsules as 3 meshes (one a colour)
+glove_mesh = 6                        # baseball's own: each glove's 17 ellipsoids and capsules as 3 meshes (one a colour),
+                                      # 6 sides round (10 up to 2026-11-02: x1, task 31; a coarser glove, the same shape)
+merge = true                          # baseball's own (scene.merge_meshes): each body's boxes and meshes of one material
+                                      # as one mesh, the bodies fixed to the world as the world's (the fence's 36 pads, a
+                                      # G1's torso parts, each wrist's two): pixel for pixel the same images, 392 -> 330
+                                      # geoms. With the 320 x 180 heads and glove_mesh 6, the fielding side's frame on one
+                                      # cluster A Xeon 6230R core (1377 frames of a match, tiles one after another): drawing
+                                      # p50 95.0 -> 80.6, p99 128.7 -> 110.0 ms; PNG 17.2 -> 13.0 ms
 broadcast_scale = 0.5                 # baseball's own (match.PLAYER_FIXED): the broadcast's two cameras in the players'
                                       # images and /spec at half their width and height (960 x 540 -> 480 x 270, 640 x 360
                                       # -> 320 x 180; the same pose and field of view): this changes what the players see;
