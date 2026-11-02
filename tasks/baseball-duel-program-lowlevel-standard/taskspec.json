@@ -168,28 +168,28 @@
  "sensors": {
   "cameras": [
    {
-    "height": 240,
+    "height": 180,
     "history": 1,
     "id": "b1",
     "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 424
+    "width": 320
    },
    {
-    "height": 540,
+    "height": 270,
     "history": 1,
     "id": "broadcast",
     "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 960
+    "width": 480
    },
    {
-    "height": 360,
+    "height": 180,
     "history": 1,
     "id": "centrefield",
     "latency_steps": 2,
     "rate_hz": 100.0,
-    "width": 640
+    "width": 320
    }
   ],
   "delivery": "every_step",

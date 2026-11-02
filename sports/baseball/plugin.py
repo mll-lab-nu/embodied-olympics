@@ -30,6 +30,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)
 PLAYERS_LOOK = {k: v for k, v in ((DECL.get("observation") or {}).get("camera_lod") or {}).items()
                 if k in LOOK_KEYS}                       # the players' scene's own choices (scene.players_xml)
+LOD_MESHES = (os.path.join(HERE, DECL["observation"]["camera_lod"]["meshes"])  # camera_lod's meshes (merge reads them)
+              if ((DECL.get("observation") or {}).get("camera_lod") or {}).get("meshes") else None)
 REVISION = DECL["sport"]["revision"]
 PITCH_ON = ("ready", "pitch")           # the stages of a pitch: the pitcher set with the ball, the ball on its way
 SKILL_ROBOT = {"pitch": "pitcher", "swing": "batter"}   # "batter": the lineup member at the plate
@@ -108,7 +110,7 @@ class BaseballSport:
     def scene(self, cfg):
         """The players' images' scene: the match's scene with sport.toml [observation.camera_lod]'s drawing-only
         choices (scene.players_xml; none: the match's scene as it is)."""
-        xml = players_xml(PLAYERS_LOOK)
+        xml = players_xml(PLAYERS_LOOK, LOD_MESHES)
         return Scene(xml=xml, assets=scene_assets(xml))   # the meshes by name: [observation.camera_lod] replaces them
 
     def full_scene(self, cfg):

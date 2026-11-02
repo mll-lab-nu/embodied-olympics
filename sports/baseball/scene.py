@@ -224,15 +224,98 @@ def glove_meshes(xml: str, n: int) -> str:
     return ET.tostring(root, encoding="unicode")
 
 
-LOOK_KEYS = ("scenery", "flat", "glove_mesh")      # sport.toml [observation.camera_lod]: baseball's own
+def _box(size):
+    """A box's 8 corners and 12 faces (outwards) in its own frame."""
+    v = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float) * np.asarray(size)
+    f = np.array([(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6),
+                  (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)])
+    return v, f
 
 
-def players_xml(look: dict | None = None) -> str:
+def merge_meshes(xml: str, meshes: str | None = None) -> str:
+    """Each body's opaque visual boxes and meshes of one material and colour as one mesh, the bodies fixed to the
+    world (the fence's 36 static bodies, scene.field_body) as the world body's (drawing only: a CPU renderer pays per
+    geom): the fence's pads, a G1's torso parts, each wrist's two; the same triangles, colours and materials. The
+    meshes' triangles are those of `meshes` (camera_lod's directory: its files replace the scene's of the same names)
+    when given. Bodies and geoms as MuJoCo numbers them (bodies depth first, a body's geoms in order)."""
+    import os
+    assets = scene_assets(xml)
+    if meshes:
+        assets.update({f: open(os.path.join(meshes, f), "rb").read() for f in os.listdir(meshes) if f in assets})
+    m = mujoco.MjModel.from_xml_string(xml, assets)
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)                              # the fixed bodies' geoms in the world frame
+    root = ET.fromstring(xml)
+    order = []                                              # [(body element, its geom elements)] in body id order
+
+    def walk(el):
+        order.append((el, el.findall("geom")))
+        for c in el.findall("body"):
+            walk(c)
+    walk(root.find("worldbody"))
+    assert len(order) == m.nbody
+    groups: dict = {}                                       # (body drawn in, group, material, rgba) -> [(geom, el, parent)]
+    for b, (el, geoms) in enumerate(order):
+        assert len(geoms) == m.body_geomnum[b], (b, len(geoms), m.body_geomnum[b])
+        for j, ge in enumerate(geoms):
+            g = int(m.body_geomadr[b]) + j
+            assert (ge.get("name") or None) == mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g), (b, j)
+            if m.geom_group[g] < 3 and m.geom_rgba[g, 3] == 1 and m.geom_type[g] in (mujoco.mjtGeom.mjGEOM_BOX,
+                                                                                      mujoco.mjtGeom.mjGEOM_MESH):
+                at = 0 if m.body_weldid[b] == 0 else b
+                key = (at, int(m.geom_group[g]), int(m.geom_matid[g]), tuple(np.round(m.geom_rgba[g], 4)))
+                groups.setdefault(key, []).append((g, ge, el))
+    asset, n, gone = root.find("asset"), 0, set()
+    for (at, *_), parts in groups.items():
+        if len(parts) < 2:
+            continue
+        vs, fs, off = [], [], 0
+        for g, _, _ in parts:
+            if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_BOX:
+                v, f = _box(m.geom_size[g])
+            else:
+                i = m.geom_dataid[g]
+                v = m.mesh_vert[m.mesh_vertadr[i]:m.mesh_vertadr[i] + m.mesh_vertnum[i]]
+                f = m.mesh_face[m.mesh_faceadr[i]:m.mesh_faceadr[i] + m.mesh_facenum[i]]
+            if at == 0:                                     # world frame
+                rot, pos = d.geom_xmat[g].reshape(3, 3), d.geom_xpos[g]
+            else:                                           # the body's frame
+                rot = np.zeros(9)
+                mujoco.mju_quat2Mat(rot, m.geom_quat[g])
+                rot, pos = rot.reshape(3, 3), m.geom_pos[g]
+            vs.append(v @ rot.T + pos)
+            fs.append(np.asarray(f) + off)
+            off += len(v)
+        v, f = np.concatenate(vs), np.concatenate(fs)
+        asset.append(ET.fromstring(f'<mesh name="merged{n}" inertia="shell" '
+                                   f'vertex="{" ".join(f"{x:.6f}" for x in v.ravel())}" '
+                                   f'face="{" ".join(str(i) for i in f.ravel())}"/>'))
+        new = ET.Element("geom", {k: v for k, v in parts[0][1].attrib.items() if k not in (
+            "name", "pos", "quat", "euler", "axisangle", "xyaxes", "zaxis", "size", "fromto")})
+        new.attrib.update({"type": "mesh", "mesh": f"merged{n}", "pos": "0 0 0", "quat": "1 0 0 0",
+                           "contype": "0", "conaffinity": "0"})
+        for _, ge, el in parts:
+            el.remove(ge)
+            gone.add(ge.get("name"))
+        order[at][0].append(new)
+        n += 1
+    for sec in root.findall("contact") + root.findall("sensor"):   # what names a merged geom (contact pairs): unused
+        for el in list(sec):                                        # in drawing
+            if {el.get(k) for k in ("geom", "geom1", "geom2")} & (gone - {None}):
+                sec.remove(el)
+    return ET.tostring(root, encoding="unicode")
+
+
+LOOK_KEYS = ("scenery", "flat", "glove_mesh", "merge")     # sport.toml [observation.camera_lod]: baseball's own
+
+
+def players_xml(look: dict | None = None, meshes: str | None = None) -> str:
     """The MJCF of the players' images (Sport.scene): the match's scene_xml() with the drawing-only choices of
     sport.toml [observation.camera_lod] (`look`; none of them: scene_xml() as it is): `scenery` (a list of
     scenery.PARTS: only those parts of the park, e.g. the field's ground, chalk, fence and backstop without the stands,
     the crowd and the land beyond), `flat` (true: scenery.flat, textures as their mean colours, no sky box) and
-    `glove_mesh` (n: each glove's 17 looks as one mesh per colour, n sides round: glove_meshes). Visual geoms and
+    `glove_mesh` (n: each glove's 17 looks as one mesh per colour, n sides round: glove_meshes) and `merge` (true:
+    each body's boxes and meshes of one material as one mesh, merge_meshes; `meshes`: camera_lod's directory). Visual geoms and
     visual attributes only: the same bodies, joints and cameras, and the physics (world.py) never reads it. (A coarser
     tessellation of the built-in shapes, visual/quality numslices, was tried and left out: the ball's facets darken it
     below the camera reference's BRIGHT in the centre-field camera.)"""
@@ -246,6 +329,8 @@ def players_xml(look: dict | None = None) -> str:
         xml = scenery.flat(xml)
     if look.get("glove_mesh"):
         xml = glove_meshes(xml, int(look["glove_mesh"]))
+    if look.get("merge"):
+        xml = merge_meshes(xml, meshes)
     return xml
 
 

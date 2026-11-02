@@ -51,8 +51,8 @@ DT = 0.01
 G = 9.81
 DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in the air (its own estimate)
 ROLL = (1.1, 2.0)                 # m/s^2, 1/s: a rolling ball slows by about ROLL[0] + ROLL[1] |v| (its estimate)
-HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 424, 240)   # a head camera: the D435i forward, left, up on the trunk,
-                                                       # level on it, 42.5 deg, 424 x 240 (match.py)
+HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 320, 180)   # a head camera: the D435i forward, left, up on the trunk,
+                                                       # level on it, 42.5 deg, 320 x 180 (match.py)
 LINEUP = ("b1", "b2", "b3", "b4", "b5")
 FIELDERS = ("pitcher", "catcher", "first", "short", "centre")
 WHITE = 205                       # a ball pixel: every channel at least this, the channels within SAT
