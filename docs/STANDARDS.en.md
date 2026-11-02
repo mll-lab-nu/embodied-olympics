@@ -23,7 +23,7 @@ Each standard states three things: the **rule**, **how to check** (command, evid
 |---|---|---|
 | [R Resources](#res) | one set of numbers for seats, world, platform seat, practice player, GPU, memory and pids limits; a sport declares only a few measured values | `python3 tools/generate.py machine <sport>`, `python3 tools/generate.py check` |
 | [A Competition & evaluation](#a) | rules close to the rulebook; strong reference and opponents; controlled evidence per capability; fixed review windows; hidden seeds for claims | release card sections 2-4, `tools/check <sport>` |
-| [B Simulation realism](#b) | real data A+B+C; x1, camera L = 2; time statements match reality | `tools/prompt_smoke.py`, a full x1 match's `final.json` |
+| [B Simulation realism](#b) | real data A+B+C; real-time sports always at real time x1 (hard), camera L = 2; time statements match reality | `tools/prompt_smoke.py`, a full x1 match's `final.json` |
 | [C Interface & resources](#c) | one rule for track conditions; prompts generated from config; the practice player is our strongest program | `tools/prompt_matrix.py`, `tools/practice_check.py` |
 | [D Fairness & integrity](#d) | the seat gets no truth, opponent internals or seeds; a leak test on every endpoint | leak tests, `tools/ci/check-hidden-seeds.sh` |
 | [E Verification & operations](#e) | hunt exploits yourself before model runs; goldens, CI, replay memory; per-seat usage recorded | `tools/check <sport>`, `tools/ci/runner/sport_tests.sh --only <sport>` |
@@ -190,7 +190,7 @@ match-changing change.
    champion Sumatra; G1 C5 was re-run against the strengthened reference
    ([sslref](http://host-1.example.org:8042/read/?doc=sslref),
    [g1fix](http://host-1.example.org:8042/read/?doc=g1fix)).
-4. **[11-02] Enough paired seeds**: small effects need tens to a hundred pairs (SSL C4 used 80), with intervals; an
+4. **[11-02] Enough paired seeds to see the effect**: size the seed count to the effect, more seeds for small effects (e.g. SSL C4 used 80; not a fixed number), with intervals; an
    effect that does not robustly clear significance stays `pending`.
 5. **[11-02] Clean comparisons**: switch off one mechanism at a time, nothing else changes (e.g.
    [droneabl](http://host-1.example.org:8042/read/?doc=droneabl)).
@@ -255,7 +255,7 @@ kick speed, gait); equipment sports: >= 90 % of balls returnable.
 ### B2 Time and latency
 
 **Rule**
-1. Real time x1; a sport that cannot reach it applies for an exception with reasons. One camera frame per control
+1. **[11-02] Every real-time sport plays in real time (x1, a hard requirement)**: one second of game time is one second of wall time and the world never waits for the player's program; a format that cannot run at x1 stays a preview and is not released. One camera frame per control
    step, latency L = 2 steps; commands in effect at r + L; the world does not wait.
 2. **[11-02] What the seat is told about time must be true.** `game time` gives the current phase and the time left in
    one line (core 0.5.14); the real-time `game status` carries `deadlines` (`prepare_left_s`, `review_left_s`,
