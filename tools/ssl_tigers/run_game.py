@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--A", default="sumatra", help="sumatra | reference | team:NAME (builtin_players.make)")
     ap.add_argument("--B", default=None, help="duel: sumatra | reference | team:NAME")
     ap.add_argument("--level", type=int, default=2)
+    ap.add_argument("--track", choices=("engineer", "athlete"), default="engineer",
+                    help="the task's track: engineer (the low level, RobotControl) or athlete (the skills)")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
     ap.add_argument("--wall", type=float, default=3 * 3600.0)
@@ -161,7 +163,7 @@ def main():
     with open(claim, "w") as f:
         f.write(socket.gethostname())
     os.makedirs(os.path.join(out, "data"), exist_ok=True)
-    tid = TASK[a.format]
+    tid = TASK[a.format] if a.track == "engineer" else TASK[a.format].replace("-lowlevel", "")
     pkg = package(tid, out)
     srv = os.path.join(pkg, "environment", "sim")
     seats = {"A": a.A} if a.format == "match" else {"A": a.A, "B": a.B or "reference"}
