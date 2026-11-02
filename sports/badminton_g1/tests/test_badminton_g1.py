@@ -346,6 +346,12 @@ def test_practice_partner_world():
     assert n.seats == ("A",) and n.level is None
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "L1", 3, None))
     assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "self", 3, None))
+    # G1FIX: the first server alternates with the practice seed (you on even seeds), or /new's "first"
+    assert c.first == "B" and SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None).first == "A"
+    assert SPORT.build(c).g.first == 1
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 3, None, first="you").first == "A"
+    assert SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="opponent").first == "B"
+    assert refused(lambda: SPORT.practice_config(cfg("match"), "A", "practice_player", 4, None, first="C"))
 
 
 # ---------------------------------------------------------------------------------------------- nothing given (10-30)
@@ -568,3 +574,66 @@ def test_planners_run_on_the_platform_seat_cpus():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
+# ---------------------------------------------------------------------------------------------- G1FIX (11-02)
+def _toss_rays(p_toss, ts, cams=((0.27, -1.6, 1.25), (0.32, -1.6, 1.25)), noise=0.0, seed=0):
+    """Rays (t, origin, direction) of a cork released from rest at p_toss (straight down, the real drag) seen by
+    two cameras, at the times ts after the release."""
+    rng = np.random.default_rng(seed)
+    out = []
+    z, v, t, k = p_toss[2], 0.0, 0.0, 0
+    for tt in ts:
+        while t < tt - 1e-9:
+            v -= (C.GRAV + C.K_DRAG * abs(v) * v) * 0.001
+            z += v * 0.001
+            t += 0.001
+        q = np.array([p_toss[0], p_toss[1], z])
+        for o in cams:
+            o = np.asarray(o, float)
+            d = q - o + rng.normal(0.0, noise, 3)
+            out.append((float(tt), o, d / np.linalg.norm(d)))
+    return out
+
+
+def test_engref_toss_track_fixes_the_serve_start():
+    """The Engineer reference tracks the other's toss (a straight fall from rest) and finds where the serve starts
+    to about a centimetre from a few frames (G1FIX: the serve receive planned earlier)."""
+    import engref as E
+    p = np.array([-0.9, 0.95, 1.2])
+    tt = E.TossTrack((1, 100), 1.0)
+    for t, o, d in _toss_rays(p, [0.04 + 0.02 * i for i in range(8)], noise=0.002):
+        tt.add(1.0 + t, [(o, d)])
+    q = tt.at(1.0 + 0.27)
+    assert q is not None and abs(q[0] - p[0]) < 0.02 and abs(q[1] - p[1]) < 0.03
+    assert 0.85 < q[2] < 0.97                     # 0.35 m below the release after 0.27 s
+    eye = E.Eye(325.0, __import__("builtin_players").Court({}))
+    eye.toss = tt
+    pr, src = eye.launch_prior(1, 1.27, True)
+    assert src == "toss" and abs(pr["y"][0] - p[1]) < 0.03
+    pr, src = eye.launch_prior(2, 1.27, True)     # another point: the service law's prior
+    assert src == "spot" and abs(pr["x"][0] - (-0.268 - 0.4)) < 0.05
+
+
+def test_practice_player_toss_and_serve_timing():
+    """The practice player's own toss fit, and its serve: the toss goes out on its own call grid (every 4 steps),
+    TOSS_LEAD steps after the serve act's effect, and the act's contact time matches the toss's fall."""
+    import importlib.util
+    spec_ = importlib.util.spec_from_file_location("partner_t", Path(PLUGIN).parent / "practice_player" / "partner.py")
+    PP = importlib.util.module_from_spec(spec_)
+    spec_.loader.exec_module(PP)
+    pl = PP.Partner({"court": C.COURT.describe(), "action": {"layer_delay_steps": 11}}, "B", 1)
+    p = np.array([0.7, 1.2, 1.1])
+    pl.toss = {"key": (1, 100), "point": 1, "t0": 1.0, "rays": _toss_rays(p, [0.04 + 0.04 * i for i in range(5)]),
+               "seen": set(), "fit": None}
+    pl.toss["rays"] = [(1.0 + t, o, d) for t, o, d in pl.toss["rays"]]
+    pl.toss["fit"] = pl._toss_fit()
+    q = pl._toss_at(1.0)
+    assert q is not None and np.allclose(q, p, atol=0.02)
+    act = pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 3, np.array([0.268, -1.6]), 400)
+    assert act["type"] == "act" and act["base"] == [0.268, -1.6]
+    n_fall = pl._fall(PP.SERVES["0.4"]["right"][0]["drop"])
+    assert abs(act["t"] - (PP.TOSS_LEAD + n_fall) * 0.01) < 1e-9 and PP.TOSS_LEAD % pl.EVERY == 0
+    assert pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 460) is None
+    toss = pl._serve({"phase": "open", "court": "right"}, 3, np.array([0.268, -1.6]), 464)
+    assert toss["type"] == "toss" and toss["height"] == 0.0
+    assert pl._serve({"phase": "open", "deadline_in_s": 2.5, "court": "right"}, 4, np.array([0.268, -1.6]),
+                     900)["normal"] == PP.SERVES["0.4"]["right"][1]["normal"]     # normal, then hard

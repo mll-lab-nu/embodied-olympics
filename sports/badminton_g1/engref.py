@@ -9,7 +9,11 @@ twin, the platform's weights, never in a player seat) and hits it with the joint
               through the head's height of a stroke option (rl/g1_strokes.json: the canned stroke at time scales
               0.8-1.25 x contact rows, measured on the walking G1) whose return (the impact law, the flight) lands
               in the far court, at least MIN_LEAD_S ahead; the pelvis target = contact - the option's head offset
-              (turned by the pelvis's yaw); shots predicted to land out are let go
+              (turned by the pelvis's yaw); shots predicted to land out are let go. The other's serve (G1FIX
+              11-02): its toss is tracked before it (TossTrack: a straight fall, the toss point from the rays), the
+              serve's start is the toss at the heard serve (else the service law's prior: the server's spot, below
+              1.15 m), its frames count from 2 steps after the hit and the first fit takes 2 frames; until that
+              first plan the receiver stays at its spot
   legs        (control loop, every 2 control steps = 20 ms) the walking policy on the seat's own state: the command
               from a position controller towards the target (facing the net), home after its own shot
   stroke      the canned forehand's arm rows sent with the legs' rows once the contact is CANNED_CONTACT_ROW + SEND
@@ -105,10 +109,16 @@ class FlightFit:
     PRIOR = {"z": (1.4, 0.35), "y": (1.6, 0.8)}  # where a shot starts (the hitter's half, the hitter's racket
                                                  # height: robots 0.9-1.9 m, the machine 1.6 m), at the heard time
 
-    def __init__(self, t_hit=None):
+    def __init__(self, t_hit=None, prior=None, min_frames=None, min_span=None):
         self.frames = []                         # (t, [(o, d), ...])
         self.est = None                          # (t0, p0, v0, rms)
         self.t_hit = t_hit                       # when the shot was played (state.t_since_played): the prior's time
+        if prior is not None:                    # a serve's launch (serve_prior): x, y, z with their spreads
+            self.PRIOR = prior
+        if min_frames is not None:
+            self.MIN_FRAMES = int(min_frames)
+        if min_span is not None:
+            self.MIN_SPAN = float(min_span)
 
     def add(self, t, rays):
         if not rays or any(abs(t - f[0]) < 1e-6 for f in self.frames):
@@ -140,6 +150,8 @@ class FlightFit:
         dh = None if self.t_hit is None or self.t_hit > t0 else t0 - self.t_hit
         wz = self.SIGMA_RAY / self.PRIOR["z"][1]
         wy = self.SIGMA_RAY / self.PRIOR["y"][1]
+        px = self.PRIOR.get("x")
+        wx = self.SIGMA_RAY / px[1] if px is not None else 0.0
         if self.est is None:                     # no drag, linear: P (p + v t + g t^2 / 2 - o) = 0 (+ the prior)
             A = np.concatenate([np.concatenate([P, ts[:, None, None] * P], 2)], 0).reshape(-1, 6)
             g = np.array([0.0, 0.0, -GRAV])
@@ -147,6 +159,9 @@ class FlightFit:
             if dh is not None:
                 A = np.vstack([A, wz * np.array([0, 0, 1, 0, 0, -dh]), wy * np.array([0, 1, 0, 0, -dh, 0])])
                 B = np.r_[B, wz * (self.PRIOR["z"][0] + 0.5 * GRAV * dh * dh), wy * self.PRIOR["y"][0]]
+                if px is not None:
+                    A = np.vstack([A, wx * np.array([1, 0, 0, -dh, 0, 0])])
+                    B = np.r_[B, wx * px[0]]
             x = np.linalg.lstsq(A, B, rcond=None)[0]
         eps = np.r_[np.full(3, 1e-3), np.full(3, 1e-3)]
         lam = 1e-3
@@ -158,9 +173,17 @@ class FlightFit:
                 rgq = np.linalg.norm(Q - O[None], axis=2)
                 R = np.hstack([R, (wr[None] * np.where(has_rg[None], rgq - np.nan_to_num(RG)[None], 0.0))])
             if dh is not None:                                             # the prior on the shot's start
-                zh = X[:, 2] - X[:, 5] * dh - 0.5 * GRAV * dh * dh
-                yh = X[:, 1] - X[:, 4] * dh
+                if self.PRIOR.get("drag"):                                 # back to the heard time with the drag
+                    acc = -K_DRAG * np.sqrt((X[:, 3:] ** 2).sum(1, keepdims=True)) * X[:, 3:]   # (a serve's
+                    acc[:, 2] -= GRAV                                      # 8 m/s: 14 m/s^2, more than g)
+                else:
+                    acc = np.zeros((len(X), 3))
+                    acc[:, 2] = -GRAV
+                zh = X[:, 2] - X[:, 5] * dh + 0.5 * acc[:, 2] * dh * dh
+                yh = X[:, 1] - X[:, 4] * dh + 0.5 * acc[:, 1] * dh * dh
                 R = np.hstack([R, (wz * (zh - self.PRIOR["z"][0]))[:, None], (wy * (yh - self.PRIOR["y"][0]))[:, None]])
+                if px is not None:
+                    R = np.hstack([R, (wx * (X[:, 0] - X[:, 3] * dh + 0.5 * acc[:, 0] * dh * dh - px[0]))[:, None]])
             r0 = R[0]
             J = ((R[1:] - R[:1]) / eps[:, None]).T
             H = J.T @ J
@@ -194,8 +217,84 @@ class FlightFit:
         if not np.isfinite(rms) or not np.all(np.isfinite(x)):
             self.est = None
             return None
+        if dh is not None and self.PRIOR.get("drag"):          # G1FIX: a serve's fit keeps its start within 3
+            v = x[3:]                                          # spreads of the launch prior (else it is no fit)
+            acc = -K_DRAG * float(np.linalg.norm(v)) * v + np.array([0.0, 0.0, -GRAV])
+            start = x[:3] - v * dh + 0.5 * acc * dh * dh
+            if any(abs(start[i] - self.PRIOR[a][0]) > 3 * self.PRIOR[a][1] for i, a in enumerate("xyz") if a in self.PRIOR):
+                self.est = None
+                return None
         self.est = (t0, x[:3], x[3:], rms)
         return self.est
+
+
+class TossTrack:
+    """G1FIX 11-02: the other's toss before its serve, from our cameras. A toss leaves the server's hand with no
+    horizontal speed (court.toss: straight up at most 0.5 m, or released from rest), so the cork falls straight down
+    under gravity and drag; its rays over the fall fix the toss point (the fall's angular speed against g gives the
+    distance), and so where the serve starts: the toss's position at the heard serve. Unknowns: the toss point (3) and
+    the vertical speed (1) at the toss step (serve.tossed_at_step)."""
+
+    MIN_FRAMES, MIN_SPAN, MAX_RMS = 4, 0.05, 0.02
+
+    def __init__(self, key, t_toss):
+        self.key, self.t_toss = key, float(t_toss)
+        self.frames, self.est = [], None         # est: (px, py, pz, vz at t_toss, rms)
+
+    @staticmethod
+    def _z(z0, vz, ts, dt=0.002):
+        """Heights at the times ts (s after the toss, sorted) of a vertical flight from z0 at vz (gravity, drag)."""
+        out, z, v, t, i = np.empty(len(ts)), float(z0), float(vz), 0.0, 0
+        while i < len(ts):
+            while i < len(ts) and ts[i] <= t + 1e-9:
+                out[i] = z
+                i += 1
+            v -= (GRAV + K_DRAG * abs(v) * v) * dt
+            z += v * dt
+            t += dt
+        return out
+
+    def add(self, t, rays):
+        if not rays or any(abs(t - f[0]) < 1e-6 for f in self.frames):
+            return self.est
+        self.frames.append((float(t), rays))
+        return self.solve()
+
+    def solve(self):
+        fr = sorted(self.frames, key=lambda f: f[0])
+        if len(fr) < self.MIN_FRAMES or fr[-1][0] - fr[0][0] < self.MIN_SPAN:
+            return None
+        ts = np.array([t - self.t_toss for t, rs in fr for _ in rs])
+        O = np.array([r[0] for _, rs in fr for r in rs])
+        D = np.array([r[1] for _, rs in fr for r in rs])
+        P = np.eye(3)[None] - D[:, :, None] * D[:, None, :]
+        order = np.argsort(ts)
+        A = np.concatenate([P, (P[:, :, 2] * ts[:, None])[:, :, None]], 2).reshape(-1, 4)   # no drag: linear
+        B = np.einsum("nij,nj->ni", P, O + 0.5 * GRAV * (ts ** 2)[:, None] * np.array([0.0, 0.0, 1.0])).reshape(-1)
+        x = np.linalg.lstsq(A, B, rcond=None)[0]
+
+        def res(x):
+            z = np.empty(len(ts))
+            z[order] = self._z(x[2], x[3], ts[order])
+            Q = np.stack([np.full(len(ts), x[0]), np.full(len(ts), x[1]), z], 1)
+            return np.einsum("nij,nj->ni", P, Q - O).reshape(-1)
+        for _ in range(4):
+            r0 = res(x)
+            J = np.stack([(res(x + e) - r0) / 1e-4 for e in np.eye(4) * 1e-4], 1)
+            x = x + np.linalg.lstsq(J, -r0, rcond=None)[0]
+        rms = float(np.sqrt(np.mean(res(x) ** 2) * 3))
+        if not np.isfinite(rms) or not np.all(np.isfinite(x)) or rms > self.MAX_RMS:
+            self.est = None
+            return None
+        self.est = (*[float(v) for v in x], rms)
+        return self.est
+
+    def at(self, t):
+        """The cork's position at time t (s, the world's clock) on the fitted toss, or None."""
+        if self.est is None or t < self.t_toss:
+            return None
+        px, py, pz, vz, _ = self.est
+        return np.array([px, py, float(self._z(pz, vz, np.array([t - self.t_toss]))[0])])
 
 
 def predict(p, v, t_max=3.0, dt=0.002, every=5):
@@ -296,6 +395,59 @@ class Eye:
     LAND_CORR = (-0.8, -0.48)                    # m: the returns land this much left and short of the impact model
                                                  # with the table's head state (200 hits of 8 drills, 10-31)
     MAX_RMS = 0.03
+    # G1FIX 11-02 (receive planned earlier): a serve's flight starts at the server's racket, and where that is follows
+    # from the service law (the server's feet stay at its spot, the shuttle is hit below 1.15 m) and the G1's reach;
+    # with that prior at the heard time the first fit needs fewer frames and its depth (along the cameras' view, the
+    # worst-seen direction of a serve coming at the receiver) is held from the first frame on
+    SERVE = os.environ.get("ENGREF_SERVE_PRIOR", "1") == "1"
+    SERVE_SKIP = int(os.environ.get("ENGREF_SERVE_SKIP", "2"))      # steps after the serve before its frames count
+    SERVE_MIN_FRAMES = int(os.environ.get("ENGREF_SERVE_MINF", "3"))
+    SERVE_HEAD = (-0.4, -0.35, 0.9)              # m, our frame: the server's racket head from its pelvis at the hit
+    SERVE_SIGMA = (0.4, 0.35, 0.2)               # (ahead of it and to its right; below 1.15 m) and the spread
+
+    TOSS = os.environ.get("ENGREF_TOSS", "1") == "1"   # the other's toss tracked before its serve (TossTrack)
+    TOSS_SIGMA = (0.05, 0.08, 0.05)              # m: the launch prior's spread from a held toss fit
+    TOSS_MIN_FRAMES = int(os.environ.get("ENGREF_TOSS_MINF", "2"))   # a serve's first fit with a toss prior
+    toss = None
+
+    def toss_frame(self, k_frame, png_b64, cams, point, k_toss):
+        """One frame of the other's toss before its serve (point, the toss's step): its rays to the toss fit."""
+        if not self.TOSS or k_toss is None or not png_b64:
+            return None
+        key = (point, int(k_toss))
+        if self.toss is None or self.toss.key != key:
+            self.toss = TossTrack(key, int(k_toss) * DT)
+        if k_frame < int(k_toss) + 2:
+            return None
+        T = BP.tiles({"image_png_b64": png_b64})
+        if T is None:
+            return None
+        rays = []
+        for i, img in enumerate(T[0][:len(cams)]):
+            det = detect_size(img)
+            if det is not None:
+                o, d = BP.ray(cams[i], det[:2], self.f)
+                rays.append((o, d))
+        return self.toss.add(k_frame * DT, rays) if rays else None
+
+    def launch_prior(self, point, t_hit, right):
+        """The other's serve's launch prior: from its toss (TossTrack) when that fit holds, else serve_prior.
+        (prior, its source)."""
+        tt = self.toss
+        if self.TOSS and tt is not None and tt.key[0] == point and tt.est is not None:
+            q = tt.at(t_hit)
+            if q is not None and 0.3 <= q[2] <= 1.3:
+                ex, ey, ez = self.TOSS_SIGMA
+                return {"x": (float(q[0]), ex), "y": (float(q[1]), ey), "z": (float(q[2]), ez), "drag": True}, "toss"
+        return self.serve_prior(right), "spot"
+
+    def serve_prior(self, right):
+        """The launch prior of the other's serve to our `right` (bool) service court: its spot mirrored into our
+        frame plus SERVE_HEAD, at the heard time, with the drag in the extrapolation back to it."""
+        sx, sy = self.court.SPOT[bool(right)]
+        hx, hy, hz = self.SERVE_HEAD
+        ex, ey, ez = self.SERVE_SIGMA
+        return {"x": (-float(sx) + hx, ex), "y": (-float(sy) + hy, ey), "z": (hz, ez), "drag": True}
 
     def __init__(self, f_px, court, table=None):
         self.f = float(f_px)
@@ -310,12 +462,24 @@ class Eye:
             self.walk_corr()
         self.stats = {"perceive_s": [], "fit_s": []}
 
-    def frame(self, k_frame, png_b64, cams, key, k_from, k_now, me=None, fixed=None):
+    def frame(self, k_frame, png_b64, cams, key, k_from, k_now, me=None, fixed=None, serve=None):
         """One frame (its step, the PNG, its two camera poses) of the shot `key` (its frames from step k_from on);
-        k_now: the world's step now. A plan or None."""
+        k_now: the world's step now; serve: "right" / "left" when the shot is the other's serve to that service
+        court of ours (EngReference.serve_court). A plan or None."""
         t0 = time.perf_counter()
         if key != self.key:
-            self.key, self.fit, self.k_from = key, FlightFit(t_hit=(int(k_from) - 2) * DT), int(k_from) + self.SKIP
+            if serve is not None and self.SERVE:
+                self.key, self.k_from = key, int(k_from) + self.SERVE_SKIP
+                pr, src = self.launch_prior(key[0] if isinstance(key, (list, tuple)) else None, (int(k_from) - 2) * DT,
+                                            serve == "right")
+                self.prior_src = src
+                self.stats.setdefault("serve_prior", []).append([list(key) if isinstance(key, tuple) else key, src,
+                                                                 [round(pr[a][0], 3) for a in "xyz"],
+                                                                 None if self.toss is None else len(self.toss.frames)])
+                self.fit = FlightFit(t_hit=(int(k_from) - 2) * DT, prior=pr, min_span=0.01 if src == "toss" else 0.03,
+                                     min_frames=self.TOSS_MIN_FRAMES if src == "toss" else self.SERVE_MIN_FRAMES)
+            else:
+                self.key, self.fit, self.k_from = key, FlightFit(t_hit=(int(k_from) - 2) * DT), int(k_from) + self.SKIP
             self.npx = []
         if key is None or k_frame < self.k_from or not png_b64:
             return None
@@ -687,6 +851,7 @@ class EngReference:
                                                  # table's contact row (drills, the shuttle's true flight, 10-31), at
                                                  # the time scale 1.7 (in proportion to the scale)
     STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
+    HOLD_SERVE = os.environ.get("ENGREF_HOLD_SERVE", "1") == "1"   # G1FIX: no walk home before a serve's first plan
 
     def __init__(self, spec, seat, seed=0, walker_path=None):
         self.spec = spec
@@ -728,6 +893,34 @@ class EngReference:
 
     # -------------------------------------------------------------- the shot under way
     @staticmethod
+    def toss_key(st):
+        """(point, the toss's step) while the other's toss is in the air before its serve, else None."""
+        sv = st.get("serve") or {}
+        if st.get("ball_state") != "tossed" or st.get("you_serve") or sv.get("tossed_at_step") is None:
+            return None
+        return st.get("point"), int(sv["tossed_at_step"])
+
+    def see_toss(self, ob, st):
+        """In process: a frame of the other's toss (as see() for the shot's frames)."""
+        tk = self.toss_key(st)
+        ks, cams = ob.get("view_steps") or [], ob.get("view_cameras") or []
+        if tk is None or not ks or not cams or not ob.get("image_png_b64"):
+            return None
+        return self.eye.toss_frame(int(ks[-1]), ob["image_png_b64"], cams[-1], tk[0], tk[1])
+
+    @staticmethod
+    def serve_court(st):
+        """"right" / "left": the shot coming to us is the other's serve (heard at once, as the shot's own time) to
+        that service court of ours; else None."""
+        if st.get("ball_state") != "coming to you" or st.get("t_since_played") is None:
+            return None
+        tsp = float(st["t_since_played"])
+        for h in st.get("heard") or []:
+            if h.get("what") == "serve" and h.get("who") == "opponent" and abs(float(h.get("t_ago_s", -9)) - tsp) < 0.015:
+                return (st.get("serve") or {}).get("court")
+        return None
+
+    @staticmethod
     def shot_key(st):
         """(point, step the shot under way was played) for a shuttle coming to us, else None."""
         if st.get("ball_state") != "coming to you" or st.get("t_since_played") is None:
@@ -747,7 +940,8 @@ class EngReference:
             return None
         rb = st.get("robot") or {}
         pl = self.eye.frame(int(ks[-1]), ob["image_png_b64"], cams[-1], key, k_from, int(st.get("step", 0)),
-                            (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed)
+                            (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed,
+                            self.serve_court(st))
         if pl is not None:
             self.take_plan(pl)
         return pl
@@ -824,6 +1018,9 @@ class EngReference:
         pl = self.plan if (key is not None and self.plan and self.plan.get("key") == key) else None
         tgt = np.asarray(self.HOME, float)
         t_rem = 1.0
+        if pl is None and key is not None and self.HOLD_SERVE and self.serve_court(st) is not None:
+            tgt = me.copy()                     # G1FIX: receiving a serve, no plan yet: stay at the spot (home is up
+                                                # to 0.8 m off it; the first plan comes about 0.1 s after the serve)
         if pl is not None and pl.get("k_c") is not None and pl.get("in", True):
             q = ((robot.get("joint_layer") or {}).get("imu") or {}).get("quat") or [1, 0, 0, 0]
             dy = WK.yaw_of(q) - math.pi / 2       # the head's offset turns with the pelvis
@@ -1153,7 +1350,8 @@ class EngReference:
         return None if best is None else best[1]
 
     def summary(self):
-        return {"trace": self.eye.stats.get("trace"), "sizes": self.eye.stats.get("sizes"), "decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
+        return {"trace": self.eye.stats.get("trace"), "sizes": self.eye.stats.get("sizes"),
+                "serve_prior": self.eye.stats.get("serve_prior"), "decide_s": _pct(self.stats["decide_s"]), "perceive_s": _pct(self.eye.stats["perceive_s"]),
                 "fit_s": _pct(self.eye.stats["fit_s"]),
                 **{k: v for k, v in self.stats.items() if k not in ("decide_s",)},
                 "plan_trace": self.plan_trace, "choices": self.choices}
@@ -1196,12 +1394,18 @@ class EngReference:
                 last_k = k
                 ob = v.get("observation") or {}
                 sk = self.shot_key(now)
+                tk = self.toss_key(now)
+                if tk is not None and ob.get("image_png_b64"):         # G1FIX: the other's toss
+                    ks, cams = ob.get("view_steps") or [], ob.get("view_cameras") or []
+                    if ks and cams:
+                        q_in.put(("toss", int(ks[-1]), ob["image_png_b64"], cams[-1], tk[0], tk[1]))
                 if sk is not None and ob.get("image_png_b64"):
                     ks, cams = ob.get("view_steps") or [], ob.get("view_cameras") or []
                     if ks and cams:
                         rb = now.get("robot") or {}
                         q_in.put((int(ks[-1]), ob["image_png_b64"], cams[-1], sk[0], sk[1], k,
-                                  (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed))
+                                  (float(rb.get("x", 0.0)), float(rb.get("y", -1.6))), self.side_fixed,
+                                  self.serve_court(now)))
                 while True:
                     try:
                         pl = q_out.get_nowait()
@@ -1254,14 +1458,26 @@ def _eye_proc(f_px, court, q_in, q_out):
         item = q_in.get()
         if item is None:
             return
+        items = [item]
         try:
-            while True:                            # skip to the newest frame
+            while True:                            # skip to the newest frame (the toss's frames are all used)
                 nxt = q_in.get_nowait()
                 if nxt is None:
                     return
-                item = nxt
+                items.append(nxt)
         except Exception:  # noqa: BLE001  (empty)
             pass
+        item = None
+        for it in items:
+            if it[0] == "toss":
+                try:
+                    eye.toss_frame(*it[1:])
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[engref eye] toss {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            else:
+                item = it
+        if item is None:
+            continue
         try:
             pl = eye.frame(*item)
         except Exception as exc:  # noqa: BLE001

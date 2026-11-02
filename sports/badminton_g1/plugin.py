@@ -820,7 +820,7 @@ class BadmintonG1Sport:
 
     # the practice world (core/practice.py): opponents none (the shuttle machine), practice_player (the practice player, its own
     # container: sport.toml [devworld.practice_player]) and self (format duel); the world seed 1 000 000 + the practice seed
-    def practice_config(self, cfg, seat, opponent, seed, scene):
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
         import dataclasses
         from core.practice import SEED_BASE
         if type(seed) is not int or seed < 0:
@@ -832,7 +832,19 @@ class BadmintonG1Sport:
         if opponent == "practice_player":                   # the duel's world: you on your seat, the partner on the other robot
             seats = ("A", "B")
             mine = seat if seat in seats else "A"
-            return dataclasses.replace(cfg, seats=seats, first=mine, **base,
+            other = "B" if mine == "A" else "A"
+            # who serves first (G1FIX 11-02): /new's "first" (you / opponent / A / B), else by the practice seed: you
+            # on even seeds, the practice player on odd ones (with you always first, a seat that wins on its serve
+            # never received in practice)
+            if first in (None, ""):
+                f = mine if int(seed) % 2 == 0 else other
+            elif first in ("you", mine):
+                f = mine
+            elif first in ("opponent", other):
+                f = other
+            else:
+                raise Refused("first must be you, opponent, A or B")
+            return dataclasses.replace(cfg, seats=seats, first=f, **base,
                                        params=dict(cfg.params or {}, practice={"opponent": "practice_player", "seat": mine}))
         if opponent == "self" and len(cfg.seats) > 1:
             return dataclasses.replace(cfg, **{k: v for k, v in base.items() if k != "level"})

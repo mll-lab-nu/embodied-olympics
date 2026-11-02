@@ -126,11 +126,23 @@ in time, 16 % no stroke the planner could lower. Next round: a reference built o
 
 ## The practice player
 
-`practice_player/partner.py`: camera only, its own code (ray fit with drag, a high shot to the middle of your half, the platform's
-stance), high serves to the middle of the service court. A black box in its own container (core/practice_player.py, sport.toml
-[devworld.practice_player]). Strength, in process (`diag/practice_player_play.py`, the partner on both robots, seed 1): of 16 points, 9 legal
-serves went unreturned and 7 serves were faults (5 misses, 2 feet moved); it returned nothing. It is a serving partner
-that also tries returns; the shuttle machine (`none`) is the better feeder for returns.
+`practice_player/partner.py` (v2, G1FIX 11-02): camera only, its own code, at the skill layer. A black box in its own
+container (core/practice_player.py, sport.toml [devworld.practice_player]).
+
+- **Serves**: a rotation of a normal serve (high, towards the middle of the service court) and the hardest legal one
+  it delivers (short and flat), per court, from the feasibility gate's legal serves (gate 225 / 212 right, 259 / 246
+  left), each measured in its own practice world (34 candidates x 10-20 serves, the chosen four again: 30/31, 30/32,
+  29/30, 59/60 legal). The toss goes out on its own call grid (`every` = 4 steps): TOSS_LEAD = 64 steps after the
+  serve act's effect, the act's contact time from the toss's fall. Final test (the seat standing, 4 seeds): 155/162
+  = 95.7 % legal (was 82/160 = 51 %: missed tosses on the call grid, feet moved).
+- **Receives**: the other's toss tracked from its cameras (a straight fall: the toss point and so the serve's start),
+  the serve's speed fit from that start from the second frame on, the contact on the predicted flight, and a ladder
+  of stroke variants (contact from the pelvis, launch angle, height) tried while its observation's `command` says the
+  platform could not execute the last act: the platform's arm takes a lifting face best low and in front of the
+  pelvis, and most acts at serves falling at the receiver are refused ("the palm cannot be there with that
+  normal"). Return of the 13 match serve types of the 11-01 model duels: TBD_README_RECV (was 29/780 = 3.7 %).
+- **First server** in its practice world: the seat on even practice seeds, the practice player on odd ones (/new
+  `first` = you / opponent chooses).
 
 ## GPU tier (not built)
 

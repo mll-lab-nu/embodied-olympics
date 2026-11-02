@@ -10,7 +10,12 @@ name = "badminton_g1"
 title = "Robot badminton (Unitree G1)"
 summary = "robot singles badminton with Unitree G1 humanoids in real time (slowed down), on a small court (the BWF court's lengths x 0.4, the net at its BWF height 1.524 m): each G1 (1.32 m, held to Unitree's motor limits; at the skill layer its legs walk on FALCON's walking policy, at the joint layer nothing is given: every one of its 29 joints is the program's) holds a 0.675 m racket in its right hand and sees only through its two head cameras; a point-mass shuttle with the real shuttle's quadratic drag (terminal speed 6.8 m/s) and no bounce; the racket meets it by a rigid-body impact (restitution 0.52, friction 0.4, the robot's effective mass at the contact: no gain); rally scoring, one game to 11; the players serve (the rally winner serves next): the server tosses the shuttle and hits it below 1.15 m into the diagonal service court; format match: you against the platform's reference G1 (the same body and skill layer, your timing and your camera's information), format duel: two players"
 protocol = "realtime"
-revision = "badminton-g1-4+core-0.4"   # 4 (G1B1 11-01, the v0.1 release candidate): the Engineer track "nothing given"
+revision = "badminton-g1-5+core-0.4"   # 5 (G1FIX 11-02): the practice player receives (its own toss tracking, early
+                                      # flight fit, re-planned acts) and serves a legal normal / hard rotation, the practice
+                                      # world's first server alternates with the practice seed, and the Engineer reference
+                                      # plans its serve receive earlier (the other's toss tracked from its cameras, the
+                                      # serve's launch prior, its first fit from 2 frames, no walk home before it);
+                                      # 4 (G1B1 11-01, the v0.1 release candidate): the Engineer track "nothing given"
                                       # (Chi 10-30 / 10-31: the joint layer's G1 has no walking policy, walking or hold
                                       # service, plan rows for all 29 joints saturated at the limits, no lifting within a
                                       # rally (D10 rule D), one GPU per seat, 2 h of preparation, x1) and the pelvis gyro in
@@ -321,14 +326,14 @@ opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "pr
 max_worlds = 2
 formats = ["match", "duel"]
 levels = ["high", "low"]
-note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it serves high to the middle of the service court and returns high, deep and central shots; it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours, judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a camera-only player program of the platform's own in its own container (a black box) on robot B: it receives your serves and returns high, deep and central shots, and it serves a rotation of a normal serve (high, towards the middle of the service court) and the hardest serve it delivers legally; who serves first alternates with the practice seed (you on even seeds, the practice player on odd ones; /new first = you or opponent chooses); it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
 
 [devworld.numeric]                     # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
 calls = [{ op = "step", body = { n = 50 }, repeat = 12 }]   # the shuttle machine's feeds to your robot standing at the skill layer: 600 control steps
 
 [devworld.practice_player]                         # the black-box practice player (core/practice_player.py; decided 10-21): our own partner, not the official opponent
-official = false                       # its own code (practice_player/partner.py: camera-only, high central shots); framework/task/practice.py
+official = false                       # its own code (practice_player/partner.py: camera-only; v2 G1FIX 11-02: receives, legal serve rotation); framework/task/practice.py
                                        # refuses a practice player that is official or holds an official file
 player = "partner:Partner"
 level = "high"                         # it acts at the skill layer (act / move / toss)
