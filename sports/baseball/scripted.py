@@ -173,7 +173,8 @@ def warm(open_control: bool = False):
     releases' crossings at its settled place (held as the platform's robots are, plain: the peers and the BOSS too,
     match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
     stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
-    arbiter the receiver's table and models (receiving.warm) and the quick throw's releases (throwing._releases)."""
+    arbiter the receiver's table and models (receiving.warm) and the quick throw's releases (throwing._releases) and
+    inverse-dynamics model (throwing.InvDyn)."""
     key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
@@ -187,6 +188,8 @@ def warm(open_control: bool = False):
         receiving.warm()                        # the receiver's IK table and models (catch_throw)
     if open_control and getattr(throwing, "QUICK", None):
         throwing._releases("runner")            # the quick throw's releases on the runner (its first call ~0.1 s)
+        throwing._INV.setdefault("glove", throwing.InvDyn("glove"))   # its inverse dynamics' arm model (speed-up
+        #                                         item 10: compiled from XML, 40-60 ms in the first quick throw's step)
 
 
 class FastReach(fielding.Reach):
@@ -2601,14 +2604,24 @@ def later_by(low: dict, lead: int) -> dict:
     return {**low, "k0": low["k0"] + lead} if low.get("k0") is not None else low
 
 
+_ATOM = frozenset((float, int, str, bool, type(None)))   # plain already: returned as they are
+
+
 def plain(x):
-    """A command as plain JSON data (numpy's numbers and arrays as Python's: the same values)."""
+    """A command as plain JSON data (numpy's numbers and arrays as Python's: the same values). Speed-up item 10: the
+    Python numbers first and inline (a pitch's rows are thousands of them: up to 40 ms a pitch before), a numeric
+    array in one tolist() (its Python numbers: what the element-wise walk gave)."""
+    t = type(x)
+    if t in _ATOM:
+        return x
+    if t is list or t is tuple:
+        return [v if type(v) in _ATOM else plain(v) for v in x]
     if isinstance(x, dict):
-        return {str(k): plain(v) for k, v in x.items()}
+        return {str(k): v if type(v) in _ATOM else plain(v) for k, v in x.items()}
     if isinstance(x, (list, tuple)):
         return [plain(v) for v in x]
     if isinstance(x, np.ndarray):
-        return plain(x.tolist())
+        return x.tolist() if x.dtype.kind in "biuf" else plain(x.tolist())
     if isinstance(x, np.bool_):
         return bool(x)
     if isinstance(x, np.integer):

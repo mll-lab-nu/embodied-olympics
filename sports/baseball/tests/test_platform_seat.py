@@ -178,3 +178,33 @@ def test_observation_built_once_per_step_in_real_time():
     m.observe("A")
     assert calls == ["A", "A"]
     assert SPORT.build(cfg(2))._obs_cache is None
+
+
+def test_plain_is_the_element_wise_conversion():
+    """Speed-up item 10: scripted.plain's fast paths (Python numbers inline, a numeric array in one tolist) give what
+    the element-wise conversion gave: the same values of the same Python types."""
+    def old(x):
+        if isinstance(x, dict):
+            return {str(k): old(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [old(v) for v in x]
+        if isinstance(x, np.ndarray):
+            return old(x.tolist())
+        if isinstance(x, np.bool_):
+            return bool(x)
+        if isinstance(x, np.integer):
+            return int(x)
+        if isinstance(x, np.floating):
+            return float(x)
+        return x
+
+    def typed(x):
+        if isinstance(x, dict):
+            return ("d", [(typed(k), typed(v)) for k, v in x.items()])
+        if isinstance(x, list):
+            return ("l", [typed(v) for v in x])
+        return type(x).__name__, repr(x)
+    x = {"type": "joints", 3: (np.float64(0.1), 2, True, None, "s"), "q": np.linspace(0, 1, 34).reshape(2, 17),
+         "rows": [np.arange(3), [np.float32(1.5), np.int64(7), np.bool_(False)]], "on": np.arange(4) > 1,
+         "nest": {"a": [1.0, {"b": (np.uint8(3),)}]}, "obj": np.array([np.float64(2.0), "x"], dtype=object)}
+    assert typed(scripted.plain(x)) == typed(old(x))
