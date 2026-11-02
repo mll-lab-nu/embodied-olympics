@@ -1039,18 +1039,24 @@ def offers_practice_player(d, t) -> bool:
     return any(x in offered for x in task_practice.practice_player_names(d))
 
 
-def practice_player_tree(d, out: Path) -> None:
+def practice_player_tree(d, out: Path, t: dict | None = None) -> None:
     """environment/practice_player: what the practice player container mounts (core/practice_player_server.py + the sport's practice player directory), never
-    in the seat image, the sim or the practice tree."""
+    in the seat image, the sim or the practice tree. [devworld.practice_player] toolkit = true: also the seat's toolkit at
+    its level ([seat.<level>] files under /opt/robot/, the seat image's own copies) as /srv/robot/<path>."""
     n = task_practice.practice_player_decl(d)
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(sportlib.SPORTS / d["sport"]["name"] / n["dir"], out, ignore=sportlib.IGNORE)
     shutil.copy2(REPO / "core" / "practice_player_server.py", out / "practice_player_server.py")
-    for rel in n.get("files") or []:              # [devworld.practice_player] files: public files it imports
+    files = {rel: rel for rel in n.get("files") or []}          # [devworld.practice_player] files: public files it imports
+    if n.get("toolkit"):
+        level = n.get("level") or (t or {}).get("action_level", "high")
+        files.update({"robot/" + dst[len("/opt/robot/"):]: rel for dst, rel in
+                      seat_extras(d, {"action_level": level})["files"].items() if dst.startswith("/opt/robot/")})
+    for dst, rel in sorted(files.items()):
         src = sportlib.SPORTS / d["sport"]["name"] / rel
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (shutil.copytree(src, out / rel, ignore=sportlib.IGNORE) if src.is_dir() else shutil.copy2(src, out / rel))
+        (out / dst).parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree(src, out / dst, ignore=sportlib.IGNORE) if src.is_dir() else shutil.copy2(src, out / dst))
 
 
 def practice_player_resources(d) -> dict:
@@ -2511,7 +2517,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     if world_tree is not None and world_tree != tree:   # weights isolation: the sidecar's full tree, never the seat's
         sandbox_tree(d, env / "sim", env / world_tree)
     if offers_practice_player(d, t):                           # the practice player's container mount (never the seat's)
-        practice_player_tree(d, env / "practice_player")
+        practice_player_tree(d, env / "practice_player", t)
     if pkg_open(d, t):
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:

@@ -24,6 +24,8 @@ A sport declares it in sport.toml; the framework builds and runs it (tools/gener
     timeout_s = 10                  # the deadline of one call (default PRACTICE_PLAYER_TIMEOUT_S)
     resources = {cpus = 1, memory = "1g", pids = 64}   # its container
     files = ["perception.py"]       # optional: public files of the sport its container also gets (/srv/<path>)
+    toolkit = true                  # optional: the seat's toolkit at its level too ([seat.<level>] files under /opt/robot/,
+                                    # the seat image's copies), as /srv/robot/<path>
     needs = ["rl/skills"]           # optional: the learned skills its robots run in the practice world ([package]
                                     # learned; the sidecar's practice world has them all, an Engineer seat only what
                                     # its toolkit declares)
