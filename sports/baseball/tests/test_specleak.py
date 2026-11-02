@@ -60,6 +60,9 @@ def test_spec_head_cameras_are_mounts():
     for c in heads:
         assert not any(k in c for k in ("pos", "lookat", "up")) and c["mount"]["body"], c
         assert len(c["mount"]["position_m"]) == 3 and c["width"] > 0, c
+    fixed = {c["name"]: c for c in cams if "mount" not in c}
+    assert set(fixed) == {"broadcast", "centrefield"}, fixed      # the broadcast's two cameras keep their world pose
+    assert all(len(c["pos"]) == 3 and len(c["lookat"]) == 3 and len(c["up"]) == 3 for c in fixed.values()), fixed
 
 
 if __name__ == "__main__":
