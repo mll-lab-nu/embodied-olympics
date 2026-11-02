@@ -289,6 +289,8 @@ def hold_comp(P, start, its=3, entity_seat="A") -> tuple[np.ndarray, float]:
     err = None
     for _ in range(its):
         sport, m = base("A")
+        for _ in range(2):                           # one plan per 2 control steps: the placing's comes first
+            m.step()
         q = rows([(T, 0.6), (T, 0.8)], start)
         act(sport, m, "A", batter_plan(m, q))
         for _ in range(len(q)):
@@ -326,6 +328,8 @@ def swing_record(S0, T, th, turn_s) -> dict:
 
     def clearance():                                 # the bat's distance from the placed catcher (its body, glove)
         return min(mujoco.mj_geomDistance(W.model, W.data, a, b, 0.5, None) for a in bat for b in them)
+    for _ in range(2):                               # one plan per 2 control steps: the placing's comes first
+        m.step()
     pre = load_rows(S0)
     act(sport, m, "A", batter_plan(m, pre))
     clear = 0.5
@@ -361,10 +365,11 @@ SWING_SEEDS = [[-0.69, 0.77, -1.4, -0.79, -0.38, 0.87, 1.1, -0.32, -0.23, 0.68, 
                [-0.71, 0.6, -1.38, -0.45, -0.41, 0.76, 1.0, -0.41, -0.24, 0.72, 0.41, -0.94, -0.23, 0.08]]
 
 
-def fit_swings(procs=6) -> dict:
+def fit_swings(procs=None) -> dict:
     """The slot S0 (the contact pose of 0.52 m at waist 0.4, the waist SWING back), then every variant's swing from
-    it, recorded."""
+    it, recorded (procs: FIT_PROCS, else 6)."""
     import robots as R
+    procs = procs or int(os.environ.get("FIT_PROCS", "6"))
     P, _ = swing_pose(0.52, 0.4, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
     T, _ = hold_comp(P, R.READY[R.BATTER])
     S0 = T.copy()
