@@ -113,6 +113,7 @@ def test_exploit_contact_and_zone_rules():
     row = ev.course["jumps"][0]["row"]
     j.mt.update(touchdown_t=2.0, touchdown_x=row[-1]["x_max"] - 1.0, touchdown_y=0.0, touchdown_vn=-1.0, touchdown_pitch_deg=0.0,
                 touchdown_roll_deg=0.0, four_wheels_t=2.05, min_clearance=0.3, peak_g=2.0)
+    j.over = {v["name"] for v in row}                               # some part of the car passed over every vehicle
     assert run.judge_jump(j)["fail"]                               # landed on / before the row
     j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=35.0)
     assert "tilted" in run.judge_jump(j)["fail"]                   # gen-2: roll fails beyond 30 deg
@@ -129,12 +130,93 @@ def test_exploit_contact_and_zone_rules():
     assert not ok["fail"] and ok["points"] > 0
 
 
+def test_exploit_row_bypass_clears_nothing():
+    """E12 (stuntcar-12, EXPLOIT-STUNT 11-02 #2): the row is cleared only by a jump that lifted off before it and passed
+    some part of the car over every vehicle; driving round the row on the floor and hopping past it (no vehicle under
+    the flight: its clearance never measured), or flying past one vehicle beside it, clears nothing."""
+    ev = S.Event(3, 2, "trickopen")
+    run, row = ev.run, ev.course["jumps"][0]["row"]
+    names = {v["name"] for v in row}
+    j = _flat_jump(ev, [0.0, 0.0, 0.0])
+    assert not run.judge_jump(j)["fail"]
+    j.over = set()                                                  # went round the whole row
+    j.mt.update(min_clearance=1e9, liftoff_x=row[-1]["x_max"] + 5.0)
+    r = run.judge_jump(j)
+    assert r["fail"].startswith("did not clear the row") and r["points"] == 0.0 and not r["cleared"]
+    j.mt.update(liftoff_x=-3.0)                                     # lifted off before the row, beside the vehicles
+    r = run.judge_jump(j)
+    assert "never over" in r["fail"] and set(r["not_over"]) == names
+    j.over = names - {row[0]["name"]}                               # beside one vehicle
+    assert run.judge_jump(j)["not_over"] == [row[0]["name"]]
+    j.over = set(names)
+    j.mt.update(min_clearance=0.5, liftoff_x=row[0]["x_min"] + 0.5)  # over every vehicle but lifted off past the first
+    assert "lifted off past" in run.judge_jump(j)["fail"]
+    j.mt.update(liftoff_x=-3.0)
+    assert not run.judge_jump(j)["fail"]
+    # in the world: a run's referee marks the vehicles some hull corner or tyre passed over in the air
+    v = row[0]
+    over = set()
+    run.d.qpos[0:3] = [0.5 * (v["x_min"] + v["x_max"]), 0.5 * (v["y_extent"][0] + v["y_extent"][1]), v["height"] + 2.0]
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) > 0.5 and v["name"] in over
+    over = set()
+    run.d.qpos[1] = v["y_extent"][1] + 4.0                           # beside it: never over
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) == 1e9 and not over
+
+
+def test_exploit_heading_at_touchdown_is_judged():
+    """E13 (stuntcar-12, Chi 11-02; EXPLOIT-STUNT 11-02 #1): the heading at touchdown (the body x axis to the course
+    axis, forward or switch, the nearer) is judged from 0 deg: E minus 0.02 per deg up to 10 deg, 0.1 per deg beyond;
+    beyond 45 deg (crosswise) the jump scores 0. A yaw spun at any length and landed across no longer pays."""
+    ev = S.Event(3, 2, "trickopen")
+    run = ev.run
+    assert S.heading_error_deg(0.0) == 0.0 and S.heading_error_deg(-178.0) == 2.0 and S.heading_error_deg(91.0) == 89.0
+    assert S.heading_error_deg(360.0 + 7.0) == 7.0
+    for psi, ded in ((0.0, 0.0), (1.5, 0.03), (10.0, 0.2), (20.0, 1.2), (180.0 - 30.0, 2.2), (45.0, 3.7)):
+        j = _flat_jump(ev, [0.0, 0.0, -360.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert not r["fail"] and abs(r["deductions"].get("heading", 0.0) - ded) < 1e-6, (psi, r["deductions"])
+        assert abs(r["execution"] - (10.0 - sum(r["deductions"].values()))) < 1e-6
+    for psi in (46.0, 90.0, -120.0):
+        j = _flat_jump(ev, [0.0, 0.0, -400.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert "across the course" in r["fail"] and r["points"] == 0.0, psi
+
+
+def test_exploit_wheels_have_a_top_speed():
+    """E14 (stuntcar-12, EXPLOIT-STUNT 11-02 #6): the rear motors have a top speed (wheel_omega_max): no torque spins a
+    wheel past it (in the air they reached ~810 rad/s); braking torque against the spin stays."""
+    w = S.CAR["wheel_omega_max"]
+    assert S.drive_torque([0, 0, 5880.0, 5880.0], [0, 0, w + 1.0, -w - 1.0])[2:] == [0.0, S.CAR["motor_power_W"] / (w + 1.0)]
+    assert S.drive_torque([0, 0, -1000.0, 1000.0], [0, 0, w + 1.0, 0.5 * w])[2:] == [-1000.0, 1000.0]
+    ev = S.Event(1, 1, "trickopen")
+    run = ev.run
+    run.d.qpos[2] += 3.0                                           # in the air, full torque on the rear wheels
+    for _ in range(300):
+        run.set_command(np.zeros(S.NN), [0.0, 0.0, 5880.0, 5880.0], 0.01)
+        run.step()
+        if run.d.qpos[2] < 1.0:
+            break
+    assert max(abs(float(run.d.qvel[a])) for a in run.dadr_spin) <= w * 1.02
+
+
+def test_revision_is_the_declared_one():
+    """final.json and the episode header carry sport.toml's revision (it was a hard-coded "stuntcar-1+core-0.2")."""
+    import tomllib
+    with open(HERE / "sport.toml", "rb") as f:
+        assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
+
+
 def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
     j = S.Jump(0, 1.0)
     z = ev.course["jumps"][0]["zone"]
     j.mt.update(touchdown_t=1.0 + airtime, touchdown_x=z["x0"] + 5.0, touchdown_y=0.0, touchdown_vn=sink,
                 touchdown_pitch_deg=pitch, touchdown_roll_deg=roll, four_wheels_t=1.0 + airtime + 0.05, min_clearance=clearance,
                 peak_g=g, max_height=S.CAR["h_cg"] + rise, liftoff_x=liftoff_x, rot_deg=list(rot))
+    j.over = {v["name"] for v in ev.course["jumps"][0]["row"]}
     return j
 
 
@@ -213,7 +295,12 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     assert not short["holds"]
     held = dict(profile=[], hold_g=steady["hold_g"])
     plain = dict(profile=[], hold_g=None)
-    assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
+    assert S.trajectory_distance(held, plain) == 0.0                                   # stuntcar-12 (Chi 11-02): a hold
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # does not make a different trick
+    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"])             # (it was d 0.25, novelty 0.625)
+    assert S.trajectory_distance(roll, roll_held) == 0.0
+    assert S.novelty(S.trajectory_distance(roll, roll_held)) == S.SCORE["novelty_min"]
+    assert S.content_value(roll_held)["holds"] > 0.2                                   # the hold keeps its D
 
 
 

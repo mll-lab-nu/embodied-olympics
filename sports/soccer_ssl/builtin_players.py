@@ -628,7 +628,7 @@ class TeamBase:
 
     def __init__(self, team: str = "blue", seed: int = 0, vmax: float = V_MAX, react: float = 0.0,
                  kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None,
-                 target_eps: float = 0.0):
+                 target_eps: float = 0.0, crash_guard: bool = True):
         self.team = team
         self.rng = rng if rng is not None else np.random.default_rng(seed)
         self.vmax, self.react, self.kick_speed = vmax, react, kick_speed
@@ -642,6 +642,7 @@ class TeamBase:
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
+        self.crash_guard = bool(crash_guard)   # an instance's own: an ablation of one team never reaches the scripted one
         self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
         #                                  the former D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
@@ -743,7 +744,7 @@ class TeamBase:
         if st in ("STOP", "BALL_PLACEMENT") and stop_cap:
             vmax = min(vmax, self.STOP_V)
         d = dist(r.p, p)
-        if d > 0.05 and n != KEEPER:
+        if self.crash_guard and d > 0.05 and n != KEEPER:
             # crash guard (§8.4.2.3: > 1.5 m/s closing speed at contact): near another robot, moving towards it,
             # keep the closing speed under ~1.1 m/s, whatever the other robot does. Division A (11 v 11, crowded):
             # from further away, with the braking distance (the robot slows at ~2.4 m/s^2 before the contact)
@@ -1655,8 +1656,8 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=6.5, shoot_margin=-0.4,
-                 **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=10.0, shoot_margin=-0.4,
+                 shot_reach=10.0, shoot_always=True, **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
@@ -1673,6 +1674,13 @@ class Reference(TeamBase):
         # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
         # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
         self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
+        # soccer_ssl-11 (review-notes/screening/sslref_1101_zh.md): within 10 m of the goal the carrier shoots,
+        # whatever the margin (shoot_always), and passes only to get there. Once the Engineer base controller drove
+        # at the robot's real braking, shoot-on-sight beat this team's margin rule by 5.5 / 3.9 goals a match on L2 /
+        # L3 (dev seeds 9033-9048), and the same rule within 10 m drew level with it (+0.07 / +0.75). The scripted
+        # levels keep their own rule (opponents.Scripted: 6.5 m, the margin).
+        self.shot_reach = float(shot_reach)   # best_shot looks at the goal from within this far
+        self.shoot_always = bool(shoot_always)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -2006,6 +2014,9 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
+        if self.shoot_always and dg < self.shoot_range:
+            return dict(num=n, kind="shot", target=shot["target"] if shot is not None else OPP_GOAL,
+                        speed=self.kick_speed, mode="flat", t=v.t, margin=shot["margin"] if shot is not None else -1.0)
         if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)
                                  or (dg < self.shoot_range and shot["margin"] > self.shoot_margin)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
@@ -2078,20 +2089,33 @@ class Reference(TeamBase):
         return (best[0] - rx * KICK_REACH, best[1] - ry * KICK_REACH)
 
     def push_target(self, b):
-        """a release: the ball into the most open space ahead (or the goal when near)."""
+        """a release: the ball into the most open space ahead (or the goal when near). Near the opponent's goal line
+        (and in its corners) no point ahead lies in the field: the ball goes back in, softly, into the most open space
+        behind it, never straight over the line (kicked out, the other team's free kick; against a team that cannot
+        place the ball that free kick came back to this team, about 350 a match: step1_soccer_ssl_1101_zh.md 4)."""
         if dist(b, OPP_GOAL) < 3.5:
             return (HALF_L, 0.0), self.kick_speed
+        best = self._open_space(b, np.linspace(-1.0, 1.0, 11))
+        if best is not None:
+            return best, 3.0
+        back = self._open_space(b, np.r_[np.linspace(1.75, math.pi, 7), np.linspace(-math.pi, -1.75, 7)], True)
+        return (back, 1.9) if back is not None else ((0.0, 0.0), 1.9)
+
+    def _open_space(self, b, angles, off_area=False):
+        """the point 2 m from the ball along one of `angles` (inside the field; off_area: not at the opponent defense
+        area, no field robot may touch the ball there) with the fewest opponents near its lane, further up the field
+        first; None if there is no such point."""
         best, bv = None, -1e9
-        for ang in np.linspace(-1.0, 1.0, 11):
+        for ang in angles:
             q = (b[0] + 2.0 * math.cos(ang), b[1] + 2.0 * math.sin(ang))
-            if not in_field(q, 0.3):
+            if not in_field(q, 0.3) or (off_area and opp_da_dist(q) < 0.3):
                 continue
             clear = min((point_to_segment(o.p, b, q)[0] for o in self.v.opp.values() if o.on), default=3.0) \
                 if self.read_opp else 1.0
             val = min(clear, 1.0) + 0.15 * q[0]
             if val > bv:
                 best, bv = q, val
-        return (best or (b[0] + 2.0, b[1])), 3.0
+        return best
 
     def keeper_clear(self, n):
         """the keeper with the ball in its area: a pass to the open teammate, else a chip up the field."""
@@ -2235,7 +2259,7 @@ class Reference(TeamBase):
         return best
 
     def best_shot(self, b, n=None):
-        if dist(b, OPP_GOAL) > 6.0:
+        if dist(b, OPP_GOAL) > self.shot_reach:
             return None
         cand = []
         for y in np.linspace(-0.33 * SG, 0.33 * SG, 7):
@@ -2655,30 +2679,34 @@ def make(name: str, team: str = "blue", seed: int = 0, **opts):
 # ==============================================================================================================
 # the low level (the Engineer track, lowlevel_api.py): the reference as SSL simulation protocol RobotCommands
 # ==============================================================================================================
-HALF_DECISION_S = 0.035   # half the built-in team's decision period over HTTP (it acts every ~7 control steps at x5)
+HALF_DECISION_S = 0.015   # half the Engineer reference's decision period (DECISION_EVERY_S: an act every 30-40 ms at x1)
+DECISION_EVERY_S = 0.01   # the Engineer reference's wait after each decision (core/client.py every_s; the default 0.05 s
+#                           gave a command every ~90 ms, up against the firmware's 0.1 s timeout)
 
 
 class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
     called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
-    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the robot's acceleration limit so that the robot's own
-    jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
-    min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
-    the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
-    delay, (command_delay + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency
-    sets it from the task's spec latency, 0.045 s at command_delay 0 (core 0.5.0; 0.055 s at the former D = 1); the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
-    over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
-    frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
-    velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
-    already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT: the decision period must
-    stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at A_BRAKE = 4 m/s^2, below the robot's 5.9 so that the
+    robot's jerk-limited setpoint and the next observation's delay do not overshoot by more than 3 cm), the heading
+    likewise (yaw rate min(20, KW e, sqrt(2 W_BRAKE e))). Until soccer_ssl-11 it planned 1.5 m/s^2 and KP 4 (a share of
+    the crash guard's A_GUARD since soccer_ssl-8), against 2.8 m/s^2 and KP 60 of the skill `move`: every Engineer move
+    took 0.3-0.6 s longer than the same move on the Athlete track (1 m: 1.39 s against 0.98 s), which the team's reach
+    and interception models do not expect (review-notes/screening/sslref_1101_zh.md). The robot's position and
+    velocity are its own sensors' (observation robots); the command is computed for where the robot will be in the
+    middle of the time it is in force (LEAD: the act's delay, (command_delay + 1) control steps, plus half the decision
+    period, HALF_DECISION_S; set_team_latency sets it from the task's spec latency, 0.025 s at command_delay 0) and
+    rotated into the robot's frame at the heading it will have half-way through the next decision period. A goal at a
+    time t or with an end velocity is driven as a goal at rest (the reference does not use them). No obstacle
+    avoidance: the team's moves already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT:
+    the decision period must stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
 
     OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw")
 
-    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0):
+    def __init__(self, lead=0.025, a_brake=4.0, kp=8.0, w_brake=0.6, kw=16.0):
         self.lead, self.kp, self.kw = float(lead), float(kp), float(kw)
-        self.a_brake = float(a_brake) * A_GUARD
+        self.a_brake = float(a_brake)
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
 
@@ -2698,7 +2726,7 @@ class BaseDriver:
         vwx, vwy = (sp * ex / d, sp * ey / d) if d > 1e-4 else (0.0, 0.0)
         e = wrap(gth - yaw)
         om = math.copysign(min(YAW_RATE_MAX, self.kw * abs(e), math.sqrt(2.0 * self.w_brake * abs(e))), e)
-        ym = yaw + 0.5 * om * 0.08                       # the heading half-way through the next decision period
+        ym = yaw + om * HALF_DECISION_S                  # the heading half-way through the next decision period
         c, s = math.cos(ym), math.sin(ym)
         return dict(forward=round(c * vwx + s * vwy, 4), left=round(-s * vwx + c * vwy, 4), angular=round(om, 4))
 
@@ -3180,6 +3208,24 @@ def _image(obs):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB"))
 
 
+def set_team_latency(team, lat):
+    """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
+    vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). A player observes and acts on the next step, so
+    its act takes effect command_delay + 1 steps after the state it answers:
+      kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
+      lead      = (command_delay + 1) steps + half the decision period (the Engineer base controller)"""
+    if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
+        return
+    d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
+    vis = float(lat.get("vision_delay_s") or 0.04)
+    inner = getattr(team, "inner", team)
+    if hasattr(inner, "kick_lead"):
+        inner.kick_lead = round(vis + (d + 2) * dt, 4)
+    drv = getattr(team, "drv", None)
+    if drv is not None and hasattr(drv, "lead"):
+        drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+
+
 class TeamPlayer:
     """a built-in team as an act(view) player of one team seat: it reads its own robots' state and the referee from
     the observation, the ball and the opponents from the overhead camera tiles (or from `truth` when the observation
@@ -3194,6 +3240,8 @@ class TeamPlayer:
         if geom is not None:
             configure_field(geom, robots=m.get("robots_per_team"))
         self.low = self.spec.get("action_level") == "low"   # the Engineer track: RobotControl (LowLevel)
+        if self.low:
+            self.every_s = DECISION_EVERY_S                 # core/client.py play_realtime's wait after each decision
         self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
         self.set_latency(self.spec.get("latency"))
         self.perception = perception
@@ -3205,21 +3253,7 @@ class TeamPlayer:
         self.last_view = None
 
     def set_latency(self, lat):
-        """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
-        vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). This player observes and acts on the
-        next step, so its act takes effect command_delay + 1 steps after the state it answers:
-          kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
-          lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
-        if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
-            return
-        d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
-        vis = float(lat.get("vision_delay_s") or 0.04)
-        inner = getattr(self.team, "inner", self.team)
-        if hasattr(inner, "kick_lead"):
-            inner.kick_lead = round(vis + (d + 2) * dt, 4)
-        drv = getattr(self.team, "drv", None)
-        if drv is not None and hasattr(drv, "lead"):
-            drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+        set_team_latency(self.team, lat)
 
     def view_from(self, view, img=None) -> TeamView | None:
         st = view.get("state") or view

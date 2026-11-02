@@ -113,12 +113,28 @@ CLOSED_MSG = ("the development world is closed: this task's development access w
 PRACTICE_PLAYER = "practice_player"       # the practice player's opponent name, the same in every sport
 
 
-def practice_player_decl(decl: dict) -> dict | None:
-    """sport.toml [devworld.practice_player] (the black-box practice player), with its defaults, or None."""
+def practice_player_decl(decl: dict, name: str | None = None) -> dict | None:
+    """sport.toml [devworld.practice_player] (the black-box practice player), with its defaults, or None; name: one of
+    its variants (core 0.5.17: [devworld.practice_player.variants.<name>], more practice players served by the same
+    container, each its own practice opponent; its keys over the practice player's), None if it has none of that name."""
     n = (decl.get("devworld") or {}).get(PRACTICE_PLAYER)
     if not isinstance(n, dict):
         return None
-    return {"every": 5, **n, "name": PRACTICE_PLAYER}
+    base = {k: v for k, v in n.items() if k != "variants"}
+    if name is None or name == PRACTICE_PLAYER:
+        return {"every": 5, **base, "name": PRACTICE_PLAYER}
+    v = (n.get("variants") or {}).get(name)
+    if not isinstance(v, dict):
+        return None
+    return {"every": 5, **base, **v, "name": str(name)}
+
+
+def practice_player_names(decl: dict) -> list[str]:
+    """The practice opponents the black-box practice player container serves: practice_player and its variants."""
+    n = (decl.get("devworld") or {}).get(PRACTICE_PLAYER)
+    if not isinstance(n, dict):
+        return []
+    return [PRACTICE_PLAYER, *[str(k) for k in (n.get("variants") or {})]]
 
 
 # ---------------------------------------------------------------------------------------------- default sport hooks
@@ -127,7 +143,7 @@ def default_config(cfg, seat, opponent, seed, scene, pp=None):
     scripted opponent, and a sport's practice_config takes the other side's robots off the field; "L<n>" -> level n;
     "self" -> unchanged: the seat drives every seat; "practice_player" -> no scripted opponent, the practice player
     drives the seats that are not yours); the format unchanged."""
-    if opponent == "none" or (pp is not None and opponent == pp):
+    if opponent == "none" or (pp is not None and opponent in ((pp,) if isinstance(pp, str) else pp)):
         level = None
     elif opponent == "self":
         level = cfg.level
@@ -198,9 +214,9 @@ class PracticeWorld(Views):
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)
         self.mine = tuple(seats_of(hs, self.cfg, seat, opponent))
-        nd = practice_player_decl(self.decl)                 # the black-box practice player plays the seats nobody else drives
+        nd = practice_player_decl(self.decl, opponent)       # the black-box practice player plays the seats nobody else drives
         self.pp_seats, self.pp, self.pp_info = (), None, None
-        if nd is not None and opponent == nd["name"]:
+        if nd is not None:
             if self.protocol != "realtime":
                 raise Refused("the practice player plays real-time sports only (for now)", 409)
             self.pp = pp_mod.connect()
@@ -208,6 +224,8 @@ class PracticeWorld(Views):
                 raise Refused("this practice service has no practice player (no practice player container in this task)", 409)
             self.pp_seats = tuple(s for s in self.cfg.seats if s not in self.mine)
             self.pp_world = secrets.token_hex(6)
+            self.pp_name = nd["name"]
+            self.pp_begin_timeout = float(nd["begin_timeout_s"]) if nd.get("begin_timeout_s") else None
             self.pp_every = int(nd["every"])
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
@@ -285,9 +303,9 @@ class PracticeWorld(Views):
                                   len(cfg.side_list()) > 1 else "first: this sport takes it in scene "
                                   "({\"scene\": {\"first\": \"you\" | \"opponent\"}}), if at all (GET /)")
                 cfg = dataclasses.replace(cfg, first=first)
-            nd = practice_player_decl(spec_mod.load(plugin))
+            names = practice_player_names(spec_mod.load(plugin))
             cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                     else default_config(cfg, seat, opponent, seed, scene, pp=nd["name"] if nd else None))
+                     else default_config(cfg, seat, opponent, seed, scene, pp=names or None))
         cfg_p = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         hs = getattr(sport, "practice_seats", None)
         mine = tuple(seats_of(hs, cfg_p, seat, opponent))
@@ -505,8 +523,20 @@ class PracticeWorld(Views):
         return json.loads(json.dumps(sp, default=float))
 
     def pp_begin(self, seed):
-        for s in self.pp_seats:
-            self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
+        """Each practice player seat's /begin (its variant by name); a failure refuses the world with the reason."""
+        try:
+            for s in self.pp_seats:
+                if self.pp_name == PRACTICE_PLAYER:
+                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
+                else:
+                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s), player=self.pp_name,
+                                  timeout=self.pp_begin_timeout)
+        except Exception as exc:  # noqa: BLE001  (its container's reason: e.g. not installed, busy)
+            try:
+                self.pp.end(self.pp_world)
+            except Exception:  # noqa: BLE001
+                pass
+            raise Refused(f"the practice player {self.pp_name} could not begin: {str(exc)[:300]}", 409) from None
 
     def pp_view(self, seat) -> dict:
         """The practice player's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
@@ -696,8 +726,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
         if len(mine) != 1:
             raise Refused("a realtime practice world has one seat of yours (not opponent self)")
-        nd = practice_player_decl(spec_mod.load(plugin))
-        if nd is not None and opponent == nd["name"]:
+        nd = practice_player_decl(spec_mod.load(plugin), opponent)
+        if nd is not None:
             raise Refused(f"the practice player ({nd['name']}) plays in synchronous worlds only (no realtime rehearsal "
                           "against it yet)", 409)
         fx = taskspec.fixture(cfg_p.seats, env)
@@ -1059,9 +1089,9 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         "",
         f"When: {when}",
         f"Opponents: {', '.join(worlds.opponents)} (public practice opponents, self-play"
-        + (f" and {PRACTICE_PLAYER}: the practice player, a program of the platform's (not the official opponent) "
-           "in its own container, synchronous worlds only"
-           if practice_player_decl(decl) and PRACTICE_PLAYER in worlds.opponents else "") + "; the official opponents are not available in practice).",
+        + (f" and {', '.join(x for x in practice_player_names(decl) if x in worlds.opponents)}: practice players, "
+           "programs of the platform's (not the official opponent) in their own container, synchronous worlds only"
+           if any(x in worlds.opponents for x in practice_player_names(decl)) else "") + "; the official opponents are not available in practice).",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
         f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
