@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:900ec9951614595e15e3c3142486d49e76c37f0de9e5cf00d0d8c37bfd554e83",
+   "digest": "sha256:f59a2bc6a83c812f5e53995766148cd184e0c9316d89583c0090ffa354d935b8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.12"
+   "ref": "eo-host@0.5.14"
   },
   "judge": {
-   "digest": "sha256:d96960f4a19c533de644421ecd2a0e41dffdbbab24efb232293fba2d69698760",
-   "ref": "stuntcar-judge@stuntcar-10+core-0.4"
+   "digest": "sha256:cbba901ec7564f32a2da106ca5ed7779419a55665e3d6b42e76a8a25bcc45172",
+   "ref": "stuntcar-judge@stuntcar-11+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:84dfe01ee0da7a48a0ee20318ecf6f746ba39d1d78ea2bb69cfef5f1197b931d",
+   "digest": "sha256:682cd2f3bf0709c7d007d9d26648df92a5ffa1d19fdfcd1a27795f76f6a743e0",
    "in": "seat_runtime",
-   "ref": "stuntcar-practice@stuntcar-10+core-0.4"
+   "ref": "stuntcar-practice@stuntcar-11+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:27299322c42e6be7f1bf54a7f32b752ee98146e5f5cbb5d93d0db1e524dd9589",
+   "digest": "sha256:07b378637d19409faefe9fe7520d1223b5272db69ede93423cdee6846b7708bf",
    "in": "official_runtime",
-   "ref": "stuntcar-practice-world@stuntcar-10+core-0.4"
+   "ref": "stuntcar-practice-world@stuntcar-11+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.12"
+   "ref": "renderers@0.5.14"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,28 +34,28 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:c99dbe3768c614f834aac43bbf011a2fef88dd97d88cf5deef16b4a98962c3e1",
+   "digest": "sha256:b2b145489539867fb7a1b71a14db44139e764e30a5659c1366e3a780bcdb35d4",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:039de6470cba5a146eb3804d8b3e7fc72556cfdebda42bdd44da0dab93419afb",
+   "digest": "sha256:4aa411645de9c98bbfc9f93d899b2cd1f3f44895b94aca3ffa84af24d62b7b31",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:8abd8d86834ca3f3f91c9b3edf09cab05a2203435193956bef48bc659ecf7c55",
    "in": "seat_runtime",
-   "ref": "stuntcar-toolkit@stuntcar-10+core-0.4"
+   "ref": "stuntcar-toolkit@stuntcar-11+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:ddeb4bed2925a6df56c901da9ca031e7008b3c3dcb9d40028e2d2af75a60731d",
+   "digest": "sha256:0be91e739036e8cdf39a7694b9c46dbdcb417999997c10cdb225a594be6970b7",
    "in": "official_runtime",
-   "ref": "stuntcar-world-decl@stuntcar-10+core-0.4"
+   "ref": "stuntcar-world-decl@stuntcar-11+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:0bbe07618bf60c294e77d73012944f2ed3618b081c7a823124c44e36403d8112",
+   "digest": "sha256:0a4736b48705cba9dec21d28d9a2d323a53dc47774d17ec8e15ed2c27dc1659c",
    "in": "official_runtime",
-   "ref": "stuntcar-world@stuntcar-10+core-0.4"
+   "ref": "stuntcar-world@stuntcar-11+core-0.4"
   }
  },
  "compat": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.12",
+  "core": "0.5.14",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -115,16 +115,16 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:94518bac75a7c09988a4847e9405614f1c9f5eefa5fd20e2188375895fb76973",
+   "source": "sha256:d94f67b18f48df0d08c7f09cae418f11d2e2810de97e0c940518f633ea020180",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "stuntcar-10+core-0.4"
+  "sport_revision": "stuntcar-11+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:85473873028c7439a4f7788b8a3cb9911162a4a1594bc324027551453f34e93b",
+  "digest": "sha256:bcf1fbc68e3090907b200d2d3147d6f5cd1c94913f45c96ff6024565b4ef72e3",
   "path": "taskspec.json"
  }
 }
