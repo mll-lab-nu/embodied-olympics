@@ -2669,30 +2669,34 @@ def make(name: str, team: str = "blue", seed: int = 0, **opts):
 # ==============================================================================================================
 # the low level (the Engineer track, lowlevel_api.py): the reference as SSL simulation protocol RobotCommands
 # ==============================================================================================================
-HALF_DECISION_S = 0.035   # half the built-in team's decision period over HTTP (it acts every ~7 control steps at x5)
+HALF_DECISION_S = 0.015   # half the Engineer reference's decision period (DECISION_EVERY_S: an act every 30-40 ms at x1)
+DECISION_EVERY_S = 0.01   # the Engineer reference's wait after each decision (core/client.py every_s; the default 0.05 s
+#                           gave a command every ~90 ms, up against the firmware's 0.1 s timeout)
 
 
 class BaseDriver:
     """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
     interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
     called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
-    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the robot's acceleration limit so that the robot's own
-    jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
-    min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
-    the command is computed for where the robot will be in the middle of the time it is in force (LEAD: the act's
-    delay, (command_delay + 1) control steps, plus half the decision period, HALF_DECISION_S; TeamPlayer.set_latency
-    sets it from the task's spec latency, 0.045 s at command_delay 0 (core 0.5.0; 0.055 s at the former D = 1); the default 0.06 s was the D = 2 value: 0.03 s overshot there, vs L1
-    over 5 seeds of 2 x 120 s, 4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
-    frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
-    velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
-    already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT: the decision period must
-    stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at A_BRAKE = 4 m/s^2, below the robot's 5.9 so that the
+    robot's jerk-limited setpoint and the next observation's delay do not overshoot by more than 3 cm), the heading
+    likewise (yaw rate min(20, KW e, sqrt(2 W_BRAKE e))). Until soccer_ssl-11 it planned 1.5 m/s^2 and KP 4 (a share of
+    the crash guard's A_GUARD since soccer_ssl-8), against 2.8 m/s^2 and KP 60 of the skill `move`: every Engineer move
+    took 0.3-0.6 s longer than the same move on the Athlete track (1 m: 1.39 s against 0.98 s), which the team's reach
+    and interception models do not expect (review-notes/screening/sslref_1101_zh.md). The robot's position and
+    velocity are its own sensors' (observation robots); the command is computed for where the robot will be in the
+    middle of the time it is in force (LEAD: the act's delay, (command_delay + 1) control steps, plus half the decision
+    period, HALF_DECISION_S; set_team_latency sets it from the task's spec latency, 0.025 s at command_delay 0) and
+    rotated into the robot's frame at the heading it will have half-way through the next decision period. A goal at a
+    time t or with an end velocity is driven as a goal at rest (the reference does not use them). No obstacle
+    avoidance: the team's moves already detour (TeamBase.move). A command holds the firmware's 0.1 s (COMMAND_TIMEOUT:
+    the decision period must stay below it; a program that stops leaves the robots braking to rest within 0.1 s)."""
 
     OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw")
 
-    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0):
+    def __init__(self, lead=0.025, a_brake=4.0, kp=8.0, w_brake=0.6, kw=16.0):
         self.lead, self.kp, self.kw = float(lead), float(kp), float(kw)
-        self.a_brake = float(a_brake) * A_GUARD
+        self.a_brake = float(a_brake)
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
         self.goal: dict = {}
 
@@ -2712,7 +2716,7 @@ class BaseDriver:
         vwx, vwy = (sp * ex / d, sp * ey / d) if d > 1e-4 else (0.0, 0.0)
         e = wrap(gth - yaw)
         om = math.copysign(min(YAW_RATE_MAX, self.kw * abs(e), math.sqrt(2.0 * self.w_brake * abs(e))), e)
-        ym = yaw + 0.5 * om * 0.08                       # the heading half-way through the next decision period
+        ym = yaw + om * HALF_DECISION_S                  # the heading half-way through the next decision period
         c, s = math.cos(ym), math.sin(ym)
         return dict(forward=round(c * vwx + s * vwy, 4), left=round(-s * vwx + c * vwy, 4), angular=round(om, 4))
 
@@ -3199,7 +3203,7 @@ def set_team_latency(team, lat):
     vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). A player observes and acts on the next step, so
     its act takes effect command_delay + 1 steps after the state it answers:
       kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
-      lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
+      lead      = (command_delay + 1) steps + half the decision period (the Engineer base controller)"""
     if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
         return
     d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
@@ -3226,6 +3230,8 @@ class TeamPlayer:
         if geom is not None:
             configure_field(geom, robots=m.get("robots_per_team"))
         self.low = self.spec.get("action_level") == "low"   # the Engineer track: RobotControl (LowLevel)
+        if self.low:
+            self.every_s = DECISION_EVERY_S                 # core/client.py play_realtime's wait after each decision
         self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
         self.set_latency(self.spec.get("latency"))
         self.perception = perception

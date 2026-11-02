@@ -130,7 +130,9 @@ class AgentSide:
             # 0.5.0): an act takes effect that many steps after its observation; the program observes again
             # 6 steps after the effect (the reference's loop); a truth variant sees the ball and the opponents as the
             # cameras show them. SSL_LAT_OLD=1: the harness before 10-13 (observe every DELAY steps, the truth now).
-            self.lat = ServiceLatency([(self.delay, 1.0)], [(6, 1.0)], True, seed, team)
+            # A team on the low level decides faster (TeamPlayer.every_s, builtin_players.DECISION_EVERY_S): 2 steps.
+            wait = 2 if hasattr(self.team, "drv") else 6
+            self.lat = ServiceLatency([(self.delay, 1.0)], [(wait, 1.0)], True, seed, team)
         self.next_obs = 0
         self.tv_hist = {}
         self.color = team
