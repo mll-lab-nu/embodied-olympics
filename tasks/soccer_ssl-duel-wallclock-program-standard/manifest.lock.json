@@ -1,20 +1,20 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5ade41ba6ac7d36b1f33c405b8f8edeedf00e7a813b3a620aac16c8bd8b65f97",
+   "digest": "sha256:03314fa0d9d11a1f021dd8a9ec3e024f4118445b7326aa395a936243553d95fe",
    "in": "official_runtime",
    "ref": "eo-host@0.5.15"
   },
   "judge": {
-   "digest": "sha256:f8633d76b4f7a52b9d7eb5d7dfcb9f83175cbd45aa7f9e9fd3018337ff5742e7",
-   "ref": "soccer_ssl-judge@soccer_ssl-10a"
+   "digest": "sha256:feb82e9d83d603f4afb6e4689bd77a80e61c786d338684aeecf3e732304fa59b",
+   "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a446858b2eac1e1103a997701a8d0efb70f686d8caf0af1ce19713d89723cb2d",
+   "digest": "sha256:20fd242a79971dd79f5ecd655d90114197f30d5af57f2b741412ffcafa7cf7b4",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:933348c8d9c974622e79800495803e42bc983e1d7d1fade054c073bb06fcb7c1",
+   "digest": "sha256:1be45a7a11a8cf117e5cd00f963e06a3dbdd1b0e39619c82d505d58dd8c7e744",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:f528a50b6fb33e01d815cfa432e39f7db0fb20fb80d7445ab8b13ff6b7e26ead",
+   "digest": "sha256:ac143da7c6e2ffe48090a013d29e98a9f542e5dc58f8ab9d0e28381abcba03b0",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:d9a390e39a3db5e5898bc81befe9c37f81c581b69756cd38e19cfc7ab7002f30",
+   "digest": "sha256:89d4665f187115b9a56cd95d11f08e69ddc0c0d1212c2d0a20aa6e7e1004923e",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:08333de226cc9cc4024b5f577f35f51b2990f7cc8e53b12577711b5d3d7fec6d",
+   "source": "sha256:84c7393c2b62eca37b1a15c177fbfaaebec0d53a3793609c1f0202d64eb80963",
    "stale": null
   },
   "resolver": "framework.task.lock",
