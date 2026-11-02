@@ -323,6 +323,8 @@ text = "If your program sends nothing (or dies), each of your robots keeps the l
 [observation]
 fields = ["game", "robots", "stations"]
 renderer = "mujoco"
+world_cpu = true                      # core 0.5.10 (as badminton_g1): the world thread on a CPU of its own (RO_WORLD_CPU =
+                                      # "first"; the camera and render workers and the host threads leave it free)
 frame_budget_ms = 1500                # up to 5 head tiles (320 x 180; 424 x 240 up to 2026-11-02), the broadcast (960 x 540) and the centre field (640 x 360) of nine G1s on the CPU (OSMesa, measured 2026-10-21 with 320 x 240 heads: 373 ms the fielding side, 156 ms the batting side with one robot)
 columns = 3
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher"
