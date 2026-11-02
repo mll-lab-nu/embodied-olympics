@@ -136,6 +136,15 @@ every 2 steps, 2 CPUs of its own) in its own container, a black box to the seat;
 task's oracle (generate.py copies them flat into solution/). Both duel seats meet the same practice player; the
 duel's opponent is the other model. Measurements: screening/g1fix_1102_zh.md.
 
+Receive (G1RECV 11-02, Chi's D-g1reach-a/b): the reference asks for a receiving stance per service court (the
+`stance` command; right court +0.15 / +0.3 m from the spot, left court -0.05 / 0) and receives the other's serve
+standing still with a short swing of the waist and right arm (`rl/g1_recv.npz`: 385 swings of 0.14-0.55 s from the
+ready posture to the contact, rebuilt from G1REACH's demonstrated returns of legal serves, screening/g1reach_1102_zh.md,
+by screening/g1recv_1102_data/kit/recvlib.py; per swing the rows, the contact row, the shuttle's point and velocity at
+the contact from the pelvis, the face, the head velocity, the Jacobians and its demonstrated return). The fitted flight
+picks the swing whose contact point it passes nearest (within 0.10 m, the head moved onto it by the arm) and whose
+return lands in, timed to the flight; with none, the walker and the canned strokes as before.
+
 The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %
 legal serves. The first server in a practice world alternates with the practice seed (/new `first` chooses).

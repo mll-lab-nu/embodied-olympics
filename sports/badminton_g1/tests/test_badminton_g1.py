@@ -801,3 +801,101 @@ def test_practice_set_drills_50_receives():
     finally:
         w.close()
         taskspec.reset()
+
+
+def test_receiver_chooses_its_stance():
+    """G1RECV (Chi 11-02, D-g1reach-b; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+    stance command, at both layers, sets the pelvis point where a side is placed when it receives in each service
+    court (at once when that side receives in that court this point and the serve opens >= 0.5 s later, else from the
+    next point it receives there); points outside the service court are refused; the feet are judged at the ready
+    step wherever the robot stands; the server stays at its spot."""
+    hi, lo = SPORT.action_layer("high"), SPORT.action_layer("low")
+    m = SPORT.build(cfg("duel"))
+    for layer in (hi, lo):
+        for bad in ({"type": "stance"}, {"type": "stance", "right": [0.3]}, {"type": "stance", "right": [0.3, -1.6],
+                                                                              "speed": 1}):
+            assert refused(lambda: layer.parse("A", bad, m, None)), bad
+        assert layer.parse("B", {"type": "stance", "right": [0.5, -1.4]}, m, None)["type"] == "stance"
+    g = m.g                                      # first server A (side 0): B (side 1) receives in its right court
+    assert g.leg["receiver"] == 1 and g.leg["right"]
+    r = m.apply("B", hi.parse("B", {"type": "stance", "right": [0.5, -1.4], "left": [-0.6, -2.0]}, m, None))
+    assert r.get("placed_now") and r["stance"] == {"right": [0.5, -1.4], "left": [-0.6, -2.0]}, r
+    st = g.worlds[1].robot_state(0)
+    assert abs(st["x"] - 0.5) < 0.03 and abs(st["y"] + 1.4) < 0.03, st
+    sp = g.worlds[0].robot_state(0)
+    assert abs(sp["x"] - C.COURT.spot(True)[0]) < 0.03                     # the server at its spot
+    for bad in ({"right": [-0.2, -1.6]}, {"left": [0.3, -1.6]}, {"right": [0.5, -0.6]}, {"left": [-0.5, -2.9]}):
+        assert "rejected" in g.set_stance(1, bad), bad
+    assert g.stance[1] == {"right": (0.5, -1.4), "left": (-0.6, -2.0)}     # a refused command changes nothing
+    while g.k < g.leg["ready"] + 20:
+        g.step()
+    assert not g.points                          # inside its service court, feet still: no call
+    late = g.set_stance(1, {"right": [0.6, -1.5]})
+    assert not late.get("placed_now") and g.receive_spot(1, True).tolist() == [0.6, -1.5]
+    g.set_stance(1, {"right": None})
+    assert g.receive_spot(1, True).tolist() == C.COURT.spot(True).tolist()
+    g2 = M.G1Match(first=0, modes=("falcon", "falcon"))     # a stance with a foot on the side line: the receiver's
+    assert "placed_now" in g2.set_stance(1, {"right": [C.COURT.X - 0.05, -1.6]})   # fault at the ready step
+    for _ in range(130):
+        g2.step()
+        if g2.points:
+            break
+    assert g2.points and g2.points[0]["how"].startswith("receive_fault:position"), g2.points
+    g3 = M.G1Match(first=0, modes=("falcon", "falcon"))     # the next point it receives there: placed at its stance
+    g3.set_stance(1, {"left": [-0.6, -2.0]})
+    g3.score = [1, 0]
+    g3.leg["state"] = "done"
+    g3.points.append({"server": 0, "winner": 0})
+    g3.next_point()
+    assert g3.leg["receiver"] == 1 and not g3.leg["right"]
+    st = g3.worlds[1].robot_state(0)
+    assert abs(st["x"] + 0.6) < 0.03 and abs(st["y"] + 2.0) < 0.03, st
+
+
+def test_engref_receives_serves_with_short_swings():
+    """G1RECV (Chi 11-02, D-g1reach-a): the Engineer reference receives the other's serve standing still at its chosen
+    stance with a short swing of its library (rl/g1_recv.npz: G1REACH's demonstrated swings, 0.14-0.55 s), timed to the
+    flight (here the true flight given as its fit), and returns it into the other court without falling; it asks for
+    its stance with the stance command."""
+    import engref as E
+    serves = json.loads((DATA / "recv_serves.json").read_text())
+    lo = SPORT.action_layer("low")
+    L = E.RecvLib()
+    assert L.n >= 300 and 0.13 <= float(L.D.min()) and float(L.D.max()) <= 0.56 and len(L.kp) == 29
+    for f in serves:
+        right = bool(f["right"])
+        m = SPORT.build(cfg("duel", level="low", seed=3, first="B"))   # B serves the first point: A receives
+        g = m.g
+        g.score[1] = 0 if right else 1
+        g.leg["state"] = "done"
+        g.points.append({"point": 0, "server": 1, "winner": 1, "how": "test setup", "score": list(g.score), "step": 0})
+        g.next_point()
+        assert g.leg["receiver"] == 0 and g.leg["right"] == right
+        ref = E.EngReference(SPORT.spec(m.cfg, "A", m), "A", 3)
+        assert ref.recv_lib is not None
+        k_serve, won = None, None
+        for _ in range(600):
+            st = {**m.observe("A"), "step": m.k}
+            if k_serve is not None:
+                sk = ref.shot_key(st)
+                if sk is not None:
+                    ref.take_plan({"key": sk[0], "est": [k_serve * W.DT, f["p0"], f["v0"]], "in": True, "k_c": None})
+            body = ref.decide(st)
+            if body is not None:
+                r = m.apply("A", lo.parse("A", body, m, None))
+                assert "rejected" not in r, r
+            if k_serve is None and g.leg["state"] == "held" and g.k >= g.leg["ready"] + 10:
+                k_serve = g.k
+                g.sh.launch(np.array(f["p0"], float), np.array(f["v0"], float), hitter=1)
+                g.leg.update(state="served", turn=0, last_hitter=1, last_k=g.k, delivered_k=g.k)
+                g.sh.hitter = 0
+                m.heard[0].append({"k": g.k, "who": "opponent", "what": "serve"})
+            n0 = len(g.points)
+            m.step()
+            if len(g.points) > n0:
+                won = g.points[-1]
+                break
+        st0 = g.worlds[0].robot_state(0)
+        assert ref.stats["recv_swings"] == 1 and ref.stats["recv_fallback"] == 0, ref.stats["recv_log"]
+        assert won is not None and won["winner"] == 0 and "landed in" in won["how"], (f["cls"], won)
+        assert g.falls[0] == 0 and st0["z"] > 0.6

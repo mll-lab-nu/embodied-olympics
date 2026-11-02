@@ -112,6 +112,8 @@ class G1Match:
         self.legs: list[dict] = []
         self.shots: list[dict] = []                # every hit: side, kind, speeds, landing
         self.hits = 0
+        self.stance = [{}, {}]                     # G1RECV (D-g1reach-b, Chi 11-02): each side's receiving stance per
+                                                   # service court ({"right": (x, y), "left": (x, y)}, own frame)
         self.done, self.winner = False, None
         self.falls = [0, 0]
         self.down = [False, False]                 # rule D: a robot is down (fallen, not up again, not yet placed)
@@ -145,7 +147,7 @@ class G1Match:
         right = self.score[server] % 2 == 0
         for s, w in enumerate(self.worlds):
             self.down[s] = False                   # every robot is placed standing for the rally (D4, D10)
-            x, y = self.court.spot(right)
+            x, y = self.receive_spot(s, right) if s == 1 - server else self.court.spot(right)
             w.place(0, float(x), float(y), W.FACE)
         self.feet0 = None
         self.pending_toss = [None, None]
@@ -158,6 +160,55 @@ class G1Match:
                     "deadline": k + C.READY_STEPS + C.SERVE_WINDOW_STEPS, "turn": server, "last_hitter": None,
                     "last_k": None, "feet_max": [0.0, 0.0]}
         self.legs.append(self.leg)
+
+    # ------------------------------------------------------------------ the receiver's stance (Law 9)
+    STANCE_LATE = 50                               # steps: a stance chosen this late before the ready step waits for
+                                                   # the next point
+
+    def receive_spot(self, side: int, right: bool) -> np.ndarray:
+        """Where `side` is placed when it receives in its right (left) service court: its chosen stance, else its spot."""
+        st = self.stance[side].get("right" if right else "left")
+        return np.asarray(st, float) if st is not None else self.court.spot(right)
+
+    def stance_problem(self, right: bool, xy) -> str | None:
+        c = self.court
+        x, y = float(xy[0]), float(xy[1])
+        inside = ((0.0 < x < c.X) if right else (-c.X < x < 0.0)) and -c.Y < y < -c.SHORT
+        if not inside:
+            return (f"the {'right' if right else 'left'} stance {[round(x, 3), round(y, 3)]} is outside that service "
+                    f"court ({'0 < x < ' + format(c.X, '.3f') if right else format(-c.X, '.3f') + ' < x < 0'}, "
+                    f"{-c.Y:.3f} < y < {-c.SHORT:.3f}, your frame)")
+        return None
+
+    def set_stance(self, side: int, courts: dict) -> dict:
+        """G1RECV (D-g1reach-b, Chi 11-02; BWF Law 9.1.3: the receiver stands anywhere within its service court): the
+        pelvis point where `side` is placed when it receives, per service court ({"right": [x, y] | None, "left": ...};
+        None: back to the spot). Taken at once when `side` receives in that court this point and the receiver is ready
+        at least STANCE_LATE steps later (the robot is placed there again), else from the next point it receives
+        there. A reply dict ({"rejected": why} when a point is outside its service court: nothing changes)."""
+        new = dict(self.stance[side])
+        for key in ("right", "left"):
+            if key not in courts:
+                continue
+            v = courts[key]
+            if v is None:
+                new.pop(key, None)
+                continue
+            why = self.stance_problem(key == "right", v)
+            if why:
+                return {"rejected": why}
+            new[key] = (round(float(v[0]), 4), round(float(v[1]), 4))
+        self.stance[side] = new
+        out = {"stance": {k: (list(new[k]) if k in new else None) for k in ("right", "left")}}
+        leg = self.leg
+        court = "right" if leg.get("right") else "left"
+        if leg.get("receiver") == side and leg.get("state") == "held" and court in courts and not self.done and \
+                not leg.get("machine") and self.k <= leg["ready"] - self.STANCE_LATE:
+            x, y = self.receive_spot(side, bool(leg.get("right")))
+            self.worlds[side].place(0, float(x), float(y), W.FACE)
+            self.down[side] = False
+            out["placed_now"] = True
+        return out
 
     def delivered(self) -> bool:
         return self.leg.get("state") not in ("held", "tossed")

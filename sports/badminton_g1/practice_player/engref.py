@@ -572,7 +572,7 @@ class Eye:
         land = pts[-1][1]
         inside = abs(land[0]) <= c.X + 0.05 and -c.Y - 0.05 <= land[1] <= 0.0
         base = {"key": self.key, "land": land.round(3).tolist(), "in": bool(inside), "rms": round(rms, 4),
-                "k_fit": int(k_now)}
+                "k_fit": int(k_now), "est": [float(t0), np.round(p, 5).tolist(), np.round(v, 5).tolist()]}
         T, Z, V = (np.array([x[0] for x in pts]) + t0 + self.T_BIAS, np.array([x[1] for x in pts]),
                    np.array([x[2] for x in pts]))
         ok = (T >= t_now + self.MIN_LEAD_S) & (Z[:, 1] <= -0.3) & (V[:, 2] < 0)
@@ -816,6 +816,158 @@ def rows_at(idx, base="fh"):
     return np.stack([np.interp(idx, np.arange(len(Q)), Q[:, j]) for j in range(14)], -1).round(4).tolist()
 
 
+# ---------------------------------------------------------------------------------------------- short receive swings
+UB = [12, 13, 14, 22, 23, 24, 25, 26, 27, 28]    # the waist (yaw, roll, pitch) and the right arm, of the 29 joints
+RECV_PATH = os.environ.get("ENGREF_RECV_LIB") or os.path.join(os.path.dirname(WK.DEFAULT), "g1_recv.npz")
+
+
+class RecvLib:
+    """rl/g1_recv.npz (G1RECV 11-02, Chi's D-g1reach-a): short receive swings of the waist and right arm from the still
+    stance, 0.14-0.44 s from the ready posture to the contact. Built offline from G1REACH's demonstrated returns of
+    legal serves (screening/g1reach_1102: the swing searched on the robot's own model, joint-space iterative learning
+    and a task-space correction of the contact pose, then checked with the shuttle live); per swing: the rows (targets
+    and velocities, from a few hold rows before the swing to 0.5 s after the contact), the row in force at the
+    contact, the shuttle's point and velocity at the contact (from the pelvis, robot frame: facing +y; z absolute),
+    the racket's face normal and head velocity there, and d(head)/dq, d(normal)/dq at the contact pose. The gains are
+    the stance's (legs stiff, the waist and arm high). Online (choose): the flight fitted from the cameras against
+    every swing's contact point from where the pelvis stands; the nearest within DMAX whose return lands in, timed so
+    its contact row meets the shuttle; the head moved onto the flight by the arm (damped least squares on the
+    Jacobians, ramped in over the swing)."""
+
+    DMAX = float(os.environ.get("ENGREF_RECV_DMAX", "0.10"))   # m: the largest head correction
+    SHIFT = int(os.environ.get("ENGREF_RECV_SHIFT", "0"))      # steps: the contact row against the flight's time
+    W_N = 0.3                                    # the face normal's rows in the correction (m per unit)
+    W_NET = float(os.environ.get("ENGREF_RECV_WNET", "6"))
+    T_BIAS = float(os.environ.get("ENGREF_RECV_TBIAS", "0"))   # s: added to the fitted flight's times (camera drills:
+                                                 # 0.01 s, as Eye.T_BIAS, returned 19 of 64 against 41 with 0)
+    DQ_MAX = 0.35                                # rad per joint
+
+    def __init__(self, path=RECV_PATH):
+        z = np.load(path)
+        self.kp, self.kd = z["kp"].astype(float), z["kd"].astype(float)
+        self.off, self.Q, self.QD = z["off"], z["Q"].astype(float), z["QD"].astype(float)
+        self.c_idx, self.s_idx = z["c_idx"].astype(int), z["s_idx"].astype(int)
+        self.p_rel, self.vin = z["p_rel"].astype(float), z["vin"].astype(float)
+        self.normal, self.hvel = z["normal"].astype(float), z["hvel"].astype(float)
+        self.J, self.Jn, self.m_eff = z["J"].astype(float), z["Jn"].astype(float), z["m_eff"].astype(float)
+        self.D = z["D"].astype(float)
+        self.n = len(self.c_idx)
+        # each swing's demonstrated return (its own serve, the shuttle live) against the impact model's for the same
+        # contact: that offset corrects the model's landing for this swing (off-centre contact, the follow-through)
+        self.lcorr = np.zeros((self.n, 2))
+        if "ret_land" in z.files and os.environ.get("ENGREF_RECV_LCORR", "0") == "1":
+            vo = np.array([CT.impact(self.hvel[i], self.vin[i], self.normal[i], max(float(self.m_eff[i]), 0.03),
+                                     r=0.03)[0] for i in range(self.n)])
+            lands, _ = fly(z["p_abs"].astype(float), vo)          # (the contact where it was demonstrated)
+            self.lcorr = np.clip(z["ret_land"].astype(float) - lands[:, :2], -0.6, 0.6)
+
+    def rows(self, i):
+        return self.Q[self.off[i]:self.off[i + 1]], self.QD[self.off[i]:self.off[i + 1]]
+
+    X_MARGIN = float(os.environ.get("ENGREF_RECV_XMARGIN", "0.2"))      # m: the return this far inside the
+    NET_MARGIN = float(os.environ.get("ENGREF_RECV_NETMARGIN", "0.12"))  # sidelines and over the net top
+    diag = None
+
+    def choose(self, est, k_now, me, yaw, court, x_margin=None, net_margin=None):
+        """The swing for the flight est (t0, p, v): {i, k_row0 (the step its first row takes effect), d, dq, land} or
+        None. Only swings whose moving rows can still start (their hold rows may be cut) and whose return, by the
+        impact law with the swing's face and head velocity and the flight's velocity there, clears the net and lands
+        in the other court."""
+        x_margin = self.X_MARGIN if x_margin is None else x_margin
+        net_margin = self.NET_MARGIN if net_margin is None else net_margin
+        self.diag = {}
+        t0, p, v = float(est[0]), np.asarray(est[1], float), np.asarray(est[2], float)
+        pts = predict(p, v, t_max=3.0)
+        T = np.array([x[0] for x in pts]) + t0 + self.T_BIAS
+        Z = np.array([x[1] for x in pts])
+        V = np.array([x[2] for x in pts])
+        ok = (Z[:, 1] <= -0.25) & (T >= (k_now + 2) * DT) & (Z[:, 2] > 0.2)
+        if not ok.any():
+            return None
+        T, Z, V = T[ok], Z[ok], V[ok]
+        a = float(yaw) - math.pi / 2
+        ca, sa = math.cos(a), math.sin(a)
+        P = np.empty((self.n, 3))
+        P[:, 0] = me[0] + ca * self.p_rel[:, 0] - sa * self.p_rel[:, 1]
+        P[:, 1] = me[1] + sa * self.p_rel[:, 0] + ca * self.p_rel[:, 1]
+        P[:, 2] = self.p_rel[:, 2]
+        Dm = np.linalg.norm(Z[None, :, :] - P[:, None, :], axis=2)
+        j = Dm.argmin(1)
+        d = Dm[np.arange(self.n), j]
+        k_row0 = np.round(T[j] / DT).astype(int) - (self.c_idx + 1) + self.SHIFT
+        pad = k_row0 - (k_now + 1)
+        live = pad >= -self.s_idx
+        self.diag = {"d_min": round(float(d[live].min()), 4) if live.any() else None, "n_live": int(live.sum())}
+        cand = np.nonzero((d <= self.DMAX) & live)[0]
+        self.diag["n_near"] = int(len(cand))
+        if not len(cand):
+            return None
+        cand = cand[np.argsort(d[cand])][:24]
+        R = np.array([[ca, -sa, 0.0], [sa, ca, 0.0], [0.0, 0.0, 1.0]])
+        q = Z[j[cand]]
+        vin = V[j[cand]]
+        vout = []
+        for m, i in enumerate(cand):
+            vout.append(CT.impact(R @ self.hvel[i], vin[m], R @ self.normal[i], max(float(self.m_eff[i]), 0.03),
+                                  r=0.03)[0])
+        lands, z_net = fly(q, np.array(vout))
+        lands[:, :2] += self.lcorr[cand]
+        c = court
+        good = (np.abs(lands[:, 0]) <= c.X - x_margin) & (lands[:, 1] >= 0.4) & (lands[:, 1] <= c.Y - 0.15) & \
+            (z_net >= c.NET_TOP + net_margin)
+        self.diag["n_good"] = int(good.sum())
+        if not good.any():
+            return None
+        sc = -d[cand] / 0.03 - 0.3 * np.linalg.norm(vin - self.vin[cand], axis=1) - 0.5 * np.abs(lands[:, 0]) / c.X + \
+            self.W_NET * np.minimum(z_net - c.NET_TOP - net_margin, 0.3)   # returns clearing the net well (the
+                                                 # model's net height runs up to 0.2 m high: drills, G1RECV)
+        sc[~good] = -1e9
+        m = int(np.argmax(sc))
+        i = int(cand[m])
+        dp = R.T @ (q[m] - P[i])                 # the head's move onto the flight, robot frame
+        A = np.vstack([self.J[i], self.W_N * self.Jn[i]])
+        b = np.r_[dp, np.zeros(3)]
+        dq = A.T @ np.linalg.solve(A @ A.T + 0.03 ** 2 * np.eye(6), b)
+        dq = np.clip(dq, -self.DQ_MAX, self.DQ_MAX)
+        return {"i": i, "k_row0": int(k_row0[i]), "pad": int(pad[i]), "d": round(float(d[i]), 4),
+                "dp": dp.round(4).tolist(), "dq": dq.round(4).tolist(), "land": lands[m, :2].round(3).tolist(),
+                "t_c": round(float(T[j[i]]), 3), "D": float(self.D[i])}
+
+    def plan_rows(self, ch, k_now, hold29):
+        """The receive plan sent at k_now: the swing's rows (row 0 takes effect at k_now + 1), hold rows of its first
+        row before it or its first hold rows cut, the correction dq ramped in (zero speed at both ends) by the contact
+        row and kept after; the legs and the left arm held at hold29; the stance's gains."""
+        i = ch["i"]
+        Q, QD = self.rows(i)
+        pad = int(ch["k_row0"]) - (int(k_now) + 1)
+        if pad >= 0:
+            Q = np.vstack([np.repeat(Q[:1], pad, 0), Q])
+            QD = np.vstack([np.zeros((pad, QD.shape[1])), QD])
+        else:
+            Q, QD = Q[-pad:], QD[-pad:]
+        c, s0 = int(self.c_idx[i]) + pad, max(0, int(self.s_idx[i]) + pad)
+        n = min(len(Q), 300)
+        Q, QD = Q[:n].copy(), QD[:n].copy()
+        dq = np.asarray(ch["dq"], float)
+        if np.any(dq) and c > s0:
+            u = np.clip((np.arange(n) - s0) / float(c - s0), 0.0, 1.0)
+            w = u ** 3 * (10 - 15 * u + 6 * u * u)
+            wd = 30 * u * u * (1 - u) ** 2 / ((c - s0) * DT)
+            Q += w[:, None] * dq[None, :]
+            QD += wd[:, None] * dq[None, :]
+        rows = np.tile(np.asarray(hold29, float), (n, 1))
+        rows[:, UB] = Q
+        qd = np.zeros_like(rows)
+        qd[:, UB] = QD
+        return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": rows.round(5).tolist(),
+                "qd": qd.round(4).tolist(), "kp": self.kp.round(3).tolist(), "kd": self.kd.round(4).tolist()}
+
+    def stand(self, joints):
+        q = [round(float(x), 5) for x in joints]
+        return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [q], "kp": self.kp.round(3).tolist(),
+                "kd": self.kd.round(4).tolist()}
+
+
 def stroke_plan(scale, k_now, k_contact, row, u0=0.0, max_warp=1.4, base="fh"):
     """The forehand's rows for a plan sent at k_now (row 0 takes effect at k_now + 1) whose canned index reaches the
     option's contact index (base_index(scale, row)) at k_contact: from index u0 (0: the ready pose, holding it first
@@ -906,6 +1058,28 @@ class EngReference:
                                                  # the time scale 1.7 (in proportion to the scale)
     STROKE_SHIFT0 = float(os.environ.get("ENGREF_SHIFT0", "0"))      # and this many more at every scale (-2.5: worse)
     HOLD_SERVE = os.environ.get("ENGREF_HOLD_SERVE", "1") == "1"   # G1FIX: no walk home before a serve's first plan
+    # G1RECV (Chi 11-02, D-g1reach-a/b): the other's serve is received with a short swing from a still, stiff stance
+    # (RecvLib) chosen per service court (the stance command, Law 9.1.3); the walker and the canned strokes when no
+    # swing of the library fits the flight
+    RECV = os.environ.get("ENGREF_RECV", "1") == "1"
+    RECV_STANCE = os.environ.get("ENGREF_RECV_STANCE", "0.15,0.3;-0.05,0.0")   # m: the pelvis from the spot, right
+                                                 # court; left court: the stances near G1REACH's per-court ones
+                                                 # (right +0.15 / +0.2, left -0.15 / 0: its left foot on the side
+                                                 # line) from which the library meets the most of the 13 match, 7
+                                                 # flat and 30 reference serves (G1RECV stancepick: 22/22, 28/28)
+    RECV_COMMIT = int(os.environ.get("ENGREF_RECV_COMMIT", "4"))   # steps: the swing is sent once its first moving
+                                                 # row is this close (until then later fits may choose again)
+    RECV_GIVEUP_K = int(os.environ.get("ENGREF_RECV_GIVEUP", "40"))   # steps after the serve: no swing fits by then
+                                                 # -> the walker and the canned strokes
+    RECV_HANDOVER = int(os.environ.get("ENGREF_RECV_HANDOVER", "8"))   # steps after the contact: the walking
+                                                 # policy takes the legs and waist (-1: after the swing's rows,
+                                                 # standing stiff: most of G1REACH's swings whip the waist and the
+                                                 # robot then spins about its feet and falls 0.6-0.9 s after the
+                                                 # contact; the policy keeps it up: camera drills 17 -> 0 falls)
+    RECV_RECOVER_K = int(os.environ.get("ENGREF_RECV_RECOVER", "30"))   # then it stands (no walking target) this long
+    recover_until = -1
+    RECV_SETTLE_K = int(os.environ.get("ENGREF_RECV_SETTLE", "20"))   # steps standing at the hand-over gains after
+                                                 # the swing's rows (back at the ready posture), then the walker
 
     def __init__(self, spec, seat, seed=0, walker_path=None):
         self.spec = spec
@@ -947,6 +1121,10 @@ class EngReference:
         self.first_plan = {}
         self.stats = {"decide_s": [], "walk_steps": 0, "strokes": 0, "retimes": 0, "falls_seen": 0, "plans": 0,
                       "refused": 0, "late": 0, "serves": 0, "let_go": 0}
+        self.recv_lib = RecvLib() if self.RECV and os.path.exists(RECV_PATH) else None
+        self.recv, self.stand_q, self.stance_sent = None, None, False
+        if self.recv_lib is not None:
+            self.stats.update(recv_serves=0, recv_swings=0, recv_fallback=0, recv_log=[])
 
     def review(self, reply):
         return "engineer reference: walker + canned forehand", "same policy"
@@ -1046,9 +1224,17 @@ class EngReference:
                 self.stats["falls_seen"] += 1
             self.mode = "down"
             return None
+        if self.recv_lib is not None and not self.stance_sent:   # G1RECV: where it stands to receive (once)
+            self.stance_sent = True
+            return self.stance_act()
         if jl.get("placed") is not None and jl.get("placed") != self.placed:      # a new rally: stand stiff
             self.placed = jl.get("placed")
             self.mode, self.plan, self.swing, self.serving, self.key = "stand", None, None, None, None
+            self.recv = None
+            if self.recv_lib is not None and not st.get("you_serve") and len(robot.get("joints") or []) == 29:
+                self.stand_q = [float(x) for x in robot["joints"]]   # the receiver: the receive swing's stance gains
+                return self.recv_lib.stand(self.stand_q)
+            self.stand_q = None
             return BP.stand_plan(robot.get("joints") or [])
         serve = st.get("serve") or {}
         bs = st.get("ball_state")
@@ -1056,11 +1242,22 @@ class EngReference:
             if st.get("you_serve") and bs in ("not yet served", "tossed"):
                 return self.serve(st, k, serve)
             if bs in ("coming to you", "going to the opponent"):                 # delivered: walk from now on
-                self.mode = "walk"
-                self.walker.reset()
-                self.k_walk = -10
+                sk0 = self.shot_key(st)
+                if self.recv_lib is not None and self.stand_q is not None and sk0 is not None and \
+                        self.serve_court(st) is not None:                         # G1RECV: the other's serve: stand
+                    self.mode = "recv"                                            # still, receive with a short swing
+                    self.recv = {"key": sk0[0], "k_serve": k, "sent": None, "n": 0}
+                    self.stats["recv_serves"] += 1
+                else:
+                    self.mode = "walk"
+                    self.walker.reset()
+                    self.k_walk = -10
             else:
                 return None
+        if self.mode == "recv":
+            out = self.receive(st, k, robot)
+            if self.mode == "recv" or out is not None:
+                return out
         if self.mode != "walk":
             return None
         sk = self.shot_key(st)
@@ -1078,7 +1275,9 @@ class EngReference:
         pl = self.plan if (key is not None and self.plan and self.plan.get("key") == key) else None
         tgt = np.asarray(self.HOME, float)
         t_rem = 1.0
-        if pl is None and key is not None and self.HOLD_SERVE and self.serve_court(st) is not None:
+        if k < self.recover_until:              # G1RECV: just after a receive swing: stand (the policy balances)
+            tgt = me.copy()
+        elif pl is None and key is not None and self.HOLD_SERVE and self.serve_court(st) is not None:
             tgt = me.copy()                     # G1FIX: receiving a serve, no plan yet: stay at the spot (home is up
                                                 # to 0.8 m off it; the first plan comes about 0.1 s after the serve)
         if pl is not None and pl.get("k_c") is not None and pl.get("in", True):
@@ -1120,6 +1319,90 @@ class EngReference:
             return WK.Walker.plan(row15)
         r15 = [round(float(x), 5) for x in row15]
         return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [r15 + list(a) for a in arms]}
+
+    # -------------------------------------------------------------- the serve's receive (G1RECV)
+    def stance_act(self):
+        """The stance command: the pelvis per service court (RECV_STANCE from the spots of /spec)."""
+        (rx, ry), (lx, ly) = [tuple(float(v) for v in part.split(",")) for part in self.RECV_STANCE.replace("|", ";").split(";")]
+        r, l_ = self.court.SPOT[True], self.court.SPOT[False]
+        return {"type": "stance", "right": [round(r[0] + rx, 4), round(r[1] + ry, 4)],
+                "left": [round(l_[0] + lx, 4), round(l_[1] + ly, 4)]}
+
+    def receive(self, st, k, robot):
+        """The other's serve, standing still: the library swing that meets the fitted flight (RecvLib.choose), sent
+        once its first row is RECV_COMMIT steps ahead (later fits may choose again before that); the walker and the
+        canned strokes when none fits RECV_GIVEUP_K steps after the serve; walking again RECV_SETTLE_K steps after
+        the swing's rows end (back at the ready posture)."""
+        rc, L = self.recv, self.recv_lib
+        if rc["sent"] is not None and self.RECV_HANDOVER >= 0:
+            if k >= rc["sent"]["k_c"] + self.RECV_HANDOVER:    # the walking policy keeps the robot up from just
+                self.mode = "walk"                              # after the contact (the arm finishes its rows)
+                self.walker.reset()
+                self.k_walk = -10
+                self.recover_until = k + self.RECV_RECOVER_K
+            return None
+        if rc["sent"] is not None:
+            # the swing's rows end at the ready posture (the follow-through brought to rest, legs stiff); then the
+            # stand at the walking hand-over gains (as after a serve) for RECV_SETTLE_K steps; then the walker
+            if k >= rc["sent"]["k_end"] + self.RECV_SETTLE_K:
+                return self._recv_done(rc)
+            if k >= rc["sent"]["k_end"] and not rc.get("settle"):
+                rc["settle"] = True
+                return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [self.last_recv_row],
+                        "kp": [BP.STAND_KP] * 12 + L.kp[12:].round(3).tolist(),
+                        "kd": [BP.STAND_KD] * 12 + L.kd[12:].round(4).tolist()}
+            return None
+        sk = self.shot_key(st)
+        key = sk[0] if sk else None
+        if key is None or key != rc["key"]:
+            return self._recv_fallback(rc, k, "gone")
+        pl = self.plan if (self.plan and self.plan.get("key") == key) else None
+        if pl is None or pl.get("est") is None:
+            if k - rc["k_serve"] >= 3 * self.RECV_GIVEUP_K:
+                return self._recv_fallback(rc, k, "no fit")
+            return None
+        if not pl.get("in", True):                   # a serve landing out: let it go, standing still
+            rc["let_go"] = True
+            return None
+        rc["n"] += 1
+        me = (float(robot.get("x", 0.0)), float(robot.get("y", -1.6)))
+        ch = L.choose(pl["est"], k, me, float(robot.get("yaw", math.pi / 2)), self.court)
+        if len(rc.setdefault("trace", [])) < 40:
+            rc["trace"].append([int(k), None if ch is None else ch["i"], None if ch is None else ch["d"],
+                                (L.diag or {}).get("d_min"), (L.diag or {}).get("n_near"), (L.diag or {}).get("n_good")])
+        if ch is None:
+            if k - rc["k_serve"] >= self.RECV_GIVEUP_K:
+                return self._recv_fallback(rc, k, "no swing")
+            return None
+        rc["best"] = ch
+        if ch["pad"] + int(L.s_idx[ch["i"]]) > self.RECV_COMMIT:   # the latest decision before its moving rows
+            return None
+        body = L.plan_rows(ch, k, self.stand_q)
+        k_c = int(ch["k_row0"]) + int(L.c_idx[ch["i"]])
+        rc["sent"] = {**ch, "k": int(k), "k_c": k_c, "k_end": int(k) + 1 + len(body["q"])}
+        self.stats["recv_swings"] += 1
+        self.stats["recv_log"].append([list(rc["key"]) if isinstance(rc["key"], tuple) else rc["key"], int(k),
+                                       ch["i"], ch["d"], ch["pad"], k_c, ch["land"], ch["D"], rc["n"]])
+        self.last_recv_row = body["q"][-1]
+        self.stats["recv_traces"] = (self.stats.get("recv_traces") or [])[-30:] + [rc.get("trace")]
+        return body
+
+    def _recv_fallback(self, rc, k, why):
+        self.stats["recv_fallback"] += 1
+        self.stats["recv_traces"] = (self.stats.get("recv_traces") or [])[-30:] + [rc.get("trace")]
+        self.stats["recv_log"].append([list(rc["key"]) if isinstance(rc["key"], tuple) else rc["key"], int(k),
+                                       "fallback", why, rc["n"]])
+        self.mode = "walk"
+        self.walker.reset()
+        self.k_walk = -10
+        return None
+
+    def _recv_done(self, rc):
+        """Walking again: the arms held at the ready posture at the platform's default gains (the walking policy's)."""
+        self.mode = "walk"
+        self.walker.reset()
+        self.k_walk = -10
+        return {"type": "plan", "groups": ["arms"], "q": [[round(float(x), 5) for x in self.stand_q[15:]]]}
 
     def command(self, robot, me, tgt, t_rem):
         vw = np.array([float(robot.get("vx", 0.0)), float(robot.get("vy", 0.0))])

@@ -271,6 +271,8 @@ class BadmintonG1(MatchBase):
                 return {"rejected": f"toss: {bad[0]}"}
             g.toss(s, cmd["pos"], cmd.get("height", 0.0))
             return {"tossed_step": int(g.k)}
+        if typ == "stance":                     # G1RECV (D-g1reach-b): the receiver's stance per service court
+            return g.set_stance(s, {k: cmd[k] for k in ("right", "left") if k in cmd})
         if typ in ("move", "walk_to"):
             why = g.command(s, ACT.move_command(cmd.get("base") or cmd.get("goal")))
             return {"rejected": why} if why else {"command": f"walking to {cmd.get('base') or cmd.get('goal')}"}
@@ -419,6 +421,9 @@ class Machine:
         st = self.cur.get("stance")
         if st is not None:
             g.worlds[0].place(0, float(st[0]), float(st[1]), float(st[2]))
+        elif self.cur.get("right") is not None and g.stance[0].get("right" if self.cur["right"] else "left"):
+            xy = g.receive_spot(0, bool(self.cur["right"]))   # a serve scene: the receiver's chosen stance (G1RECV)
+            g.worlds[0].place(0, float(xy[0]), float(xy[1]), W.FACE)
 
     # ---- /set (G1FIX, Chi 11-02): scenes for receive drills without whole points
     KINDS = {                               # the opponent's serve kinds: launch angles tried (deg, in this order), the
@@ -499,7 +504,7 @@ class Machine:
         if not sols:
             raise Refused(f"no {kind} serve reaches {[round(a, 2) for a in land]} over the net")
         out.update(p0=[float(a) for a in p0], v0=[float(a) for a in sols[0][2]], kind=kind,
-                   land=[round(float(a), 3) for a in land])
+                   land=[round(float(a), 3) for a in land], right=right)
         return out
 
     def tick(self, g):
@@ -532,7 +537,7 @@ class Machine:
 
 # ---------------------------------------------------------------------------------------------- action layers
 NONE = {"none": {}}
-HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE}
+HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE}
 LOW_SCHEMA = SA.LOW_SCHEMA
 
 
@@ -564,6 +569,17 @@ def parse_toss(seat, body, match, lead):
     if bad:
         raise Refused(f"toss refused: {bad[0]}", bad[1])
     return {"type": "toss", "pos": pos, "height": h}
+
+
+def parse_stance(body):
+    """G1RECV (D-g1reach-b): {"type": "stance", "right": [x, y] | null, "left": [x, y] | null} (each optional)."""
+    extra = sorted(set(body) - {"type", "right", "left"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for stance")
+    if "right" not in body and "left" not in body:
+        raise Refused("stance needs right and/or left: your pelvis [x, y] when you receive in that service court")
+    return {"type": "stance", **{k: (None if body[k] is None else _vec(body, k, 2)) for k in ("right", "left")
+                                 if k in body}}
 
 
 def parse_base(body, key="base"):
@@ -601,6 +617,8 @@ class SkillLayer:
             raise Refused(f"unknown field(s) {extra} for {typ}")
         if typ == "none":
             return {"type": "none"}
+        if typ == "stance":
+            return parse_stance(body)
         if typ == "move":
             return {"type": "move", "base": parse_base(body)}
         if typ == "toss":
@@ -640,7 +658,7 @@ class SkillLayer:
     def lower(self, seat, cmd, prepared, match):
         k0 = max(int(prepared["k_effect"]), int(match.k))
         info = {"effect_step": k0}
-        if cmd["type"] in ("none", "toss", "move"):
+        if cmd["type"] in ("none", "toss", "move", "stance"):
             return dict(cmd), info
         if prepared.get("status") != "ok":
             return {"type": "none"}, dict(info, notes=prepared.get("why", "not executed"), executed=False)
@@ -705,6 +723,8 @@ class JointLayer:
             return {"type": "none"}
         if typ == "toss":
             return parse_toss(seat, body, match, 1)
+        if typ == "stance":
+            return parse_stance(body)
         groups = body.get("groups")
         if not isinstance(groups, list) or not groups or any(g not in SA.GROUP_WIDTH for g in groups) or \
                 len(set(groups)) != len(groups) or groups != sorted(groups, key=list(SA.GROUP_WIDTH).index):
