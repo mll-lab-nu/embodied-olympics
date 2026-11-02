@@ -38,6 +38,16 @@ VARIANTS = {
     # simulation protocol, its moves lowered to local velocities by builtin_players.BaseDriver (the Engineer oracle)
     "reference_low": dict(team="reference_low"),
     "reference_low_lead03": dict(team="reference_low", opts=dict(lead=0.03)),   # the first driver (10-21: 4/0/1 vs L1)
+    "shootonly_low": dict(team="shootonly_low"),
+    "allchase_low": dict(team="allchase_low"),
+    # the Engineer reference with one ability taken away (the card's C1-C4; only this team's robots and decisions, never
+    # the scripted team's: step1_soccer_ssl_1101_zh.md 3 for what a shared switch did)
+    "c1_kick2": dict(team="reference_low", kick_scatter=2.0),                   # C1 the kicker's scatter doubled
+    "c2_lag": dict(team="reference_low", opts=dict(lag=0.16, lookahead=0.0)),   # C2 the world 0.2 s old, uncompensated
+    "c2_noise2": dict(team="reference_low", opts=dict(ball_noise=0.02)),        # C2 2 cm of ball position noise
+    "c2_noise5": dict(team="reference_low", opts=dict(ball_noise=0.05)),        # C2 5 cm
+    "c3_swarm": dict(team="reference_low", opts=dict(roles="swarm")),           # C3 everyone chases the ball
+    "c4_noguard": dict(team="reference_low", opts=dict(crash_guard=False)),     # C4 no crash guard (this team only)
     # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).
     # (Until 10-12 the replicas added 0.1 mm ball noise, which also switched the velocity to 0.1 s differences of
     # positions: a real impairment on L2, -2.1 goals/match; replaced.)

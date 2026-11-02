@@ -628,7 +628,7 @@ class TeamBase:
 
     def __init__(self, team: str = "blue", seed: int = 0, vmax: float = V_MAX, react: float = 0.0,
                  kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None,
-                 target_eps: float = 0.0):
+                 target_eps: float = 0.0, crash_guard: bool = True):
         self.team = team
         self.rng = rng if rng is not None else np.random.default_rng(seed)
         self.vmax, self.react, self.kick_speed = vmax, react, kick_speed
@@ -642,6 +642,7 @@ class TeamBase:
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
         self.target_eps = float(target_eps)
+        self.crash_guard = bool(crash_guard)   # an instance's own: an ablation of one team never reaches the scripted one
         self.kick_lead = 0.07            # s from an observation to the kick taking effect (vision + command delay; at
         #                                  the former D = 1; TeamPlayer.set_latency sets it from the task's spec latency)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
@@ -743,7 +744,7 @@ class TeamBase:
         if st in ("STOP", "BALL_PLACEMENT") and stop_cap:
             vmax = min(vmax, self.STOP_V)
         d = dist(r.p, p)
-        if d > 0.05 and n != KEEPER:
+        if self.crash_guard and d > 0.05 and n != KEEPER:
             # crash guard (§8.4.2.3: > 1.5 m/s closing speed at contact): near another robot, moving towards it,
             # keep the closing speed under ~1.1 m/s, whatever the other robot does. Division A (11 v 11, crowded):
             # from further away, with the braking distance (the robot slows at ~2.4 m/s^2 before the contact)
@@ -2078,20 +2079,33 @@ class Reference(TeamBase):
         return (best[0] - rx * KICK_REACH, best[1] - ry * KICK_REACH)
 
     def push_target(self, b):
-        """a release: the ball into the most open space ahead (or the goal when near)."""
+        """a release: the ball into the most open space ahead (or the goal when near). Near the opponent's goal line
+        (and in its corners) no point ahead lies in the field: the ball goes back in, softly, into the most open space
+        behind it, never straight over the line (kicked out, the other team's free kick; against a team that cannot
+        place the ball that free kick came back to this team, about 350 a match: step1_soccer_ssl_1101_zh.md 4)."""
         if dist(b, OPP_GOAL) < 3.5:
             return (HALF_L, 0.0), self.kick_speed
+        best = self._open_space(b, np.linspace(-1.0, 1.0, 11))
+        if best is not None:
+            return best, 3.0
+        back = self._open_space(b, np.r_[np.linspace(1.75, math.pi, 7), np.linspace(-math.pi, -1.75, 7)], True)
+        return (back, 1.9) if back is not None else ((0.0, 0.0), 1.9)
+
+    def _open_space(self, b, angles, off_area=False):
+        """the point 2 m from the ball along one of `angles` (inside the field; off_area: not at the opponent defense
+        area, no field robot may touch the ball there) with the fewest opponents near its lane, further up the field
+        first; None if there is no such point."""
         best, bv = None, -1e9
-        for ang in np.linspace(-1.0, 1.0, 11):
+        for ang in angles:
             q = (b[0] + 2.0 * math.cos(ang), b[1] + 2.0 * math.sin(ang))
-            if not in_field(q, 0.3):
+            if not in_field(q, 0.3) or (off_area and opp_da_dist(q) < 0.3):
                 continue
             clear = min((point_to_segment(o.p, b, q)[0] for o in self.v.opp.values() if o.on), default=3.0) \
                 if self.read_opp else 1.0
             val = min(clear, 1.0) + 0.15 * q[0]
             if val > bv:
                 best, bv = q, val
-        return (best or (b[0] + 2.0, b[1])), 3.0
+        return best
 
     def keeper_clear(self, n):
         """the keeper with the ball in its area: a pass to the open teammate, else a chip up the field."""
@@ -3180,6 +3194,24 @@ def _image(obs):
     return np.asarray(Image.open(io.BytesIO(base64.b64decode(b))).convert("RGB"))
 
 
+def set_team_latency(team, lat):
+    """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
+    vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). A player observes and acts on the next step, so
+    its act takes effect command_delay + 1 steps after the state it answers:
+      kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
+      lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
+    if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
+        return
+    d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
+    vis = float(lat.get("vision_delay_s") or 0.04)
+    inner = getattr(team, "inner", team)
+    if hasattr(inner, "kick_lead"):
+        inner.kick_lead = round(vis + (d + 2) * dt, 4)
+    drv = getattr(team, "drv", None)
+    if drv is not None and hasattr(drv, "lead"):
+        drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+
+
 class TeamPlayer:
     """a built-in team as an act(view) player of one team seat: it reads its own robots' state and the referee from
     the observation, the ball and the opponents from the overhead camera tiles (or from `truth` when the observation
@@ -3205,21 +3237,7 @@ class TeamPlayer:
         self.last_view = None
 
     def set_latency(self, lat):
-        """The team's prediction leads from the task's act timing (spec latency: command_delay_steps, control_dt_s,
-        vision_delay_s; soccer_ssl-5, 10-25: they were the D = 2 constants). This player observes and acts on the
-        next step, so its act takes effect command_delay + 1 steps after the state it answers:
-          kick_lead = vision delay + (command_delay + 2) steps   (an observation to the kick taking effect)
-          lead      = (command_delay + 1) steps + half the ~70 ms decision period (the Engineer base controller)"""
-        if not isinstance(lat, dict) or lat.get("command_delay_steps") is None:
-            return
-        d, dt = int(lat["command_delay_steps"]), float(lat.get("control_dt_s") or 0.01)
-        vis = float(lat.get("vision_delay_s") or 0.04)
-        inner = getattr(self.team, "inner", self.team)
-        if hasattr(inner, "kick_lead"):
-            inner.kick_lead = round(vis + (d + 2) * dt, 4)
-        drv = getattr(self.team, "drv", None)
-        if drv is not None and hasattr(drv, "lead"):
-            drv.lead = round((d + 1) * dt + HALF_DECISION_S, 4)
+        set_team_latency(self.team, lat)
 
     def view_from(self, view, img=None) -> TeamView | None:
         st = view.get("state") or view
