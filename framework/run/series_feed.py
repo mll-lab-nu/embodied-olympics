@@ -193,6 +193,10 @@ class _Pass:
               isinstance(e.get("t"), (int, float)) and e.get("k")]
         if ks:
             self.dt = ks[-1][1] / ks[-1][0]
+        else:                                # the task's control step (the Run keeps its taskspec.json)
+            ts = canon.read_json(self.run_dir / "task" / "taskspec.json") or {}
+            dt = (ts.get("timing") or {}).get("control_dt_s")
+            self.dt = float(dt) if isinstance(dt, (int, float)) and dt > 0 else None
 
     def t_of(self, k):
         return None if k is None or self.dt is None else round(float(k) * self.dt, 2)
@@ -274,6 +278,12 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
                      "score_you_opp": [u.get("for"), u.get("against")], "how": u.get("how"),
                      **({"robot": u["by"]} if u.get("by") else {}), **({"own_goal": True} if u.get("own_goal") else {})}
                     for u in units]
+        pts = ((final.get("sport_fields") or {}).get("points") if isinstance(final.get("sport_fields"), dict)
+               else None) or final.get("points")
+        if isinstance(pts, list) and len(pts) == len(timeline) and all(u["t"] is None for u in timeline):
+            for u, x in zip(timeline, pts):          # per-point records with their step (no times in the events)
+                if isinstance(x, dict) and isinstance(x.get("step"), int):
+                    u["t"] = p.t_of(x["step"])
 
     # per robot and per side: every public event the world recorded (counts), removals with their durations
     per_robot: dict = defaultdict(Counter)
@@ -376,7 +386,7 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     out = {
         "schema": SCHEMA,
         "match": position, "run": run_id, "sport": p.head.get("sport"), "format": cfg.get("format"),
-        "you": {"seat": seat, "side": me}, "seats": smap,
+        "you": {"seat": seat, "side": me, "side_index": sides.index(me) if me in sides else None}, "seats": smap,
         "opponent": {s: (fixture.get("codes") or {}).get(s) for s in smap if smap[s] != me},
         "result": {"you": result, "winner": "you" if winner_side == me else ("opponent" if winner_side else None),
                    "score": final_score, "score_you_opp": [final_score.get(me),
@@ -458,7 +468,8 @@ def stats_md(st: dict) -> str:
              f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)"
              + (f", ended by {r['how']}" if r.get("how") else "")
              + (f" at t = {r['end_t']} s" if r.get("end_t") is not None else "") + ".",
-             f"- You played seat {st['you']['seat']} (side {st['you']['side']})."]
+             f"- You played seat {st['you']['seat']} (side {st['you']['side']}, side {st['you'].get('side_index')} "
+             "where the world counts sides from 0)."]
     tl = st.get("score_timeline") or []
     if tl:
         lines += ["", "## Score timeline (match time)", ""]
