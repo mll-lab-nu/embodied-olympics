@@ -1,5 +1,11 @@
 # drone: drone racing (FAI F9U)
 
+Revision 15 (`drone-race-15+core-0.2`, 2026-11-01, DRONEREAL round 2): only the platform's camera reference
+(`builtin_players.py`) changes, and with it the match's L1 and L2 (the same program): velocity from the tracked ceiling
+lights (`CeilingVO`), the heading from the light tubes' direction, gate-edge tracking, the lap-1 map's drift spread
+over its gates at the loop closure, guarded gate-pass counting (`PassCounter`) and slower gate passages in wind. The
+world, the rules, the observation and the interface are those of revision 14.
+
 Revision 14 (`drone-race-14+core-0.2`, 2026-11-01, DRONEREAL; Chi: release the Engineer track, follow real autonomous
 racing): the telemetry is a real flight controller's (`race.IMU`, `race.AHRS`, /spec `sensors_onboard`): no position
 and no velocity; a 6-axis IMU (gyro and accelerometer, one 10 ms sample per control step with datasheet noise,
