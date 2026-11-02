@@ -86,6 +86,8 @@ def court_of(cfg) -> C.Court:
 
 
 PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
+PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state")) or \
+    os.environ.get("RO_PP_TRUTH") == "1"         # PPTRAIN-G1: the practice player reads the shuttle's true state
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -338,6 +340,12 @@ class BadmintonG1(MatchBase):
             o["command"] = "none"
         if not self.duel:
             o["opponent_level"] = self.level_
+        if PP_TRUTH:                             # PPTRAIN-G1: the practice player's own seat (never yours) in a practice
+            pr = (self.cfg.params or {}).get("practice") or {}       # world with opponent practice_player reads the
+            if pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]):   # shuttle
+                o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),                # (declared:
+                                                "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),                # sport.toml
+                                                "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
 
     def _snaps(self):
