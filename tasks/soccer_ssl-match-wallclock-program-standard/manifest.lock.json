@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:71567e9a8aeaeac69eef23c2f14ef60b2e66ebda563a4f069b9eb521e6048a08",
+   "digest": "sha256:b89a9d5a34b4b2e581cf3453b4380e8beb00508173d9b7f3408a035c72ef5720",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.12"
+   "ref": "eo-host@0.5.13"
   },
   "judge": {
-   "digest": "sha256:ca8150268abf0efdc4632366334b40c96316435110aa8e65cc30b87dcb3d49cd",
+   "digest": "sha256:225e6875da135f1924b942f1cf11e19fc1f66688b26ed056d4fe4528f77442e4",
    "ref": "soccer_ssl-judge@soccer_ssl-10a"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:515d0aaa8db889ad68b4e52611346a8bb68bdac3631d502ed9acc393b3afcce9",
+   "digest": "sha256:263d4cffc076a644a0560093a622728a4b14beccbeb43bfeefd30b17eb826ea7",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-10a"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.12"
+   "ref": "renderers@0.5.13"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:55003346140f531097c6475a05022070f31a4a2b9e4953f6b51a9070ccf645e6",
+   "digest": "sha256:950b50946bcf044af132e39c04a3ccc024666161caf3c8c6610fb723144e92e8",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:cd78ed9dc17f2f4a71d140cf25040edc373e59086cf8cc3f44eee6a4c2145ab7",
+   "digest": "sha256:946210a7737b852fe5fe6e6f5dc3a97e9587abcf0845ac0c98021d5dfc3a07a7",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-10a"
   },
   "world_plugin": {
-   "digest": "sha256:95c3e3907a70e918be6a47678f1ea0bf94902f2d4893dd6a453010a1ae838c9a",
+   "digest": "sha256:d9a390e39a3db5e5898bc81befe9c37f81c581b69756cd38e19cfc7ab7002f30",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-10a"
   }
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.12",
+  "core": "0.5.13",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:d4e827a4c7c91ef20fbe096d90e32d4ec7ae6a02c8401a484ed1dc0bd83858f3",
+   "source": "sha256:08333de226cc9cc4024b5f577f35f51b2990f7cc8e53b12577711b5d3d7fec6d",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -135,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:45609ed3195e0eafed1fd04a7a92eb188dc395fa5f9931f1610472048b716319",
+  "digest": "sha256:bd83ee0bd1bff21cd59ca35cead32c3abdc1ca0b5cd36e89307a01811a76b3c6",
   "path": "taskspec.json"
  }
 }

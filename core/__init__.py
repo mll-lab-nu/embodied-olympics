@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.12"  # 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
+VERSION = "0.5.13"  # 0.5.13 (PLATCPU, Chi 11-02): a platform seat sized per level. sport.toml [platform_seat]
+# level_cpus = {"L" = N} gives a level its own measured size (core/platform_seat.cpus_for(..., level)): MatchConfig.
+# platform_seat.cpus is the match's level's (the episode header records it); a task is sized for the largest of the
+# levels its format names, a run of another level (a held-out opponent) sizes its own. A real-time platform seat that
+# the deployment pins (RO_PLATFORM_CPUS) to fewer CPUs than its match needs refuses to start, unless
+# RO_PLATFORM_UNDERSIZE=allow (a measurement; integrity.platform_seat.<side>.undersized). No match, replay or score
+# changes for a sport without level_cpus.
+# 0.5.12 (SEATRES, Chi 11-01): core/parity.py GATE = "warn" (was "warn_until 2026-11-01", which
 # turned the t_parity rows into failures today): declared privileged information is an allowed difficulty lever for
 # L1-L3, the gate stays at warning until the v0.1 freeze; an action-timing advantage still fails at once. No match,
 # replay or score changes. (Numbered 0.5.12 in the 11-01 night integration: #523 took 0.5.11.)

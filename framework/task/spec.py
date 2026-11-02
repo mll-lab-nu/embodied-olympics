@@ -402,6 +402,9 @@ def machine_problems(ts: dict) -> list[str]:
         out.append("machine.platform_seat.vcpu: at most a player seat's size (or 0: none)")
     if m["platform_seat"]["vcpu"] and not m["platform_seat"].get("basis"):
         out.append("machine.platform_seat.basis: where the platform seat's size comes from")
+    for lv, n in (m["platform_seat"].get("by_level") or {}).items():   # core 0.5.13: a level of its own size
+        if not str(lv).isdigit() or not 1 <= int(n) <= m["seats"]["vcpu_each"]:
+            out.append(f"machine.platform_seat.by_level {lv}: a level and 1 to a player seat's size")
     n = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
     if m["seats"]["count"] != n:
         out.append(f"machine.seats.count {m['seats']['count']} != the slots' {n} entrant seats")
