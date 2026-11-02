@@ -1047,15 +1047,29 @@ class Soccer:
                                     "at least %g m high, within %g deg of vertical) for %g s ends the fall"
                                     % (S.UP_Z, math.degrees(S.UP_TILT), S.UP_HOLD_S),
                           "attempt": "the trunk rising %g m above its lowest since the fall (or the last failed "
-                                     "attempt); it fails when the trunk sinks back below that low + %g m or after %g s"
-                                     % (S.ATTEMPT_RISE_M, S.ATTEMPT_RISE_M / 2, S.ATTEMPT_MAX_S),
+                                     "attempt); it fails when the trunk sinks back below that low + %g m and does not "
+                                     "rise %g m above it again within %g s (quick rise-and-fall cycles are one "
+                                     "attempt), or after %g s"
+                                     % (S.ATTEMPT_RISE_M, S.ATTEMPT_RISE_M / 2, S.ATTEMPT_RISE_M, S.ATTEMPT_MERGE_S,
+                                        S.ATTEMPT_MAX_S),
                           "incapable": "no attempt within %g s, or %d failed attempts (%d when another robot touched "
                                        "it while it was down): a removal penalty that does not count towards the "
                                        "increments" % (S.GETUP_START_S, S.GETUP_ATTEMPTS, S.GETUP_ATTEMPTS_DISTURBED),
                           "athlete": "your fallen robot's skill layer gets it up (the learned get-up; limp %g s, then "
                                      "runs of at most %g s with %g s limp between); your commands are refused until it "
                                      "stands" % (S.FALL_SETTLE_S, S.GETUP_RUN_S, S.LIMP_S),
-                          "allowed": "getting up is allowed in ready, set, playing and during an in-place penalty"},
+                          "allowed": "getting up is allowed in ready, set, playing and during any penalty",
+                          "removed_while_fallen": "a robot removed while it is fallen (incapable, or any removal while "
+                                                  "down) is put down at its penalty spot lying on its back with its "
+                                                  "body along the touchline (the whole robot outside the field, "
+                                                  "nobody holds it); it may get up there (Athlete: its skill layer "
+                                                  "does; Engineer: your rows act on it, its state shows penalized."
+                                                  "lying); once it has stood %g s it is held standing at the spot; "
+                                                  "its penalty ends only once it stands (lying, the penalty runs on "
+                                                  "past its time); a half's end clears it as every penalty"
+                                                  % S.UP_HOLD_S,
+                          "goal": "a fallen robot against the goalposts or net is not leaving the field (the fall "
+                                  "rules apply)"},
                       "stance": "feet (outer edges) more than %g x the shoulder width (%g m) apart for more than %g s: "
                                 "incapable (a removal penalty)" % (S.STANCE_FACTOR, round(m.w.shoulder_w, 3), S.STANCE_S),
                       "arms": "an arm or hand moving into the ball relative to the trunk (outside a fall or get-up; the goalkeeper in its "
@@ -1080,8 +1094,10 @@ class Soccer:
                                "camera's mount and intrinsics, no world pose (soccer-rc-12)"},
             "penalties": {"removal_s": S.PENALTY_S, "increment_s": S.PENALTY_INC_S, "ball_holding_s": S.HOLD_S,
                           "ball_holding_keeper_s": S.HOLD_KEEPER_S, "in_place_s": S.INPLACE_S,
-                          "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
-                                    "it ends your robot walks back onto the field itself" % S.HALF_W},
+                          "served": "beside your own penalty mark just outside your touchline (your y < -%g; robot N "
+                                    "at x = -%g + %g (N - 1)); when it ends your robot walks back onto the field itself "
+                                    "(a robot removed while fallen: see fallen_robots.removed_while_fallen)"
+                                    % (S.HALF_W, S.HALF_L - S.PEN_MARK, S.BENCH_SPACING_M)},
             "referee": {"robot_radius_m": S.ROBOT_R,
                         "distances": "from a robot's edge = the distance from its trunk centre minus robot_radius_m "
                                      "(the HSL GameController autoreferee's)",
