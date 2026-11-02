@@ -3238,19 +3238,25 @@ class Reference:
         return v
 
     START_GAP_S = 1.0
+    MULTI_GAP_S = 3.0                             # DRONEMULTI3 (Chi 11-02, D2): heat and final (three, four drones):
+                                                  # 3 s between starts (1 s before). The copies then reach the first
+                                                  # shutter gate apart instead of queueing there together, where the
+                                                  # 11-02 runs had most of their mid-air contacts (cluster A, 20 events,
+                                                  # L2: heats 10.0 -> 2.2 %, finals 11.9 -> about 5 % of flights)
 
     def start_gap(self, slot, slots, f) -> float:
         """The reference's own start delay in a shared heat, so that its copies leave in single file and each follows
         the one ahead in view (side by side, neither sees the other: they met at the first gates): in the duel the
         slower copy (f < 1) waits START_GAP_S; in the heat (three) the middle slot goes first, the left slot waits
-        START_GAP_S and the right 2 x; in the race the inner right slot waits START_GAP_S and the outer slots 2 and
-        3 x START_GAP_S (left, right). Revision 14: START_GAP_S 1 s (0.5 s left the copies 2 m apart on lap 1)."""
+        MULTI_GAP_S and the right 2 x; in the race the inner right slot waits MULTI_GAP_S and the outer slots 2 and
+        3 x MULTI_GAP_S (left, right). Revision 14: START_GAP_S 1 s (0.5 s left the copies 2 m apart on lap 1);
+        DRONEMULTI3: MULTI_GAP_S 3 s for three or four drones (the duel keeps START_GAP_S)."""
         if slots == 2:
             return self.START_GAP_S if f < 1.0 else 0.0
         if slots == 3:
-            return {1: 0.0, 0: 1.0, 2: 2.0}.get(slot, 0.0) * self.START_GAP_S
+            return {1: 0.0, 0: 1.0, 2: 2.0}.get(slot, 0.0) * self.MULTI_GAP_S
         if slots == 4:
-            return {1: 0.0, 2: 1.0, 0: 2.0, 3: 3.0}.get(slot, 0.0) * self.START_GAP_S
+            return {1: 0.0, 2: 1.0, 0: 2.0, 3: 3.0}.get(slot, 0.0) * self.MULTI_GAP_S
         return 0.0
 
     HOLD_SPACING_M = 2.5
