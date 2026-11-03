@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b9f92d19038e6035ec8357eb5de65ef3d35bfd8ab4d96cfcc005d81d9a1e1309",
+   "digest": "sha256:d7c99d0810352c5a57b0f7f95b2e776edbbdace1ad948ad41b1c1ecb935adcc5",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:d9b7aadc3b2e6be0a67a6b8a1bce1722718fce8ab4656285436d26350e42831d",
+   "digest": "sha256:f2c27f53f7d7e3d83a906e25ae33d6ebd060cfac66ceb7ea79d117b9ee777585",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:98e3f10fdfb2e135bd540b151bf9f4adf03aa8ecce797e2b20e04957b9a9a6cf",
+   "digest": "sha256:14ccbb8786a3f6a81a7a8bea3c90af372473334b78cda921d3f6648a10f48d99",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:947b3d1d01b545b368d7f20bf4c0cc6f32fbabebce29d5dacf162d28dde7196e",
+   "digest": "sha256:f06d802b942d68ea3f127f98fb68c11cff0f94485af8b00f9d5eff77da1c86f6",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-12+core-0.5"
   }
