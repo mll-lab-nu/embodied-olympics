@@ -403,6 +403,53 @@ def _kicks(pos, starts, legal, on_8, state):
     return cands
 
 
+RESCUE_FRACS = tuple(np.round(np.linspace(-0.9, 0.9, 13), 3))   # of the half-angle that still hits the ball
+RESCUE_SPEEDS = (0.8, 1.15)
+RESCUE_MAX = 12
+
+
+def rescue(state, balls, starts):
+    """Any legal hit, when the ranked candidates give nothing to send: each legal ball hit at RESCUE_FRACS of its
+    half-angle and every degree around (kicks), the lines the robot can stand for (no clear-line test: the play-out
+    decides), played out at the aim and speed errors; those legal in every draw, the least chance left to the opponent
+    first (a held stroke is a foul: ball in hand for the opponent)."""
+    legal = targets(state)
+    on_8 = legal == ["8"]
+    pos = {k: tuple(p) for k, p in balls.items() if k != "cue"}
+    nominal = []
+    for cue in starts:
+        cue = np.asarray(cue, float)
+        lines = []
+        for b in legal:
+            if b not in pos:
+                continue
+            c = np.asarray(pos[b]) - cue
+            d = float(np.linalg.norm(c))
+            if d < 2 * R + 0.005:
+                continue
+            half = math.asin(min(1.0, 2 * R / d))
+            lines += [(math.degrees(math.atan2(c[1], c[0]) + f * half) % 360.0, v) for f in RESCUE_FRACS
+                      for v in RESCUE_SPEEDS]
+        if len(lines) < 8:
+            lines += [(float(aim), KICK_SPEED) for aim in np.arange(0.0, 360.0, 1.0)]
+        for aim, v in lines:
+            if not K.reachable(cue, aim):
+                continue
+            (j, o), = outcomes(pos, cue, aim, v, legal, None, on_8, noise=[(0.0, 1.0)])
+            if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
+                continue
+            rest = o["rest"]
+            nominal.append((1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest)), cue, aim, v))
+    nominal.sort(key=lambda n: -n[0])
+    out = []
+    for val, cue, aim, v in nominal[:3 * RESCUE_MAX]:
+        r = _rates(outcomes(pos, cue, aim, v, legal, None, on_8))
+        legal_rate = 1.0 - r["foul"] - r["lose"]
+        out.append(Cand(cue, "safety", aim, v, SAFE_W * val * legal_rate - LOSE_C * r["lose"] - FOUL_C * r["foul"]
+                        - _swept(cue, aim, pos), r))
+    return sorted(out, key=lambda c: -c.value)[:RESCUE_MAX]
+
+
 def confirm(c, out, pos, state, legal_only=False):
     """The rehearsed stroke's measured cue state (pp_stroke.plan_shot's report) played out: does it still do what the
     candidate was chosen for (a pot: 2 of 3 draws pot; a safety, or legal_only: all legal)?"""

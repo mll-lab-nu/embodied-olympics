@@ -388,9 +388,9 @@ player = "pp_player:Player"           # C3 (main 76d8c58b5, 11-02), its modes (/
                                       # plain strokes (the 11-02 version 3a21e5a77)
 level = "low"                         # whole strokes of joint rows, as a low-level seat (the high level's stroke skill is private)
 looks = 12                            # head-camera looks a turn (it takes 6: both long sides); the sport's own limit is 12 a shot
-timeout_s = 240                       # one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's
+timeout_s = 360                       # one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's
                                       # stroke stage within a work budget (pp_player.WORK_TURN: 60 inverse-kinematics builds and
-                                      # stage runs) and a 180 s wall-clock cap (pp_player.WALL_S)
+                                      # stage runs, then a rescue's 40) and a wall-clock cap (pp_player.MODES wall: strong 300 s, l1 180 s)
 resources = { cpus = 1, memory = "2g", pids = 64 }
 toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
 truth_state = true                    # C3 11-02: mode strong, in a practice world with opponent practice_player, its own

@@ -48,13 +48,16 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
                                                     # the apex: pooltool, 11 of 16 racks break legally (1.5 m/s: 4-7)
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
-WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
+WALL_S = os.environ.get("PP_WALL_S")              # s: a turn's wall-clock cap (MODES wall; timeout_s 360), for slow machines
 BREAK_REHEARSALS = 6                                # the break's whole strokes rehearsed at most (its speed and line)
 TRIES = 10                                          # candidates tried in the stroke stage, best first
+RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
-    "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True),
-    "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False),
+    "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True,
+                   rescue=True, wall=300.0),
+    "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False, rescue=False,
+               wall=180.0),
 }                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -82,6 +85,7 @@ class Player:
         mode = os.environ.get("PP_MODE") or pp.get("mode") or "strong"
         if mode != self.mode:
             self.mode, self.M = mode, MODES[mode]
+            self.wall = float(WALL_S) if WALL_S else self.M["wall"]
             K.configure(self.M["hand_above"], self.M["side"])
         truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
         if truth is not None:                        # the true table (truth_state): no looks
@@ -93,7 +97,8 @@ class Player:
             balls = E.table(obs, on_table)
         if self.B is None:
             self.B = K.Builder()
-        self.note = {"seen": len(balls), "expected": len(on_table), "cue_seen": "cue" in balls, "tried": 0}
+        self.note = {"seen": len(balls), "expected": len(on_table), "cue_seen": "cue" in balls, "tried": 0,
+                     "table": {b: [round(float(p[0]), 3), round(float(p[1]), 3)] for b, p in sorted(balls.items())}}
         t0 = time.monotonic()
         try:
             body = self.choose(state, balls)
@@ -139,42 +144,60 @@ class Player:
             self.note.update(ranked_s=round(time.monotonic() - t0, 1),
                              cue=None if bih else [round(float(x), 3) for x in balls["cue"]])
         more = brk and self.M["break_rehearsals"] is not None   # the break: the turn's work and more rehearsals
+        rescue = self.M["rescue"] and not brk
         w0 = K.WORK[0]
-        legal = None                                # a rehearsed stroke not confirmed but legal in every draw
+        self.legal = None                           # a rehearsed stroke not confirmed but legal in every draw
+        body = self._try(cands, pos, state, t0, self.wall - (RESCUE_S if rescue else 0.0), w0 + WORK_TURN, more, brk)
+        if body is None and self.legal is not None:   # better than a held stroke (a foul): sent as it is
+            plan, c = self.legal
+            body = self._command(plan, c)
+            if K.check(body) is None:
+                self.note.update(value=round(c.value, 2), fallback=True, work=K.WORK[0] - w0)
+                return body
+            body = None
+        if body is None and rescue:                 # any legal hit rather than a foul (pp_plan.rescue)
+            starts = [balls["cue"]] if not bih else (far[::max(1, len(far) // RESCUE_SPOTS)][:RESCUE_SPOTS] or [hold_at])
+            rc = P.rescue(state, balls, starts)
+            self.note.update(rescue=len(rc), rescue_s=round(time.monotonic() - t0, 1))
+            body = self._try(iter(rc), pos, state, t0, self.wall, K.WORK[0] + RESCUE_WORK, False, False)
+            if body is not None:
+                self.note["rescued"] = True
+        self.note["work"] = K.WORK[0] - w0
+        if body is not None:
+            return body
+        return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
+
+    def _try(self, cands, pos, state, t0, wall, w_end, more, brk):
+        """The candidates in order, each rehearsed (pp_stroke.plan_shot) until one passes: its act body, or None
+        (self.legal: the first rehearsed one legal in every draw though not confirmed)."""
         for c in cands:
-            if time.monotonic() - t0 > WALL_S - 10.0 or K.WORK[0] - w0 >= WORK_TURN:
+            if time.monotonic() - t0 > wall - 10.0 or K.WORK[0] >= w_end:
                 break
             if stroke_key(c) in self.banned:
                 self.note.setdefault("banned", []).append(c.call)
                 continue
             self.note["tried"] += 1
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
-                                    deadline=t0 + WALL_S,
-                                    work_cap=w0 + WORK_TURN if more else min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
+                                    deadline=t0 + wall,
+                                    work_cap=w_end if more else min(w_end, K.WORK[0] + WORK_CAND),
                                     far_ok=c.call is not None or brk,
                                     accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)),
                                     rehearsals=self.M["break_rehearsals"] if more else K.REHEARSALS)
             if plan is None:
+                self.note.setdefault("fails", []).append(f"{c.call}: {str(out)[:40]}")
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):
                 self.note.setdefault("unconfirmed", []).append(c.call)
-                if legal is None and self.M["legal_fallback"] and P.confirm(c, out, pos, state, legal_only=True):
-                    legal = (plan, c)
+                if self.legal is None and self.M["legal_fallback"] and P.confirm(c, out, pos, state, legal_only=True):
+                    self.legal = (plan, c)
                 continue
             body = self._command(plan, c)
             why = K.check(body)
             if why is None:
-                self.note.update(value=round(c.value, 2), work=K.WORK[0] - w0)
+                self.note["value"] = round(c.value, 2)
                 return body
             self.note.setdefault("refusable", []).append(why[:80])
-        self.note["work"] = K.WORK[0] - w0
-        if legal is not None:                       # better than a held stroke (a foul): sent as it is
-            plan, c = legal
-            body = self._command(plan, c)
-            if K.check(body) is None:
-                self.note.update(value=round(c.value, 2), fallback=True)
-                return body
-        return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
+        return None
 
     def _command(self, plan, c):
         self.note["sent"] = c.call or "break"
