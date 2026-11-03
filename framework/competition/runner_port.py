@@ -87,8 +87,14 @@ class RunnerPort(Protocol):
     def collect(self, fixture_id: str) -> FixtureReport | None: ...
 
 
+FINISHED = ("judged", "refused")       # a Run's last states: the Runner writes nothing more of it
+
+
 def report_from_dir(runs_dir: Path, fixture_id: str) -> FixtureReport | None:
-    """The attempts recorded under <runs_dir>/<fixture>/run-<n>/ (run.json and verdict.json, the Runner's layout)."""
+    """The finished attempts recorded under <runs_dir>/<fixture>/run-<n>/ (run.json and verdict.json, the Runner's
+    layout), in order, up to the first one still under way: `eo comp advance --runs DIR` may read a runs directory
+    while another process is still playing a fixture there, and an attempt recorded half-way (state provisioning or
+    running) would be skipped for good once it is finished (the ledger records each attempt once)."""
     fdir = Path(runs_dir) / fixture_id
     if not fdir.is_dir():
         return None
@@ -96,6 +102,8 @@ def report_from_dir(runs_dir: Path, fixture_id: str) -> FixtureReport | None:
     for p in sorted((p for p in fdir.glob("run-*") if (p / "run.json").is_file()),
                     key=lambda p: int(p.name.split("-")[1])):
         run = canon.read_json(p / "run.json") or {}
+        if run.get("state") not in FINISHED:      # a Run still under way (another process is playing it): nothing
+            break                                 # of it, nor of later attempts, is recorded yet
         verdict = canon.read_json(p / "verdict.json")
         oc = run.get("outcome") or {}
         valid = None

@@ -296,6 +296,75 @@ volumes:
 """
 
 
+PLATFORM_COMPOSE = """
+services:
+  sim:
+    image: sha256:aaaa
+    command: python3 /srv/core/launch.py
+    cpus: 12
+    cpuset: "${RCB_SIM_CPUS:-1-6,25-30,16,40}"
+    mem_limit: 8g
+    networks: [default, play]
+    environment:
+      RO_SEATS: "A"
+      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"
+  player:
+    build:
+      context: .
+    command: ["sh", "-c", "sleep infinity"]
+    cpus: 8
+    cpuset: "${RCB_POOL_CPUS_A:-8-15}"
+    mem_limit: 12g
+    networks: [play]
+    environment:
+      SEAT: A
+networks:
+  play: {internal: true}
+"""
+
+
+class PlatformSeatCpus(unittest.TestCase):
+    """A match-format task (a platform seat in the world): the world's RO_PLATFORM_CPUS is the reservation's
+    RCB_PLATFORM_CPUS (FOOTBALL 11-03: the apptainer backend took the compose default, CPUs of the reference machine
+    outside the slot, and the match refused to start); without a reservation the world's last N CPUs ("last:N"),
+    never the default; the reservation sizes the platform group from the compose when the TaskSpec does not."""
+
+    def build(self, reservation=None):
+        d = Path(tempfile.mkdtemp(prefix="eo-plat-plan-"))
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / "environment").mkdir()
+        (d / "environment" / "docker-compose.yaml").write_text(PLATFORM_COMPOSE)
+        (d / "task.toml").write_text('[agent]\nuser = "player"\n')
+        try:
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            if not shutil.which("docker"):
+                self.skipTest("needs PyYAML or docker compose to read a compose file")
+        task = SimpleNamespace(path=d, services={"A": "player"}, seats=["A"], per_seat={"cpus": 8}, taskspec={})
+        ent = entries.resolve("oracle")
+        plan = SimpleNamespace(world_env={"DUEL_SEED": "7"}, seat_env={"A": entries.seat_env(ent, "A")},
+                               entries={"A": ent}, reservation=reservation or {}, run_dir=Path("/tmp/x/run-1"),
+                               run_id="X/run-1", options={})
+        site = site_mod.Site(name="t", scheduler="local", workdir="/shared")
+        b = ap.build(task, plan, sifs={"world": "/i/w.sif", "seat": "/i/s.sif", "seat:A": "/i/s.sif"},
+                     entry_kinds={"A": "oracle"}, egress={}, site=site)
+        return task, b.containers["sim"].env
+
+    def test_reserved_and_unreserved(self):
+        from framework.backends import base  # noqa: PLC0415
+        task, env = self.build({"env": {"RCB_SIM_CPUS": "24-35,60-61", "RCB_PLATFORM_CPUS": "60-61",
+                                        "RCB_POOL_CPUS_A": "36-43"}})
+        self.assertEqual(env["RO_PLATFORM_CPUS"], "60-61")
+        _, env = self.build()
+        self.assertEqual(env["RO_PLATFORM_CPUS"], "last:2")
+        self.assertEqual(base.compose_platform_vcpu(task), 2)
+        self.assertEqual(base.platform_env(task, {"RCB_PLATFORM_CPUS": "5"}), {})
+        (Path(task.path) / "environment" / "docker-compose.yaml").write_text(PLATFORM_COMPOSE.replace(
+            '"${RCB_PLATFORM_CPUS:-16,40}"', '"${RCB_PLATFORM_CPUS:?4 vCPU: no default cpuset fits}"'))
+        self.assertEqual(base.compose_platform_vcpu(task), 4)
+        self.assertEqual(base.platform_env(SimpleNamespace(path="/nonexistent", taskspec={}), {}), {})
+
+
 class GpuPlan(unittest.TestCase):
     """A GPU seat (the compose file reserves a GPU for the seat and its practice): its step asks the scheduler
     for one GPU, the seat and its practice run with --nv, the world and the practice player get none."""
