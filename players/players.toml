@@ -232,6 +232,36 @@ account_env = []
 route = "none"
 config_version = "1"
 
+# stub-practice / stub-load-practice: stub-stay (resp. stub-load) that, from the start of its session (the
+# preparation) to the end of the match, also plays practice worlds against the champion practice player with no acts
+# of its own (stub_agent.py STUB_PRACTICE; record /logs/agent/practice/practice.json): the platform check that the
+# practice player variant begins and plays in the official path, and what it costs the seat's slot (SSLCHAMP 11-03).
+[[player]]
+id = "stub-practice"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { stay = 1, practice = "champion", practice_s = 0 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
+[[player]]
+id = "stub-load-practice"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { stay = 1, load = 1, practice = "champion", practice_s = 0 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
 # Built-in players (no model): the sport's reference player (solution/) and a seat that never calls.
 [[player]]
 id = "oracle"

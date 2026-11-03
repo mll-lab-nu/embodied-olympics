@@ -100,28 +100,32 @@ class Loco(Skill):
         super().reset()
         self.cmd = np.zeros(3)
         self.phase = 0.0
+        self.step_k = 0                         # control steps left stepping in place (set by the world after a get-up)
 
     def hz(self, cmd):
         sp = math.hypot(cmd[0], cmd[1])
         return self.hz_walk + (self.hz_run - self.hz_walk) * min(max(sp / self.run_max, 0.0), 1.0)
 
     def obs(self, quat, w_b, q, qd):
-        mv = 1.0 if np.abs(self.cmd).sum() > 0.05 else 0.0
+        mv = 1.0 if np.abs(self.cmd).sum() > 0.05 or self.step_k > 0 else 0.0
         ph = 2 * math.pi * self.phase
         return np.concatenate([gravity_body(quat), 0.25 * np.asarray(w_b, float), self.cmd, q - self.default,
                                0.05 * np.asarray(qd, float), self.act,
                                [math.sin(ph) * mv, math.cos(ph) * mv, self.hz(self.cmd) * mv / 3.0]])
 
     def action(self, quat, w_b, q, qd, want):
-        """one control step of the walking policy: its action (clipped), the command and the clock advanced"""
+        """one control step of the walking policy: its action (clipped), the command and the clock advanced. While
+        .step_k > 0 (the world's hand-over after a get-up) it steps in place: the command is held at zero and the gait
+        clock runs as when walking."""
         a = np.clip(self.net(self.obs(quat, w_b, q, qd)), -ACT_CLIP, ACT_CLIP)
-        want = np.clip(np.asarray(want, float), self.cmd_lo, self.cmd_hi)
+        want = np.zeros(3) if self.step_k > 0 else np.clip(np.asarray(want, float), self.cmd_lo, self.cmd_hi)
         st = CMD_ACC * CTRL_DT
         self.cmd = np.minimum(np.maximum(want, self.cmd - st), self.cmd + st)
-        if np.abs(self.cmd).sum() > 0.05:
+        if np.abs(self.cmd).sum() > 0.05 or self.step_k > 0:
             self.phase = math.fmod(self.phase + self.hz(self.cmd) * CTRL_DT, 1.0)
         else:
             self.phase = 0.0
+        self.step_k = max(0, self.step_k - 1)
         self.act = a
         return a
 

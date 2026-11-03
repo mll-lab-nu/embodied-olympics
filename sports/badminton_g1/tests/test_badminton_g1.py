@@ -961,3 +961,29 @@ def test_engref_receives_serves_with_short_swings():
         assert ref.stats["recv_swings"] == 1 and ref.stats["recv_fallback"] == 0, ref.stats["recv_log"]
         assert won is not None and won["winner"] == 0 and "landed in" in won["how"], (f["cls"], won)
         assert g.falls[0] == 0 and st0["z"] > 0.6
+
+
+def test_match_ends_at_its_400th_hit_within_the_rally():
+    """badminton-g1-7 (OURGAPS 11-03): the match's MAX_HITS-th hit ends the rally at once (a let) and the match with
+    it, so a rally has a finite length ([termination] max_unit_sim_s); a hit before it lets the rally go on."""
+    def rally(hits_before):
+        g = M.G1Match(first=0, modes=("falcon", "falcon"))
+        while g.k < g.leg["ready"] + 5:
+            g.step()
+        g.leg.update(state="rally", turn=1, last_hitter=0, last_k=g.k, delivered_k=g.k)
+        g.hits = hits_before
+        g.sh.events = [{"kind": "hit", "side": 1, "k": g.k, "pos": [0.0, 1.0, 1.0], "speed": 5.0,
+                        "racket_speed": 5.0, "offcentre": 0.0, "m_eff": 0.1}]
+        g._referee()
+        return g
+    g = rally(M.MAX_HITS - 2)
+    assert not g.done and not g.points and g.hits == M.MAX_HITS - 1 and g.leg["state"] == "rally"
+    g = rally(M.MAX_HITS - 1)
+    p = g.points[-1]
+    assert g.done and g.hits == M.MAX_HITS and p["cap"] and p["winner"] is None and p["let"], p
+    assert p["how"].startswith("match_limit") and g.winner == 1      # 0-0, no point won: 1 - first (match.py)
+    t, leg = DECL["termination"], M.LEG_STEPS * W.DT                 # the declared bounds are the rules' (sport.toml)
+    point = (C.READY_STEPS + C.SERVE_WINDOW_STEPS) * W.DT + leg
+    assert t["max_units"] == M.MAX_POINTS
+    assert math.isclose(t["max_unit_sim_s"], point + M.MAX_HITS * leg)
+    assert math.isclose(t["max_sim_s"], M.MAX_POINTS * point + M.MAX_HITS * leg)
