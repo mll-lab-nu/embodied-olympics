@@ -93,6 +93,11 @@
     "source": "sport.toml [formats.<format>] perception"
    },
    {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T055316-a1e789/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
+   },
+   {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
     "source": "decisions 9 and 14 (10-21); release rule 11-02"
@@ -107,10 +112,6 @@
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    }
   ],
   "generator": "gen-2",
