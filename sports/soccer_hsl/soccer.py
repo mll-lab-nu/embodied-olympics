@@ -850,9 +850,11 @@ class World:
 
     def use_nat_gait(self, team, head="own"):
         """Team `team` walks on the scripted teams' gait (skills.NatSwitch; SCRIPTED_GAIT's comment) when its body
-        has one; True if it does."""
+        has one; True if it does. head "own@<variant>" (PPTRAIN-HSL2): the practice-world gait variant
+        rl/scripted/<body>/loco_nat_<variant>.npz (a practice player's own trained gait; never an official level's)."""
         import nat_gait as NG                           # private (sport.toml [package]): imported only here
-        path = NG.nat_path(BODY_NAME)
+        head, _, variant = str(head).partition("@")
+        path = NG.nat_path(BODY_NAME, variant or None)
         if not os.path.isfile(path):
             return False
         for r in ROBOTS:
