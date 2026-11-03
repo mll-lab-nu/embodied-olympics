@@ -951,3 +951,29 @@ def test_a_stone_without_spin_curls_a_random_way():
     assert {math.copysign(1.0, w) for w in ways.values()} == {1.0, -1.0}, ways
     m = SPORT.build(LOW)
     assert throw(m, m.to_move(), body)["rec"]["release"]["w"] == ways[1]            # the same seed, the same way
+
+
+def test_scripted_team_plays_as_a_platform_seat():
+    """STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat; Chi's question 53 assumed yes): with
+    cfg.platform_seat (sport.toml [platform_seat], format `match`) the scripted team plans in a process of its own and
+    the match is the in-process one (same digest, levels 1 and 4); a copy of the match (a clone) plans in-process."""
+    import copy
+    from dataclasses import replace
+    from core import platform_seat
+    assert platform_seat.config(DUEL, SPORT.decl()).platform_seat is None          # the duel has no platform side
+    for level in (1, 4):
+        cfg = platform_seat.config(replace(MATCH, level=level), SPORT.decl())
+        assert cfg.platform_seat == {"cpus": 16, "mode": "process"}, cfg.platform_seat
+        a, b = SPORT.build(cfg), SPORT.build(replace(MATCH, level=level))
+        assert b.platform_turn_seats() == {}
+        try:
+            for _ in range(3):
+                throw(a, "A", DRAW)
+                throw(b, "A", DRAW)
+            assert a.state_digest() == b.state_digest(), level
+            rep = a.platform_turn_seats()["opponent"].report()
+            assert rep["mode"] == "process" and rep["decisions"] >= 3 and not rep["failed"], rep
+            assert copy.deepcopy(a).platform_turn_seats() == {}
+        finally:
+            for s in a.platform_turn_seats().values():
+                s.close()

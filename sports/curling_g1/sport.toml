@@ -176,6 +176,12 @@ levels = [1, 2, 3, 4]                 # the scripted team's levels (the default,
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
+[platform_seat]                       # STANDARDS v0.1 1.4 (our branch: core/platform_seat.py TurnSeat, Chi's question 53
+                                      # assumed yes): the scripted team (levels 1-4) plays as a player seat, its planner
+                                      # in a process of its own on the platform seat's CPUs (the track's seat size, 16),
+                                      # asked on its turn (the world waits: the same plans as in the world's process);
+                                      # formats: those with opponent = true (`match`)
+
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
 athlete = "high"
@@ -530,6 +536,10 @@ mirror = "statistical"                # A is always yellow (the rules), so a swa
 seeds = [1, 2, 3, 7202, 7212, 7222, 7232, 7303, 7313, 7323, 7343, 7404, 7414, 7424, 7464]   # duel: 1-3 (both first orders); match: 4 per official level (L2 72xx, L3 73xx, L4 74xx), the hammer in end 1 balanced: the player has it for 7212, 7232, 7303, 7323, 7404, 7414
 levels = [2, 3, 4]                    # level 1 is a warm-up level (curling-4): the takeout-only program and curling-2's one-step plan win ~70% of it; level 4, the BOSS (D11), is official as the release plan's top evaluation level (the reference check's lowest level stays 2)
 first_any = true
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "match/L4" = 20 }
 
 [check]
 stage_timeout_s = 86400               # every throw is a G1 delivery in MuJoCo (about 0.7 s of compute per stone, a match
