@@ -968,9 +968,8 @@ class RealtimeService(Service):
 
     def loop(self):
         threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
-        from .workers import hold_gil_in_physics, pin_world_thread, world_gc
+        from .workers import pin_world_thread, world_gc
         self.world_cpu = pin_world_thread()                             # core 0.5.10: RO_WORLD_CPU (None: not pinned)
-        self.world_gil = hold_gil_in_physics()                          # X1RT 11-02: RO_WORLD_GIL (default hold)
         self.gc_watch = world_gc()                                      # X1RT 11-03: RO_WORLD_GC (default young)
         try:
             while True:
@@ -1260,7 +1259,6 @@ class RealtimeService(Service):
                     **({"platform_seat": pseat} if pseat else {}),       # core 0.5.6: the platform seats
                     **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
-                    "world_gil": getattr(self, "world_gil", None),       # X1RT 11-02: hold / release (mj_step)
                     "gc": gcw.report() if gcw is not None else None,     # X1RT 11-03: the collector's stops
                     **({"camera_stream": {s: fs.report(last) for s, fs in streams.items()}} if streams else {}),
                     **window, **whole}

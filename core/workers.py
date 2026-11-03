@@ -237,8 +237,8 @@ def host_cpus() -> set:
     (the HTTP handlers, the frame threads, the reporter, the episode writer, a sport's helper threads): the
     container's next RO_HOST_CPUS CPUs after the world's (not a platform planner's), when at least 3 others remain
     for the workers; else none (those threads then share the workers' CPUs). X1RT 11-02: first the world's SMT
-    siblings (world_core: the world's physics keeps the GIL, so these threads run mostly between its steps), then
-    whole cores after it, up to RO_HOST_CPUS CPUs."""
+    siblings (world_core: these threads share the GIL with the world thread, so they load its core less than a
+    drawing process would), then whole cores after it, up to RO_HOST_CPUS CPUs."""
     from . import taskspec
     w = world_cpu()
     if w is None:
@@ -326,40 +326,6 @@ def pin_world_thread() -> int | None:
     except (AttributeError, OSError):
         return None
     return c
-
-
-def hold_gil_in_physics() -> str:
-    """X1RT 11-02: with RO_WORLD_GIL = hold (the default), mujoco.mj_step in this process (the world's) runs without
-    releasing Python's GIL: the same C function (libmujoco's mj_step through ctypes.PyDLL, so the same bits), called
-    on the model's and data's addresses. Why: the binding releases the GIL for every physics step (5-10 per control
-    step) and must take it back after each; with any other thread of the process busy in Python (the HTTP handlers,
-    the frame threads, the reporter) each take waited up to the switch interval (5 ms): a 9-G1 control step of 1.8 ms
-    took 28 ms beside one busy thread (3.0 ms with the GIL held; core-x1 report). The other threads then run between
-    the world's steps, or after the switch interval. -> "hold" or "release" (as asked or as it fell back)."""
-    from . import taskspec
-    if (taskspec.setting("RO_WORLD_GIL") or "hold").strip() != "hold":
-        return "release"
-    try:
-        import ctypes
-        import glob
-        import mujoco
-        if getattr(mujoco.mj_step, "_ro_holds_gil", False):
-            return "hold"
-        libs = sorted(glob.glob(os.path.join(os.path.dirname(mujoco.__file__), "libmujoco.so*")))
-        fn = ctypes.PyDLL(libs[0]).mj_step                  # PyDLL: the GIL is kept during the call
-        fn.argtypes, fn.restype = [ctypes.c_void_p, ctypes.c_void_p], None
-    except (ImportError, OSError, IndexError, AttributeError):
-        return "release"
-    bound = mujoco.mj_step
-
-    def mj_step(m, d, nstep=1):
-        if not isinstance(m, mujoco.MjModel) or not isinstance(d, mujoco.MjData):
-            return bound(m, d, nstep)
-        for _ in range(int(nstep)):
-            fn(m._address, d._address)
-    mj_step._ro_holds_gil = True
-    mujoco.mj_step = mj_step
-    return "hold"
 
 
 FULL_GC_NEVER = 1 << 30                # gen 2's threshold out of reach: no automatic full collection
