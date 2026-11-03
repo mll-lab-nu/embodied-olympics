@@ -13,7 +13,9 @@ refused before admission (400, 409, 429) frees its id, so a retry with that id i
 with every act and resends with the same id when the connection drops before the reply.
 
 Batches (realtime only). {"acts": [act, ...], "request_id": ...}: every act names its `entity`; an entity twice is a
-400 for the whole batch, an entity with an act in flight a 429 for the whole batch; the whole batch takes effect at
+400 for the whole batch, an entity with an act in flight a 429 for the whole batch (core 0.5.18: an act its layer
+refuses, 400 or 409, is refused alone, its result {"entity", "error", "code": invalid | refused}; only a batch whose
+every act is refused is refused as a whole); the whole batch takes effect at
 the same control-step boundary; the reply is {"call": "act", "results": [{"entity", "took_effect"} | {"entity",
 "error"}], "now", "request_id"}.
 

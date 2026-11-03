@@ -17,10 +17,10 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: after preparation, the match takes up to 6 hours of real time.
-- Speed: during play the world runs at 1/5 of real speed (one second of game time takes 5 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 6 h 44 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- Duration: after preparation, the match takes up to 2 hours of real time.
+- Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
+- Safety cap: a wall-clock cap of 2 h 32 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -55,20 +55,21 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - What you see: SSL-Vision's detections as real SSL teams receive them (`vision.packets`: one packet per camera and frame, about 67 Hz, 40 ms after capture, with realistic noise, missed and false detections: each visible robot's id, team, x, y, orientation and the ball's x, y), the automatic referee's tracker output (`tracked`: filtered positions and velocities) and the game controller's Referee message (`gc`); no camera images; your robots' own state; the referee's information (the fields: `game spec`).
 
 ### Control timing and latency
-- Control step: 10 ms of game time (0.05 s of real time).
+- Control step: 10 ms of game time (0.01 s of real time).
 - Physics step: 1 ms of game time.
-- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.05 s of real time) after it arrives.
+- Commands: an accepted command takes effect at the next control step after it reaches the match server; one command in flight per robot. The reply to `game act` comes once the command has taken effect, up to one control step (0.01 s of real time) after it arrives.
 - The world keeps moving while your program computes and communicates, so that time adds to how late your robots respond. A command taking effect does not mean the motion is done: the robot's motors and dynamics decide that.
-- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.05 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
+- High-frequency control: each `game` command starts a new process: one call takes about 15 ms of real time, and a shell loop of `game` calls reaches about 70 calls per second. Commanding at the control-step rate (a control step lasts 0.01 s of real time) takes a long-running program that uses the client library `ro_client` (its documentation: `python3 -m pydoc ro_client`); it sends the commands for several robots as one batch (`Seat.act([...])`); the match accepts one command in flight per robot.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program, the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `champion` (the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), the strongest practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): the positions of your robots, the ball and (with an opponent) the opponents' robots, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
-- Your seat has 4 vCPUs (hardware threads), 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 4 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -99,6 +100,6 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 - Development: `/opt/practice/README.md` · `game practice`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

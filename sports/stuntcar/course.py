@@ -9,10 +9,10 @@ Formats (sport.toml [formats]):
   standard    = bigair, one scored run (the First Exam form)
   trick       (gen-2, flat ground) the trick show: a flat-ground take-off (no kicker) over a seeded row of parked
               vehicles (levels 1-2: 2-5 cars crosswise; level 3: a 3.5-4.5 m truck with 0-2 sedans in front), a flat
-              landing deck; every run one fill at the rated 690 bar
-  trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 5 scored runs; the total = the best runs
-              of the three best different signatures (the full rules are stated; the objective is open: score as
-              high as possible). Task A since 10-23
+              landing deck; every run filled to the rated 690 bar
+  trickopen   (gen-2 variant of trick, 10-22) the same courses; 2 practice + 3 scored runs (Chi 11-01, the FIS Big Air
+              rule); the total = the best two scored jumps of different tricks, judged by novelty (the full rules are
+              stated; the objective is open: score as high as possible). Task A since 10-23
   distanceflight (gen-2, flat ground) the distance flight: a take-off line on the flat floor, a seeded row beyond it,
               a long landing deck that ends in a stop line; distance = from the take-off line to the first touchdown
 
@@ -42,7 +42,7 @@ LEVEL = {
     4: dict(n=(5, 6), pool=["suv", "van", "pickup"], semi=True, gap=(1.2, 2.0), hill=True, theta=(16.0, 20.0),
             air=(150.0, 190.0), cross=5.0, head=5.0, gust=2.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
 }
-# gen-2 flat-ground formats (trick, distanceflight): the row by level and the run conditions (the fill is the rated 690 bar
+# gen-2 flat-ground formats (trick, distanceflight): the row by level and the run conditions (the fill is FILL_BAR, the rated 690 bar
 # for every run; the conditions draw wind, gusts, friction and the start pose as for the ramp formats)
 FLAT_LEVEL = {
     1: dict(n=(2, 3), pool=["sedan", "hatch", "suv"], truck=False, n_sedans=(0, 0), gap=(0.8, 1.2), cross=1.5, head=3.0,
@@ -53,7 +53,9 @@ FLAT_LEVEL = {
             row_gap=(6.0, 8.0)),
 }
 FLAT_FORMATS = ("trick", "distanceflight", "trickopen")
-FILL_BAR = 690.0                     # gen-2 flat formats: every run is filled to the rated 10,000 psi (provisional, 10-21)
+FILL_BAR = 690.0                     # flat formats (Chi 11-01, final): every run is filled to the rated 690 bar (10,000 psi, the
+                                     # official tank rating; ~321-333 kg of nitrogen at 273-303 K); the unveiling's demo used
+                                     # about 250 kg, a full fill keeps the trick space (the flips need ~190 kg of gas)
 # the course draw's stream label per format: trickopen flies the trick show's courses; the distance flight keeps the
 # label of its first name (longjump), so that its seeded courses stay the same worlds
 COURSE_STREAM = {"trickopen": "trick", "distanceflight": "longjump"}

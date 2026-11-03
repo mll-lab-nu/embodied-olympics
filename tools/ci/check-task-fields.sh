@@ -18,6 +18,13 @@ elif m["mode"] != suffix: fail(f"[metadata].mode = {m['mode']!r} but the directo
 if "tier" in m: fail("[metadata].tier was removed in protocol v1.0 (use mode)")
 if "/app/output/" not in d.get("artifacts", []): fail('top-level artifacts must include "/app/output/"')
 if not d.get("agent", {}).get("timeout_sec"): fail("[agent].timeout_sec required")
-elif d["agent"]["timeout_sec"] > 18000: fail("[agent].timeout_sec > 5h cap")   # 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h)
+else:   # 5 h since 2026-10-19 (soccer_hsl: a full 2 x 10 min match at x10 took 3.9 h of the former 4 h) with the usual
+        # 30 min of preparation; a task with a longer one (taskspec.json timing.prepare_s, e.g. soccer_hsl's Engineer
+        # standard: 2 h, Chi 10-29 / 10-30) gets the difference on top
+    import json
+    ts = t / "taskspec.json"
+    prep = float(((json.loads(ts.read_text()) if ts.is_file() else {}).get("timing") or {}).get("prepare_s") or 0)
+    cap = 18000 + max(0.0, prep - 1800)
+    if d["agent"]["timeout_sec"] > cap: fail(f"[agent].timeout_sec > {cap / 3600:g}h cap (5 h + preparation beyond 30 min)")
 sys.exit(rc)
 PY

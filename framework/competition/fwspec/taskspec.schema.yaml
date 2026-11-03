@@ -324,11 +324,12 @@ definitions:
       seats:
         type: object
         additionalProperties: false
-        required: [count, vcpu_each]
-        description: "参赛座位：个数和每座 vCPU（= seat_resources.cpus，赛道统一）。"
+        required: [count, vcpu_each, l3_domain]
+        description: "参赛座位：个数和每座 vCPU（= seat_resources.cpus，两条赛道都是 16 = 一整个 L3 域，SEATCPU 方案 B）。"
         properties:
           count: {type: integer, minimum: 1}
           vcpu_each: {type: integer, minimum: 1}
+          l3_domain: {type: boolean, description: "座位正好是一整个 L3 缓存域。"}
       world:
         type: object
         additionalProperties: false
@@ -345,9 +346,14 @@ definitions:
         type: object
         additionalProperties: false
         required: [vcpu]
-        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑），和选手座位同大小；0 = 没有。"
+        description: "平台座位（核心 0.5.6：脚本对手的程序当座位跑）。大小按运动实测声明（sport.toml [platform_seat] cpus + measured，最多一个选手座位）；没测过的运动用赛道座位大小。0 = 没有。"
         properties:
           vcpu: {type: integer, minimum: 0}
+          basis: {type: string, description: "大小的来源：measured: <实测出处>，或赛道座位大小（未测）。"}
+          by_level:
+            type: object
+            description: "核心 0.5.13：大小和任务不同的级别（sport.toml [platform_seat] level_cpus，例如留出的评测对手）：{级别: vCPU}。任务按它格式列出的级别里最大的定大小；跑别的级别时，那一场按这里分配（框架后端；tools/pool_alloc.py alloc --platform N）。"
+            additionalProperties: {type: integer, minimum: 1}
       system:
         type: object
         additionalProperties: false
@@ -366,6 +372,14 @@ definitions:
       machine_vcpu: {type: integer, minimum: 1, description: "一场比赛一台机器的 vCPU（g4-standard-48：48）。"}
       total_vcpu: {type: integer, minimum: 1, description: "各部分之和：seats.count × seats.vcpu_each + world + platform_seat + system + practice_players。"}
       fits: {type: boolean, description: "total_vcpu ≤ machine_vcpu。"}
+      min_seat:
+        type: object
+        additionalProperties: false
+        required: [vcpu, source]
+        description: "任务声明的最少稳定座位 vCPU（SEATCPU：运动员 4、工程师 8），只给外部用户参考，不是正式座位。"
+        properties:
+          vcpu: {type: integer, minimum: 1}
+          source: {enum: [platform, sport], description: "platform：defaults.toml [seat.min_cpus]；sport：sport.toml [machine] min_seat_vcpu。"}
       min_world:
         type: object
         additionalProperties: false

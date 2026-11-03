@@ -63,7 +63,8 @@ def test_local_process_seat_is_the_inline_match_and_replays():
     r = local.play(_sport(), _cfg(), {"A": _player("A")}, data=data, render=False, plugin=PLUGIN)
     rows = read_rows(data / "episode.jsonl")
     head = rows[0]
-    assert head["cfg"]["platform_seat"] == {"cpus": 4, "mode": "process"}, head["cfg"]   # Athlete budget by default
+    assert head["cfg"]["platform_seat"] == {"cpus": platform_seat.TRACK_CPUS["athlete"], "mode": "process"}, \
+        head["cfg"]                                                   # the Athlete seat size by default
     plat = [x for x in rows if x["ev"] == "cmd" and x["seat"] == "P"]
     assert plat and all(x["k"] % 4 == 0 for x in plat), [x["k"] for x in plat][:10]   # received at its own step
     assert {x["cmd"]["pid"] for x in plat} != {os.getpid()}                              # its own process
@@ -163,10 +164,65 @@ def test_cpu_layout_is_exclusive():
                 os.environ[k] = v
     d = {"formats": {"match": {"seats": ["A"], "opponent": True}, "duel": {"seats": ["A", "B"]}},
          "platform_seat": {}}
-    assert platform_seat.cpus_for(d, "match", "engineer") == 8 and platform_seat.cpus_for(d, "match", "athlete") == 4
+    assert platform_seat.cpus_for(d, "match", "engineer") == platform_seat.TRACK_CPUS["engineer"] == 16
+    assert platform_seat.cpus_for(d, "match", "athlete") == platform_seat.TRACK_CPUS["athlete"] == 16
     assert platform_seat.cpus_for(d, "duel", "athlete") is None
     d["platform_seat"] = {"formats": ["match"], "cpus": 6}
     assert platform_seat.cpus_for(d, "match", "athlete") == 6
+
+
+def test_level_cpus_size_the_task_and_the_run():
+    """core 0.5.13 (PLATCPU, Chi 11-02): [platform_seat] level_cpus gives a level its own measured size. The task is
+    sized for the largest of its format's levels; a match at another level (a held-out opponent) gets its own size in
+    MatchConfig.platform_seat; a real-time seat pinned to fewer CPUs than that refuses to start unless
+    RO_PLATFORM_UNDERSIZE=allow (recorded); an unpinned seat (a test, a tool) is never refused."""
+    d = {"formats": {"match": {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]}, "duel": {"seats": ["A", "B"]}},
+         "platform_seat": {"cpus": 2, "level_cpus": {"4": 8}}}
+    assert platform_seat.cpus_for(d, "match", "athlete") == 2                 # the task: L1-L3
+    assert platform_seat.cpus_for(d, "match", "athlete", 4) == 8              # a level-4 run
+    assert platform_seat.cpus_for(d, "match", "athlete", "2") == 2
+    assert platform_seat.cpus_for(d, "duel", "athlete", 4) is None
+    d4 = {**d, "formats": {**d["formats"], "match": {**d["formats"]["match"], "levels": [1, 4]}}}
+    assert platform_seat.cpus_for(d4, "match", "athlete") == 8                # a task that names level 4
+    cfg = MatchConfig(sport="x", format="match", seats=("A",), seed=1, level=4)
+    c8 = platform_seat.config(cfg, d, environ={})
+    assert c8.platform_seat == {"cpus": 8, "mode": "process"}                # recorded in the episode header
+    assert platform_seat.config(MatchConfig(sport="x", format="match", seats=("A",), seed=1, level=2), d,
+                                environ={}).platform_seat["cpus"] == 2
+
+    class _M:
+        def platform_seats(self):
+            return ["opponent"]
+    keys = ("RO_CPUS_ALL", "RO_PLATFORM_CPUS", "RO_PLATFORM_UNDERSIZE")
+    old = {k: os.environ.get(k) for k in keys}
+    try:
+        os.environ["RO_CPUS_ALL"] = "0-15"
+        os.environ.pop("RO_PLATFORM_UNDERSIZE", None)
+        os.environ.pop("RO_PLATFORM_CPUS", None)
+        assert platform_seat.admit_size(c8) is None                            # not pinned: never refused
+        os.environ["RO_PLATFORM_CPUS"] = "8-15"
+        assert platform_seat.admit_size(c8) is None                            # 8 pinned: enough
+        os.environ["RO_PLATFORM_CPUS"] = "14,15"                               # the task's 2: a starved level 4
+        try:
+            platform_seat.admit_size(c8)
+            raise AssertionError("a level-4 seat on 2 CPUs started")
+        except ValueError as e:
+            assert "needs 8 CPUs" in str(e) and "--platform 8" in str(e), e
+        try:
+            platform_seat.PlatformSeats(None, PLUGIN, c8, _M(), receive=lambda *a: None, live=True)
+            raise AssertionError("PlatformSeats started a level-4 seat on 2 CPUs")
+        except ValueError:
+            pass
+        os.environ["RO_PLATFORM_UNDERSIZE"] = "allow"                          # a measurement: recorded
+        assert platform_seat.admit_size(c8) == {"need": 8, "have": 2}
+        assert platform_seat.admit_size(platform_seat.config(
+            MatchConfig(sport="x", format="match", seats=("A",), seed=1, level=2), d, environ={})) is None
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
 
 def main():

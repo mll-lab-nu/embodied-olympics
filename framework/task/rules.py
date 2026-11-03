@@ -134,6 +134,9 @@ def rules_md(d: dict, t: dict, ts: dict) -> str:
     rulebook. This is Part A of `game rules`; a competition's own rules (the round-robin standings and their tiebreaks of
     season.py among them) are its Part B, added at fixture time (framework/competition/brief.py)."""
     sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
+    level = d.get(f"spec_{t.get('action_level', 'high')}")
+    if isinstance(level, dict):          # [spec_<level>]: the texts an action level replaces (what its /spec says)
+        sp = {**sp, **level}
     f = d["formats"][t["format"]]
     lines = [f"# {d['sport']['title']}: rules", "",
              f"Task `{ts['task_key']}` ({ts['title']}). Part A, the match rules, is generated from the sport's "

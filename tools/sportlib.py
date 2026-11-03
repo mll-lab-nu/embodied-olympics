@@ -46,6 +46,7 @@ NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/:
               "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
+              "series_stats.py",                           # the previous-match feed's sport statistics (runner host)
               "practice_player"}                                       # the black-box practice player: only its own container mounts it
                                                            # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
@@ -264,7 +265,9 @@ def copy_body(spec: dict, dst: Path) -> Path:
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
     for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py", "realism.py"):
         shutil.copy2(src / f, dst / f)
-    for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
+    for f in ("contacts.py", "sensing.py", "gainbound.py"):   # contacts between robots (bodies/README.md §4.2); the
+        # joint sensors (#417: the arbiter imports bodies/sensing.py when a body senses with noise) and the gains'
+        # stability bound (bodies/gainbound.py), where present
         if (src / f).is_file():
             shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)

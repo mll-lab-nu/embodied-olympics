@@ -37,7 +37,9 @@ LOW_SCHEMA = {
                     "doc": "valve openings 0-1 of the 10 nozzles in /spec nozzles order (" + ", ".join(n[0] for n in S.NOZZLES)
                            + "); the valves follow with 20 ms lag + 5 ms dead time"},
         "wheels": {"type": "vector", "len": 4, "min": -S.CAR["T_wheel_max"], "max": S.CAR["T_wheel_max"], "unit": "N m",
-                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward)"},
+                   "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward); rear-wheel drive: fl and fr have no "
+                          "motor (ignored), rl and rr up to this limit and above their base speed no more than the motor's "
+                          "power (/spec stunt.car motor_power_W)"},
         "brake": {**NUM, "min": 0.0, "max": 1.0, "default": 0.0,
                   "doc": f"friction brakes on all four wheels, 0-1 of {S.CAR['T_brake_max']:.0f} N m per wheel (on top of the motors)"},
         "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s",
@@ -55,7 +57,19 @@ def _modes_low():
     import tomllib
     with open(os.path.join(HERE, "sport.toml"), "rb") as f:
         return ((tomllib.load(f).get("modes") or {}).get("low")) or {}
+def _revision():
+    """sport.toml [sport] revision: the one place it is bumped (stuntcar-12: final.json and the episode header carried
+    a hard-coded "stuntcar-1+core-0.2" since revision 2; VIDREVIEW 11-02)."""
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return tomllib.load(f)["sport"]["revision"]
+
+
 CHASE = dict(back=11.0, up=3.5, ahead=4.0, fovy_deg=50, width=320, height=240)
+# stuntcar-11 (SPECLEAK 11-02): /spec gives the chase camera's mount, no world pose (core 0.5.15)
+MOUNT = {"body": "a boom behind the car (follows the INS estimate's position and heading, not its roll or pitch)",
+         "behind_m": CHASE["back"], "above_m": CHASE["up"], "looks_at": f"{CHASE['ahead']} m ahead of the car, 0.5 m up",
+         "up": "world z"}
 
 
 def level_of(cfg) -> int:
@@ -192,7 +206,7 @@ class Stunt(MatchBase):
         pos = p - CHASE["back"] * f + np.array([0, 0, CHASE["up"]])
         look = p + CHASE["ahead"] * f + np.array([0, 0, 0.5])
         return [{"name": "chase", "pos": pos.tolist(), "lookat": look.tolist(), "up": [0.0, 0.0, 1.0],
-                 "fovy_deg": CHASE["fovy_deg"], "width": CHASE["width"], "height": CHASE["height"]}]
+                 "fovy_deg": CHASE["fovy_deg"], "width": CHASE["width"], "height": CHASE["height"], "mount": MOUNT}]
 
     def render_state(self):
         pos, quat = self.ev.run.render_pose()
@@ -330,7 +344,7 @@ class SkillLayer:
 
 
 class StuntSport:
-    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", "stuntcar-1+core-0.2", [HERE], ()
+    name, protocol, revision, source_dirs, workers = "stuntcar", "realtime", _revision(), [HERE], ()
 
     def build(self, cfg):
         return Stunt(cfg)
@@ -355,9 +369,11 @@ class StuntSport:
                                                   "points = the degree of difficulty measured from the attitude trajectory in the "
                                                   "air (stunt.scoring; flight_content, trick_difficulty) x execution (10 minus the "
                                                   "landing deductions)",
-                                         "trickopen": "up to three scored jumps count, each its points x novelty (min(1, max(0.1, "
-                                                      "d / 0.4)), d = the trajectory distance to the jumps counted before it; the "
-                                                      "selection and order with the highest total count); points per run as in trick",
+                                         "trickopen": "the FIS Big Air rule: the best two scored jumps of different tricks count; "
+                                                      "\"different\" is judged by novelty: the counted pair is the one with the "
+                                                      "highest points(A) + points(B) x novelty(B vs A), novelty = min(1, max(0.1, "
+                                                      "d / 0.4)), d = the trajectory distance between the two (a near-duplicate "
+                                                      "counts 10 %); with one landed jump, its points; points per run as in trick",
                                          "distanceflight": "the longest clean scored jump: the distance in metres from the take-off line "
                                                      "to the first touchdown (the car's centre of mass); a take-off past the line, a "
                                                      "failed landing, a sink above 3 m/s or no stop before the stop line scores 0"}[match.fmt],
