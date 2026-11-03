@@ -950,6 +950,12 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     """One world's process: build it, then answer {"op", "body"} messages until None / EOF."""
     from .sport import MatchConfig
     taskspec.process_default("OMP_NUM_THREADS", "1")
+    # X1RT 11-03: the match's drawing (its tile processes, its lossless PNG level), as a realtime practice world's:
+    # javelin's frame took 21 ms here at the default level 6, 7 ms in the match at its level 0
+    ob = spec_mod.load(plugin).get("observation") or {}
+    for name, val in (("RO_CAMERA_PROCS", ob.get("render_procs")), ("RO_PNG_LEVEL", ob.get("png_level"))):
+        if val is not None:
+            taskspec.process_default(name, str(val))
     try:
         w = PracticeWorld(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene, first)
         conn.send((200, {"seats": list(w.mine), "now": w.now(), **w.by_seat()}))
