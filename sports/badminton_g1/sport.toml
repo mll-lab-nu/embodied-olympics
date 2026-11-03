@@ -10,7 +10,10 @@ name = "badminton_g1"
 title = "Robot badminton (Unitree G1)"
 summary = "robot singles badminton with Unitree G1 humanoids in real time (slowed down), on a small court (the BWF court's lengths x 0.4, the net at its BWF height 1.524 m): each G1 (1.32 m, held to Unitree's motor limits; at the skill layer its legs walk on FALCON's walking policy, at the joint layer nothing is given: every one of its 29 joints is the program's) holds a 0.675 m racket in its right hand and sees only through its two head cameras; a point-mass shuttle with the real shuttle's quadratic drag (terminal speed 6.8 m/s) and no bounce; the racket meets it by a rigid-body impact (restitution 0.52, friction 0.4, the robot's effective mass at the contact: no gain); rally scoring, one game to 11; the players serve (the rally winner serves next): the server tosses the shuttle and hits it below 1.15 m into the diagonal service court; format match: you against the platform's reference G1 (the same body and skill layer, your timing and your camera's information), format duel: two players"
 protocol = "realtime"
-revision = "badminton-g1-7+core-0.4"   # 7 (OURGAPS 11-03, Chi via the coordinator): the match's 400th hit ends the rally (a let)
+revision = "badminton-g1-9+core-0.4"   # 9 (G1PPTWIN 11-03, Chi): the practice player plays its rallies with a controller
+                                      # trained in the GPU twin (twinstroke:TwinStrokePartner, every control step;
+                                      # screening/pptrain_g1twin_1103_zh.md); 8 is PR #624 (G1GATE), whichever merges first
+                                      # 7 (OURGAPS 11-03, Chi via the coordinator): the match's 400th hit ends the rally (a let)
                                       # and the match at once (match.py _hit_cap; before, MAX_HITS was checked only at a
                                       # point's end, so a rally had no finite length); [termination] declared from the rules;
                                       # [safe_action] declared per track

@@ -43,6 +43,7 @@ SERVE_P = 0.45
 CONT_P = 0.75
 BANK_P = 0.5                 # rally shots from the self-play bank (once it holds BANK_MIN)
 BANK_MIN = 4000
+W_DEEP, W_AWAY, W_MARGIN, W_BAD = 1.5, 1.5, 0.0, 0.0   # good-return bonuses: depth, far from the incoming shot's origin, inside the lines
 REAL_SERVE_P = 0.6           # serves from the measured G1 serves (--bank) instead of ShotSampler
 RECV_STANCE = {True: (0.15, 0.3), False: (-0.05, 0.0)}    # engref RECV_STANCE, from the serve spots
 SPOT = {True: (0.268, -1.6), False: (-0.768, -1.6)}
@@ -382,6 +383,8 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, bank_path: st
             d = torch.linalg.vector_norm(self._rk - tw.shuttle_pos, dim=-1)
             depth = (tw.ret["end"][:, 1] / self.court.Y).clamp(0, 1)
             away = (torch.linalg.vector_norm(tw.ret["end"][:, :2] - self.origin, dim=-1) / 2.0).clamp(0, 1)
+            e = tw.ret["end"]
+            margin = (torch.minimum(self.court.X - e[:, 0].abs(), self.court.Y - e[:, 1]) / 0.25).clamp(0, 1)
             vo = tw.hit["v_out"]
             a, la = self.actions, self.last_actions
             y = self.st["root_pos"][:, 1]
@@ -391,8 +394,10 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, bank_path: st
                 "hit": 2.0 * hit.float(),
                 "forward": 1.0 * hit.float() * ((vo[:, 1] / 6.0).clamp(-1, 1) + (vo[:, 2] / 6.0).clamp(-0.5, 0.5)),
                 "good": 5.0 * good.float(),
-                "deep": 1.5 * good.float() * depth,
-                "away": 1.5 * good.float() * away,
+                "deep": W_DEEP * good.float() * depth,
+                "away": W_AWAY * good.float() * away,
+                "margin": W_MARGIN * good.float() * margin,
+                "bad": -W_BAD * (hit & ~good).float(),
                 "recover": 1.0 * recovered.float(),
                 "body": -1.0 * (miss & (tw.event == SG.BODY)).float(),
                 "fell": -6.0 * fell.float(),
@@ -480,9 +485,17 @@ def main(argv=None):
     ap.add_argument("--serve-p", type=float, default=None)
     ap.add_argument("--real-serve-p", type=float, default=None)
     ap.add_argument("--cont-p", type=float, default=None)
+    ap.add_argument("--w-deep", type=float, default=None)
+    ap.add_argument("--w-away", type=float, default=None)
+    ap.add_argument("--w-margin", type=float, default=None)
+    ap.add_argument("--w-bad", type=float, default=None)
     ap.add_argument("--init-from", default=None, help="a model_<it>.pt of another run: its weights, a fresh run here")
     a = ap.parse_args(argv)
-    global SERVE_P, REAL_SERVE_P, CONT_P
+    global SERVE_P, REAL_SERVE_P, CONT_P, W_DEEP, W_AWAY, W_MARGIN, W_BAD
+    W_BAD = W_BAD if a.w_bad is None else a.w_bad
+    W_DEEP = W_DEEP if a.w_deep is None else a.w_deep
+    W_AWAY = W_AWAY if a.w_away is None else a.w_away
+    W_MARGIN = W_MARGIN if a.w_margin is None else a.w_margin
     SERVE_P = SERVE_P if a.serve_p is None else a.serve_p
     REAL_SERVE_P = REAL_SERVE_P if a.real_serve_p is None else a.real_serve_p
     CONT_P = CONT_P if a.cont_p is None else a.cont_p
@@ -515,6 +528,7 @@ def main(argv=None):
         print(json.dumps({"eval": evaluate(env, a.eval, lambda o: pol(o)), "policy": a.resume}), flush=True)
         return
     t1 = time.time()
+    last_save = done
     while done < a.iters and time.time() - t1 < 60 * a.minutes:
         env.stats = env._zero_stats()
         run.learn(10, init_at_random_ep_len=False)
@@ -523,7 +537,8 @@ def main(argv=None):
         print(json.dumps(row), flush=True)
         with open(os.path.join(out, "curve.jsonl"), "a") as fh:
             fh.write(json.dumps(row) + "\n")
-        if done % 50 == 0:
+        if done - last_save >= 50:
+            last_save = done
             run.save(os.path.join(out, f"model_{done}.pt"))
             export(run, os.path.join(out, "policy.npz"))
             torch.save(env.sp_bank[:env.sp_n].clone(), os.path.join(out, "spbank.pt"))
