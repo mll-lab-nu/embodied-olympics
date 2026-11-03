@@ -37,7 +37,11 @@ import os
 import numpy as np
 from PIL import Image
 
-import simplify
+try:
+    import simplify                     # the platform's own (the sport's directory)
+    CTRL_S = simplify.CTRL_S
+except ImportError:                     # a seat's solution ships this file alone: the release's control step, 20 ms
+    CTRL_S = int((os.environ.get("RCB_BB_CTRL_MS") or "20").strip()) / 1000.0
 
 # ------------------------------------------------------------------------------------------- the rules' facts (/spec)
 G = 9.81
@@ -55,7 +59,7 @@ CONTACT_X = 0.28                        # m: where a swing's sweet spot meets th
 SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact, at the least and the most (the
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
-DT = simplify.CTRL_S                    # s: the control step (an image's time from its frame's step)
+DT = CTRL_S                             # s: the control step (an image's time from its frame's step)
 MARGIN = (-0.08, 0.05)                  # m outside the zone it still swings at (two strikes: the second); before two
                                         # strikes it takes all but the zone's core (wild pitchers walk or hit it)
 PITCH_SPEEDS = (8.5,)                   # m/s (from the 6.5 m rubber; the slower, the less D9 scatter: at 9-10 m/s a
@@ -890,7 +894,7 @@ def acts_of(cmds, budget: int = REQUEST_BYTES) -> list:
 
 OPEN_SWING_LEAD = 0.1                   # s: the open reference's swing before its table's contact time: its rows joining
                                         # from the arms' targets, and its command's way to the world
-PITCH_AHEAD = simplify.steps(0.5)       # control steps: in real time (OpenReference.play) its pitch's plan starts this
+PITCH_AHEAD = int(round(0.5 / DT))      # control steps: in real time (OpenReference.play) its pitch's plan starts this
                                         # much later than the skill's own k0 (the view's step + the table's still, 30):
                                         # at x1 the plan's first part reached the world 4-34 steps after the view, 0.3 s
                                         # at most before its k0, and a part later than its k0 is refused (11-02, ro-bb-x1)

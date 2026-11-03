@@ -5,7 +5,7 @@ the user's decision of 2026-11-01). An environment variable of the simulator for
                     step, unitree_rl_gym's deploy_mujoco simulation_dt 0.002) or 1 (the step up to g1-11's first
                     candidate, its own tables, with the 10 ms control step; set, the match is that world bit for bit).
     RCB_BB_CTRL_MS  control step in ms (task 46): 20 (default: one plan row, one observation and one camera frame per
-                    20 ms, the arbiter interpolating the targets between rows over the physics steps, as at 10 ms) or
+                    20 ms, each row held over its step's physics steps by the arbiter, as at 10 ms: a zero-order hold) or
                     10 (the 10 ms control step up to task 46, its own tables; set, the match is that world bit for bit).
 """
 from __future__ import annotations
