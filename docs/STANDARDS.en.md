@@ -36,7 +36,7 @@ Host Python must be >= 3.11 (the tools use `tomllib`).
 
 ### R.1 The match machine
 
-**[11-02] A match must run on one 48-vCPU machine (a hard requirement)** (3 L3 cache domains of 16 vCPU). The table gives the default split; if x1 cannot be reached with it, the parts' CPU counts can be adjusted (e.g. a few more for the world, fewer for the platform seat), but the total must still fit this 48-vCPU machine. Bring the measurements and discuss it with us first; the platform makes the change. 1 vCPU = one hardware thread (with SMT one physical
+**[11-02] A match must run on one 48-vCPU machine (a hard requirement)** (3 L3 cache domains of 16 vCPU; formats with more than 2 player seats use a 96-vCPU machine, see the exception below). The table gives the default split; if x1 cannot be reached with it, the parts' CPU counts can be adjusted (e.g. a few more for the world, fewer for the platform seat), but the total must still fit this 48-vCPU machine. Bring the measurements and discuss it with us first; the platform makes the change. 1 vCPU = one hardware thread (with SMT one physical
 core = 2 vCPU).
 
 | Part | vCPU | Memory | pids limit | GPU | Set in | Can a sport change it? |
@@ -49,8 +49,13 @@ core = 2 vCPU).
 
 - A duel (two player seats): 16 + 16 + 12 + 2 = 46 <= 48. One player seat against a platform opponent: 16 + platform
   seat + 12 + 2.
-- Formats with more than 2 player seats (drone race, team formats) do not fit one machine; the TaskSpec marks
-  `fits = false` and this version sets no machine for them.
+- **Exception (Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine)**: the c4d-highcpu-96 class
+  (6 L3 domains of 16 vCPU). Every seat keeps its 16 vCPU (one whole L3 domain) and the world its 12; e.g. the drone
+  heat 3 x 16 + 12 + 2 + 3 = 65 and the final 4 x 16 + 12 + 2 + 4 = 82, both <= 96. The TaskSpec's `machine` says
+  `machine_vcpu = 96`, `machine_class = "c4d-highcpu-96"` and `fits` against 96 (set in `framework/task/defaults.toml
+  [machine.multi]`). Such a task's compose has no default cpusets; `tools/pool_alloc.py` places the seats on the host's
+  L3 domains. Duels and single-seat formats keep the 48-vCPU machine. Engineer team formats with one seat per robot
+  still have no machine (Chi 10-31); a format that does not fit 96 either (e.g. 6 seats, 110) is marked `fits = false`.
 - Minimums for outside users only (never the official setting): the minimum stable seat `[seat.min_cpus]` Athlete 4 /
   Engineer 8 (a sport that differs writes `sport.toml [machine] min_seat_vcpu`); the minimum stable world
   `[machine] min_world_vcpu` and its render config `min_render` (VCPUMIN measurement; `"VCPUMIN"` when not measured).
