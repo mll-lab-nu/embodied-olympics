@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:ed01b9ec97e04c06a482d8f5768f682b0cfe006f62f43f56385864425e73293e",
+   "digest": "sha256:755ef352964841cd4d4d6586884dae7310c053b50117ab261b02b299084e423e",
    "ref": "tabletennis_g1-judge@g1tt-11+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e85b7642d44e4d0bc75d2fc72d2a4c9ea54ffab363525f93c00b670610246664",
+   "digest": "sha256:902536e4998749334b0bbe582cf50c3d7fa43dd9161854e185aaaede7586af63",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:4e5a7af9c2629999a1c8d87cd0215b1b8eda0f5dc52f2c92b4513a785895b7ed",
+   "digest": "sha256:2abbf0ed82954a654368a22ea692eb279e52cc2a317f2ae9c78dfbe109cc4dc8",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-11+core-0.5"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:94bb83137a531e0eed56b25bc81ab94fed066bb2aa6b9b69ba61c5a41d8d0528",
+   "digest": "sha256:5a0f1309d90bf604e2e54cb11c50e867b2b92cc3426eb0d626de3de3af827415",
    "in": "seat_runtime",
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8e8cdf42e3b4783f41b3993e028f1fd3d545e2c95bbfe425e25bbe77237aea9f",
+   "digest": "sha256:f464a1a54a13315f9f9897ff1491f0055737dcbe5374f8c57ecd9f601f8d0181",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "tabletennis_g1-toolkit@g1tt-11+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:e150e8bc828c44c237f64d33ccf3e18de13411590b6ce537317817a8c6da5aea",
+   "digest": "sha256:15b16d24ad97af50dea9635d325395a5546ed2fa227205505dd8186c52aa41b0",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:13fe4aebf3741cdbd0316bb24c905943d463afa99ca76f6319faecd47317e420",
+   "digest": "sha256:5f5fad0a2cc32bbd7da1bb0c0f3a16394840e20593cc38567660f95a4e5eb6be",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-11+core-0.5"
   }
