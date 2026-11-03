@@ -72,6 +72,8 @@ TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to t
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
                                                     # (MODES rescue_s, a third of a shorter turn at most): half its
                                                     # look-ahead, half its rehearsals
+RESCUE_MIN_S = 30.0                                 # s: no rescue with a smaller share (a turn under 90 s: its time
+                                                    # all to the ranked candidates; one is 25-40 s on a cluster A core)
 BIAS_N, BIAS_MIN = 8, 3                             # first rehearsals' aim misses a bridge's bias is the median of
 WORKERS = os.environ.get("PP_WORKERS")              # worker processes (else MODES workers at most, one a core it may
                                                     # use: pp_pool.cores; one: none, its candidates rehearsed here)
@@ -180,7 +182,7 @@ class Player:
             self.note.update(ranked_s=round(time.monotonic() - t0, 1),
                              cue=None if bih else [round(float(x), 3) for x in balls["cue"]])
         more = brk and self.M["break_rehearsals"] is not None   # the break: the turn's work and more rehearsals
-        rescue = self.M["rescue"] and not brk
+        rescue = self.M["rescue"] and not brk and self.wall / 3 >= RESCUE_MIN_S
         w0 = K.WORK[0]
         self.legal = None                           # a rehearsed stroke not confirmed but legal in every draw
         keep = min(self.M["rescue_s"], self.wall / 3) if rescue else 0.0   # the rescue's share
@@ -295,13 +297,14 @@ class Player:
                 log = []
                 plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, here, log=log,
                                         deadline=t0 + wall, work_cap=K.WORK[0] + work(),
-                                        far_ok=c.call is not None or brk, accept=accept, rehearsals=reh, bias=bias)
+                                        far_ok=c.call is not None or brk, accept=accept, rehearsals=reh, bias=bias,
+                                        late_ok=self.M["legal_fallback"])
                 self._learn(log, bias)
                 yield c, here, plan, out, log
             return
         jobs = ((c, dict(cue=(float(c.cue[0]), float(c.cue[1])), aim=c.aim, v=c.v, here=here, deadline=t0 + wall,
                          work=work(), far_ok=c.call is not None or brk, accept=spec(c, here), rehearsals=reh,
-                         bias=bias)) for c, here in wanted())
+                         bias=bias, late_ok=self.M["legal_fallback"])) for c, here in wanted())
         for c, (plan, out, log, w) in self.pool.ordered(jobs):
             K.WORK[0] += w
             self._learn(log, bias)

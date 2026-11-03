@@ -58,7 +58,7 @@ def attempt(job):
     w0, log = K.WORK[0], []
     plan, out = K.plan_shot(_B, job["cue"], job["aim"], job["v"], job["here"], log=log, deadline=job["deadline"],
                             far_ok=job["far_ok"], work_cap=w0 + job["work"], accept=accept(*job["accept"]),
-                            rehearsals=job["rehearsals"], bias=job["bias"])
+                            rehearsals=job["rehearsals"], bias=job["bias"], late_ok=job["late_ok"])
     return plan, out, log, K.WORK[0] - w0
 
 

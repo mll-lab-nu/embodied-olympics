@@ -664,7 +664,7 @@ def measure(plan, pos, full=False):
 
 
 def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadline=None, far_ok=False,
-              work_cap=None, accept=None, rehearsals=REHEARSALS, bias=None):
+              work_cap=None, accept=None, rehearsals=REHEARSALS, bias=None, late_ok=False):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
@@ -673,13 +673,29 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
     line is the shot's, whatever the stance). far_ok: a clean stroke off the aim or speed (beyond PHI_OK, V_OK) will
     do too, when nothing nearer rehearsed (the caller plays its measured state out, pp_plan.confirm). accept(report):
     a clean stroke it accepts ends the rehearsals at once. bias {bridge: deg}: the aim's usual miss with that bridge
-    (its first rehearsals'), taken off the aim it builds first."""
+    (its first rehearsals'), taken off the aim it builds first. late_ok: out of time or work, the cleanest whole
+    stroke rehearsed so far (a settle's whole run too, CFG merge) rather than none."""
     log = log if log is not None else []
     late = lambda: (deadline is not None and time.monotonic() > deadline) or \
         (work_cap is not None and WORK[0] >= work_cap)   # noqa: E731
+    kept = None                                    # (cost, plan, out): the cleanest whole stroke rehearsed (late_ok)
+
+    def clean(plan, out):                          # a whole stroke's run: its cost, None if not clean
+        nonlocal kept
+        if not (out["contact"] and out["fell"] is None and not out["touched"] and out.get("in_groove")
+                and (out.get("bridge_load_n") or 0.0) >= 0.5):
+            return None
+        e_phi = (out["phi"] - aim_deg + 180.0) % 360.0 - 180.0
+        cost = abs(e_phi) + 5 * abs(out["V0"] / speed - 1.0) + A_W * abs(out["a"] if CFG["side"] else 0.0)
+        if kept is None or cost < kept[0]:
+            kept = (cost, plan, out)
+        return cost
+
+    def out_of_time():
+        return (kept[1], kept[2]) if late_ok and kept is not None else (None, "out of time")
     for bridge, grip, dn in ((b, gr, n) for b in bridges for gr in GRIPS[b] for n in D_NOTCH[b]):
         if late():
-            return None, "out of time"
+            return out_of_time()
         if any(isinstance(x, tuple) and x[0] == "stroke" and isinstance(x[3], dict) and
                any(t.get("by") == "cue" for t in x[3].get("touched") or []) for x in log):
             return None, "the cue touches another ball"
@@ -693,9 +709,11 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
         first = None                               # the settle's whole run of the plan it settled with (CFG merge)
         for _ in range(SETTLE_ITERS):              # the address: the notch and the grip point where they belong
             if late():
-                return None, "out of time"
+                return out_of_time()
             M = measure(plan, pos, full=CFG["merge"])
             out, Na, Ga = M["out"], M["notch"], M["grip"]
+            if CFG["merge"]:
+                clean(plan, out)
             if out["fell"] is not None or out["refused"] is not None or out["touched"]:
                 log.append(("stroke", None, None, {"touched": out["touched"], "fell": out["fell"]}))
                 break
@@ -732,15 +750,13 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
                 break
         if plan is None:
             continue
-        best = clean = None
+        best = cleanest = None
         side = 0.0                                 # m: the cue line moved left by the tip's measured miss to the right
         for _ in range(rehearsals):                # the stroke: its direction, speed and line
             if late():
                 break
             out, first = (first, None) if first is not None else (rehearse(plan, pos), None)
-            ok = out["contact"] and out["fell"] is None and not out["touched"] and out.get("in_groove") \
-                and (out.get("bridge_load_n") or 0.0) >= 0.5
-            if not ok:
+            if clean(plan, out) is None:
                 log.append(("stroke", plan.k_hold * DT, plan.k_contact * DT,
                             {k: out.get(k) for k in ("contact", "fell", "touched", "refused", "in_groove",
                                                      "bridge_load_n")}))
@@ -753,8 +769,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
             cost = abs(e_phi) + 5 * abs(e_v) + A_W * abs(e_a)
             if near and (best is None or cost < best[0]):
                 best = (cost, plan, out)
-            if clean is None or cost < clean[0]:
-                clean = (cost, plan, out)
+            if cleanest is None or cost < cleanest[0]:
+                cleanest = (cost, plan, out)
             if accept is not None and accept(out):
                 return plan, out
             if abs(e_phi) < 0.08 and abs(e_v) < 0.03 and abs(e_a) < A_DONE:
@@ -772,10 +788,10 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
             if plan is None:
                 break
         if best is None and far_ok:
-            best = clean
+            best = cleanest
         if best is not None:
             return best[1], best[2]
-    return None, "no stroke reaches"
+    return out_of_time() if late_ok and late() else (None, "no stroke reaches")
 
 
 def configure(hand_above=True, side=True, cue_above=CUE_HIGH, merge=True):

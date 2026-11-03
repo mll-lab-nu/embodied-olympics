@@ -147,6 +147,23 @@ def test_look_ahead():
     assert all(P.K.reachable(x.cue, x.aim) for x in c), c
 
 
+def test_out_of_time():
+    """Out of work after its first whole stroke (the settle's run), a strong turn keeps that stroke (late_ok: played
+    out and sent if legal) where l1 has none."""
+    import pp_plan as P
+    import pp_stroke as K
+    pos = {"cue": (0.30, 0.30), "3": (0.50, 0.50), "8": (0.70, 1.50), "12": (0.80, 1.80)}
+    c = P.rank({"your_group": "solids", "opponent_group": "stripes", "balls_on_table": ["3", "8", "12"]}, pos)[0]
+    B = K.Builder()
+    for late_ok in (True, False):
+        plan, out = K.plan_shot(B, tuple(c.cue), c.aim, c.v, pos, far_ok=True, work_cap=K.WORK[0] + 2,
+                                late_ok=late_ok)
+        if late_ok:
+            assert plan is not None and out["contact"], out
+        else:
+            assert plan is None and out == "out of time", out
+
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in dir() if n.startswith("test_")]
     for n in names:
