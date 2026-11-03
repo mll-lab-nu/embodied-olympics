@@ -46,8 +46,16 @@ def png_level() -> int:
         return 6
 
 
+try:                                   # ISA-L's zlib (the isal package, when the sim image has it): the same zlib
+    from isal import isal_zlib as _deflate      # stream (a standard PNG IDAT), levels 0-3, several times faster
+    DEFLATE_MAX = 3
+except ImportError:
+    _deflate, DEFLATE_MAX = zlib, 9
+
+
 def png(img: np.ndarray, level: int | None = None) -> bytes:
-    """A minimal RGB8 PNG encoder (no imaging library needed in the sim)."""
+    """A minimal RGB8 PNG encoder (no imaging library needed in the sim); lossless at every level and with either
+    deflate (ISA-L's levels stop at 3: a higher level is drawn as 3)."""
     level = png_level() if level is None else int(level)
     img = np.ascontiguousarray(img, dtype=np.uint8)
     h, w = img.shape[:2]
@@ -57,7 +65,7 @@ def png(img: np.ndarray, level: int | None = None) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
 
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, level)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", _deflate.compress(raw, min(level, DEFLATE_MAX))) + chunk(b"IEND", b""))
 
 
 def reply_job(m, spec: dict | None, columns: int) -> dict | None:
