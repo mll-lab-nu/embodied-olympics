@@ -41,6 +41,7 @@ SCHEDULE_TEXT = {
                             "one after another",
     "grand_prix@1": "a series of races between the entrants",
     "open_board@1": "an open board: every entrant plays the platform's opponent on the same seeds",
+    "open_board_serial@1": "a series: every entrant plays the same seeds in the same order, one match after another",
     "ladder@1": "a ladder: every entrant plays the platform's opponent levels in turn",
     "heats_final@1": ("a time trial ranks the entrants, snake-seeded heats follow, and the best of each heat fly a "
                       "final"),
@@ -103,16 +104,23 @@ def series_length(comp: dict) -> int | None:
             per[b] = per.get(b, 0) + 1
         counts = {per.get(n, 0) for n in names}
         return counts.pop() * cycles if len(counts) == 1 and 0 not in counts else None
+    if strategy == "open_board_serial@1":           # every line plays the whole seed list
+        from . import seeds as seeds_mod  # noqa: PLC0415
+        try:
+            return len(seeds_mod.parse(p.get("seed_refs", p.get("seeds")))) or None
+        except seeds_mod.SeedError:
+            return None
     return None
 
 
-def series_sentence(n: int | None) -> str:
-    """Mechanism A: the series' length and that every match of it counts (goals, never technique)."""
+def series_sentence(n: int | None, solo: bool = False) -> str:
+    """Mechanism A: the series' length and that every match of it counts (goals, never technique). `solo`: a series
+    with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good result is."""
     head = (f"The series has {n} official matches for you" if n else "The series has several official matches for "
             "you")
+    done = "a good result in one match" if solo else "a match you have won"
     return (head + "; `game spec` says which one this is. Your final ranking counts the results of the whole series, "
-            "every match as much as the others, so a match you have won does not finish your work: the next one "
-            "still counts.")
+            f"every match as much as the others, so {done} does not finish your work: the next one still counts.")
 
 
 def brief(comp: dict, ts: dict) -> dict:
@@ -143,7 +151,7 @@ def brief(comp: dict, ts: dict) -> dict:
                 "ones (Continuity, below)." if persistent else
                 "fresh competition: every match starts from a clean seat.")]
     if persistent:                                  # PERSISTIMPL 11-02, mechanism A: the tournament objective
-        setup.append(series_sentence(series_length(comp)))
+        setup.append(series_sentence(series_length(comp), solo=not agents))
     if agents:
         setup.append("Your opponents are agents like you: they carry their state over between their matches and keep "
                      "improving from match to match." if persistent else "Your opponents start each match fresh too.")
