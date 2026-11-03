@@ -404,6 +404,10 @@ episodes = "golden"
 max_units = 16
 max_unit_sim_s = 30.81                # 0.81 s + 30 s (g1tt-8 declared 30.82: 16 x 30.82 > max_sim_s, the bound test failed)
 max_sim_s = 492.96                    # 16 x 30.81 s (= max_units x max_unit_sim_s)
+typical_sim_s = 40                    # B2.3 (the instructions' "about N", framework/task/instruction.py match_duration):
+                                      # a game to 5 took 13-46 s of game time in the 4 model matches (11-01 / 11-02,
+                                      # 1350-4626 steps) and 26-74 s in the reference goldens
+typical_units = 9                     # points in a typical game (5:0 to 7:6 in those matches: 5-13)
 
 # agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 7200 s start limit + the 0.2 s
 # barrier lead + a 300 s review per unit (16; framework/task/spec.wall_bound counts every unit, though a let reviews
