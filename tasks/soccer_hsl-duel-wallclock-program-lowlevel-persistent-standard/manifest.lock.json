@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:722eb0868d923001495b7f77e6b666542635d5ab057b8753e8ed3e498ae9f291",
+   "digest": "sha256:635635a758ce6856981014339c1e744ae65a0fe28893d87d60000ae00ca958cc",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:740ed7f2806925f729afd2c5e7e59a16b7ea4f34ec61c01f294103d0864d70b9",
+   "digest": "sha256:f788eb991e3e1926241108e09ad6eb7c63894606f6ba13821a738d24098624e1",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:1d22f893cdc651fb3d4c6a6f0e18aaf18b162277a4433e43fd0902f08ead000b",
+   "digest": "sha256:64604ffb970130389627e68b7339ede92624b21d126d78b5f3696cace18440e2",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-15+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-15+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:b9ad509defcc65d77b2358c31364a68705044b2addf1f45eee16426b5290f2c5",
+   "digest": "sha256:fc332ea60ef5c5ee7d85015a0effe49ff5298628eb76818d0cc3031ff8ffd3c7",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-15+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d63c13b13f59a8efc2ff1f1ed729c10ccbc05dbd39af9b0d6ea9d2fb8e015f87",
+   "digest": "sha256:5c5053725eb5e8ac01836136bc3f217baa4c551abc90112ce870b935eacf2a89",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",

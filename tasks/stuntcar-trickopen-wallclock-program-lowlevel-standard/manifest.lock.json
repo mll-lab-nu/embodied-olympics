@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d9f4332a25959bc5f439b9889b95540a6047b2d965ab176098ca8305a27f5154",
+   "digest": "sha256:62f61c2db6a20c0f994fa4c5ccfa85dedddac589a8600d6e0404fe98fdb96b6c",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:9797e70b41ac46890973f38b991e1af9dc1d2a58fa4dd955616de64048910525",
+   "digest": "sha256:4c7340982cfc269091c22a7e48a5416936894aa421b45c5be42ce7b345138f4a",
    "ref": "stuntcar-judge@stuntcar-14+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4f6f559ea7d3437f0be28b4fe291e4a6fd2978c7269a0eceb7e1a95bfe504093",
+   "digest": "sha256:a2acf30cd3c5240af698defca73a5213f8055d54e3046d41d530a017cbd869ee",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-14+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:c9c0552a110ab9120bcc34749d331f71154028b4f9d1b02aa82f853943e5e2e2",
+   "digest": "sha256:ea96cc8d90f030a8ac4d2a93b24195ea3d11566e6ceb76a8f13bcc029dd93744",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-14+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2735a31efdac5ef75a96345bd049c71fdccbb767bd5a60e11ba080a5d9a00791",
+   "digest": "sha256:32a9e1f4a4af635acd655727d30464c958ab935f06c2b769e64ff4f997ad8d26",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

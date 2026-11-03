@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2f0ba39c0e558e5abaa5353f598113b60b65b333a91f2ae9aac74002acd1770f",
+   "digest": "sha256:a8cf26ffc51d15666389d52a9d0a0512a6f41095c9f0806a73e7716d6baae52f",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:a5f581578e8519579198f6249540975306e0fcbf33d929c3be658af9778281d5",
+   "digest": "sha256:c4ca3244a8c682078a59bbef79343c4f24e3108df235850464a33c54d6487dcc",
    "ref": "drone-judge@drone-race-19+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ce21d043661a620318bd9e9e3980b085a38151726ce7d514f93ef68e61911f04",
+   "digest": "sha256:2e486157990ca388bbdb50aca770a2fb0d578b79a3dbd09da1da72a9f14801c1",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-19+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:6741ea42e41209c52838912a376ecf2f4eee250dda19bf6f0e5164dba0c3abc3",
+   "digest": "sha256:88fd51ead8d332b186284b2ad0470f8f920ebc8ba6c434aec0121d9635b957a0",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-19+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c6b0d7a25cc4a612b991c1aa5f1edfdcb4b5c4b3f4ce3100d3723db06a89f8de",
+   "digest": "sha256:f0634e5cf2172c4010b8240d24dcc7fb54cbabbc87a891f59ef84afcf5eed1e7",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

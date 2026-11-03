@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:05493b106af7560ba754a00e980fba702b9053e8ce2974ccff436418ed39b304",
+   "digest": "sha256:42a05b833940e46727d352c37929d5d858452e1866194430ebe862e0cd72c3cc",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.21"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:1ec423411b44c24d7e5c0a0a927b373b91e29f070f3c40506862cd3b70990dee",
+   "digest": "sha256:fda99ab6dc52b1b856bdbbcd013bd9c352cc259a7c28afd51ff4c5bad51466a4",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f7eaa59f794ec1b207fa6070d9e38a37715bb7484713e2e25bf6f45d08148ca6",
+   "digest": "sha256:cc5ce8a554eb107d5d7e7b9b0a90f06e5fff20b1f25c1b01822312c65a2fe0f7",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "practice_world": {
-   "digest": "sha256:e71e7e3ee54a409385d4ad5f019c629cb0dc0fffbcefff0bbd71a7dd10b0e560",
+   "digest": "sha256:d3c92c899a7a5fe88e408fa3be8ca81723c2d535127f905c5167bf8ed943777f",
    "in": "official_runtime",
    "ref": "beachvolleyball-practice-world@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.21"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:5a527ec6b76b1f1936754e58498e6ea4d35cdbbc921b04e7e24ae7e4ff2e12df",
@@ -39,7 +39,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aab73810c5b51d18c05f61f59ec41170b87c178c841a5f13b11feaf847548627",
+   "digest": "sha256:6154fa0573f4a76f52b0d630cc5eb48f35d25288f7a641bac1ab6e8e8b68ebbf",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.21",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
