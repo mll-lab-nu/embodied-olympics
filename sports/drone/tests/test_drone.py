@@ -989,7 +989,7 @@ def test_practice_player_and_self_worlds():
     c = SPORT.practice_config(heat, "B", "practice_player", 5, {"first": "opponent"})   # revision 20
     assert (c.format, c.seats, c.first) == ("heat", ("A", "B", "C"), "C") and SPORT.practice_seats(c, "B") == ("B",)
     assert set(SPORT.build(c).ev.heat.races) == {"A", "B", "C"}
-    c = SPORT.practice_config(final, "D", "practice_player", 5, {"practice_player": "fair"})
+    c = SPORT.practice_config(final, "D", "practice_pilot", 5, {"practice_player": "fair"})
     assert c.seats == ("A", "B", "C", "D") and c.first == "D" and SPORT.practice_seats(c, "D") == ("D",)
     assert c.params["practice"]["mode"] == "fair"
     for cfg, opp in ((heat, "self"), (racing, "practice_player"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
@@ -1001,11 +1001,12 @@ def test_practice_player_and_self_worlds():
             pass
     dw = _toml()["devworld"]
     assert all(not x.startswith("L") and x != "opponent" for v in dw["opponents_by_format"].values() for x in v)
-    assert dw["practice_player"]["official"] is False and dw["practice_player"]["level"] == "high"
+    assert dw["practice_player"]["official"] is False and dw["practice_player"]["level"] == "low"   # the racer (rev. 21)
+    assert dw["practice_player"]["variants"]["practice_pilot"]["level"] == "high"
 
 
 def test_practice_partner_flies_from_its_own_view():
-    """The practice player (practice_player/: partner.py, the strong pilot pilot.py, the moderate one moderate.py) is a
+    """The practice pilot (opponent practice_pilot since drone-race-21; practice_player/: partner.py, the strong pilot pilot.py, the moderate one moderate.py) is a
     player program: it imports neither the simulator nor an official module, and from a practice duel world's own
     observation (state + FPV image) it sends valid fly commands in both modes (drone-race-19, PRACTICEMAX: strong by
     default, scene practice_player moderate); the mode reaches the practice player's /spec only."""
@@ -1027,7 +1028,7 @@ def test_practice_partner_flies_from_its_own_view():
     from core import local
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
     for scene, mode in ((None, "strong"), ({"practice_player": "fair"}, "fair"), ({"practice_player": "moderate"}, "moderate")):
-        c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
+        c = SPORT.practice_config(duel, "A", "practice_pilot", 3, scene)
         m = SPORT.build(c)
         m.step()
         assert ("position" in m.observe("B")["robot"]) == (mode != "fair") and "position" not in m.observe("A")["robot"]
@@ -1035,7 +1036,7 @@ def test_practice_partner_flies_from_its_own_view():
         assert sp["practice_player"] == {"mode": mode} and "practice_player" not in local.seat_spec(SPORT, c, "A", m, PLUGIN)
         assert partner.Partner(sp, "B", 3).mode == mode
     try:
-        SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "L3"})
+        SPORT.practice_config(duel, "A", "practice_pilot", 3, {"practice_player": "L3"})
         raise AssertionError("scene practice_player must be strong or moderate")
     except Refused:
         pass
@@ -1047,7 +1048,7 @@ def _partner_flies(scene):
     import partner
     from core import local
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
-    c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
+    c = SPORT.practice_config(duel, "A", "practice_pilot", 3, scene)
     m = SPORT.build(c)
     views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
     p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
@@ -1323,3 +1324,108 @@ def test_revision_is_the_declared_one():
     """final.json and the episode header carry sport.toml's revision (it was a hard-coded "drone-race-11+core-0.2")."""
     with open(HERE / "sport.toml", "rb") as f:
         assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
+
+
+def test_practice_racer_flies_heat_and_race_worlds():
+    """drone-race-21: in a heat (race) practice world against the practice player, the practice racer flies every
+    other drone: each of its drones reads the true state and `truth_world` with every other drone; the practising seat
+    reads neither; the racer takes the nearest flying drone as the one its policy sees."""
+    heat = MatchConfig(sport="drone", format="heat", seats=("A", "B", "C"), seed=1, first="A", action_level="low")
+    final = MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A", action_level="low")
+    for cfg, me in ((heat, "B"), (final, "C")):
+        c = SPORT.practice_config(cfg, me, "practice_player", 7, None)
+        assert SPORT.practice_seats(c, me) == (me,) and "mode" not in c.params["practice"]
+        m = SPORT.build(c)
+        m.step()
+        mine = m.observe(me)
+        assert "truth_world" not in mine and "position" not in mine["robot"]
+        for s in c.seats:
+            if s != me:
+                o = m.observe(s)
+                assert "position" in o["robot"]
+                assert sorted(x["seat"] for x in o["truth_world"]["others"]) == sorted(x for x in c.seats if x != s)
+    import sys
+    if not (HERE / "practice_player" / "racer.py").is_file():
+        return
+    sys.path.insert(0, str(HERE / "practice_player"))
+    import racer
+    seen = []
+    racer.observe, plain = (lambda course, robot, passed, t, pending, other=None:
+                            seen.append(other) or plain(course, robot, passed, t, pending, other)), racer.observe
+    try:
+        o = m.observe("A")
+        tw = dict(o["truth_world"])
+        near = min(tw["others"], key=lambda x: np.linalg.norm(np.subtract(x["position"], o["robot"]["position"])))
+        racer.Racer({}, "A", 1).act({"state": {**o, "truth_world": tw, "heat": 1, "time_s": 0.0}})
+        assert seen and seen[-1][0] == near["position"]
+    finally:
+        racer.observe = plain
+
+
+def test_practice_racer_is_the_practice_player():
+    """drone-race-21 (Chi 11-03 D1; PPTRAIN): the practice racer (sport.toml [devworld.practice_player],
+    practice_player/racer.py: an RL racing policy, low level, every 3 steps) is the default practice player of formats
+    duel, match, heat and race; its drone's observation has the true state and `truth_world` (the true course and the
+    other drones), the practising seat's never; it imports neither the simulator nor an official module, and from a
+    practice duel world's own observation it sends valid acro commands, deterministically."""
+    import ast
+    import sys
+    dw = _toml()["devworld"]
+    v = dw["practice_player"]
+    assert v["player"] == "racer:Racer" and v["level"] == "low" and v["every"] == 3 and v["truth_state"] is True
+    assert "true course" in v["describe"] and "never" in v["describe"]
+    assert v["variants"]["practice_pilot"]["player"] == "partner:Partner"
+    for f in ("duel", "match", "heat", "race"):
+        assert dw["opponents_by_format"][f][:3] == ["none", "practice_player", "practice_pilot"], f
+    assert dw["opponents_by_format"]["racing"] == ["none"]
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    match = MatchConfig(sport="drone", format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+    c = SPORT.practice_config(match, "A", "practice_player", 4, None)
+    assert c.format == "duel" and SPORT.practice_seats(c, "A") == ("A",) and SPORT.build(c).level == 3
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, {"first": "opponent"})
+    assert c.first == "B" and SPORT.practice_seats(c, "A") == ("A",)
+    try:
+        SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "moderate"})
+        raise AssertionError("scene practice_player is the practice pilot's (practice_pilot) only")
+    except Refused:
+        pass
+    m = SPORT.build(c)
+    m.step()
+    ob, oa = m.observe("B"), m.observe("A")
+    tw = ob["truth_world"]
+    assert "position" in ob["robot"] and "position" not in oa["robot"] and "truth_world" not in oa
+    assert "truth_world" in _toml()["observation"]["fields"]    # else the practice service's whitelist drops it
+    w = m.ev.heat.races["B"].w
+    assert (len(tw["gates"]), len(tw["shutters"]), len(tw["panels"])) == (w.n, len(w.shutters), len(w.panels))
+    assert tw["shutters"][0]["period"] == w.shutters[0].period and tw["gates"][0]["center"] == w.gates[0].center.tolist()
+    assert [o["seat"] for o in tw["others"]] == ["A"] and tw["others"][0]["flying"] is True
+    from core import local
+    assert local.seat_spec(SPORT, c, "B", m, PLUGIN)["practice_player"] == {"mode": "racer"}
+    assert "practice_player" not in local.seat_spec(SPORT, c, "A", m, PLUGIN)
+    if not (HERE / "practice_player" / "racer.py").is_file():
+        return                                         # tools/check's simulator holds no practice_player/
+    src = (HERE / "practice_player" / "racer.py").read_text()
+    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+    assert mods <= {"__future__", "math", "pathlib", "numpy"}, mods
+    sys.path.insert(0, str(HERE / "practice_player"))
+    import racer
+    assert racer.OBS_DIM == 75 and np.allclose(racer.RATE_MAX, race.RATE_MAX) and racer.CENTRE == race.CENTRE
+    assert racer.HALF == race.OPENING / 2
+    views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
+    p = racer.Racer(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    q = racer.Racer(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
+    layer = SPORT.action_layer("low")
+    sent = 0
+    for k in range(1, 91):
+        if k % 3 == 0:
+            vw = views.view("B", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt, "done": False})
+            vw["state"]["truth_world"] = m.observe("B")["truth_world"]
+            vw["state"]["robot"] = m.observe("B")["robot"]
+            body = p.act(vw)
+            assert body == q.act(vw)                    # deterministic
+            if body is not None:
+                m.apply("B", layer.lower("B", layer.parse("B", body, m, {}), None, m)[0])
+                sent += 1
+        m.step()
+    assert sent >= 25 and m.ev.heat.races["B"].passed >= 0 and not m.ev.heat.races["B"].done
