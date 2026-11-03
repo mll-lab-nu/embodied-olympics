@@ -239,6 +239,19 @@ class RunDirectories(unittest.TestCase):
             out = d.advance(DirRunner(runs))
             self.assertEqual(out["recorded"][0]["status"], "resolved")
             self.assertEqual(d.state.rows["DRR-F01"].final_run, "DRR-F01/run-1")
+            # a fixture whose record the ledger refuses is reported as blocked; the other fixtures are still recorded
+            fx2, bad = d.fixture("DRR-F02"), {**run, "run_id": "DRR-F02/run-1", "state": "judged",
+                                               "outcome": {"valid": True, "rerun": "none"}}
+            canon.write_json(runs / "DRR-F02" / "run-1" / "run.json", bad)
+            canon.write_json(runs / "DRR-F02" / "run-1" / "verdict.json", {**H.verdict(fx2, task, 1, winner="A",
+                                                                                        valid=True),
+                                                                             "fixture_id": "DRR-F99"})
+            canon.write_json(runs / "DRR-F03" / "run-1" / "run.json", {**bad, "run_id": "DRR-F03/run-1"})
+            canon.write_json(runs / "DRR-F03" / "run-1" / "verdict.json",
+                             H.verdict(d.fixture("DRR-F03"), task, 1, winner="B", valid=True))
+            out = d.advance(DirRunner(runs))
+            self.assertIn("DRR-F02", out["blocked"])
+            self.assertEqual(d.state.rows["DRR-F03"].status, "resolved")
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
