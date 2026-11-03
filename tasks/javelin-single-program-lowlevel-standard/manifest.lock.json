@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6a467e53cb403140df03c38e4a82c67fa90503cea1c71e5d0e93ca782122ca38",
+   "digest": "sha256:850c9f1f40cfd51be3d67c68cb5e192da277ffe4a96f890d0bcd62ced3e964b8",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,7 +24,7 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:e9429c467b2fe98bd34668be6b2abb368ddcf86f61d555a307c2b7cc62b73171",
+   "digest": "sha256:f92a5e9ed4091494a039392f41ade77f26dc2d14302ee1eadee06c73b55c5f58",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -44,21 +44,21 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0475f362ebbf6a1146705b21087f53130fb04ef52892d94e759400169e8798e7",
+   "digest": "sha256:1027b84b6e151e8144266b4377d25a2aa2d41781b8fa77c9f9addcafdc250490",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:4de53b4248e66bc055cc52c2cffd6856a48d14023d19d01fe5ff131b0bf5d99e",
+   "digest": "sha256:d16969febaafb2aa026a452689e97d72c7e7a3af2464a44207e6ce1078bc656d",
    "in": "seat_runtime",
    "ref": "javelin-toolkit@javelin-23"
   },
   "world_decl": {
-   "digest": "sha256:9e63556f439d9ebbe2d9d9b84bd26672624dc2884482a8c0f5c14b28aaa1eae8",
+   "digest": "sha256:24c87e3190ac00d9e12c54d1e7a07dbc0e4652daa30e1bfded556d3c406a499b",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:67ade2bdae03365a7e90564c4490cc8e83426992f71543653c71207c494a6d5c",
+   "digest": "sha256:663b9b736afa4a72c47dfb6027dea1c75835fad90c661fec28f911401707a9b5",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8d2a06baab6aa331a50896552b6f6a7becc48259e0e1f3392e01f3fe7d837b76",
+  "digest": "sha256:430d7a9c1d2978990291e5be2ead1986cac7d6040ebb4918008a8a6dacb07806",
   "path": "instruction.md"
  },
  "private": {

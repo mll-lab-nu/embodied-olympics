@@ -1,12 +1,15 @@
 """javelin's adoption of the GPU training kit (docs/gpu_training_kit.md section 6): the seat's twin model and chain are
 the match's (seat/make_twin.py), the twin's robot is the match world's robot body for body, the kit's CPU chain steps
 the match's arbiter plan bit for bit, the toolkit manifest's sha256 hold, and the GPU twin agrees with the CPU chain
-on the match's MuJoCo within the kit's tolerances (bodies/gpu/parity.py). Run: python3 tests/test_gpu_kit.py (the
-parity part needs the kit's Python with a GPU, /opt/train/bin/python, and RO_MATCH_PYTHON = a Python with MuJoCo
-3.3.7; it skips otherwise)."""
+on the match's MuJoCo within the kit's tolerances (bodies/gpu/parity.py). The twin with the javelin (seat/throw_gpu.py
+ThrowTwin): its model and numbers are the match's, its trial's events in a few set cases, and its parity with the
+match world (seat/throw_parity.py: flights, and whole trials of the event's techniques). Run: python3
+tests/test_gpu_kit.py (the GPU parts need the kit's Python with a GPU, /opt/train/bin/python, and RO_MATCH_PYTHON = a
+Python with MuJoCo 3.3.7; they skip otherwise)."""
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 
@@ -117,6 +120,78 @@ def test_cpu_chain_is_the_arbiter():
             d.qpos[rq:rq + 7], d.qvel[rv:rv + 6] = pose, 0.0
         cc.step(rows[k])
     assert float(np.abs(d.qpos[arb.qadr] - cc.d.qpos[cc.qadr]).max()) == 0.0
+
+
+def test_javelin_twin_files_are_the_match():
+    """seat/g1_javelin_twin.xml and seat/javelin_world.json = what seat/make_twin.py writes from the match now (the
+    model: kit.throwing.world.world_xml without what only shows, the same physics; the numbers: the plugin's event and
+    kit.throwing.world's constants)."""
+    if not MATCH_MUJOCO:
+        print("  (not the match's MuJoCo: skipped)")
+        return
+    import make_twin as MT
+    assert open(MT.TWIN).read() == MT.javelin_xml()
+    assert open(MT.WORLD).read() == MT.world_json()
+    m = mujoco.MjModel.from_xml_path(MT.TWIN)
+    assert (m.njnt, m.nu, m.neq) == (31, 29, 1) and mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_EQUALITY, 0) == "grip"
+
+
+def _kit_gpu() -> bool:
+    try:
+        import torch
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return False
+    if not torch.cuda.is_available():
+        print("  (no GPU: skipped)")
+        return False
+    return True
+
+
+def test_throw_twin_events():
+    """ThrowTwin in set cases: the javelin held at the hand after stance(); a robot standing on the arc steps out at
+    once; a robot that lets go while standing drops the javelin at its feet (short of the arc, a landing and the end
+    settle_s later); a robot that never lets go stands until the trial's cap (here only checked to stand and hold)."""
+    if not _kit_gpu():
+        return
+    import torch
+    import throw_gpu as TG
+    tw = TG.ThrowTwin(os.path.join(HERE, "seat", "g1_javelin_twin.xml"), os.path.join(HERE, "seat", "g1_chain.json"),
+                      num_envs=3)
+    tw.stance(None, x=torch.tensor([-12.0, 0.2, -12.0]), y=0.0, facing=0.0)
+    st = tw.state()
+    hand = tw.xpos[:, tw.hand].float() + tw.xmat[:, tw.hand].float() @ tw.grip_pos
+    assert float((st["implement_pos"] - hand).norm(dim=-1).max()) < 1e-5 and bool(st["holding"].all())
+    tw.let_go([0], release_s=0.3)
+    rows = tw.ready_row.expand(3, -1)
+    released = landed = False
+    for _ in range(250):
+        st = tw.step(rows)
+        released |= bool(tw.released_now[0])
+        landed |= bool(tw.landed_now[0])
+    r = [TG.RESULTS[int(x)] for x in tw.result]
+    # sport.judge checks the style before the landing: a release from the ready pose is the first style foul.
+    assert released and landed and bool(tw.ended[0]) and r[0] in TG.FOULS[TG.FOULS.index("not_over_shoulder"):], r
+    c = tw.world["venue"]["centre"]
+    assert bool(tw.flight["landed"][0]) and math.dist(tw.flight["pos"][0, :2].tolist(), c) < tw.world["venue"]["radius"]
+    assert abs(float(tw.release["t"][0]) - 0.3) < 1e-6 and float(tw.release["speed"][0]) < 0.5
+    assert r[1] == "stepped_out" and float(tw.overstep[1]) >= 0 and int(tw.ctl[1]) == 1
+    assert r[2] == "live" and not bool(tw.fall[2]) and bool(st["holding"][2])
+    assert float(st["root_pos"][2, 2]) > 0.7
+
+
+def test_throw_parity():
+    """The twin's javelin against the match world's, the same initial conditions (seat/throw_parity.py): needs the kit's
+    Python with a GPU and RO_MATCH_PYTHON (MuJoCo 3.3.7); skips otherwise."""
+    if not _kit_gpu():
+        return
+    import throw_parity as TP
+    rep = TP.run(n=int(os.environ.get("THROW_PARITY_N", "128")), flights=512, seed=0,
+                 procs=int(os.environ.get("THROW_PARITY_PROCS", "8")))
+    print(json.dumps({"flight_pos_mm_max": rep["flight"]["pos_mm_max"], "result_agree": rep["trial"]["result_agree"],
+                      "mark_m_median": rep["trial"]["mark_m_median"]}))
+    assert rep["failures"] == [], rep["failures"]
 
 
 def test_toolkit_manifest():

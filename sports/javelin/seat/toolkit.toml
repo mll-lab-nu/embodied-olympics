@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "2.0.1"   # 2.0.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
+version = "2.1.0"   # 2.1.0 (2026-11-03, C4 layer 2): the twin with the javelin (throw_gpu.py: ThrowTwin, Flight, Conditions; g1_javelin_twin.xml, javelin_world.json from seat/make_twin.py): the grip and its release, the flight in the air model, the foul line, the fall and power rules, the release style, the sector and the mark as events; 2.0.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -228,7 +228,7 @@ source = "seat/g1_twin.xml"
 sha256 = "8b97b5fb41da1c3caedadfb23b283d2db685faa5086bc608757c0dd29f8d08f2"
 api = ["MJCF of your robot exactly as the match models it, alone on the match's ground, as one self-contained file for the GPU training kit (kit.throwing.world's mount of the library's G1: no hand, the head camera's mount, the library's self-collision pairs; the match's ground contact and physics options; collision meshes inline, visual meshes dropped, the same physics, checked), written by seat/make_twin.py; actuators as torque motors (the chain applies the PD)"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
-notes = "the robot alone: no javelin, no grip, nothing of the runway, the referee or the air"
+notes = "the robot alone: no javelin, no grip, nothing of the runway, the referee or the air (those: throw_twin_model, gpu_throw)"
 
 [[tools]]
 name = "execution_chain"
@@ -237,6 +237,42 @@ file = "/opt/robot/g1_chain.json"
 source = "seat/g1_chain.json"
 sha256 = "a7222a15d5232e2a9ef0af7af19b58966007f846b16c918436810c62ded4598c"
 api = ["the match's execution chain of your low-level plan as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 1 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; a plan without gains at the ready stand's (as the match), no action latency, the rest pose the ready stand; written by seat/make_twin.py"]
+license = "the repository's"
+
+[[tools]]
+name = "throw_twin_model"
+kind = "model"
+file = "/opt/robot/g1_javelin_twin.xml"
+source = "seat/g1_javelin_twin.xml"
+sha256 = "72a7194809c311168e1d1cea9d2f99eea19125be85e8f60d932a9893a00bd4bd"
+api = ["MJCF of the match's world for the GPU training kit (kit.throwing.world's world_xml as one self-contained file: your robot and the javelin welded to its right palm, the javelin's free joint first, the ground; no scenery, cameras or lights; the same physics, checked), written by seat/make_twin.py: the model of ThrowTwin"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
+
+[[tools]]
+name = "throw_world"
+kind = "data"
+file = "/opt/robot/javelin_world.json"
+source = "seat/javelin_world.json"
+sha256 = "b897d0d518b2ed5a420b37372b806e3344f50b5a1d0ce0878b049bfda9144ace"
+api = ["the match's numbers for ThrowTwin (schema ro-throw-twin/1), read from the match's own files by seat/make_twin.py: the javelin and its air model (kit.aero.Slender), the grip, the venue (the arc, the sector, the runway), the release-style rules, the fall rule, the power cap and its windows, the trial's caps and settle time, the wind's and the release timing's ranges, the ready stance"]
+license = "the repository's"
+
+[[tools]]
+name = "gpu_throw"
+kind = "library"
+file = "/opt/ro/lib/throw_gpu.py"
+source = "seat/throw_gpu.py"
+sha256 = "d3aec45bced874dc6da6111a1c507843dc30961e173d9b94b9f56adf12e349cb"
+version = "1.0.0"
+api = ["ThrowTwin('/opt/robot/g1_javelin_twin.xml', '/opt/robot/g1_chain.json', num_envs, device): GpuTwin with the match's javelin in every world: .stance(ids, x, y, facing, wind, jitter_s) / .let_go(ids, release_s) / .step(rows, n, qd, tau, kp, kd) / .state() (+ implement_pos, implement_quat, implement_lin_vel, implement_ang_vel, holding) / .info()",
+       "events per world: .released_now, .landed_now, .ended_now, .released, .landed, .ended, .result (RESULTS: live, valid or the foul, in the referee's order), .mark (m), .release (t, pos, vel, speed, angle, heading, attitude, above, arm_deg, axis_deg, chest_deg), .flight (landed, t, part, first_ok, pos, apex), .overstep (m past the foul line), .fall / .fall_t, .unstable, .power_kw(), .judge()",
+       "Flight(model, world)(p, quat, v, w, wind): batched flights of the released javelin to its landing (float64, Warp: the match's free-body step, the air model, the ground contact)",
+       "Conditions(world, device, seed).sample(n, wind_speed, heading_deg, jitter_s, jitter_clip_sigma): winds and release-timing errors over the match's ranges (or any narrower or wider ones)",
+       "overstep(p, venue), beyond(p, venue), in_sector(p, venue), mark(p, venue): the venue's lines"]
+module = "throw_gpu"
+class = "ThrowTwin"
+needs = ["/opt/train/bin/python"]
+algorithm = "held: the javelin in the MuJoCo Warp batch, welded to the hand as in the match; at the release step the match's release (the weld off, the state as the match reads it) and the whole flight at once in float64 (Warp: MuJoCo's free-body step, kit.aero.Slender with the match's one-step-old attitude, the capsules' first ground contact), the javelin then parked out of the world (it never touches the robot again: free_after_release); the referee's facts every physics step as world.py and the sport's judge (the foul line from the robot's ground contacts, the fall rule, the power windows, a blown-up world); no rewards"
 license = "the repository's"
 
 [[tools]]
