@@ -258,6 +258,22 @@ class PracticeWorld(Views):
                                          seats=lambda: self.pp_seats, tick_errors="ignore",
                                          plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.pp_level)))
         self.init_views(self.mine + self.pp_seats, lazy_render=True)   # plan workers now; render on first use
+        # core 0.5.21 (PCAM 11-03): the every-step camera as the match draws it. With the task's camera model "stream"
+        # a sport that draws its own images learns it before its first camera job (Match.camera_model, as
+        # RealtimeService.init_streams sets it: one frame of its cameras side by side, the match's image), and an
+        # observation at step k shows the frame of step k - L (L: the declared latency), which the match delivers
+        # at its available step k: this world keeps every step's camera job of the seats it draws for L + 1 steps
+        from .service import camera_model
+        self.stream_jobs = None
+        if camera_model(ts, self.decl) == "stream" and not self.cameras:
+            try:
+                self.m.camera_model = "stream"
+            except AttributeError:
+                pass
+            from collections import deque
+            n = max(1, int(self.obs_latency or 0) + 1)
+            self.stream_jobs = {s: deque(maxlen=n) for s in self.mine + self.pp_seats}
+            self.keep_frames()
         if self.pp is not None:
             self.pp_begin(seed)
         if scene:
@@ -268,6 +284,10 @@ class PracticeWorld(Views):
         self.phase = "running" if self.protocol == "realtime" else "play"
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
+        if self.stream_jobs is not None:         # core 0.5.21: the frame after the scene / the placement
+            for q in self.stream_jobs.values():
+                q.clear()
+            self.keep_frames()
         self.turn()
 
     @property
@@ -355,6 +375,22 @@ class PracticeWorld(Views):
         if seat not in self.mine:
             raise Refused(f"you control seat(s) {list(self.mine)} in this world")
         return self.observe_seat(seat, body)
+
+    def keep_frames(self):
+        """core 0.5.21: the camera job of this step for every seat drawn here (the every-step camera, stream_jobs)."""
+        if self.stream_jobs is None:
+            return
+        for s, q in self.stream_jobs.items():
+            q.append((int(self.m.k), Views.camera_job(self, s, None)))
+
+    def camera_job(self, seat, query=None):
+        """The match's camera job; with the every-step camera, the one of step k - L (the frame the match delivers
+        at step k), else the oldest kept (the world's first steps)."""
+        q = (self.stream_jobs or {}).get(seat)
+        if not q or query is not None:
+            return Views.camera_job(self, seat, query)
+        want = int(self.m.k) - int(self.obs_latency or 0)
+        return next((jm for k, jm in q if k == want), q[0][1])
 
     def observe_seat(self, seat, body):
         """The match's observation of `seat` (any seat of the world: the practice player's too)."""
@@ -485,6 +521,7 @@ class PracticeWorld(Views):
             if self.pp is not None:
                 self.pp_step()
             self.m.step()
+            self.keep_frames()
             ph = self.m.phase()
             if ph.state != "playing":
                 if self.pp is not None:
@@ -499,6 +536,7 @@ class PracticeWorld(Views):
                                       "reason": ph.reason, "scores": self.m.scores()})
                     if self.m.phase().state == UNIT_OVER:
                         self.m.resume()          # no reviews in practice: the next unit starts at once
+                        self.keep_frames()
                 break
         for e in mine + earlier:                 # reply images, drawn after the world moved (as in the match)
             job = e.pop("_job", None)
