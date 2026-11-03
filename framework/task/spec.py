@@ -285,8 +285,10 @@ def build(ctx: dict) -> tuple[dict, list]:
     platform = [s for s in slots["sides"] if s["kind"] == "platform"]
     result = ("ranking" if len(slots["sides"]) > 2 else "score" if len(entrants) == 1 and not platform
               else "winner")
-    if result == "ranking":
-        gaps.append({"path": "scoring.points", "why": "no points table declared for the ranking"})
+    points = points_of(d, fmt, len(slots["sides"])) if result == "ranking" else None
+    if result == "ranking" and points is None:
+        gaps.append({"path": "scoring.points", "why": "no points table declared for the ranking (sport.toml "
+                                                      "[formats.<format>] points: the points per place)"})
     if sc and rng is None:
         gaps.append({"path": "scoring.continuous", "why": "[score] has no range"})
     ts = {
@@ -354,7 +356,7 @@ def build(ctx: dict) -> tuple[dict, list]:
                                         "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
-        "scoring": {"result": result, "hook": "judge", "points": None,
+        "scoring": {"result": result, "hook": "judge", "points": points,
                     # core 0.5.2: where a fixture may allow a draw (sport.toml [tiebreaks] draw_after; absent: every
                     # match is decided; only written when declared, so other Tasks' records are unchanged)
                     **({"draws": {"after": str(draw_after), "allowed_by": "fixture"}}
@@ -516,6 +518,27 @@ def safe_action_of(d: dict, track: str) -> dict | None:
         raise ValueError(f"{d['sport']['name']}: [safe_action] needs on_silence in {SAFE_SILENCE}, on_exit in "
                          f"{SAFE_EXIT} and a text (track {track})")
     return out
+
+
+def points_of(d: dict, fmt: str, places: int) -> list | None:
+    """TaskSpec scoring.points of a ranking: the sport's points table per place (sport.toml [formats.<format>] points,
+    points[i] = the points of place i + 1 in the unit the sport's ranking counts, e.g. one heat); None when the format
+    declares none (a gap). One entry per place of the ranking (`places` sides); monotonic and not constant: an
+    ascending table means fewer points rank first, a descending one more points."""
+    raw = (d.get("formats") or {}).get(fmt, {}).get("points")
+    if raw is None:
+        return None
+    where = f"{d['sport']['name']}: [formats.{fmt}] points"
+    if not isinstance(raw, list) or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw):
+        raise ValueError(f"{where} must be a list of numbers (the points per place, place 1 first)")
+    pts = [float(x) if isinstance(x, float) and not x.is_integer() else int(x) for x in raw]
+    if len(pts) != places:
+        raise ValueError(f"{where} has {len(pts)} entries for a ranking of {places} places")
+    up = all(a <= b for a, b in zip(pts, pts[1:]))
+    down = all(a >= b for a, b in zip(pts, pts[1:]))
+    if not (up or down) or pts[0] == pts[-1]:
+        raise ValueError(f"{where} {pts} must rise or fall with the place and not be constant")
+    return pts
 
 
 def wake_settings(realtime: bool) -> dict:
@@ -733,6 +756,12 @@ def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
     p = ts["practice"]
     if p["access"] != "throughout" or p["package"] != "open":
         warns.append(f"practice {p['access']} / {p['package']}: a research variant, never an official task")
+    sc = ts["scoring"]
+    if sc.get("points") is not None:
+        if sc["result"] != "ranking":
+            errs.append(f"scoring.points is a ranking's table; result is {sc['result']}")
+        elif len(sc["points"]) != len(sl["sides"]):
+            errs.append(f"scoring.points has {len(sc['points'])} places, the slots {len(sl['sides'])} sides")
     if not KEY_RX.match(ts["task_key"]):
         errs.append(f"task_key {ts['task_key']!r} is not a TaskKey")
     errs += machine_problems(ts)

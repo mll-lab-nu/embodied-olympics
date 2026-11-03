@@ -101,7 +101,7 @@
   "gaps": [
    {
     "path": "scoring.points",
-    "why": "no points table declared for the ranking"
+    "why": "no points table declared for the ranking (sport.toml [formats.<format>] points: the points per place)"
    },
    {
     "path": "integrity.tolerance",

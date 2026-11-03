@@ -9,6 +9,10 @@ levels, else "<format>"), each with its own seeds.
         $RO_SEEDS_DIR/<sport>.hidden_seeds.json (mode 0600; official runs: the restricted directory of the official run
         host, CONTRIBUTING.md); its public part to sports/<sport>/seed_commitments.json; the registration (sha256,
         counts per cell) to sport.toml [official.hidden_seeds]
+    python3 tools/seeds.py add SPORT --counts CELL=N,... [--out FILE]
+        new cells (e.g. a format added after the set was registered) in the registered private set: fresh seeds and
+        salts for them, every other cell unchanged (its seeds, salts and commitments); the new set to FILE (default in
+        place: keep the old one until the new registration lands), the commitments and the registration rewritten
     python3 tools/seeds.py check SPORT [--private FILE]
         registration = public commitments; with the private set on this host (or FILE), also private = registration
     python3 tools/seeds.py resolve TASK_DIR INDEX [--level L]
@@ -278,6 +282,65 @@ def cmd_new(a) -> int:
     return 0
 
 
+def add_cells(priv: dict, counts: dict, avoid=()) -> dict:
+    """The private set with new cells (counts = {cell: n}, fresh seeds and salts, none of `avoid` nor of the set);
+    every existing cell and entry unchanged, so their commitments and the matches already resolved from them stay.
+    ValueError for a cell the set already has."""
+    seeds.check_private(priv)
+    have = sorted(set(counts) & set(priv["cells"]))
+    if have:
+        raise ValueError(f"the set already has cell(s) {have}: add only new cells (new --force replaces the set)")
+    used = {int(e["seed"]) for v in priv["cells"].values() for e in v} | {int(x) for x in avoid}
+    extra = seeds.new(priv["sport"], counts, avoid=used)["cells"]
+    out = {**priv, "cells": {**priv["cells"], **extra}}
+    seeds.check_private(out)
+    return out
+
+
+def cmd_add(a) -> int:
+    """add SPORT --counts CELL=N,... [--out FILE]: new cells (e.g. a new format) in the registered private set; the
+    other cells keep their seeds, salts and commitments. The new set goes to FILE (default: in place); the public
+    commitments and the registration in the repository are rewritten (the set's sha256 changes)."""
+    sport = a.sport
+    reg = registration(sport)
+    if reg is None:
+        sys.exit(f"{sport}: no hidden seed set registered (tools/seeds.py new)")
+    priv = load_private(sport)
+    old_pub = seeds.public(priv)
+    if old_pub["sha256"] != reg["sha256"]:
+        sys.exit(f"{sport}: the private set on this host is not the registered one (sha256 differs)")
+    d = decl(sport)
+    want = cells(d)
+    counts = {}
+    for item in filter(None, (a.counts or "").split(",")):
+        c, _, n = item.partition("=")
+        if c not in want:
+            sys.exit(f"{c} is not a cell of {sport}: {want}")
+        counts[c] = int(n)
+    if not counts:
+        sys.exit("--counts CELL=N,...")
+    public_seeds = list((d.get("official") or {}).get("seeds", []))
+    new = add_cells(priv, counts, avoid=[*public_seeds, *other_pool_seeds(sport, "official")])
+    new["created"] = f"{priv.get('created', '')} + {datetime.date.today().isoformat()} {','.join(sorted(counts))}"
+    pub = seeds.public(new)
+    if any(pub["cells"][c] != v for c, v in old_pub["cells"].items()):
+        raise ValueError("an existing cell's commitments changed")
+    dest = Path(a.out) if a.out else private_path(sport)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(new, f, indent=1)
+        f.write("\n")
+    tmp.replace(dest)
+    (REPO / "sports" / sport / seeds.COMMITMENTS).write_text(json.dumps(pub, indent=1) + "\n")
+    register(sport, pub)
+    print(f"{sport}: added {counts}; hidden seeds per cell {pub['counts']}")
+    print(f"  private (it replaces the registered set when this registration lands; never commit it): {dest}")
+    print(f"  public: sports/{sport}/{seeds.COMMITMENTS} sha256 = {pub['sha256']} (commit it with sport.toml)")
+    return 0
+
+
 def cmd_check(a) -> int:
     reg = pool_registration(a.sport, a.pool)
     if reg is None:
@@ -347,12 +410,16 @@ def main(argv) -> int:
     r.add_argument("index", type=int)
     r.add_argument("--level", type=int)
     r.add_argument("--cell")
+    ad = sub.add_parser("add")
+    ad.add_argument("sport")
+    ad.add_argument("--counts", required=True)
+    ad.add_argument("--out")
     s = sub.add_parser("show")
     s.add_argument("sport")
     s.add_argument("--pool", choices=POOLS, default="official")
     a = ap.parse_args(argv)
     try:
-        return {"new": cmd_new, "check": cmd_check, "resolve": cmd_resolve, "show": cmd_show}[a.cmd](a)
+        return {"new": cmd_new, "add": cmd_add, "check": cmd_check, "resolve": cmd_resolve, "show": cmd_show}[a.cmd](a)
     except (ValueError, FileNotFoundError, IndexError, KeyError) as e:
         print(f"tools/seeds.py {a.cmd}: {e}", file=sys.stderr)
         return 1
