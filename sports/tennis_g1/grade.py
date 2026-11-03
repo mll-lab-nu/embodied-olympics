@@ -15,13 +15,13 @@ def evaluate(d):
            "service_faults": sum(str(s.get("verdict")) == "fault" for s in serves),
            "game_time_s": float(f.get("game_time_s") or 0.0)}
     for side, n in score.items():
-        out[f"{side}_points"] = int(n)
+        out[f"{side}_points"] = int(n or 0)
     for side, r in robots.items():
         out[f"{side}_falls"] = int(r.get("falls") or 0)
         out[f"{side}_reflexes"] = int(r.get("reflexes") or 0)
         out[f"{side}_selfcol_events"] = int(r.get("selfcol_events") or 0)
     for side, v in (f.get("max_racket_speed_at_hit") or {}).items():
-        out[f"{side}_max_racket_speed"] = float(v)
-    if "level" in f:
-        out["opponent_level"] = int(f["level"])
+        out[f"{side}_max_racket_speed"] = float(v or 0.0)
+    if f.get("level") is not None:               # format match only (a duel has no level opponent; a final.json of
+        out["opponent_level"] = int(f["level"])   # the olympiad planner may carry level None)
     return out

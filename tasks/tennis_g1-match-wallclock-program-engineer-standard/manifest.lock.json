@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:2ae961db3794e045c971da404aa4693954d78f240d1ad5c430c52b2154396b77",
+   "digest": "sha256:2cca607b3c06ffbddf562b9d1568016a0577795ae480d611ffabd4658579975b",
    "ref": "tennis_g1-judge@tennis_g1-7+core-0.5.19"
   },
   "official_runtime": {
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-7+core-0.5.19"
   },
   "world_plugin": {
-   "digest": "sha256:a0b86bfa498547a6066d8625c8919e716e0d618692b7c246eac91fba9afebddb",
+   "digest": "sha256:d83fb004dcf3c942d8b9eb788f6854355d34bdc8f89670249cd13f57d7041841",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-7+core-0.5.19"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:5e0dfddd218ef470e35331bd8ce7594f1d34b7a3f7057baaf6117c7231f91a59",
+   "digest": "sha256:aa24189a23cee3cdc38a1ed2dcd292dc37ba3c1c7ccdec5d88c4c7b20229e525",
    "ref": "private://tennis_g1/opponent"
   }
  },
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:a4399f482a15620b31582a6460da2d849dea97f17cc2e6e49071c69c60c457f1",
+   "source": "sha256:8e1219a7478b9a867999838242a5134bf7ce41cd7c020e5c48a408f88137f733",
    "stale": null
   },
   "resolver": "framework.task.lock",
