@@ -128,6 +128,7 @@ levels = [1]                           # level 1 = the reference (opponent.LEVEL
 [formats.duel]                         # two seats, identical robots, each in its own frame
 seats = ["A", "B"]
 first = ["A", "B"]                     # the first server (Law 6, D7); the runner plays both orders
+first_meaning = "the side that serves first (Law 6)"
 [platform_seat]                        # Chi 11-02 (PLATSEAT option A): the reference G1's two planning processes
 cpus = 2                               # (opponent.py ProcessPoolExecutor, format match: opponent = true) get 2 vCPU of their
                                        # own (one each) in the world's container (RO_PLATFORM_CPUS; the world's other

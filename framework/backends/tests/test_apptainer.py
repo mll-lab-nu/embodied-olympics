@@ -171,6 +171,11 @@ class JobPlan(unittest.TestCase):
         src = b.containers[sa].src
         self.assertIn(f"{src} {sa}", hosts)
         self.assertIn(f"@{src}", b.files["ctl/relays/sim.txt"])
+        # a seat's program finds the match at $SIM_URL (11-02), the name its own hosts file resolves to its relay
+        for s, svc in ((x, tv.services[x]) for x in tv.seats):
+            self.assertIn("SIM_URL='http://sim:8000'", b.files[f"env/{svc}.env"].splitlines(), s)
+            self.assertTrue(any(x.split()[:1] == ["127.0.0.1"] and "sim" in x.split()[1:]
+                                for x in b.files[f"ctl/hosts/{svc}"].splitlines()), s)
         # the seed only in the world's env (0600, node-local), never in the files
         self.assertIn("4242", b.world_env)
         self.assertFalse(any("4242" in t for t in b.files.values()))

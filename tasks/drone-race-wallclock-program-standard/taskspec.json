@@ -189,7 +189,7 @@
     "C",
     "D"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
   },
   "robots": [
    {

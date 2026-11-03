@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0066b8aec1df090e32fb22c90e7a2e6236bf9c4f0ec44c4b96502c5ceb62cc25",
+   "digest": "sha256:6ed08743dd5433c1354839f1a00f9fa44dd39b404632495113c0139a03bb1fbb",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:395e5da1a04c627d78747b35dfcbae6890bc949721760d904907bda762060ea8",
+   "digest": "sha256:9cfde224c1eaf9726819fbbb687000db60800c27b77cf1ae2601cbc294d404b3",
    "ref": "baseball-judge@baseball-g1-11+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9c71ce5462678f8c6bd4e9860cd88e481ac371530849de8732ac97f2552776bb",
+   "digest": "sha256:7ea800f575593f3d9c060c11a4b3043376bb5bd10ce43dcd58a1bd820e09732c",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-11+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "baseball-practice-player@baseball-g1-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:b28f65b684397d861be40940184a56e924950319a71247c94970b17521701c23",
+   "digest": "sha256:a6efea8841bc24f681893697a2b3b676c336733da595ec0a5693c79d7c84e80e",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ed9fd582ece5957f81da3664c6632cd483ff5544c14b87de9c94ad08659b624d",
+   "digest": "sha256:f524cad6b330569ff9f8f2246e3c194c36fd588ed55b3beb624200816c4825a8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,28 +69,32 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3e66a60530046d48d8a0aacb5590807111ed5af1111ce1e490d7b8054fb1b1a0",
+  "digest": "sha256:c44089e595d9b7fcebacb40b3bcbd1b8cdb63fbe1a44dd529ffc116cb97aed19",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/baseball/fullload.json)"
    },
    {
     "path": "private.seed_pool",

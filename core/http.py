@@ -1,7 +1,8 @@
 """Contract ① (docs/framework_zh.md §4.1), the envelope: the seat-facing HTTP layer shared by both protocols:
 /<SEAT>/<endpoint>, the caller's address must be that seat's container (SEAT_HOSTS=A=seat_a,B=seat_b; without it only
-localhost), per seat at most `open_requests` open requests and `rate_per_s` requests per second, JSON bodies up to 64
-KiB. A service maps endpoints to methods returning (status, body).
+localhost), per seat at most `open_requests` open requests and `rate_per_s` requests per second, JSON bodies up to
+the sport's request limit (core 0.5.20: the service's `request_max`, sport.toml [limits] request_max_kib,
+core/spec.py; 64 KiB undeclared). A service maps endpoints to methods returning (status, body).
 
 Limits (core 0.3.0): the service's `limits` (core/acts.derive_limits: from the control period, the slowdown and the
 seat's robots, never below the floors SLOTS = 4 open requests and RATE = 20 per second, the limits before 0.3.0; the
@@ -28,6 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl
 
 from . import deploys
+from . import spec as spec_mod
 from .sport import Refused, check_body
 
 SLOTS, RATE = 4, 20                       # per seat: open requests, requests per second (the floors; core 0.3.0)
@@ -74,8 +76,17 @@ def seat_allowed(seat, addr, hosts):
     return addr in host_addresses(hosts[seat], fresh_s=1.0)   # a miss: looked up again, at most once a second
 
 
+def body_limit(service) -> int:
+    """The largest request body (bytes) the service takes (core 0.5.20): its `request_max` (core/service.py, from
+    sport.toml [limits] request_max_kib), else spec.REQUEST_KIB_DEFAULT KiB."""
+    n = getattr(service, "request_max", None)
+    return int(n) if n else spec_mod.REQUEST_KIB_DEFAULT << 10
+
+
 def make_server(service, seats, hosts, port=8000):
     limits = seat_limits(service, seats)
+    body_max = body_limit(service)
+    kib = body_max >> 10
     arrive = getattr(service, "arrive", None)
 
     class Handler(BaseHTTPRequestHandler):
@@ -124,7 +135,7 @@ def make_server(service, seats, hosts, port=8000):
         def too_many(self):
             try:                                # read a small body first: closing on unread data may reset the reply
                 n = int(self.headers.get("Content-Length", "0"))
-                if 0 < n <= 65536:
+                if 0 < n <= body_max:
                     self.rfile.read(n)
             except (ValueError, OSError):
                 pass
@@ -145,8 +156,8 @@ def make_server(service, seats, hosts, port=8000):
                             body[key] = int(val)
                 if post:
                     n = int(self.headers.get("Content-Length", "0"))
-                    if not 0 <= n <= 65536:
-                        raise Refused("request too large (at most 64 KiB)")
+                    if not 0 <= n <= body_max:
+                        raise Refused(f"request too large (at most {kib} KiB)")
                     body = json.loads(self.rfile.read(n) or b"{}")
                     if not isinstance(body, dict):
                         raise Refused("JSON object required")
@@ -154,7 +165,7 @@ def make_server(service, seats, hosts, port=8000):
             except Refused as exc:
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
-                return self.send(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
+                return self.send(400, {"error": f"malformed request: a JSON object of at most {kib} KiB required"})
             deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready", "start", "resign") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39); start: its row's source (FWTEST 10-19: was always program_raw)
             try:
                 fn = service.routes(post).get(ep)
