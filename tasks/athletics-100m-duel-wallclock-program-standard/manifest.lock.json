@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a3b03126b01d96da840ecd5799fa7d5e8d39d930de55b261d67f72929695bbe9",
+   "digest": "sha256:0499485a4e5f8691c2ea996db7b05bd38ef33a71f26e2ba680b4311c45fd9988",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:5b208ab4c81dc9bcfc9018b08a50d843adc9ca2c2a0c38f944493d68c70aa67a",
+   "digest": "sha256:4fd61e5126c65664c1013f9674e362164bd0d33c766022f0a5280a9decf58d8f",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -43,7 +43,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:f04d0ebaf779c50ff0d0f3340081aae8e2896ebb5d55f703efe1340c6664bf15",
+   "digest": "sha256:54938ee01ca133a67e613c15511bcdbc9bbf906599cb3af0a85daba4778da4da",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6ac18fa8ee32a3c966098aa4c4afd42edfb92da4bce36421fb08db06d305fa85",
+  "digest": "sha256:62972867a15b01c607b4919ce11d5172ab5112d39a2b88fb9dc6b753d25906fc",
   "path": "instruction.md"
  },
  "private": {
@@ -70,11 +70,18 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.layer_delay_steps",
@@ -90,11 +97,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
    },
    {
     "path": "seat_resources",

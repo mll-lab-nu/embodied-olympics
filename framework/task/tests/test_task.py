@@ -97,6 +97,38 @@ class TaskSpec(unittest.TestCase):
         d, t, ctx, ts, gaps = built()
         self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
 
+    def test_common_gaps_first_meaning_disk_fullload(self):
+        """EVALPREP 11-02: slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
+        sentence and a gap; a lone entrant side has nothing to choose); seat_resources.disk is the declared soft rule
+        (provenance.declared, never a gap); integrity.tolerance is closed by the sport's passing full-load row for the
+        Task (sports/<sport>/fullload.json), else a gap."""
+        def paths(gs):
+            return [x["path"] for x in spec.gap_list(gs)[0]]
+        d, t, ctx, ts, gaps = built()                                       # table tennis declares no first_meaning
+        self.assertIn("slots.first.meaning", paths(gaps))
+        self.assertNotIn("seat_resources.disk", paths(gaps))
+        self.assertIn("seat_resources.disk", [x["path"] for x in spec.gap_list(gaps)[1]])
+        self.assertIn("integrity.tolerance", paths(gaps))
+        d2 = dict(d, formats={**d["formats"], "duel": {**d["formats"]["duel"], "first_meaning": "the first server"}})
+        ctx2 = dict(ctx, decl=d2, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "pass", "report": "test"}]})
+        ts2, gaps2 = spec.build(ctx2)
+        self.assertEqual(ts2["slots"]["first"]["meaning"], "the first server")
+        self.assertNotIn("slots.first.meaning", paths(gaps2))
+        self.assertNotIn("integrity.tolerance", paths(gaps2))
+        self.assertEqual(spec.validate(ts2, gaps2)[0], [])
+        failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
+        self.assertIn("integrity.tolerance", paths(spec.build(failed)[1]))
+        _, _, _, solo, sgaps = built("drone-racing-wallclock-program-lowlevel-standard", "drone")
+        self.assertNotIn("slots.first.meaning", paths(sgaps))               # one entrant side, no platform side
+        self.assertEqual(solo["slots"]["first"]["choices"], ["A"])
+        # 11-03: the per-container memory split is a declaration; a vision format (SSL) has no camera gap
+        _, _, _, _, ssl = built("soccer_ssl-duel-wallclock-program-lowlevel-standard", "soccer_ssl")
+        self.assertNotIn("sensors.cameras", paths(ssl))
+        self.assertNotIn("seat_resources.memory", paths(ssl))
+        self.assertIn("seat_resources.memory", [x["path"] for x in spec.gap_list(ssl)[1]])
+
     def test_format_rule_keys(self):
         """[formats.<f>] rule_keys picks that format's [spec] rule texts for the instruction's Rules bullets."""
         d = {"formats": {"a": {"seats": ["A"]}, "b": {"seats": ["A"], "rule_keys": ["b_rules"]}},

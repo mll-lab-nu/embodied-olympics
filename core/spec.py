@@ -56,3 +56,43 @@ def layer_delay(decl: dict, action_level: str | None) -> int | None:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise ValueError(f"[timing] layer_delay_steps must be an integer >= 0 (control steps), not {v!r}")
     return v
+
+
+# core 0.5.20 (REQLIMIT, Chi 11-02): the largest request body a seat may send, per sport. sport.toml
+# [limits] request_max_kib = N with `measured` (where the measurement is), N a whole number of KiB from 64 to 1024;
+# undeclared: 64 KiB, every sport's limit before 0.5.20. Read by the match service (core/http.py) and the practice
+# service (core/practice.py), stated in /spec request_limits, the practice usage and every refusal.
+REQUEST_KIB_DEFAULT = 64
+REQUEST_KIB_MAX = 1024
+LIMITS_KEYS = ("request_max_kib", "measured")
+
+
+def request_max_kib(decl: dict | None) -> int:
+    """sport.toml [limits] request_max_kib (core 0.5.20): the request body limit in KiB, REQUEST_KIB_DEFAULT when
+    undeclared. ValueError for a declaration out of bounds (a whole number from 64 to REQUEST_KIB_MAX), without
+    `measured` (the x1 latency with the largest request and the post-match replay memory of the longest match), or
+    with a key of its own."""
+    lim = (decl or {}).get("limits")
+    if lim is None:
+        return REQUEST_KIB_DEFAULT
+    if not isinstance(lim, dict):
+        raise ValueError("sport.toml [limits] must be a table (request_max_kib = N, measured = \"...\")")
+    extra = sorted(set(lim) - set(LIMITS_KEYS))
+    if extra:
+        raise ValueError(f"sport.toml [limits]: unknown key(s) {', '.join(extra)} (known: {', '.join(LIMITS_KEYS)})")
+    v = lim.get("request_max_kib")
+    if v is None:
+        return REQUEST_KIB_DEFAULT
+    if isinstance(v, bool) or not isinstance(v, int) or not REQUEST_KIB_DEFAULT <= v <= REQUEST_KIB_MAX:
+        raise ValueError(f"sport.toml [limits] request_max_kib = {v!r}: a whole number of KiB from "
+                         f"{REQUEST_KIB_DEFAULT} (the default) to {REQUEST_KIB_MAX} (the cap)")
+    if not isinstance(lim.get("measured"), str) or not lim["measured"].strip():
+        raise ValueError(f"sport.toml [limits] request_max_kib = {v} needs `measured` = \"<report id>: one-line "
+                         "evidence\" (the x1 latency with the largest request, the post-match replay memory of the "
+                         f"longest match); without a measurement leave it out ({REQUEST_KIB_DEFAULT} KiB)")
+    return v
+
+
+def request_max_bytes(decl: dict | None) -> int:
+    """request_max_kib in bytes: the largest Content-Length the match and practice services read."""
+    return request_max_kib(decl) << 10

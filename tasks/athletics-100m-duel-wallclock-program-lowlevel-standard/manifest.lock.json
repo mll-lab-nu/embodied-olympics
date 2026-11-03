@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:39c301b13d77d0f1178f34a105fd04790c2c7b7f83b888555aeaf79df91a83ff",
+   "digest": "sha256:413bdba494d0b6853443197d2f5d2434d91e968651082c10de0b0d19c33a614d",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:0bf4becf43af54beaba756d74741705d422f942a93ab12a54540a5be6d3f9dee",
+   "digest": "sha256:3fce2475ea13088833f41ef8e6d7ff1ec2895b0cf3000153aafe420a39116a7e",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
@@ -34,11 +34,11 @@
    "ref": "athletics-100m-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:eaef91d89d933de9f035b25f93bf7b0b8ec8304f487c52bd678504c0c2749411",
+   "digest": "sha256:5464fe846d2b4b26800b35608da7f4109e369df7ff200352731b2bcc897b4bf9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:18e223e787d92e7a60b0c4cd443ef10822f7faa54a73164e284ed02447bb343e",
+   "digest": "sha256:746d864610f009757611e78b8b9b0d487ef72f49ae46e90fdaf8f291327e0ef8",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
@@ -48,7 +48,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:f04d0ebaf779c50ff0d0f3340081aae8e2896ebb5d55f703efe1340c6664bf15",
+   "digest": "sha256:54938ee01ca133a67e613c15511bcdbc9bbf906599cb3af0a85daba4778da4da",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:963c86a9a291c3bb0ce24dbb3ae716a66eea976af720e33e1190d3df050678ed",
+  "digest": "sha256:dc7504ee5d1f230216c7dd170e7967f83e258a62885de27c2da2faa28d0bbb1c",
   "path": "instruction.md"
  },
  "private": {
@@ -75,11 +75,18 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.safe_action",
@@ -91,11 +98,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/athletics/fullload.json)"
    },
    {
     "path": "practice",

@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "athletics-100m-duel-practice-athlete/40a5a2de59e2",
+  "class": "athletics-100m-duel-practice-athlete/c4e86cb7af84",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:6ac18fa8ee32a3c966098aa4c4afd42edfb92da4bce36421fb08db06d305fa85",
-  "lock": "sha256:89617df127db41ccffe62b99bff42da7f617df7e975939c14358316e8ad02fc9",
+  "instruction": "sha256:62972867a15b01c607b4919ce11d5172ab5112d39a2b88fb9dc6b753d25906fc",
+  "lock": "sha256:bd095d484f8f89e8a331b39b34bb1134bf0170183a2121ea5cb8eb9ad38a8655",
   "taskspec": "sha256:8b1e087799e5f6535cd70d402ff9d767ebbdbebb057467d8d3ab2f449d9d64fe"
  },
- "release": "sha256:40a5a2de59e2bbd7c11ea16f7b0eb8825e093631c436b8e2005d7bb69e4541a8",
+ "release": "sha256:c4e86cb7af84a07810d7016f63a99316266c514f4a62366b9343ce87b05ed8f2",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

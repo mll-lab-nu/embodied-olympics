@@ -15,7 +15,8 @@ here is required; use any of it, change it, or ignore it. Full guide: `docs/gpu_
     body's rate with its damping integrated implicitly as in the match (chain `damping`), the vendor's torque-speed
     curves and torque limits, the simulator's gain stability bound on kp (bodies/gainbound.py; no sourced gain caps),
     feed-forward and sensing where the body has them);
-  - `rl.py`: rsl_rl on the twin (`TwinEnv`, the `WalkTask` example, `runner`, `export`);
+  - `rl.py`: rsl_rl on the twin (`TwinEnv`, rsl_rl's VecEnv: you write the observations, rewards, terminations and
+    resets; `runner`: rsl_rl's on-policy runner; `export`: a trained actor to numpy);
   - `mjlab_compat.py`: the same robot and chain for mjlab (`entity_cfg`, `sim_cfg`, `floor_spec_fn`,
     `ChainActuatorCfg`), to build your own mjlab environment (with an implicit-damping chain, call `env.sim.expand_model_fields(("actuator_biasprm",))` after building the env:
     the damping is per world);
@@ -41,13 +42,6 @@ tw = T.GpuTwin("/opt/robot/<robot>_robot_only.xml", "/opt/robot/<robot>_chain.js
 st = tw.reset()                    # every robot at the rest pose, standing
 st = tw.step(rows)                 # rows: (num_envs, n_joints) joint targets, one control step
 print(T.throughput(tw))            # robot steps per second on your GPU
-```
-
-A short PPO run on the twin (the `WalkTask` example; logs and `policy.npz` in `--out`):
-
-```
-cd /opt/robot/lib && /opt/train/bin/python -m bodies.gpu.rl --model /opt/robot/<robot>_robot_only.xml \
-    --chain /opt/robot/<robot>_chain.json --envs 4096 --iters 300 --out /app/output/ppo
 ```
 
 ## Know the gaps

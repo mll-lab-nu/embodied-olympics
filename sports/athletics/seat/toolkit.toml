@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "3.1.0"                     # 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
+version = "3.1.1"                     # 3.1.1 (C4, Chi 11-03, #609): the GPU kit's rl.py with no training example or training script, gpu_rl lists the environment only; 3.1.0 (athletics-10, 11-01): the execution chain and the GPU kit on implicit PD damping (g1-7, #489: seat/make_twin.py re-run, bodies/gpu sha256s); 3.0.0 (athletics-9, 10-31): the GPU training kit (/opt/train, bodies/gpu, the G1's twin model and execution chain: sport.toml [seat.low.train_kit], Kangrui 10-31 decision (a)); 2.2.0 (athletics-9): the robot model regenerated (g1-5: Unitree's armature per motor, #403), at /opt/robot/g1_robot_only.xml (the generator's robot-model name; was g1_robot.xml)
 sport = "athletics"
 level = "low"
 configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
@@ -94,10 +94,10 @@ license = "the repository's"
 [[tools]]
 name = "gpu_rl"
 kind = "library"
-version = "0.1.0"
+version = "0.2.0"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
 api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 module = "bodies.gpu.rl"
 license = "the repository's"
