@@ -497,6 +497,12 @@ def nnls_box(A, b, iters=60, ub=1.0):
     return u
 
 
+def bang(s):
+    """stuntcar-17: a bang-bang profile (constant acceleration to half way, then constant deceleration) -> s, ds, dds."""
+    s = min(max(s, 0.0), 1.0)
+    return (2 * s * s, 4 * s, 4.0) if s < 0.5 else (1 - 2 * (1 - s) ** 2, 4 * (1 - s), -4.0)
+
+
 def min_jerk(s):
     s = min(max(s, 0.0), 1.0)
     return 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5, 30 * s ** 2 - 60 * s ** 3 + 30 * s ** 4, 60 * s - 180 * s ** 2 + 120 * s ** 3
@@ -987,13 +993,15 @@ class FlatPilot:
             for m_ in cmd["moves"]:
                 if m_[0] == "hold":                     # ("hold", seconds[, "hover"]): hover = the rear bells hold the
                     mv.append(("hover" if len(m_) > 2 and m_[2] == "hover" else "hold", None, 0.0, float(m_[1])))  # height
-                else:
-                    a_ = np.asarray(m_[1], float)
-                    mv.append(("rot", a_ / max(float(np.linalg.norm(a_)), 1e-9), math.radians(float(m_[2])), float(m_[3])))
+                else:                                   # ("rot", axis, deg, seconds[, "bang"]): bang = a constant
+                    a_ = np.asarray(m_[1], float)       # acceleration then deceleration (peak 4 x angle / T^2,
+                    mv.append(("bang" if len(m_) > 4 and m_[4] == "bang" else "rot",   # min-jerk 5.77 x)
+                               a_ / max(float(np.linalg.norm(a_)), 1e-9), math.radians(float(m_[2])), float(m_[3])))
             if cmd.get("aim") and getattr(self, "seq_aim", None) is None:
                 self.seq_aim = self._seq_drift(mv)
             self.seq_pending = dict(moves=mv, at_vz=float(cmd.get("at_vz", 6.0)), vz_top=-1e9, t0=None,
-                                    keep_vx=bool(cmd.get("keep_vx", False)), support=bool(cmd.get("support", False)))
+                                    keep_vx=bool(cmd.get("keep_vx", False)), support=bool(cmd.get("support", False)),
+                                    kick=bool(cmd.get("kick", False)))
         elif k == "release":
             self.fan_kg = 0.0
             self.speed = None
@@ -1081,8 +1089,8 @@ class FlatPilot:
         for kind, ax, ang, dur in moves:
             n = max(1, int(round(dur / dt)))
             for i in range(1, n + 1):
-                if kind == "rot":
-                    s_, ds, dds = min_jerk(i / n)
+                if kind in ("rot", "bang"):
+                    s_, ds, dds = min_jerk(i / n) if kind == "rot" else bang(i / n)
                     a = ang * s_
                     qq = quat_mul(q, np.concatenate([[math.cos(a / 2)], math.sin(a / 2) * ax]))
                     al = ax * ang * dds / dur ** 2
@@ -1091,7 +1099,7 @@ class FlatPilot:
                 y += v * dt
                 ys.append(y)
                 vs.append(v)
-            if kind == "rot":
+            if kind in ("rot", "bang"):
                 q = quat_mul(q, np.concatenate([[math.cos(ang / 2)], math.sin(ang / 2) * ax]))
         return dict(ys=np.array(ys), vs=np.array(vs), dt=dt)
 
@@ -1190,7 +1198,8 @@ class FlatPilot:
         if self.seq_pending is not None and air:             # stuntcar-17: the attitude sequence, at the climb's top
             sp_ = self.seq_pending
             sp_["vz_top"] = max(sp_["vz_top"], vz)
-            if sp_["vz_top"] > 3.0 and vz <= min(sp_["at_vz"], sp_["vz_top"] - 0.3):
+            go = (vz >= sp_["at_vz"]) if sp_.get("kick") else (sp_["vz_top"] > 3.0 and vz <= min(sp_["at_vz"], sp_["vz_top"] - 0.3))
+            if go:                                           # (kick: in the climb, once vz reaches at_vz)
                 self._vx_now = float(vel[0])
                 if getattr(self, "seq_aim", None) is not None:
                     self.seq_aim.update(y_s=float(y), vy_s=float(vel[1]), t_s=t)
@@ -1346,7 +1355,7 @@ class FlatPilot:
         if not active:
             self._yaw(u, R, om, t, air)
             return u, np.clip(wheels * self.drv, -self.Tw, self.Tw), steer, self.fan_kg
-        if Fz is not None and not rolling and R[2, 2] > 0.5:
+        if Fz is not None and (not rolling or (seq_ref is not None and self.vert is not None)) and R[2, 2] > 0.5:
             fzb, wz = Fz / R[2, 2], self.WZ
         elif rolling and self.line_y is not None and self.ROLL_EXTRA:
             zb = R[:, 2]
@@ -1390,13 +1399,15 @@ class FlatPilot:
         plan = []
         for kind, ax, ang, dur in sp_["moves"]:
             plan.append((t_, dur, kind, ax, ang, qs[-1]))
-            if kind == "rot":
+            if kind in ("rot", "bang"):
                 qs.append(quat_mul(qs[-1], np.concatenate([[math.cos(ang / 2)], math.sin(ang / 2) * ax])))
             t_ += dur
         self.seq = dict(plan=plan, t_end=t_, q_end=qs[-1], keep_vx=sp_["keep_vx"], vx0=self._vx_now,
                         support=sp_["support"])
         self.seq_pending = None
-        self.vert, self.descent = None, True            # the rest of the climb is ballistic (no hop law while tilted)
+        if not sp_.get("kick"):                          # the rest of the climb is ballistic (no hop law while tilted;
+            self.vert, self.descent = None, True        # kick: the hop law's lift goes on while the car is within
+                                                        # 60 deg of wheels-down, the rotation starts in the kick)
 
     def _seq_ref(self, t, R):
         """-> (reference attitude, body rate, body acceleration) of the sequence now, or None once it is over (after
@@ -1412,7 +1423,7 @@ class FlatPilot:
                 if kind in ("hold", "hover"):
                     self._seq_hover = kind == "hover"
                     return q0, np.zeros(3), np.zeros(3)
-                s, ds, dds = min_jerk((t - t0) / dur)
+                s, ds, dds = min_jerk((t - t0) / dur) if kind == "rot" else bang((t - t0) / dur)
                 a = ang * s
                 return (quat_mul(q0, np.concatenate([[math.cos(a / 2)], math.sin(a / 2) * ax])), ax * ang * ds / dur,
                         ax * ang * dds / dur ** 2)
@@ -1737,7 +1748,8 @@ class FlatReference:
                 P.request({"type": "moves", "at_vz": tr["moves"][0], "moves": tr["moves"][1],
                            "keep_vx": len(tr["moves"]) > 2 and bool(tr["moves"][2]),
                            "support": len(tr["moves"]) > 3 and bool(tr["moves"][3]),
-                           "aim": len(tr["moves"]) > 4 and bool(tr["moves"][4])}, t)
+                           "aim": len(tr["moves"]) > 4 and bool(tr["moves"][4]),
+                           "kick": len(tr["moves"]) > 5 and bool(tr["moves"][5])}, t)
             if s.get("calibrate"):                      # stuntcar-13: the practice hop measures the yaw jets
                 P.request({"type": "yaw_cal"}, t)
             s["phase"], s["t_hop"] = "launch", t

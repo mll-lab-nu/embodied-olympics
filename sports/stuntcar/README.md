@@ -4,8 +4,9 @@ A simulated 2.4 t stunt car after Tesla's published Roadster thruster package (t
 over 80 kN, one down at each corner, two front yaw; COPV tanks of 200 L and 400 L, every run filled to the rated
 690 bar) takes off from the flat floor of a closed indoor arena over a row of parked vehicles and lands. The released
 task is the trick show (`trickopen`, Engineer track, real time x1): the FIS Big Air rule, 2 practice + 3 scored runs,
-the best two scored jumps of different tricks count (judged by novelty from the rotations alone: a held attitude
-scores inside its jump but does not make a different trick), the difficulty measured from the attitude trajectory in
+the best two scored jumps of different tricks count (judged by novelty: the rotation profile, and a substantial
+hold, 1.0 s or more at 75 deg or more, with its share of the content; revision 17: a hold is worth 0.3 per s up to 2 s
+x (1 + tilt / 90 deg), at most 1.2 per jump, screening/stunthold_1103_zh.md), the difficulty measured from the attitude trajectory in
 the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
 10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
 flew over it (revision 12, screening/stuntfix_1102_zh.md). A rotation's turns are the attitude's net turn about its
@@ -20,5 +21,5 @@ slopestyle, standard) stay playable as previews without a task. Design, sources 
 | `stunt.py` | the world: car, gas and nozzles, MJCF, the run, the referee (jumps, landing, scoring) |
 | `course.py` | the seeded course generator and course geometry |
 | `skills.py` | the platform's skills (the high level): drive, boost, attitude, roll, land, line, main, cut |
-| `builtin_players.py` | the reference program (point-mass planner + skills) and a random player |
+| `builtin_players.py` | the reference program (point-mass planner + skills; the flat formats: FlatReference / FlatPilot, whose "moves" fly attitude sequences such as the nose-up hold hold80) and a random player |
 | `grade.py`, `tests/`, `screen/` | reward fields, exploit tests, step-4 screening hooks |
