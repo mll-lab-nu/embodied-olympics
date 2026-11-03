@@ -993,6 +993,28 @@ def test_camera_worker_tile_pool_is_pixel_identical():
     assert many.pool is None
 
 
+def test_worker_pipe_reads_a_large_frame():
+    """core/workers: a reply pipe made large (_big_pipe) and a message of several MB read into one buffer (_read)
+    arrive whole and equal."""
+    import fcntl
+    from core import workers
+    r, w = os.pipe()
+    with os.fdopen(r, "rb", buffering=0) as fr, os.fdopen(w, "wb") as fw:
+        workers._big_pipe(fr)
+        try:
+            with open("/proc/sys/fs/pipe-max-size") as fh:
+                want = min(workers.PIPE_BYTES, int(fh.read()))
+            assert fcntl.fcntl(fr.fileno(), getattr(fcntl, "F_GETPIPE_SZ", 1032)) >= want
+        except OSError:
+            pass                                    # not Linux: the pipe stays as it is
+        obj = {"png": os.urandom(3_000_017), "tiles": [{"name": "c0"}]}
+        t = threading.Thread(target=workers._send, args=(fw, obj))
+        t.start()
+        got = workers._recv(fr, time.monotonic() + 30)
+        t.join()
+    assert got == obj
+
+
 def test_players_scene_is_the_presentation_scene_only_when_declared():
     """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
     accepts it, the same kinematics checked); without, the match scene."""

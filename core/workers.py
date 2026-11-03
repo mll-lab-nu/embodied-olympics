@@ -20,19 +20,40 @@ def _send(f, obj):
     f.flush()
 
 
+PIPE_BYTES = 1 << 20                # a worker's reply pipe (Linux F_SETPIPE_SZ; at most fs.pipe-max-size, 1 MiB by default)
+
+
 def _read(f, n, deadline):
-    buf = b""
-    fd = f.fileno()
-    while len(buf) < n:
+    """n bytes read into one buffer (not re-copied per chunk: a camera frame is up to a few MB)."""
+    buf = bytearray(n)
+    view = memoryview(buf)
+    fd, got = f.fileno(), 0
+    while got < n:
         if deadline is not None:
             left = deadline - time.monotonic()
             if left <= 0 or not select.select([fd], [], [], left)[0]:
                 raise TimeoutError("worker timed out")
-        chunk = os.read(fd, n - len(buf))
-        if not chunk:
+        k = os.readv(fd, [view[got:]])
+        if not k:
             raise EOFError("worker closed")
-        buf += chunk
+        got += k
     return buf
+
+
+def _big_pipe(f):
+    """Make a worker's reply pipe PIPE_BYTES large (Linux; elsewhere, or refused, it stays as it is). A pipe holds
+    64 KiB by default, so a frame of 1 MB arrived in ~16 reads, and each read gives up the GIL and waits for it while
+    the world thread runs Python; with 1 MiB it arrives in 1-2 reads."""
+    try:
+        import fcntl
+        try:
+            with open("/proc/sys/fs/pipe-max-size") as fh:
+                size = min(PIPE_BYTES, int(fh.read()))
+        except (OSError, ValueError):
+            size = PIPE_BYTES
+        fcntl.fcntl(f.fileno(), getattr(fcntl, "F_SETPIPE_SZ", 1031), size)
+    except (ImportError, OSError):
+        pass
 
 
 def _recv(f, deadline=None):
@@ -264,6 +285,7 @@ class ProcessWorker:
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.proc = subprocess.Popen([sys.executable, "-m", "core.workers", plugin, kind, seat, json.dumps(cfg)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root)
+        _big_pipe(self.proc.stdout)
         if _recv(self.proc.stdout, time.monotonic() + 120) != "ready":
             self.close()
             raise RuntimeError("worker startup failed")
