@@ -696,6 +696,18 @@ def core_platform_seat():
     return platform_seat
 
 
+def request_max_kib(d) -> int:
+    """core 0.5.20 (REQLIMIT, Chi 11-02): the sport's request body limit in KiB (sport.toml [limits]
+    request_max_kib, core/spec.py: 64 undeclared, at most 1024, with `measured`); ValueError naming the sport for a
+    declaration the core would refuse, so no task of it is generated."""
+    core_taskspec()
+    from core import spec as core_spec
+    try:
+        return core_spec.request_max_kib(d)
+    except ValueError as e:
+        raise ValueError(f"{(d.get('sport') or {}).get('name')}: {e}") from None
+
+
 def core_version() -> str:
     """The core's VERSION (core/__init__.py), read without importing the package."""
     m = re.search(r'^VERSION = "([^"]+)"', (REPO / "core" / "__init__.py").read_text(), re.M)
@@ -2326,6 +2338,7 @@ def _conventions():
 
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     d = task_decl(sportlib.decl(sport), t)
+    request_max_kib(d)                             # core 0.5.20: refuse a [limits] declaration the core refuses
     src = sportlib.SPORTS / sport
     out = root / tid
     if out.exists():
