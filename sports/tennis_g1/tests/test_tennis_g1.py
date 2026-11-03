@@ -572,7 +572,31 @@ def test_reference_program_is_level_3():
         assert (ps["rally"].default, ps["serve"].default) == (PS.LEVELS[3]["rally"], PS.LEVELS[3]["serve"]), f
 
 
-def test_trained_players_keep_their_timing():
+def test_screening_frames_are_as_old_as_a_match_delivers_them():
+    """tennis_g1-8 (lever 0): in process (stage 5's reference hook, screen/reference.py -> screen/hooks.py) a seat's
+    camera frames are those a real match delivers: the newest at least [observation] latency_steps old, the same
+    snapshots a platform level reads at that step (sim/platform_side.py); before, the in-process seat saw the frame of
+    the step itself (0 steps old) and the reference's drop serve came out slower and shorter than the levels'."""
+    import importlib.util
+    import tomllib
+    import referee as RF
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    lat = int(decl["observation"]["latency_steps"])
+    assert decl["reference"]["match"] == "screen.reference:match" and "hooks.py" in (SPORT / "screen" / "reference.py").read_text()
+    spec = importlib.util.spec_from_file_location("tennis_g1_screen_hooks", SPORT / "screen" / "hooks.py")
+    H = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(H)
+    _, m = _build("duel")
+    raw = m.camera_job("A")[1]["view_steps"]
+    H.patch_match(m, "reference", {})
+    for _ in range(40):
+        m.step()
+        steps = m.camera_job("A")[1]["view_steps"]
+        hist = [h for h in m.g.hist if h["k"] <= m.g.k - lat]          # as sim/platform_side.py selects for a level
+        if hist:
+            want = [int(hist[max(0, len(hist) - 1 - b)]["k"]) for b in reversed(RF.VIEW_BACK)]
+            assert steps == want and steps[-1] <= m.g.k - lat, (m.g.k, steps, want)
+    assert m.g.k >= 2 * lat and raw is not None
     """Option 1 (tennis_g1-6, 2026-10-31): every trained player schedules its commands 2 control steps after the state
     it decided on, the timing its networks were fine-tuned for: the platform's levels (LEVELS delay_steps, tested in
     test_platform_levels_at_seat_parity) and our reference program on the seat (TrainedReference.DELAY_STEPS, its own
