@@ -348,21 +348,29 @@ class TrainedReference:
         return "reference player: the trained controller on the cameras", "reference player: same program"
 
     def play(self, c):
-        """Its own real-time loop (core/client.py: a player with play(seat)), as a seat program that pipelines: a
-        thread observes (each observe returns when its newest frame is delivered, camera_latency_steps after it was
-        taken) and detects the ball in the frames it has not seen; the main loop decides every 2 control steps on
-        `status` (the state now, no image) and the detections so far, holds the command DELAY_STEPS after that state's
-        step and sends it one step before it is due, without waiting for the reply (an act takes effect at the first
-        control step after it arrives, L = 0: so at its decision step + DELAY_STEPS when the transport takes less than
-        a step; the loop reads `status` every control step)."""
-        import threading
+        """Its own real-time loop (core/client.py: a player with play(seat)), as a seat program in two processes:
+          the observer (a forked process): observes (each observe returns when its newest frame is delivered,
+            camera_latency_steps after it was taken), decodes the PNG and detects the ball in the frames it has not
+            seen, in step order (the tracker's search state lives there), and sends the detections through a pipe;
+          the control loop (this process): decides every 2 control steps on the state and the detections so far,
+            holds the command DELAY_STEPS after that state's step and sends it in the step before it is due (an act
+            takes effect at the first control step after it arrives, L = 0: at its decision step + DELAY_STEPS).
+        The loop's requests (tennis_g1-7, x1): decided on the state of step k, a `wait` returns at step k + 1, the
+        command is sent then with wait=True and its reply (once in effect) carries the state of step k + 2, the next
+        decision's: 2 requests per decision, 100 a second at x1, inside the seat's limit (135 a second at x1, every
+        endpoint and process together). Up to tennis_g1-6 it called status and wait every control step (about 250 a
+        second at x1: throttled, it ran every 2-4 steps, its commands landed late, it fell and never served; the
+        observer was a thread whose decoding held this process's interpreter lock)."""
+        import multiprocessing as mp
         import time
         obs = type(c)(c.base, c.seat, c.timeout)
-        box = {"dets": [], "seen": set()}
-        lock, stop = threading.Lock(), threading.Event()
         tracker = self.player.tracker
+        ctx = mp.get_context("fork")               # numpy, Pillow and the HTTP client only: no thread exists yet here
+        conn, child = ctx.Pipe(duplex=False)
+        stop = ctx.Event()
 
         def observer():
+            seen = set()
             while not stop.is_set():
                 try:
                     v = obs.call("observe", {})
@@ -372,25 +380,43 @@ class TrainedReference:
                 now = v.get("now") or {}
                 if now.get("done"):
                     return
-                new = [(k, t) for k, t in self._frames(v.get("observation") or {}) if k not in box["seen"]]
+                new = [(k, t) for k, t in self._frames(v.get("observation") or {}) if k not in seen]
                 dets = []
                 for k, tiles in sorted(new, key=lambda x: x[0]):
-                    box["seen"].add(k)
-                    dets.append((k, tracker.detect_frame(tiles)))
-                if len(box["seen"]) > 256:
-                    box["seen"] = set(sorted(box["seen"])[-128:])
-                with lock:
-                    box["dets"].extend(dets)
+                    seen.add(k)
+                    uvs = tracker.detect_frame(tiles)
+                    dets.append((int(k), [None if uv is None else (float(uv[0]), float(uv[1])) for uv in uvs]))
+                if len(seen) > 256:
+                    seen = set(sorted(seen)[-128:])
+                if dets:
+                    child.send(dets)
                 if now.get("world") != "running":
                     time.sleep(0.1)
 
-        th = threading.Thread(target=observer, daemon=True)
-        th.start()
+        proc = ctx.Process(target=observer, name="tennis-ref-observer", daemon=True)
+        proc.start()
+        child.close()
+        got: list = []
+
+        def take():
+            """The detections received so far (and cleared)."""
+            try:
+                while conn.poll():
+                    got.extend(conn.recv())
+            except (EOFError, OSError):
+                pass
+            out = list(got)
+            got.clear()
+            return out
+
+        def state_of(reply):
+            return reply.get("now") if isinstance(reply, dict) and isinstance(reply.get("now"), dict) else c.call("status")
+
         step_s = float(((getattr(self, "spec", None) or {}).get("interface") or {}).get("control_dt_s") or 0.01)
         next_k = None
+        now = c.call("status")
         try:
             while True:
-                now = c.call("status")                   # GET: the state now, no image
                 if now.get("done"):
                     return now
                 if now.get("world") == "frozen" and now.get("phase") == "review" and not now.get("ready", {}).get(c.seat):
@@ -401,16 +427,24 @@ class TrainedReference:
                 elif now.get("world") == "running" and now.get("step") is not None:
                     k = int(now["step"])
                     if next_k is None or k >= next_k or k < next_k - 2:     # a decision every 2 control steps
-                        with lock:
-                            dets, box["dets"] = box["dets"], []
-                        self.hold(now, self.decide({"state": now, "observation": {}}, detections=dets))
+                        self.hold(now, self.decide({"state": now, "observation": {}}, detections=take()))
                         next_k = k + 2
-                    body = self.due(k, ahead=1)          # sent one step early: in effect at the next boundary
-                    if body is not None:
-                        c.act(body, wait=False)
-                c.call("wait", {"dt": step_s})
+                    late = self.due(k)                   # overdue (none while the loop keeps step): at once
+                    if late is not None:
+                        c.act(late, wait=False)
+                    if any(h[0] <= k + 2 for h in self.held):   # decided now, due at k + 2: sent in step k + 1
+                        now = state_of(c.call("wait", {"dt": step_s}))
+                        body = self.due(int(now.get("step") or k + 1), ahead=1) \
+                            if now.get("world") == "running" and not now.get("done") else None
+                        if body is not None:
+                            now = state_of(c.act(body, wait=True))
+                        continue
+                now = state_of(c.call("wait", {"dt": step_s}))
         finally:
             stop.set()
+            proc.join(timeout=1.0)
+            if proc.is_alive():
+                proc.terminate()
 
 
 class Stand:

@@ -12,7 +12,13 @@ name = "tennis_g1"
 title = "Tennis (G1)"
 summary = "robot tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a racket on a wrist connector (the ATHLETE G1 tennis robot's racket), on an 11.0 x 5.5 m court (inside the size range of the ITF's red court, the Play and Stay court for players of the G1's size; the net 0.80 m, flat) with the yellow ITF ball, in a continuous world slowed by a factor S; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains, any non-negative values as the real robot's motor command takes them; FALCON's walking policy is an optional service for the legs) and sees the ball only through two cameras of four frames each; one tie-break game to 7 points (lead by 2; level at 10:10: a draw where the fixture allows one, else a coin toss drawn from the seed); the robots serve by the drop serve of the ITF wheelchair rules (a toss device releases the ball from rest, it bounces once behind the baseline, then it is struck); format match: you against a G1 driven by the platform (levels 1-3, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "tennis_g1-6+core-0.5.7"   # tennis_g1-6 (2026-10-31, the owner: move to main now, measure once; option 1,
+revision = "tennis_g1-7+core-0.5.19"  # tennis_g1-7 (2026-11-03, the owner's D10 = C: real time, x1; main merged, core
+                                      # 0.5.19): slowdown 1; the cameras without MSAA (the owner 11-02); the seat's tiles
+                                      # drawn at capture (sim/tilepool.py); the platform level's report never waits under
+                                      # the world lock; the reference program's observer in its own process and its loop
+                                      # at 2 requests per decision (D12: the request limit stated in the instruction).
+                                      # Levels, reference and goldens re-measured on the new pixels (see their records).
+                                      # tennis_g1-6 (2026-10-31, the owner: move to main now, measure once; option 1,
                                       # the coordinator 2026-10-31 after B9 failed at D = 0: every trained player, the
                                       # levels and the reference program, schedules its commands 2 control steps after the
                                       # state it answers, the timing it was fine-tuned for, its ball flown on to that
@@ -172,14 +178,15 @@ oracle_class = "builtin_players:TrainedReference"   # our reference program: the
                                       # platform's: an act takes effect at the first control step after it arrives) and
                                       # flies its ball on to that step (BALL_LEAD_STEPS = 2, as level 3)
 reference = "trained"                 # the library the oracle uses (solution/skill): the weights and the player code
-open_note = "Timing: a command takes effect at the first 10 ms control step after it arrives (the joint layer plans nothing; the act's reply names the step) and the world does not wait while your program computes or while the command travels: that time is your program's latency (your program may also act on a schedule of its own: hold a command and send it later, or lead a joints command with rows that repeat the target in force); a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller, stiff legs, or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the net, the ball and the opponent; the kinematics library (bodies/control/kinematics.py) gives FK, IK and the bias torques."
+open_note = "Timing: a command takes effect at the first 10 ms control step after it arrives (the joint layer plans nothing; the act's reply names the step) and the world does not wait while your program computes or while the command travels: that time is your program's latency (your program may also act on a schedule of its own: hold a command and send it later, or lead a joints command with rows that repeat the target in force); a joints command's rows start at that step (one row per step, the last row held). A humanoid needs closed-loop control: hold it standing (your own balance controller, stiff legs, or the walker) while you play; if your program stops sending, your robot keeps its last targets, and every point starts with the walker holding it. The robot-only model and simulator in your toolkit (g1_robot_only.xml, lib/g1_robot_sim.py) move it exactly as the match does without the net, the ball and the opponent; the kinematics library (bodies/control/kinematics.py) gives FK, IK and the bias torques. Requests: your seat may make at most 135 requests a second (every endpoint, and all your processes together; `game spec` request_limits); more are refused (HTTP 429). A loop that calls `status` and `wait` at every 10 ms control step needs about 200 a second and falls behind, and the client library paces each process on its own (to 90 % of the limit), so two processes together can still exceed it. Every reply carries the state: `wait` returns the state of the step it waited for, and an act sent with wait=True (`Seat.act(cmd)`) returns once it has taken effect, with the state after it. Our reference program decides every 2 control steps with 2 requests (a `wait` to the next step, then its command with wait=True, whose reply is the next decision's state) and decodes and searches the camera images in a separate process (one observation at a time)."
 toolkit = "seat/toolkit.toml"
 toolkit_path = "/opt/ro/toolkit.toml"
 tools = ["joint_interface", "robot_model", "robot_sim", "racket_mount", "rackets", "kinematics", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_realism", "bodies_sensing", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_unitree_walk", "g1_walker_params_unitree", "g1_walker_params_falcon", "g1_walker_params_agile", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_config", "unitree_policy_license", "g1_model", "g1_meshes", "g1_license"]
 forbidden = ["hit"]                   # no task skill: no stroke, no planner, no ball model is given
 
 [timing]
-slowdown = 10                         # as tabletennis_g1 (x10): a 50 Hz control loop over HTTP has 200 ms of wall time
+slowdown = 1                          # real time (tennis_g1-7, the owner 11-03, D10 = C; x10 up to tennis_g1-6): a control
+                                      # step is 10 ms of wall time; the seat's requests: 135 a second (core/acts.py)
 layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the first control step after
                                       # it arrives (core 0.5.0: e = r + L, L = 0; the sport-level reaction delay D is
                                       # gone: revisions 1-3 had D = 1, revisions 4-5 D = 2, the owner 2026-10-31 accepted
@@ -187,8 +194,8 @@ layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act ta
                                       # body.toml [realism] action_latency_ms, Unitree's code has none)
 start_timeout_s = 1800
 ready_timeout_s = 300
-prepare_timeout_s = 7200              # the preparation, 2 h (the owner 2026-10-27: the task's 7 h cap = 2 h preparation +
-                                      # a worst-case game at x10 + margin; the match window = agent_timeout_s - this)
+prepare_timeout_s = 7200              # the preparation, 2 h (the owner 2026-10-27; the match window = agent_timeout_s -
+                                      # this)
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row) or its walking command; every point starts with the walker holding the robot standing. Each serve you do not toss within 8 s is a fault, and your third such fault loses the match."
 video_timeout_s = 1200
 replay_timeout_s = 3600               # the fresh-process replay after the match (core/service.py finalize; default 600 s, a
@@ -206,10 +213,10 @@ replay_timeout_s = 3600               # the fresh-process replay after the match
                                       # the levels record's games and eo/ft/eval f3_*) and a replay (D9) lasts 88 s +
                                       # placement. 21 x 31 s + 9-10 replays x 89 s
                                       # = about 1500 s; 60 units = 21 decided points + 39 replays (a let rate up to 65 %:
-                                      # measured 3-54 %). Wall: the task cap is 7 h (agent_timeout_s 25 200 = prepare
-                                      # 7200 s + 1500 s x 10 + 3000 s for the reviews); the framework's wall bound
+                                      # measured 3-54 %). Wall at x1 (tennis_g1-7): agent_timeout_s 11 700 = prepare
+                                      # 7200 s + 1500 s + 3000 s for the reviews (x10: 25 200); the framework's wall bound
                                       # (framework/task/spec.py wall_bound: every review window of 300 s used in full)
-                                      # = 7200 + 60 x 300 + 15 000 = 40 200 s
+                                      # = 7200 + 60 x 300 + 1500 = 26 700 s
 max_units = 60                        # points played, replays included (D8)
 max_unit_sim_s = 90                   # a point is replayed at 88 s of game time (D9)
 max_sim_s = 1500                      # the game ends at 1500 s of game time (D8)
@@ -242,6 +249,8 @@ renderer = "mujoco"                   # the sport draws its own images (camera_j
 frame_budget_ms = 1500
 columns = 4
 render_threads = 2
+png_level = 1                         # zlib level 1 for the players' PNG (tennis_g1-7; lossless: the same pixels; the
+                                      # 2560 x 960 composite 22 -> 10 ms), as soccer_hsl
 latency_steps = 6                     # the camera latency the Host keeps (core 0.4.0: the frame of step c is delivered at
                                       # c + 6; a later one is a render miss). Measured live in the image (osmesa, x10, the
                                       # oracle on seat A and the platform's player process drawing its own frames, a shared
@@ -409,7 +418,7 @@ mirror = "statistical"
 [official]
 seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323]
 levels = [1, 2, 3, 4]
-slowdowns = { program = [10] }
+slowdowns = { program = [1] }
 first_any = true
 
 [reference]                           # tools/check stage 5: the reference against each level (screen/reference.py)
@@ -444,7 +453,8 @@ strength = "EASY (the owner's first rung: it serves, it does not rally). Against
 practice_package = "open"             # package 1, the fully open practice (as tabletennis / soccer_ssl): the import boundary holds ([package] below)
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
-shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim/g1world.py", "sim/referee.py"]
+shared_physics = ["plugin.py", "sport.toml", "sim/ball.py", "sim/court.py", "sim/g1world.py", "sim/referee.py",
+                  "sim/tilepool.py"]   # tennis_g1-7: the cameras' renderer processes (plugin.View imports it)
 public_practice = ["seat"]            # the seat's toolkit: the robot-only model and simulator, the racket mount
 private_official = ["builtin_players.py", "grade.py", "sim/platform_side.py", "trained",
                     "lowlevel/baseline", "lowlevel/boundary"]   # the official opponents (sim/platform_side.py and the trained players, trained/: L1-L3, BOSS), the reference player (builtin_players.py, the oracle: trained/ too) and the scripted baseline, the grader
@@ -478,16 +488,16 @@ id = "tennis_g1-match-wallclock-program-engineer-standard"
 format = "match"
 action_level = "low"
 play = "program"
-agent_timeout_s = 25200               # the 7 h task cap (the owner 2026-10-27): 7200 s preparation + 15 000 s of the
-                                      # D8 game at x10 (1500 s) + 3000 s margin (the reviews between points)
+agent_timeout_s = 11700               # 7200 s preparation + the D8 game at x1 (1500 s) + 3000 s margin (the reviews
+                                      # between points); 25 200 at x10 up to tennis_g1-6
 [[tasks]]
 track = "engineer"
 id = "tennis_g1-duel-wallclock-program-engineer-standard"
 format = "duel"
 action_level = "low"
 play = "program"
-agent_timeout_s = 25200               # the 7 h task cap (the owner 2026-10-27): 7200 s preparation + 15 000 s of the
-                                      # D8 game at x10 (1500 s) + 3000 s margin (the reviews between points)
+agent_timeout_s = 11700               # 7200 s preparation + the D8 game at x1 (1500 s) + 3000 s margin (the reviews
+                                      # between points); 25 200 at x10 up to tennis_g1-6
 
 [broadcast]
 camera = { name = "broadcast", pos = [9.0, 0.0, 4.0], lookat = [0.0, 0.0, 0.4], fovy_deg = 50, width = 640, height = 360 }
@@ -497,7 +507,7 @@ fps = 25
 a1 = 2                                # 3D: the ball only from two cameras
 a2 = 2                                # dynamics: drag, spin, bounce, the impact law
 a3 = 2                                # embodiment: whole-body control of a humanoid (balance, footwork, the stroke)
-a4 = 2                                # real time: a 50 Hz control loop over the network; the world never waits
+a4 = 2                                # real time (x1): a 100 Hz control step over the network; the world never waits
 b1 = 1
 b2 = 2
 b3 = 0

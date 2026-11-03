@@ -77,9 +77,15 @@ class Brain:
                                  kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
                                  ball_lead_steps=int(init["lead"]))     # the ball flown on L + ball_lead_steps
         self.view = None
+        self.pool = None
+        self.pending: dict = {}            # k -> (the tiles being drawn, t0), detected in k order (pool only)
         if self.ball == "camera":
             import plugin
+            import tilepool
             self.view = plugin.View(self.side)
+            n = int(tilepool.KNOBS.get("brain_render_procs") or 1)
+            if n > 1:                      # the tiles drawn in parallel processes (the same pixels); detection stays here
+                self.pool = tilepool.TilePool(self.side, n)
         self.calls, self.frames, self.render_s, self.decide_s = 0, 0, 0.0, 0.0
         self.det: dict = {}
 
@@ -87,17 +93,39 @@ class Brain:
         """A camera snapshot as it is taken: its tiles drawn and the ball detected now; the detections are used only
         by decisions camera_latency_steps or more later (the frames a seat's observe delivers then)."""
         t0 = time.perf_counter()
+        if self.pool is not None:          # queued; detected in step order by _drain (the tracker's search state)
+            jobs = [(ci, f["qpos"], f["ball"], f["text"]) for ci in range(len(self.view.cams))]
+            self.pending[int(f["k"])] = (self.pool.submit(jobs), t0)
+            self._drain(None, block=False)
+            return None
         tiles = [self.view.tile(ci, f["qpos"], f["ball"], f["text"]) for ci in range(len(self.view.cams))]
-        self.det[int(f["k"])] = self.player.tracker.detect_frame(tiles)
+        self._detected(int(f["k"]), tiles, t0)
+        return None
+
+    def _detected(self, k, tiles, t0):
+        self.det[k] = self.player.tracker.detect_frame(tiles)
         if len(self.det) > 64:
-            for k in sorted(self.det)[:-48]:
-                del self.det[k]
+            for kk in sorted(self.det)[:-48]:
+                del self.det[kk]
         self.frames += 1
         self.render_s += time.perf_counter() - t0
-        return None
+
+    def _drain(self, upto, block):
+        """Detect the queued frames in step order (all of them up to `upto`; block: wait for their tiles)."""
+        for k in sorted(self.pending):
+            if upto is not None and k > upto:
+                break
+            res, t0 = self.pending[k]
+            if not block and not all(r.ready() for r in res):
+                break
+            tiles = [r.get() for r in res]
+            del self.pending[k]
+            self._detected(k, tiles, t0)
 
     def decide(self, job: dict) -> list:
         t0 = time.perf_counter()
+        if self.pending and job.get("frame_steps"):       # the frames this decision reads, detected first
+            self._drain(max(int(x) for x in job["frame_steps"]), block=True)
         dets = [(kf, self.det[kf]) for kf in job.get("frame_steps") or () if kf in self.det]
         out = self.player.decide(job["k"], job["state"], truth=job.get("truth"), truth_parked=bool(job.get("parked")),
                                  detections=dets)
@@ -109,7 +137,9 @@ class Brain:
         return self.decide(job) if op == "decide" else self.frame(job) if op == "frame" else self.report()
 
     def report(self) -> dict:
-        return {"decisions": self.calls, "frames": self.frames,
+        if self.pending:
+            self._drain(None, block=False)
+        return {"render_procs": self.pool.n if self.pool is not None else 1, "decisions": self.calls, "frames": self.frames,
                 "frame_ms_mean": round(1e3 * self.render_s / max(self.frames, 1), 2),
                 "decide_ms_mean": round(1e3 * self.decide_s / max(self.calls, 1), 2), "player": dict(self.player.stats)}
 
@@ -324,10 +354,24 @@ class PlatformSide:
     def report(self) -> dict:
         brain = {}
         if self.impl is not None and self.ex is not None:
-            try:
-                brain = self.ex.submit(lambda: self.impl.call("report")).result(timeout=10)
-            except Exception as exc:  # noqa: BLE001
-                brain = {"error": repr(exc)[:200]}
+            if not self.g.done:
+                # final_fields runs under the world lock every second (the core's reporter); the player's report
+                # queued behind its frames made the world wait up to 10 s (the x1 / x2 world-lag breaches of
+                # 2026-11-02). Mid-match: the last finished report, a new one requested without waiting
+                f = getattr(self, "_report_fut", None)
+                if f is not None and f.done():
+                    try:
+                        self._brain_last = f.result()
+                    except Exception as exc:  # noqa: BLE001
+                        self._brain_last = {"error": repr(exc)[:200]}
+                if f is None or f.done():
+                    self._report_fut = self.ex.submit(lambda: self.impl.call("report"))
+                brain = dict(getattr(self, "_brain_last", None) or {}, mid_match=True)
+            else:
+                try:
+                    brain = self.ex.submit(lambda: self.impl.call("report")).result(timeout=10)
+                except Exception as exc:  # noqa: BLE001
+                    brain = {"error": repr(exc)[:200]}
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
                         f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
                         f"commands {self.delay} steps after the state they answer (by design), the ball flown on "

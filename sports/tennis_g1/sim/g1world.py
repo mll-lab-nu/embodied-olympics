@@ -218,7 +218,9 @@ def model(sides=SIDES, self_collision=True) -> mj.MjModel:
     key = (tuple(sides), bool(self_collision))
     if key not in _MODEL_CACHE:
         _MODEL_CACHE[key] = scene_xml(sides, self_collision)
-    return mj.MjModel.from_xml_string(_MODEL_CACHE[key])
+    m = mj.MjModel.from_xml_string(_MODEL_CACHE[key])
+    m.vis.quality.offsamples = 0          # tennis_g1-7: the cameras without multisampling (MSAA 0; the owner 11-02, D10):
+    return m                              # a tile about 2.2 x cheaper; nothing of the physics reads it
 
 
 def subtree(m, root: int) -> set:

@@ -1,7 +1,12 @@
 # sports/tennis_g1 — tennis on the Unitree G1 (Engineer track)
 
 Tennis's G1 configuration for the release of 2026-10-21 (the G1 is the common body). The structure is tabletennis_g1's
-(PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-6 (2026-10-31, the
+(PR #293); the ball, the referee's rules and the cameras come from tennis_h1. Revision tennis_g1-7 (2026-11-03, the
+owner's D10 = C, D12): real time (x1, was x10); the cameras without MSAA (new pixels: the levels, the reference and
+the goldens measured again); the seat's camera tiles drawn when the world takes the snapshot (sim/tilepool.py); the
+platform level's report never waits under the world lock; the reference program's observer in a process of its own
+and its loop at 2 requests per decision (the seat's limit at x1 is 135 a second, stated in the instruction); main
+merged (core 0.5.19). Revision tennis_g1-6 (2026-10-31, the
 owner: move to main now and measure once; see the section below): main's core 0.5.7 and robot library g1-7 (no
 reaction delay D, #417's gains and joint sensing, implicit PD damping), the practice NPC renamed the practice player,
 and the owner's draw rule (a level tie-break is a draw where the fixture allows one, else a seeded coin toss).

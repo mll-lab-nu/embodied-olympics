@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:a9f9ae246488eb5e0a2a5fd38558353dc86d0dacc6cf02e3103af771541393c9",
+ "source": "sha256:12b621dd0219d5ce9eea631e86201bb63f0762b94111a30120d26648bdc9eaf5",
  "sport": "tennis_g1",
  "tasks": {
   "tennis_g1-duel-wallclock-program-engineer-standard": {
@@ -11,13 +11,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "tennis_g1-5+core-0.4",
+   "revision": "tennis_g1-7+core-0.5.19",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -35,6 +35,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
@@ -72,8 +73,8 @@
     "B": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -91,6 +92,7 @@
      ],
      "entities": [],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",
@@ -146,13 +148,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "tennis_g1-5+core-0.4",
+   "revision": "tennis_g1-7+core-0.5.19",
    "seats": {
     "A": {
      "actions": [
       "joints",
-      "toss",
-      "walk"
+      "walk",
+      "toss"
      ],
      "cameras": [
       {
@@ -170,6 +172,7 @@
      ],
      "entities": [],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "action_level",
       "action_low",

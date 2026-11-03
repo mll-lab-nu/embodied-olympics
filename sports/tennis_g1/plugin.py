@@ -40,7 +40,7 @@ import g1world as GW  # noqa: E402
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "tennis_g1-6+core-0.5.7"                       # = sport.toml revision
+REVISION = "tennis_g1-7+core-0.5.19"                       # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -208,6 +208,7 @@ class TennisG1(MatchBase):
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
+        self._feed = None                  # tilepool.CaptureFeed, or False (no tiles at capture here)
 
     @property
     def k(self):
@@ -220,10 +221,25 @@ class TennisG1(MatchBase):
         g.step()
         if self.platform is not None:
             self.platform.after_step()
+        if self._feed is not False:        # each new camera snapshot to the seats' render workers (tiles at capture)
+            self._capture()
         if len(g.points) > n:
             p = g.points[-1]
             return [{"kind": "point", **{k: v for k, v in p.items() if k != "robots"}}]
         return []
+
+    def _capture(self):
+        """The newest camera snapshot to the seats' render workers, which draw its tiles at once (sim/tilepool.py
+        CaptureFeed: a datagram, never waiting; the game is unchanged). At x1 an observation's 8 tiles drawn only when
+        it is asked for missed the frame deadline (c + 6 steps) on 58 % of the frames (2026-11-02, the official layout)."""
+        if self._feed is None:
+            import tilepool
+            self._feed = tilepool.CaptureFeed(sorted({_side(s) for s in self.cfg.seats})) if tilepool.capture_on() \
+                else False
+            if self._feed is False:
+                return
+        if self.g.hist:
+            self._feed.push(self.g.hist[-1])
 
     def platform_commands(self, k, wait=True):
         if self.platform is None:
@@ -427,13 +443,25 @@ def cam_info():
     return out
 
 
+def _tile_job(ci, sn):
+    """(cache key, View.tile arguments) of camera ci's tile of snapshot sn (a camera_job snap)."""
+    text = f"k={sn['k']} t={(sn['k'] - sn['played_k']) * DT:.2f}s"
+    qpos = np.asarray(sn["qpos"], float)
+    ball = tuple(sn["ball"])
+    return (ci, text, qpos.tobytes(), ball), (ci, qpos, ball, text)
+
+
 class View:
     """A seat's cameras (its own frame): 2 cameras x 4 frames of TILE, with a tile cache (a tile is a pure function of
     its snapshot)."""
 
     def __init__(self, side):
         import mujoco as mj
+        import tilepool
+        tilepool.renderer_env()            # llvmpipe's threads (the pixels are the same at any count)
         self.mj = mj
+        self.pool = None                   # a tilepool.TilePool drawing missing tiles in parallel (render worker)
+        self.capture = None                # a tilepool.CaptureCache: the tiles drawn at capture (render worker)
         self.m = GW.model(GW.SIDES)
         self.r = mj.Renderer(self.m, height=TILE[1], width=TILE[0])
         self.rd = mj.MjData(self.m)
@@ -463,13 +491,39 @@ class View:
 
     def draw(self, snaps):
         from core.observe import png
+        want = [[_tile_job(ci, sn) for sn in snaps] for ci in range(len(self.cams))]
+        got, waits = {}, {}
+        if self.capture is not None:       # the tiles drawn when the world took the snapshot
+            for row in want:
+                for key, _job in row:
+                    if key not in got and key not in waits:
+                        im, r = self.capture.lookup(key)
+                        if im is not None:
+                            got[key] = im
+                        elif r is not None:
+                            waits[key] = r
+        drawn = {}
+        if self.pool is not None:          # the missing tiles drawn in parallel (the same pixels)
+            jobs = {}
+            for row in want:
+                for key, job in row:
+                    if key not in got and key not in waits and key not in self.cache:
+                        jobs.setdefault(key, job)
+            if len(jobs) > 1:
+                drawn = dict(zip(jobs, self.pool.submit(list(jobs.values()))))
+        for key, r in waits.items():       # being drawn since its capture
+            try:
+                got[key] = r.get(timeout=10)
+            except Exception:  # noqa: BLE001  (drawn here below)
+                pass
+        if drawn:
+            if len(self.cache) + len(drawn) > 96:
+                self.cache.clear()
+            for key, r in drawn.items():
+                self.cache[key] = r.get()
         rows = []
-        for ci in range(len(self.cams)):
-            row = []
-            for sn in snaps:
-                row.append(self.tile(ci, sn["qpos"], sn["ball"],
-                                     f"k={sn['k']} t={(sn['k'] - sn['played_k']) * DT:.2f}s"))
-            rows.append(np.concatenate(row, axis=1))
+        for row in want:
+            rows.append(np.concatenate([got[key] if key in got else self.tile(*job) for key, job in row], axis=1))
         return png(np.concatenate(rows, axis=0))
 
 
@@ -496,6 +550,17 @@ class TennisG1Sport:
         v = View(_side(seat))
         v.tile(0, v.rd.qpos.copy(), (0.0, 0.0, -5.0), "warm-up")
         v.cache.clear()
+        import tilepool                    # the seat's renderer processes; its tiles drawn at capture (live only)
+        n = int(tilepool.KNOBS.get("view_render_procs") or 1)
+        cap = kind == "render" and tilepool.capture_on()
+        if kind == "render" and (n > 1 or cap):
+            v.pool = tilepool.TilePool(_side(seat), n)
+            v.pool.map([(0, v.rd.qpos.copy(), (0.0, 0.0, -5.0), f"warm-up {i}") for i in range(n)])
+        if cap:                            # the world's snapshots drawn as they come
+            try:
+                v.capture = tilepool.CaptureCache(_side(seat), v.pool, len(v.cams), _tile_job)
+            except OSError as exc:         # (another worker of this world has the address: draw at observe)
+                print(f"tennis_g1 capture_tiles off: {exc!r}", file=sys.stderr)
         return v
 
     def worker_call(self, obj, kind, job):
