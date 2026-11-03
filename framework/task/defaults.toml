@@ -106,6 +106,14 @@ memory_gb = 48                     # the instance's GPU memory
 equivalent = "about 1.1 × an RTX 4090"   # the documented equivalence (Chi 10-31; the class before was "rtx4090",
                                    # one whole RTX 4090 with 24 GB per seat)
 
+[machine.multi]                    # Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (the
+seats_over = 2                     # c4d-highcpu-96 class: 6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU (one
+vcpu = 96                          # whole domain), the world its 12; duels and single-seat formats stay on the 48-vCPU
+class = "c4d-highcpu-96"           # machine (core/machine.py). tools/generate.py machine(): a task with more than
+l3_domains = 6                     # seats_over player seats gets machine_vcpu = vcpu, machine_class = class, and fits
+                                   # against it; its compose has no default cpusets (tools/pool_alloc.py places the
+                                   # seats on the host's L3 domains)
+
 [machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
 system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no
 world = "1-6,25-30"                # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
