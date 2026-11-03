@@ -1,6 +1,9 @@
-"""soccer_ssl's black-box practice player (sport.toml [devworld.practice_player], practice_player/coach.py): the practice opponent "practice_player" puts the
-coach on the other team of the duel's world; it plays from a seat's observation (state + overhead cameras) through the
-skill level only; its directory is no official file and imports no official module.
+"""soccer_ssl's practice worlds against a black-box practice player (sport.toml [devworld.practice_player]): the practice
+opponent "practice_player" puts the practice player on the other team of the duel's world. Since Chi 11-03 that player
+is TIGERs Sumatra (practice_player/champion.py; tests/test_champion.py); the scripted coach (practice_player/coach.py,
+a screening baseline, never offered) is loaded here in its place (PRACTICE_PLAYER_LOCAL) to check the practice world's
+player interface: it plays from a seat's observation through the skill level only; its directory is no official file
+and imports no official module.
 
 Run: python3 sports/soccer_ssl/tests/test_practice_player.py [name ...]   (in the sport's image: mujoco, numpy, Pillow)"""
 
@@ -65,6 +68,11 @@ def test_practice_player_plays_practice_world():
     from core import practice, taskspec
     os.environ["PRACTICE_PLAYER_LOCAL"] = "coach:Coach"
     taskspec.reset()
+    decl_of = practice.practice_player_decl
+    # the coach in the declared practice player's place (Sumatra, the Engineer level every 2 steps): its own level and
+    # timing, the skill level every 5 control steps
+    practice.practice_player_decl = lambda decl, name=None: (
+        None if decl_of(decl, name) is None else {**decl_of(decl, name), "level": "high", "every": 5})
     try:
         w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 2, first="opponent")
         assert w.mine == ("A",) and w.pp_seats == ("B",), (w.mine, w.pp_seats)
@@ -86,6 +94,7 @@ def test_practice_player_plays_practice_world():
         assert coach.ball.p is not None
         w.close()
     finally:
+        practice.practice_player_decl = decl_of
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
@@ -108,6 +117,49 @@ def test_coach_reads_the_vision_packets():
     assert len(opp) == len(blue)
     for p in blue:
         assert min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in opp) < 0.05, p
+
+
+def test_keeper_saves_far_post_shots():
+    """SSLKEEPER 11-03: the coach's keeper alone (its team's other robots parked behind the far goal line, off its books)
+    against shots at the far post: it stands on the ball's bisector out of its goal and meets each shot on its line,
+    so none goes in (the keeper on its goal line let them in off its side: the 'own goals' of the 11-03 video)."""
+    import math
+    import coach as C
+    from core import local
+    from core.sport import parse_action
+    sp = _sport()
+    cfg = sp.practice_config(_cfg(), "A", "none", 5, None)
+    m = sp.build(cfg)
+    layer = sp.action_layer("high")
+    c = C.Coach(local.seat_spec(sp, cfg, "A", m=m, plugin=PLUGIN), "A", 5)
+
+    def run(n):
+        for _ in range(n):
+            if m.k % 5 == 0:
+                st = {"seat": "A", "world": "running", "t_sim": m.k * m.dt, **m.observe("A")}
+                st["robots"] = {k: v for k, v in (st.get("robots") or {}).items() if str(k) == "0"}
+                body = c.act({"state": st, "observation": {}})
+                if body is not None:
+                    try:
+                        m.apply("A", layer.lower("A", parse_action(layer, "A", body, m, {}), None, m)[0])
+                    except Refused:
+                        pass
+            m.step()
+
+    while m.w.referee.state != "RUNNING" and m.k < 20000:
+        run(5)
+    park = {str(n): [6.2, -4.0 + 0.8 * (n - 1), 0.0] for n in range(1, 11)}
+    goals = 0
+    for sx, sy, ty, v in ((-3.0, -1.0, 0.7, 4.0), (-2.8, 1.7, -0.75, 5.0), (-3.5, -2.5, 0.6, 5.5)):
+        sp.practice_set(m, "A", {"robots": {"0": [-5.5, 0.0, 0.0], **park}, "ball": {"xy": [sx, sy]}})
+        run(100)
+        d = math.hypot(-6.0 - sx, ty - sy)
+        sp.practice_set(m, "A", {"robots": park, "ball": {"xy": [sx, sy], "v": [(-6.0 - sx) / d * v,
+                                                                                (ty - sy) / d * v]}})
+        n0 = len(m.w.referee.events)
+        run(250)
+        goals += sum(e.get("type") == "GOAL" for e in m.w.referee.events[n0:])
+    assert goals == 0, goals
 
 
 if __name__ == "__main__":

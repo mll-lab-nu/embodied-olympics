@@ -181,9 +181,13 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
     if "practice_world" in comp:                        # the sidecar's practice world: every learned weight, never the seat
         arts["practice_world"] = {"ref": f"{sport}-practice-world@{rev}", "digest": comp["practice_world"],
                                   "in": "official_runtime"}
-    if "practice_player" in comp:                       # in the official image, never in the seat
+    pp_img = ((d.get("devworld") or {}).get("practice_player") or {}).get("image")
+    if "practice_player" in comp:                       # in the official image (or its own), never in the seat
         arts["practice_player"] = {"ref": f"{sport}-practice-player@{rev}", "digest": comp["practice_player"],
-                                "in": "official_runtime"}
+                                "in": "practice_player_runtime" if pp_img else "official_runtime"}
+        if pp_img:                                      # [devworld.practice_player] image: its container's own image
+            pp_pin = images.resolve(str(pp_img))
+            arts["practice_player_runtime"] = {"ref": pp_pin["ref"], "digest": pp_pin["digest"]}
     from .spec import gap_list  # noqa: PLC0415
     real_gaps, declared = gap_list(gaps)
     private = {}
@@ -199,7 +203,10 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
             "provenance": {"generator": ctx["generator"], "core": ctx["core_version"], "sport_revision": rev,
                            "legacy_task_id": ctx["tid"],
                            "images": {"official_runtime": {"tag": d["sport"]["image"],
-                                                           "repo_digests": pin["repo_digests"]}},
+                                                           "repo_digests": pin["repo_digests"]},
+                                      **({"practice_player_runtime": {"tag": str(pp_img), "repo_digests":
+                                                                      images.resolve(str(pp_img))["repo_digests"]}}
+                                         if pp_img and "practice_player" in comp else {})},
                            "plugin_facts": {"source": ctx.get("facts_source"), "stale": ctx.get("facts_stale")},
                            "gaps": real_gaps,
                            "declared": declared,
