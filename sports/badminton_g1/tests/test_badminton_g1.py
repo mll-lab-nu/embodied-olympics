@@ -808,8 +808,9 @@ def test_practice_player_truth_state_is_its_own_only():
         assert not pl._truth_plan(st)
     finally:
         G["PP_TRUTH"] = old
-    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] ==
-                                                                   "truthpartner:TruthPartner")
+    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] in
+                                                                   ("truthpartner:TruthPartner",
+                                                                    "twinstroke:TwinStrokePartner"))
 
 
 def dataclasses_replace(c, **kw):

@@ -21,7 +21,9 @@ import sys
 def load(paths):
     out = {}
     for p in paths:
-        fs = sorted(glob.glob(os.path.join(p, "*.json"))) if os.path.isdir(p) else sorted(glob.glob(p))
+        fs = []
+        for q in sorted(glob.glob(p)):
+            fs += sorted(glob.glob(os.path.join(q, "*.json"))) if os.path.isdir(q) else [q]
         for f in fs:
             try:
                 d = json.load(open(f))

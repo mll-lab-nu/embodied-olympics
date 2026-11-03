@@ -477,7 +477,15 @@ def main(argv=None):
     ap.add_argument("--eval", type=int, default=0, help="evaluate this many control steps (deterministic)")
     ap.add_argument("--init-std", type=float, default=0.3)
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--serve-p", type=float, default=None)
+    ap.add_argument("--real-serve-p", type=float, default=None)
+    ap.add_argument("--cont-p", type=float, default=None)
+    ap.add_argument("--init-from", default=None, help="a model_<it>.pt of another run: its weights, a fresh run here")
     a = ap.parse_args(argv)
+    global SERVE_P, REAL_SERVE_P, CONT_P
+    SERVE_P = SERVE_P if a.serve_p is None else a.serve_p
+    REAL_SERVE_P = REAL_SERVE_P if a.real_serve_p is None else a.real_serve_p
+    CONT_P = CONT_P if a.cont_p is None else a.cont_p
     import torch
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
@@ -490,6 +498,9 @@ def main(argv=None):
         import glob
         cks = sorted(glob.glob(os.path.join(out, "model_*.pt")), key=lambda p: int(p.rsplit("_", 1)[1][:-3]))
         a.resume = cks[-1] if cks else None
+    if a.init_from and not a.resume:
+        run.load(a.init_from)
+        print(json.dumps({"init_from": a.init_from}), flush=True)
     if a.resume:
         run.load(a.resume)
         done = int(a.resume.rsplit("_", 1)[1][:-3])
@@ -515,6 +526,7 @@ def main(argv=None):
         if done % 50 == 0:
             run.save(os.path.join(out, f"model_{done}.pt"))
             export(run, os.path.join(out, "policy.npz"))
+            torch.save(env.sp_bank[:env.sp_n].clone(), os.path.join(out, "spbank.pt"))
     run.save(os.path.join(out, f"model_{done}.pt"))
     export(run, os.path.join(out, "policy.npz"))
     torch.save(env.sp_bank[:env.sp_n].clone(), os.path.join(out, "spbank.pt"))

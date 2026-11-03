@@ -389,22 +389,26 @@ official = false                       # G1FIX (Chi 11-02, "the practice player 
                                        # player); its own files (practice_player/g1kit.py: no official import);
                                        # framework/task/practice.py refuses a practice player that is official or holds an
                                        # official file. The skill-layer partner (partner.py, v2) stays for the record
-player = "truthpartner:TruthPartner"   # PPTRAIN-G1 (11-02, screening/pptrain_badminton_g1_1102_zh.md; decision
-                                       # D-pptrain-a for Chi): the Engineer reference planning every shot from the
-                                       # shuttle's true state (truth_state below): 64.9 % of the 13 match serve types
-                                       # (47.2 % with its cameras), 26/26 practice-world games against the reference.
-                                       # Selectable: "refpartner:RefPartner" (the G1FIX practice player, cameras only),
-                                       # "hardserve:HardServePartner" (cameras, serves drawn by how often they won
-                                       # reference duels outright), "truthpartner:TruthHardPartner" (both)
+player = "twinstroke:TwinStrokePartner"   # G1PPTWIN (11-03, screening/pptrain_g1twin_1103_zh.md; Chi 11-03 "the
+                                       # practice player is the strongest program we have"): the truth practice player below
+                                       # (placement, receive stance, its serves) with a learned rally controller from the
+                                       # serve's delivery (receiving) or 0.3 s after its own serve to the end of the point:
+                                       # practice_player/twinstroke.py, rl/g1_twinstroke.npz (trained by diag/pptwin_train.py
+                                       # in the GPU twin with the shuttle; the walking policy on the legs). Selectable:
+                                       # "truthpartner:TruthPartner" (PPTRAIN-G1 11-02: the Engineer reference planning every
+                                       # shot from the shuttle's true state), "refpartner:RefPartner" (the G1FIX practice
+                                       # player, cameras only), "hardserve:HardServePartner" (cameras, serves drawn by how
+                                       # often they won reference duels outright), "truthpartner:TruthHardPartner" (both)
 level = "low"                          # it acts at the joint layer (plan / toss), as the Engineer reference
 truth_state = true                     # PPTRAIN-G1 (11-02): true -> the practice player's own seat (never yours), in a
                                        # practice world with opponent practice_player, reads the shuttle's true position and
                                        # velocity (state.robot.practice_truth), as HSL's practice player reads the ball
-                                       # (PRACTICEMAX); the variants truthpartner:TruthPartner / TruthHardPartner use it
+                                       # (PRACTICEMAX); truthpartner:TruthPartner / TruthHardPartner and twinstroke:TwinStrokePartner use it
                                        # (screening/pptrain_badminton_g1_1102_zh.md)
-every = 2                              # a call every 2 control steps (20 ms), the reference's own loop rate
+every = 1                              # a call every control step (10 ms): the rally controller's rate (the reference
+                                       # inside it still walks every 2 steps); one call p99 about 2 ms on a CPU
 files = ["contact.py"]                 # the public impact law it imports
-resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs: perception, fit and walking policy (one call 3-30 ms)
+resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs: perception, fit, walking policy and the rally controller
 strength = "G1FIX 11-02 (screening/g1fix_1102_zh.md): the 13 serve types of the 11-01 matches injected (ppdrill), its legal serve share (ppserve); README.md, the practice player"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
