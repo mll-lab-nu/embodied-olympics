@@ -179,12 +179,27 @@ def test_players_rows_bind_no_account():
     for p in rows.values():
         text = repr(p)
         assert "login_dir" not in text and "CODEX_ACCOUNT" not in text and "_2" not in "".join(p["account_env"])
-        assert p["effort"] in ("medium", "high"), p
+        assert p["effort"] == "high", p
     os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
     args = pl.seat_args(rows["gemini"], "A")
     assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
-    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=medium;side=gemini-3.1-flash-lite-preview"
+    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=high;side=gemini-3.1-flash-lite-preview"
     assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
+
+
+def test_every_player_asks_for_high_effort():
+    """Chi 11-03: reasoning effort high for every model player, never max; Claude Code takes it as --effort."""
+    from players import players as pl
+    for p in pl.load():
+        if p.get("harness") in ("builtin", "testseat"):
+            continue
+        assert (p.get("agent_kwargs") or {}).get("reasoning_effort") == "high", p["id"]
+        assert p.get("effort", "high") == "high", p["id"]
+    from players.harnesses.claude_think import ClaudeThink
+    opus = next(p for p in pl.load() if p["id"] == "opus")
+    a = ClaudeThink(logs_dir=Path(tempfile.mkdtemp()), model_name=opus["model"], think_proxy_url=f"{PROXY}/v1",
+                    **opus["agent_kwargs"])
+    assert a.options.reasoning_effort == "high", a.options
 
 
 def main() -> int:

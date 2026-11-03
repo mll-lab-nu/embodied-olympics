@@ -28,6 +28,11 @@
 #                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
 #   persistent_start the resume policy of a persistent line, when it differs from its adapter's (players/adapters.toml):
 #                    resume_session (continue the previous session) or new_session_with_memory (a new session)
+#   reasoning effort: HIGH for every model player, never max (Chi 11-03): agent_kwargs reasoning_effort (Claude
+#                    Code: --effort, Codex: model_reasoning_effort, native harnesses: their own setting) and, for
+#                    the native harnesses, `effort` = the proxy's cap. Claude Code 2.1.284 sent effort medium for
+#                    Opus 5.5 when none was set (measured 11-03 against a stub), so the earlier Opus runs played
+#                    at medium
 #   config_version   bump on any change that can alter results (results record it, rule: 4 versions per result)
 
 schema_version = "1"
@@ -39,10 +44,10 @@ harness = "claude-code"
 harness_version = "2.1.311"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+agent_kwargs = { reasoning_effort = "high", version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
 disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2"]
-config_version = "3"
+config_version = "4"
 
 [[player]]
 id = "fable"
@@ -51,10 +56,10 @@ harness = "claude-code"
 harness_version = "2.1.311"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+agent_kwargs = { reasoning_effort = "high", version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
 disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
-config_version = "3"
+config_version = "4"
 
 [[player]]
 id = "astra"
@@ -63,11 +68,11 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
-config_version = "2"
+config_version = "3"
 
 # sol: GPT-6.1 SOL on a second Azure resource (Azure AI Services, Responses API), route azure_sol: the metering proxy
 # of its seat alone gets AZURE_SOL_* (run_duel.sh reads them from SOL_ENV_FILE, never from .env, so the other seat's
@@ -82,18 +87,18 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]
 route = "azure_sol"
-config_version = "3"
+config_version = "4"
 
 # astra-sub: GPT-6 Astra on a ChatGPT (Pro) subscription instead of Azure. Codex 0.158.0 is logged in "with ChatGPT"
 # through a placeholder auth.json and talks to its seat's metering proxy at <think_proxy_url>/backend-api/codex; the proxy
 # replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_single.sh /
 # run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com; the seat
 # reaches the ChatGPT backend only (route "chatgpt"). Same harness version and play configuration as astra, reasoning
-# effort medium like every API player (config_version 3: medium; 2 was high).
+# effort high like every player (Chi 11-03; config_version 3 was medium, 2 high).
 [[player]]
 id = "astra-sub"
 model = "openai/gpt-6-astra"
@@ -101,12 +106,12 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "4"
+config_version = "5"
 
 # sol-sub / luna-sub: GPT-6.1 SOL and GPT-6 Luna on the same ChatGPT subscription, configured as astra-sub. sol-sub
 # MUST play GPT-6.1 SOL: Codex 0.158.0 has metadata for the family slug "gpt-6-sol" only, so the seat sends that slug
@@ -121,12 +126,12 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "4"
+config_version = "5"
 
 [[player]]
 id = "luna-sub"
@@ -135,12 +140,12 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "4"
+config_version = "5"
 
 [[player]]
 id = "luna"
@@ -149,11 +154,11 @@ harness = "codex"
 harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "high", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
-config_version = "2"
+config_version = "3"
 
 # luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
 # test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
@@ -166,11 +171,11 @@ harness = "minish"
 harness_version = "1"
 agent_import_path = "players.harnesses.minish:Minish"
 play = ["program"]
-agent_kwargs = { version = "1", reasoning_effort = "medium" }
+agent_kwargs = { version = "1", reasoning_effort = "high" }
 disabled_tools = []
 account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
-config_version = "1"
+config_version = "2"
 
 [[player]]
 id = "astra-minish"
@@ -179,11 +184,11 @@ harness = "minish"
 harness_version = "1"
 agent_import_path = "players.harnesses.minish:Minish"
 play = ["program"]
-agent_kwargs = { version = "1", reasoning_effort = "medium" }
+agent_kwargs = { version = "1", reasoning_effort = "high" }
 disabled_tools = []
 account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
-config_version = "1"
+config_version = "2"
 
 # stub-wake / stub-stay: the platform test seats of the re-wake (players/harnesses/stub_wake.py; decided 10-24): no model,
 # no credentials. stub-wake deploys the task's reference program and exits after the kick-off; every wake resumes its
@@ -289,14 +294,14 @@ config_version = "1"
 # ~/.config/eo/credentials.toml (players/credentials.py; template docs/credentials.example.toml; tools/eo_login.py):
 # a subscription (the vendor's own login) or an API key, both reaching the vendor only through the seat's metering
 # proxy (route, model lock, effort cap and tool screen: players/metering/think_proxy.py VENDOR_ROUTES).
-#   effort        the reasoning effort the adapter asks for and the proxy caps every request at: each model's default
-#                 or medium, never max (medium where it exists, else high)
+#   effort        the reasoning effort the adapter asks for and the proxy caps every request at: high for every
+#                 player, never max (Chi 11-03)
 #   side_models   the harness's own auxiliary models, sent by the proxy as the seat's model (one model per seat)
 #   account_env   the default API-key variable NAME of the vendor (the user's file may name another)
 # Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512
 # integrity), Antigravity / Muse: the release artifact's URL + sha512 / sha256 in their adapters (RELEASES).
 
-# Kimi K3.1 Pro in Kimi Code CLI 2.4.1. Efforts low | high | max (default max): high (no medium).
+# Kimi K3.1 Pro in Kimi Code CLI 2.4.1. Efforts low | high | max (default max): high.
 [[player]]
 id = "kimi"
 vendor = "moonshot"
@@ -312,7 +317,7 @@ account_env = ["MOONSHOT_API_KEY"]
 account_scope = "seat"
 config_version = "1"
 
-# Grok 4.7 in Grok Build 1.0.70. Efforts low | medium | high | xhigh (default high): medium.
+# Grok 4.7 in Grok Build 1.0.70. Efforts low | medium | high | xhigh (default high): high.
 [[player]]
 id = "grok"
 vendor = "xai"
@@ -321,15 +326,15 @@ harness = "grok-build"
 harness_version = "1.0.70"
 agent_import_path = "players.harnesses.grok_think:GrokThink"
 play = ["program"]
-effort = "medium"
-agent_kwargs = { version = "1.0.70", reasoning_effort = "medium" }
+effort = "high"
+agent_kwargs = { version = "1.0.70", reasoning_effort = "high" }
 disabled_tools = ["web_search", "web_fetch", "image_gen", "image_edit", "image_to_video", "reference_to_video", "send_feedback", "scheduler_create", "scheduler_delete", "scheduler_list"]
 account_env = ["XAI_API_KEY"]
 account_scope = "seat"
-config_version = "1"
+config_version = "2"
 
 # DeepSeek V4.1 Flash (DeepSeek-V4.1-Flash-1017, API name deepseek-flash) in DeepSeek Harness 0.2.1-rc.5 (a developer
-# preview: its newest non-alpha release). Efforts off | low | high | max (default high): high (no medium).
+# preview: its newest non-alpha release). Efforts off | low | high | max (default high): high.
 [[player]]
 id = "deepseek"
 vendor = "deepseek"
@@ -346,7 +351,7 @@ account_scope = "seat"
 config_version = "1"
 
 # Gemini 4 Argon in Antigravity CLI 1.4.12 (Gemini 4 Carbon has no public model: restricted preview). Efforts low |
-# medium | high: medium. Its side model gemini-3.1-flash-lite-preview (titles, checkpoints) is played as Argon.
+# medium | high: high. Its side model gemini-3.1-flash-lite-preview (titles, checkpoints) is played as Argon.
 [[player]]
 id = "gemini"
 vendor = "google"
@@ -355,17 +360,17 @@ harness = "antigravity"
 harness_version = "1.4.12"
 agent_import_path = "players.harnesses.antigravity_think:AntigravityThink"
 play = ["program"]
-effort = "medium"
+effort = "high"
 side_models = ["gemini-3.1-flash-lite-preview"]
-agent_kwargs = { version = "1.4.12", reasoning_effort = "medium" }
+agent_kwargs = { version = "1.4.12", reasoning_effort = "high" }
 disabled_tools = ["read_url", "execute_url", "search_web"]
 account_env = ["GEMINI_API_KEY"]
 account_scope = "seat"
-config_version = "1"
+config_version = "2"
 
 # Muse Wonder in Muse Code 1.4.14-R7309.1 (muse-wonder-1.0; Muse Wonder Full is served to a Power / Maximum
 # subscription's key: set `model` to the id its catalog lists once a key exists). Efforts none .. ultra (default
-# high): medium.
+# high): high.
 [[player]]
 id = "muse"
 vendor = "meta"
@@ -374,9 +379,9 @@ harness = "muse-code"
 harness_version = "1.4.14-R7309.1"
 agent_import_path = "players.harnesses.muse_think:MuseThink"
 play = ["program"]
-effort = "medium"
-agent_kwargs = { version = "1.4.14-R7309.1", reasoning_effort = "medium" }
+effort = "high"
+agent_kwargs = { version = "1.4.14-R7309.1", reasoning_effort = "high" }
 disabled_tools = ["web_search", "web_fetch"]
 account_env = ["META_API_KEY"]
 account_scope = "seat"
-config_version = "1"
+config_version = "2"
