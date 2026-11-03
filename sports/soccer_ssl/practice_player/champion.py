@@ -1,6 +1,6 @@
-"""soccer_ssl's champion practice player (Chi 11-02): TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A
-champions, as the strongest practice player (practice opponent "champion"; sport.toml [devworld.practice_player.variants]).
-A black box like the practice coach (coach.py): it runs in the practice player's own container next to a seat's
+"""soccer_ssl's practice player (Chi 11-02; since Chi 11-03 the default and only one, practice opponent "practice_player";
+sport.toml [devworld.practice_player]): TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions.
+A black box: it runs in the practice player's own container next to a seat's
 practice service (core/practice_player.py), on a network the seat cannot reach; its code, Sumatra's configuration and
 Sumatra itself are never in the seat image, a seat mount or the practice tree. It coaches the other team of a practice
 world through the player's interface only: what a seat of that team observes (SSL-Vision's packets, the game
@@ -15,12 +15,12 @@ LICENSE file of github.com/TIGERs-Mannheim/Sumatra). It is not in this repositor
 Time. A practice world is synchronous: it waits for this player at every decision (every `every` control steps). Sumatra
 runs on its own threads and on the packets' timestamps, so the bridge gives it the wall time a real match would: each
 decision first feeds the new frame, then waits until the world's game time has passed on the wall clock too
-(PRACTICE_CHAMPION_PACE wall seconds per game second, default 1: a practice game against the champion runs no faster
+(PRACTICE_CHAMPION_PACE wall seconds per game second, default 1: a practice game against Sumatra runs no faster
 than real time, as Sumatra's decisions keep up with the match), then answers with Sumatra's newest RobotControl (at most
 CMD_WAIT_S more for a command sent after the frame). A world slower than real time is never slowed further.
 
-One Sumatra (a JVM) per practice world against the champion; PRACTICE_CHAMPION_MAX (default 1) at a time in one
-container (a second /new against the champion is refused until the first world is closed). Its CPUs are the practice
+One Sumatra (a JVM) per practice world against it; PRACTICE_CHAMPION_MAX (default 1) at a time in one
+container (a second /new against it is refused until the first world is closed). Its CPUs are the practice
 player container's (sport.toml [devworld.practice_player] resources).
 
 The bridge below is this player's own copy of the wire formats of the SSL protocols and Sumatra's headless
@@ -483,13 +483,13 @@ class Champion:
 
     def __init__(self, spec: dict, seat: str, seed: int = 0):
         if not available():
-            raise RuntimeError("the champion practice player (TIGERs Sumatra) is not installed in this practice player "
+            raise RuntimeError("the practice player (TIGERs Sumatra) is not installed in this practice player "
                                "container (it needs the eao-ssl-tigers image)")
         with _LIVE_LOCK:
             _LIVE[:] = [c for c in _LIVE if not c.closed]
             if len(_LIVE) >= MAX_LIVE:
-                raise RuntimeError(f"the champion plays {MAX_LIVE} practice world(s) at a time: close the other "
-                                   "practice world against the champion first")
+                raise RuntimeError(f"the practice player (Sumatra) plays {MAX_LIVE} practice world(s) at a time: close "
+                                   "the other practice world against it first")
             _LIVE.append(self)
         self.closed = False
         self.spec, self.seat = spec or {}, seat

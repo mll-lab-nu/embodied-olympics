@@ -488,8 +488,20 @@ slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the En
 observation = { camera_model = "stream", latency_steps = 2, render_workers = 4, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
                                       # the camera (review doc bmx1, EPYC 7V13, the camera-only simplification): a frame of the
                                       # 2 head cameras p99 22 ms in 2 processes; one seat streamed at 100 Hz on 8 CPUs: L 4
+[[tasks]]
+track = "engineer"
+id = "badminton_g1-duel-program-lowlevel-persistent-standard"   # the Engineer duel, persistent (the Persistent board's
+format = "duel"                                                 # round robin carries each entrant's work): as the duel
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 23400               # as the duel: 2 h of preparation, one GPU per seat (two per duel)
+timing = { start_timeout_s = 7200 }
+pool = { gpus = 1 }
+slowdown = 1                          # real time (Chi 2026-10-30, BMX1): the Engineer track at x1
+observation = { camera_model = "stream", latency_steps = 2, render_workers = 6, render_procs = 2, render_threads = 1, png_level = 1, world_cpu = true }
+                                      # two seats streamed at 100 Hz on 16 CPUs: p99 26 ms (review doc bmx1)
 
-[machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
+[machine]                            # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum.
                                       # Informational, never the official setting: the official world container is the
