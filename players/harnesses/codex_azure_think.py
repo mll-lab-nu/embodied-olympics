@@ -54,6 +54,7 @@ class CodexAzureThink(GuardedModelRequests, Codex):
 
     def _build_effective_config(self, openai_base_url=None) -> dict[str, Any]:
         config = super()._build_effective_config()
+        config.setdefault("features", {})["cli_daybreak"] = False   # Codex 0.163+: Daybreak stays off
         config.pop("openai_base_url", None)
         config["model_provider"] = "azure"
         config["web_search"] = "disabled"
