@@ -6,7 +6,7 @@
 
 [toolkit]
 id = "tennis_g1-g1-low-nothing"
-version = "2.1.0-test"   # 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
+version = "2.2.0-test"   # 2.2.0-test (11-03, STANDARDS C4: the twin's layers 2 and 3): the twin with the match's ball, net, racket impact, body touch, toss device and rules (ball_gpu.py: BallTwin, Rules, BallSampler, fly, advance, mirror, snapshot / restore), the simulator's own ball.py and court.py; 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
 sport = "tennis_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1 g1-7, 29 joints) with ATHLETE's racket (seat/lib/rackets/tennis_racket_athlete.xml, 0.30 kg) rigidly on the right wrist connector; every joint (legs, waist, arms) through the match's OpenArbiter (any non-negative gains, kp clipped at the simulator's stability bound, no feed-forward; rows saturated at the ranges and speeds, the PD at 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves); no walking policy for your robot"
@@ -53,6 +53,39 @@ module = "bodies.gpu.twin"
 class = "GpuTwin"
 
 [[tools]]
+name = "gpu_ball"
+kind = "library"
+file = "/opt/ro/lib/ball_gpu.py"
+source = "seat/ball_gpu.py"
+sha256 = "57a1d85dfb9c5b8e00888d570deb9d0df0cf8b83eb450bf1257fb2f1d673ed24"
+version = "1.0.0"
+api = ["BallTwin('/opt/robot/g1_tennis_robot_only.xml', '/opt/robot/g1_tennis_chain.json', num_envs): GpuTwin with, in every world, the match's ball (ball.py's flight, court bounce, net cord and net, float64), the net and posts as solid bodies, the racket-ball impact with the robot's effective mass and the reaction on the racket, the ball touching the robot's body, the toss device and the referee's rules on the ball: .launch(ids, p, v, w, at_step, by) / .toss(ids, pos) / .hold / .clear / .place(ids, role, half) / .start_point(ids, server, half) / .step(rows, ...) / .events, .hit, .ret, .rules, .fallen",
+       "Rules: the referee's rules on one world's ball as data (state, decision, loser, reason)",
+       "BallSampler(device, seed).serves(n, half) / .rally(n) / .sample(n, serve_share) / .from_arrays(p, v, w): legal incoming balls in your frame, every range an argument",
+       "fly(p, v, w), advance(p, v, w, n), flight_step(p, v, w): balls alone in the match's 1 ms steps (float64, Warp); impact / racket_impact: ball.py's impact laws on tensors",
+       "snapshot(ids) / restore(ids, snap): the worlds' state read and written; mirror(x): the other half's frame; .launch(..., at_step=k) with .hit['p_out'|'v_out'|'w_out'|'time']: cross-world state transfer"]
+module = "ball_gpu"
+class = "BallTwin"
+
+[[tools]]
+name = "ball_physics"
+kind = "library"
+file = "/opt/ro/lib/ball.py"
+source = "sim/ball.py"
+sha256 = "f2d2c2ad7f886cae2a88a67e7d3e4d5f9bf9c0cce94d696a621c4b80970aba45"
+version = "1.0.0"
+api = ["the match's ball, the simulator's own file (numpy): ball_advance (one 1 ms step: drag, Magnus lift, the court bounce, the net cord, into the net), impact / racket_impact (the impact laws), predict / first_landing (a ball's flight alone), in_box / in_court (the court's areas), toss_vz (the toss device)"]
+
+[[tools]]
+name = "venue"
+kind = "library"
+file = "/opt/ro/lib/court.py"
+source = "sim/court.py"
+sha256 = "378e17c30a82aa996596fdaa0836a6c283d3735cc5c2d6392b169cdcf14f1a2e"
+version = "1.0.0"
+api = ["the venue, the simulator's own file: the court's lines, the net's heights and posts, the ball (mass, radius, drag, restitutions, friction), the racket's strung area, the referee's spots of a point"]
+
+[[tools]]
 name = "gpu_twin_chain"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/chain.py"
@@ -66,7 +99,7 @@ name = "gpu_rl"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
 version = "0.2.0"
 api = ["TwinEnv(twin) (rsl_rl VecEnv)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 
