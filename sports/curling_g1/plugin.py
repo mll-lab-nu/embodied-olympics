@@ -54,6 +54,7 @@ import delivery as DV
 import duel_core as D
 import render
 import skill_api
+from core import platform_seat
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phase, Refused, check_command
 
@@ -301,6 +302,44 @@ class EmptySheet(C.Match):
         return self._pass(1, "no opponent (practice)")
 
 
+class SeatTeam:
+    """The scripted team of a match played as a platform seat (STANDARDS v0.1 1.4; core/platform_seat.py TurnSeat, our
+    branch): curling.Match asks it plan(...) as it asks curling_opponent.ScriptedTeam, and it asks the program in the
+    seat's own process (Curling.platform_program: the same ScriptedTeam, a pure function of the sheet and the context),
+    which the world waits for. A copy (a match's clone) or a pickle is the in-process ScriptedTeam: the same plans."""
+
+    def __init__(self, level: int, seat):
+        import curling_opponent                     # private (sport.toml [package] private_official): the world's
+        self.level, self.seat = int(level), seat
+        self.params = dict(curling_opponent.LEVELS[self.level])
+
+    def plan(self, sheet, is_last: bool, sid: int, fgz: bool = False, ctx: dict | None = None) -> dict:
+        return self.seat.decide({"sheet": sheet, "is_last": bool(is_last), "sid": int(sid), "fgz": bool(fgz),
+                                 "ctx": ctx})["plan"]
+
+    def _local(self):
+        import curling_opponent
+        return curling_opponent.ScriptedTeam(self.level)
+
+    def __deepcopy__(self, memo):
+        return self._local()
+
+    def __reduce__(self):
+        import curling_opponent
+        return (curling_opponent.ScriptedTeam, (self.level,))
+
+
+class TeamProgram:
+    """The scripted team's program in its platform seat's process (Curling.platform_program): decide(job) -> {"plan"}."""
+
+    def __init__(self, level: int):
+        import curling_opponent
+        self.team = curling_opponent.ScriptedTeam(int(level))
+
+    def decide(self, job):
+        return {"plan": self.team.plan(job["sheet"], job["is_last"], job["sid"], fgz=job["fgz"], ctx=job["ctx"])}
+
+
 class CurlingMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0
@@ -310,7 +349,10 @@ class CurlingMatch(MatchBase):
             if practice.get("opponent") == "none":
                 self.g = EmptySheet(None, ice_kd(cfg))
             else:                                            # the official scripted team (curling_opponent.py, private;
-                self.g = C.Match(int(cfg.level or 1), ice_kd(cfg))   # a bad level: ValueError)
+                level = int(cfg.level or 1)                  # a bad level: ValueError); a platform seat (core
+                seat = platform_seat.turn_seat(PLUGIN, cfg, OPP, SPORT)   # TurnSeat: its own process) when the
+                self.pseat = seat                            # match has one (cfg.platform_seat), else in this process
+                self.g = C.Match(level, ice_kd(cfg), opponent=SeatTeam(level, seat) if seat is not None else None)
             self.g.deliver = make_deliver(cfg)
             self.g.L["seed"] = int(cfg.seed)                 # the execution noise of both teams
             hammer = practice.get("hammer_end_1")            # practice: who has the hammer, if the player chose
@@ -325,6 +367,11 @@ class CurlingMatch(MatchBase):
             self.g.deliver = make_deliver(cfg)
             self.team = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
+
+    def platform_turn_seats(self):
+        """core/platform_seat.py TurnSeats: the scripted team's platform seat, when it has one."""
+        seat = getattr(self, "pseat", None)
+        return {OPP: seat} if seat is not None else {}
 
     # ---------------------------------------------------------------- world
     def state_digest(self):
@@ -698,6 +745,10 @@ class Curling:
 
     def build(self, cfg):
         return CurlingMatch(cfg)
+
+    def platform_program(self, side, cfg):
+        """core/platform_seat.py: the scripted team's program in its own process (the `match` format's side OPP)."""
+        return TeamProgram(int(cfg.level or 1))
 
     def action_layer(self, level):
         if level == "high":
