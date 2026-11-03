@@ -224,7 +224,8 @@ toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolki
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["joint_interface", "robot_model_batter", "robot_model_fielder", "ik_library", "robot_sim", "sim_robots", "sim_field", "bodies_package", "bodies_limits", "bodies_servo", "bodies_sensing", "bodies_selfcollision", "bodies_sources", "bodies_realism", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license",
          "twin_model_batter", "twin_model_fielder", "execution_chain_batter", "execution_chain_fielder", "gpu_training_env",
-         "gpu_twin", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity"]   # the GPU training kit ([seat.low.train_kit])
+         "gpu_twin", "gpu_twin_chain", "gpu_rl", "gpu_mjlab", "gpu_parity",
+         "field_twin", "field_umpire", "field_twin_model", "field_ball", "field_ball_numbers"]   # the GPU training kit ([seat.low.train_kit])
 forbidden = ["pitch", "swing", "throw"]   # the core skills and the fielder's throw: never given at this level (nor the
                                       # platform's reach, the glove's IK: not a low-level command; nor the library's
                                       # kick: not shipped, OpenArbiter refuses it)
