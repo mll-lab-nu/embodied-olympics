@@ -22,7 +22,9 @@ The invariants (spec §0):
     your own program drives every side, and `practice_player` - the sport's declared practice player (sport.toml
     [devworld.practice_player], core/practice_player.py): a program of the platform's (not the official opponent) in
     its own container that plays its robots through the same observation path (their whitelisted state and camera
-    images, no ground truth) and the same action layer and act timing; nothing is slowed down or metered.
+    images, no ground truth) and the same action layer and act timing; nothing is slowed down or metered. Turn sports:
+    it plays each of its seats' turns as soon as the turn is its (in your /new and /step, before the reply), one act a
+    turn; it may first ask for several head-camera views ({"observe": [query, ...]}, PracticeWorld.pp_ask).
 
 Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE | "you" | "opponent"}
@@ -96,6 +98,7 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
 SEED_BASE = 1_000_000
 N_MAX = 50
+PP_TURNS_MAX = 1000                         # a bound on the practice player's turns in a row (turn sports)
 BODY_MAX = 65536
 REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
 REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
@@ -124,11 +127,11 @@ def practice_player_decl(decl: dict, name: str | None = None) -> dict | None:
         return None
     base = {k: v for k, v in n.items() if k != "variants"}
     if name is None or name == PRACTICE_PLAYER:
-        return {"every": 5, **base, "name": PRACTICE_PLAYER}
+        return {"every": 5, "looks": 16, **base, "name": PRACTICE_PLAYER}
     v = (n.get("variants") or {}).get(name)
     if not isinstance(v, dict):
         return None
-    return {"every": 5, **base, **v, "name": str(name)}
+    return {"every": 5, "looks": 16, **base, **v, "name": str(name)}
 
 
 def practice_player_names(decl: dict) -> list[str]:
@@ -205,6 +208,7 @@ class PracticeWorld(Views):
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.cfg, _, self.sport = self.practice_cfg(plugin, cfg, seat, opponent, seed, scene, first)
+        self.match_solo = len(cfg.seats) == 1    # the match is one seat's (against a scripted opponent, or none)
         self.protocol = self.sport.protocol
         self.proto = RealtimeService if self.protocol == "realtime" else TurnService
         self._outcome = Service.outcome
@@ -218,10 +222,8 @@ class PracticeWorld(Views):
         self.mine = tuple(seats_of(hs, self.cfg, seat, opponent))
         nd = practice_player_decl(self.decl, opponent)       # the black-box practice player plays the seats nobody else drives
         self.pp_seats, self.pp, self.pp_info = (), None, None
-        if nd is not None:
-            if self.protocol != "realtime":
-                raise Refused("the practice player plays real-time sports only (for now)", 409)
-            self.pp = pp_mod.connect()
+        if nd is not None and (self.protocol == "realtime" or opponent == nd["name"]):
+            self.pp = pp_mod.connect(timeout=nd.get("timeout_s"))
             if self.pp is None:
                 raise Refused("this practice service has no practice player (no practice player container in this task)", 409)
             self.pp_seats = tuple(s for s in self.cfg.seats if s not in self.mine)
@@ -230,6 +232,7 @@ class PracticeWorld(Views):
             self.pp_begin_timeout = float(nd["begin_timeout_s"]) if nd.get("begin_timeout_s") else None
             self.pp_every = int(nd["every"])
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
+            self.pp_looks = int(nd["looks"])
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
                              "faults": 0}
         clock = float(taskspec.load().timing.get("clock_s") or 3600)
@@ -269,6 +272,7 @@ class PracticeWorld(Views):
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
         self.turn()
+        self.pp_turns()                          # turn sports: the practice player may move first
 
     @property
     def plan(self) -> int:
@@ -324,7 +328,10 @@ class PracticeWorld(Views):
     def state(self, seat, query=None):
         """The match's `now` (realtime: the status reply; turn: its `state`), by the protocol's own code."""
         self.turn()
-        return self.proto.state(self, seat, query)
+        out = self.proto.state(self, seat, query)
+        if self.match_solo:                      # a two-seat practice world (the practice player's) of a one-seat
+            out.pop("opponent_clock_left_s", None)   # match: the match's `now` has no opponent clock
+        return out
 
     def by_seat(self) -> dict:
         """Several seats under your control ("self"): {"now_by_seat": {seat: its `now`}} (no images), else {}."""
@@ -612,31 +619,87 @@ class PracticeWorld(Views):
         seat, b = acts[0]
         if seat not in self.mine:
             raise Refused(f"you control seat(s) {list(self.mine)} in this world")
+        self.pp_turns()                          # a practice player turn left open (a fault) is retried first
         self.turn()
+        pp = {"practice_player": dict(self.pp_info)} if self.pp_info is not None else {}
         if self.on_turn != seat:
             return {"now": self.state(seat), "results": [{"error": "it is not your turn"}], "stoppages": [],
-                    "done": False}
+                    "done": self.phase == "over", **pp}
         try:
-            cmd = parse_action(self.layer, seat, b, self.m,
-                               {"clock_left_s": {s: x.clock_left() for s, x in self.seats.items()}})
+            res, job = self.turn_act(self.layer, seat, b)
         except Refused as exc:
-            return {"now": self.state(seat), "results": [{"error": str(exc)}], "stoppages": [], "done": False}
-        low, info = self.layer.lower(seat, cmd, None, self.m)
-        applied = self.m.apply(seat, low) or {}
-        job = self.reply_job(seat, low, applied)
-        res = dict(self.layer.reply(seat, cmd, {**applied, **info}, self.m))
-        if self.m.phase().state == FINISHED:
-            self.phase, self.reason = "over", "match_over"
+            return {"now": self.state(seat), "results": [{"error": str(exc)}], "stoppages": [], "done": False, **pp}
         if job is not None:
             res["observation"] = self.images(seat, job)
+        self.pp_turns()                          # the practice player's turns, until yours again
         out = {"now": self.state(seat), **self.by_seat(), "results": [res], "stoppages": [],
                "done": self.phase == "over"}
         self.turn()
         if self.phase != "over" and self.on_turn not in self.mine:
-            out["waiting_for"] = self.on_turn    # a seat nobody drives in this world (the sport's practice_config)
+            out["waiting_for"] = self.on_turn    # a seat nobody drives in this world, or a practice player that faulted
+        if self.pp_info is not None:
+            out["practice_player"] = dict(self.pp_info)
         if self.phase == "over":
             out["result"] = self.result()
         return out
+
+    def turn_act(self, layer, seat, body):
+        """One turn act through the match's action layer (parse, lower, apply): (its reply, its reply images' job).
+        Refused: not taken (nothing moved)."""
+        cmd = parse_action(layer, seat, body, self.m,
+                           {"clock_left_s": {s: x.clock_left() for s, x in self.seats.items()}})
+        low, info = layer.lower(seat, cmd, None, self.m)
+        applied = self.m.apply(seat, low) or {}
+        job = self.reply_job(seat, low, applied)
+        res = dict(layer.reply(seat, cmd, {**applied, **info}, self.m))
+        if self.m.phase().state == FINISHED:
+            self.phase, self.reason = "over", "match_over"
+        return res, job
+
+    def pp_turns(self):
+        """Turn sports: the practice player plays its seats' turns (one act a turn, its level's layer) until a seat of
+        yours is on turn or the world is over. A practice player that faults, sends nothing or a refused act leaves its
+        turn open: your next /step asks it again (the reply's waiting_for and practice_player say so)."""
+        if self.pp is None or self.protocol == "realtime":
+            return
+        for _ in range(PP_TURNS_MAX):
+            self.turn()
+            s = self.on_turn
+            if self.phase == "over" or s not in self.pp_seats:
+                return
+            body = self.pp_ask(s)
+            if body is None:
+                return
+            try:
+                self.turn_act(self.pp_layer, s, body)
+            except Refused:
+                self.pp_info["refused"] += 1
+                return
+            self.pp_info["acts"] += 1
+
+    def pp_ask(self, seat):
+        """The practice player's act for its seat's turn, from its view (pp_view). A reply {"observe": [query, ...]}
+        asks for those views first (each drawn as the seat's /observe with that query, the sport's own look limits
+        applying; at most `looks` a turn): it is asked again with them in view["observations"], in order. None: no act
+        (a fault, nothing sent, or a bad request for views)."""
+        view, n = self.pp_view(seat), 0
+        while True:
+            try:
+                body = self.pp.act(self.pp_world, seat, view).get("act")
+            except Exception:  # noqa: BLE001  (the practice player failed or timed out)
+                self.pp_info["faults"] += 1
+                return None
+            qs = body["observe"] if isinstance(body, dict) and set(body) == {"observe"} else None
+            if qs is None:
+                return body
+            n += len(qs) if isinstance(qs, list) else 0
+            try:
+                if not isinstance(qs, list) or not qs or n > self.pp_looks:
+                    raise Refused(f"observe: a list of 1 to {self.pp_looks} queries a turn")
+                view["observations"] = [self.observe_seat(seat, {"query": q})["observation"] for q in qs]
+            except Refused:
+                self.pp_info["refused"] += 1
+                return None
 
     def result(self):
         o = self.outcome()
