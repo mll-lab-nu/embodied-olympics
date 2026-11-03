@@ -22,13 +22,13 @@ from __future__ import annotations
 MACHINE_VCPU = 48                  # one match per machine (g4-standard-48: 24 cores, SMT on)
 L3_DOMAINS = 3                     # its L3 cache domains (8 cores each)
 VCPU_PER_L3_DOMAIN = 16            # one domain's hardware threads: one player seat
-WORLD_VCPU = 24                    # the world container, every sport (local, task 31: our split until Chi answers question 90; main: 12)
-WORLD_SPLIT = {"physics_referee": 2, "render": 20, "plan": 2}   # the fixed inner split (sums to WORLD_VCPU)
+WORLD_VCPU = 12                    # the world container, every sport
+WORLD_SPLIT = {"physics_referee": 2, "render": 8, "plan": 2}   # the fixed inner split (sums to WORLD_VCPU)
 PLAN_VCPU_PER_SEAT = 1             # the Athlete track: each seat's plan workers' exclusive vCPUs
 SYSTEM_VCPU = 2                    # the host's own (OS, runtime, the Host's threads)
 
 assert sum(WORLD_SPLIT.values()) == WORLD_VCPU
-assert L3_DOMAINS * VCPU_PER_L3_DOMAIN == MACHINE_VCPU  # local (task 31): the world spans more than one domain
+assert L3_DOMAINS * VCPU_PER_L3_DOMAIN == MACHINE_VCPU and WORLD_VCPU + SYSTEM_VCPU <= VCPU_PER_L3_DOMAIN
 
 
 def fits(seat_vcpus: list[int], platform_vcpu: int = 0, extra_vcpu: int = 0) -> bool:

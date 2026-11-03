@@ -73,8 +73,8 @@ game_loop_calls_per_s = 70         # a shell loop of `game status` + `game act`:
 client_doc = "python3 -m pydoc ro_client"   # where the seat reads the client library's documentation
 
 [seat.cpus]                        # Chi 10-31 (SEATCPU option B): the seat's CPU budget, the same for every sport: one
-athlete = 10                       # (local, task 31: world 24 / seats 10; main: 16) whole L3 cache domain of the official machine (8 cores / 16 threads; core/machine.py
-engineer = 10                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
+athlete = 16                       # whole L3 cache domain of the official machine (8 cores / 16 threads; core/machine.py
+engineer = 16                      # VCPU_PER_L3_DOMAIN). The unit is the vCPU: one hardware thread (a logical CPU; a
                                    # physical core with SMT has two). All of a seat's containers (player, practice service, skill) share these
                                    # vCPUs as one cpuset; sport.toml [pool] declares no cpus. A platform seat (core
                                    # 0.5.6, core/platform_seat.py TRACK_CPUS) is a player seat's size until its sport
@@ -116,7 +116,7 @@ l3_domains = 6                     # seats_over player seats gets machine_vcpu =
 
 [machine.layout]                   # the official machine's CPUs (g4-standard-48, Chi 10-31): L3 domain d = cores 8d to
 system = "0,24"                    # 8d + 7, the two threads of core c are c and c + 24. The compose defaults when no
-world = "1-12,25-36"               # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
+world = "1-6,25-30"                # allocator runs: the system on core 0, the world's 12 vCPU on cores 1-6 (domain 0,
 domains = ["8-15,32-39", "16-23,40-47"]   # core 0's), then one whole domain per player seat and per platform seat in
                                    # order (seat A, B, ..., the platform seat); a task that needs more domains gets
                                    # no default (compose stops: run tools/pool_alloc.py). The allocator places the
