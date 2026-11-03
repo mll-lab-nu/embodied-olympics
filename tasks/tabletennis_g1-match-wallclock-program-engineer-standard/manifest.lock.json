@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:ec0b54e427779b20d16004fce71b184de02bbc4b751dc7b92cf06aa73bc6fc71",
+   "digest": "sha256:761a859ff7e31ac79bc7018e83f220d6589c4ceeadadcee5fee9d9240a72e28d",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-11+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "tabletennis_g1-practice-player@g1tt-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:40249f2c5aa99f9aefb23739014d0cf1cbe87db016cf33bb8cbf20889ac597c8",
+   "digest": "sha256:4bae481e47215c62e8ce2b389013622cbbe1ea36643ecfeb1584996190f70f7a",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-11+core-0.5"
   },
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fef7fc8346f548b90d8d9e88a7b1cae45ae13813be0befa3e2ed8dada6f4cb4a",
+   "digest": "sha256:8d0f51de0046a2bfbd6cfe33c64cd1b85291ffd86dd6aa6694d448cc433f4e9f",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:f7377b71f6e98915d497611fe8842ac1d81d48554b2f7a7f043099175596dde0",
+   "digest": "sha256:850240006d7d6548ffe943290228e014d1bee2cce206c744b21ea759295a5b73",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-11+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:5f5fad0a2cc32bbd7da1bb0c0f3a16394840e20593cc38567660f95a4e5eb6be",
+   "digest": "sha256:d9b200aaee047dfb3812baeaaaa679a264971e65cf5a19b0c01a8e12b754bbc9",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-11+core-0.5"
   }
