@@ -80,8 +80,19 @@ def mount_camera(w, seat, name):
     rot = np.asarray(w.data.xmat[c.bid]).reshape(3, 3)
     pos = np.asarray(w.data.xpos[c.bid]) + rot @ off
     fovy = C.CHASE_CAM["fovy"] if name == "chase" else WD.CAM_FOVY
+    # D1.2 (core 0.5.14 / 0.5.15 service.spec_cameras): the camera moves with the car, so it declares its mount and
+    # /spec never shows its world pose (that pose is the car's true one, which the observation gives only as a noisy
+    # INS fix); the renderer still gets pos / lookat / up
     return {"name": name, "pos": pos.tolist(), "lookat": (pos + rot @ fwd).tolist(), "up": (rot @ y).tolist(),
-            "fovy_deg": fovy, "width": WD.CAM_W, "height": WD.CAM_H}
+            "fovy_deg": fovy, "width": WD.CAM_W, "height": WD.CAM_H, "mount": mount_of(name)}
+
+
+def mount_of(name) -> dict:
+    """Where camera `name` sits on the car (the same numbers as /spec camera.mounts)."""
+    pos, right, up = MOUNTS[name]
+    return {"body": "your car", "position_m": [float(v) for v in pos], "image_right": [float(v) for v in right],
+            "image_up": [float(v) for v in up],
+            "frame": "the car's body frame: origin at the centre of gravity, x forward, y left, z up"}
 
 
 def public_result(r):
