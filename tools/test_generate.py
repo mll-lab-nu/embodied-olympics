@@ -121,6 +121,9 @@ class TaskSpecFiles(unittest.TestCase):
             compose = (out / "environment" / "docker-compose.yaml").read_text()
             self.assertIn('RO_T0: "${RO_T0:-barrier}"', compose)
             self.assertIn('RO_AGENT_SHELLS: "${RO_AGENT_SHELLS_A:-}"', compose)
+            url = g.core_taskspec().ENV["SIM_URL"].default         # 11-02: the match's address, a program's $SIM_URL
+            self.assertIn(f"      SEAT: A\n      SIM_URL: {json.dumps(url)}\n", compose)
+            self.assertIn(f"`SIM_URL` (`{url}`)", (out / "instruction.md").read_text())
             self.assertIn('RO_READY_FROM_SHELL: "1"', compose)     # the lead 10-21: review.source = shell
             solve = (out / "solution" / "solve.sh").read_text().splitlines()
             first = next(x for x in solve if x.strip() and not x.startswith("#") and x != "set -e")

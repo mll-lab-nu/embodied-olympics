@@ -91,7 +91,8 @@ def _sources(ts, d, t, ctx, f, competition) -> str:
              ins.parity_sentence(ts, ctx), ins._skill_text(ctx), f.get("rulebook") or "",
              " ".join(ins.not_allowed_lines(d, t, ts)), ins.skill_ban_line(d, t) or "",
              " ".join(str(x) for x in ctx.get("toolkit") or []), str(ctx.get("toolkit_path") or ""),
-             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx))]
+             str(ctx.get("robot_model") or ""), " ".join(ins.policy_lines(ctx)),
+             ins.seat_default("SIM_URL")]       # the match's address in every seat's environment (core/taskspec.py)
     if f.get("train_kit"):                     # the GPU training kit's chapter-5 bullets (versions, tolerances, notes)
         parts += ins.kit_lines(f["train_kit"], f["gpus"], True)
     decl = ctx.get("decl") or d
