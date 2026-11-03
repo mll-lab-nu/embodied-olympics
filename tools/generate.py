@@ -1433,8 +1433,34 @@ def devworld(d, t) -> dict | None:
             opp = [str(x) for x in by[key]]
             break
     access = task_options(d, t)["practice.access"]
+    lend = bool(dw.get("lend_world_cpus", False))       # X1RT 11-03 (core/lend.py; lend_share)
+    if lend and d["sport"]["protocol"] != "realtime":
+        raise ValueError("[devworld] lend_world_cpus: realtime sports only (the world asks its vCPUs back before it "
+                         "first runs)")
     return {"opponents": opp, "set": dw.get("set", ""),
-            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", ""), "access": access}
+            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", ""), "access": access, "lend": lend}
+
+
+def lend_share(d, t) -> int:
+    """X1RT 11-03 (core/lend.py): how many of the world's vCPUs each seat's practice service holds in the preparation,
+    on top of its seat's (sport.toml [devworld] lend_world_cpus = true, a task with a [pool]: the world's whole cores
+    split equally, as tools/pool_alloc.py practice_cpus does); 0 = none lent. The world asks them back before it first
+    runs; the seat's own container never holds them."""
+    dw = devworld(d, t)
+    if dw is None or not dw["lend"] or pool(d, t) is None:
+        return 0
+    world = sim_cpus(d, t) - int(platform_seat_cpus(d, t) or 0)
+    return world // 2 // len(d["formats"][t["format"]]["seats"]) * 2
+
+
+def world_share(world: str, i: int, n: int) -> list[int]:
+    """Seat i's (of n) equal share of a CPU list's whole cores (the official layout's world "1-6,25-30": cores 1-6
+    with their siblings 25-30), as tools/pool_alloc.py practice_cpus splits the allocator's world."""
+    parts = [core_workers_cpu_list(x) for x in str(world).split(",")]
+    cores = list(zip(*parts)) if len(parts) == 2 and len(parts[0]) == len(parts[1]) else \
+        [(c,) for c in sorted(c for p in parts for c in p)]
+    m = len(cores) // n
+    return sorted(c for core in cores[i * m:(i + 1) * m] for c in core)
 
 
 # The development access window (core 0.2.38, core/practice.py): a task option, sport.toml [devworld] access or a task
@@ -1647,7 +1673,7 @@ def practice_services(d, t, seats, single) -> list[str]:
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, [f"    cpus: {seat_cpus(d, t)}", "    mem_limit: 4g",
-                                                     "    pids_limit: 256"]),
+                                                     "    pids_limit: 256"], lend=lend_share(d, t)),
                   "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
                   f"      {net}:", "        aliases: [practice]", *([f"      {pp_net}: {{}}"] if pp_net else []),
                   "    environment:"]
@@ -1660,6 +1686,8 @@ def practice_services(d, t, seats, single) -> list[str]:
             lines.append('      PRACTICE_PLAYER_URL: "http://practice-player:8200"')
         if pkg_open(d, t):
             lines.append('      PRACTICE_TRUTH: "1"')
+        if lend_share(d, t):                      # X1RT 11-03: its seat's own vCPUs (core/lend.py)
+            lines.append(f"      PRACTICE_OWN_CPUS: {json.dumps(seat_cpuset(d, t, s))}")
         if devworld_gated(d, t):
             lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
             if d["sport"]["protocol"] == "turn":
@@ -1857,7 +1885,13 @@ def platform_cpuset(d, t) -> str | None:
     return cpuset_var("RCB_PLATFORM_CPUS", None if lay is None else lay["platform"], int(n))
 
 
-def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
+def seat_cpuset(d, t, s: str) -> str:
+    """Seat s's pool cpuset as compose writes it (the allocator's RCB_POOL_CPUS_<seat>, else the official layout's)."""
+    lay = cpu_layout(d, t)
+    return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
+
+
+def pool_lines(d, t, role: str, seat: str, default: list[str], lend: int = 0) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
     per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
     its cpuset, so that no seat's load lands on the simulator's CPUs.
@@ -1865,24 +1899,28 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     Default cpusets (no allocator) follow the official machine's layout (cpu_layout: the world on core 0's L3 domain,
     every player seat and the platform seat a whole domain of its own); a task that needs more domains has none and
     compose stops. The runner overrides them per trial (tools/pool_alloc.py, the same layout from the host's sysfs L3
-    domains). A task without a pool keeps its per-container limits and is pinned the same way."""
+    domains). A task without a pool keeps its per-container limits and is pinned the same way. `lend` (role practice,
+    lend_share): the practice service also holds that many of the world's vCPUs in the preparation."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
     lay = cpu_layout(d, t)
 
-    def seat_set(s: str) -> str:
-        return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
-
     if role == "sim":
         return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
     if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        return [*default, f'    cpuset: "{seat_set(seat)}"']   # 10-20: HarborBackend runs the compose as it is)
+        return [*default, f'    cpuset: "{seat_cpuset(d, t, seat)}"']   # 10-20: HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
     m = p["memory_mib"][role]
     mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
-    lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
-             f'    cpuset: "{seat_set(seat)}"',               # shared limit
+    cpuset = seat_cpuset(d, t, seat)
+    if role == "practice" and lend:                # X1RT 11-03 (lend_share): the seat's pool + its share of the world's
+        n = len(seats)
+        fallback = None if lay is None else cpu_list_str(sorted(set(core_workers_cpu_list(lay["seats"][seat])) |
+                                                                set(world_share(lay["world"], seats.index(seat), n))))
+        cpuset = cpuset_var(f"RCB_PRACTICE_CPUS_{seat}", fallback, p["cpus"] + lend)
+    lines = [f"    cpus: {p['cpus'] + (lend if role == 'practice' else 0)}",   # a cap if the cpuset is ever left out;
+             f'    cpuset: "{cpuset}"',                                       # the cpuset is the shared limit
              f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
              f"    pids_limit: {p['pids'][role]}"]
     if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
@@ -2174,6 +2212,9 @@ def compose(d, t) -> str:
     if gated:                                       # devworld_access = preparation: the gate (core/practice.py)
         lines.append(f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}")
         env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
+    if lend_share(d, t):                            # X1RT 11-03 (core/lend.py): the practice services to ask back
+        env["RO_LEND_PRACTICE"] = json.dumps(",".join(
+            f"{s}=http://{'practice' if single else 'practice_' + s.lower()}:8100" for s in seats))
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",

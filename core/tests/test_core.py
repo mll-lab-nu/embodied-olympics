@@ -993,6 +993,37 @@ def test_camera_worker_tile_pool_is_pixel_identical():
     assert many.pool is None
 
 
+def test_png_is_lossless_with_either_deflate():
+    """core/observe.png: the IDAT inflates to the image's rows (filter 0) at every level, with ISA-L's deflate when the
+    sim has it and with zlib's; both decode to the same bytes."""
+    import struct as st
+    import zlib
+    import numpy as np
+    from core import observe
+    rng = np.random.default_rng(3)
+    img = np.concatenate([rng.integers(0, 256, (40, 64, 3)), np.tile(np.arange(64), (20, 3, 1)).transpose(0, 2, 1)])
+    img = img.astype(np.uint8)
+    rows = b"".join(b"\x00" + img[y].tobytes() for y in range(img.shape[0]))
+
+    def idat(data: bytes) -> bytes:
+        i, out = 8, b""
+        while i < len(data):
+            (n,), tag = st.unpack(">I", data[i:i + 4]), data[i + 4:i + 8]
+            if tag == b"IDAT":
+                out += data[i + 8:i + 8 + n]
+            i += 12 + n
+        return zlib.decompress(out)
+
+    for level in (0, 1, 3, 6, 9):
+        assert idat(observe.png(img, level)) == rows
+    keep = observe._deflate, observe.DEFLATE_MAX
+    try:
+        observe._deflate, observe.DEFLATE_MAX = zlib, 9
+        assert idat(observe.png(img, 1)) == rows
+    finally:
+        observe._deflate, observe.DEFLATE_MAX = keep
+
+
 def test_players_scene_is_the_presentation_scene_only_when_declared():
     """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
     accepts it, the same kinematics checked); without, the match scene."""
