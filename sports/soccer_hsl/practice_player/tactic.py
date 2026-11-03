@@ -44,6 +44,11 @@ PPTRAIN-HSL3 (mode tactic3; every one off by default, so tactic and tactic2 play
   def_back     an opponent at the ball before any of ours: the field robot second nearest to the ball goes goal-side of
                it, def_d from the ball on the line to its own goal
   keeper_lead_s the goalkeeper places itself on where a ball rolling toward its goal will be in keeper_lead_s seconds
+  nc_all       no_charge also while pressing the ball and carrying it (most of the pushing fouls: walking on into an
+               opponent in contact while at the ball)
+  back_v       in contact range (back_r) of an opponent: step away from it at back_v m/s (the pushing rule judges who
+               moves toward whom during a contact)
+  fk_hurry     their free kick: no calm_s cap (a robot inside the avoidance region has 5 s to leave it)
 numpy only, deterministic.
 """
 from __future__ import annotations
@@ -71,7 +76,7 @@ DEFAULT = dict(vmax=0.8, vlat=0.4, wmax=1.0, shoot_m=7.5, power_far=0.6, lead_s=
                mate_nc=0, mate_nc_r=0.8, mate_lead_s=0.0, charge_r=0.75, opp_side=0, shield=0, shield_r=1.0,
                shield_a=0.5, aim_k=0, aim_tol=0.4, aim_y=0.8, pass_on=0, pass_lane_w=0.6, pass_lane_m=2.5,
                pass_ahead_m=1.0, pass_free_m=1.2, pass_max_m=5.0, pass_k=0.6, def_back=0, def_d=1.2,
-               keeper_lead_s=0.0)
+               keeper_lead_s=0.0, nc_all=0, back_v=0.0, back_r=0.6, fk_hurry=0)
 
 
 def load_params(name="tactic.json"):
@@ -130,6 +135,12 @@ def _tgo(p, yaw, tgt, others, P, face=None, vmax=None, avoid=None, opps=(), mate
             dd = float(np.hypot(*rel))
             if 1e-6 < dd < P["opp_rep_r"]:
                 v += P["opp_rep"] * (P["opp_rep_r"] - dd) / P["opp_rep_r"] * rel / dd
+    if P.get("back_v", 0) > 0:                          # step away from an opponent in contact range
+        for o in opps:
+            rel = p - o
+            dd = float(np.hypot(*rel))
+            if 1e-6 < dd < P["back_r"]:
+                v += P["back_v"] * rel / dd
     sp = float(np.hypot(*v))
     if sp > vmax:
         v *= vmax / sp
@@ -310,7 +321,7 @@ def tp_plan(me, ball, others, opps, role, ref, P):
             return tgo(p, yaw, ball - 0.5 * u, allo, P, face=face)
     if opp_d < P["opp_press_m"] and my_d < 1.4 and behind < -0.2:
         ref["_act"] = "press"
-        return tgo(p, yaw, ball - 0.2 * u, allo, P, face=face)
+        return tgo(p, yaw, ball - 0.2 * u, allo, P, face=face, opps=opps if P.get("nc_all") else ())
     if P["drib"] and not ref.get("kickoff_touch"):
         ug = (goal - ball) / max(gd, 1e-6)
         blocked = False
@@ -342,7 +353,8 @@ def tp_plan(me, ball, others, opps, role, ref, P):
                 return tgo(p, yaw, tgt, allo, P, face=fg if np.hypot(*(p - tgt)) < 0.8 else None, opps=opps)
             if abs(l2) > P["drib_lat"] or b2 < -1.0:
                 return tgo(p, yaw, ball - 0.45 * ug, allo, P, face=fg, opps=opps)
-            return tgo(p, yaw, ball + P["drib_through"] * ug, [], P, face=fg, vmax=P["drib_v"] or None)
+            return tgo(p, yaw, ball + P["drib_through"] * ug, [], P, face=fg, vmax=P["drib_v"] or None,
+                       opps=opps if P.get("nc_all") else ())
     Ps = ball - P["stage_m"] * u + ry * left
     err_y = float(RP.wrap(face - yaw))
     ytol = P["aim_tol"] if P.get("aim_k") else P["yaw_tol"]
@@ -522,7 +534,8 @@ class TacticMixin:
                     press[r] = None
             else:
                 press[r] = None
-            if P.get("calm_s", 0) > 0 and cmd.get("type") == "walk" and k - up.get(r, -10 ** 9) < P["calm_s"] / 0.02:
+            if P.get("calm_s", 0) > 0 and cmd.get("type") == "walk" and k - up.get(r, -10 ** 9) < P["calm_s"] / 0.02 \
+                    and not (P.get("fk_hurry") and avoid is not None):
                 c_ = RP.walk_api([P["calm_v"], P["calm_v"], P["calm_w"]])
                 cmd = dict(cmd, v=[float(np.clip(x, -c, c)) for x, c in zip(cmd["v"], c_)])
             out[r] = cmd
