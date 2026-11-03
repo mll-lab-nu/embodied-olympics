@@ -15,7 +15,7 @@ Boards (the release formats, decided 10-28 / 11-02):
                 first seat balanced, then swapped), M/2 fixtures per round at once; a seed per fixture that neither
                 line has played (the strategy assigns them from the pool).
 
-Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:racing/l1;
+Seeds (--seeds): "indices:18,19" (hidden references hidden-pool/<cell>/<i> of the Task's cell), "cell:<cell>/l1;
 indices:18" (a sub-cell), "draw:REVEAL:N" (the committed sha256-rank draw of N distinct seeds, revealed value REVEAL)
 or "dev:1,2" (public dev seeds: an unofficial definition only). Entrants: Entry ids (opus@v1) or eo-entry/1 files.
 The definition is checked (framework/competition/validate.py) before it is written; nothing is planned.
