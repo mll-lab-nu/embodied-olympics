@@ -2788,6 +2788,43 @@ def test_exploit_scripted_team_is_a_camera_peer():
 
 
 @throw_dependent()
+def test_scripted_brain_starts_on_the_platform_cpus(monkeypatch):
+    """x1 (agent BJ, 2026-11-03): the scripted team's brain, started at its first decision on the world's CPUs, stalled
+    the world thread 100-170 ms at the match start (VM x1c: world lag max 52-173 ms). Now the live match service
+    (__main__ core.serve) starts it while building the match (during the preparation), its process pinned at the fork
+    to the platform side's CPUs (RO_PLATFORM_CPUS within RO_CPUS_ALL, core/workers.platform_cpus); the world's own
+    thread keeps its CPUs. Anywhere else (a replay, core/local.py, a test) building the match starts nothing."""
+    import importlib.machinery
+    import sys
+
+    import coach
+    import pytest
+
+    assert SPORT.build(MATCH).scripted is None  # not the live service: nothing started
+    cpus = sorted(os.sched_getaffinity(0))
+    if len(cpus) < 2:
+        pytest.skip("one CPU: no platform CPUs to keep apart")
+    plat = cpus[-1:]
+    monkeypatch.setenv("RO_PLATFORM_CPUS", str(plat[0]))
+    monkeypatch.setenv("RO_CPUS_ALL", ",".join(map(str, cpus)))
+    monkeypatch.setattr(coach, "PROCESS", True)
+    monkeypatch.setattr(sys.modules["__main__"], "__spec__", importlib.machinery.ModuleSpec("core.serve", None),
+                        raising=False)
+    cls = type(SPORT.build(TEAM))
+    init = cls.platform_init
+    monkeypatch.setattr(cls, "platform_init", lambda self: {**init(self), "scene": None})  # (no renderer needed)
+    m = SPORT.build(MATCH)
+    try:
+        assert m.scripted is not None and m.scripted.brain is not None and m.k == 0
+        m.scripted.brain.ready.result(timeout=300)
+        impl = m.scripted.brain.impl
+        assert type(impl).__name__ == "_Process" and impl.cpus == plat, (type(impl).__name__, getattr(impl, "cpus", 0))
+        assert os.sched_getaffinity(impl.proc.pid) == set(plat)
+        assert sorted(os.sched_getaffinity(0)) == cpus  # the world's thread: its CPUs unchanged
+    finally:
+        m.scripted.close()
+
+
 def test_levels_walk_in_from_the_check_ball():
     """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
     standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the

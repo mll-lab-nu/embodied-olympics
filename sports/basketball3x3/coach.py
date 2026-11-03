@@ -340,13 +340,35 @@ class _Brain:
         return out
 
 
+def brain_cpus() -> list:
+    """The CPUs of the brain's process: the platform side's own CPUs (core 0.5.5: RO_PLATFORM_CPUS, "last:N" of the
+    world's container or a list, within it; core/workers.platform_cpus), [] when none are set (then it shares the
+    world process's CPUs, as before). Agent BJ, x1 (2026-11-03): started on the world's CPUs, the brain's start-up
+    (imports, the scene, the renderer, its first decisions) stalled the world thread 100-170 ms at the match start."""
+    try:
+        from core.workers import platform_cpus
+
+        return sorted(platform_cpus())
+    except Exception:  # noqa: BLE001 - an older core, no affinity on this system: the world's CPUs, as before
+        return []
+
+
 class _Process:
-    """Its brain in `python3 coach.py peer` (a pipe of pickles, as drone's peer pilot and table tennis' planner)."""
+    """Its brain in `python3 coach.py peer` (a pipe of pickles, as drone's peer pilot and table tennis' planner), on
+    brain_cpus() from its first instruction: the thread that starts it moves there first and the process inherits
+    its CPUs at the fork (that thread, the _Worker's, then runs there too: it only passes the jobs)."""
 
     def __init__(self, init):
         import subprocess
         import sys
+        import threading
 
+        self.cpus = brain_cpus()
+        if self.cpus:
+            try:
+                os.sched_setaffinity(threading.get_native_id(), self.cpus)
+            except (AttributeError, OSError):
+                self.cpus = []
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
         here = os.path.dirname(os.path.abspath(__file__))
         self.proc = subprocess.Popen(
@@ -545,6 +567,13 @@ class ScriptedTeam:
             self.jobs.append({"k_eff": decided + self.seat.lead(), "decided": decided, "info": info,
                               "unit": match.unit(), "fut": self.brain.submit(job)})
         return out
+
+    def prestart(self, match):
+        """The brain started now (its process on brain_cpus(), off the world's thread), before the match starts: the
+        live match service calls it while the seats prepare (plugin BasketballMatch.__init__), so its start-up is
+        over when the world runs. Elsewhere the first decision starts it (due), as before."""
+        if self.brain is None:
+            self.brain = _Worker(self._init(match), PROCESS)
 
     def _init(self, match):
         init = {**match.platform_init(), "level": self.level, "seed": self.seed, "team": self.team}

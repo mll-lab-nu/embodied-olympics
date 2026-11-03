@@ -276,6 +276,20 @@ class BasketballMatch(MatchBase):
         # core 0.4.7 (core/parity.py): the seat's timing the scripted team plays under (MatchConfig.timing, the Host's;
         # else sport.toml: L, the camera latency; core 0.5.0: no D)
         self.seat_timing = parity.seat_timing(cfg, DECL)
+        if self.platform_team and live_service():
+            self.prestart()
+
+    def prestart(self):
+        """The live match service (core.serve) builds the match while the seats prepare: the scripted team's brain
+        starts now, on the platform side's CPUs (coach.brain_cpus), so its start-up (imports, the scene, the renderer)
+        is over before the world runs (agent BJ, x1 2026-11-03: started at its first decision, on the world's CPUs, it
+        stalled the world thread 100-170 ms at the match start, and its robots stood until it had started). A replay,
+        core/local.py and the tests never start it here: their first decision does, as before."""
+        if self.scripted is None:
+            import coach  # lazy_private (sport.toml [package]): the official scripted team, never in a seat
+
+            self.scripted = coach.ScriptedTeam(self.level, int(self.cfg.seed), self.platform_team, self.seat_timing)
+        self.scripted.prestart(self)
 
     @staticmethod
     def _level(cfg):
@@ -878,6 +892,15 @@ class ThrowLayer(SchemaLayer):
 def scene_xml(fmt="team", lod="25k"):
     """The format's model as MJCF text (the renderer compiles its own copy; the players' meshes: bodies 25k)."""
     return W.scene_xml(W.ROBOTS, lod=lod)
+
+
+def live_service() -> bool:
+    """This process is the live match service (python -m core.serve: core/launch.py starts it), not a replay
+    (core.episode), core/local.py, the practice service or a test."""
+    import sys
+
+    spec = getattr(sys.modules.get("__main__"), "__spec__", None)
+    return getattr(spec, "name", None) == "core.serve"
 
 
 class Basketball3x3:
