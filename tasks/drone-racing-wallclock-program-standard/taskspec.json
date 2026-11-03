@@ -154,7 +154,7 @@
   "pool": "shared_per_seat"
  },
  "seeds": {
-  "cell": "racing",
+  "cell": "racing/L2",
   "dev": [
    1,
    2,
