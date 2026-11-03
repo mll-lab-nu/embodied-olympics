@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:4e18a8352629c154f8c2496804dbeccfe2be22de3ebe12318250cd954b44ce67",
+ "source": "sha256:f68a453d7377b744cb8f0d114f3ff12b39b5cb94ea8100c1f3e31c2adc6dc78c",
  "sport": "athletics",
  "tasks": {
   "athletics-100m-duel-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [
@@ -134,7 +134,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [
@@ -257,7 +257,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [
@@ -324,7 +324,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [
@@ -391,7 +391,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [
@@ -514,7 +514,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "athletics-9",
+   "revision": "athletics-10",
    "seats": {
     "A": {
      "actions": [

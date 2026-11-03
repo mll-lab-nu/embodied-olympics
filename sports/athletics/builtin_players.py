@@ -447,7 +447,7 @@ class Reference:
 
     def _warm_up(self, state):
         """At x1 the first race paid about 0.3 s after the gun (state 28-30 control steps old at its first plan,
-        reaction 0.44-0.63 s against 0.16 s in races 2 and 3; two lane DQs early in race 1 on cluster A, 11-01): the
+        reaction 0.44-0.63 s against 0.16 s in races 2 and 3; two lane DQs early in race 1 on a cluster node, 11-01): the
         packed skill's unpacking, its first load and run, PIL's import for the camera thread. Done once, here."""
         try:
             from PIL import Image  # noqa: F401

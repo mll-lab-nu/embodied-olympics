@@ -215,7 +215,7 @@ class AthleticsMatch(MatchBase):
         self._kin, self._kin_lock = None, threading.Lock()
         # x1 (athletics-10): the world built, its objects out of the collector's reach before the match. Python's first
         # full collection (core's reporter freezes the heap only every 10 s) walked them all about 5 s into the match
-        # and held the world thread ~20 ms: one observation per match delivered a step late (cluster A, 11-01)
+        # and held the world thread ~20 ms: one observation per match delivered a step late (a cluster node, 11-01)
         gc.collect()
         gc.freeze()
 

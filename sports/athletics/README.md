@@ -180,7 +180,7 @@ re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; b
   12944 s (100 m), 15344 s (110 m hurdles), 10158 s (100 m duel) and 11958 s (110 m hurdles duel). The Runner's safety
   cap is ceil(1.05 x that) and each task's agent time limit at least 1.15 x that (15000, 17700, 11700, 13800 s;
   tools/wallcap.py checks both). With six races alone that worst case was 18516 s / 22116 s, above the 14400 s cap and
-  the 5 h agent limit: a model that joined and never moved (GPT-6 Luna, cluster A 2026-10-28) had its meeting voided at
+  the 5 h agent limit: a model that joined and never moved (GPT-6 Luna, a cluster run, 2026-10-28) had its meeting voided at
   the cap after five races. Four races keep the time limits (and so every finish a model has made: SOL's 110.6 s
   in race 3) and fit the cap with margin.
 - **The low level's evaluation keeps real-time timing** (`lowlevel/evaluator.py`): a call every 20 ms, each given the

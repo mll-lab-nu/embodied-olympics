@@ -403,9 +403,9 @@ pool = { gpus = 1 }
                                       # the render config there (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS,
                                       # threads = LP_NUM_THREADS). Informational: the official world is core/machine.py's 12
 min_world_vcpu = { "100m" = 4, "110mh" = 4, default = "VCPUMIN" }   # 11-01, athletics-10, the Reference over HTTP, seed 1:
-                                      # a 4-CPU world on cluster A (Xeon Gold 6338, one thread per core): late frames 0 / 1
+                                      # a 4-CPU world on a cluster node (Xeon Gold 6338, one thread per core): late frames 0 / 1
                                       # in 2596 (0.039 %), late acts 0, world lag p99 0.7 ms, replay identical; on
-                                      # host-1 (Ryzen 7950X, 4 vCPU = 2 cores with SMT, host load 11-12): 1 / 1997
+                                      # a workstation (Ryzen 7950X, 4 vCPU = 2 cores with SMT, host load 11-12): 1 / 1997
                                       # (0.050 %), lag max 4.8 ms. 6 and 12 the same or better. The duels and the
                                       # Athlete practice tasks not measured. docs/release/athletics_zh.md
 min_render = { "100m" = { workers = 3, procs = 1, threads = 2 }, "110mh" = { workers = 3, procs = 1, threads = 2 } }
