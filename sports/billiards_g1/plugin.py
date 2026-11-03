@@ -105,9 +105,10 @@ GRIP_RANGE = (0.1, round(stage.CUE_LEN - stage.TIP_R - 0.02, 4))   # m behind th
 LOW_SCHEMA = {"stroke": {
     "stance": {"type": "vector", "len": 3, "unit": "m, m, deg",
                "doc": "where the robot stands: its pelvis x, y on the floor (the table's frame) and its facing (deg, "
-                      "counter-clockwise from +x); outside the table (/spec robot.stance); the platform teleports the "
-                      "robot there in its carry posture (the feet side by side) before the stroke; a staggered stance is "
-                      "the robot's own step, in its rows"},
+                      "counter-clockwise from +x), each rounded to 6 decimals (the toolkit's stage.run rounds the "
+                      "same); outside the table (/spec robot.stance); the platform teleports the robot there in its "
+                      "carry posture (the feet side by side) before the stroke; a staggered stance is the robot's own "
+                      "step, in its rows"},
     "bridge": BRIDGE,
     "rows": {"type": "matrix", "unit": "rad",
              "doc": f"the robot's joint targets, one row of {stage.NJ} (/spec robot.joints order) per 10 ms control "
@@ -936,7 +937,7 @@ def run_stroke(pos: dict, bridge: str, plan: dict, loop: Loop) -> dict:
     """stage.run of a low-level stroke's plan (decision(): the stance in rad) with its closed loop."""
     return stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
                      kd=plan.get("kd"), cap_s=STROKE_S, tau=plan.get("tau"), grip_m=plan.get("grip_m"),
-                     ext_m=plan.get("ext_m", 0.0), controller=loop)
+                     ext_m=plan.get("ext_m", 0.0), controller=loop, rounded=False)   # (decision() rounded the stance)
 
 
 def _floats(name, v, shape, max_rows=None, digits=6):
@@ -1009,7 +1010,7 @@ def platform_stroke(pos: dict, bridge: str, plan: dict) -> dict:
     """stage.run of one of the platform skill's plans (skill.plan)."""
     return stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"), kd=plan.get("kd"),
                      tau=plan.get("tau"), grip_m=plan.get("grip_m"), ext_m=plan.get("ext_m", 0.0),
-                     controller=plan.get("controller"))
+                     controller=plan.get("controller"), rounded=False)   # (the skill's stance: no command rounds it)
 
 
 class Billiards:

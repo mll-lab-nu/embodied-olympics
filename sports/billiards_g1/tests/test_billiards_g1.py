@@ -606,3 +606,15 @@ def test_boss_reads_the_players_aim():
     assert E8.read_error(table, {"break": True, "call": None, "stroke": dict(st, phi=45.0)}) is None
     assert E8.read_sigma([]) == E8.READ_PRIOR[0]
     assert E8.read_sigma([1.0] * 20) > E8.READ_PRIOR[0] > E8.read_sigma([0.05] * 20)
+
+
+def test_stage_run_rounds_the_stance_as_the_match():
+    """The toolkit's stage.run stands the robot where the match stands it for the same stance (D12): x, y and the
+    facing in degrees rounded to 6 decimals, as a stroke command's stance (_floats, stance_rad); idempotent."""
+    rng = np.random.default_rng(4)
+    for _ in range(200):
+        x, y, deg = float(rng.uniform(-0.6, 1.6)), float(rng.uniform(-0.6, 2.6)), float(rng.uniform(0.0, 360.0))
+        match = PLUGIN_GLOBALS["stance_rad"](PLUGIN_GLOBALS["_floats"]("stance", [x, y, deg], (3,)))
+        got = stage.match_stance([x, y, math.radians(deg)])
+        assert got == match
+        assert stage.match_stance(got) == got
