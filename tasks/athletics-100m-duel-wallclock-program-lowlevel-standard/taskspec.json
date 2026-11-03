@@ -42,6 +42,10 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
    "render": null,
    "status": "not_measured",
@@ -56,13 +60,14 @@
   },
   "seats": {
    "count": 2,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 30,
+  "total_vcpu": 46,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -123,7 +128,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
@@ -133,12 +138,12 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 4096,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {

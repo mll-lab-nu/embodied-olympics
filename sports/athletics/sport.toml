@@ -371,7 +371,7 @@ action_level = "low"
 agent_timeout_s = 10000                # 2 h 47 min at x1: 2 h of preparation + three races (at most 124.3 s each) + three reviews
 timing = { start_timeout_s = 7200 }   # 2 h of preparation (the Engineer standard, as soccer_hsl; the 1 / 2 / 4 h sweep is open:
                                       # docs/release/athletics_zh.md). Up to athletics-9: 1800 s
-pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }   # framework v0.1: the seat's vCPUs (the track's budget) + half an
+pool = { gpus = 1 }   # framework v0.1: the seat's vCPUs (the track's budget) + half an
                                       # RTX PRO 6000 (defaults.toml [seat.gpu]) for the agent's own training
 [[tasks]]
 track = "engineer"
@@ -380,7 +380,7 @@ format = "110mh"
 action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { gpus = 1 }
 [[tasks]]
 track = "engineer"
 id = "athletics-100m-duel-wallclock-program-lowlevel-standard"
@@ -388,7 +388,7 @@ format = "100m-duel"
 action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { gpus = 1 }
 [[tasks]]
 track = "engineer"
 id = "athletics-110mh-duel-wallclock-program-lowlevel-standard"
@@ -396,7 +396,7 @@ format = "110mh-duel"
 action_level = "low"
 agent_timeout_s = 10000
 timing = { start_timeout_s = 7200 }
-pool = { memory = "16g", gpus = 1, pids = { player = 4096 } }
+pool = { gpus = 1 }
 
 [machine]                             # for outside users (framework v0.1 rule 1.1): the fewest world vCPU (one vCPU = one
                                       # hardware thread) at which these matches run stably at x1, L = 2, CPU rendering, and

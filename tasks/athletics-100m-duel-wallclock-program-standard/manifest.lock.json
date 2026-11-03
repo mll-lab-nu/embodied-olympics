@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e91d5509ef8f307b6e3442ae3b243774bb29c615bffd48690c483b0d71a620a9",
+   "digest": "sha256:a3b03126b01d96da840ecd5799fa7d5e8d39d930de55b261d67f72929695bbe9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:9724c5d57bd9cb7d31cb44f305b2a3bf0277413b6ce407deefad9c5898d8c786",
+   "digest": "sha256:5b208ab4c81dc9bcfc9018b08a50d843adc9ca2c2a0c38f944493d68c70aa67a",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:58bf0fd22b50975f671e272b47523aedaaf450f49485176deae1802bab1ebea8",
+   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,16 +34,16 @@
    "ref": "athletics-100m-duel-practice-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7b75c20a79d50ef105bebeef8d6d6cd927a0ba9114f1b5a0fb417664219fa04c",
+   "digest": "sha256:f287313804f5c0ed55199e5ce78729504222ea20d4b37766d29df50262cbb718",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:2a40933c3ce899094c6e99c24fef7502a71a3d3a555205dc62e5d9aeab40fc63",
+   "digest": "sha256:45805b732d35531f633a58d9ef23250d37e52f7333d97fed26ab09cdf5b29ecf",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:59df6f9b1a59e88419d3a074c6829f3f9180b5238a305a127e7d9c97466aa039",
+   "digest": "sha256:0661ca6cbaf78149b9ce350f9106249247cffa2fe87c1eb5f8b87be98b7e5d10",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2262933490debb9e9f6e990eed03fa7ea8aa17010bcad324fc93e7c6fe20727d",
+  "digest": "sha256:6ac18fa8ee32a3c966098aa4c4afd42edfb92da4bce36421fb08db06d305fa85",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -126,7 +126,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-100m-duel-practice-athlete",
  "taskspec": {
-  "digest": "sha256:a3b9559b4b79328adac0e182dd68d16b1173bbe8ee093aa04cf912b329af7cfa",
+  "digest": "sha256:8b1e087799e5f6535cd70d402ff9d767ebbdbebb057467d8d3ab2f449d9d64fe",
   "path": "taskspec.json"
  }
 }

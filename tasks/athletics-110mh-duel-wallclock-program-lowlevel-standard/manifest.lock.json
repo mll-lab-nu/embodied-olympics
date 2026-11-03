@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1e54a2d7931f4377b75836a58993712657bf3012c0eec676d11f903398f66932",
+   "digest": "sha256:ce009ccc59289a4210f2c38666f6e4867e777d7a650c63317381ad5a0fe48221",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:e75d5b3feb4732a43260839d0516b181a874182c2820a16e6428dfc9953ab1ba",
+   "digest": "sha256:cf4ff58e8257c1763690f92d988d3eeb5c67fb81b10078a3241a196976efda48",
    "ref": "athletics-judge@athletics-10"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:58bf0fd22b50975f671e272b47523aedaaf450f49485176deae1802bab1ebea8",
+   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,21 +34,21 @@
    "ref": "athletics-110mh-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8dc604453b3788af3542bec38b95bf88f38ae9e1f13fd188a8900e098983c99c",
+   "digest": "sha256:1c36e42583390d4b198ad0abc527483e33654e56f4a5cc82be6961920628357d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:0c42f5edd1d7f3abdb1cf0c85e54b0244d011f4fb4b186b5cae2d33584f6a0e0",
+   "digest": "sha256:f86eca1eb94e0a4a474b284ac8488283e05dc55401da7d6ed900460a84cf40fd",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
   "world_decl": {
-   "digest": "sha256:b69d6e7ebaf3582846c47e8cd873311030745e3d4c3007d6fde678f4ec0b2177",
+   "digest": "sha256:d2c90d7dd7253913b3db3a507c8760563f5774f5ec1c28046ac23f5f886d71ef",
    "in": "official_runtime",
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:59df6f9b1a59e88419d3a074c6829f3f9180b5238a305a127e7d9c97466aa039",
+   "digest": "sha256:0661ca6cbaf78149b9ce350f9106249247cffa2fe87c1eb5f8b87be98b7e5d10",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0c7e32800a2d325076ea6267b4071eaf822e9afdd5a2853841fc72282cfe68e7",
+  "digest": "sha256:f2b7aaa6b2fe402e9e3b798eab9e1828093fe9267d70d6aea69c393c71dfe4e4",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -123,7 +123,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "athletics-110mh-duel-engineer",
  "taskspec": {
-  "digest": "sha256:d672905753986bc6e82ca5fa97e7fc605ad35c213efd58493fc5c8da295d1f33",
+  "digest": "sha256:9af5902e8c60652e6b7e9d48f278105635301f1d170462b2adf7265c04a59296",
   "path": "taskspec.json"
  }
 }
