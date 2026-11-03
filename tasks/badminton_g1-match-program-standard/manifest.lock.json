@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:419f6feeb7acbc19e89061b9a2783205b12d313f3230e204c36b7cc743107161",
+   "digest": "sha256:5eb5b998df9338c7d1455375fd3af8d80c60e26859757c4be54e64d75b8477db",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:75d048c9b71f106270f5d6f6245ead4776e7845e544a3d0ccf30703382276caa",
+   "digest": "sha256:225a52a9080bb7bdb393dd03d718664d60019ee0a7f8e5d1f1c54ec53f28663a",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-6+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9d5e1185c0d28d6ee6c8d6ecde4c440b1f194a192ffb202b2a290f87f9be3ef5",
+   "digest": "sha256:a00ae3a2587baebad8d444d193bdf5feaff96fc85b0ab17d97612236ce00d1bf",
    "ref": "build:environment"
   },
   "toolkit": {
