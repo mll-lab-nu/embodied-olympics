@@ -2,7 +2,9 @@
 are the match's (seat/make_twin.py), the twin's robot is the stroke stage's robot body for body (every bridge), the
 kit's CPU chain steps the match's arbiter plans bit for bit (rows alone, and rows with joint speeds, torques and gains
 as stage.run passes them), the toolkit manifest's sha256 hold, and the GPU twin agrees with the CPU chain on the
-match's MuJoCo within the kit's tolerances (bodies/gpu/parity.py). Run: python3 tests/test_gpu_kit.py (the parity part
+match's MuJoCo within the kit's tolerances (bodies/gpu/parity.py), the table batch's rules file is the match's, and the
+stroke twin (seat/stroke_gpu.py: cue, bridge, table, balls) agrees with the stroke stage up to the tip's contact and
+in the shot that follows (seat/stroke_parity.py). Run: python3 tests/test_gpu_kit.py (the parity part
 needs the kit's Python with a GPU, /opt/train/bin/python, and RO_MATCH_PYTHON = a Python with MuJoCo 3.3.7; it skips
 otherwise)."""
 from __future__ import annotations
@@ -162,6 +164,13 @@ def test_cpu_chain_is_the_arbiter_feedforward():
     assert got == 0.0, got
 
 
+def test_rules_copy_is_the_match():
+    """seat/eightball.py = the match's rules as the practice sandbox cuts them (seat/make_twin.py rules_py): the table
+    batch (seat/table_batch.py) plays shots with this file."""
+    import make_twin as MT
+    assert open(MT.RULES).read() == MT.rules_py()
+
+
 def test_toolkit_manifest():
     from skilleval import toolkit as tk
     assert not tk.problems(os.path.join(HERE, "seat", "toolkit.toml"), "billiards_g1", "low")
@@ -185,7 +194,76 @@ def test_gpu_parity():
     assert rep["failures"] == [], rep["failures"]
 
 
+
+def _case_stroke(c: dict):
+    import engineer as EN
+    import skill as SK
+    r, pos = c["request"], {k: tuple(v) for k, v in c["reference"]["table"].items()}
+    pos["cue"] = (r["cue_x"], r["cue_y"])
+    cmd, _ = EN.stroke(SK, pos, r["aim_deg"], r["speed"], r["spin_x"], r["spin_y"], r["bridge"])
+    if cmd is None:
+        return None
+    return {"id": c["id"], "pos": {k: list(v) for k, v in pos.items()}, "cmd": cmd, "call": r.get("call")}
+
+
+def bank_side(out_path: str, procs: int, ids=None) -> None:
+    """A stroke bank for seat/stroke_parity.py: each public low-level case's shot (lowlevel/cases/public.jsonl) as our
+    reference program lowers it to a whole stroke (lowlevel/reference/engineer.py, open loop); the match's Python."""
+    import multiprocessing as mp
+    import tempfile
+    sys.path.insert(0, os.path.join(HERE, "lowlevel", "reference"))
+    links = tempfile.mkdtemp(prefix="billiards-kit-")
+    os.symlink(os.path.join(ROOT, "sports", "_kit"), os.path.join(links, "kit"))
+    sys.path.insert(0, links)
+    cases = [json.loads(x) for x in open(os.path.join(HERE, "lowlevel", "cases", "public.jsonl")) if x.strip()]
+    cases = [c for c in cases if not ids or c["id"] in ids]
+    with mp.get_context("fork").Pool(max(1, procs)) as pool:
+        res = pool.map(_case_stroke, cases, chunksize=1)
+    json.dump([e for e in res if e is not None], open(out_path, "w"))
+
+
+def make_bank(ids=None, procs: int = 8) -> list:
+    """bank_side in the match's Python (RO_MATCH_PYTHON)."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        op = os.path.join(d, "bank.json")
+        subprocess.run([os.environ.get("RO_MATCH_PYTHON", "python3"), os.path.abspath(__file__), "--bank-side", op,
+                        str(procs)] + ([",".join(ids)] if ids else []), check=True)
+        return json.load(open(op))
+
+
+def test_stroke_parity():
+    """The stroke twin (seat/stroke_gpu.py) against the match's stroke stage and the table that follows
+    (seat/stroke_parity.py): public cases lowered by our reference, one per bridge by default (STROKE_PARITY_IDS: others,
+    "all": every case); needs the kit's Python with a GPU and RO_MATCH_PYTHON (MuJoCo 3.3.7); the table part needs
+    RO_TABLE_PYTHON (pooltool 0.6.0) or the seat's /opt/table; skips otherwise."""
+    try:
+        import torch
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return
+    if not torch.cuda.is_available():
+        print("  (no GPU: skipped)")
+        return
+    import stroke_parity as SP
+    ids = os.environ.get("STROKE_PARITY_IDS", "s010-rest,s013-cloth,s018-hand")
+    procs = int(os.environ.get("STROKE_PARITY_PROCS", "8"))
+    bank = make_bank(None if ids == "all" else ids.split(","), procs)
+    table = bool(os.environ.get("RO_TABLE_PYTHON")) or os.path.isfile("/opt/table/bin/python")
+    if not table:
+        print("  (no table Python: the table part skipped)")
+    rep = SP.run(bank, replicas=int(os.environ.get("STROKE_PARITY_REPLICAS", "2")), procs=procs,
+                 table_workers=procs, table=table)
+    print(json.dumps(rep["summary"]))
+    assert rep["failures"] == [], rep["failures"]
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--bank-side"]:              # make_bank's child: OUT PROCS [IDS]
+        bank_side(sys.argv[2], int(sys.argv[3]), sys.argv[4].split(",") if len(sys.argv) > 4 else None)
+        sys.exit(0)
     fails = 0
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
