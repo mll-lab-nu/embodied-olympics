@@ -533,7 +533,7 @@ class Players:
         if i not in self.open:
             return {}
         a = self.arbs[i]
-        r = lambda v, n: [round(float(x), n) for x in v]                                   # noqa: E731
+        r = lambda v, n: [round(x, n) for x in np.asarray(v, float).ravel().tolist()]      # noqa: E731
         return {"owners": dict(a.owner),
                 "walker": {"name": None, "active": False} if isinstance(a, OwnLegs) else   # none: a player's
                           {"name": a.rig.walker, "active": a.owner["legs"] == "walk", "targets": r(a.walker_q, 4)},
@@ -660,14 +660,18 @@ class Players:
         v = d.qvel[r.fvadr:r.fvadr + 6]
         pos, rate = lambda x: round(float(x), 4), lambda x: round(float(x), 3)      # m, rad: 0.1 mm; speeds: 1 mm/s
         tgt = arb.target()
+        # the arrays as Python floats in one call each (tolist: the same values as float() of each element), then
+        # rounded (speed-up item 7: fewer numpy calls under the world's lock)
+        vl, tl = v.tolist(), tgt.tolist()
         return {"x": pos(p[0]), "y": pos(p[1]), "z": pos(z), "yaw": pos(math.atan2(P[1, 0], P[0, 0])),
                 "pitch": pos(-math.asin(max(-1.0, min(1.0, T[2, 0])))), "roll": pos(math.atan2(T[2, 1], T[2, 2])),
                 "vx": rate(v[0]), "vy": rate(v[1]), "wz": rate(P[:, 2] @ v[3:6]),
-                "joints": [pos(x) for x in d.qpos[arb.qadr]], "joint_speeds": [rate(x) for x in d.qvel[arb.vadr]],
-                "pelvis_quat": [round(float(x), 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7]],
-                "pelvis_gyro": [pos(x) for x in v[3:6]],
-                "targets": [pos(x) for x in tgt], "arm_targets": [pos(x) for x in tgt[ARMS]],
-                "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i),
+                "joints": [round(x, 4) for x in d.qpos[arb.qadr].tolist()],
+                "joint_speeds": [round(x, 3) for x in d.qvel[arb.vadr].tolist()],
+                "pelvis_quat": [round(x, 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7].tolist()],
+                "pelvis_gyro": [round(x, 4) for x in vl[3:6]],
+                "targets": [round(x, 4) for x in tl], "arm_targets": [round(x, 4) for x in tl[ARMS]],
+                "walk": [round(x, 3) for x in np.asarray(arb.cmd, float).tolist()], "fallen": self.fallen(i),
                 "refused": None if self.refused[i] is None else {"steps_ago": self.k - self.refused[i][0],
                                                                  "why": self.refused[i][1]}, **self.open_state(i)}
 

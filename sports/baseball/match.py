@@ -23,6 +23,7 @@ players used the walking policy is recorded per side and robot (final.json walke
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 from operator import itemgetter
@@ -199,6 +200,8 @@ class Baseball(MatchBase):
         # scripted.Feed, the seat's latencies) and applies its commands as they are received, like a seat's acts
         # (apply: platform_apply); step() decides nothing for it. Without it (old episodes, tools) the team plays inside
         # the world (scripted.make, step)
+        self._mut = 0                                        # bumped by every change of the match between steps
+        self._obs_cache = {} if cfg.slowdown is not None else None   # observe's (real-time worlds; speed-up item 7)
         self.seat_mode = self.single and bool(getattr(cfg, "platform_seat", None))
         self.feed = None                                     # scripted.Feed: its observations (seat mode)
         self.pnote: dict = {}                                # its program's record (its "note" commands: final.json)
@@ -297,6 +300,7 @@ class Baseball(MatchBase):
     def reset(self):
         """The next pitch: the robots placed (module docstring), the held stances settled at once (World.stand_ready:
         no steps, so a pitch's placing never stalls the real-time world)."""
+        self._mut += 1
         W, g = self.W, self.game
         self.take_logs()
         want = {rid: b for b, rid in enumerate(g.bases(), 1) if rid is not None}
@@ -485,6 +489,7 @@ class Baseball(MatchBase):
             self.dead_until = min(self.dead_until, self.half_k0 + round(HALF_S / DT) - 1)
 
     def step(self):
+        self._mut += 1
         self.time_limit()
         if self.scripted is not None:
             self.scripted.act()
@@ -562,6 +567,7 @@ class Baseball(MatchBase):
 
     def resume(self):
         """After the review between half-innings: the sides changed roles; the next pitch."""
+        self._mut += 1
         self.review, self.clock_k0 = False, None
         self.report(round(self.k * DT, 3), "time")
         self.half_k0 = self.k
@@ -638,6 +644,25 @@ class Baseball(MatchBase):
         return self.sides[1] if side == self.sides[0] else self.sides[0]
 
     def observe(self, seat, query=None):
+        """The seat's state, built once per seat and world state in a real-time world (speed-up item 7, as soccer_ssl
+        14e663637: a program's observe and its act's reply `now` at the same step read the world once, under the
+        service's lock): the cache holds while nothing changed the match (a step, a command, a resume, a reset, a
+        practice /set or scene: _mut)."""
+        if self._obs_cache is None:
+            return self._observe(seat, query)
+        try:
+            key = (self.k, float(self.W.data.time), self._mut, self.stage, self.n_unit,
+                   None if query is None else json.dumps(query, sort_keys=True))
+        except (TypeError, ValueError):
+            return self._observe(seat, query)
+        hit = self._obs_cache.get(seat)
+        if hit is not None and hit[0] == key:
+            return dict(hit[1])
+        out = self._observe(seat, query)
+        self._obs_cache[seat] = (key, out)
+        return dict(out)
+
+    def _observe(self, seat, query=None):
         side = self.side_of_seat(seat)
         out = {"game": self.game_view(side),
                "robots": {e: self.W.robot_state(i) for e, i in self.on_field(side).items()}}
@@ -653,7 +678,7 @@ class Baseball(MatchBase):
                 for e, i in self.on_field(side).items()] + PLAYER_FIXED
 
     def render_state(self):
-        return {"qpos": [float(x) for x in self.W.data.qpos]}
+        return {"qpos": self.W.data.qpos.tolist()}       # the same floats, one call (speed-up item 7)
 
     def stats(self) -> dict:
         """The match's numbers (final.json): per side batting, the pitches, strikes, balls in play, hits, runs, the
@@ -694,6 +719,7 @@ class Baseball(MatchBase):
         return lowcmd.schema(self.entities(seat), self.open, walker=not self.open)   # a player: no walking policy
 
     def apply(self, seat, cmd):
+        self._mut += 1
         if self.feed is not None and seat == self.feed.side:      # core 0.5.6: the official opponent's program
             return self.platform_apply(cmd)
         return self.do(self.side_of_seat(seat), cmd)

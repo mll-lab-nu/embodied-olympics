@@ -323,6 +323,8 @@ text = "If your program sends nothing (or dies), each of your robots keeps the l
 [observation]
 fields = ["game", "robots", "stations"]
 renderer = "mujoco"
+world_cpu = true                      # core 0.5.10 (as badminton_g1): the world thread on a CPU of its own (RO_WORLD_CPU =
+                                      # "first"; the camera and render workers and the host threads leave it free)
 frame_budget_ms = 1500                # up to 5 head tiles (320 x 180; 424 x 240 up to 2026-11-02), the broadcast (960 x 540) and the centre field (640 x 360) of nine G1s on the CPU (OSMesa, measured 2026-10-21 with 320 x 240 heads: 373 ms the fielding side, 156 ms the batting side with one robot)
 columns = 3
 see = "each head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk and mounted level: the G1 has no neck, so a robot looks elsewhere by turning its waist, leaning its trunk or turning its body; the broadcast's two cameras are fixed, behind the backstop and behind the pitcher"
@@ -492,6 +494,11 @@ formats = ["single"]                  # player seat: its program (scripted.Progr
                                       # latency, the ball, your robots and (the BOSS) your commands at the camera latency),
                                       # its commands received like your acts (r = the step the world is at when they arrive,
                                       # in effect at r + L) and recorded as command rows of its side
+cpus = 2                              # the measured size (speed-up item 3, as badminton_g1 6f5154393, drone ea32657e6,
+                                      # soccer_ssl 538dd5f3f): the program is single-threaded and as fast on 1, 2 and 4 vCPU
+                                      # of its own at every level (below); 2 = one whole core (the program on one thread,
+                                      # the pipe and the system threads on the other); before, the track's 16
+measured = "SPEEDW 11-02 (_out/speed-world.md; cluster A Xeon, no SMT): the program (scripted.Program in core's platform-seat process) pinned to 1, 2 and 4 vCPU of its own, levels 1-4, two seeds each, 20 000 control steps against the reference program (no clock, the same 24 matches at every size: equal state digests): per observation p50 0.6-2.9 ms, p99 2.3-10.2 ms, max 93-132 ms at every size"
 
 [devworld]                            # the practice world (practice service, core/practice.py; devworld.py)
 opponents = ["none", "self", "practice_player"]   # none = the other side's robots placed and idle (nobody commands them; the pitching machine pitches while you bat); self = format duel only: both sides yours; practice_player = the black-box practice player ([devworld.practice_player]). The scripted team (format single's opponent, any level) is never offered (decided 10-21)

@@ -69,6 +69,10 @@ def test_opponent_plays_as_a_platform_seat_and_replays():
     r = play(4, data)
     rows = read_rows(data / "episode.jsonl")
     assert rows[0]["cfg"]["platform_seat"]["mode"] == "process", rows[0]["cfg"]
+    import tomllib                    # the measured size (sport.toml [platform_seat] cpus: 2), not the track's 16
+    decl = tomllib.loads((HERE / "sport.toml").read_text())
+    assert rows[0]["cfg"]["platform_seat"]["cpus"] == decl["platform_seat"]["cpus"] == 2, rows[0]["cfg"]
+    assert decl["platform_seat"]["measured"].strip() and "level_cpus" not in decl["platform_seat"]
     side = "opponent"
     assert [x for x in rows if x["ev"] == "cmd" and x["seat"] == side], "no platform rows"
     rep = r["platform_seat"][side]
@@ -132,3 +136,75 @@ def test_duel_has_no_platform_seat():
     m = SPORT.build(MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, action_level="low",
                                 platform_seat={"cpus": 1, "mode": "process"}))
     assert m.platform_seats() == [] and m.platform_observe("A", 0) is None
+
+
+def test_plan_rows_go_to_the_program_once():
+    """Speed-up item 7: an arbiter plan's rows go to the program the first time only (scripted.plans_out); the Mirror
+    completes the later observations from the rows it kept (plans_in): the same keys in the same order, the same
+    values; a new plan (new rows) goes whole again."""
+    import pickle
+    Q = np.arange(60.0).reshape(20, 3)
+    P = {"Q": Q, "QD": None, "TAU": None, "i": 0, "kp": np.ones(3), "kd": np.ones(3) * 2}
+    sent, got = {}, {}
+    for step in range(3):
+        P["i"] = step
+        blob = pickle.dumps(scripted.plans_out(sent, 1, {"arms": P}))
+        back = scripted.plans_in(got, 1, pickle.loads(blob))["arms"]
+        assert list(back) == list(P) and back["i"] == step
+        assert all(np.array_equal(back[f], P[f]) if isinstance(P[f], np.ndarray) else back[f] == P[f] for f in P)
+        if step:
+            assert len(blob) < Q.nbytes, len(blob)                      # the rows went once
+    P2 = dict(P, Q=Q + 1.0)                                             # a new plan: its rows again
+    back = scripted.plans_in(got, 1, pickle.loads(pickle.dumps(scripted.plans_out(sent, 1, {"arms": P2}))))["arms"]
+    assert np.array_equal(back["Q"], Q + 1.0)
+
+
+def test_observation_built_once_per_step_in_real_time():
+    """Speed-up item 7 (as soccer_ssl 14e663637): in a real-time world observe() is built once per seat and world
+    state (the same answer twice, a copy each time); a step or a command rebuilds it; without a clock nothing is
+    kept."""
+    m = SPORT.build(cfg(2, slowdown=1))
+    a, b = m.observe("A"), m.observe("A")
+    assert a == b and a is not b and m._obs_cache
+    calls = []
+    real = m._observe
+    m._observe = lambda seat, query=None: calls.append(seat) or real(seat, query)
+    m.observe("A")
+    assert calls == []
+    m.step()
+    m.observe("A")
+    assert calls == ["A"]
+    m.apply("A", {"type": "noop"})
+    m.observe("A")
+    assert calls == ["A", "A"]
+    assert SPORT.build(cfg(2))._obs_cache is None
+
+
+def test_plain_is_the_element_wise_conversion():
+    """Speed-up item 10: scripted.plain's fast paths (Python numbers inline, a numeric array in one tolist) give what
+    the element-wise conversion gave: the same values of the same Python types."""
+    def old(x):
+        if isinstance(x, dict):
+            return {str(k): old(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [old(v) for v in x]
+        if isinstance(x, np.ndarray):
+            return old(x.tolist())
+        if isinstance(x, np.bool_):
+            return bool(x)
+        if isinstance(x, np.integer):
+            return int(x)
+        if isinstance(x, np.floating):
+            return float(x)
+        return x
+
+    def typed(x):
+        if isinstance(x, dict):
+            return ("d", [(typed(k), typed(v)) for k, v in x.items()])
+        if isinstance(x, list):
+            return ("l", [typed(v) for v in x])
+        return type(x).__name__, repr(x)
+    x = {"type": "joints", 3: (np.float64(0.1), 2, True, None, "s"), "q": np.linspace(0, 1, 34).reshape(2, 17),
+         "rows": [np.arange(3), [np.float32(1.5), np.int64(7), np.bool_(False)]], "on": np.arange(4) > 1,
+         "nest": {"a": [1.0, {"b": (np.uint8(3),)}]}, "obj": np.array([np.float64(2.0), "x"], dtype=object)}
+    assert typed(scripted.plain(x)) == typed(old(x))
