@@ -67,4 +67,4 @@ def test_the_toml_texts_state_the_base_path():
     assert f"bases {F.BASE:.1f} m apart: first ({x1:.3f}, {y1:.3f}), second ({x2:.3f}, 0), third ({x3:.3f}, {y3:.3f})" \
         in decl["spec"]["field"]
     d1 = next(d for d in decl["deviations"] if d["id"] == "D1")["text"]
-    assert f"bases {F.BASE:.1f} m apart (x {F.SCALE:.3f}" in d1
+    assert f"bases {F.BASE:.1f} m apart" in d1

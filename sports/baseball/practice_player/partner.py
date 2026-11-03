@@ -361,7 +361,8 @@ class Partner:
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
-    GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
+    GO_M = 11.0                          # m: a runner takes the next base when the batted ball is this far from it
+    # (6 m on the 10 m diamond, x the base path's 1.83 on Little League's: the runner's way to the base as long)
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
     LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on

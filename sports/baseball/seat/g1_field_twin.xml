@@ -3,7 +3,7 @@
   <compiler angle="radian" autolimits="true" />
   <option timestep="0.002" integrator="implicitfast" cone="elliptic" />
   <visual><global offwidth="1280" offheight="720" /><headlight ambient="0.45 0.45 0.45" diffuse="0.35 0.35 0.35" />
-    <map znear="0.002" zfar="2.277" /><quality shadowsize="0" offsamples="0" /></visual>
+    <map znear="0.002" zfar="3.200" /><quality shadowsize="0" offsamples="0" /></visual>
   <statistic extent="30" />
   <default><default class="r0_g1_g1">
       <site rgba="1 0 0 1" size="0.01" group="5" />
@@ -179,43 +179,43 @@
     <light directional="true" pos="0 0 30" dir="0.2676 -0.1545 -0.9511" diffuse="0.74 0.68 0.61" specular="0.25 0.23 0.2" castshadow="false" />
     <body><geom name="ground" type="plane" size="40 40 0.1" rgba="0.24 0.5 0.24 1" contype="512" conaffinity="12799" /></body>
     
-    <body><geom name="fence0" type="box" pos="24.1089 -23.0792 0.5" euler="0 0 -0.76358" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence1" type="box" pos="25.0927 -22.0057 0.5" euler="0 0 -0.71995" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence2" type="box" pos="26.0286 -20.8902 0.5" euler="0 0 -0.67632" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence3" type="box" pos="26.9151 -19.7350 0.5" euler="0 0 -0.63268" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence4" type="box" pos="27.7503 -18.5422 0.5" euler="0 0 -0.58905" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence5" type="box" pos="28.5327 -17.3141 0.5" euler="0 0 -0.54542" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence6" type="box" pos="29.2608 -16.0530 0.5" euler="0 0 -0.50178" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence7" type="box" pos="29.9331 -14.7614 0.5" euler="0 0 -0.45815" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence8" type="box" pos="30.5485 -13.4417 0.5" euler="0 0 -0.41452" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence9" type="box" pos="31.1058 -12.0964 0.5" euler="0 0 -0.37088" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence10" type="box" pos="31.6038 -10.7280 0.5" euler="0 0 -0.32725" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence11" type="box" pos="32.0417 -9.3393 0.5" euler="0 0 -0.28362" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence12" type="box" pos="32.4185 -7.9328 0.5" euler="0 0 -0.23998" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence13" type="box" pos="32.7337 -6.5111 0.5" euler="0 0 -0.19635" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence14" type="box" pos="32.9866 -5.0771 0.5" euler="0 0 -0.15272" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence15" type="box" pos="33.1766 -3.6334 0.5" euler="0 0 -0.10908" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence16" type="box" pos="33.3035 -2.1828 0.5" euler="0 0 -0.06545" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence17" type="box" pos="33.3671 -0.7281 0.5" euler="0 0 -0.02182" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence18" type="box" pos="33.3671 0.7281 0.5" euler="0 0 0.02182" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence19" type="box" pos="33.3035 2.1828 0.5" euler="0 0 0.06545" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence20" type="box" pos="33.1766 3.6334 0.5" euler="0 0 0.10908" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence21" type="box" pos="32.9866 5.0771 0.5" euler="0 0 0.15272" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence22" type="box" pos="32.7337 6.5111 0.5" euler="0 0 0.19635" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence23" type="box" pos="32.4185 7.9328 0.5" euler="0 0 0.23998" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence24" type="box" pos="32.0417 9.3393 0.5" euler="0 0 0.28362" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence25" type="box" pos="31.6038 10.7280 0.5" euler="0 0 0.32725" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence26" type="box" pos="31.1058 12.0964 0.5" euler="0 0 0.37088" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence27" type="box" pos="30.5485 13.4417 0.5" euler="0 0 0.41452" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence28" type="box" pos="29.9331 14.7614 0.5" euler="0 0 0.45815" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence29" type="box" pos="29.2608 16.0530 0.5" euler="0 0 0.50178" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence30" type="box" pos="28.5327 17.3141 0.5" euler="0 0 0.54542" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence31" type="box" pos="27.7503 18.5422 0.5" euler="0 0 0.58905" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence32" type="box" pos="26.9151 19.7350 0.5" euler="0 0 0.63268" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence33" type="box" pos="26.0286 20.8902 0.5" euler="0 0 0.67632" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence34" type="box" pos="25.0927 22.0057 0.5" euler="0 0 0.71995" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-<body><geom name="fence35" type="box" pos="24.1089 23.0792 0.5" euler="0 0 0.76358" size="0.075 0.7382 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
-    <body><geom name="net" type="box" pos="-5.0 0 1.25" size="0.02 3.0 1.25" rgba="0.15 0.15 0.15 0.5" contype="2048" conaffinity="12799" /></body>
+    <body><geom name="fence0" type="box" pos="44.1184 -42.2342 0.5" euler="0 0 -0.76358" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence1" type="box" pos="45.9186 -40.2695 0.5" euler="0 0 -0.71995" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence2" type="box" pos="47.6314 -38.2283 0.5" euler="0 0 -0.67632" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence3" type="box" pos="49.2536 -36.1142 0.5" euler="0 0 -0.63268" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence4" type="box" pos="50.7820 -33.9315 0.5" euler="0 0 -0.58905" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence5" type="box" pos="52.2137 -31.6841 0.5" euler="0 0 -0.54542" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence6" type="box" pos="53.5461 -29.3764 0.5" euler="0 0 -0.50178" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence7" type="box" pos="54.7765 -27.0128 0.5" euler="0 0 -0.45815" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence8" type="box" pos="55.9026 -24.5978 0.5" euler="0 0 -0.41452" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence9" type="box" pos="56.9224 -22.1359 0.5" euler="0 0 -0.37088" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence10" type="box" pos="57.8338 -19.6319 0.5" euler="0 0 -0.32725" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence11" type="box" pos="58.6350 -17.0906 0.5" euler="0 0 -0.28362" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence12" type="box" pos="59.3247 -14.5167 0.5" euler="0 0 -0.23998" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence13" type="box" pos="59.9015 -11.9151 0.5" euler="0 0 -0.19635" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence14" type="box" pos="60.3642 -9.2909 0.5" euler="0 0 -0.15272" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence15" type="box" pos="60.7120 -6.6490 0.5" euler="0 0 -0.10908" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence16" type="box" pos="60.9442 -3.9945 0.5" euler="0 0 -0.06545" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence17" type="box" pos="61.0605 -1.3323 0.5" euler="0 0 -0.02182" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence18" type="box" pos="61.0605 1.3323 0.5" euler="0 0 0.02182" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence19" type="box" pos="60.9442 3.9945 0.5" euler="0 0 0.06545" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence20" type="box" pos="60.7120 6.6490 0.5" euler="0 0 0.10908" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence21" type="box" pos="60.3642 9.2909 0.5" euler="0 0 0.15272" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence22" type="box" pos="59.9015 11.9151 0.5" euler="0 0 0.19635" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence23" type="box" pos="59.3247 14.5167 0.5" euler="0 0 0.23998" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence24" type="box" pos="58.6350 17.0906 0.5" euler="0 0 0.28362" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence25" type="box" pos="57.8338 19.6319 0.5" euler="0 0 0.32725" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence26" type="box" pos="56.9224 22.1359 0.5" euler="0 0 0.37088" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence27" type="box" pos="55.9026 24.5978 0.5" euler="0 0 0.41452" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence28" type="box" pos="54.7765 27.0128 0.5" euler="0 0 0.45815" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence29" type="box" pos="53.5461 29.3764 0.5" euler="0 0 0.50178" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence30" type="box" pos="52.2137 31.6841 0.5" euler="0 0 0.54542" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence31" type="box" pos="50.7820 33.9315 0.5" euler="0 0 0.58905" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence32" type="box" pos="49.2536 36.1142 0.5" euler="0 0 0.63268" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence33" type="box" pos="47.6314 38.2283 0.5" euler="0 0 0.67632" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence34" type="box" pos="45.9186 40.2695 0.5" euler="0 0 0.71995" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+<body><geom name="fence35" type="box" pos="44.1184 42.2342 0.5" euler="0 0 0.76358" size="0.075 1.3427 0.5" rgba="0.08 0.3 0.2 1" contype="2048" conaffinity="12799" /></body>
+    <body><geom name="net" type="box" pos="-7.62 0 1.25" size="0.02 4.6 1.25" rgba="0.15 0.15 0.15 0.5" contype="2048" conaffinity="12799" /></body>
     <body name="ball" pos="0 0 -1"><freejoint />
       <inertial pos="0 0 0" mass="0.145" diaginertia="7.854592e-05 7.854592e-05 7.854592e-05" />
       <geom name="ball" type="sphere" size="0.0368" rgba="0.97 0.97 0.95 1" condim="6" contype="1024" conaffinity="0" />

@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.2.0"                            # 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.3.0"                            # 5.3.0 (2026-11-03, baseball-g1-13): Little League's field size (sim/field.py: bases 18.29 m, the fence 61 m, the backstop 7.62 m; robot_sim's places from it); 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -109,7 +109,7 @@ name = "sim_field"
 kind = "library"
 file = "/opt/ro/sim/field.py"
 source = "field.py"
-sha256 = "50968f6703440ae70735836c723d8860153cd721b0cb8d689dc23970f2d76c29"
+sha256 = "d7cbfacfb30ef1aaec9841b3d8a106f04bb6e42b8ef3ce958e2e4771d9b52371"
 version = "1.0.0"
 api = ["the field's geometry (/spec field, constants only, no simulator): BASE (the base path), base_xy(b), PITCH, MOUND, CATCHER, BATTER_SPOT, the plate and the strike zone (ZONE_X, ZONE_LO, ZONE_HI, ZONE_HALF, in_zone), the boxes, FENCE, BACKSTOP, fair(x, y), station_problem(x, y), default_stations(), infield(x, y)"]
 
@@ -420,7 +420,7 @@ name = "field_twin_model"
 kind = "model"
 file = "/opt/ro/g1_field_twin.xml"
 source = "seat/g1_field_twin.xml"
-sha256 = "a38abced4b5b912a013955ccf50187da2c14aecded1720321273d2244113a993"
+sha256 = "9860f621c1944146a4d3e165549b553463b9e4f7c9457c4fffe7d279da8e1346"
 api = ["MJCF of the match's whole world as one self-contained file for the GPU training kit (nine G1s with the bat, the glove and the throwing hand, the ball, the ground, the fence, the backstop net; the match's contact bits; collision meshes inline, visual meshes dropped), written by seat/make_twin.py; the ball's pairs with the fence and the net roll with friction 1e-5 (0 in the match); actuators as torque motors (the chains apply the PD)"]
 license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
 
@@ -447,7 +447,7 @@ name = "field_ball_numbers"
 kind = "data"
 file = "/opt/ro/lib/ball_numbers.json"
 source = "seat/ball_numbers.json"
-sha256 = "5d51474bda653d99cadf459d3e2169e54925bead2b4f5e163f7fdc5abb370187"
+sha256 = "9fa3154d2c0feece0f5db9094a23646a3cf68f4db77bb557d2dac50104fd21f5"
 api = ["the match's numbers that ball_gpu.py uses (the ball's mass, size, drag and lift; the bat's dimensions, grip and restitution; the holds' radii, speeds, forces and times; the field's zone, plate and mound; the legal release; the pitching machine's ranges), read from the simulator's files by the sport's seat/ball_numbers.py"]
 
 [[tools]]

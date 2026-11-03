@@ -79,11 +79,12 @@ CATCH_WAIT_S = 1.5                     # s after the plate: a pitch the catcher 
 TIME_S = 1.0                           # s: a fielder holding the ball in the infield, no runner moving: time
 STALL_S = 3.0                          # s: no runner moving and the ball not moving: time
 EMPTY_S = 0.5                          # s: with no runner on the field, a pitch not put in play: time
-PLAY_S = 60.0                          # s: the longest play from the release
+PLAY_S = 110.0                         # s: the longest play from the release (60 s on the 10 m diamond, x the
+                                       # base path's 1.83 on Little League's)
 MOVING = 0.3                           # m: a runner that went farther than this over the last TIME_S moves (a
                                        # speed test, 0.15 m/s, took a robot standing on its base on FALCON, which
-                                       # sways and drifts 0.15-0.27 m/s, for one advancing: time came only at PLAY_S,
-                                       # 60 s a pitch with a runner on base)
+                                       # sways and drifts 0.15-0.27 m/s, for one advancing: time came only at PLAY_S
+                                       # a pitch with a runner on base)
 STOPPED = 0.05                         # m/s: a ball this slow has stopped
 TAG_M = 0.06                           # m: a tag: the holding hand's box (or glove) this close to the runner's body
 NEAR_M = 1.2                           # m: pelvises nearer than this are checked for a tag
