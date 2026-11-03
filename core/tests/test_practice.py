@@ -228,7 +228,7 @@ class _Mirror:
         return {"type": "move", "v": -1}
 
 
-def _pp_fixture(tmp: Path) -> str:
+def _pp_fixture(tmp: Path, extra: str = "") -> str:
     """The realtime fixture with a declared practice player (sport.toml [devworld.practice_player])."""
     import shutil
     d = tmp / "fixture"
@@ -236,7 +236,7 @@ def _pp_fixture(tmp: Path) -> str:
     toml = (d / "sport.toml").read_text()
     if "[devworld]" not in toml:
         toml += '\n[devworld]\nopponents = ["none", "practice_player", "self"]\n'
-    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n'
+    toml += '\n[devworld.practice_player]\nname = "practice_player"\nofficial = false\nplayer = "test_practice:_Mirror"\nevery = 2\n' + extra
     (d / "sport.toml").write_text(toml)
     return str(d / "plugin.py")
 
@@ -270,6 +270,29 @@ def test_practice_player_opponent():
         finally:
             os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
             taskspec.reset()
+
+
+def test_practice_player_images_every():
+    """X1RT 11-03: [devworld.practice_player] images_every: the practice player's observations carry the images (are
+    drawn) only at steps that are its multiples (default: every observation; 0: never); between them the state only."""
+    from core import taskspec
+    for extra, drawn_at in (("", [0, 2, 4, 6]), ("images_every = 4\n", [0, 4]), ("images_every = 0\n", [])):
+        with tempfile.TemporaryDirectory() as tmp:
+            plugin = _pp_fixture(Path(tmp), extra)
+            os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
+            taskspec.reset()
+            try:
+                w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
+                seen, observe = [], w.observe_seat
+                w.observe_seat = lambda seat, body: (seen.append(int(w.m.k)), observe(seat, body))[1]
+                r = w.step({"acts": [], "n": 8})
+                assert r["practice_player"]["acts"] == 4, r
+                assert seen == drawn_at, (extra, seen)
+                assert w.pp_view("B", False)["observation"] == {}
+                w.close()
+            finally:
+                os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+                taskspec.reset()
 
 
 class _Still:

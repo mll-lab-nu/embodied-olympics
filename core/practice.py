@@ -229,6 +229,10 @@ class PracticeWorld(Views):
             self.pp_name = nd["name"]
             self.pp_begin_timeout = float(nd["begin_timeout_s"]) if nd.get("begin_timeout_s") else None
             self.pp_every = int(nd["every"])
+            # X1RT 11-03: the control steps between the images it is given (images_every; default: at every
+            # observation; 0: never): an observation without them draws nothing (a stepped practice world waits
+            # for each drawing: baseball's practice ran at 0.4x real time, 87 % of it drawing)
+            self.pp_images_every = max(0, int(nd.get("images_every", self.pp_every)))
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
                              "faults": 0}
@@ -540,10 +544,11 @@ class PracticeWorld(Views):
                 pass
             raise Refused(f"the practice player {self.pp_name} could not begin: {str(exc)[:300]}", 409) from None
 
-    def pp_view(self, seat) -> dict:
+    def pp_view(self, seat, images: bool = True) -> dict:
         """The practice player's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
-        the camera images and their metadata} - what a player of that seat sees, nothing more."""
-        o = self.observe_seat(seat, {})
+        the camera images and their metadata} - what a player of that seat sees, nothing more; images False: the
+        state only (observation {}, nothing drawn)."""
+        o = self.observe_seat(seat, {}) if images else {"now": self.state(seat, None), "observation": {}}
         st = dict(o["now"])
         st.setdefault("step", int(self.m.k))
         st.setdefault("world", "running")
@@ -559,7 +564,8 @@ class PracticeWorld(Views):
                 if self.pp_sched.waiting(s):
                     continue
                 try:
-                    body = self.pp.act(self.pp_world, s, self.pp_view(s)).get("act")
+                    images = self.pp_images_every > 0 and self.m.k % self.pp_images_every == 0
+                    body = self.pp.act(self.pp_world, s, self.pp_view(s, images)).get("act")
                 except Exception:  # noqa: BLE001  (the practice player failed or timed out: it acts nothing this time)
                     self.pp_info["faults"] += 1
                     continue
