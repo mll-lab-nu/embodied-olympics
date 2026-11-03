@@ -1,12 +1,12 @@
 {
  "expect": {
-  "state_sha": "8706fe8ede1af70bb11169a1af56b8c5d00ba26d4f47a2c9043af64050cf3a41",
+  "state_sha": "fb0e8b88c953138c94480a45c20ffea4138e244da30e4510dd6acbce8e5a6259",
   "scores": {
    "A": 12,
-   "B": 2
+   "B": 12
   },
   "winner": "A",
-  "k": 5101
+  "k": 7282
  },
  "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'basketball3x3', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'low', 'sides': None}"
 }
