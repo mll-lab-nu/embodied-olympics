@@ -26,9 +26,22 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in ("/opt/robot/lib", os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))):   # the kit; a checkout
-    if os.path.isdir(os.path.join(_p, "bodies", "gpu")) and _p not in sys.path:
-        sys.path.insert(0, _p)
+
+
+def _kit_path():
+    """bodies.gpu importable: the kit's copy in a seat (/opt/robot/lib/bodies/gpu) or a repository checkout's, also when
+    the seat's robot library (/opt/ro/bodies, without gpu/) was imported first as `bodies`."""
+    for p in ("/opt/robot/lib", os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))):
+        if os.path.isdir(os.path.join(p, "bodies", "gpu")):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+            mod = sys.modules.get("bodies")
+            if mod is not None and not any(os.path.isdir(os.path.join(d, "gpu")) for d in getattr(mod, "__path__", [])):
+                mod.__path__.append(os.path.join(p, "bodies"))
+            return
+
+
+_kit_path()
 
 
 def seat_file(name: str) -> str:

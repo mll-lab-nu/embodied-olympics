@@ -609,6 +609,54 @@ library's own code (the rig, OpenArbiter, FALCON): with one robot it reproduces 
 precision (`tests` E9: the same release and pelvis, also with the legs on the player's joints). `Practice.sync(state)`
 sets it to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause.
 
+## The GPU twin (toolkit 3.1.0; STANDARDS C4, the twin-support principle of 2026-11-03)
+
+The Engineer seats have the GPU training kit (`[seat.low.train_kit]`, `/opt/train`, `/opt/robot/lib/bodies/gpu`) and
+this sport's twin in `/opt/ro`. The twin holds everything physically present in the match and none of a competitor's
+decisions:
+
+| Tool (seat file) | What it is | Layer |
+|---|---|---|
+| `g1_basketball_robot_only.xml` + `g1_basketball_chain.json` (`GpuTwin(model, chain)`) | a seat G1 alone on the match's floor, batched on the GPU, its rows executed as the match executes a joints command (the chain: bit for bit the match's arbiter on the CPU) | 1 the robot |
+| `lib/basketball_twin_gpu.py` `BasketballTwin` | the match world: floor, ring, bracket, backboard, stanchion, the ball (its contacts, drag, Magnus force, rolling resistance, the net), up to six G1s of both teams in one world with all their contacts, the hands (catch, the grip's point constraint, the holder ignored by the ball, slip above 30 N, the 50 ms opening latency and its jitter, hand to hand, steals) | 2 the match's world |
+| `BasketballTwin.step(...)["events"]`, `state()` referee fields | the referee's rule events as data: through the ring, basket points, releases, catches, steals, possession, the ring touched, out of bounds, violations (shot clock, travelling, not cleared, from below), held balls, fouls (D6: fouler, fouled, rule, approach), team-foul points, falls and getting up, contacts and approaches | 2 |
+| `place_check_ball`, `place_robots`, `place_ball`, `place_ball_in_hand`, `reset`, `reset_referee` | placement and reset (the match's check-ball formation; any robot or ball state) | 2 |
+| `get_state` / `set_state` | a world's whole state read and written into any worlds | 3 neutral |
+| `mirror_joints`, `mirror_pose` | the court's mirror y -> -y | 3 neutral |
+| `LayoutSampler` | legal states, uniform within the ranges given (no other distribution) | 3 neutral |
+| `basketball_twin.xml`, `basketball_twin_rules.json`, `lib/basketball_twin_model.py` | the match's model (without drawn parts) and numbers; `compose(robots)` for MuJoCo on the CPU | 2 (data) |
+| `throughput`, `bench`, `overflow` | speed and buffer measurements | 3 neutral |
+
+No layer-4 item is in the seat: no rewards, tasks, curricula, presets, opponent schedules, training loops or example
+policies; no walking policy. The twin restarts nothing: after a stoppage it goes on and calls nothing more until the
+next `place_check_ball`; it has no cameras, no schedule of check balls, no reviews, no scripted team.
+
+Files: `seat/make_basketball_twin.py` writes the model (the match's `world.scene_xml` with `world.contact_bits` written
+into the geoms, without the lines, the paint, the drawn net, the light and the visual meshes; one inline copy of each
+G1 mesh), the robot-only model, the chain (`from_arbiter` on `world.RobotArbiter`, every joint the player's) and the
+numbers. `tests/test_gpu_kit.py`: the files are what it writes; the twin model's compiled physics is the match's (400
+physics steps with 39 contacts, qpos identical); `CpuChain` equals the arbiter bit for bit (saturation, gains and
+feed-forward included); the joint mirror maps every range onto its mirror's; the court geometry; on the kit's Python the
+twin on Warp's CPU device (the check ball, the opening latency, through the ring, a state copy); with a GPU both parity
+tests.
+
+Parity (`seat/basketball_twin_parity.py`: the match world runs first and records what its arbiters applied every 10 ms
+and every hand event, the twin replays them; joint sensing and the opening jitter off on both), on Warp's CPU device,
+2026-11-03, a few samples per trial: the ball thrown at the hoop within 2.5 micrometres after 0.5 s and 0.05 mm after
+2 s; two robots' arms swung into each other: the same first contact step, the joints within 1.4e-5 rad before it, D6's
+approaches within 1.2e-5 m/s; six robots on open-loop rows at the default gains: the joints within 2.8e-4 rad at 0.2 s
+and 1e-3 rad at 0.5 s, the pelvises within 0.5 mm until the first fall (1.2-1.3 s), the same robots down and the same
+holder at the end. The GPU run (the official numbers) is the VM's:
+
+    RO_MATCH_PYTHON=python3 /opt/train/bin/python sports/basketball3x3/seat/basketball_twin_parity.py --n 64 \
+        --device cuda --procs 8 --out R.json
+    RO_MATCH_PYTHON=python3 /opt/train/bin/python -m bodies.gpu.parity --model sports/basketball3x3/seat/g1_basketball_robot_only.xml \
+        --chain sports/basketball3x3/seat/g1_basketball_chain.json --seconds 4
+
+(in two containers: `--stage match` with the match's python3, then `--stage twin` and `--stage compare` with the kit's,
+the same `--work` directory). Throughput: `/opt/train/bin/python seat/lib/basketball_twin_gpu.py --configs
+"A1;A1,B1;all" --envs 256,1024,4096`.
+
 ## The optional diagnostic: `throw(speed, elevation_deg, azimuth_deg, release_point)` (`skill_api.py`)
 
 Optional and never scored (open control): if the player's final `/app/output/skill/` holds `throw.py`, it is evaluated

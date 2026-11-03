@@ -142,7 +142,7 @@ def make_samples(kind: str, n: int, seed: int) -> dict:
 
 # ------------------------------------------------------------------------------------------------ the match world
 def _world(kind):
-    for p in (SPORT, ROOT, os.path.join(SPORT, "tests")):
+    for p in (SPORT, ROOT, os.path.join(SPORT, "tests"), os.path.join(ROOT, "framework")):
         if p not in sys.path:
             sys.path.insert(0, p)
     import world as W

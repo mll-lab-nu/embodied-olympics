@@ -49,13 +49,45 @@ def test_twin_files_are_the_match():
     import make_basketball_twin as MT
     from bodies.gpu.chain import Chain
     assert open(MT.MODEL).read() == MT.model_xml()
+    assert open(MT.ROBOT_ONLY).read() == MT.robot_only_xml()
     shipped = Chain.from_json(MT.CHAIN)
     assert shipped.same_as(MT.chain_of()) == []
     assert sum(shipped.agent) == 29 and shipped.latency_physics_steps == 0 and not any(shipped.gravity_comp)
     assert shipped.physics_dt == 0.001 and shipped.control_dt == 0.01 and shipped.damping == "implicit"
     assert shipped.gains == "capped" and shipped.feedforward and shipped.sensing is not None
     assert json.load(open(MT.RULES)) == json.loads(json.dumps(MT.rules()))
-    assert os.path.getsize(MT.MODEL) < 5 * 2 ** 20                  # STANDARDS P.6: no data file above 5 MB
+    for f in (MT.MODEL, MT.ROBOT_ONLY):
+        assert os.path.getsize(f) < 5 * 2 ** 20                     # STANDARDS P.6: no data file above 5 MB
+
+
+def test_robot_twin_is_the_match_robot():
+    """g1_basketball_robot_only.xml (the kit's robot twin) holds A1 exactly as the match world's model does (its bodies'
+    masses and inertias, joints, motors, colliding geoms and their contact bits, its self-collision pairs) on the
+    match's floor, and nothing of the court, the hoop or the ball."""
+    if not MATCH:
+        print("  (not the match's MuJoCo: skipped)")
+        return
+    import make_basketball_twin as MT
+    a, b = MT.match_model(), mujoco.MjModel.from_xml_path(MT.ROBOT_ONLY)
+    ba = [i for i in range(a.nbody) if a.body(i).name.startswith("A1_")]
+    bb = [i for i in range(b.nbody) if b.body(i).name.startswith("A1_")]
+    assert len(ba) == len(bb) == b.nbody - 1 and b.nu == 29 and b.neq == 0
+    for f in ("body_mass", "body_inertia", "body_ipos", "body_iquat", "body_quat"):
+        assert np.array_equal(getattr(a, f)[ba], getattr(b, f)[bb]), f
+    ja = [a.joint(b.joint(j).name).id for j in range(b.njnt)]
+    assert np.array_equal(a.jnt_range[ja], b.jnt_range)
+    assert np.array_equal(a.dof_armature[[a.jnt_dofadr[j] for j in ja]], b.dof_armature[b.jnt_dofadr])
+    col = lambda m, bs: [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) in bs and (m.geom_contype[g] or  # noqa: E731
+                                                                                      m.geom_conaffinity[g])]
+    ga, gb = col(a, set(ba)), col(b, set(bb))
+    for f in ("geom_type", "geom_size", "geom_pos", "geom_quat", "geom_friction", "geom_solref", "geom_contype",
+              "geom_conaffinity"):
+        assert np.array_equal(getattr(a, f)[ga], getattr(b, f)[gb]), f
+    pa = {(a.geom(int(x)).name, a.geom(int(y)).name) for x, y in zip(a.pair_geom1, a.pair_geom2)}
+    pb = {(b.geom(int(x)).name, b.geom(int(y)).name) for x, y in zip(b.pair_geom1, b.pair_geom2)}
+    assert pb == {p for p in pa if p[0].startswith("A1_") and p[1].startswith("A1_")}
+    assert [b.geom(g).name for g in range(b.ngeom) if int(b.geom_bodyid[g]) == 0] == ["floor"]
+    assert tuple(b.body("A1_pelvis").pos[:2]) == (0.0, 0.0)
 
 
 def test_twin_model_steps_as_the_match():
@@ -223,6 +255,12 @@ def test_gpu_parity():
         return
     import subprocess
     import tempfile
+    from bodies.gpu import parity as P
+    import make_basketball_twin as MT
+    rep1 = P.run(MT.ROBOT_ONLY, open(MT.CHAIN).read(), cpu="chain", seconds=4.0)    # layer 1: the robot alone
+    print(json.dumps({t: {k: v for k, v in r.items() if "strict" in k or "first" in k}
+                      for t, r in rep1["trials"].items()}))
+    assert rep1["failures"] == [], rep1["failures"]
     out = os.path.join(tempfile.mkdtemp(), "R.json")
     subprocess.run([sys.executable, os.path.join(HERE, "seat", "basketball_twin_parity.py"), "--n", "32",
                     "--device", "cuda", "--out", out], check=True)
