@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3c437b5aaf965ce3d391141b6e60462923130480f23a323075c62f81e81d5435",
+   "digest": "sha256:634e239ec30d536c13a03705ed32ed5f20ab3a5d2541d2217f11e055d59aedd2",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
   "practice_player": {
-   "digest": "sha256:7891224ed459e69d74d54deabe943c3eb770643a273e6d43b1579e511bc729ee",
+   "digest": "sha256:45ac71d96562da7716255ce73979fae7299ca117f8155e8ba91558cd93fb6763",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:61da9e91b2fa1d6e667d2f87a4e0eac476c6bc85a0a887897db89e236a90c298",
+   "digest": "sha256:15d566e074cee71e822582f83c70304c9133e697397305065266f35a93b162a5",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -44,21 +44,21 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e3c6812520037a4669156e464916118e3ecfad9e5dd93f01b7ce1bc2a419ca51",
+   "digest": "sha256:7b9c91d4df073fed4bfc2199917b6ead72baae88aa47b7c50e27d6f7c0745e86",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:3f31ffb7c0040a9373f04a7aef4c8c514d279e3ee4acfe1cbd5b263647c2d2b1",
+   "digest": "sha256:1330915727acc065d6e77b594e096aab40c7f517065271a5588cfca81fbf50b5",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:0c5fb01762da100e93f24a7fe77bdbd4815e3c1a357739de27d77a3470776f8e",
+   "digest": "sha256:3dfdbb6786ae27c2c3204e6672fff3e01cfc5e8ff9ec5d2c4540ec3bd5cab8ad",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:262a9b95c7eaa358d0c3f2ffe56b2c6255907d8510124e2a5e4b3a256f7987e4",
+   "digest": "sha256:08d9a92db2b1bfb8b12dba99a868aebd915a1f4f9541e407a1300e524f422b26",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8be02e124334f9310cf22ee35387272628632a429efcc85004dfe13e7a83a481",
+  "digest": "sha256:821d8a8dca6dfa85c4eed16aae454d93c7e1ba8b2a5673a4023ceea33eb9e65a",
   "path": "instruction.md"
  },
  "private": {
