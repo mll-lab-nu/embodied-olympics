@@ -114,7 +114,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:313f3c546f0d96ed05d155eeeefbcf849b0ebb35f247e83d7d45f21206c3142b",
+   "source": "sha256:5eeffa990cdd90c55176e36b797c990fffb505e75ae6fb03d8f9e0c61b43f6e5",
    "stale": null
   },
   "resolver": "framework.task.lock",
