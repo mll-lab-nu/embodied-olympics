@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:f3d6c43d207a11be9fa7c331b6927e4f8d89aa1a42ac5586b4737183b3353553",
+   "digest": "sha256:097ece6fc93174099d79e02dbbb53d13ef404110f1f220bdf7d42abcf817f292",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5cad274609e991bc44d3118d797cdf7beddbd78a7def901fbf227f790dd624b2",
+   "digest": "sha256:efded1fc28c448b6844e369a7f278ced4596b365e6e97a43d01a46c3f222eab8",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6f096e39a613e7d80520a8887f1bd5814f09cca9f71dca5b874c66aaa4aacb83",
+   "source": "sha256:139e138d2ac7213d507ea935370fab66c6a29ab87b3fffe112c1788ada065c0c",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -124,7 +124,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:292f53782ac3517dcf745a8d999ac5558bd5fd1c3a42a4bf05ef07544f7e7d78",
+  "digest": "sha256:b0c5e8607bb903be40441e215e2f003328cab97fb42c3d936413f6b22464e3a6",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3fac7780c318365541bfeef876caf2598bd0bd135faf90878c022d5c9df66d76",
+   "digest": "sha256:420f3920d9ac43849f9ae9ae6fd2cd9383fdff4d6d699e7b391e2648db2419fd",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -14,18 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:fc5d17dd7cd2b479540004430bcd49c1bfe6debc431897ebe259c504df95b741",
+   "digest": "sha256:f46e4904a6eea03a446d52575984c0f4c1cff3ff375841a0e073c45b0324a0d9",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
   "practice_player": {
    "digest": "sha256:bdb9497e9b3e02984e36fbb5b40cc7372015d807712ee74d0c42e1bf078bf97a",
-   "in": "practice_player_runtime",
+   "in": "official_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
-  },
-  "practice_player_runtime": {
-   "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
-   "ref": "eao-internal/ssl-tigers"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -43,16 +39,16 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:81dbebb312eec40915c9cc2e2f4ee3219bd75fc0572b9ae554e86e817a8ac779",
+   "digest": "sha256:720adda163397cf320a45aa6a15b3313f9e9f38ebd0ba2fdc013ede9dc498fbc",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:fbd24be07c28dd64b5c84d4b17e520778c82e0642ab86f293f138a858845d339",
+   "digest": "sha256:6a44d5a1529a8b9308a5c9c8cfdee31113211f61da2416200699b491157e73d5",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:760fc027d3cf7d83ef430d56b1443190739b1d6b6db5f183c58205e33a6196a4",
+   "digest": "sha256:ec37bb8296ce196e66b6f000eeabc23c6f7ed7f8c660b6595a70ba970c8b78b8",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -114,16 +110,12 @@
      "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
     ],
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
-   },
-   "practice_player_runtime": {
-    "repo_digests": [],
-    "tag": "eao-internal/ssl-tigers:0.1.0"
    }
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:5eeffa990cdd90c55176e36b797c990fffb505e75ae6fb03d8f9e0c61b43f6e5",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ec344fc00ad4a67c0c98c53c53ae81f838a691b5936a989f61857b0a53eb6d92",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11"
