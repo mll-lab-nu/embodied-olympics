@@ -867,7 +867,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                    "robot's motors and dynamics decide that.")
         ctl.append(fast_line(f, tm, act, n_robots))
         note = (d.get("timing") or {}).get("live_note")    # a sport's own facts line on the live loop (sport.toml
-        if note:                                            # [timing] live_note; tennis_g1-7: the seat's request limit)
+        if note:                                            # [timing] live_note, e.g. the seat's request limit)
             ctl.append(f"- {str(note).strip()}")
     else:
         ctl.append("- Control: one action at a time, on your turn.")

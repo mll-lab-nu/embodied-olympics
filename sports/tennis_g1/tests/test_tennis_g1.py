@@ -794,17 +794,17 @@ def test_coin_toss_is_seeded_and_fair():
 
 
 def test_level_texts_for_the_fixtures():
-    """The players' texts (the framework requires the last resort in the prompt): the instruction's winner line of a
-    fixture without draws names the coin toss and says there are no draws; a fixture that allows a draw says the
-    match ends as a draw and names no coin toss (framework/task/instruction.win_sentence, prompt_lint's rule)."""
+    """The players' texts (the framework requires the last resort in the prompt): the published match task's winner
+    line (tasks/<id>/instruction.md, framework/task/instruction.win_sentence: a fixture without draws) names the coin
+    toss and says there are no draws; the sport's texts name the level game, the draw and the coin toss. (The
+    framework's own rule, prompt_lint, runs in the generator and tools/check: a sport's tests import no framework
+    module, tools/ci/check-sport-isolation.sh.)"""
     import tomllib
-    from framework.task import instruction as ins, spec as fw_spec, prompt_lint
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
-    text = fw_spec.termination_text(decl, "match", {"sides": [{"kind": "entrant"}]})
-    ts = {"termination": {"rule": {"text": text}}, "scoring": {"draws": {"after": "game"}}}
-    decided, drawn = ins.win_sentence(ts, False), ins.win_sentence(ts, True)
-    assert "10:10" in decided and "coin" in decided and decided.endswith("there are no draws."), decided
-    assert "ends as a draw" in drawn and not prompt_lint.TIEBREAK_WORDS.search(drawn), drawn
+    instr = (SPORT.parent.parent / "tasks" / "tennis_g1-match-wallclock-program-engineer-standard" /
+             "instruction.md").read_text()
+    win = [x for x in instr.splitlines() if "10:10" in x and "coin" in x]
+    assert win and any("there are no draws" in x for x in win), win
     for t in (decl["tiebreaks"]["text"], decl["spec"]["game_format"]):
         assert "10:10" in t and "coin" in t and "draw" in t and "last resort" in t
     d1 = next(x for x in decl["deviations"] if x["id"] == "D1")["text"]

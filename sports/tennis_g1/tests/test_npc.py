@@ -69,7 +69,6 @@ def test_npc_declared_non_official():
     """[devworld.practice_player]: official = false, the framework's name and directory (practice_player/, with its
     player module; no name / dir keys), a name that is no level; the framework's own check finds no problem."""
     import tomllib
-    from framework.task import practice as fw_practice
     d = tomllib.loads(open(os.path.join(SPORT_DIR, "sport.toml"), "rb").read().decode())
     assert "npc" not in d["devworld"]                     # the old key is refused (framework/task/practice.py)
     n = d["devworld"]["practice_player"]
@@ -78,7 +77,8 @@ def test_npc_declared_non_official():
     assert os.path.isfile(os.path.join(SPORT_DIR, "practice_player", mod + ".py"))
     assert "practice_player" in d["devworld"]["opponents"]
     assert not any(str(x).startswith("L") for x in d["devworld"]["opponents"])
-    assert fw_practice.practice_player_problems("tennis_g1", d) == []
+    # (the framework's own check of the declaration, framework/task/practice.py, runs in tools/check stage 1: a
+    # sport's tests import no framework module, tools/ci/check-sport-isolation.sh)
     for f in os.listdir(os.path.join(SPORT_DIR, "practice_player")):  # its own code: no import of the official modules
         if f.endswith(".py"):
             src = open(os.path.join(SPORT_DIR, "practice_player", f)).read()

@@ -7407,7 +7407,7 @@
      }
     }
    ],
-   "games_source": "t6/levels/lv_1..8.json (seeds 341-348; mirror /data/user/screening/tennis_t7_scratch/t6_levels/)"
+   "games_source": "t6/levels/lv_1..8.json (seeds 341-348; mirror screening:tennis_t7_scratch/t6_levels/)"
   },
   {
    "revision": "tennis_g1-4 (D = 2, lead 2), PRE-FINE-TUNE: L1 = rally_c1, L2 = rally_c2, L3 = rally_c3, BOSS = truth rally_c3",
@@ -7759,7 +7759,7 @@
   },
   {
    "revision": "tennis_g1-6 (2026-11-01, T7; core 0.5.7, the robot library g1-7 (MSAA on, core 0.5.7)",
-   "games_source": "/data/user/screening/tennis_t7_scratch/runs/levels1/lv_{1..8}.json (seeds 351-358: L1-L2, L2-L3, BOSS-L3 2 x 20 points (both sides), L3-L1 2 x 10) + levels1x/lv_{1,2}.json and levels1y/lv_{1,2}.json (L1-L2, seeds 361, 362, 371, 372: 80 more points, since 40 did not separate the step), 2026-11-01, snapshot ec689533f; 14 x 20 / 10 points, both sides",
+   "games_source": "screening:tennis_t7_scratch/runs/levels1/lv_{1..8}.json (seeds 351-358: L1-L2, L2-L3, BOSS-L3 2 x 20 points (both sides), L3-L1 2 x 10) + levels1x/lv_{1,2}.json and levels1y/lv_{1,2}.json (L1-L2, seeds 361, 362, 371, 372: 80 more points, since 40 did not separate the step), 2026-11-01, snapshot ec689533f; 14 x 20 / 10 points, both sides",
    "table": [
     {
      "pair": [
