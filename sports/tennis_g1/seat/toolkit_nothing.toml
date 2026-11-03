@@ -6,7 +6,7 @@
 
 [toolkit]
 id = "tennis_g1-g1-low-nothing"
-version = "2.1.0-test"   # 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
+version = "2.1.1-test"   # 2.1.1-test (11-03, STANDARDS C4 / #609 NOMETHOD): the kit's rl.py without the WalkTask example and its PPO script (rsl_rl on the twin, no task); 2.1.0-test (11-01, tennis_g1-6 / core 0.5.7: no action latency, #417's default gains and stability bound, the joint sensors, the kit 0.2.0); 2.0.0-test (10-30, the GPU nothing-given test): the joint interface (all 29 joints, the toss device), no walking policy or walking / stand / hold / get-up service in the world or here; the GPU training kit (/opt/train, bodies/gpu) and the official twin of the G1 with its racket; 1.1.0 (seat/toolkit.toml): the robot-only simulator, kinematics, the bodies package and FALCON
 sport = "tennis_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1 g1-7, 29 joints) with ATHLETE's racket (seat/lib/rackets/tennis_racket_athlete.xml, 0.30 kg) rigidly on the right wrist connector; every joint (legs, waist, arms) through the match's OpenArbiter (any non-negative gains, kp clipped at the simulator's stability bound, no feed-forward; rows saturated at the ranges and speeds, the PD at 1 ms on the joint sensors' reading with its damping integrated implicitly, Unitree's torque-speed curves); no walking policy for your robot"
@@ -66,9 +66,9 @@ name = "gpu_rl"
 kind = "library"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
 version = "0.2.0"
-api = ["TwinEnv(twin) (rsl_rl VecEnv)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 
 [[tools]]
 name = "gpu_mjlab"
