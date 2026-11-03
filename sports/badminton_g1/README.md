@@ -171,7 +171,11 @@ and its serves stay the truth practice player's. It was trained with PPO in the 
 (`seat/shuttle_gpu.py`; `diag/pptwin_train.py`: legal serves to both courts incl. measured G1 serves, rally shots and
 its own returns mirrored, rallies of several strokes) and measured in the official world (`diag/pptwin_games.py`,
 `pptwin_recv.py`, `pptwin_record.py`, `pptwin_agg.py`). One control call takes about 1 ms (p99 about 2 ms) on a CPU.
-Measurements: screening/pptrain_g1twin_1103_zh.md. `truthpartner:TruthPartner` stays selectable.
+In the official world it returns 122 of 129 serves of the 11-01 match serve types (the truth practice player 58) and
+88 % of 285 measured G1 serves (58 %); against the camera reference it won 32 of 32 practice-world games with a point
+share of 0.86 (the truth practice player 0.73, paired +13 points), returning the third stroke 91 % of the time (65 %);
+it won 32 of 32 games against the truth practice player (353:133). Measurements: screening/pptrain_g1twin_1103_zh.md.
+`truthpartner:TruthPartner` stays selectable.
 
 The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %

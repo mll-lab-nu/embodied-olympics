@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9f7245b292f8609068cfc3849540fb5644fa85d8353b591841ba8b956d23527a",
+   "digest": "sha256:5697606caa8df69486c9cd9299d3a17a7904d89a062b08391f734cbeeac5b867",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:b8eb6bb90ad0f6ac6b2d159dd497bd28bad1530088e30824456485135eb004c7",
+   "digest": "sha256:1542e7ea1098f8bbd996647761fcf8b90b7370fb5962e214ffbb4b64fe12914d",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6d5e50bdfc2d6538601ba419bbf353f93fc139cafc475ca355a16c31b864a694",
+   "digest": "sha256:99a770b53e10aefa5add756a9284fb2883ea5699ceaf148caf31fd1bdb835146",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-9+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:59eb8cbd1ee790102c8f262badb3702105c9556de906067a3051e4dc67d6d19d",
+   "digest": "sha256:50b2338a6a19d7753734fbb1a60913d6fabbca48f1530b2bd30ace1340c97b0f",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-9+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:4a683accc53088ee3d0c586cf39a423145fd85ec5dceb11b33ea3e0427b76baf",
+   "digest": "sha256:2abb5dbd0f24bd09dd222740fd7a963d8f47e8cc2947a6873fdffe0e669b787e",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-9+core-0.4"
   }
@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:b0ba3603dc1bd82b51a956c7051dd6a204bbe61bf9d9c99261f5de8fa7a8940b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f7d263db8bcfddd351e695c34c39e630d213d03e74d4af3d7d0f310861a77f29",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-9+core-0.4"
