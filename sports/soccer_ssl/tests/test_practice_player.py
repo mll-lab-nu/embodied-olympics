@@ -110,6 +110,49 @@ def test_coach_reads_the_vision_packets():
         assert min(math.hypot(p[0] - q[0], p[1] - q[1]) for q in opp) < 0.05, p
 
 
+def test_keeper_saves_far_post_shots():
+    """SSLKEEPER 11-03: the coach's keeper alone (its team's other robots parked behind the far goal line, off its books)
+    against shots at the far post: it stands on the ball's bisector out of its goal and meets each shot on its line,
+    so none goes in (the keeper on its goal line let them in off its side: the 'own goals' of the 11-03 video)."""
+    import math
+    import coach as C
+    from core import local
+    from core.sport import parse_action
+    sp = _sport()
+    cfg = sp.practice_config(_cfg(), "A", "none", 5, None)
+    m = sp.build(cfg)
+    layer = sp.action_layer("high")
+    c = C.Coach(local.seat_spec(sp, cfg, "A", m=m, plugin=PLUGIN), "A", 5)
+
+    def run(n):
+        for _ in range(n):
+            if m.k % 5 == 0:
+                st = {"seat": "A", "world": "running", "t_sim": m.k * m.dt, **m.observe("A")}
+                st["robots"] = {k: v for k, v in (st.get("robots") or {}).items() if str(k) == "0"}
+                body = c.act({"state": st, "observation": {}})
+                if body is not None:
+                    try:
+                        m.apply("A", layer.lower("A", parse_action(layer, "A", body, m, {}), None, m)[0])
+                    except Refused:
+                        pass
+            m.step()
+
+    while m.w.referee.state != "RUNNING" and m.k < 20000:
+        run(5)
+    park = {str(n): [6.2, -4.0 + 0.8 * (n - 1), 0.0] for n in range(1, 11)}
+    goals = 0
+    for sx, sy, ty, v in ((-3.0, -1.0, 0.7, 4.0), (-2.8, 1.7, -0.75, 5.0), (-3.5, -2.5, 0.6, 5.5)):
+        sp.practice_set(m, "A", {"robots": {"0": [-5.5, 0.0, 0.0], **park}, "ball": {"xy": [sx, sy]}})
+        run(100)
+        d = math.hypot(-6.0 - sx, ty - sy)
+        sp.practice_set(m, "A", {"robots": park, "ball": {"xy": [sx, sy], "v": [(-6.0 - sx) / d * v,
+                                                                                (ty - sy) / d * v]}})
+        n0 = len(m.w.referee.events)
+        run(250)
+        goals += sum(e.get("type") == "GOAL" for e in m.w.referee.events[n0:])
+    assert goals == 0, goals
+
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [n for n in list(globals()) if n.startswith("test_")]
     for n in names:

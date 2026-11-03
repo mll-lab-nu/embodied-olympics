@@ -957,7 +957,7 @@ class Coach:
                 r = self.rob[0]
                 charged = float(r.get("kicker_charge", 1.0) or 0.0) >= (KEEP_CLEAR_V / 5.5) ** 2 + 0.02
                 return [self.kick(0, KEEP_CLEAR_V, "chip", 0.3) if charged else self.disarm(0),
-                        self.move(0, q, th, 3.0, force=True)]
+                        self.move(0, q, th, 3.0, force=True, guard=False)]
         p = self.keeper_spot(b)
         th = math.atan2(b[1] - p[1], b[0] - p[0])
         return [self.disarm(0), self.move(0, p, th, 3.0 if not stop else STOP_V)]
