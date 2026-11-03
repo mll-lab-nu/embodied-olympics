@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:dd71c279e63fab34df0c76a4419f6aa926437b0595153682a4ea4862a6572cc5",
+   "digest": "sha256:8f30e0f76dcd24f83b64cc86a78ba68c7ae5262dee841c338423dfe438bb248c",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:00ca132ae611007b674690bfb7fd9705758181f97b45d78d9be3856e5ffff671",
+   "digest": "sha256:49ff7b0c152d66a194200c3786157cb8ace49097dfd4ef0cfabd545a32c96e2f",
    "in": "seat_runtime",
    "ref": "baseball-practice@baseball-g1-12+core-0.5"
   },
@@ -24,7 +24,7 @@
    "ref": "baseball-practice-player@baseball-g1-12+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:9c01daf52cd523e0906ffabdc3147724084ed89b269e0e218aaf7a4275f5d930",
+   "digest": "sha256:74dc8457680f8300fc86ba8048da9b25bab4de1615bedb3e05c6fcf2be76b72d",
    "in": "official_runtime",
    "ref": "baseball-practice-world@baseball-g1-12+core-0.5"
   },
@@ -44,7 +44,7 @@
    "ref": "baseball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c7b0a140ffef61c68884937dc9723dc5224e67d36d5ce75b6d85a5f9fda2a261",
+   "digest": "sha256:53431f19dc9b9ffca535b8e53f441133d40eaba7c0627aae2598db776d6e72aa",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "baseball-world-decl@baseball-g1-12+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:a2beb874d3770bedf191ed525f4280880fc96ce9a59a87f5f6288759178e1b54",
+   "digest": "sha256:104b3115cb37a9fbb6ae3c13539a15b63b1dd5e5fb5b96a102638b337de308fc",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-g1-12+core-0.5"
   }
@@ -113,7 +113,7 @@
   },
   "legacy_task_id": "baseball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:e55e42557f1f3ebe42ffd884ee20b480a6dc322631c7be8349b1a282f024597b",
+   "source": "sha256:ac2d01555d3b5941eda118d7ed73cca546c0bf3205817927fc542fb0c30f7f28",
    "stale": null
   },
   "resolver": "framework.task.lock",
