@@ -74,6 +74,8 @@
    "sports/badminton_g1/seat/g1_badminton_chain.json",
    "sports/badminton_g1/seat/g1_badminton_robot_only.xml",
    "sports/badminton_g1/seat/make_twin.py",
+   "sports/badminton_g1/seat/shuttle_gpu.py",
+   "sports/badminton_g1/seat/shuttle_parity.py",
    "sports/badminton_g1/seat/toolkit.toml",
    "sports/badminton_g1/skill_api.py",
    "sports/badminton_g1/sport.toml",
