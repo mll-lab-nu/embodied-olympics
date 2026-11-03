@@ -66,7 +66,8 @@ from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_li
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
 from .http import JsonRaw
-from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
+from .service import CAMERA_KIND, MID_LAST, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
+from .stream import tail
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
@@ -142,9 +143,10 @@ class StepCosts:
             self.slow[k] += 1
         return slow
 
-    def copy(self) -> "StepCosts":
+    def copy(self, last: int | None = None) -> "StepCosts":
+        """A copy; `last`: of the last this many steps (the maxima and the slow counts: of all)."""
         out = StepCosts.__new__(StepCosts)
-        out.v = {k: a[:] for k, a in self.v.items()}
+        out.v = {k: (a[-last:] if last else a[:]) for k, a in self.v.items()}
         out.mx = dict(self.mx)
         out.slow = dict(self.slow)
         return out
@@ -1159,15 +1161,16 @@ class RealtimeService(Service):
             self.heavy["t"] = now
         return self.full_final()
 
-    def plan_workers_raw(self) -> dict | None:
-        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock)."""
+    def plan_workers_raw(self, last: int | None = None) -> dict | None:
+        """core 0.5.6, with the lock held: copies of what plan_workers_report needs (computed after, off the lock);
+        `last`: the plans' times of the last this many."""
         pools = getattr(self, "plan_pools", None) or {}
         if not pools:
             return None
         seen = getattr(self, "plan_cpus_seen", {})
         return {s: {"workers": len(pool), "cpus": list(seen.get(s, [])), "budget_steps": self.plan,
                     "late_acts": self.seats[s].stats.get("late_acts", 0),
-                    "plan_s": list(self.seats[s].stats.get("plan_s") or [])} for s, pool in pools.items()}
+                    "plan_s": tail(self.seats[s].stats.get("plan_s") or [], last)} for s, pool in pools.items()}
 
     def counts_final(self) -> dict:
         """With the lock held: the integrity fields that are counts (cheap, current at every write)."""
@@ -1195,30 +1198,38 @@ class RealtimeService(Service):
                 "timing_invalid": False, "sim_lag": sim, "integrity": integ}
 
     def full_final(self):
-        """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later)."""
-        lates = np.asarray(self.lates, dtype=float)
-        costs = self.costs.copy()
+        """With the lock held: every realtime field (percentiles over the whole match, computed after, as Later).
+        X1RT 11-03: while the world steps (mid-match, not graded) the percentiles are over each list's last MID_LAST
+        samples (`percentiles_of_last`): over the whole match their copies, conversions and sorts grew with it (a
+        baseball duel at step 90 000: ~100 ms every HEAVY_EVERY_S, held the lock or the GIL, the world fell behind)."""
+        heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+        last = MID_LAST if mid and not self.finalizing else None
+        lates = np.asarray(tail(self.lates, last), dtype=float)
+        costs = self.costs.copy(last)
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
         platform = {k: dict(v) for k, v in self.platform_stats.items()}       # core 0.4.1: platform sides' commands
         p_acts = sum(v["commands"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
-        ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
+        ages = [x for st in self.seats.values() for x in tail(st.stats.get("obs_age_steps", []), last)]
         parity = self.parity_final()             # core 0.4.7: the platform sides' timing against the seat's
         lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
                "period_s": self.period}
         declared = self.obs_latency
-        streams, obs_wall = dict(self.streams), list(self.obs_wall)
+        streams, obs_wall = dict(self.streams), tail(self.obs_wall, last)
         pseat = self.pseats.report() if self.pseats else None         # core 0.5.6 (histograms: cheap)
-        planw_raw = self.plan_workers_raw()
-
-        heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
+        planw_raw = self.plan_workers_raw(last)
         gcw = getattr(self, "gc_watch", None)
+        window = {"percentiles_of_last": last} if last else {}
+        whole = {"world_lag_max_s": round(float(self.costs.mx["lag"]), 4), "late_step_max_s": float(self.late_max)} \
+            if last else {}                      # the maxima of the whole match (as light_final's)
 
         def sim_lag():
             out = {"late_max_s": float(lates.max()) if lates.size else 0,
-                   "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+                   "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag, **window}
+            if last:
+                out["late_max_s"] = whole["late_step_max_s"]
             if mid:
                 out = heavy["sim_lag"] = dict(out, as_of_step=as_of)
             return out
@@ -1251,7 +1262,8 @@ class RealtimeService(Service):
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
                     "world_gil": getattr(self, "world_gil", None),       # X1RT 11-02: hold / release (mj_step)
                     "gc": gcw.report() if gcw is not None else None,     # X1RT 11-03: the collector's stops
-                    **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
+                    **({"camera_stream": {s: fs.report(last) for s, fs in streams.items()}} if streams else {}),
+                    **window, **whole}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out

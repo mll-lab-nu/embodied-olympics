@@ -8,6 +8,7 @@ and a drawing that misses it is late (render_miss_fraction). Run in the sim imag
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
 import random
@@ -179,6 +180,52 @@ def test_mid_match_final_json_is_cheap_and_the_graded_one_is_whole():
     assert isinstance(graded["seats"]["A"]["act_s"], list) and len(graded["seats"]["A"]["act_s"]) == 501
     assert isinstance(graded["reaction"], dict) and "as_of_step" not in graded["integrity"]
     assert graded["integrity"]["world_lag_max_s"] == 0.5
+
+
+def test_mid_match_percentiles_are_over_the_last_samples():
+    """X1RT 11-03: mid-match the integrity's and the seats' percentiles are over each list's last MID_LAST samples
+    (`percentiles_of_last`; the maxima and counts: of the whole match), so the reporter's cost stays bounded (a
+    baseball duel at step 90 000: ~100 ms stalls every 30 s); the graded final.json's are over the whole match."""
+    import core.realtime as rt_mod
+    import core.service as svc_mod
+    old = rt_mod.MID_LAST, svc_mod.MID_LAST
+    rt_mod.MID_LAST = svc_mod.MID_LAST = 100
+    try:
+        cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+        svc = RealtimeService(tc.SPORT, tc.PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="integ-last-")))
+        svc.seats["A"].stats["act_s"] = [1.0] * 400 + [0.1] * 100
+        for i in range(400):
+            svc.costs.add(lag=0.05 if i < 300 else 0.001, lock=0.0, apply=0.0, step=0.01, host=0.0)
+            svc.lates.append(0.04 if i < 300 else 0.002)
+        svc.late_max = 0.04
+        svc.write_final()
+        mid = json.loads((svc.data / "final.json").read_text())
+        integ, act = mid["integrity"], mid["seats"]["A"]["act_s"]
+        assert integ["percentiles_of_last"] == 100 and integ["costs"]["lag"]["n"] == 100
+        assert integ["world_lag_p99_s"] == 0.001 and integ["world_lag_max_s"] == 0.05
+        assert integ["late_step_p99_s"] < 0.003 and integ["late_step_max_s"] == 0.04
+        assert mid["sim_lag"]["late_max_s"] == 0.04 and mid["sim_lag"]["percentiles_of_last"] == 100
+        assert act["n"] == 500 and act["p99"] == 0.1 and act["percentiles_of_last"] == 100
+        svc.grading = True
+        svc.write_final()
+        graded = json.loads((svc.data / "final.json").read_text())
+        assert "percentiles_of_last" not in graded["integrity"] and graded["integrity"]["costs"]["lag"]["n"] == 400
+        assert graded["integrity"]["world_lag_p99_s"] == 0.05 and len(graded["seats"]["A"]["act_s"]) == 500
+    finally:
+        rt_mod.MID_LAST, svc_mod.MID_LAST = old
+
+
+def test_frame_stream_percentiles_come_from_its_histogram():
+    """X1RT 11-03: ready_steps' percentiles from the histogram are those of the listed values (a 90 000-item list,
+    built and sorted in the reporter thread, held the GIL off the world thread)."""
+    from core.stream import pct, pct_hist, rounded
+    rnd = random.Random(3)
+    for _ in range(100):
+        xs = [rnd.choice((0, 1, 2, 2, 3, 9)) for _ in range(rnd.randint(1, 300))]
+        assert pct_hist(collections.Counter(xs)) == pct(xs)
+        fs = [rnd.random() / 7 for _ in range(rnd.randint(1, 300))]
+        assert rounded(pct(fs)) == pct([round(x, 4) for x in fs])
+    assert pct_hist({}) is None and rounded(None) is None
 
 
 def test_the_world_thread_never_writes_final_json_and_reports_its_costs():
