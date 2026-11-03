@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SPORT = HERE.parent
 ROOT = SPORT.parents[1]
-for _p in (ROOT / "_quest_tools" / "kitlink", ROOT / "framework", ROOT, SPORT):
+for _p in (ROOT / "_site_tools" / "kitlink", ROOT / "framework", ROOT, SPORT):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

@@ -224,14 +224,14 @@ max_platform_s = 3300                 # duel: the service's own work on the play
                                       # strokes x 5 s (plan p95 1.2 s + stroke 1.6 s + pooltool, with margin) = 800 s, plus
                                       # the head camera's images (billiards_g1-3): per shot each seat at most 12 looks and
                                       # one view from where it stands (cached per state), 13 images x 0.6 s (drawn + PNG:
-                                      # 0.41-0.47 s on one cluster A core, docs/screening/billiards_g1/headcam/results.json) for
+                                      # 0.41-0.47 s on one cluster core, docs/screening/billiards_g1/headcam/results.json) for
                                       # both seats (one drawing at a time): 160 x 2 x 7.8 s = 2496 s
 
 [termination.eightball]
 max_platform_s = 5000                 # + the scripted opponent's turns: at most 80 shots x 45 s (its planning, perception
                                       # and stroke; the BOSS's up to 6 trial strokes: 13 s mean, 24 s at most measured; a
                                       # peer's four looks and up to 3 re-decisions: 11-20 s mean, 44 s at most per shot on
-                                      # one cluster A core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s =
+                                      # one cluster core, 15 racks, screen/opp_refusals.py) and 80 player strokes x 5 s =
                                       # 4000 s, plus the player's images: 80 shots x 13 x 0.6 s = 624 s, plus the BOSS's
                                       # reading of the player's shots: 80 x at most 17 pooltool runs x 0.2 s = 272 s
 
@@ -239,7 +239,7 @@ max_platform_s = 5000                 # + the scripted opponent's turns: at most
 clock_s = 3600                        # each player's chess clock, running only on its own turn
 start_timeout_s = 7200                # the preparation: 2 h (the user 10-31, the official default; UPDATE v0.1 6)
 replay_timeout_s = 7200               # the fresh-process replay after the match plays every stroke and the opponent's
-                                      # decisions again: on cluster A 532 s for an L1 match of 15 shots, 1720 s for a BOSS
+                                      # decisions again: on a cluster 532 s for an L1 match of 15 shots, 1720 s for a BOSS
                                       # match of 18 (6 trial strokes a shot); a match has up to 60 shots a player
 failure_rule = "the safe action: if you do not act, nothing moves and your chess clock runs on your turn (out of time: you lose the match); a stroke command is played whole, and a stroke that does not reach the cue ball within 15 s, or a robot that falls, is a shot-clock foul (D16); between your strokes the robot is not driven (it is teleported to the next stance)"
 
@@ -254,7 +254,7 @@ fields = ["shot_number", "balls_on_table", "cue_ball_on_table", "breaker", "your
           "shots_since_your_last", "break_shot", "ball_in_hand", "on_the_8", "call_required", "result"]
 renderer = "mujoco"                   # the sport draws its own images with MuJoCo (headcam.py via Match.camera_job ->
                                       # worker_call): the stroke stage's world dressed as a light arena, a model of its own
-frame_budget_ms = 1000                # one 1280 x 720 head image: MuJoCo (OSMesa) 0.22-0.24 s + PNG 0.19-0.23 s, one cluster A core
+frame_budget_ms = 1000                # one 1280 x 720 head image: MuJoCo (OSMesa) 0.22-0.24 s + PNG 0.19-0.23 s, one cluster core
 columns = 1
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down: the G1 has no neck, so your robot looks elsewhere by where it stands and by turning its waist or leaning its trunk (a look's q)"
 
@@ -432,24 +432,24 @@ range = [0, 1]
 match = "refcheck:reference_match"
 seeds = 40                            # seeds 1-40 per official level (one rack each, the seed's coin toss breaks); with
                                       # the robot a rack takes 3-8 min on one core (billiards: 8 CPU-s, 200 seeds), so the
-                                      # large sample is the screening batch (docs/screening/billiards_g1.md), run on cluster A
+                                      # large sample is the screening batch (docs/screening/billiards_g1.md), run on a cluster
 camera_seeds = 20                     # seeds 1-20 at the lowest level (the camera reference won 11/20 on the laptop)
 
 [check]
-stage_timeout_s = 57600               # 16 h: stage 2 in one container; its tests on one cluster A core each (11-01): world_seed
+stage_timeout_s = 57600               # 16 h: stage 2 in one container; its tests on one cluster core each (11-01): world_seed
                                       # 12766 s, the 4 parity levels 10286 s, determinism 4997 s, exploits 2685 s, mirror
                                       # 10406 s at 4 seeds (about a quarter at test_seeds 1), no_draw 8 matches at 3-15 min
 test_seeds = 1                        # core 0.5.8: one seed per no_draw / mirror combination (the four go round them), as
                                       # for a realtime sport: a match with the robot takes 3-15 min, not seconds (no_draw at
                                       # the turn default of 4 seeds played 48 matches and ran past 6.7 h)
-test_timeout_s = 18000                # one test's cap (#513): above the slowest test (world_seed, 12766 s on one cluster A core)
+test_timeout_s = 18000                # one test's cap (#513): above the slowest test (world_seed, 12766 s on one cluster core)
 stateless_steps = 4                   # the stateless check's actions per match (tools/stateless_check.py plays 40 for the
                                       # turn protocol until it reads this): 3 matches of 4 took at most 2245 s (BOSS) of
-                                      # its 3600 s per row on cluster A, 8 timed out at the BOSS
+                                      # its 3600 s per row on a cluster, 8 timed out at the BOSS
 
 [golden]
 episodes = "golden"
-case_timeout_s = 5400                 # one replay's cap (tools/golden.py; default 900): the BOSS case eightball-L4-s1 (6 trial strokes a shot) took 2676 s on 8 cluster A cores (11-01), eightball-L1-s2 557 s, duel-s1-A 250 s
+case_timeout_s = 5400                 # one replay's cap (tools/golden.py; default 900): the BOSS case eightball-L4-s1 (6 trial strokes a shot) took 2676 s on 8 cluster cores (11-01), eightball-L1-s2 557 s, duel-s1-A 250 s
 
 [[tasks]]                             # Engineer only (the release plan; as tabletennis_g1); the ids the engineer tasks had
 id = "billiards_g1-eightball-program-lowlevel-standard"    # (a sport with one level would derive them without -lowlevel)
