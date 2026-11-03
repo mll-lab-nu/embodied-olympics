@@ -102,17 +102,17 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,
   "gpus": 0,
-  "memory": "4GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 128,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {

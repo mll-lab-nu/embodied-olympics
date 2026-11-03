@@ -23,7 +23,7 @@ def fly(pol, seed, level, rnd):
         if k % 3 == 0:
             if queue is not None:
                 r.act({x: queue[x] for x in ("throttle", "rates", "duration")})
-            st = r.status()
+            st = r.status(truth=True)
             a = pol(RP.observe(course, st["robot"], st["gates_passed"], st["time_s"], pending))
             queue = RP.command_of(a)
             pending = a

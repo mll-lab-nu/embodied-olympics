@@ -386,10 +386,16 @@ def task_id(d, t) -> str:
 
 def task_decl(d, t) -> dict:
     """The sport's declaration as one [[tasks]] entry sees it: the entry's own `timing` table over [timing] (e.g. one
-    track's longer preparation); the declaration itself when the entry has none."""
-    if not t.get("timing"):
+    track's longer preparation) and its own `observation` table over [observation] (e.g. one track's every-step camera
+    at x1: camera_model, latency_steps, render_workers ...); the declaration itself when the entry has neither."""
+    if not t.get("timing") and not t.get("observation"):
         return d
-    return {**d, "timing": {**(d.get("timing") or {}), **t["timing"]}}
+    out = dict(d)
+    if t.get("timing"):
+        out["timing"] = {**(d.get("timing") or {}), **t["timing"]}
+    if t.get("observation"):
+        out["observation"] = {**(d.get("observation") or {}), **t["observation"]}
+    return out
 
 
 def tasks_of(sport: str) -> list[tuple[str, dict]]:
@@ -526,7 +532,8 @@ def readme_machine(d, t) -> str:
     return (f"## Compute\nOfficial machine (vCPU = one hardware thread): {machine_line(m).split(';')[0]}{gpu}. The world "
             f"container is the platform's one cap ({w['vcpu']} vCPU: physics + referee {w['physics_referee']}, "
             f"rendering {w['render']}, plan workers {w['plan']}).\nMinimum stable world (informational, for running "
-            f"outside the official setting): {low}.\n")
+            f"outside the official setting): {low}. Minimum stable seat (informational): {m['min_seat']['vcpu']} vCPU."
+            f"\n")
 
 
 def readme(d, t, tid) -> str:
@@ -637,10 +644,12 @@ def sim_env(d, t) -> dict:
               if render_workers(d, t) > 1 else {}),                                  # drawn at once (core/stream.py)
            **({"RO_PNG_LEVEL": str(int(d["observation"]["png_level"]))}            # zlib level of the images
               if d.get("observation", {}).get("png_level") is not None else {}),
-           **({"RO_PLATFORM_CPUS": f"last:{platform_seat_cpus(d, t)}"}             # core 0.5.6: the platform
-              if platform_seat_cpus(d, t) else {}),                                  # seat's own CPUs
+           **({"RO_PLATFORM_CPUS": platform_cpuset(d, t)}                         # core 0.5.6: the platform
+              if platform_seat_cpus(d, t) else {}),                                  # seat's own L3 domain
            **({"RO_PLAN_WORKERS": str(plan_layout(d, t)[0]), "RO_PLAN_CPUS": str(plan_layout(d, t)[1])}
-              if plan_layout(d, t)[0] else {})}                                      # core 0.5.6: plan workers'
+              if plan_layout(d, t)[0] else {}),                                      # core 0.5.6: plan workers'
+           **({"RO_WORLD_CPU": "first"}                                             # core 0.5.10: the world thread
+              if d.get("observation", {}).get("world_cpu") else {})}                 # on its own CPU
 
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
@@ -794,10 +803,11 @@ def blas_threads_line(d, t) -> str:
 
 def resource(d, t) -> dict:
     """TaskSpec `resource`: the seat's vCPUs (seat_cpus: the track's budget, Chi 10-31) and the seat's pool's memory
-    and GPUs (sport.toml [pool]), else the player container's own memory limit and no GPU."""
-    if d.get("pool") is None and t.get("pool") is None:
+    and GPUs (pool_decl: the track's framework seat over sport.toml [pool]), else the player container's own memory
+    limit and no GPU."""
+    p = pool_decl(d, t)
+    if p is None:
         return {"cpus": seat_cpus(d, t), "memory": "4g", "gpus": 0}
-    p = {"memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
     if int(p["gpus"]) and per_robot_team(d, t):    # Chi 10-31: an untuned per-robot team format gets no GPU yet
         raise ValueError(f"{t.get('id')}: a per-robot Engineer team format has no GPU yet (machine not set, Chi 10-31)")
     return {"cpus": seat_cpus(d, t), "memory": str(p["memory"]), "gpus": int(p["gpus"])}
@@ -805,8 +815,9 @@ def resource(d, t) -> dict:
 
 def seat_cpus(d, t) -> int:
     """The seat's vCPUs (one vCPU = one hardware thread): the track's seat budget, the same for every sport (Chi 10-31;
-    framework/task/defaults.toml [seat.cpus]: Athlete 4, Engineer 8). All of the seat's containers share them (one
-    cpuset); a platform seat gets the same budget (core/platform_seat.py TRACK_CPUS, which must agree)."""
+    framework/task/defaults.toml [seat.cpus]: 16 on both tracks). All of the seat's containers share them (one
+    cpuset); a platform seat that its sport has not measured gets the same budget (core/platform_seat.py TRACK_CPUS,
+    which must agree; a measured one: platform_seat_cpus)."""
     tr = track(d, t)
     n = int(task_defaults.get(f"seat.cpus.{tr}"))
     core_n = core_platform_seat().TRACK_CPUS.get(tr)
@@ -845,7 +856,7 @@ def taskspec(d, t, tid) -> dict:
                        "clock_s": sec(tm.get("clock_s", 3600)) if proto == "turn" else None},
             "options": {k: jsonable(v) for k, v in opts.items()},
             # the post-match request the world shows after the final whistle (core 0.4.9; = the Task's TaskSpec)
-            "deliverables": task_spec.deliverables(opts["final_program"]),
+            "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
             "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
@@ -974,8 +985,8 @@ def sidecar_opponents(d, t) -> list[str]:
     sidecar_mode()                                 # the one mount: public
     if not practice_runnable(d):
         return []
-    pp = practice_player_name(d)                              # + the sport's declared non-official black-box practice player (10-21)
-    return [x for x in opponents if x in PUBLIC_OPPONENTS or (pp is not None and x == pp)]
+    pps = task_practice.practice_player_names(d)            # + the sport's declared non-official black-box practice player (10-21)
+    return [x for x in opponents if x in PUBLIC_OPPONENTS or x in pps]    # and its variants (core 0.5.17)
 
 
 def practice_player_name(d) -> str | None:
@@ -985,7 +996,9 @@ def practice_player_name(d) -> str | None:
 
 
 def offers_practice_player(d, t) -> bool:
-    return practice_player_name(d) is not None and practice_player_name(d) in sidecar_opponents(d, t)
+    """The task's practice sidecar offers the practice player or one of its variants (they share one container)."""
+    offered = sidecar_opponents(d, t)
+    return any(x in offered for x in task_practice.practice_player_names(d))
 
 
 def practice_player_tree(d, out: Path) -> None:
@@ -1003,9 +1016,14 @@ def practice_player_tree(d, out: Path) -> None:
 
 
 def practice_player_resources(d) -> dict:
-    """The practice player container's limits ([devworld.practice_player] resources over cpus 1, memory 1g, pids 64)."""
+    """The practice player container's limits ([devworld.practice_player] resources over cpus 1, memory 1g, pids 64;
+    cpuset "seat" (core 0.5.17): pinned to its seat's own vCPUs, so that its CPU is the seat's, as its practice service's;
+    default: no cpuset, the cpus cap only)."""
     n = task_practice.practice_player_decl(d)
-    return {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
+    r = {"cpus": 1, "memory": "1g", "pids": 64, **(n.get("resources") or {})}
+    if r.get("cpuset") not in (None, "seat"):
+        raise ValueError(f"[devworld.practice_player] resources cpuset = {r['cpuset']!r}: only \"seat\" (its seat's vCPUs)")
+    return r
 
 
 def practice_player_service(d, t, s, single) -> list[str]:
@@ -1014,13 +1032,19 @@ def practice_player_service(d, t, s, single) -> list[str]:
     n = task_practice.practice_player_decl(d)
     r = practice_player_resources(d)
     name, net = ("practice_player", "practice_player_net") if single else (f"practice_player_{s.lower()}", f"practice_player_net_{s.lower()}")
+    variants = {v: task_practice.practice_player_decl(d, v)["player"] for v in task_practice.practice_player_names(d)
+                if v != n["name"]}
+    lay = cpu_layout(d, t) if r.get("cpuset") == "seat" else None
+    pin = ([f'    cpuset: "{cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))}"']
+           if r.get("cpuset") == "seat" else [])
     return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
             "    working_dir: /srv", '    command: ["python3", "/srv/practice_player_server.py", "serve"]',
-            f"    cpus: {r['cpus']}", f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
+            f"    cpus: {r['cpus']}", *pin, f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
             f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',
             "    networks:", f"      {net}:", "        aliases: [practice-player]", "    environment:",
             f"      PRACTICE_PLAYER_CLASS: {json.dumps(n['player'])}", '      PRACTICE_PLAYER_PORT: "8200"', '      OMP_NUM_THREADS: "1"',
-            '      OPENBLAS_NUM_THREADS: "1"']
+            '      OPENBLAS_NUM_THREADS: "1"',
+            *([f"      PRACTICE_PLAYER_CLASSES: {json.dumps(json.dumps(variants, sort_keys=True))}"] if variants else [])]
 
 
 def has_sidecar(d, t) -> bool:
@@ -1628,6 +1652,41 @@ def timing_env(d, t) -> dict:
     return env
 
 
+def seat_floor(d, t) -> dict | None:
+    """The track's framework seat size (Chi 11-01, SEATRES): {"memory": the seat pool's memory, "pids": the player
+    container's pids limit} from framework/task/defaults.toml [seat.memory] / [seat.pids] (Engineer: 32g, 8192 for
+    every sport), None for a track without one (Athlete: the sport's [pool], else the player container's own)."""
+    tr = track(d, t)
+    seat = task_defaults.load()["seat"]
+    mem, pids = (seat.get("memory") or {}).get(tr), (seat.get("pids") or {}).get(tr)
+    if (mem is None) != (pids is None):
+        raise ValueError(f"framework/task/defaults.toml: [seat.memory] and [seat.pids] name the {tr} track together")
+    return None if mem is None else {"memory": str(mem), "pids": int(pids)}
+
+
+def pool_mib(v) -> int:
+    """A [pool] memory size ("16g", "512m") in MiB."""
+    s = str(v).strip().lower().rstrip("b")
+    mult = {"g": 1024, "m": 1}
+    if s[-1:] in mult:
+        return int(float(s[:-1]) * mult[s[-1]])
+    raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
+
+
+def pool_decl(d, t) -> dict | None:
+    """The seat pool's declaration: the track's framework seat (seat_floor; an Engineer seat always has a pool), under
+    sport.toml [pool] and the task entry's `pool = {...}` over the defaults (memory 16g, no GPU); None: no pool (the
+    player container's own limits, an Athlete task without [pool]). A memory below the track's is refused."""
+    floor = seat_floor(d, t)
+    if d.get("pool") is None and t.get("pool") is None and floor is None:
+        return None
+    p = {"memory": floor["memory"] if floor else "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    if floor and pool_mib(p["memory"]) < pool_mib(floor["memory"]):
+        raise ValueError(f"[pool] memory = {p['memory']!r}: the {track(d, t)} seat's is {floor['memory']} for every "
+                         "sport (framework/task/defaults.toml [seat.memory], Chi 11-01); raise it or delete it")
+    return p
+
+
 def pool(d, t) -> dict | None:
     """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits.
 
@@ -1642,30 +1701,30 @@ def pool(d, t) -> dict | None:
         split = {player = "10g", practice = "4g", skill = "2g"}   # memory; a role the task lacks gives its share to
                                                                   # the player; default practice 4g, skill = inloop's
         pids = {player = 512, practice = 256, skill = 64}
+    An Engineer seat always has a pool, of the track's framework size (seat_floor: Chi 11-01, memory 32g and player
+    pids 8192 for every sport); a sport's [pool] may raise those, never lower them.
     Returns {"cpus", "gpus", "memory_mib": {role: MiB}, "pids": {role: n}, "roles": [...]} for the task's roles."""
-    if d.get("pool") is None and t.get("pool") is None:
+    p = pool_decl(d, t)
+    if p is None:
         return None
-
-    def mib(v) -> int:
-        s = str(v).strip().lower().rstrip("b")
-        mult = {"g": 1024, "m": 1}
-        if s[-1:] in mult:
-            return int(float(s[:-1]) * mult[s[-1]])
-        raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
-
-    p = {"memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    mib = pool_mib
     if "cpus" in p:                                # Chi 10-31: one seat budget per track for every sport
         raise ValueError(f"[pool] cpus = {p['cpus']}: a seat's vCPUs are its track's budget (framework/task/"
-                         "defaults.toml [seat.cpus]: Athlete 4, Engineer 8), never a sport's; delete cpus")
+                         f"defaults.toml [seat.cpus]: {seat_cpus(d, t)} on the {track(d, t)} track), never a "
+                         "sport's; delete cpus")
     unknown = set(p) - {"memory", "gpus", "split", "pids"}
     if unknown:
         raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")
     il = inloop(d, t)
     roles = ["player"] + (["practice"] if has_sidecar(d, t) else []) + (["skill"] if il is not None else [])
     split = {"practice": "4g", "skill": (il or {}).get("memory", "2g"), **(p.get("split") or {})}
-    pids = {"player": 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
+    floor = seat_floor(d, t)
+    pids = {"player": floor["pids"] if floor else 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
     for k in (set(split) | set(pids)) - {"player", "practice", "skill"}:
         raise ValueError(f"[pool] split/pids: unknown role {k!r} (player | practice | skill)")
+    if floor and int(pids["player"]) < floor["pids"]:
+        raise ValueError(f"[pool] pids player = {pids['player']}: the {track(d, t)} seat's is {floor['pids']} for "
+                         "every sport (framework/task/defaults.toml [seat.pids], Chi 11-01); raise it or delete it")
     total = mib(p["memory"])
     mem = {r: mib(split[r]) for r in roles if r != "player"}
     mem["player"] = mib(split["player"]) if "player" in split else total - sum(mem.values())
@@ -1678,36 +1737,115 @@ def pool(d, t) -> dict | None:
             "pids": {r: int(pids[r]) for r in roles}, "roles": roles}
 
 
+def cpu_layout(d, t) -> dict | None:
+    """The compose default cpusets on the official machine (framework/task/defaults.toml [machine.layout], Chi 10-31):
+    {"world", "platform" (None without a platform seat), "seats": {seat: cpus}} with every player seat and the
+    platform seat a whole L3 domain of its own and the world on core 0's domain; None when the task needs more
+    domains than the machine has (no default: the allocator must run)."""
+    lay = task_defaults.get("machine.layout")
+    cm = core_machine()
+    parse = core_workers_cpu_list
+    if len(parse(lay["world"])) != cm.WORLD_VCPU or any(len(parse(x)) != cm.VCPU_PER_L3_DOMAIN for x in lay["domains"]):
+        raise ValueError("framework/task/defaults.toml [machine.layout] does not match core/machine.py (world "
+                         f"{cm.WORLD_VCPU}, domains of {cm.VCPU_PER_L3_DOMAIN})")
+    seats = d["formats"][t["format"]]["seats"]
+    plat = int(platform_seat_cpus(d, t) or 0)
+    if seat_cpus(d, t) != cm.VCPU_PER_L3_DOMAIN or plat > cm.VCPU_PER_L3_DOMAIN:
+        return None
+    need = len(seats) + (1 if plat else 0)
+    if need > len(lay["domains"]):
+        return None
+    doms = list(lay["domains"])
+    return {"world": lay["world"], "platform": domain_head(doms[len(seats)], plat) if plat else None,
+            "seats": {s: doms[i] for i, s in enumerate(seats)}}
+
+
+def domain_head(dom: str, n: int) -> str:
+    """The first `n` vCPUs of an L3 domain's CPU list as whole cores (Chi 11-01: a platform seat smaller than a
+    domain keeps the domain to itself and uses its first cores): a domain listed as its cores' first threads then
+    their siblings ("16-23,40-47") gives both threads of each core in turn ("16-17,40-41" for 4)."""
+    parts = [core_workers_cpu_list(x) for x in str(dom).split(",")]
+    if len(parts) == 2 and len(parts[0]) == len(parts[1]):
+        order = [c for pair in zip(*parts) for c in pair]
+    else:
+        order = sorted(c for p in parts for c in p)
+    if n >= len(order):
+        return dom
+    return cpu_list_str(sorted(order[:n]))
+
+
+def cpu_list_str(cpus: list[int]) -> str:
+    """CPU numbers as a CPU list ("16-17,40-41")."""
+    out, i = [], 0
+    while i < len(cpus):
+        j = i
+        while j + 1 < len(cpus) and cpus[j + 1] == cpus[j] + 1:
+            j += 1
+        out.append(str(cpus[i]) if i == j else f"{cpus[i]}-{cpus[j]}")
+        i = j + 1
+    return ",".join(out)
+
+
+def core_workers_cpu_list(spec: str) -> list[int]:
+    """A CPU list ("1-6,25-30") as numbers."""
+    out = []
+    for part in str(spec).split(","):
+        lo, _, hi = part.strip().partition("-")
+        out += list(range(int(lo), int(hi or lo) + 1))
+    return out
+
+
+def cpuset_var(name: str, default: str | None, n: int) -> str:
+    """A compose cpuset value: the allocator's ${NAME}, else the official layout's default, else a stop (compose
+    refuses to start: no default fits the official machine)."""
+    if default is None:
+        return f"${{{name}:?{n} vCPU: no default cpuset fits the official machine, run tools/pool_alloc.py}}"
+    return f"${{{name}:-{default}}}"
+
+
+def sim_cpuset(d, t) -> str:
+    """The world's container's cpuset: the world's CPUs plus the platform seat's own domain (RCB_SIM_CPUS)."""
+    lay = cpu_layout(d, t)
+    default = None if lay is None else (lay["world"] + ("," + lay["platform"] if lay["platform"] else ""))
+    return cpuset_var("RCB_SIM_CPUS", default, sim_cpus(d, t))
+
+
+def platform_cpuset(d, t) -> str | None:
+    """RO_PLATFORM_CPUS: the platform seat's own L3 domain inside the world's container (RCB_PLATFORM_CPUS from the
+    allocator), None without a platform seat."""
+    n = platform_seat_cpus(d, t)
+    if not n:
+        return None
+    lay = cpu_layout(d, t)
+    return cpuset_var("RCB_PLATFORM_CPUS", None if lay is None else lay["platform"], int(n))
+
+
 def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
     per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
-    its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
+    its cpuset, so that no seat's load lands on the simulator's CPUs.
 
-    Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
-    then the seats in order, `cpus` each; the runner overrides them per trial (tools/pool_alloc.py). A task without a
-    pool keeps its per-container limits and is pinned the same way: each seat's containers to the seat's one cpuset of
-    the player's `cpus`, the sim to its own."""
+    Default cpusets (no allocator) follow the official machine's layout (cpu_layout: the world on core 0's L3 domain,
+    every player seat and the platform seat a whole domain of its own); a task that needs more domains has none and
+    compose stops. The runner overrides them per trial (tools/pool_alloc.py, the same layout from the host's sysfs L3
+    domains). A task without a pool keeps its per-container limits and is pinned the same way."""
     p = pool(d, t)
     seats = d["formats"][t["format"]]["seats"]
-    sc = sim_cpus(d, t)
+    lay = cpu_layout(d, t)
 
-    def span(a: int, n: int) -> str:
-        return f"{a}-{a + n - 1}" if n > 1 else str(a)
+    def seat_set(s: str) -> str:
+        return cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))
 
-    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
-        if role == "sim":                          # 10-20): HarborBackend runs the compose as it is, so without these
-            return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']   # lines its seats ran unpinned
-        n = next((int(float(x.split(":", 1)[1])) for x in default if x.strip().startswith("cpus:")), seat_cpus(d, t))
-        return [*default, f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + seats.index(seat) * n, n)}}}"']
     if role == "sim":
-        return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
+        return [*default, f'    cpuset: "{sim_cpuset(d, t)}"']
+    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
+        return [*default, f'    cpuset: "{seat_set(seat)}"']   # 10-20: HarborBackend runs the compose as it is)
     if role not in p["roles"]:
         raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
-    i = seats.index(seat)
     m = p["memory_mib"][role]
     mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
     lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
-             f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + i * p["cpus"], p["cpus"])}}}"',   # shared limit
+             f'    cpuset: "{seat_set(seat)}"',               # shared limit
              f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
              f"    pids_limit: {p['pids'][role]}"]
     if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
@@ -1787,7 +1925,7 @@ def min_world(d, t) -> dict:
     if not isinstance(m, dict) or "min_world_vcpu" not in m:
         raise ValueError(f"{name}: sport.toml [machine] min_world_vcpu is missing (Chi 10-31: every sport declares its "
                          f"minimum stable world vCPU; {MIN_WORLD_PLACEHOLDER!r} until it is measured)")
-    unknown = set(m) - {"min_world_vcpu", "min_render"}
+    unknown = set(m) - {"min_world_vcpu", "min_render", "min_seat_vcpu"}
     if unknown:
         raise ValueError(f"{name}: [machine]: unknown keys {sorted(unknown)} (the world's size is the platform's cap)")
     v = _by_task(m["min_world_vcpu"], d, t)
@@ -1807,11 +1945,29 @@ def min_world(d, t) -> dict:
     return {"vcpu": v, "render": r, "status": "measured"}
 
 
+def min_seat(d, t) -> dict:
+    """The task's declared minimum stable seat (Chi 10-31, SEATCPU; informational, for outside users, never the
+    official seat): sport.toml [machine] min_seat_vcpu ("<format>.<track>", "<track>" or default in a table), else
+    framework/task/defaults.toml [seat.min_cpus] for the track. {"vcpu", "source"}."""
+    tr = track(d, t)
+    v = (d.get("machine") or {}).get("min_seat_vcpu")
+    if isinstance(v, dict):
+        v = v.get(f"{t['format']}.{tr}", v.get(tr, v.get("default")))
+    src = "sport"
+    if v is None:
+        v, src = task_defaults.get(f"seat.min_cpus.{tr}"), "platform"
+    if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= seat_cpus(d, t):
+        raise ValueError(f"{d['sport']['name']}: min_seat_vcpu for {t['format']} / {tr} is {v!r}: a whole number of "
+                         f"vCPUs from 1 to the official seat {seat_cpus(d, t)}")
+    return {"vcpu": int(v), "source": src}
+
+
 def machine(d, t) -> dict:
     """The match machine's vCPUs (one vCPU = one hardware thread), each part on its own (Chi 10-31, one cap for every
     sport, core/machine.py): the player seats (seat_cpus each: the track's budget), the world container (WORLD_VCPU,
     its fixed split: physics + referee, rendering, the Athlete seats' plan workers), the platform seat (core 0.5.6: a
-    scripted opponent's program, a player seat's size), the system's vCPUs and the practice players' containers (one
+    scripted opponent's program; its size the sport's measured one, else a player seat's: platform_seat_cpus), the
+    system's vCPUs and the practice players' containers (one
     per seat whose practice offers one). The task's declared minimum stable world (min_world) rides along, for
     outside users. The TaskSpec's `machine` block records it all."""
     cm = core_machine()
@@ -1822,17 +1978,21 @@ def machine(d, t) -> dict:
     split = cm.world_split(len(seats) if pw else 0)
     pp = has_sidecar(d, t) and offers_practice_player(d, t)
     m = {"unit": "vCPU", "unit_is": "one hardware thread (a logical CPU)",
-         "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t)},
+         "seats": {"count": len(seats), "vcpu_each": seat_cpus(d, t),
+                   "l3_domain": seat_cpus(d, t) == int(cm.VCPU_PER_L3_DOMAIN)},
          "world": {"vcpu": int(cm.WORLD_VCPU), "physics_referee": split["physics_referee"], "render": split["render"],
                    "plan": split["plan"], "plan_workers_per_seat": pw, "plan_vcpu_per_seat": split["plan_per_seat"]},
-         "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0)},
+         "platform_seat": {"vcpu": int(platform_seat_cpus(d, t) or 0),
+                           **({"basis": platform_seat_basis(d, t)} if platform_seat_cpus(d, t) else {}),
+                           **({"by_level": platform_seat_by_level(d, t)} if platform_seat_by_level(d, t) else {})},
          "system": {"vcpu": int(cm.SYSTEM_VCPU)},
          "practice_players": {"count": len(seats) if pp else 0,
                               "vcpu_each": int(practice_player_resources(d)["cpus"]) if pp else 0},
          "machine_vcpu": int(cm.MACHINE_VCPU),
-         "min_world": min_world(d, t)}
+         "min_world": min_world(d, t), "min_seat": min_seat(d, t)}
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
-    m["fits"] = m["total_vcpu"] <= m["machine_vcpu"]
+    m["fits"] = cm.fits([m["seats"]["vcpu_each"]] * len(seats), m["platform_seat"]["vcpu"],
+                        m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
     return {"status": "set", **m}
 
 
@@ -1865,7 +2025,7 @@ def machine_line(m: dict) -> str:
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
-            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}")
+            + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
 def _task_obs(d, t, key):
@@ -1892,14 +2052,55 @@ def plan_layout(d, t) -> tuple[int, int]:
 
 
 def platform_seat_cpus(d, t) -> int | None:
-    """core 0.5.6 (core/platform_seat.py, Chi 10-31): the CPUs of the task's platform seat (its scripted opponent's
-    program), None without one: sport.toml [platform_seat] for the task's format; a player seat's size (seat_cpus):
-    a [platform_seat] cpus of another size is refused."""
+    """core 0.5.6 (core/platform_seat.py): the CPUs of the task's platform seat (its scripted opponent's program), None
+    without one. Chi 11-01: a sport declares them from a measurement (sport.toml [platform_seat] cpus, with `measured`
+    naming the measurement: at most a player seat's size); a sport that has not measured keeps the track's seat size
+    (core/platform_seat.py TRACK_CPUS = seat_cpus). core 0.5.13 (PLATCPU, Chi 11-02): [platform_seat] level_cpus =
+    {"L" = N} sizes a level of its own (also measured); the task is sized for the largest of the levels its format
+    names (core/platform_seat.cpus_for), a run of another level sizes its own (TaskSpec machine.platform_seat.by_level;
+    tools/pool_alloc.py alloc --platform N)."""
     n = core_platform_seat().cpus_for(d, t["format"], track(d, t))
-    if n is not None and int(n) != seat_cpus(d, t):
-        raise ValueError(f"{d['sport']['name']}: the platform seat has {n} vCPUs, a player seat of the {track(d, t)} "
-                         f"track {seat_cpus(d, t)}: the platform seat is a player seat's size (Chi 10-31)")
-    return n
+    if n is None:
+        return None
+    ps = d.get("platform_seat") or {}
+    name = d["sport"]["name"]
+    sizes = ([("cpus", ps["cpus"])] if ps.get("cpus") is not None else []) + \
+        [(f"level_cpus.{k}", v) for k, v in (ps.get("level_cpus") or {}).items()]
+    if ps.get("level_cpus") is not None and not isinstance(ps["level_cpus"], dict):
+        raise ValueError(f"{name}: [platform_seat] level_cpus must be a table {{\"L\" = N}}")
+    for k in (ps.get("level_cpus") or {}):
+        if not str(k).isdigit():
+            raise ValueError(f"{name}: [platform_seat] level_cpus key {k!r}: a level number")
+    for key, v in sizes:
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= seat_cpus(d, t):
+            raise ValueError(f"{name}: [platform_seat] {key} = {v!r}: a whole number of vCPUs from 1 to a "
+                             f"player seat's size ({seat_cpus(d, t)} on the {track(d, t)} track)")
+        if not str(ps.get("measured") or "").strip():
+            raise ValueError(f"{name}: [platform_seat] {key} = {v} needs `measured` (where the measurement is: "
+                             "the program's time per step and its late replies at this size; Chi 11-01); without a "
+                             "measurement leave cpus out (the track's seat size)")
+    return int(n)
+
+
+def platform_seat_by_level(d, t) -> dict:
+    """core 0.5.13: {level (str): vCPUs} of the levels with a size of their own (sport.toml [platform_seat]
+    level_cpus) that differs from the task's (TaskSpec machine.platform_seat.by_level), {} without them."""
+    n = platform_seat_cpus(d, t)
+    if not n:
+        return {}
+    by = core_platform_seat().level_cpus(core_platform_seat().declared(d, t["format"]))
+    return {str(k): int(v) for k, v in sorted(by.items()) if int(v) != int(n)}
+
+
+def platform_seat_basis(d, t) -> str | None:
+    """Where the task's platform seat size comes from (TaskSpec machine.platform_seat.basis): the sport's measurement
+    ([platform_seat] measured) or the track's seat size (not measured); None without a platform seat."""
+    if not platform_seat_cpus(d, t):
+        return None
+    ps = d.get("platform_seat") or {}
+    if ps.get("cpus") is not None:
+        return "measured: " + " ".join(str(ps["measured"]).split())
+    return f"the {track(d, t)} track's seat size (not measured)"
 
 
 def compose(d, t) -> str:
@@ -2131,6 +2332,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     spec = taskspec(d, t, tid)
     v1 = task_v1(d, t, tid)                        # the Task's TaskSpec v1 (taskspec.json at the task's root)
     runtime = v1["ts"] if RUNTIME_TASKSPEC == "eo-taskspec/1" else spec
+    if runtime is spec and t.get("observation"):   # core 0.5.5: a [[tasks]] entry's own cameras (e.g. one track's
+        spec["sensors"] = v1["ts"]["sensors"]      # every-step camera at x1) reach the world: ro-taskspec/1 sensors
     sha = write_taskspec(out, runtime)             # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
@@ -2219,15 +2422,20 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         ref = d["modes"]["low"].get("oracle_class") or d.get("players", {}).get("reference_class",
                                                                                  "builtin_players:Reference")
     mod = ref.split(":")[0]
-    shutil.copy2(src / f"{mod}.py", sol / f"{mod}.py")
+    ppd = sportlib.practice_player_dir(d)          # an oracle that is also the sport's practice player lives in its
+    msrc = src / f"{mod}.py"                       # directory (badminton_g1 since G1FIX 11-02): its files are copied
+    if not msrc.exists() and ppd and (src / ppd / f"{mod}.py").exists():   # beside the oracle module, flat
+        msrc = src / ppd / f"{mod}.py"
+    shutil.copy2(msrc, sol / f"{mod}.py")
     install = ""
     if opened and d["modes"]["low"].get("reference"):    # our reference skill: a library the open oracle may use
         shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
     elif il is not None:                           # legacy: the oracle's skill in the loop (our reference skill)
         install = skill_gen.oracle_skill(d, src, sol, sportlib.IGNORE)
     for rel in (d["modes"]["low"].get("oracle_files") or []) if opened else []:   # the files the open oracle's
-        (sol / rel).parent.mkdir(parents=True, exist_ok=True)                   # module loads, at their sport-relative
-        shutil.copy2(src / rel, sol / rel)                                      # path (never the seat image)
+        dst = rel[len(ppd) + 1:] if ppd and rel.startswith(ppd + "/") else rel  # module loads, at their sport-relative
+        (sol / dst).parent.mkdir(parents=True, exist_ok=True)                   # path (never the seat image; the practice
+        shutil.copy2(src / rel, sol / dst)                                      # player's directory flattened)
     shutil.copy2(REPO / "core" / "client.py", sol / "ro_client.py")
     shutil.copy2(REPO / "core" / "taskspec.py", sol / "ro_taskspec.py")     # ro_client's settings reader (core 0.4.0)
     (sol / "oracle_play.py").write_text(

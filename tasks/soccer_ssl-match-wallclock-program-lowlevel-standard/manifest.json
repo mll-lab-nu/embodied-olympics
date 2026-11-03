@@ -30,8 +30,13 @@
    "includes": [
     "practice",
     "rules",
-    "seat_client"
+    "seat_client",
+    "toolkit"
    ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
   },
   "world_plugin": {
    "entry": "plugin.py",
@@ -55,6 +60,23 @@
    "renderers/",
    "sports/soccer_ssl/lowlevel_api.py",
    "sports/soccer_ssl/plugin.py",
+   "sports/soccer_ssl/seat/ssltwin",
+   "sports/soccer_ssl/seat/ssltwin/README.md",
+   "sports/soccer_ssl/seat/ssltwin/__init__.py",
+   "sports/soccer_ssl/seat/ssltwin/calib.json",
+   "sports/soccer_ssl/seat/ssltwin/calib.py",
+   "sports/soccer_ssl/seat/ssltwin/drills.py",
+   "sports/soccer_ssl/seat/ssltwin/env.py",
+   "sports/soccer_ssl/seat/ssltwin/official.py",
+   "sports/soccer_ssl/seat/ssltwin/params.py",
+   "sports/soccer_ssl/seat/ssltwin/parity.py",
+   "sports/soccer_ssl/seat/ssltwin/policy.py",
+   "sports/soccer_ssl/seat/ssltwin/ppo_example.py",
+   "sports/soccer_ssl/seat/ssltwin/scenarios.py",
+   "sports/soccer_ssl/seat/ssltwin/scripted.py",
+   "sports/soccer_ssl/seat/ssltwin/vision.py",
+   "sports/soccer_ssl/seat/ssltwin/world.py",
+   "sports/soccer_ssl/seat/toolkit.toml",
    "sports/soccer_ssl/sim/__init__.py",
    "sports/soccer_ssl/sim/ball.py",
    "sports/soccer_ssl/sim/camera.py",
@@ -64,6 +86,7 @@
    "sports/soccer_ssl/sim/referee.py",
    "sports/soccer_ssl/sim/stub_robot.py",
    "sports/soccer_ssl/sim/vision.py",
+   "sports/soccer_ssl/sim/vision_proc.py",
    "sports/soccer_ssl/sim/world.py",
    "sports/soccer_ssl/skill_api.py",
    "sports/soccer_ssl/sport.toml"
@@ -71,7 +94,8 @@
   "deny": [
    "sports/soccer_ssl/builtin_players.py",
    "sports/soccer_ssl/grade.py",
-   "sports/soccer_ssl/opponents/__init__.py"
+   "sports/soccer_ssl/opponents/__init__.py",
+   "sports/soccer_ssl/opponents/sumatra.py"
   ]
  },
  "schema": "eo-task-manifest/1",
