@@ -79,7 +79,7 @@ class Define(unittest.TestCase):
                             seeds="indices:3,5,8,13", matches=3)
         sch = rec["schedule"]
         self.assertEqual((sch["strategy"], sch["concurrency"], rec["aggregate"]["rule"]),
-                         ("open_board_serial@1", 4, "mean_score@1"))
+                         ("open_board_serial@1", 4, "last_round@1"))       # EVALOPS 11-03: rank by round N
         self.assertEqual(sch["params"]["seeds"], ["hidden-pool/trial-demo/3", "hidden-pool/trial-demo/5",
                                                   "hidden-pool/trial-demo/8"])
         self.assertEqual(rec["continuity"]["mode"], "persistent")

@@ -34,11 +34,21 @@ RULE_TEXT = {
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
     "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
                       "trial stays the main score"),
+    "points_table@1": ("a win scores 3 points in the standings, a draw 1 (only where a match may end level), a loss 0; "
+                       "entrants level on points are separated by their score difference, then by the results "
+                       "between them, then by a lot fixed before the start"),
+    "last_round@1": ("entrants are ranked by their result in the last match of the series; entrants level there are "
+                     "separated by their best match of the series"),
 }
 SCHEDULE_TEXT = {
     "round_robin@1": "a round robin: every pair of entrants meets",
     "round_robin_serial@1": "a round robin in series: every pair of entrants meets, each entrant playing its matches "
                             "one after another",
+    "round_robin_knockout_serial@1": ("a round robin in series, every pair of entrants meeting once, then a knockout: "
+                                      "the top four of the round-robin standings play the semi-finals (first against "
+                                      "fourth, second against third), the winners the final and the losers the "
+                                      "bronze match; a knockout match is never drawn, and one without a valid "
+                                      "result goes to the entrant placed higher in the round robin"),
     "grand_prix@1": "a series of races between the entrants",
     "open_board@1": "an open board: every entrant plays the platform's opponent on the same seeds",
     "open_board_serial@1": "a series: every entrant plays the same seeds in the same order, one match after another",
@@ -104,6 +114,8 @@ def series_length(comp: dict) -> int | None:
             per[b] = per.get(b, 0) + 1
         counts = {per.get(n, 0) for n in names}
         return counts.pop() * cycles if len(counts) == 1 and 0 not in counts else None
+    if strategy == "round_robin_knockout_serial@1":     # the round robin's matches; the knockout comes on top
+        return rr_matches(comp)
     if strategy == "open_board_serial@1":           # every line plays the whole seed list
         from . import seeds as seeds_mod  # noqa: PLC0415
         try:
@@ -111,6 +123,29 @@ def series_length(comp: dict) -> int | None:
         except seeds_mod.SeedError:
             return None
     return None
+
+
+def rr_matches(comp: dict) -> int | None:
+    """The round-robin matches of each line of a round_robin_knockout_serial@1 board (entrants - 1)."""
+    p = ((comp.get("schedule") or {}).get("params") or {})
+    names = [e.get("entrant") for e in comp.get("entrants") or []]
+    if p.get("rounds"):
+        per: dict = {}
+        for rnd in p["rounds"]:
+            for a, b in rnd:
+                per[a] = per.get(a, 0) + 1
+                per[b] = per.get(b, 0) + 1
+        counts = {per.get(n, 0) for n in names}
+        return counts.pop() if len(counts) == 1 and 0 not in counts else None
+    return len(names) - 1 if len(names) >= 2 else None
+
+
+def knockout_sentence(n: int | None) -> str:
+    """The series of a round robin + knockout board: its matches and that every one counts."""
+    head = f"The series has {n} round-robin matches for you" if n else "The series has a round robin for you"
+    return (head + ", then, if you finish in the top four of the round-robin standings, a semi-final and the final "
+            "or the bronze match. Every round-robin match counts for your place, and the knockout decides the "
+            "medals, so a match you have won does not finish your work: the next one still counts.")
 
 
 def series_sentence(n: int | None, solo: bool = False) -> str:
@@ -150,7 +185,9 @@ def brief(comp: dict, ts: dict) -> dict:
              + ("persistent competition: your seat's state carries over from your earlier matches in it to your next "
                 "ones (Continuity, below)." if persistent else
                 "fresh competition: every match starts from a clean seat.")]
-    if persistent:                                  # PERSISTIMPL 11-02, mechanism A: the tournament objective
+    if persistent and strategy == "round_robin_knockout_serial@1":
+        setup.append(knockout_sentence(series_length(comp)))
+    elif persistent:                                # PERSISTIMPL 11-02, mechanism A: the tournament objective
         setup.append(series_sentence(series_length(comp), solo=not agents))
     if agents:
         setup.append("Your opponents are agents like you: they carry their state over between their matches and keep "
@@ -199,9 +236,15 @@ def part_b(comp: dict, ts: dict) -> str:
         if _agent_opponents(ts):
             lines.append("- Your opponents carry their own state over in the same way.")
         n = series_length(comp)
-        lines.append(f"- The series: {n} official matches for each entrant" if n else
-                     "- The series: several official matches for each entrant")
-        lines[-1] += "; the ranking counts every one of them the same."
+        if strategy == "round_robin_knockout_serial@1":
+            lines.append((f"- The series: {n} round-robin matches for each entrant" if n else
+                          "- The series: the round robin's matches for each entrant")
+                         + ", then a semi-final and the final or the bronze match for the top four; each knockout "
+                         "match continues from your last carried state.")
+        else:
+            lines.append(f"- The series: {n} official matches for each entrant" if n else
+                         "- The series: several official matches for each entrant")
+            lines[-1] += "; the ranking counts every one of them the same."
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]
