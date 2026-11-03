@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c3a43c030fa55f5a85dfc2764a67fb55ca1068f4b09c34623b950fbc6af0d842",
+   "digest": "sha256:b481ca682d2fa5f05d71e8ea10baa2c85c86fc143d01c1d5ad24a23d11fb5636",
    "in": "official_runtime",
    "ref": "eo-host@0.5.22"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:93d3eff52863e35d512308856444ef3b0a1edd5fe1fd5946871e7f10adeb5aef",
+   "digest": "sha256:52672aa62fc42fdd00f88524b38fa6a4393bfd358310e83fa7bb51d96a5fbb6a",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
