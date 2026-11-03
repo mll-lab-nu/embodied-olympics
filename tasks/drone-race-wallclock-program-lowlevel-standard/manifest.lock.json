@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4a669a7fb182dfa921042e74a214368708abd7cce031287128d5d8bb84d53e11",
+   "digest": "sha256:372e8d377036a99ebdcaf3dd56aee694dcaef2754a19e7e0234058c0901c0aa2",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:cf3d781f31e1a1aa8ca0fd953e9f1018c5a54331c5a5fd8953c7e792fb0b8835",
+   "digest": "sha256:b2134d0ca09f54a556f6d9961c29bb44046a4b2aa3a78d11c4d5d6a87fdbbb6f",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:62b120cb960393088a2803a085c908c0f7d2b8b76b691379d027f20f87d5c099",
+   "digest": "sha256:e2916fa4075c282ea91082794fed9c9996f352f059de5c90499e2f6a940ab429",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:99a8b3d8d3d0e0f550b06ea44a90c980b04e8f5e78aad3c5c4b7f33d6379fe7e",
+   "digest": "sha256:b465f249ad1ef183a971ed9635d9cce83e778b5bb8d477f26d600e03865b97f7",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c32aca220875e80316aecdbd7b8cd588e41ef5c5b8cb3bbf76334a084880db88",
+   "digest": "sha256:d88708600737a7b39e36a228619386344092a106a19f47d904996c4eb91fe83c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
