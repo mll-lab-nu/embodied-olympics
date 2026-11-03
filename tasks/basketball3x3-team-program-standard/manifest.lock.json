@@ -43,7 +43,7 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-14+core-0.5.19"
   },
   "world_decl": {
-   "digest": "sha256:e9081edcbd1727fa86d9dccb7b54d97ddcd62753c331c169bc693bd4ac72aa68",
+   "digest": "sha256:c24fd1b12a40ceeedf312c4cd52286194174a4eebc68bcd5e94420a2335365d6",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-14+core-0.5.19"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d87d950fd204ea7e9cd5918b075c11cb3abb44b89c5f22dd82017b35e28bc89b",
+  "digest": "sha256:8a7d2ed317987f0f24d44fb1a79ef263f2e998d782ba8118bde3a540af371670",
   "path": "instruction.md"
  },
  "private": {
@@ -106,8 +106,8 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:cf1a1258f26b9f87adfe9bb23012a398cb93c650a4a4040574463e87d6f1c776",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:ed619739d092eacbd345a469367c8ffb016cbb128c2998cc17a1b799cd5770fe",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "basketball3x3-low-14+core-0.5.19"

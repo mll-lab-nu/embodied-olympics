@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:cf1a1258f26b9f87adfe9bb23012a398cb93c650a4a4040574463e87d6f1c776",
+ "source": "sha256:ed619739d092eacbd345a469367c8ffb016cbb128c2998cc17a1b799cd5770fe",
  "sport": "basketball3x3",
  "tasks": {
   "basketball3x3-duel-program-persistent-standard": {
@@ -11,10 +11,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -44,6 +50,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -86,7 +93,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -116,6 +129,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -166,10 +180,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -199,6 +219,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -241,7 +262,13 @@
      ]
     },
     "B": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -271,6 +298,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -321,10 +349,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -354,6 +388,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -404,10 +439,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -437,6 +478,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -487,10 +529,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -520,6 +568,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -570,10 +619,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -603,6 +658,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -653,10 +709,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -686,6 +748,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -736,10 +799,16 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "basketball3x3-low-11+core-0.2",
+   "revision": "basketball3x3-low-14+core-0.5.19",
    "seats": {
     "A1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -753,6 +822,7 @@
       "1"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -795,7 +865,13 @@
      ]
     },
     "A2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -809,6 +885,7 @@
       "2"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -851,7 +928,13 @@
      ]
     },
     "A3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -865,6 +948,7 @@
       "3"
      ],
      "side": "A",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -907,7 +991,13 @@
      ]
     },
     "B1": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -921,6 +1011,7 @@
       "1"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -963,7 +1054,13 @@
      ]
     },
     "B2": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -977,6 +1074,7 @@
       "2"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
@@ -1019,7 +1117,13 @@
      ]
     },
     "B3": {
-     "actions": null,
+     "actions": [
+      "joints",
+      "walk",
+      "plan",
+      "release",
+      "grip"
+     ],
      "cameras": [
       {
        "focal_px": 324.72859594885625,
@@ -1033,6 +1137,7 @@
       "3"
      ],
      "side": "B",
+     "skills_available": [],
      "spec_keys": [
       "act",
       "action_level",
