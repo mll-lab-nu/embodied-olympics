@@ -4,7 +4,13 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.21"  # 0.5.21 (X1RT 11-03, task 44): real time at x1 for the G1 sports. (1) A stream observation whose
+VERSION = "0.5.22"  # 0.5.22 (X1RT 11-03, task 44): the world's vCPUs lent to the practice services in the
+# preparation (core/lend.py; sport.toml [devworld] lend_world_cpus): a seat's practice service holds its pool plus a
+# share of the world's whole cores (RCB_PRACTICE_CPUS_<seat>, tools/pool_alloc.py); before the world first runs it asks
+# every one back (POST /lend/return: the service pins its whole process tree to the seat's own vCPUs and checks each
+# task), records the replies (final.json integrity.lend) and a share not given back within lend.RETURN_S is a technical
+# failure. Only platform code runs in a practice container; a seat's own container never holds a world vCPU.
+# 0.5.21 (X1RT 11-03, task 44): real time at x1 for the G1 sports. (1) A stream observation whose
 # frame of k - L is drawn takes it and composes its state in the same world-lock section (realtime.observe_stream): a
 # right frame is no longer handed over a step late (beach volleyball duel's late observations 0.07-0.32 % -> 0). (2) A
 # stream frame's base64 is made in the camera worker and passed out of band (pickle 5), written into the reply as it is

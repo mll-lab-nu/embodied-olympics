@@ -54,14 +54,17 @@ import base64
 import gc
 import json
 import math
+import os
 import threading
 import time
 
 import numpy as np
 
 from . import deploys as deploys_mod
+from . import lend as lend_mod
 from . import sources
 from . import spec as spec_mod
+from . import taskspec as taskspec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
@@ -278,6 +281,10 @@ class RealtimeService(Service):
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
                             act_s=[], obs_age_s=[], obs_age_steps=[])
         self.t_built = time.monotonic()
+        # X1RT 11-03 (core/lend.py): the practice services that hold a share of the world's vCPUs in the preparation
+        self.lend_urls = lend_mod.practice_urls(taskspec_mod.setting("RO_LEND_PRACTICE"))
+        self.lend, self.lend_asked = None, False         # the replies (final.json integrity.lend); asked once
+        self.container_cpus = set(os.sched_getaffinity(0))        # the world's container (before any pinning)
         self.streams = self.init_streams()      # core 0.5.4: the every-step camera (core/stream.py), {} = on request
         # core 0.5.6 (core/platform_seat.py, Chi 10-31): a platform side that plays as a player seat: its program in its
         # own process on its own CPUs, its observation after every step, its replies received like a seat's acts
@@ -320,6 +327,31 @@ class RealtimeService(Service):
             else:                                      # drawn in this process (one at a time): one drawing thread
                 out[s] = FrameStream((lambda i, s=s: _Inline(self, s)), 1, self.obs_latency, lambda: self.m.k)
         return out
+
+    def lend_back(self) -> bool:
+        """X1RT 11-03 (task 44, core/lend.py), with the lock held: the world first runs only once every practice
+        service that held a share of its vCPUs in the preparation has given it back (asked once, in a thread, as soon
+        as the first start is set: the start barrier's lead covers it; at most lend.RETURN_S). A share not given back is a technical failure (Service.errors): the
+        match then runs, its trial invalid."""
+        if not self.lend_urls or self.match_t0 is not None:
+            return True
+        if self.lend is not None:
+            return True
+        if not self.lend_asked:
+            self.lend_asked = True
+            urls, world = dict(self.lend_urls), set(self.container_cpus)
+
+            def ask():
+                rep = lend_mod.ask_back(urls, world)
+                with self.cond:
+                    self.lend = rep
+                    if not rep["ok"]:
+                        self.errors.append({"where": "lend_return", "error": "the world's vCPUs lent to a practice "
+                                            "service were not given back: " + json.dumps(rep["seats"])[:300]})
+                    self.diag("lend_return", **rep)
+                    self.cond.notify_all()
+            threading.Thread(target=ask, daemon=True).start()
+        return False
 
     def streams_up(self) -> bool:
         """core 0.5.4: the world starts running only once every seat's camera workers are up and warmed (at most
@@ -986,7 +1018,8 @@ class RealtimeService(Service):
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
                             self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
-                        if self.resume_at is not None and now >= self.resume_at and self.streams_up():
+                        if self.resume_at is not None and self.lend_back() and now >= self.resume_at and \
+                                self.streams_up():         # (lend_back: asked when the start is set, in its lead)
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
                                 self.m.resume()
@@ -1181,7 +1214,8 @@ class RealtimeService(Service):
                 "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                 if self.obs_latency is not None else None,
                 "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
-                "platform_commands": p_acts, "platform": platform}
+                "platform_commands": p_acts, "platform": platform,
+                **({"lend": self.lend} if self.lend_urls else {})}    # X1RT 11-03: the lent vCPUs given back
 
     def light_final(self) -> dict:
         """With the lock held, mid-match: the last full percentiles (at most HEAVY_EVERY_S old, marked `as_of_step`)
@@ -1201,6 +1235,7 @@ class RealtimeService(Service):
         baseball duel at step 90 000: ~100 ms every HEAVY_EVERY_S, held the lock or the GIL, the world fell behind)."""
         heavy, as_of, mid = self.heavy, self.run_steps, not (self.finalized or self.grading)
         last = MID_LAST if mid and not self.finalizing else None
+        lent = {"lend": self.lend} if self.lend_urls else {}       # X1RT 11-03: the lent vCPUs given back
         lates = np.asarray(tail(self.lates, last), dtype=float)
         costs = self.costs.copy(last)
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
@@ -1259,7 +1294,7 @@ class RealtimeService(Service):
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
                     "gc": gcw.report() if gcw is not None else None,     # X1RT 11-03: the collector's stops
                     **({"camera_stream": {s: fs.report(last) for s, fs in streams.items()}} if streams else {}),
-                    **window, **whole}
+                    **lent, **window, **whole}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)
             return out

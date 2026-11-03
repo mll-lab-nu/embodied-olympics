@@ -89,6 +89,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import spec as spec_mod
 from . import taskspec
+from . import lend as lend_mod
 from . import practice_player as pp_mod
 from .diaglog import view_steps
 from .service import Views
@@ -1059,6 +1060,7 @@ class Worlds:
         self.paused = None                      # why the worlds are paused now (None: open)
         self.truth = (ts.options["practice.package"] == "open"         # package 1: ground truth on request
                       or taskspec.setting("PRACTICE_TRUTH") == "1")     # (the pilot's switch, tasks without a TaskSpec)
+        self.lender = lend_mod.Lender(taskspec.setting("PRACTICE_OWN_CPUS"))   # X1RT 11-03: the world's lent vCPUs
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
 
@@ -1496,6 +1498,8 @@ def make_server(worlds, text, port):
                     code, out = worlds.close(str(body.get("id")))
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
+                elif ep == "lend/return":            # X1RT 11-03 (core/lend.py): the world asks before it runs
+                    code, out = 200, worlds.lender.give_back()
                 else:
                     code, out = 404, {"error": "unknown endpoint (GET / lists them)"}
             except Refused as exc:
