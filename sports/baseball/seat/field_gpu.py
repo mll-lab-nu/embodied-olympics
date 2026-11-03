@@ -26,7 +26,8 @@ Hooks for the sport's other physics (subclasses or mixins; each is a no-op here)
   * _setup_physics(): once, before the CUDA graph is captured (batch model fields per world: eq_data, ...);
   * _pre_physics(): before each physics step (forces into xfrc_applied / qfrc_applied);
   * _post_physics(): after each physics step (impulses, welds, contact events: emit());
-  * _post_control(): after each control step (the umpire's calls).
+  * _post_control(): after each control step (the umpire's calls);
+  * _placed(ids): after place() put worlds ids in their places (the parts' own state of those worlds).
 Events: ev (N, NEV) bool, this control step's events of each world (EV names them); ev_n (N, NEV) the world's
 physics step of the first one; ev_who (N, NEV) a bitmask of the robots in them (bit i: robot i). emit() sets them.
 
@@ -73,6 +74,8 @@ GETUP_S = 3.0                                        # world.GETUP_S
 DAMP_KD = 8.0                                        # sport.toml [falls] kd_n_m_s_rad
 PARK = (-40.0, -20.0, 3.0, 3.0)                      # m: parked slot k at (x, y0 + k dy), z above its stand height
 BALL_AWAY = (F.BACKSTOP - 1.0, 0.0)                  # m: the ball at rest behind the backstop net (out of play)
+BAT_AWAY = (F.BACKSTOP - 1.0, 1.5, RM.BAT["r"]["barrel"] + 0.005)   # world.World.drop_bat: laid behind the backstop
+BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)          # world.BAT_DOWN: lying, its axis along y
 
 # the events (ev columns). B (seat/ball_gpu.py) emits the ball's; A (this file, seat/umpire_gpu.py) the rest
 EVENTS = (
@@ -162,6 +165,29 @@ def placing() -> dict:
     return {"pos": pos, "yaw": yaw, "parked": parked}
 
 
+def placed_qpos(m, role_chains: list) -> np.ndarray:
+    """A qpos of the field model as placing() places it (numpy): each robot at its role chain's rest pose and stand
+    height, the parked ones PARK[2] above the ground off the field, the ball at rest out of play (BALL_AWAY)."""
+    q = m.qpos0.copy()
+    P = placing()
+    for i, c in enumerate(role_chains):
+        jn = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, RM.prefix(i) + "pelvis")
+        a = int(m.jnt_qposadr[m.body_jntadr[jn]])
+        x, y = P["pos"][i, :2]
+        z = c.base_z
+        if P["parked"][i]:
+            x, y, z = PARK[0], PARK[1] + i * PARK[3], z + PARK[2]
+        h = 0.5 * P["yaw"][i]
+        q[a:a + 7] = (x, y, z, math.cos(h), 0.0, 0.0, math.sin(h))
+        for j, v in zip(c.joints, c.rest_q):
+            q[m.jnt_qposadr[m.joint(RM.prefix(i) + j).id]] = v
+    b = int(m.jnt_qposadr[m.body_jntadr[m.body("ball").id]])
+    q[b:b + 7] = (BALL_AWAY[0], BALL_AWAY[1], float(m.geom_size[m.geom("ball").id][0]), 1.0, 0.0, 0.0, 0.0)
+    b = int(m.jnt_qposadr[m.body_jntadr[m.body(RM.BAT_P + "bat").id]])
+    q[b:b + 7] = (*BAT_AWAY, *BAT_DOWN)
+    return q
+
+
 class FieldTwin(T.GpuTwin):
     """num_envs copies of the match's field (module docstring). model: seat/g1_field_twin.xml; chains: {"batter":
     path, "fielder": path} (the role chains). Robot i's rows are columns i*29 .. i*29+28 of the merged chain (its
@@ -176,6 +202,8 @@ class FieldTwin(T.GpuTwin):
         self._ready = False
         m = T.load_model(model)
         chain, self.role_chains = field_chain(chains)
+        m.qpos0[:] = placed_qpos(m, self.role_chains)  # the model's qpos0 stacks the robots on each other (1900
+        # contacts): the twin's buffers are sized from this pose and a placing starts from it
         if nconmax is None:
             nconmax = 48 * NR                         # standing robots: about 8 contacts each; generous
         if njmax is None:
@@ -199,6 +227,8 @@ class FieldTwin(T.GpuTwin):
         self.ball_r = float(m.geom_size[self.ball_geom][0])
         self.bat_body = m.body(RM.BAT_P + "bat").id
         self.bat_q, self.bat_v = q7v6(RM.BAT_P + "bat")
+        self.bat_eqs = torch.tensor([m.equality(RM.prefix(i) + s).id for i in RM.OFFENCE for s in ("bat_left", "bat_right")],
+                                    device=dev, dtype=L)        # the offence slots' bat equalities (ball_gpu: arm_bat)
         self.pelvis = torch.tensor([m.body(RM.prefix(i) + "pelvis").id for i in range(NR)], device=dev, dtype=L)
         self.jq9, self.jv9 = self.jq.view(NR, NJ), self.jv.view(NR, NJ)
         self.robot_dofs = torch.cat([self.root_v, self.jv9], 1)                # (9, 35)
@@ -221,6 +251,7 @@ class FieldTwin(T.GpuTwin):
         self.eq_active = t(self.wd.eq_active)
         z9 = lambda dt=torch.bool: torch.zeros(N, NR, dtype=dt, device=dev)  # noqa: E731
         self.parked, self.fallen = z9(), z9()
+        self._any_parked = False
         self.fell_at = z9(L)                          # the physics step of each robot's fall
         self.park_pose = torch.zeros(N, NR, 36, dtype=self.qpos.dtype, device=dev)
         self.n_phys = torch.zeros(N, dtype=L, device=dev)
@@ -247,6 +278,9 @@ class FieldTwin(T.GpuTwin):
         pass
 
     def _post_control(self):
+        pass
+
+    def _placed(self, ids):
         pass
 
     def _capture(self):
@@ -320,13 +354,11 @@ class FieldTwin(T.GpuTwin):
             self.sub_i += 1
 
     def _freeze(self):
-        """The parked robots back where they were put, still (g1team.Players.freeze)."""
-        if bool(self.parked.any()):
-            for i in torch.nonzero(self.parked.any(0)).flatten().tolist():
-                p = self.parked[:, i]
-                q, v = self.robot_qs[i], self.robot_dofs[i]
-                self.qpos[:, q] = torch.where(p[:, None], self.park_pose[:, i], self.qpos[:, q])
-                self.qvel[:, v] = torch.where(p[:, None], 0.0, self.qvel[:, v])
+        """The parked robots back where they were put, still (g1team.Players.freeze; no host sync)."""
+        if self._any_parked:
+            p = self.parked[..., None]
+            self.qpos[:, self.robot_qs] = torch.where(p, self.park_pose, self.qpos[:, self.robot_qs])
+            self.qvel[:, self.robot_dofs] = torch.where(p, 0.0, self.qvel[:, self.robot_dofs])
 
     def _falls(self):
         """World._falls: a robot down has fallen (event fall; its motors damped from the next control step), stood up
@@ -367,10 +399,10 @@ class FieldTwin(T.GpuTwin):
         pose[..., :2] = xy
         pose[..., 2] = self.base_z9[robots]
         pose[..., 3:] = T.yaw_quat(yaw.reshape(-1)).reshape(k, r, 4)
-        W, Rb = ids[:, None], robots[None, :]
-        self.qpos[W, self.root_q[Rb]] = pose.to(self.qpos.dtype)
-        self.qpos[W, self.jq9[Rb]] = qj.to(self.qpos.dtype)
-        self.qvel[W, self.robot_dofs[Rb]] = 0.0
+        W = ids[:, None, None]
+        self.qpos[W, self.root_q[robots][None]] = pose.to(self.qpos.dtype)
+        self.qpos[W, self.jq9[robots][None]] = qj.to(self.qpos.dtype)
+        self.qvel[W, self.robot_dofs[robots][None]] = 0.0
         cols = (robots[:, None] * NJ + torch.arange(NJ, device=self.dev)).reshape(-1)
         Wc = ids[:, None]
         self.row[Wc, cols] = qj.reshape(k, -1).float()
@@ -387,10 +419,11 @@ class FieldTwin(T.GpuTwin):
         """Worlds ids (default all) placed: robot i's pelvis at pos[..., i, :2] (k, 9, 3) or (9, 3), z the role's
         stand height, facing yaw (k, 9) or (9,), joints q (k, 9, 29) or (9, 29) (default the role's rest pose), at
         rest; parked (k, 9) or (9,) bool: those robots parked off the field (World.park); defaults: placing(). The
-        ball at rest out of play (BALL_AWAY), the events, falls and physics step counts cleared."""
+        ball at rest out of play (BALL_AWAY), the bat laid behind the backstop with its equalities off (BAT_AWAY: the
+        bat module's _placed arms it, ball_gpu.arm_bat), the events, falls and physics step counts cleared."""
         dev = self.dev
-        if not self._ready:
-            return T.GpuTwin.reset(self, env_ids=ids)
+        if not self._ready:                           # the base's __init__: placed once everything is set up
+            return {}
         ids = torch.arange(self.n_envs, device=dev) if ids is None else torch.as_tensor(ids, device=dev).long().reshape(-1)
         k = len(ids)
         P = placing()
@@ -413,8 +446,9 @@ class FieldTwin(T.GpuTwin):
             pk = torch.stack([torch.full_like(kk, PARK[0]), PARK[1] + kk * PARK[3], self.base_z9 + PARK[2]], -1)
             rq = self.root_q
             cur = self.qpos[ids][:, rq[:, :3]]
-            self.qpos[ids[:, None], rq[None, :, :3]] = torch.where(park[..., None], pk.to(cur.dtype), cur)
+            self.qpos[ids[:, None, None], rq[None, :, :3]] = torch.where(park[..., None], pk.to(cur.dtype), cur)
             self.parked[ids] = park
+            self._any_parked = bool(self.parked.any())
             self.park_pose[ids] = self.qpos[ids][:, self.robot_qs]
             self.fallen[ids] = False
             self.fell_at[ids] = 0
@@ -424,6 +458,11 @@ class FieldTwin(T.GpuTwin):
             self.ev_n[ids] = -1
             self.ev_who[ids] = 0
             self.put_ball(ids, (BALL_AWAY[0], BALL_AWAY[1], self.ball_r))
+            self.eq_active[ids[:, None], self.bat_eqs[None]] = False
+            self.qpos[ids[:, None], self.bat_q[None, :3]] = torch.tensor(BAT_AWAY, dtype=self.qpos.dtype, device=dev)
+            self.qpos[ids[:, None], self.bat_q[None, 3:]] = torch.tensor(BAT_DOWN, dtype=self.qpos.dtype, device=dev)
+            self.qvel[ids[:, None], self.bat_v[None]] = 0.0
+            self._placed(ids)
             with wp.ScopedDevice(self.wp_device):
                 mjw.forward(self.wm, self.wd)
             st = self.state()
