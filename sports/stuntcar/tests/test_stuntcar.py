@@ -300,10 +300,10 @@ def test_exploit_wobble_and_unstable_holds_score_nothing():
     short = S.flight_content([_tilted(70.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
     assert not short["holds"]
     plain = S.flight_content([_tilted(0.0)] * 100, [np.zeros(3)] * 100, dt)
-    assert steady["sig_hold"] is None                                                  # 1 s at 70 deg: not substantial
+    assert steady["sig_hold"]["v"] == 0                                                # 1 s at 70 deg: not substantial
     assert S.trajectory_distance(steady, plain) == 0.0                                 # stuntcar-12 (Chi 11-02): a short
     roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # or shallow hold does not make a
-    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"], sig_hold=None)  # different trick (it was d
+    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"], sig_hold=steady["sig_hold"])  # different (d
     assert S.trajectory_distance(roll, roll_held) == 0.0                               # 0.25, novelty 0.625)
     assert S.novelty(S.trajectory_distance(roll, roll_held)) == S.SCORE["novelty_min"]
     assert S.content_value(roll_held)["holds"] > 0.4                                   # the hold keeps its D
@@ -327,8 +327,11 @@ def test_substantial_hold_is_part_of_the_trick():
     assert S.trajectory_distance(plain, side) == 1.0 and S.trajectory_distance(side, plain) == 1.0
     assert S.trajectory_distance(side, side_r) == 0.0                                   # a mirror is the same hold
     assert abs(S.trajectory_distance(side, nose) - math.sqrt(2) / 2) < 1e-3              # 90 deg apart: different
-    assert held(75.0, 101)["sig_hold"] is not None                                      # 1.0 s at 75 deg: substantial
-    assert held(74.0, 151)["sig_hold"] is None and held(80.0, 99)["sig_hold"] is None   # shallower or shorter: not
+    assert held(75.0, 101)["sig_hold"]["v"] > 0                                        # 1.0 s at 75 deg: substantial
+    assert held(74.0, 151)["sig_hold"]["v"] == 0 and held(80.0, 99)["sig_hold"]["v"] == 0   # shallower or shorter: not
+    near = held(70.0, 160, (0.0, 1.0, 0.0))                       # a 70 deg hold (not substantial) at nearly the pose of
+    nose80 = held(80.0, 160, (0.0, 1.0, 0.0))                     # an 80 deg one: the same pose (STUNTHOLD: it counted 1.0)
+    assert S.trajectory_distance(near, nose80) < 0.1 and S.trajectory_distance(near, held(70.0, 160)) == 0.0
     roll4 = _content([((10.0, 0, 0), 4 * 2 * math.pi / 10.0)])
     roll4_h = dict(roll4, holds=side["holds"], hold_g=side["hold_g"], sig_hold=side["sig_hold"])
     w = 1.2 / (1.2 + roll4["rot_value"])                                                # the hold's share: 1.2 / 4.4

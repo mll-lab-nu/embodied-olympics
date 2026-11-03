@@ -755,8 +755,8 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     a straight hop and the same hop with a 0.6 s hold at 64 deg counted 0.625); holds keep their value inside the D.
 #     stuntcar-17 (STUNTHOLD, Chi 11-03, card D-hold C): a SUBSTANTIAL hold (>= 1.0 s at >= 75 deg) is part of the
 #     trick: d = (1 - w) x the rotation distance + w x the hold distance, the hold distance = |g_a - g_b| / 2 between
-#     the held attitudes (gravity's direction in the body during each jump's most valuable substantial hold; 1 when only
-#     one has one, 0 when neither), w = Hm / (Hm + Rm): Hm the larger substantial-hold value of the two (the hold term
+#     the held attitudes (gravity's direction in the body during each jump's most valuable substantial hold, or its most
+#     valuable hold of any length without one; 1 when one jump has no hold at all), w = Hm / (Hm + Rm): Hm the larger substantial-hold value of the two (the hold term
 #     over the substantial holds alone), Rm the larger rotation value (rotation + reversal + axis change + combo terms);
 #     shorter or shallower holds have no part (the 11-02 fix stays). A straight hop vs the same hop with a 2 s hold: d 1;
 #     a quadruple roll vs the same with a 2 s hold at 90 deg: w 0.27, novelty 0.68; with a 1 s hold at 75 deg: 0.37
@@ -926,12 +926,16 @@ def flight_content(qs, ws, dt):
     hold_g = max(holds, key=lambda h: h["s"])["g_body"] if holds else None
     ct = dict(turns=round(turns, 4), reversals=rev, axis_changes=axc, combo_turns=round(combo, 4), holds=holds,
               segments=counted, profile=prof, hold_g=hold_g)
-    # stuntcar-17 (C): the novelty signature's hold part: the attitude (gravity's direction in the body) of the jump's most
-    # valuable substantial hold (>= 1.0 s at >= 75 deg; the longer one when equal), the value of the substantial holds
-    # (the hold term over them alone) and the value of the rotation (the rotation, reversal, axis change and combo terms)
+    # stuntcar-17 (C): the novelty signature's hold part: the held attitude g (gravity's direction in the body) of the
+    # jump's most valuable substantial hold (>= 1.0 s at >= 75 deg; the longer one when equal), else of its most valuable
+    # hold of any length (it only answers "the same pose?" against another jump's substantial hold), and v = the value
+    # of the substantial holds alone (the hold term over them; 0 without one); rot_value = the rotation, reversal, axis
+    # change and combo terms
     sub = [h for h in holds if h["s"] >= sc["sig_hold_min_s"] - 1e-9 and h["tilt_deg"] >= sc["sig_hold_min_tilt_deg"]]
     cv = content_value(dict(ct, holds=sub))
-    ct["sig_hold"] = (dict(g=max(sub, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"]) if sub else None)
+    hs = sub or holds
+    ct["sig_hold"] = (dict(g=max(hs, key=lambda h: (_hold_value(h), h["s"]))["g_body"], v=cv["holds"] if sub else 0.0)
+                      if hs else None)
     ct["rot_value"] = round(cv["rotation"] + cv["reversals"] + cv["axis_changes"] + cv["combo"], 4)
     return ct
 
@@ -970,8 +974,10 @@ def _dist_one(a, b):
         rot = sum(float(np.linalg.norm(np.array(x) - np.array(y))) / 2.0 for x, y in zip(pa, pb)) / len(pa)
     # stuntcar-17 (STUNTHOLD, Chi 11-03, C): a substantial hold is part of the signature, weighted by its share of the
     # content: w = Hm / (Hm + Rm), Hm the larger substantial-hold value of the two jumps, Rm the larger rotation value;
-    # the hold distance = |g_a - g_b| / 2 (1 when only one of the two holds, 0 when neither); d = (1 - w) rot + w hold.
-    # Short or shallow holds have no part (stuntcar-12, Chi 11-02, EXPLOIT-STUNT #4)
+    # the hold distance = |g_a - g_b| / 2 between their held attitudes (a jump without a substantial hold: its most
+    # valuable hold of any length; 1 when it has no hold at all); d = (1 - w) rot + w hold. Short or shallow holds
+    # alone give no weight (stuntcar-12, Chi 11-02, EXPLOIT-STUNT #4), and a short hold at the same pose as the other
+    # jump's substantial hold is the same pose (STUNTHOLD: a 70 deg nose-up hover against an 80 deg one counted 1.0)
     ha, hb = a.get("sig_hold"), b.get("sig_hold")
     hm = max(ha["v"] if ha else 0.0, hb["v"] if hb else 0.0)
     if hm <= 0.0:

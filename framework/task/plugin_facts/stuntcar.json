@@ -1,73 +1,9 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:9a2dff6db710227cb6490394897ab9d25a4bb2ff11ec753161232b6cc816f771",
+ "source": "sha256:0362f95af5021a25b60eba733a464df90d555e3aee0cb4da772115302966eb35",
  "sport": "stuntcar",
  "tasks": {
-  "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard": {
-   "camera_job": false,
-   "control_dt": 0.01,
-   "layer_delay_steps": 0,
-   "layer_level": "low",
-   "protocol": "realtime",
-   "reply_views": false,
-   "revision": "stuntcar-16+core-0.4",
-   "seats": {
-    "A": {
-     "actions": [
-      "thrust",
-      "noop"
-     ],
-     "cameras": [
-      {
-       "focal_px": 159.99940452907674,
-       "fovy_deg": 73.74,
-       "height": 240,
-       "name": "driver",
-       "width": 320
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "skills_available": [],
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "cameras",
-      "car",
-      "distanceflight",
-      "distanceflight_format",
-      "distanceflight_rules",
-      "event",
-      "event_format",
-      "format",
-      "game_format",
-      "level",
-      "nozzles",
-      "observation",
-      "onboard_camera",
-      "play",
-      "protocol",
-      "ramp_scoring",
-      "real_time",
-      "revision",
-      "rules",
-      "seat",
-      "side",
-      "simulator_version",
-      "skill_contract",
-      "skills",
-      "stunt",
-      "stunt_timing",
-      "tiebreaks",
-      "toolkit",
-      "trick",
-      "trick_scoring",
-      "world"
-     ]
-    }
-   }
-  },
   "stuntcar-trickopen-wallclock-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": 0.01,
@@ -75,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-16+core-0.4",
+   "revision": "stuntcar-17+core-0.4",
    "seats": {
     "A": {
      "actions": [
