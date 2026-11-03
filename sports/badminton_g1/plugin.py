@@ -34,6 +34,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from core import spec as spec_mod  # noqa: E402
+from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused  # noqa: E402
 
 import act as ACT  # noqa: E402
@@ -79,6 +80,17 @@ def _clean(x):
 def act_lead(slowdown, level: str = "high") -> int:
     """The act's lead (core 0.5.0): L of sport.toml [timing] (the Host sets the layer's lead_steps to it)."""
     return spec_mod.layer_delay(DECL, level) or 0
+
+
+def toss_winner(cfg, named: int) -> int:
+    """The side that wins the toss for service (badminton-g1-8, BWF Law 6 / D7): a coin toss drawn from the match seed
+    (core.rng stream "coin_toss"), as curling's hammer and billiards' break: the side named first (cfg.first; format
+    match: you) wins when it falls 0, the other side when it falls 1. It depends on the seed only, so the two orders of
+    a seed mirror each other and over seeds each side wins it half the time (before, the side named first always
+    served). The winner chooses to serve or receive first (G1Match.choose_service; no choice: it serves); ends are not
+    offered (the hall's two halves are identical). Practice worlds keep their own rule (practice_config)."""
+    toss = int(stream(cfg, "coin_toss").integers(2))
+    return named if toss == 0 else 1 - named
 
 
 def court_of(cfg) -> C.Court:
@@ -129,12 +141,15 @@ class BadmintonG1(MatchBase):
         self.practice = (cfg.params or {}).get("practice") or {}
         if self.duel:
             self.side_of = {cfg.seats[0]: 0, cfg.seats[1]: 1}
-            first = 0 if cfg.first in (None, cfg.seats[0]) else 1
+            named = 0 if cfg.first in (None, cfg.seats[0]) else 1
         else:
             self.side_of = {cfg.seats[0]: 0, OPPONENT: 1}
-            first = 0
+            named = 0
+        tw = None if self.practice else toss_winner(cfg, named)   # Law 6 (D7): the toss's winner serves unless it
+        first = named if tw is None else tw                       # chooses to receive (service)
         self.names = {v: k for k, v in self.side_of.items()}
-        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice))
+        self.g = M.G1Match(first=first, court=self.court, modes=side_modes(cfg, self.duel, self.practice),
+                           toss_winner=tw)
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
@@ -277,6 +292,8 @@ class BadmintonG1(MatchBase):
             return {"tossed_step": int(g.k)}
         if typ == "stance":                     # G1RECV (D-g1reach-b): the receiver's stance per service court
             return g.set_stance(s, {k: cmd[k] for k in ("right", "left") if k in cmd})
+        if typ == "service":                    # badminton-g1-8 (Law 6, D7): the toss's winner serves or receives first
+            return g.choose_service(s, cmd["choice"] == "serve")
         if typ in ("move", "walk_to"):
             why = g.command(s, ACT.move_command(cmd.get("base") or cmd.get("goal")))
             return {"rejected": why} if why else {"command": f"walking to {cmd.get('base') or cmd.get('goal')}"}
@@ -547,7 +564,8 @@ class Machine:
 
 # ---------------------------------------------------------------------------------------------- action layers
 NONE = {"none": {}}
-HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE}
+HIGH_SCHEMA = {**SA.ACT.request_schema(), **SA.TOSS.request_schema(), **SA.MOVE.request_schema(), **NONE, **SA.STANCE,
+               **SA.SERVICE}
 LOW_SCHEMA = SA.LOW_SCHEMA
 
 
@@ -592,6 +610,16 @@ def parse_stance(body):
                                  if k in body}}
 
 
+def parse_service(body):
+    """badminton-g1-8 (Law 6, D7): {"type": "service", "choice": "serve" | "receive"}: the toss's winner's choice."""
+    extra = sorted(set(body) - {"type", "choice"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for service")
+    if body.get("choice") not in ("serve", "receive"):
+        raise Refused("service needs choice: serve or receive (the toss's winner, before the first serve opens)")
+    return {"type": "service", "choice": body["choice"]}
+
+
 def parse_base(body, key="base"):
     b = _vec(body, key, 2)
     if not (abs(b[0]) <= SA.MOVE_X and SA.MOVE_Y[0] <= b[1] <= SA.MOVE_Y[1]):
@@ -629,6 +657,8 @@ class SkillLayer:
             return {"type": "none"}
         if typ == "stance":
             return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         if typ == "move":
             return {"type": "move", "base": parse_base(body)}
         if typ == "toss":
@@ -735,6 +765,8 @@ class JointLayer:
             return parse_toss(seat, body, match, 1)
         if typ == "stance":
             return parse_stance(body)
+        if typ == "service":
+            return parse_service(body)
         groups = body.get("groups")
         if not isinstance(groups, list) or not groups or any(g not in SA.GROUP_WIDTH for g in groups) or \
                 len(set(groups)) != len(groups) or groups != sorted(groups, key=list(SA.GROUP_WIDTH).index):
@@ -1072,7 +1104,14 @@ class BadmintonG1Sport:
                                "nominal_effective_mass_kg": CT.M_NOMINAL},
             "match": {"win_points": M.WIN_POINTS, "cap_points": M.CAP_POINTS, "max_hits": M.MAX_HITS,
                       "max_points_played": M.MAX_POINTS, "opponent_level": m.level_ if not m.duel else None,
-                      "first_server": m.names[m.g.first]},
+                      "first_server": m.names[m.g.first],
+                      "toss": None if m.g.coin is None else {
+                          "winner": m.names[m.g.coin["winner"]],
+                          "rule": "BWF Law 6: the toss is drawn from the match seed; its winner chooses to serve or "
+                                  "receive first with {'type':'service','choice':'serve'|'receive'} before the first "
+                                  "point's serve opens (1 s after the start; state.serve.toss: won, choice, "
+                                  "choose_until_s); without a choice it serves first. The choice of ends is not offered: "
+                                  "the hall's two halves are identical"}},
             "serve": {"spot_right_court_xy": c.spot(True).tolist(), "spot_left_court_xy": c.spot(False).tolist(),
                       "feet_tolerance_m": {"horizontal": M.FOOT_TOL, "lift": M.FOOT_LIFT},
                       "window_s": round(C.SERVE_WINDOW_STEPS * DT, 3), "ready_s": round(C.READY_STEPS * DT, 3),

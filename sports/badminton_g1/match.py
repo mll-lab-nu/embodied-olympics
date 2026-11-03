@@ -98,7 +98,7 @@ class Absent:
 
 
 class G1Match:
-    def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon")):
+    def __init__(self, first: int = 0, court: C.Court = C.COURT, modes=("falcon", "falcon"), toss_winner: int | None = None):
         self.court = court
         spec = robot_spec()
         self.modes = tuple(modes)                  # per side: world.MODES (falcon, joint, frozen) or "absent"
@@ -107,6 +107,9 @@ class G1Match:
         self.sh = RL.Shuttle(court)
         self.sh.body_sides = tuple(s for s in (0, 1) if self.modes[s] not in ("frozen", "absent"))   # Law 13 (G1FIX)
         self.first = int(first)
+        # badminton-g1-8 (Law 6, D7): the coin toss for service: its winner (a side; None: no toss, as in practice worlds) and its choice
+        # (serve / receive first; None until made: it serves). The choice is open until the first point's serve opens
+        self.coin = None if toss_winner is None else {"winner": int(toss_winner), "choice": None}
         self.score = [0, 0]
         self.points: list[dict] = []
         self.legs: list[dict] = []
@@ -134,7 +137,7 @@ class G1Match:
 
     # ------------------------------------------------------------------ points
     def next_server(self) -> int:
-        """The first server serves the first point (D7); then the winner of the last rally (Law 10.3); after a let the
+        """The first server (the toss, Law 6 / D7) serves the first point; then the winner of the last rally (Law 10.3); after a let the
         same server again (Law 14.3)."""
         if not self.points:
             return self.first
@@ -160,6 +163,41 @@ class G1Match:
                     "deadline": k + C.READY_STEPS + C.SERVE_WINDOW_STEPS, "turn": server, "last_hitter": None,
                     "last_k": None, "feet_max": [0.0, 0.0]}
         self.legs.append(self.leg)
+
+    # ------------------------------------------------------------------ the toss (Law 6)
+    def toss_open(self) -> bool:
+        """The toss's winner may still choose: no choice yet and the first point's serve has not opened."""
+        return (self.coin is not None and self.coin["choice"] is None and not self.points and len(self.legs) == 1
+                and self.leg.get("state") == "held" and self.k < self.leg["ready"])
+
+    def choose_service(self, side: int, serve: bool) -> dict:
+        """Law 6: the toss's winner chooses to serve or to receive first (badminton-g1-8, D7). Before the first point's
+        serve opens (its ready step); once. If the order changes, both robots are placed again for it (the first
+        point starts anew: its serve opens READY_STEPS later). {"rejected": why} when not allowed."""
+        if self.coin is None:
+            return {"rejected": "service: there is no toss in this world (practice worlds name who serves first)"}
+        if side != self.coin["winner"]:
+            return {"rejected": "service: only the side that won the toss chooses (state.serve.toss)"}
+        if self.coin["choice"] is not None:
+            return {"rejected": f"service: already chosen ({self.coin['choice']})"}
+        if not self.toss_open():
+            return {"rejected": "service: the choice closed when the first point's serve opened; the toss's winner serves"}
+        self.coin["choice"] = "serve" if serve else "receive"
+        first = side if serve else 1 - side
+        if first != self.first:
+            self.first = first
+            self.legs.pop()
+            self._start_point()
+        return {"toss": {"choice": self.coin["choice"], "first_server": "you" if self.first == side else "opponent"}}
+
+    def toss_view(self, side: int) -> dict | None:
+        if self.coin is None:
+            return None
+        o = {"won": self.coin["winner"] == side, "choice": self.coin["choice"],
+             "first_server": "you" if self.first == side else "opponent"}
+        if self.toss_open():
+            o["choose_until_s"] = round(max(0.0, (self.leg["ready"] - self.k) * W.DT), 3)
+        return o
 
     # ------------------------------------------------------------------ the receiver's stance (Law 9)
     STANCE_LATE = 50                               # steps: a stance chosen this late before the ready step waits for
@@ -487,4 +525,6 @@ class G1Match:
                 o["deadline_in_s"] = round(max(0.0, (leg["deadline"] - k) * W.DT), 3)
         if leg.get("toss_k") is not None:
             o["tossed_at_step"] = int(leg["toss_k"])
+        if self.coin is not None and not self.points:     # the toss for service (Law 6), until the first point ends
+            o["toss"] = self.toss_view(side)
         return o

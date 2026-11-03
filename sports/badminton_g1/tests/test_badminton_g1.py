@@ -987,3 +987,47 @@ def test_match_ends_at_its_400th_hit_within_the_rally():
     assert t["max_units"] == M.MAX_POINTS
     assert math.isclose(t["max_unit_sim_s"], point + M.MAX_HITS * leg)
     assert math.isclose(t["max_sim_s"], M.MAX_POINTS * point + M.MAX_HITS * leg)
+
+
+def test_toss_for_service_follows_law_6():
+    """badminton-g1-8 (BWF Law 6, D7): the toss is drawn from the match seed, not the seat: over seeds each side wins
+    it, the same seed gives the same toss, the two orders of a seed mirror it; the winner serves unless it chooses to
+    receive (service, before the first serve opens; once; only the winner); practice worlds have no toss."""
+    for fmt, named in (("duel", "A"), ("match", "A")):
+        won = {}
+        for seed in range(1, 41):
+            m = SPORT.build(cfg(fmt, seed=seed))
+            w = m.names[m.g.coin["winner"]]
+            won[seed] = w
+            assert m.g.first == m.g.coin["winner"] and m.g.leg["server"] == m.g.coin["winner"]   # default: it serves
+            assert m.names[m.g.coin["winner"]] == SPORT.build(cfg(fmt, seed=seed)).names[
+                SPORT.build(cfg(fmt, seed=seed)).g.coin["winner"]]                               # same seed, same toss
+            if fmt == "duel":                                        # the other order of the seed: the other side
+                assert SPORT.build(cfg(fmt, seed=seed, first="B")).names[
+                    SPORT.build(cfg(fmt, seed=seed, first="B")).g.coin["winner"]] != w
+        assert len(set(won.values())) == 2, (fmt, won)               # both outcomes over seeds
+        assert 10 <= sum(v == named for v in won.values()) <= 30, (fmt, won)
+    # the winner chooses to receive: the other side serves, both robots placed again (the first point anew)
+    seed = next(s for s in range(1, 41) if SPORT.build(cfg("duel", seed=s)).g.coin["winner"] == 0)
+    m = SPORT.build(cfg("duel", seed=seed))
+    g = m.g
+    assert g.serve_view(0)["toss"]["won"] and not g.serve_view(1)["toss"]["won"]
+    assert "rejected" in m.apply("B", {"type": "service", "choice": "serve"})           # not the winner's
+    run_until(m, lambda m: m.k >= 20, platform=False)
+    r = m.apply("A", {"type": "service", "choice": "receive"})
+    assert r["toss"]["first_server"] == "opponent" and g.first == 1 and g.leg["server"] == 1, r
+    assert len(g.legs) == 1 and g.leg["ready"] == g.k + C.READY_STEPS                    # the first point anew
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "serve"})           # once
+    assert g.serve_view(1)["toss"] == {"won": False, "choice": "receive", "first_server": "you"}
+    # too late: once the first point's serve opened, the winner serves
+    m = SPORT.build(cfg("duel", seed=seed))
+    run_until(m, lambda m: m.k >= m.g.leg["ready"] + 1, platform=False)
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "receive"}) and m.g.first == 0
+    # parsing at both layers; practice worlds (they name who serves first) have no toss
+    for level in ("high", "low"):
+        m = SPORT.build(cfg("duel", level=level, seed=seed))
+        layer = SPORT.action_layer(level)
+        assert layer.parse("A", {"type": "service", "choice": "receive"}, m, None)["choice"] == "receive"
+        assert refused(lambda: layer.parse("A", {"type": "service", "choice": "end"}, m, None))
+    pc = SPORT.practice_config(cfg("duel"), "A", "practice_player", 4, None)
+    assert SPORT.build(pc).g.coin is None
