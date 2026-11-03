@@ -1,0 +1,109 @@
+{
+ "schema": "eo-soccer-twin/1",
+ "world_revision": "soccer-rc-17",
+ "control_dt": 0.02,
+ "physics_dt": 0.005,
+ "field": {
+  "half_l": 7.0,
+  "half_w": 4.5,
+  "line_w": 0.05,
+  "goal_w": 2.6,
+  "goal_h": 1.8,
+  "goal_d": 1.0,
+  "post_r": 0.05,
+  "center_r": 1.5,
+  "pen_mark": 2.0,
+  "pen_area": [
+   3.0,
+   6.0
+  ],
+  "goal_area": [
+   1.0,
+   4.0
+  ],
+  "border": 1.0,
+  "play_x": 8.0,
+  "play_y": 5.5,
+  "corner_arc": 0.5
+ },
+ "ball": {
+  "radius": 0.11,
+  "roll_decel": 0.3,
+  "roll_air_z": 0.13,
+  "roll_ramp_speed": 0.05,
+  "note": "soccer.World._rolling_resistance: below roll_air_z a horizontal force against the ball's velocity, mass x roll_decel x (1 + I / (m r^2)) x min(1, speed / roll_ramp_speed), every physics step"
+ },
+ "robots": {
+  "team_size": 3,
+  "names": [
+   "A1",
+   "A2",
+   "A3",
+   "B1",
+   "B2",
+   "B3"
+  ],
+  "place_hold_s": 1.0,
+  "fall_tilt_deg": 60.0,
+  "up_tilt_deg": 25.0,
+  "off_carpet_margin": 0.1,
+  "off_carpet_goal_extra": 0.3,
+  "touch_gap_steps": 10
+ },
+ "kickoff": {
+  "kicking": [
+   [
+    -6.55,
+    0.0
+   ],
+   [
+    -0.32,
+    0.06
+   ],
+   [
+    -3.2,
+    -1.6
+   ]
+  ],
+  "other": [
+   [
+    -6.55,
+    0.0
+   ],
+   [
+    -2.1,
+    0.5
+   ],
+   [
+    -3.6,
+    -1.6
+   ]
+  ],
+  "kicker": 1,
+  "goalkeeper": 1,
+  "jitter": {
+   "kicker": 0.05,
+   "keeper_y": 0.1,
+   "other": 0.3
+  },
+  "note": "team frame (the team attacks +x), every robot facing +x; robot j of a team at spot j"
+ },
+ "events": {
+  "goal": "the ball's centre beyond a goal line by its radius, between the posts (|y| < goal_w / 2) and under the crossbar (z < goal_h): soccer.World._referee",
+  "ball_out": "else the ball's centre beyond a touch line or a goal line by its radius",
+  "fallen": "the imu site below fall_z or the trunk tilted more than fall_tilt_deg",
+  "touch": "a robot's collision geom in contact with the ball after touch_gap_steps control steps without one; the last touch: of the robots touching it in one step the nearest"
+ },
+ "bodies": {
+  "booster_t1_23dof": {
+   "base_z": 0.679,
+   "fall_z": 0.401,
+   "up_z": 0.577
+  },
+  "booster_t2": {
+   "base_z": 0.977,
+   "fall_z": 0.576,
+   "up_z": 0.83
+  }
+ }
+}

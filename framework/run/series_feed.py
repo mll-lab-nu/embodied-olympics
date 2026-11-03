@@ -389,8 +389,13 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
         winner_side = smap[winner]
     else:
         winner_side = winner
-    result = ("won" if winner_side == me else "lost" if winner_side else
-              "draw" if verdict.get("valid") or final else None)
+    solo = [s for s in sides if s != me] == []      # one side only (a time trial, a trick show): no opponent
+    if solo:
+        winner_side = None
+        result = "finished" if verdict.get("valid") or final else None
+    else:
+        result = ("won" if winner_side == me else "lost" if winner_side else
+                  "draw" if verdict.get("valid") or final else None)
     final_score = {}
     for s in sides:
         v = (sides_v.get(s) or {}).get("score") if isinstance(sides_v.get(s), dict) else None
@@ -407,7 +412,8 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
                                                            max((v for s, v in final_score.items()
                                                                 if s != me and v is not None), default=None)],
                    "how": endev.get("how") or end.get("reason") or verdict.get("termination"),
-                   "valid": verdict.get("valid"), "end_k": end.get("k"), "end_t": p.t_of(end.get("k"))},
+                   "valid": verdict.get("valid"), "end_k": end.get("k"), "end_t": p.t_of(end.get("k")),
+                   **({"solo": True} if solo else {})},
         "score_timeline": timeline,
         "events": {
             "per_side": {who(s): dict(sorted(per_side[s].items())) for s in sides},
@@ -542,8 +548,10 @@ def stats_md(st: dict) -> str:
     """A short Markdown view of the statistics (facts only)."""
     r = st["result"]
     so = r.get("score_you_opp") or [None, None]
+    head = (f"- Result: your score {_n(so[0])} (no opponent in this event)" if r.get("solo") else
+            f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)")
     lines = [f"# Your previous match (match {st.get('match') or '?'} of this series)", "",
-             f"- Result: you {r.get('you')}, {so[0]}:{so[1]} (you : opponent)"
+             head
              + (f", ended by {r['how']}" if r.get("how") else "")
              + (f" at t = {r['end_t']} s" if r.get("end_t") is not None else "") + ".",
              f"- You played seat {st['you']['seat']} (side {st['you']['side']}, side {st['you'].get('side_index')} "
