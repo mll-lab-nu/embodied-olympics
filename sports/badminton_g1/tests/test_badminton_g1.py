@@ -1031,3 +1031,47 @@ def test_toss_for_service_follows_law_6():
         assert refused(lambda: layer.parse("A", {"type": "service", "choice": "end"}, m, None))
     pc = SPORT.practice_config(cfg("duel"), "A", "practice_player", 4, None)
     assert SPORT.build(pc).g.coin is None
+
+
+def test_practice_world_draws_the_match_camera():
+    """core 0.5.21 (PCAM 11-03): with the task's every-step camera (sensors.delivery every_step) a practice world serves
+    the match's observation: one frame of the two head cameras side by side (2 x 480 x 360, the match's image), the
+    frame of step k - L (L = the declared latency, 2) with its available step k. Before, it drew the request model's
+    4 frames per camera (1920 x 720). A duel task's machine world (opponent none: one seat) keeps the duel's keys."""
+    import base64
+    import io
+    import os
+    from PIL import Image
+    from core import practice, taskspec
+    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-program-lowlevel-standard" / "taskspec.json"
+    old = os.environ.get("RO_TASKSPEC")
+    os.environ["RO_TASKSPEC"] = str(ts)
+    taskspec.reset()
+    try:
+        cams = json.loads(ts.read_text())["sensors"]["cameras"]
+        L = int(cams[0]["latency_steps"])
+        for opp, c in (("none", cfg("match", level="low")), ("none", cfg("duel", level="low")),
+                       ("self", cfg("duel", level="low"))):
+            w = practice.PracticeWorld(PLUGIN, c, "A", opp, 3)
+            try:
+                assert w.m.camera_model == "stream"
+                w.step({"n": 7})
+                r = w.observe({"seat": "A"})
+                o = r["observation"]
+                assert ("opponent_level" in r["now"]) == (c.format == "match"), (opp, c.format)   # the format's keys
+                img = Image.open(io.BytesIO(base64.b64decode(o["image_png_b64"])))
+                assert img.size == (sum(x["width"] for x in cams), cams[0]["height"]), (opp, img.size)
+                k = w.m.k
+                assert o["view_steps"] == [k - L] and o["latency_steps"] == L, (opp, o["view_steps"], k)
+                assert [f["available_step"] for f in o["frames"]] == [k, k] and o["image_layout"] == P.IMAGE_LAYOUT_STREAM
+            finally:
+                w.close() if hasattr(w, "close") else None
+        for fmt in ("match", "duel"):            # a practice-player world (two robots) keeps its task format's keys
+            m = SPORT.build(SPORT.practice_config(cfg(fmt, level="low"), "A", "practice_player", 4, None))
+            assert ("opponent_level" in m.observe("A")) == (fmt == "match"), fmt
+    finally:
+        if old is None:
+            os.environ.pop("RO_TASKSPEC", None)
+        else:
+            os.environ["RO_TASKSPEC"] = old
+        taskspec.reset()

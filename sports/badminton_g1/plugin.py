@@ -355,8 +355,9 @@ class BadmintonG1(MatchBase):
                                                       "vel_err_mps")}}
         else:
             o["command"] = "none"
-        if not self.duel:
-            o["opponent_level"] = self.level_
+        if self.cfg.format != "duel":            # the format's keys in every world of it (PCAM 11-03): a duel task's
+            o["opponent_level"] = self.level_    # machine world (one seat) has none, a match task's practice-player
+                                                 # world (two robots) has it (null: no scripted level there)
         if PP_TRUTH:                             # PPTRAIN-G1: the practice player's own seat (never yours) in a practice
             pr = (self.cfg.params or {}).get("practice") or {}       # world with opponent practice_player reads the
             if pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]):   # shuttle

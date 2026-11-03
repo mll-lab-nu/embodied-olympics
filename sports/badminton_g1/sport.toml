@@ -17,6 +17,10 @@ revision = "badminton-g1-8+core-0.4"   # 8 (G1GATE 11-03, Chi via the coordinato
                                       # (D7): a coin toss drawn from the match seed (plugin.toss_winner; as curling's hammer
                                       # and billiards' break), its winner chooses to serve or receive first ({'type':
                                       # 'service'}; default: serve); before, the side named first always served
+                                      # (PCAM 11-03, same revision:) every practice world observes its task format's keys
+                                      # (opponent_level in format match only; before, it followed the world's seat count);
+                                      # with core 0.5.21 every practice world draws the match's every-step camera
+                                      # (2 x 480 x 360, latency L)
                                       # 7 (OURGAPS 11-03, Chi via the coordinator): the match's 400th hit ends the rally (a let)
                                       # and the match at once (match.py _hit_cap; before, MAX_HITS was checked only at a
                                       # point's end, so a rally had no finite length); [termination] declared from the rules;
