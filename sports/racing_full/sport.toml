@@ -208,6 +208,8 @@ formats = ["passing"]                 # seat: its program (plugin.DefenderSeat =
                                       # (plugin.platform_observe: its own car now, yours L = 2 steps late), its commands
                                       # received like your acts (r = the step the world is at when they arrive, in effect at
                                       # r + L, L = 0 for drive-by-wire) and recorded; a replay applies them
+cpus = 1                              # R.5 (Chi 11-01 / 11-02): measured, not the seat size (16)
+measured = "platseat_1101 (#533): the defender's program takes 0.05 ms a step; on 1 vCPU, 12 passing matches (L1-L4, 3 seeds each) had 0.02 % late replies, at most 1 step late, and 12/12 identical replays; 2 and 16 vCPU gave the same"
 
 [parity]                              # core 0.4.7 (core/parity.py): the platform opponent meets the rule (core/testkit t_parity
 checked = true                        # with the [[asymmetry]] declarations); the instruction, RULES.md and /spec state it

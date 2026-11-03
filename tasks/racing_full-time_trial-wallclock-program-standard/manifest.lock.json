@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:2f21cf2854d7c132b99eca95701c234fd7d14a66517d0f212247fd7e4c31d9bd",
+   "digest": "sha256:b63baea4a71e5c243df12445ce973bd634661185c4d4bb373ee2b41e605f439f",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-4+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:63f6ed97bab03fe435e19de45d5d8c5e38e8d0fd944f9c3369a3533c5d9203b9",
+   "digest": "sha256:484276534e036e28a31c4fea357e78717309c8666919789980de77c45ed01120",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-4+core-0.5"
   }
