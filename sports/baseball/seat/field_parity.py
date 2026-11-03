@@ -14,7 +14,8 @@ LANDING_GAP_S without it, a contact of two of its own parts, or a touch of anoth
   falls    the open loop over the whole trial: which robots fall (World.down / FieldTwin._falls) and when;
   geometry the umpire's tests on random points (touching a base, fair, in the zone, in the play area) equal referee.py's
            and field.py's; the tag's distance (umpire_gpu._tagged) against mj_geomDistance (referee._fielders) on
-           placed pairs of a fielder and a runner.
+           placed pairs of a fielder and a runner that do not overlap (a holding box deep inside the runner's mesh,
+           which the contacts never allow, reads as apart: the points are the mesh's surface).
 The match world's state after the placing (qpos, qvel, the equalities) is the twin's start (FieldTwin.put_state).
 """
 from __future__ import annotations
@@ -42,16 +43,28 @@ TAG_TOL_M = 0.01                                     # the tag distance from poi
 GROUPS = ("legs", "waist", "arms")                   # make_twin.GROUPS
 
 
+RATE_FRAC = 0.95                                     # of the speed limits (rows_of)
 PLAN_STEPS = 2                                       # sport.toml [lowlevel] min_plan_interval_steps: one plan per 20 ms
 
 
-def rows_of(trial: str, chain, k: int, q) -> np.ndarray:
+def rows_of(trial: str, chain, k: int, q, prev) -> np.ndarray:
     """The PLAN_STEPS rows planned at control step k (both sides): the open loop's sines, or the closed loop's
-    q_ref + 0.5 (q_ref - q) with q measured at k."""
+    q_ref + 0.5 (q_ref - q) with q measured at k; inside the joint ranges and within RATE_FRAC of the speed limits
+    from the row before (prev: the last row planned), so the match's arbiter takes the plan as it is (it refuses a
+    plan past them; the twin saturates it)."""
     from bodies.gpu import parity as P
     if trial in ("open", "falls"):
-        return np.stack([P.open_rows(chain, k + j) for j in range(PLAN_STEPS)])
-    return np.stack([P.outer(chain, k + j, q) for j in range(PLAN_STEPS)])
+        rows = [P.open_rows(chain, k + j) for j in range(PLAN_STEPS)]
+    else:
+        rows = [P.outer(chain, k + j, q) for j in range(PLAN_STEPS)]
+    lo, hi = np.asarray(chain.lo), np.asarray(chain.hi)
+    st = RATE_FRAC * np.asarray(chain.rate_limit_rad_s) * chain.control_dt
+    out = []
+    for r in rows:
+        r = np.clip(np.clip(r, prev - st, prev + st), lo, hi)
+        out.append(r)
+        prev = r
+    return np.stack(out)
 
 
 def placing_cpu():
@@ -113,12 +126,16 @@ def cpu_side(trial: str, seconds: float) -> dict:
                         pairs[-1][a].add((ga, gb))
                     elif (b == a or 0 <= b < RM.N) and first_self[a] is None:
                         first_self[a] = len(pairs) - 1
+    prev = [q.copy() for q in q0]
     for k in range(steps):
         if k % PLAN_STEPS == 0:
             for i, a in enumerate(arbs):
-                r = rows_of(trial, chains[i], k, d.qpos[a.qadr])
-                if a.plan(d, list(GROUPS), r, None, None, None, None) is not None:
+                r = rows_of(trial, chains[i], k, d.qpos[a.qadr], prev[i])
+                prev[i] = r[-1]
+                why = a.plan(d, list(GROUPS), r, None, None, None, None)
+                if why is not None:
                     out["refused"] += 1
+                    out.setdefault("why", []).append([k, i, str(why)[:120]])
         ev = W.step(probe)
         out["root"].append([d.qpos[r:r + 7].tolist() for r in root])
         out["joints"].append([d.qpos[a.qadr].tolist() for a in arbs])
@@ -161,11 +178,14 @@ def geometry_cpu(n: int = 4000, seed: int = 0) -> dict:
     cx, cy = 12.0, -20.0                                     # foul ground clear of the others
     W.place(RM.FIELDERS[0], cx, cy, 0.0, stand=False, bat=False)
     tags = []
-    for t in range(60):
+    for t in range(200):
         a = rng.uniform(-math.pi, math.pi)
         r = rng.uniform(0.25, 0.9)
         W.place(6, cx + r * math.cos(a), cy + r * math.sin(a), rng.uniform(-math.pi, math.pi), stand=False, bat=False)
         mujoco.mj_forward(m, d)
+        if any(mujoco.mj_geomDistance(m, d, h, g, 0.2, None) <= 0.0 for h in W.body_geoms[RM.FIELDERS[0]]
+               for g in W.body_geoms[6]):
+            continue                                         # placed overlapping: never so under the contacts
         row = {"qpos": d.qpos.tolist()}
         for side, names in (("glove", RM.GLOVE_GEOMS), ("hand", ("hand",))):
             hand = [m.geom(RM.prefix(RM.FIELDERS[0]) + nm).id for nm in names]
@@ -198,10 +218,12 @@ def gpu_trial(trial: str, cpu: dict, device: str = "cuda:0") -> dict:
     for c, q in zip(chains, q0):
         c.rest_q = q.astype(float)
     root, joints, falls = [], [], []
+    prev = [q.astype(float) for q in q0]
     for k in range(cpu["steps"]):
         if k % PLAN_STEPS == 0:
             q = tw.state()["joint_pos"][0].cpu().numpy()
-            plan = np.stack([rows_of(trial, c, k, q[i]) for i, c in enumerate(chains)], 1)    # (2, 9, 29)
+            plan = np.stack([rows_of(trial, c, k, q[i], prev[i]) for i, c in enumerate(chains)], 1)    # (2, 9, 29)
+            prev = list(plan[-1])
         s = tw.step(torch.tensor(plan[k % PLAN_STEPS], dtype=torch.float32)[None])
         root.append(torch.cat([s["root_pos"][0], s["root_quat"][0]], -1).cpu().numpy())
         joints.append(s["joint_pos"][0].cpu().numpy())
@@ -256,11 +278,12 @@ def geometry_gpu(cpu: dict, device: str = "cuda:0") -> dict:
         d = np.minimum(tw.tag_dist[:, j].cpu().numpy(), DISTMAX)   # mj_geomDistance stops at its distmax
         ref = np.array([r[side] for r in tags])
         ok = ref < DISTMAX
-        e = d[ok] - ref[ok]
-        err += e.tolist()
+        apart = ok & (ref > 0.0)                  # overlapping parts (0 or less): no depth from points, the verdict only
+        err += (d[apart] - ref[apart]).tolist()
         wrong += int(((d[ok] <= UG.TAG_M) != (ref[ok] <= UG.TAG_M)).sum())
     err = np.array(err)
-    out.update(tag_pairs=len(err), tag_err_mean_m=float(err.mean()), tag_err_max_m=float(np.abs(err).max()),
+    out.update(tag_pairs=len(err), tag_verdicts=int(sum((np.array([r[s_] for r in tags]) < DISTMAX).sum()
+                                                         for s_ in ("glove", "hand"))), tag_err_mean_m=float(err.mean()), tag_err_max_m=float(np.abs(err).max()),
                tag_wrong=wrong)
     return out
 
@@ -285,7 +308,7 @@ def run(seconds: float = 2.0, device: str = "cuda:0") -> dict:
     for k in ("touch_diff", "fair_diff", "play_diff", "zone_diff"):
         if g[k]:
             rep["failures"].append(f"geometry: {k} {g[k]}")
-    if g["tag_err_max_m"] > TAG_TOL_M:
+    if g["tag_err_max_m"] > TAG_TOL_M or g["tag_wrong"]:
         rep["failures"].append(f"geometry: tag distance off by {g['tag_err_max_m']:.3g} m > {TAG_TOL_M}")
     return rep
 

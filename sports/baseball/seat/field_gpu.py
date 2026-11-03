@@ -186,9 +186,10 @@ def hand_geoms(m) -> dict:
     return out
 
 
-def body_points(m, i: int, stride: int = 8) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Robot i's collision surface as points in their bodies' frames: every stride-th vertex of its collision meshes
-    (radius 0), its spheres' centres and its cylinders' axes (5 points; radius theirs). (points (P, 3), bodies (P,),
+def body_points(m, i: int, stride: int = 2) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Robot i's collision surface as points in their bodies' frames: every stride-th vertex of its collision meshes,
+    points on its cylinders' surfaces and its boxes' corners (radius 0), its spheres' centres and its capsules' axes
+    (their radius). (points (P, 3), bodies (P,),
     radii (P,))."""
     T_ = mujoco.mjtGeom
     pts, bod, rad = [], [], []
@@ -210,10 +211,17 @@ def body_points(m, i: int, stride: int = 8) -> tuple[np.ndarray, np.ndarray, np.
             r = np.zeros(len(v))
         elif t == T_.mjGEOM_SPHERE:
             v, r = np.zeros((1, 3)), np.array([m.geom_size[g][0]])
-        elif t in (T_.mjGEOM_CYLINDER, T_.mjGEOM_CAPSULE):
+        elif t == T_.mjGEOM_CAPSULE:                     # a swept sphere: its axis with the radius
             h = m.geom_size[g][1]
-            v = np.stack([np.zeros(5), np.zeros(5), np.linspace(-h, h, 5)], 1)
-            r = np.full(5, m.geom_size[g][0])
+            v = np.stack([np.zeros(9), np.zeros(9), np.linspace(-h, h, 9)], 1)
+            r = np.full(9, m.geom_size[g][0])
+        elif t == T_.mjGEOM_CYLINDER:                    # its surface: the side and the two end discs
+            rr, h = m.geom_size[g][0], m.geom_size[g][1]
+            a = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+            side = [(rr * np.cos(x), rr * np.sin(x), z) for x in a for z in np.linspace(-h, h, 5)]
+            ends = [(f * rr * np.cos(x), f * rr * np.sin(x), z) for x in a for f in (0.33, 0.67) for z in (-h, h)]
+            v = np.array(side + ends + [(0, 0, -h), (0, 0, h)])
+            r = np.zeros(len(v))
         elif t == T_.mjGEOM_BOX:
             v = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]) * m.geom_size[g]
             r = np.zeros(8)

@@ -31,7 +31,7 @@ tests/test_gpu_kit.py):
   * the fielders: the ball's holder with a foot on a bag where a forced runner (rules.py _forced: the batter-runner
     short of first, a runner chained from first on short of its next base while the runners behind it are live) has
     not arrived "force_out"; its holding glove or hand within TAG_M of a runner's body off every bag "tag_out" (the
-    distance from the holding boxes to points of the runner's collision surface, every 8th vertex of its collision
+    distance from the holding boxes to points of the runner's collision surface, every 2nd vertex of its collision
     meshes: tag_dist); three outs end the play (no run after the third out).
 Not here (the rules engine's, rules.py, or not judged): the count, walks, strikeouts and the batting order; balks,
 the pitch timer, delays, the fielders' and the catcher's stations; tag-ups after a fly, appeals, the overrun of
