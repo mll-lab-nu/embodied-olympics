@@ -403,6 +403,7 @@ class Partner:
         self.crossing = None
         self.truth = []                  # mode strong: the pitch's true states (t, velocity) so far
         self.glove = None                # mode strong: the catcher's pocket sent this pitch (world x, y, z)
+        self.contact_k = None            # the control step of the swing's planned contact
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -434,6 +435,8 @@ class Partner:
         if g.get("stage") in ("pitch", "play"):
             if ball is not None:                          # mode strong: the ball's truth at every observation
                 self.see_truth(g, ball, t)
+                if g.get("batting") == "you":
+                    self.run_on_contact(g, ball, robots)
                 if g.get("stage") == "pitch" and g.get("batting") != "you":
                     cmds += self.catching(robots, t)
             if look:
@@ -704,7 +707,9 @@ class Partner:
             ax = np.c_[c * tj[:, 3] - s * tj[:, 4], s * tj[:, 3] + c * tj[:, 4], tj[:, 5]]
             sw = kn + 0.536 * ax
             spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / DT]   # the sweet spot's speed per row
-            last = len(tj) - 1
+            last = len(tj) - 1                            # mode strong: a contact within the turn (run_on_contact)
+            if self.mode == "strong":
+                last = min(last, int(round(v["turn_s"] / DT)))
             K0 = np.arange(k + 1, k + 60)
             F = ts[None, :] / DT - (K0[:, None] + 1)      # the bat's row (fraction) per start step and time
             ok = (F >= 0) & (F < last)
@@ -732,19 +737,31 @@ class Partner:
             score[~np.isfinite(dmin) | (speed < 5.0)] = np.inf
             b = int(np.argmin(score))
             if np.isfinite(score[b]) and (best is None or score[b] < best[0]):
-                best = (float(score[b]), float(dmin[b]), vi, int(K0[b]))
+                best = (float(score[b]), float(dmin[b]), vi, int(K0[b]), int(K0[b]) + 1 + int(J[b, i[b]]))
         if best is None or best[1] > 0.045:
             return None
-        _, dist, vi, k0 = best
+        _, dist, vi, k0, kc = best
         if self.swung == (vi, k0):
             return None                                   # the same swing: nothing to send
         if self.swung is not None and k0 <= k + 1:
             return None
-        self.swung = (vi, k0)
+        self.swung, self.contact_k = (vi, k0), kc
         self.log.append({"k": k, "swing": vi, "k0": k0, "miss": round(float(dist), 3),
                          "cross": [round(float(x), 3) for x in p[1:]], "t_cross": round(self.t_cross, 3)})
         return {"type": "plan", "entity": g["batter"], "groups": ["waist", "arms"],
                 "q": self.variants[vi]["rows"].tolist(), "k0": int(k0)}
+
+    def run_on_contact(self, g, ball, robots):
+        """Mode strong: the batter off for first as soon as its true ball leaves the bat out to the field (its swing
+        sent, the planned contact step at most 2 ahead), not when the game reports the batted ball: the legs take over
+        within a few rows of the turn's end (the contact is within the turn, swing_cmd). Later, from the
+        follow-through's twist, the batter falls or goes over the power cap (bench: _out/runstart.py)."""
+        b = g.get("batter")
+        if self.swung is None or self.contact_k is None or b in self.goals or self.k < self.contact_k - 2:
+            return
+        if ball.get("held_by") is None and float(ball["vel"][0]) > 1.0:
+            x, y = self.field.bases[1]
+            self.goals[b] = (x, y, 1)
 
     def running(self, g, robots) -> list:
         """The runners, the lead runner first: the batter-runner to first, a forced runner to the next base, one that
