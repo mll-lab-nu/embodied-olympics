@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:2f46f453492aff016ed17c8d3c8775ecfd6a439e271b8d320cbbd5af707612a9",
+   "digest": "sha256:8c8e0a73e9bb154ef4e9f2c834e6c734a59fd2610b116ea314c984ca1ef710de",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21a+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:7ae824830f5b9daac9adf8036ccb9cd82807a2efaa2b64508425e70281bc90b9",
+   "digest": "sha256:e20c741bcf83f22366e33b1f5f0e931413df37948c61d581430945c5e613f8e9",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3f2795b6b8c929d0f06a6fac5338abbdeef71c6143ff6d798881c4864a8c6dd4",
+   "digest": "sha256:fdd5334bcd0804e56af64a743f85bef1bbd2fc1850975292eb931dea796d7ba9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-21a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:5907d46eef62a6793d91663b860dcfb9ab1c82d47a7af3f798fc4cb569bbb269",
+   "digest": "sha256:1b1e23765af51095f7b329a403731a468f9fd871a1fd39d205b88a13afdc2e1c",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cc55d9c1c2c508be5fb8850230a0124104f494d28a2f9b842b485c1ec9ccce1c",
+   "digest": "sha256:00d2786f90e45453925961d7e95afd36e24dbbdd50d8d5e68f7c0dbe6e70bd40",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21a+core-0.2"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:851ed659be857dae24b282d0ec47dfd15c4fe4f64b9cad3d14c7c0300a878ae8",
+   "source": "sha256:bf98aae97c473663eb6e7676524d25bb0dda00ec7ab95ed90b27084f9190bb93",
    "stale": null
   },
   "resolver": "framework.task.lock",

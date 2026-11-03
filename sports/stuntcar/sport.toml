@@ -422,6 +422,13 @@ track = "engineer"                    # gen-2 Task A (official 10-23): the trick
 id = "stuntcar-trickopen-wallclock-program-lowlevel-standard"
 format = "trickopen"
 action_level = "low"
+[[tasks]]
+track = "engineer"                    # PERSIST4 (Chi 11-03): the trick show's persistent release for the Persistent
+                                      # Championship (a solo series: one line per entrant, its work carried from run to run)
+id = "stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
+format = "trickopen"
+action_level = "low"
+continuity = "persistent"
 # gen-2 Task B (the distance flight, stuntcar-distanceflight-wallclock-program-lowlevel-standard) has no task in the
 # first release (Chi 11-01: the trick show only); its format stays playable as a preview
 

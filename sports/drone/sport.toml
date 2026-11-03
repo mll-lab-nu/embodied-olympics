@@ -554,6 +554,15 @@ action_level = "low"
 agent_timeout_s = 9000                # PREP1H (Chi 11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (Chi 11-03, D20): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
+track = "engineer"                # PERSIST4 (Chi 11-03): the time trial's persistent release for the Persistent
+                                  # Championship (a solo series: one line per entrant, its work carried from run to run)
+id = "drone-racing-wallclock-program-lowlevel-persistent-standard"
+format = "racing"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 9000                # PREP1H (Chi 11-03): as the fresh Engineer time trial, 1 h of preparation
+timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
+[[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-duel-wallclock-program-standard"
 format = "duel"

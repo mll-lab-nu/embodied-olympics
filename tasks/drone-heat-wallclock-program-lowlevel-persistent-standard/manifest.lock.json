@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9adb326571b12a4788b91ac806330f6fc5f395ddfe78f7882748f4e89228608f",
+   "digest": "sha256:7eb791ee17ef8687d263d951f805277fef8838a24d963b41cb132db4e594b66a",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21a+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:a1b598037d22699dd9a79fa16ffd54b5d91b06da1e0aef8f6d332e5002665649",
+   "digest": "sha256:f82cecf0f536ebe8a88bd7eec2d942864b5359784b670f5c0a4fb2511c1f18b9",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:76466ffd2d323362d81e1e333a26b79aa1832432337b57454296a1f783659e71",
+   "digest": "sha256:7914a009b380ff41365b5b0e402d64911c58c359fd9cbdd6a4e55f1432119629",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-21a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:f2e724c5eb838298d5f64a7db5045e04f2b83cec8623ded611ebe608d2af809d",
+   "digest": "sha256:77217831b2990e63102143555c067cde4bd586b3d4411927fa9239402643273d",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cc55d9c1c2c508be5fb8850230a0124104f494d28a2f9b842b485c1ec9ccce1c",
+   "digest": "sha256:00d2786f90e45453925961d7e95afd36e24dbbdd50d8d5e68f7c0dbe6e70bd40",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21a+core-0.2"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:851ed659be857dae24b282d0ec47dfd15c4fe4f64b9cad3d14c7c0300a878ae8",
+   "source": "sha256:bf98aae97c473663eb6e7676524d25bb0dda00ec7ab95ed90b27084f9190bb93",
    "stale": null
   },
   "resolver": "framework.task.lock",
