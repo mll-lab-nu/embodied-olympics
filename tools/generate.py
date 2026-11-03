@@ -839,6 +839,21 @@ def seat_cpus(d, t) -> int:
     return n
 
 
+def seed_cell(d, t) -> str:
+    """The hidden seed cell an official match of the task draws from: "<format>/L<level>" for a format with one level,
+    or with several levels and a declared official one (sport.toml [formats.<format>] official_level: the level the
+    official board plays; its sub-cell's references carry the level to the Run), else the format's whole cell."""
+    fmt = d["formats"][t["format"]]
+    levels = [int(x) for x in (fmt.get("levels") or [])]
+    lv = fmt.get("official_level")
+    if lv is not None:
+        if isinstance(lv, bool) or not isinstance(lv, int) or lv not in levels:
+            raise ValueError(f"{d['sport']['name']}: [formats.{t['format']}] official_level = {lv!r}: one of its "
+                             f"levels {levels}")
+        return f"{t['format']}/L{lv}"
+    return f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"]
+
+
 def taskspec(d, t, tid) -> dict:
     """The task's runtime options file for the core (schema ro-taskspec/1, environment/sim/taskspec.json; the Task's
     own TaskSpec v1 is taskspec.json at the task's root, task_files). `timing` holds what the sim service runs with (sim_env): prepare_s
@@ -871,7 +886,7 @@ def taskspec(d, t, tid) -> dict:
             "deliverables": task_spec.deliverables(opts["final_program"], persistent=continuity(t) == "persistent"),
             "practice": None if dw is None else {"opponents": list(dw["opponents"]), "max_worlds": dw["max_worlds"],
                                                  "truth": pkg_open(d, t)},
-            "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+            "seed_cell": seed_cell(d, t),
             # the Engineer seat's preset platform policies ([seat.low] policies; only an Engineer task has the key)
             **({"policies": list(seat_policies(d, t))} if seat_policies(d, t) is not None else {})}
 
@@ -1325,7 +1340,7 @@ def task_context(d, t, tid) -> dict:
         "practice_tree": practice_tree_rel(d, t), "facts": fct,
         "facts_source": (task_facts.load(d["sport"]["name"]) or {}).get("source"),
         "facts_stale": task_facts.stale(d["sport"]["name"]),
-        "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+        "levels": levels, "seed_cell": seed_cell(d, t),
         "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
         # the Athlete's skills: [modes.high] skills, else the probed action types, else the skills the low level
         # withholds ([modes.low] forbidden: "the Athlete track's skills")

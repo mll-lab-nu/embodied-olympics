@@ -153,6 +153,8 @@ opponent = false                      # solo: success = at least one finished ro
 success = { score_at_least = 1 }
 result_text = "your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0"
 levels = [1, 2, 3]                    # the circuit level (RCB_LEVEL; default 1)
+official_level = 2                    # Chi 11-03: the official time trial (fresh and persistent) draws from racing/L2,
+                                      # the level of the heats and the final (TaskSpec seeds.cell racing/L2)
 [formats.duel]                        # successive final races, level 2, one shared airspace
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot in heat 1; heat 2 swapped, then a seeded lot
@@ -161,11 +163,13 @@ first_meaning = "the pilot that starts from the left slot in heat 1 (heat 2 swap
 seats = ["A", "B", "C", "D"]
 first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost slot in heat 1; one slot further each heat
 first_meaning = "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
+points = [1, 2, 3, 4]                 # F9U C.6.5.3: the points per heat place, fewer first (TaskSpec scoring.points)
 [formats.heat]                        # revision 14 (Chi 11-01, plan 1): a qualifying heat of three drones (the heats of the
 seats = ["A", "B", "C"]               # multi-drone competition: time trial -> two heats of three -> a four-drone final =
 first = ["A", "B", "C"]               # format race); the race kind's rules: three heats from rotated start slots, F9U
                                       # points 1-2-3 per place, fewer is better; level 2
 first_meaning = "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
+points = [1, 2, 3]                    # F9U C.6.5.3 for three: the points per heat place, fewer first
 [formats.match]                       # against the peer pilot (seat "opponent", D11; opponent_pilot.PeerPilot); success = winning the event
 seats = ["A"]
 opponent = true
@@ -531,8 +535,8 @@ seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "1603401558529d0098b3b6920eb6b4439e44683a0aaee9777881e2b6e8cac08d"
-counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race" = 20, "racing/L1" = 20, "racing/L2" = 20, "racing/L3" = 20 }
+sha256 = "280ae56b10b8fab70575ef2cd13aaa7189d6da0fb5f88123b3a08bcd2ac657c2"
+counts = { "duel" = 20, "heat" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race" = 20, "racing/L1" = 20, "racing/L2" = 20, "racing/L3" = 20 }
 
 [golden]
 episodes = "golden"
@@ -574,6 +578,15 @@ action_level = "low"
 agent_timeout_s = 9000                # PREP1H (Chi 11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (Chi 11-03, D20): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
 [[tasks]]
+track = "engineer"                # DRONELOCK (Chi 11-03, KOSTRAT #635): the final's persistent release for the Persistent
+                                  # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
+id = "drone-race-wallclock-program-lowlevel-persistent-standard"
+format = "race"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 9000                # as the fresh Engineer task (PREP1H, Chi 11-03 D20: 1 h of preparation)
+timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
+[[tasks]]
 track = "athlete"
 id = "drone-heat-wallclock-program-standard"
 format = "heat"
@@ -585,6 +598,15 @@ format = "heat"
 action_level = "low"
 agent_timeout_s = 9000                # PREP1H (Chi 11-03): 1 h of preparation + the match phase of before (MATCH_TIMEOUT_S 5400 s, unchanged; default 7200 = 30 min + 5400)
 timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }   # PREP1H (Chi 11-03, D20): the Engineer track prepares 1 h (the Athlete tasks: [timing] 30 min)
+[[tasks]]
+track = "engineer"                # DRONELOCK (Chi 11-03, KOSTRAT #635): the heat's persistent release for the Persistent
+                                  # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
+id = "drone-heat-wallclock-program-lowlevel-persistent-standard"
+format = "heat"
+action_level = "low"
+continuity = "persistent"
+agent_timeout_s = 9000                # as the fresh Engineer task (PREP1H, Chi 11-03 D20: 1 h of preparation)
+timing = { start_timeout_s = 3600, prepare_timeout_s = 3600 }
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-match-wallclock-program-standard"
@@ -643,6 +665,10 @@ checked = true                        # with the [[asymmetry]] declarations); th
                                       # (workers = RO_CAMERA_WORKERS, procs = RO_CAMERA_PROCS, threads = LP_NUM_THREADS).
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
-min_world_vcpu = { racing = 4, duel = 4, match = 4, race = 6 }   # VCPUMIN 10-31, measured on the x1 FPV world
-                                      # (#488 38b8574d3, numquads 2); racing / duel / match: 4 is the fewest tested
-min_render = { racing = { workers = 2, procs = 1, threads = 1 }, duel = { workers = 2, procs = 1, threads = 1 }, match = { workers = 2, procs = 1, threads = 1 }, race = { workers = 2, procs = 1, threads = 1 } }
+min_world_vcpu = { racing = 4, duel = 4, match = 4, race = 6, heat = 6 }   # VCPUMIN 10-31, measured on the x1 FPV
+                                      # world (#488 38b8574d3, numquads 2); racing / duel / match: 4 is the fewest tested;
+                                      # heat (three drones): DRONEMULTI 11-01, x1, L = 2, seats pinned to 8 cores each, on
+                                      # EPYC 7V13 (Zen 3, slower per thread than Turin): 6 the fewest stable (late frames
+                                      # 0.003-0.005 %, no late acts, world lag p99 <= 1.2 ms), 4 marginal (0.05 %); the task's render
+                                      # settings (2 workers, 1 proc, LP_NUM_THREADS 2)
+min_render = { racing = { workers = 2, procs = 1, threads = 1 }, duel = { workers = 2, procs = 1, threads = 1 }, match = { workers = 2, procs = 1, threads = 1 }, race = { workers = 2, procs = 1, threads = 1 }, heat = { workers = 2, procs = 1, threads = 2 } }
