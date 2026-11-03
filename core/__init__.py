@@ -4,7 +4,15 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.18"  # 0.5.18 (HSLFIX, Chi 11-02): an act batch's act that the action layer refuses (400: a bad value,
+VERSION = "0.5.19"  # 0.5.19 (PERSISTFEED 11-02, numbered after HSLFIX's 0.5.18; Chi: a persistent series shows each seat its previous match): replay
+# worlds (core/replayworld.py): the previous match's recording (the episode's replayed rows, the header naming the world
+# seed it played, never a hidden seed) rebuilt and played back step by step, as core.episode.replay drives it: seek to
+# any time (backwards = from the start), step, the cameras of the seat it played (the match's observation path), a
+# spectator still, the full recorded state. No program of either side runs and no act is taken: a recording, never an
+# opponent. Served by the practice service (POST /replay/new with the file as the body, at most 512 MiB, then
+# /replay/<op>; counts as an open world; ground truth in every task, the match being over) and by the sandbox
+# (ro_practice.replay()); `game replay open|seek|step|observe|view|truth|info|close`. No match, replay or score changes.
+# 0.5.18 (HSLFIX, Chi 11-02): an act batch's act that the action layer refuses (400: a bad value,
 # e.g. a joint target out of the schema's range; 409: a robot that cannot act now) is refused alone, its result carries
 # the error (code invalid / refused), the batch's other acts take effect; only a batch whose every act is refused is
 # refused as a whole (as before). Before, one out-of-range value refused the whole batch (a model match: 1435 refused

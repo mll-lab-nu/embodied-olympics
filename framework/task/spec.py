@@ -289,7 +289,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                                      "lead_s": defaults.get("timing.lead_s")},
                    "prepare_s": tm["prepare_s"], "wall_cap_s": wall_cap,
                    "heartbeat": {"max_stall_s": defaults.get("timing.heartbeat_max_stall_s")},
-                   "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
+                   "grace_s": defaults.get("post_match.persistent_grace_s" if ctx.get("continuity") == "persistent"
+                                           else "timing.grace_s"),
+                   "clock_s": tm["clock_s"] if not realtime else None},
         "termination": termination,
         "action": {"layer_delay_steps": L,
                    "in_flight_per_robot": in_flight(L),
@@ -346,7 +348,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
-        "deliverables": deliverables(opts.get("final_program", "optional")),
+        "deliverables": deliverables(opts.get("final_program", "optional"),
+                                     persistent=ctx.get("continuity") == "persistent"),
         # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
@@ -423,15 +426,23 @@ def machine_parts(m: dict) -> dict:
             "practice_players": int(m["practice_players"]["count"]) * int(m["practice_players"]["vcpu_each"])}
 
 
-def deliverables(final_program: str) -> dict:
+def deliverables(final_program: str, persistent: bool = False) -> dict:
     """TaskSpec `deliverables`: the option final_program, and for post_match (the default, decided 10-24) the
     post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
-    (defaults.toml [post_match]) and its text (instruction.post_match_text)."""
+    (defaults.toml [post_match]) and its text (instruction.post_match_text). A persistent Task's request also asks for
+    the seat's diagnosis of the match (diagnosis_file; PERSISTIMPL 11-02, mechanism B) in a window of its own
+    (persistent_window_s, time only: Chi 11-02), and its seats live longer after the match (persistent_grace_s)."""
     out = {"final_program": final_program}
     if final_program == "post_match":
         from .instruction import post_match_text  # noqa: PLC0415
-        pm = {"file": str(defaults.get("post_match.file")), "window_s": float(defaults.get("post_match.window_s")),
-              "token_budget": int(defaults.get("post_match.token_budget"))}
+        if persistent:      # Chi 11-02: 10 minutes for both steps, time only (no token budget)
+            pm = {"file": str(defaults.get("post_match.file")),
+                  "window_s": float(defaults.get("post_match.persistent_window_s")),
+                  "diagnosis_file": str(defaults.get("post_match.diagnosis_file"))}
+        else:
+            pm = {"file": str(defaults.get("post_match.file")),
+                  "window_s": float(defaults.get("post_match.window_s")),
+                  "token_budget": int(defaults.get("post_match.token_budget"))}
         pm["text"] = post_match_text(pm)
         out["post_match"] = pm
     return out
