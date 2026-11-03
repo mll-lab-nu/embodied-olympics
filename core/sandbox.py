@@ -10,6 +10,8 @@ full control. In the seat: `import ro_practice` (a thin module that puts this tr
     o = w.observe(truth=True)               # the match's observation (camera images) + ground truth
     t = w.truth()                           # ground truth: e.g. the ball's position, velocity and spin
     w.reset(); w.close()
+    p = rp.replay()                         # core 0.5.19, a persistent series: your previous match played back here
+                                            # (seek(t=...), step(n), observe(), spectator(), truth(); `game replay`)
     w.match                                 # the sport's world object itself (its MuJoCo model / data, its referee):
                                             # read or change anything in YOUR practice world
     r = rp.rehearsal(seed=0, slowdown=1, cameras=False)   # core 0.5.4, real-time sports: a world that runs by itself
@@ -172,6 +174,60 @@ class World:
 
 def new(seed: int = 0, opponent: str = "none", scene: dict | None = None, first: str | None = None) -> World:
     return World(seed, opponent, scene, first)
+
+
+class Replay:
+    """core 0.5.19 (PERSISTFEED): your previous match of a persistent series, played back in this process
+    (core/replayworld.py; the file /app/series/prev/replay.jsonl.gz). Methods as `game replay`: info(), seek(t=..., k=...),
+    step(n), observe(query), spectator() (PNG bytes), truth(); .match is the replayed world (read anything in it)."""
+
+    def __init__(self, path: str | None = None):
+        from core.replayworld import DEFAULT_PATH, ReplayWorld
+        plugin, _cfg_unused = _cfg()
+        t0 = time.monotonic()
+        self.w = ReplayWorld(plugin, path or DEFAULT_PATH)
+        _log("replay", build_s=round(time.monotonic() - t0, 3))
+
+    def info(self) -> dict:
+        return self.w.info({})
+
+    def seek(self, t: float | None = None, k: int | None = None, truth: bool = False) -> dict:
+        _log("replay_seek", truth=bool(truth))
+        return self.w.seek({**({"k": int(k)} if k is not None else {"t": float(t or 0.0)}), "truth": bool(truth)})
+
+    def step(self, n: int = 1, truth: bool = False) -> dict:
+        return self.w.step({"n": int(n), "truth": bool(truth)})
+
+    def observe(self, query: dict | None = None, truth: bool = False) -> dict:
+        _log("replay_observe", truth=bool(truth))
+        return self.w.observe({"truth": bool(truth), **({"query": query} if query is not None else {})})
+
+    def spectator(self, width: int | None = None, height: int | None = None) -> bytes:
+        return self.w.spectator_png(width, height)
+
+    def truth(self) -> dict:
+        _log("replay_truth", truth=True)
+        return self.w.truth_of()
+
+    @property
+    def match(self):
+        return self.w.m
+
+    def close(self):
+        if getattr(self, "w", None) is not None:
+            self.w.close()
+            self.w = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+
+def replay(path: str | None = None) -> Replay:
+    """Your previous match of a persistent series, played back here (see Replay)."""
+    return Replay(path)
 
 
 class Rehearsal:

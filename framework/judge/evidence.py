@@ -74,8 +74,14 @@ def _json(path: Path):
         return None
 
 
+# the fields of a command row the judge reads (its kind, time, seat and step; review.py, verdict.py): a long realtime
+# match has 400 000-700 000 command rows of ~1.4 kB, which held whole took GBs of the Judge's memory (REPLAYOOM 11-02)
+CMD_FIELDS = ("ev", "ts", "wall", "src", "trust", "seat", "k")
+
+
 def read_episode(path: Path, kinds=EPISODE_KINDS) -> list:
-    """The episode rows of the kinds the judge reads, in file order (a torn last line is skipped)."""
+    """The episode rows of the kinds the judge reads, in file order (a torn last line is skipped); a command row
+    keeps only CMD_FIELDS."""
     want = {k.encode() for k in kinds}
     rows = []
     with open(path, "rb") as f:
@@ -84,9 +90,12 @@ def read_episode(path: Path, kinds=EPISODE_KINDS) -> list:
             if not m or m.group(1) not in want:
                 continue
             try:
-                rows.append(json.loads(line))
+                r = json.loads(line)
             except ValueError:
                 continue
+            if m.group(1) == b"cmd" and isinstance(r, dict):
+                r = {k: r[k] for k in CMD_FIELDS if k in r}
+            rows.append(r)
     return rows
 
 

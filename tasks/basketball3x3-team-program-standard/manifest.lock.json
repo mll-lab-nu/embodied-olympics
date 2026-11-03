@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f41c6470dd43adfbafbc834c03af712053d84773f6efca3403569961715e1fa3",
+   "digest": "sha256:0f3aacad448f9148d32ece7531fc9b2fc504906403ff8d0cfb9ab1a39ae8cd2a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:70764275318b8b5b7e7647765cf8981837ff10da2f0b417b81ee683d5a111ee5",
+   "digest": "sha256:b74f97dd44474e6c4f130f99e824b0bb0afb4072f62b3fa52121ce7644ae9025",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,10 +21,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:58bf0fd22b50975f671e272b47523aedaaf450f49485176deae1802bab1ebea8",
+   "digest": "sha256:8e86e6d42072af69ead4fcdbda6a7385f0d7638d72167b7b015a247bf5bcfc59",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2e9c148d934ddf1c2442f67a8c3014e4d8fae9e1da1a5c449af8a6121a026c84",
+   "digest": "sha256:80372d541af8e317c6c219bb47d05317e47aee57f9daa1e53ed584fa460b0d9c",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8e427583d5251a5f32ad314d56e8d607a7a166e8652af520ff6d9f06a8043646",
+  "digest": "sha256:a6531c73f6ecd3c7f792dd7bc7c153590e97a88456d74d4d92c19ef292d4c942",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -100,10 +100,6 @@
    {
     "path": "seat_resources.disk",
     "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources",
-    "why": "no seat pool ([pool]): the player container's own limits"
    },
    {
     "path": "practice",
@@ -131,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-engineer",
  "taskspec": {
-  "digest": "sha256:0b45c6c05680c2778ece27571e39466a84787ffc6120c0a3080850cd867577d3",
+  "digest": "sha256:bfb9b01493ab83300fecb2fae7b2f7bce7ee774418dcc8796961b1b545b33eb2",
   "path": "taskspec.json"
  }
 }

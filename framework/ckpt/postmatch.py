@@ -31,6 +31,7 @@ this module then counts that agent as asked (`woken`), not as gone.
 
     settings(task) -> dict | None              the Task's post-match step (None: off)
     submission(run_dir, seat, file) -> dict
+    diagnosis(run_dir, seat, file, end) -> dict   a persistent seat's DIAGNOSIS.md (mechanism B, record only)
     check(run_dir, seat, task=None, play=None, run_check=True, **kw) -> dict
     run(run_dir, seats, task, ...) -> dict     every model seat; writes controllers/postmatch.json
 """
@@ -92,7 +93,7 @@ def settings(task) -> dict | None:
         return None
     pm = d.get("post_match") or {}
     return {"file": str(pm.get("file") or DEFAULT_FILE), "window_s": pm.get("window_s"),
-            "token_budget": pm.get("token_budget")}
+            "token_budget": pm.get("token_budget"), "diagnosis_file": pm.get("diagnosis_file")}
 
 
 def _local(run_dir: Path, seat: str, file: str) -> Path:
@@ -154,6 +155,20 @@ def submission(run_dir: Path, seat: str, file: str = DEFAULT_FILE) -> dict:
     if entry is None:
         return {**out, "status": "invalid", "error": "no entry (the command that starts the program)"}
     return {**out, "status": "submitted"}
+
+
+def diagnosis(run_dir: Path, seat: str, file: str, end: float | None) -> dict:
+    """A persistent seat's match diagnosis (PERSISTIMPL 11-02, mechanism B: deliverables.post_match.diagnosis_file),
+    as collected after the post-match window: {path, status: written | missing, bytes, sha256, written: post_match |
+    during_match | carried (the line's earlier file, unchanged)}. A record only: it never touches the match, the
+    fielded program or the playable check; the file reaches the next match with the carried workspace."""
+    p = _local(run_dir, seat, file)
+    if not p.is_file():
+        return {"path": file, "status": "missing"}
+    raw = p.read_bytes()
+    sha = hashlib.sha256(raw).hexdigest()
+    return {"path": file, "status": "written", "bytes": len(raw), "sha256": sha,
+            "written": written_when(run_dir, seat, file, sha, end)}
 
 
 def declaration(sub: dict) -> dict:
@@ -295,6 +310,8 @@ def check(run_dir: Path, seat: str, task=None, play=None, run_check: bool = True
            "usage_after_end": usage_after_end(run_dir, seat, end),
            "window_s": (st or {}).get("window_s"), "token_budget": (st or {}).get("token_budget"),
            "playable": None, "reason": None, "fallback": None}
+    if (st or {}).get("diagnosis_file"):
+        rec["diagnosis"] = diagnosis(run_dir, seat, st["diagnosis_file"], end)
     if not run_check:
         rec["checked"] = False
         return rec

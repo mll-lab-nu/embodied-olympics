@@ -97,6 +97,8 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = 65536
+REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
+REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
 ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
 TURN_MSG = ("the development world is closed during the opponent's turn (your chess clock does not run then, so all "
@@ -113,12 +115,28 @@ CLOSED_MSG = ("the development world is closed: this task's development access w
 PRACTICE_PLAYER = "practice_player"       # the practice player's opponent name, the same in every sport
 
 
-def practice_player_decl(decl: dict) -> dict | None:
-    """sport.toml [devworld.practice_player] (the black-box practice player), with its defaults, or None."""
+def practice_player_decl(decl: dict, name: str | None = None) -> dict | None:
+    """sport.toml [devworld.practice_player] (the black-box practice player), with its defaults, or None; name: one of
+    its variants (core 0.5.17: [devworld.practice_player.variants.<name>], more practice players served by the same
+    container, each its own practice opponent; its keys over the practice player's), None if it has none of that name."""
     n = (decl.get("devworld") or {}).get(PRACTICE_PLAYER)
     if not isinstance(n, dict):
         return None
-    return {"every": 5, **n, "name": PRACTICE_PLAYER}
+    base = {k: v for k, v in n.items() if k != "variants"}
+    if name is None or name == PRACTICE_PLAYER:
+        return {"every": 5, **base, "name": PRACTICE_PLAYER}
+    v = (n.get("variants") or {}).get(name)
+    if not isinstance(v, dict):
+        return None
+    return {"every": 5, **base, **v, "name": str(name)}
+
+
+def practice_player_names(decl: dict) -> list[str]:
+    """The practice opponents the black-box practice player container serves: practice_player and its variants."""
+    n = (decl.get("devworld") or {}).get(PRACTICE_PLAYER)
+    if not isinstance(n, dict):
+        return []
+    return [PRACTICE_PLAYER, *[str(k) for k in (n.get("variants") or {})]]
 
 
 # ---------------------------------------------------------------------------------------------- default sport hooks
@@ -127,7 +145,7 @@ def default_config(cfg, seat, opponent, seed, scene, pp=None):
     scripted opponent, and a sport's practice_config takes the other side's robots off the field; "L<n>" -> level n;
     "self" -> unchanged: the seat drives every seat; "practice_player" -> no scripted opponent, the practice player
     drives the seats that are not yours); the format unchanged."""
-    if opponent == "none" or (pp is not None and opponent == pp):
+    if opponent == "none" or (pp is not None and opponent in ((pp,) if isinstance(pp, str) else pp)):
         level = None
     elif opponent == "self":
         level = cfg.level
@@ -198,9 +216,9 @@ class PracticeWorld(Views):
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)
         self.mine = tuple(seats_of(hs, self.cfg, seat, opponent))
-        nd = practice_player_decl(self.decl)                 # the black-box practice player plays the seats nobody else drives
+        nd = practice_player_decl(self.decl, opponent)       # the black-box practice player plays the seats nobody else drives
         self.pp_seats, self.pp, self.pp_info = (), None, None
-        if nd is not None and opponent == nd["name"]:
+        if nd is not None:
             if self.protocol != "realtime":
                 raise Refused("the practice player plays real-time sports only (for now)", 409)
             self.pp = pp_mod.connect()
@@ -208,6 +226,8 @@ class PracticeWorld(Views):
                 raise Refused("this practice service has no practice player (no practice player container in this task)", 409)
             self.pp_seats = tuple(s for s in self.cfg.seats if s not in self.mine)
             self.pp_world = secrets.token_hex(6)
+            self.pp_name = nd["name"]
+            self.pp_begin_timeout = float(nd["begin_timeout_s"]) if nd.get("begin_timeout_s") else None
             self.pp_every = int(nd["every"])
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
@@ -285,9 +305,9 @@ class PracticeWorld(Views):
                                   len(cfg.side_list()) > 1 else "first: this sport takes it in scene "
                                   "({\"scene\": {\"first\": \"you\" | \"opponent\"}}), if at all (GET /)")
                 cfg = dataclasses.replace(cfg, first=first)
-            nd = practice_player_decl(spec_mod.load(plugin))
+            names = practice_player_names(spec_mod.load(plugin))
             cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                     else default_config(cfg, seat, opponent, seed, scene, pp=nd["name"] if nd else None))
+                     else default_config(cfg, seat, opponent, seed, scene, pp=names or None))
         cfg_p = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         hs = getattr(sport, "practice_seats", None)
         mine = tuple(seats_of(hs, cfg_p, seat, opponent))
@@ -505,8 +525,20 @@ class PracticeWorld(Views):
         return json.loads(json.dumps(sp, default=float))
 
     def pp_begin(self, seed):
-        for s in self.pp_seats:
-            self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
+        """Each practice player seat's /begin (its variant by name); a failure refuses the world with the reason."""
+        try:
+            for s in self.pp_seats:
+                if self.pp_name == PRACTICE_PLAYER:
+                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s))
+                else:
+                    self.pp.begin(self.pp_world, s, int(seed), self.pp_spec(s), player=self.pp_name,
+                                  timeout=self.pp_begin_timeout)
+        except Exception as exc:  # noqa: BLE001  (its container's reason: e.g. not installed, busy)
+            try:
+                self.pp.end(self.pp_world)
+            except Exception:  # noqa: BLE001
+                pass
+            raise Refused(f"the practice player {self.pp_name} could not begin: {str(exc)[:300]}", 409) from None
 
     def pp_view(self, seat) -> dict:
         """The practice player's view (core/local.py's form): {"state": the match's `now` of its seat + the step, "observation":
@@ -696,8 +728,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
         if len(mine) != 1:
             raise Refused("a realtime practice world has one seat of yours (not opponent self)")
-        nd = practice_player_decl(spec_mod.load(plugin))
-        if nd is not None and opponent == nd["name"]:
+        nd = practice_player_decl(spec_mod.load(plugin), opponent)
+        if nd is not None:
             raise Refused(f"the practice player ({nd['name']}) plays in synchronous worlds only (no realtime rehearsal "
                           "against it yet)", 409)
         fx = taskspec.fixture(cfg_p.seats, env)
@@ -806,6 +838,46 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
                 conn.send((500, {"error": f"practice world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
     finally:
         w.close()
+
+
+def _replay_proc(conn, plugin, path):
+    """A replay world's process (core/replayworld.py): build it from the uploaded file, then answer messages."""
+    taskspec.process_default("OMP_NUM_THREADS", "1")
+    try:
+        from .replayworld import ReplayWorld
+        w = ReplayWorld(plugin, path)
+        conn.send((200, w.info({})))
+    except Refused as exc:
+        conn.send((exc.code, {"error": str(exc)}))
+        return
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        conn.send((500, {"error": f"the replay world did not start: {type(exc).__name__}: {str(exc)[:300]}"}))
+        return
+    try:
+        while True:
+            try:
+                msg = conn.recv()
+            except EOFError:
+                return
+            if msg is None:
+                return
+            op, body = msg
+            try:
+                if op not in REPLAY_OPS:
+                    raise Refused(f"a replay world answers {', '.join(REPLAY_OPS)}", 404)
+                conn.send((200, getattr(w, op)(body)))
+            except Refused as exc:
+                conn.send((exc.code, {"error": str(exc)}))
+            except Exception as exc:  # noqa: BLE001
+                traceback.print_exc()
+                conn.send((500, {"error": f"replay world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
+    finally:
+        w.close()
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 # ---------------------------------------------------------------------------------------------- the service
@@ -993,14 +1065,63 @@ class Worlds:
         except (urllib.error.URLError, OSError) as e:
             return 502, json.dumps({"error": f"the realtime practice world did not answer: {e}"}).encode()
 
+    def replay_new(self, src) -> tuple:
+        """core 0.5.19: POST /replay/new with a replay file as the body (the previous match of a persistent series,
+        /app/series/prev/replay.jsonl.gz): a replay world (core/replayworld.py) in its own process -> its id. It plays
+        the recording back only (no acts), so it shows ground truth in every task: the match is over."""
+        import tempfile
+        self.refuse_closed()
+        self.reap()
+        self.count("replay_new", {})
+        with self.lock:
+            if len(self.w) >= self.max:
+                return 429, {"error": f"at most {self.max} practice worlds at a time (replay worlds count): close one "
+                             "first", "open": list(self.w)}
+            wid = secrets.token_hex(6)
+            self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": "replay",
+                           "seed": None, "realtime": False, "replay": True}
+        fd, path = tempfile.mkstemp(prefix="replay-", suffix=".jsonl.gz")
+        with os.fdopen(fd, "wb") as f:
+            src(f)
+        ctx = mp.get_context(taskspec.setting("PRACTICE_START_METHOD"))
+        a, b = ctx.Pipe()
+        p = ctx.Process(target=_replay_proc, daemon=True, args=(b, self.plugin, path))
+        p.start()
+        b.close()
+        ok = a.poll(float(taskspec.setting("PRACTICE_START_S")) + 120.0)    # + the file's scan
+        try:
+            code, out = a.recv() if ok else (500, {"error": "the replay world did not start in time"})
+        except (EOFError, OSError):
+            code, out = 500, {"error": "the replay world's process ended while starting (see the service log)"}
+        if code != 200:
+            with self.lock:
+                self.w.pop(wid, None)
+            p.join(2)
+            if p.is_alive():
+                p.kill()
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+            return code, out
+        with self.lock:
+            self.w[wid].update(proc=p, conn=a)
+        return 200, {"id": wid, **out}
+
     def call(self, op, body):
         self.refuse_closed()
-        if (op == "truth" or body.get("truth")) and not self.truth:
-            raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
-        self.count(op, body)
         wid = str(body.get("id"))
         with self.lock:
             x = self.w.get(wid)
+        replay = bool(x and x.get("replay"))
+        if x is not None and replay and op not in REPLAY_OPS:
+            return 409, {"error": "a replay world plays back the recorded match: it answers /replay/info, seek, step, "
+                                  "observe, spectator and truth"}
+        if x is not None and not replay and op not in ("set", "step", "observe", "truth"):
+            return 404, {"error": "/replay/... takes the id of a replay world (POST /replay/new)"}
+        if (op == "truth" or body.get("truth")) and not self.truth and not replay:
+            raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
+        self.count(("replay_" if replay else "") + op, body)
         if x is None or x.get("conn") is None:
             return 404, {"error": f"no such practice world (closed after {self.idle:g} s idle, or never opened)"}
         with x["lock"]:
@@ -1059,9 +1180,9 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         "",
         f"When: {when}",
         f"Opponents: {', '.join(worlds.opponents)} (public practice opponents, self-play"
-        + (f" and {PRACTICE_PLAYER}: the practice player, a program of the platform's (not the official opponent) "
-           "in its own container, synchronous worlds only"
-           if practice_player_decl(decl) and PRACTICE_PLAYER in worlds.opponents else "") + "; the official opponents are not available in practice).",
+        + (f" and {', '.join(x for x in practice_player_names(decl) if x in worlds.opponents)}: practice players, "
+           "programs of the platform's (not the official opponent) in their own container, synchronous worlds only"
+           if any(x in worlds.opponents for x in practice_player_names(decl)) else "") + "; the official opponents are not available in practice).",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
         f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",
@@ -1099,6 +1220,12 @@ def help_text(decl, worlds, protocol="realtime") -> str:
                   "is drawn as in the match; when the CPUs cannot keep up the frames come late (`late` in the "
                   "observation's frames), so pick a larger slowdown. The fastest practice is the synchronous world "
                   "(/step, no wall clock, ground truth with /truth where the task gives it)."]
+    lines += ["", "Replay worlds (a persistent series: your previous match, /app/series/prev/replay.jsonl.gz; `game "
+              "replay open`): POST /replay/new with the replay file as the body -> {id, k_end, t_end, you, ...}; then "
+              "POST /replay/<op> {\"id\", ...}: seek {\"t\": seconds | \"k\": step}, step {\"n\"}, observe (the "
+              "cameras of the seat you played, as in the match), spectator (a still of the spectator camera), truth "
+              "(the recorded world's full state), info; /replay/close {\"id\"}. The recording plays back as it was "
+              "(no acts); seeking backwards replays from the start. A replay world counts as one of your open worlds."]
     if dw.get("set"):
         lines += ["", f"/set in this sport: {dw['set']}"]
     if dw.get("note"):
@@ -1152,6 +1279,33 @@ def make_server(worlds, text, port):
                 return None
             return self.reply(code, out)
 
+        def replay_upload(self):
+            """POST /replay/new: the body is a replay file (gzip or plain JSON lines, at most REPLAY_MAX bytes)."""
+            try:
+                n = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                n = -1
+            if not 0 < n <= REPLAY_MAX:
+                return self.reply(400, {"error": f"POST /replay/new takes the replay file as its body (at most "
+                                                 f"{REPLAY_MAX >> 20} MiB), e.g. `game replay open`"})
+
+            def src(f):
+                left = n
+                while left > 0:
+                    b = self.rfile.read(min(left, 1 << 20))
+                    if not b:
+                        break
+                    f.write(b)
+                    left -= len(b)
+            try:
+                code, out = worlds.replay_new(src)
+            except Refused as exc:
+                code, out = exc.code, {"error": str(exc)}
+            except Exception as exc:  # noqa: BLE001
+                traceback.print_exc()
+                code, out = 500, {"error": f"practice service failed: {type(exc).__name__}"}
+            return self.reply(code, out)
+
         def do_GET(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("GET")
@@ -1165,6 +1319,8 @@ def make_server(worlds, text, port):
         def do_POST(self):
             if self.path.startswith("/rt/"):
                 return self.proxy("POST")
+            if self.path.split("?")[0].rstrip("/") == "/replay/new":
+                return self.replay_upload()
             try:
                 n = int(self.headers.get("Content-Length", "0"))
                 if not 0 <= n <= BODY_MAX:
@@ -1183,6 +1339,10 @@ def make_server(worlds, text, port):
                     code, out = worlds.new(body)
                 elif ep in ("set", "step", "observe", "truth"):
                     code, out = worlds.call(ep, body)
+                elif ep.startswith("replay/") and ep[7:] in REPLAY_OPS:
+                    code, out = worlds.call(ep[7:], body)
+                elif ep == "replay/close":
+                    code, out = worlds.close(str(body.get("id")))
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
                 else:
@@ -1212,8 +1372,10 @@ def compare_shapes(match_reply: dict, practice_reply: dict, allowed=None) -> lis
             return {}
         for k in ("now", "state"):
             if isinstance(r.get(k), dict):
-                return r[k]
-        return r
+                r = r[k]
+                break
+        return {k: v for k, v in r.items() if k != "deadlines"}   # core 0.5.14: the match's phase clock (realtime
+                                                                    # status), which a practice world has none of
 
     a, b = now_of(match_reply), now_of(practice_reply)
     if set(a) != set(b):

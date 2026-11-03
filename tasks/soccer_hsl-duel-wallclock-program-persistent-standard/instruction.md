@@ -20,7 +20,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Duration: after preparation, the match takes about 30 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 3 h 19 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -40,19 +40,21 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (your side loses).
-- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed; your opponent may change from match to match. `game spec` says which match of the series this is.
-- Each match is a chance to learn: build on what worked, what failed and what you observed of your opponent.
+- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording `replay.jsonl.gz`), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement before you field it. How you do it is up to you.
 
 ## 4. Robot & Interface
 ### Robot and control
 - You control three robots, each a Booster T1 (23 DoF). Your robots are held to the real robot's limits (`game spec` lists them).
-- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
+- You are the Athlete: you command your robots through the platform's skills (`walk`, `stand`, `look`, `receive`, `dribble` and `kick`), each with its own parameters. The platform executes each skill within the robot's limits; when, where and how to use them is yours to decide. `game spec` gives every skill's parameters, units and valid ranges.
 - Send commands with `game act`; commands for several robots sent as one batch take effect at the same control step.
+- Each robot's camera turns with the robot's head: the `look` skill aims it (`game spec` gives its fields), so you can change the view.
 
 ### Observations
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robots' own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
@@ -73,7 +75,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
 
 ### Compute and workspace
-- Your seat has 4 vCPUs (hardware threads), 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 8 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 
@@ -104,5 +106,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

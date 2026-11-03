@@ -195,7 +195,7 @@ prepare_timeout_s = 1800              # D2 (pilots 10-18, N9): first ready withi
 failure_rule = "If your program stops sending commands, each robot keeps its last command: a walk velocity stays in force, a finished joint plan holds its last row, a walk_plan or goal ends standing; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
 
 [pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
-memory = "16g"
+# memory: Athlete seats 16g (the pool default); Engineer seats 32g, pids 8192 (Chi 11-01: framework/task/defaults.toml [seat.memory] / [seat.pids], every sport)
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
 stage_timeout_s = 36000               # stage 2 (~25 in-process matches), stage 4 (20 per order, serial) and each stage 6
@@ -324,6 +324,8 @@ test = "test_exploit_hidden_cases_stay_in_the_simulator"
 [devworld]                            # D1 (core/practice.py): the practice service of the low tasks
 opponents = ["none", "L1"]            # none: your side alone with a ball launcher (the other side's robots off the field: not built); L1: the public scripted pair (a black box)
 set = "opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side) or serve {depth, apex, seed} (a legal service drawn from a public distribution: hit 0.25-0.7 m behind the opponents' end line, |y| <= 1.2 m, 0.6-0.95 m high, coming down at any side of your half depth = [1.5, 2.8] m off the net, its top apex = [4.0, 4.6] m high (both ranges narrowable), aimed in the practice world's wind); the reply carries no world quantities"
+set_scene = "a ball launched from the opponents' side, or a serve"   # the instruction's short-scene hint (framework/task/instruction.py scene_line)
+set_opponents = ["none"]               # the practice opponents /set works with
 max_worlds = 4
 formats = ["single", "duel"]
 levels = ["low"]
