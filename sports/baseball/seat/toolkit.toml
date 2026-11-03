@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.1.1"                            # 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.2.0"                            # 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -377,6 +377,52 @@ sha256 = "3b033f9c05ccb9eb3929abf2810e520dcd621ed2230070e4d58ba401e9008cfa"
 api = ["run(model, chain, cpu='chain', seconds=4.0) -> report", "check(report) -> failures"]
 module = "bodies.gpu.parity"
 license = "the repository's"
+
+[[tools]]
+name = "field_twin"
+kind = "library"
+file = "/opt/ro/lib/field_gpu.py"
+source = "seat/field_gpu.py"
+sha256 = "2c5efe8f42256c5cc7f7880fdaef25c0a7fe2047f8e6a3f1659331ecaee15923"
+version = "1.0.0"
+api = ["FieldTwin(num_envs, device): the match's field on the GPU, every world the match's nine G1s (each under its role's execution chain: /opt/ro/g1_batter_chain.json, /opt/ro/g1_fielder_chain.json), the ball, the bat, the ground, the outfield fence and the backstop net (the model /opt/ro/g1_field_twin.xml)",
+       ".place(ids, pos, yaw, q, parked): worlds placed as the match places a pitch (placing(): the batter, the pitcher on the mound, the fielders at their stations, the catcher; offence slots not in the game parked off the field and frozen) / .put_state(ids, qpos, qvel, eq_active, parked) / .put_ball(ids, pos, vel, spin)",
+       ".step(rows, n, qd, tau, kp, kd): rows (N, 9, 29) or (N, 261), one 10 ms control step of all nine robots -> .state() (joint_pos, joint_vel, root_pos, root_quat, root_lin_vel, root_ang_vel per robot; the ball; parked, fallen)",
+       "falls as in the match (the pelvis below 0.20 m or tilted beyond 60 degrees: the motors damped, kp 0, kd 8, until the robot is stood up where it is 3 s later)",
+       ".ev (N, NEV) bool, .ev_n (N, NEV), .ev_who (N, NEV): this control step's events of each world, the physics step of the first one and a bitmask of the robots in it (EVENTS names them: fall, up, bump; the ball's and the umpire's when those parts run)",
+       "hooks for the other parts: _setup_physics, _pre_physics, _post_physics, _post_control, _placed (mixins before FieldTwin)"]
+module = "field_gpu"
+class = "FieldTwin"
+needs = ["/opt/train/bin/python", "/opt/ro/sim (field.py, robot_model.py) and /opt/robot/lib on sys.path"]
+algorithm = "MuJoCo Warp batch of the match's whole world (bodies/gpu/twin.py GpuTwin), the nine robots' chains as one per-joint chain; parked slots kept in the air off the field (MuJoCo Warp cannot switch contacts at run time; the match parks them under the ground)"
+license = "the repository's"
+notes = "Agreement with the match's world (tests/test_gpu_kit.py, seat/field_parity.py; RTX 4090, the kit 0.2.0): the same commands from the same state, all nine robots: joints within 0.012 rad and pelvises within 1.7 mm up to the first impact (open and closed loop), the same falls at the same physics steps; 1024 worlds: 3800 world control steps per second, 1.9 GB"
+
+[[tools]]
+name = "field_umpire"
+kind = "library"
+file = "/opt/ro/lib/umpire_gpu.py"
+source = "seat/umpire_gpu.py"
+sha256 = "e31960b8d4000f04301686707fa1b4dd242726e4efe96381c9f7d13851e5f53c"
+version = "1.0.0"
+api = ["UmpireMixin: the referee's calls on FieldTwin as events, per world (class Twin(UmpireMixin, FieldTwin)): pitch, strike, ball, foul_tip, hit_by_pitch, in_play, fair, foul, fly_caught, home_run, ground_rule_double, base_touched, force_out, tag_out, run (ev, ev_n, ev_who); no score, count or reward",
+       ".place(..., bases=(the offence slot on 1st, 2nd, 3rd; -1 none), outs): the runners on their bases; the forced runners as the referee tracks them",
+       "touching(soles), fair(x, y), in_play_area(x, y), the strike zone: the referee's geometry on tensors"]
+module = "umpire_gpu"
+class = "UmpireMixin"
+needs = ["/opt/train/bin/python", "field_twin"]
+algorithm = "the match's referee (referee.py) and field geometry (field.py) on torch tensors, with its constants; a tag from the holding hand's box (or the glove) to points of the runner's collision geoms (within 6.4 mm of MuJoCo's distance on placed pairs)"
+license = "the repository's"
+notes = "Not judged here: the count, walks, strikeouts, the batting order, appeals, interference (the match's rules engine, rules.py)"
+
+[[tools]]
+name = "field_twin_model"
+kind = "model"
+file = "/opt/ro/g1_field_twin.xml"
+source = "seat/g1_field_twin.xml"
+sha256 = "a38abced4b5b912a013955ccf50187da2c14aecded1720321273d2244113a993"
+api = ["MJCF of the match's whole world as one self-contained file for the GPU training kit (nine G1s with the bat, the glove and the throwing hand, the ball, the ground, the fence, the backstop net; the match's contact bits; collision meshes inline, visual meshes dropped), written by seat/make_twin.py; the ball's pairs with the fence and the net roll with friction 1e-5 (0 in the match); actuators as torque motors (the chains apply the PD)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
 
 [[tools]]
 name = "gpu_training_env"

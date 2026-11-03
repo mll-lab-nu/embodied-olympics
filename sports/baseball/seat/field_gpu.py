@@ -60,11 +60,17 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 import warp as wp  # noqa: E402
 
+import bodies  # noqa: E402
+_LIBRARY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(bodies.__file__)))), "bodies")
+if os.path.isdir(_LIBRARY) and _LIBRARY not in bodies.__path__:   # the seat: the kit is /opt/robot/lib/bodies, the
+    bodies.__path__.append(_LIBRARY)                             # robot library robot_model.py loads /opt/robot/bodies
+
 import field as F  # noqa: E402
 import robot_model as RM  # noqa: E402
 
-MODEL = os.path.join(HERE, "g1_field_twin.xml")
-CHAINS = {"batter": os.path.join(HERE, "g1_batter_chain.json"), "fielder": os.path.join(HERE, "g1_fielder_chain.json")}
+SEAT = HERE if os.path.isfile(os.path.join(HERE, "g1_field_twin.xml")) else os.path.dirname(HERE)   # the seat: /opt/ro
+MODEL = os.path.join(SEAT, "g1_field_twin.xml")
+CHAINS = {"batter": os.path.join(SEAT, "g1_batter_chain.json"), "fielder": os.path.join(SEAT, "g1_fielder_chain.json")}
 NR = RM.N                                            # robots per world (9)
 NJ = 29                                              # joints per robot (Unitree's order)
 ROLE = ["batter" if RM.role(i) == RM.BATTER else "fielder" for i in range(NR)]

@@ -43,8 +43,8 @@ import math
 
 import torch
 
+import field_gpu as FG  # noqa: I001  (first: it puts the sport's and the kit's directories on the path)
 import field as F
-import field_gpu as FG
 import robot_model as RM
 
 # referee.py's constants (tests/test_gpu_kit.py checks they are referee.py's)

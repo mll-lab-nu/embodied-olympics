@@ -2,7 +2,8 @@
 are the match's (seat/make_twin.py), each twin's robot is the match world's robot of its slot body for body, the kit's
 CPU chain steps the match's open-control arbiter bit for bit (the joint sensing on), the toolkit manifest's sha256
 hold, and the GPU twins agree with the CPU chain on the match's MuJoCo within the kit's tolerances
-(bodies/gpu/parity.py). Run: python3 tests/test_gpu_kit.py (the parity part needs the kit's Python with a GPU,
+(bodies/gpu/parity.py); the field twin (seat/field_gpu.py, umpire_gpu.py: nine G1s, the ball, the bat, the field per
+world) is the match's world and agrees with it (seat/field_parity.py). Run: python3 tests/test_gpu_kit.py (the parity part needs the kit's Python with a GPU,
 /opt/train/bin/python, and RO_MATCH_PYTHON = a Python with MuJoCo 3.3.7; it skips otherwise)."""
 from __future__ import annotations
 
@@ -166,6 +167,114 @@ def test_cpu_chain_is_the_arbiter():
         kd = np.r_[[5.0] * 12, [8.0] * 3, [2.0] * 14]
         tau = np.r_[[1.5, -1.0, 0.5] * 4, [0.8] * 3, [0.3, -0.2] * 7]
         assert _chain_vs_arbiter(role, kp, kd, tau) == 0.0, role
+
+
+def test_field_twin_is_the_match():
+    """seat/g1_field_twin.xml = what seat/make_twin.py writes from the match's world now (nine G1s, the bat, the ball,
+    the field; the match's contact bits; only the ball's condim-6 pairs with the fence and the net roll at 1e-5), and
+    it steps as the match's world does from a spread pose (make_twin.same_field)."""
+    if _skip():
+        return
+    import make_twin as MT
+    assert open(MT.FIELD_MODEL).read() == MT.field_xml()
+    assert MT.same_field(MT.field_match_xml(), open(MT.FIELD_MODEL).read()) == []
+
+
+def _constants(path: str) -> dict:
+    """The module's top-level NAME = number constants, read without importing it (the twin's modules need torch)."""
+    import ast
+    import math
+    out = {}
+    for node in ast.parse(open(path).read()).body:
+        if isinstance(node, ast.Assign):
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            tup = [e.id for t in node.targets if isinstance(t, ast.Tuple) for e in t.elts if isinstance(e, ast.Name)]
+            try:                                      # numbers, tuples and math.* of numbers only
+                val = eval(compile(ast.Expression(node.value), path, "eval"), {"__builtins__": {}, "math": math})
+            except Exception:  # noqa: BLE001
+                continue
+            out.update({n: val for n in names})
+            if tup and isinstance(val, tuple):
+                out.update(zip(tup, val))
+    return out
+
+
+def test_field_twin_constants_are_the_match():
+    """The umpire's and the field twin's numbers are referee.py's, world.py's, robots.py's and sport.toml's."""
+    import math
+    import referee
+    import robots
+    seat = os.path.join(HERE, "seat")
+    ump, fld = _constants(os.path.join(seat, "umpire_gpu.py")), _constants(os.path.join(seat, "field_gpu.py"))
+    for k in ("SLIP_MPS", "PITCH_S", "FOUL_TIP_S", "STOPPED", "TAG_M", "NEAR_M", "BAG_MARGIN", "HOME_R", "PAST"):
+        assert ump[k] == getattr(referee, k), k
+    assert fld["FALL_Z"] == robots.FALL_Z and fld["GETUP_S"] == 3.0
+    assert abs(math.radians(60) - robots.FALL_TILT) < 1e-12
+    if MATCH_MUJOCO:
+        import world
+        assert fld["GETUP_S"] == world.GETUP_S and fld["DAMP_KD"] == world.DAMP_KD
+        assert fld["BAT_DOWN"] == tuple(world.BAT_DOWN)
+
+
+def _seat_tree(root: str) -> list:
+    """The seat's /opt as symlinks under root: sport.toml [seat.low] files and the kit's code (tools/generate.py
+    seat_layers, KIT_LIB, KIT_CODE); the paths a program there puts first."""
+    import tomllib
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import generate as G
+    files = dict(tomllib.load(open(os.path.join(HERE, "sport.toml"), "rb"))["seat"]["low"]["files"])
+    files.update({f"/opt/robot/lib/bodies/{f}": f"../../bodies/{f}" for f in G.KIT_LIB})
+    files.update({f"/opt/robot/lib/bodies/gpu/{f}": f"../../bodies/gpu/{f}" for f in G.KIT_CODE})
+    for dst, rel in files.items():
+        os.makedirs(os.path.dirname(root + dst), exist_ok=True)
+        os.symlink(os.path.abspath(os.path.join(HERE, rel)), root + dst)
+    return [root + "/opt/ro/lib", root + "/opt/ro/sim", root + "/opt/robot/lib"]
+
+
+def test_field_twin_in_the_seat():
+    """The field twin as the seat has it (only /opt: field_gpu.py, umpire_gpu.py in /opt/ro/lib, the sport's
+    field.py and robot_model.py in /opt/ro/sim, the kit in /opt/robot/lib/bodies, the robot library in
+    /opt/robot/bodies) imports, builds from /opt/ro/g1_field_twin.xml and its chains, places and steps."""
+    try:
+        import torch
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as root:
+        paths = _seat_tree(root)
+        dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+        code = (f"import sys; sys.path[:0] = {paths!r}; import umpire_gpu, field_gpu as FG, torch\n"
+                f"assert FG.MODEL == {root + '/opt/ro/g1_field_twin.xml'!r}, FG.MODEL\n"
+                f"class Tw(umpire_gpu.UmpireMixin, FG.FieldTwin): pass\n"
+                f"tw = Tw(num_envs=2, device={dev!r}); tw.place()\n"
+                f"for _ in range(3): st = tw.step(torch.as_tensor(tw.rest9, device=tw.device).expand(2, -1, -1))\n"
+                f"assert torch.isfinite(st['joint_pos']).all() and torch.isfinite(st['root_pos']).all(); print('ok')")
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, cwd=root)
+        assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-2000:]
+
+
+def test_field_parity():
+    """The field twin and the match's world (world.World, the open-control arbiter's plans every 20 ms) from the same
+    state under the same commands: the joints and the pelvises within the kit's tolerances up to the first impact, the
+    same falls at the same steps, and the umpire's geometry (bases, fair, play area, zone, the tag's distance) the
+    referee's (seat/field_parity.py; the kit's Python with a GPU and RO_MATCH_PYTHON)."""
+    try:
+        import torch
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return
+    if not torch.cuda.is_available() or not os.environ.get("RO_MATCH_PYTHON"):
+        print("  (no GPU or no RO_MATCH_PYTHON: skipped)")
+        return
+    import field_parity as FP
+    rep = FP.run(seconds=2.0)
+    print(json.dumps({t: {k: v for k, v in r.items() if not isinstance(v, (list, dict))}
+                      for t, r in rep["trials"].items()}))
+    assert rep["failures"] == [], rep["failures"]
 
 
 def test_toolkit_manifest():
