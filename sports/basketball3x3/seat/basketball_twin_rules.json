@@ -1,0 +1,196 @@
+{
+ "schema": "eo-basketball-twin/1",
+ "world_revision": "basketball3x3-low-14+core-0.5.20",
+ "physics_dt": 0.001,
+ "control_dt": 0.01,
+ "world_dt": 0.02,
+ "robots": {
+  "names": [
+   "A1",
+   "A2",
+   "A3",
+   "B1",
+   "B2",
+   "B3"
+  ],
+  "teams": {
+   "A": [
+    "A1",
+    "A2",
+    "A3"
+   ],
+   "B": [
+    "B1",
+    "B2",
+    "B3"
+   ]
+  },
+  "stand_z": 0.793,
+  "fall_z": 0.45,
+  "up_z": 0.6,
+  "up_tilt_deg": 34.0,
+  "fall_bodies": [
+   "pelvis",
+   "torso_link",
+   "left_hip_pitch_link",
+   "left_hip_roll_link",
+   "left_hip_yaw_link",
+   "left_knee_link",
+   "right_hip_pitch_link",
+   "right_hip_roll_link",
+   "right_hip_yaw_link",
+   "right_knee_link",
+   "left_shoulder_pitch_link",
+   "left_shoulder_roll_link",
+   "left_shoulder_yaw_link",
+   "left_elbow_link",
+   "right_shoulder_pitch_link",
+   "right_shoulder_roll_link",
+   "right_shoulder_yaw_link",
+   "right_elbow_link"
+  ],
+  "carry_right_arm": [
+   -0.6,
+   -0.15,
+   0.0,
+   0.9,
+   1.48,
+   0.0,
+   0.0
+  ],
+  "note": "fallen: the pelvis below fall_z or a fall body on the floor (world.World._after_step); up again (falls rule D: nobody lifts a seat robot during live play, it stays its program's): the pelvis at least up_z, the torso within up_tilt_deg of vertical, no fall body on the floor"
+ },
+ "court": {
+  "half_w": 7.5,
+  "base_x": -1.575,
+  "top_x": 9.425,
+  "arc_r": 6.75,
+  "arc_side_y": 6.6,
+  "arc_side_x": 1.4150971698084922,
+  "ft_x": 4.225,
+  "lane_half": 2.45,
+  "nocharge_r": 1.25,
+  "line_w": 0.05
+ },
+ "hoop": {
+  "rim_z": 3.05,
+  "rim_r": 0.16875,
+  "rim_tube": 0.009,
+  "rim_segments": 24,
+  "board_x": -0.31975,
+  "board_half": [
+   0.9,
+   0.525
+  ],
+  "board_z0": 2.9,
+  "pole_x": -3.575,
+  "net_depth": 0.45,
+  "net_bottom": 0.6,
+  "net_tau_h": 0.03,
+  "net_tau_z": 0.15,
+  "note": "the net is not cloth: a ball that went down through the ring is slowed (horizontal velocity time constant net_tau_h, vertical net_tau_z) until it is below rim_z - net_depth or rises (world.World._ball_forces)"
+ },
+ "ball": {
+  "radius": 0.0705,
+  "mass": 0.134,
+  "air_rho": 1.2,
+  "cd": 0.54,
+  "magnus_k": 1.0,
+  "roll_decel": 0.25,
+  "roll_z": 0.0755,
+  "roll_ramp_speed": 0.05,
+  "note": "every physics step while nobody holds it (world.World._ball_forces): drag -0.5 rho cd pi r^2 |v| v, Magnus magnus_k 0.5 rho pi r^2 r (w x v), below roll_z the rolling resistance mass roll_decel 5/3 min(1, v_h / roll_ramp_speed) against v_h"
+ },
+ "hand": {
+  "palm": {
+   "left": [
+    0.107,
+    -0.045,
+    0.01
+   ],
+   "right": [
+    0.107,
+    0.045,
+    0.01
+   ]
+  },
+  "palm_normal": {
+   "left": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "right": [
+    0.0,
+    1.0,
+    0.0
+   ]
+  },
+  "hold_gap": 0.005,
+  "reach_m": 0.1205,
+  "catch_vrel": 4.0,
+  "grip_slip_n": 30.0,
+  "grip_settle_s": 0.1,
+  "open_s": 0.05,
+  "open_jitter_s": 0.002,
+  "exclude_s": 0.2,
+  "box": [
+   0.066,
+   0.034,
+   0.053
+  ]
+ },
+ "check_ball": {
+  "holder_r": [
+   8.4,
+   8.6
+  ],
+  "holder_angle": 0.6,
+  "holder_yaw": 0.35,
+  "guard_ahead": 1.1,
+  "live_s": 0.5,
+  "mates": [
+   [
+    3.086,
+    6.172
+   ],
+   [
+    3.086,
+    -6.172
+   ]
+  ],
+  "guards": [
+   [
+    2.93,
+    2.67
+   ],
+   [
+    2.93,
+    -2.67
+   ]
+  ],
+  "jitter": 0.1
+ },
+ "rules": {
+  "shot_clock_s": 12.0,
+  "travel_m": 1.0,
+  "dribble_start_m": 0.15,
+  "dribble_stop_s": 0.5,
+  "dribble_stop_m": 0.05,
+  "steal_free_s": 1.0,
+  "loose_s": 10.0,
+  "lodged_s": 2.0,
+  "lodged_z": 2.25,
+  "push_window_s": 0.5,
+  "push_min_v": 0.15,
+  "push_moving_v": 0.1,
+  "push_pre_s": 0.1,
+  "push_settle_s": 0.5,
+  "team_foul_penalty": 7,
+  "penalty_points": 1,
+  "shot_cone_deg": 35.0,
+  "shot_max_d": 13.04494188445922,
+  "out_margin_loose": 0.3,
+  "out_loose_z": 0.5
+ }
+}
