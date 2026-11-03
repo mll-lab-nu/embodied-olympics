@@ -163,36 +163,26 @@ measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): levels 
 
 [devworld]                            # the practice world (core/practice.py; plugin practice_config / practice_set /
                                       # practice_scene / practice_truth): public opponents only (decided 10-21)
-opponents = ["none", "self", "practice_player", "champion"]   # none: the other team is off the field (its robots are not built); self: both teams
-                                      # yours (duel formats only); practice_player: the practice coach ([devworld.practice_player]) commands the
-                                      # other team; champion (Chi 11-02): TIGERs Sumatra, the strongest practice player
-                                      # ([devworld.practice_player.variants.champion]); the scripted levels L1-L3 are official: never offered
-opponents_by_format = { match = ["none", "practice_player", "champion"], duel = ["none", "self", "practice_player", "champion"]}
+opponents = ["none", "self", "practice_player"]   # none: the other team is off the field (its robots are not built); self: both teams
+                                      # yours (duel formats only); practice_player: TIGERs Sumatra commands the other team
+                                      # ([devworld.practice_player]; Chi 11-03: the default and only practice player, the
+                                      # scripted coach practice_player/coach.py is a screening baseline only); the scripted
+                                      # levels L1-L3 are official: never offered
+opponents_by_format = { match = ["none", "practice_player"], duel = ["none", "self", "practice_player"]}
 set = "place robots and the ball in your team's frame and let play run (the referee's state becomes RUNNING): {\"robots\": {\"N\": [x, y, theta]}, \"opponents\": {\"N\": [x, y, theta]}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; placed robots stand at rest until commanded; opponent none: the other team is off the field, so \"opponents\" is refused (409: there are no robots to place); /new takes the same as scene"
 set_scene = "the positions of your robots, the ball and (with an opponent) the opponents' robots"   # the instruction's short-scene hint (framework/task/instruction.py scene_line); opponent none: /set refuses "opponents"
 max_worlds = 2                        # an 11 v 11 world with its cameras is heavy for a seat's 2 cores
 formats = ["match", "duel"]
 levels = ["high", "low"]               # both tracks practise in the match's world (the Engineer: its robots' radio,
                                       # RobotControl; /step acts are the task's action level)
-note = "a practice world is the match's world (same robots, physics, referee, cameras and ball placement) with the world seed 1 000 000 + your seed; opponent none: the other team is off the field (its eleven robots are not built: not in the world, the SSL-Vision packets or the tracker; your robots, the ball and the referee are the match's), so it never kicks off, takes a free kick or places the ball (its restarts go into play by the referee's timeouts; you place the ball, else the referee does); self (duel formats): you command both teams (acts {A: [...], B: [...]}); practice_player: the practice coach, a player program of its own (not the scripted team, at none of its levels; about as strong as the warm-up level, well below the official level 2), commands the other team through a player's interface (its robots' state, the referee, the overhead cameras; the skills) in the duel's world (format match: you are blue, seat A; a duel: your seat), including the ball placements and the stop rules; /new first: you | opponent (who kicks off first); synchronous worlds only (no realtime rehearsal against it); champion: the champion practice player, TIGERs Mannheim's Sumatra (the AI of the RoboCup SSL Division A champions, run unmodified as a black box), commands the other team the same way at the Engineer level (one RobotControl per decision, every 2 control steps), a strong practice opponent; a world against it runs no faster than real time (Sumatra gets the wall time a real match gives it: a whole game takes about 11 minutes or more) and its practice player container uses up to 8 of your seat's vCPU while such a world is open (one at a time per seat; Sumatra starts in a few seconds at /new); a stoppage is resumed at once (no reviews); the referee calls every foul and card as in the match (crashes, pushing, the stop speed ...: a card takes your robot off here too; observation referee / gc and your events show them); practice never counts"
+note = "a practice world is the match's world (same robots, physics, referee, cameras and ball placement) with the world seed 1 000 000 + your seed; opponent none: the other team is off the field (its eleven robots are not built: not in the world, the SSL-Vision packets or the tracker; your robots, the ball and the referee are the match's), so it never kicks off, takes a free kick or places the ball (its restarts go into play by the referee's timeouts; you place the ball, else the referee does); self (duel formats): you command both teams (acts {A: [...], B: [...]}); practice_player: the practice player, TIGERs Mannheim's Sumatra (the AI of the RoboCup SSL Division A champions, run unmodified as a black box), commands the other team through a player's interface at the Engineer level (one RobotControl per decision, every 2 control steps) in the duel's world (format match: you are blue, seat A; a duel: your seat), including the ball placements and the stop rules; /new first: you | opponent (who kicks off first); synchronous worlds only (no realtime rehearsal against it); a world against it runs no faster than real time (Sumatra gets the wall time a real match gives it: a whole game takes about 11 minutes or more) and its practice player container uses your seat's vCPU (up to 8; about 2-3 on average) while such a world is open (one at a time per seat; Sumatra starts in a few seconds at /new); a stoppage is resumed at once (no reviews); the referee calls every foul and card as in the match (crashes, pushing, the stop speed ...: a card takes your robot off here too; observation referee / gc and your events show them); practice never counts"
 
 [devworld.practice_player]             # the practice player (core/practice_player.py): a program of the platform's own in its own container, reached only through the practice service; its files are sports/soccer_ssl/practice_player/ (never in the sim, the seat image or the practice tree)
+                                      # Chi 11-03: TIGERs Sumatra is the default and only practice player (it was the
+                                      # variant "champion" of the scripted coach, core 0.5.17, #611); the scripted coach
+                                      # (practice_player/coach.py) stays as a screening baseline (screen/
+                                      # practice_player_run.py, screen/champion_practice.py --opponent coach), never offered
 official = false                      # none of the scripted levels (opponents/) and not the reference player (builtin_players.py); framework/task/practice.py refuses a practice player that is official, holds an official file or imports one
-player = "coach:Coach"                # module:class with core/local.py's player interface (Coach(spec, seat, seed).act(view)): a coach of the whole team (11 robots in Division A, 5 in B)
-level = "high"                        # its action level: the skill level (move, kick, dribble, substitute, batch)
-every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect at the next control step (core 0.5.0: e = r + L, L = 0)
-image = "eao-internal/ssl-tigers:0.1.0"   # its container's image (SSLCHAMP 11-03): the official image plus Sumatra and the
-                                      # SSL protobuf modules (tools/ssl_tigers/docker), so the champion variant can begin
-                                      # (11-02 model round: every seat got 409 in the official image); INTERNAL ONLY,
-                                      # never pushed or published (TIGERs' licence; tools/images/digests.json internal)
-resources = { cpus = 8, memory = "6g", pids = 1024, cpuset = "seat" }   # its container (compose practice_player[_<seat>]), sized
-                                      # for the champion (PRACTICESSL 11-02: Sumatra's JVM, -Xmx3g, about 4 of its 8 vCPU busy at real
-                                      # time) and pinned to the seat's own vCPUs (cpuset "seat": the seat's practice costs the seat's
-                                      # CPU, as its own program's does; the coach alone was cpus 1, memory 1g, pids 64: a decision
-                                      # with the image decode 13 ms mean, 19 ms p95, screen/practice_player_run.py pp_cost_ms)
-strength = "screen/practice_player_run.py (2 x 120 s, measured with the former reaction delay D = 2 (now --latency 2), every 5; SSL-Vision packets as the main formats give them). Since L1-L3 see SSL-Vision too (S20, 10-22; 6 seeds each): vs L1 1-3-2, goals 2-3; vs L2 0-2-4, goals 0-6 (about level with L1, below L2). Before that (L1-L3 on the truth; 8 seeds): vs L1 3-2-3, goals 4-7 (8 seeds); vs L2 0-1-7, goals 3-20 (8 seeds): it wins now and then against the warm-up level and loses to the official level 2. With the camera images (previews; before soccer_ssl-3): vs L1 3-2-3, 5-5; vs L2 0-1-7, 2-25; vs the reference (truth perception, duel) 0-0-6, 0-24; Division B vs L1 2-0-0, vs L2 0-1-1"
-
-[devworld.practice_player.variants.champion]   # Chi 11-02: the strongest practice player, the same container (core 0.5.17)
 player = "champion:Champion"          # practice_player/champion.py: TIGERs Mannheim's Sumatra (unmodified, its public source
                                       # built into the eao-ssl-tigers image; TIGERs' licence: educational, research and
                                       # non-commercial use) behind its own copy of the SSL protocol bridge; the held-out level 4's
@@ -201,7 +191,15 @@ level = "low"                         # the Engineer level: Sumatra's RobotContr
 every = 2                             # a decision every 2 control steps (50 Hz; Sumatra's commands took effect at about 50 Hz
                                       # in the x1 matches, SSLREAL 11-01 section 4.2), paced to the wall clock (PRACTICE_CHAMPION_PACE 1)
 begin_timeout_s = 120                 # Sumatra's JVM starts in a few seconds
-describe = "the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), a strong practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time)"
+image = "eao-internal/ssl-tigers:0.1.0"   # its container's image (SSLCHAMP 11-03): the official image plus Sumatra and the
+                                      # SSL protobuf modules (tools/ssl_tigers/docker); INTERNAL ONLY, never pushed or
+                                      # published (TIGERs' licence; tools/images/digests.json internal)
+resources = { cpus = 8, memory = "6g", pids = 1024, cpuset = "seat" }   # its container (compose practice_player[_<seat>]):
+                                      # Sumatra's JVM, -Xmx3g, about 4 of its 8 vCPU busy at real time (PRACTICESSL 11-02),
+                                      # pinned to the seat's own vCPUs (cpuset "seat": the seat's practice costs the seat's
+                                      # CPU, as its own program's does); SSLCHAMP 11-03 under full load on the official
+                                      # machine class: about 2.3 vCPU of the seat's 16 on average (max 3.4)
+describe = "a strong practice opponent: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings); it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container runs on your seat's vCPU (up to 8 of them, about 2-3 on average) while that world is open (one such world at a time)"
 strength = "PRACTICESSL 11-02 (review-notes/screening/practicessl_1102_zh.md): see the report; the held-out level 4 (the same Sumatra, x1 matches, SSLREAL 11-01): vs L1 7-1-0 (44:2), vs L2 8-0-0 (34:1), vs L3 8-4-4 (24:11), vs the reference 20-0-0 (97:0)"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric)
