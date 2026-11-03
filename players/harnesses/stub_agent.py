@@ -87,6 +87,22 @@ def memory_limit_mb() -> int:
     return 0
 
 
+def has_gpu(smi) -> bool:
+    """The seat has a GPU: a device named in CUDA_VISIBLE_DEVICES (the apptainer backend's GPU step) or
+    NVIDIA_VISIBLE_DEVICES (docker), else `nvidia-smi -L` lists one (the host's, bound into the container)."""
+    for k in ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES"):
+        v = os.environ.get(k)
+        if v is not None:
+            return bool(smi) and v.strip() not in ("", "void", "none", "-1", "NoDevFiles")
+    if not smi:
+        return False
+    try:
+        out = subprocess.run([smi, "-L"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "GPU " in out or "MIG " in out
+
+
 def start_load() -> dict:
     """The full-load burners (STUB_LOAD=1): one per usable CPU, nice 19, and a GPU burner when there is a GPU."""
     import shutil  # noqa: PLC0415
@@ -102,7 +118,7 @@ def start_load() -> dict:
                                       os.path.join(LOAD_DIR, f"cpu{i}.json"), str(mem // max(cpus, 1))],
                                      start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL).pid)
-    gpu = bool(shutil.which("nvidia-smi")) and os.environ.get("NVIDIA_VISIBLE_DEVICES", "") not in ("", "void", "none")
+    gpu = has_gpu(shutil.which("nvidia-smi"))
     if gpu:
         g = os.path.join(LOAD_DIR, "gpu_burner.py")
         open(g, "w").write(GPU_BURNER)
