@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e9661f283eca56adb4eb4f668bf1004a0f200ac9fff5fd44916b497162a4aa03",
+   "digest": "sha256:be1727d1f6791f3b2cbff59e872c3e36b5d12f4a5079ef4778ccbc6b9b0fd097",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:f9db8c293b8ee090e0fa0b3f6ad5540a17f3674058fed05763d0f6ad27dc597a",
+   "digest": "sha256:8a22a2fb54ab2339393b0215d85e11bb0e92f741b368622dc72ad0de0c1294ab",
    "ref": "stuntcar-judge@stuntcar-14+core-0.4"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b1bff1666ec98ccf6e8ac59cabc12f60695c123527eeba91c08b604c830ed223",
+   "digest": "sha256:89c3da73527f8f06f3db49d90aaa6f88eeaa707ef9ff4de6035e82b50577ce4c",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-14+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:7fdeb725d49d6605f4c87d02baeff35c72a4ab1bc12e66a1f22effdc1386fdca",
+   "digest": "sha256:daf6c5afd8c309fc774cf34e9e50e4bd1bd53d7f60fee4a6b39f9aefe17ecf12",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-14+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3baeaed78f88d4921ba57d760eba4d1fa25524b1177b2ef92279c48231c6c839",
+   "digest": "sha256:530e3ebb2360ccff527467a86959496dfe293e2852a2a5cbbcc246adf19c2dd0",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ed2eb52d34d226e1ac99ef7836ecb93faad1318c575dc0da0ebe91382ee1cbee",
+  "digest": "sha256:2c1dec40ac7056543176c7b05629c29eb6cf686815ee6b7c096373b24c9e770e",
   "path": "instruction.md"
  },
  "private": {
@@ -80,27 +80,28 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
-  "gaps": [
+  "core": "0.5.20",
+  "declared": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
+    "path": "integrity.tolerance",
+    "source": "sports/stuntcar/fullload.json: ADHOC-20261103T054215-8e3a32/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
    },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
+  "gaps": [
    {
     "path": "sensors.cameras[chase].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
    }
   ],
   "generator": "gen-2",
@@ -116,7 +117,7 @@
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:43e83f0361e9508d0ea97ca6bd3854c81410561ef143960de1fc142c5d76c723",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "stuntcar-14+core-0.4"
@@ -124,7 +125,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:591ad9850b5e6ea48e3a7850d0ab0b6799705557570281c5ad38165bfe6bb1a3",
+  "digest": "sha256:3b46d6cbcba83ccaca38cd301c67c9af31fae446de393c7ad0fc2f42ace5ba25",
   "path": "taskspec.json"
  }
 }

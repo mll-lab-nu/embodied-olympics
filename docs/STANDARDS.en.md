@@ -103,6 +103,7 @@ Every container has `memswap_limit` = `mem_limit` (no swap).
 |---|---|---|
 | Platform seat vCPU **[11-01 / 11-02]** | pin the opponent program to 1 / 2 / 4 / 8 / 16 vCPU, a few matches each (several seeds); look at per-step time, late replies and scores; take the smallest size where nothing changes, add a margin at a knee | `[platform_seat] cpus = N` + `measured = "report id: one-line evidence"` (1 to the seat size, checked by the generator); a level that needs another size: `level_cpus = { "4" = 8 }` |
 | Minimum stable world | VCPUMIN: at x1, L = 2, lower the world vCPU to the fewest that still pass the x1 gate, with its render config | `[machine] min_world_vcpu`, `min_render = {workers, procs, threads}` |
+| Request size limit **[11-02]** | default 64 KiB; for more, measure two things: the x1 latency with the largest request, and the post-match replay memory of the longest match | `[limits] request_max_kib = N` + `measured = "report id: one-line evidence"` (a whole number from 64 to 1024, checked by the generator and `tools/check`; the match and practice services both take requests up to it, `game spec` states it in `request_limits.body_max_kib`; core 0.5.20) |
 | Practice player container | measure its program (single-threaded = 1) | `[devworld.practice_player] resources = { cpus, memory, pids, cpuset? }` |
 | Limits of a heavy sport in local checks | peak of the largest check stage | `[check] pids_limit`, `memory` (read by `tools/docker_limits.py`) |
 

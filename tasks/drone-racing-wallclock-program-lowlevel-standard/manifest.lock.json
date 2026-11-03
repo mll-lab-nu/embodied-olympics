@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:28de15d0b03ead859158f2955cd94f30a94c67fdf6a94e375359bca07e7929f4",
+   "digest": "sha256:cd7cd85fb983786d9e9ab0edf4369945a141eb548c6408ef4e6ab9f5b5b22001",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:445e6e8c52dd56a38f5c3b78815aa6df5136b79259e674ce3075a78104898fc5",
-   "ref": "drone-judge@drone-race-20+core-0.2"
+   "digest": "sha256:85fbe9277032ce87f95139700e45979a399e3e9a40f1f9fd97fe279f67b9ddf1",
+   "ref": "drone-judge@drone-race-19+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:83860de8115610b31bcffb77d829778771fc7db808c69236967994ac284f3352",
+   "digest": "sha256:fe85618690cb2b645598e7f5697b65c83653d27b5d11e5ba7c77bad311465eb2",
    "in": "seat_runtime",
-   "ref": "drone-practice@drone-race-20+core-0.2"
+   "ref": "drone-practice@drone-race-19+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:3219a94b46502cd1964f117f7bfff6382a15f5fb97f12395fa7d6ffc8ad066d1",
+   "digest": "sha256:5f6aaf20297b5a48ede6d4bcf43a6ffd6b3d9a66ee1be37595dd99d83c299567",
    "in": "official_runtime",
-   "ref": "drone-practice-world@drone-race-20+core-0.2"
+   "ref": "drone-practice-world@drone-race-19+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,28 +34,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:afb42c21c1d40faabd3a8dec71b8e7bfcdfddde34700a5abe2f6dad25aaf76a0",
+   "digest": "sha256:9caeb055d413c98c0a8647f9965166ccb66ac900b473724cf2b8624103ba74c5",
    "in": "seat_runtime",
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c337be1e033b647c44ea78196df4180e801548c75c393cba89a914325f52a114",
+   "digest": "sha256:5e10f9b8d9313c9d04ef36272aeac7918b0dd5bb7700b264b38ee19df255a922",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:5ed1cffaf4eca4b8a2a4ab503c47cb90c4479360369ed867d69949961dc4d018",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-20+core-0.2"
+   "ref": "drone-toolkit@drone-race-19+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:cdc5b09476241b4cb52d3868cf6dd959cf41ab989718077f1fe36239e85978c9",
+   "digest": "sha256:4f9570b5b0071237b11890545d17a8290f34214812eaae22d183c294cc1bf98d",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-20+core-0.2"
+   "ref": "drone-world-decl@drone-race-19+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:baf95e0bb5bae40c23c780f2e3cbdf53a22dbd2424940fe3040d3d7b116b2110",
+   "digest": "sha256:e9bc06a073e2b6cf76bc6b212bb74c510dead02cf99266b4523dc80c5591d213",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-20+core-0.2"
+   "ref": "drone-world@drone-race-19+core-0.2"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:3ab3fa9f2c8beaf08465e9bf46eaba679674304e15d7742072a5fc05f0e9937c",
+  "digest": "sha256:47ea4daf9b3daca481ce305e598feef6c3d2fd661f5f5eaa2ed1d49e5ef6214a",
   "path": "instruction.md"
  },
  "private": {
@@ -80,25 +80,25 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
-  "gaps": [
+  "core": "0.5.20",
+  "declared": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
-   {
+    "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+    "source": "sports/drone/fullload.json: ADHOC-20261103T054214-b91d83/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
    },
    {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
     "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
    },
    {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
     "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
    }
   ],
+  "gaps": [],
   "generator": "gen-2",
   "images": {
    "official_runtime": {
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:cf7159beb186aae0059d3e86e6f7c59a52b53c5f191a1192334ceb35d3678450",
-   "stale": null
+   "source": "sha256:075f45f9282e918b2e358ad9b310098500946ed15e87476e998d2a4bd3594185",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-20+core-0.2"
+  "sport_revision": "drone-race-19+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-engineer",
  "taskspec": {
-  "digest": "sha256:7fbc1ccefaecedc6b590126b71bf10aa1329344d5ec11c3e1d04d733e97d806f",
+  "digest": "sha256:7a190ff717cda29f386fd2704c60b4abc0ca6f4f15106529e191dcd1050862b3",
   "path": "taskspec.json"
  }
 }

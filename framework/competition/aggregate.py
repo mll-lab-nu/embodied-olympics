@@ -86,7 +86,10 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
             if row.seats.get(seat) is not None and entrant_of(eid) != row.seats[seat]:
                 raise ValueError(f"{verdict.get('run_id')}: seat {seat} holds {eid}, the fixture names "
                                  f"{row.seats[seat]}")
-        ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and sv.get("rank") is not None
+        # a side counts when it is valid with a rank, or (a solo score Task: the Judge ranks nobody, the score is the
+        # result) with a score (EVALPREP 11-03: a drone time trial's valid score was dropped for want of a rank)
+        ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and \
+            (sv.get("rank") is not None or sv.get("score") is not None)
         out["sides"][side] = name
         out["scores"][name] = sv.get("score") if ok else None
         out["ranks"][name] = sv.get("rank") if ok else None
@@ -94,7 +97,7 @@ def result_from_verdict(verdict: dict, row, task) -> dict:
         out["valid"][name] = ok
         if sv.get("metrics"):
             out["metrics"][name] = dict(sv["metrics"])
-        if ok:
+        if ok and sv.get("rank") is not None:
             order.append((sv["rank"], len(order), name))
     out["ranking"] = [n for _, _, n in sorted(order)]
     w = verdict.get("winner")

@@ -156,13 +156,16 @@ levels = [1, 2, 3]                    # the circuit level (RCB_LEVEL; default 1)
 [formats.duel]                        # successive final races, level 2, one shared airspace
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot in heat 1; heat 2 swapped, then a seeded lot
+first_meaning = "the pilot that starts from the left slot in heat 1 (heat 2 swapped, then a seeded lot)"
 [formats.race]                        # four drones, four heats, start slots rotated, F9U C.6.5.3 points; level 2
 seats = ["A", "B", "C", "D"]
 first = ["A", "B", "C", "D"]          # FIRST_PLAYER starts from the leftmost slot in heat 1; one slot further each heat
+first_meaning = "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
 [formats.heat]                        # revision 14 (Chi 11-01, plan 1): a qualifying heat of three drones (the heats of the
 seats = ["A", "B", "C"]               # multi-drone competition: time trial -> two heats of three -> a four-drone final =
 first = ["A", "B", "C"]               # format race); the race kind's rules: three heats from rotated start slots, F9U
                                       # points 1-2-3 per place, fewer is better; level 2
+first_meaning = "the pilot that starts from the leftmost slot in heat 1 (one slot further each heat)"
 [formats.match]                       # against the peer pilot (seat "opponent", D11; opponent_pilot.PeerPilot); success = winning the event
 seats = ["A"]
 opponent = true

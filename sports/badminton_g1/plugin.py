@@ -86,6 +86,8 @@ def court_of(cfg) -> C.Court:
 
 
 PP_LEVEL = str(((DECL.get("devworld") or {}).get("practice_player") or {}).get("level") or "high")
+PP_TRUTH = bool(((DECL.get("devworld") or {}).get("practice_player") or {}).get("truth_state")) or \
+    os.environ.get("RO_PP_TRUTH") == "1"         # PPTRAIN-G1: the practice player reads the shuttle's true state
 
 
 def side_modes(cfg, duel: bool, practice: dict) -> tuple:
@@ -115,7 +117,7 @@ class BadmintonG1(MatchBase):
     camera_model = "request"                # core 0.5.5 sets "stream" (the every-step camera): a camera job is then the
                                             # current step's frame only (1 row x 2 tiles), else the 2 x 4 history
 
-    def __init__(self, cfg):
+    def __init__(self, cfg, replay: bool = False):
         practice = (cfg.params or {}).get("practice") or {}
         if practice.get("opponent") == "none" and len(cfg.seats) > 1:
             import dataclasses
@@ -136,7 +138,9 @@ class BadmintonG1(MatchBase):
         self.level_ = None if self.duel else (cfg.level if cfg.level is not None else None)
         self.opp = None
         self.machine = None
-        if not self.duel and self.level_ is not None:
+        if not self.duel and self.level_ is not None and replay:
+            self.OPP = _ReplayOpponent           # a replay world (core 0.5.19): its commands are the recorded rows
+        elif not self.duel and self.level_ is not None:
             import opponent                    # the official opponent (private: never in a practice sandbox)
             from core import parity
             self.OPP = opponent
@@ -336,6 +340,12 @@ class BadmintonG1(MatchBase):
             o["command"] = "none"
         if not self.duel:
             o["opponent_level"] = self.level_
+        if PP_TRUTH:                             # PPTRAIN-G1: the practice player's own seat (never yours) in a practice
+            pr = (self.cfg.params or {}).get("practice") or {}       # world with opponent practice_player reads the
+            if pr.get("opponent") == "practice_player" and seat != (pr.get("seat") or self.cfg.seats[0]):   # shuttle
+                o["robot"]["practice_truth"] = {"shuttle_pos": r(RL.to_side(s, g.sh.p), 4),                # (declared:
+                                                "shuttle_vel": r(RL.to_side(s, g.sh.v), 4),                # sport.toml
+                                                "live": bool(g.sh.live), "step": int(g.k)}   # truth_state)
         return o
 
     def _snaps(self):
@@ -910,6 +920,30 @@ def png(img: np.ndarray) -> bytes:
 _LOCAL = {}
 
 
+class _ReplayOpponent:
+    """The official opponent's command installation in a replay world (core 0.5.19 replay_build), without its program
+    (opponent.py, private): the same steps as opponent.install (kept identical; tests/test_replay_build.py replays the
+    match golden with it)."""
+
+    @staticmethod
+    def install(m, side: int, cmd: dict) -> dict:
+        out = {}
+        k_eff = int(cmd.get("k_eff", m.k))
+        if cmd.get("stroke"):
+            for c in ACT.stroke_commands(cmd["stroke"], k_eff):
+                why = m.command(side, c)
+                if why:
+                    out.setdefault("refused", []).append(why)
+        if cmd.get("cmd"):
+            why = m.command(side, cmd["cmd"])
+            if why:
+                out.setdefault("refused", []).append(why)
+        if cmd.get("toss"):
+            pos, rel = cmd["toss"]
+            m.pending_toss[side] = (k_eff + int(rel), pos)
+        return out
+
+
 class BadmintonG1Sport:
     name = "badminton_g1"
     protocol = "realtime"
@@ -919,6 +953,12 @@ class BadmintonG1Sport:
 
     def build(self, cfg):
         return BadmintonG1(cfg)
+
+    def replay_build(self, cfg):
+        """core 0.5.19 replay worlds (a persistent seat's previous match): the match's world without the official
+        opponent's program (opponent.py is not in the practice trees); the replay applies its recorded commands, and
+        its tick only reads the world, so the replay is the same."""
+        return BadmintonG1(cfg, replay=True)
 
     def action_layer(self, level):
         level = {"skill": "high", "joint": "low"}.get(level, level)

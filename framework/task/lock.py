@@ -184,6 +184,8 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
     if "practice_player" in comp:                       # in the official image, never in the seat
         arts["practice_player"] = {"ref": f"{sport}-practice-player@{rev}", "digest": comp["practice_player"],
                                 "in": "official_runtime"}
+    from .spec import gap_list  # noqa: PLC0415
+    real_gaps, declared = gap_list(gaps)
     private = {}
     sp = seed_pool(d, ts["seeds"]["cell"])
     if sp:
@@ -199,10 +201,11 @@ def resolve(task: Path, ctx: dict, ts: dict, instruction: str, gaps: list) -> di
                            "images": {"official_runtime": {"tag": d["sport"]["image"],
                                                            "repo_digests": pin["repo_digests"]}},
                            "plugin_facts": {"source": ctx.get("facts_source"), "stale": ctx.get("facts_stale")},
-                           "gaps": gaps,
+                           "gaps": real_gaps,
+                           "declared": declared,
                            "resolver": "framework.task.lock"}}
     if not sp:
-        lock["provenance"]["gaps"] = gaps + [{"path": "private.seed_pool",
+        lock["provenance"]["gaps"] = real_gaps + [{"path": "private.seed_pool",
                                               "why": "the sport has no registered hidden seed set (tools/seeds.py)"}]
     return lock
 
