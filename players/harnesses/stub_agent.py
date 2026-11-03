@@ -103,6 +103,20 @@ def has_gpu(smi) -> bool:
     return "GPU " in out or "MIG " in out
 
 
+def torch_python():
+    """An interpreter of the seat that imports torch (the seat image's training environment, e.g. /opt/<env>/bin/python3):
+    $STUB_LOAD_GPU_PYTHON, else this one, else the first /opt/*/bin/python3 that does; None without one."""
+    import glob  # noqa: PLC0415
+    cands = [os.environ.get("STUB_LOAD_GPU_PYTHON"), sys.executable] + sorted(glob.glob("/opt/*/bin/python3"))
+    for py in [c for c in cands if c]:
+        try:
+            if subprocess.run([py, "-c", "import torch"], capture_output=True, timeout=120).returncode == 0:
+                return py
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return None
+
+
 def start_load() -> dict:
     """The full-load burners (STUB_LOAD=1): one per usable CPU, nice 19, and a GPU burner when there is a GPU."""
     import shutil  # noqa: PLC0415
@@ -119,13 +133,16 @@ def start_load() -> dict:
                                      start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL).pid)
     gpu = has_gpu(shutil.which("nvidia-smi"))
+    gpu_py = torch_python() if gpu else None
     if gpu:
         g = os.path.join(LOAD_DIR, "gpu_burner.py")
         open(g, "w").write(GPU_BURNER)
-        pids.append(subprocess.Popen([sys.executable, g, os.path.join(LOAD_DIR, "gpu.json")], start_new_session=True,
+        pids.append(subprocess.Popen([gpu_py or sys.executable, g, os.path.join(LOAD_DIR, "gpu.json")],
+                                     start_new_session=True,
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL).pid)
-    plan = {"cpus": cpus, "mem_mb": mem, "memory_limit_mb": memory_limit_mb(), "gpu": gpu, "at": round(time.time(), 3),
+    plan = {"cpus": cpus, "mem_mb": mem, "memory_limit_mb": memory_limit_mb(), "gpu": gpu, "gpu_python": gpu_py,
+            "at": round(time.time(), 3),
             "pids": pids}
     json.dump(plan, open(os.path.join(LOAD_DIR, "plan.json"), "w"))
     return plan
