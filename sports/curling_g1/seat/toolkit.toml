@@ -11,7 +11,7 @@
 
 [toolkit]
 id = "curling_g1-g1-low"
-version = "1.3.1"                            # 1.3.1: lib/g1_hold.py, the rig's walker slot without a walking policy (the seat is given none, v0.1; the seat image could not build lib/slide.py's robot); 1.3.0: open low-level control (the user, 10-28): the push is yours (deliver accel, one acceleration per 20 ms: slide.json push_rows_max, push_accel_max_m_s2), the hand off the handle after the release is yours (no platform lift; a touch of the moving stone is a burned stone, R9(a)(I)), the plan takes gains kp / kd within body.toml [lowlevel] caps and feed-forward torques tau (the robot library's OpenArbiter: bodies/control/arbiter.py, opencontrol.py; no gravity compensation on the plan's joints: lib/slide.py gravity_tau); lib/slide.py run(accel, ...), time_to_y(accel, ...), push_rows, check_push; 1.2.0: the release is the thrower's (deliver release_s; a stone still held at the near hog line is a fault, WCF R5(e)): slide.json hog_line_y_m, stone_radius_m, faults.hog, lib/slide.py run(release_s=...), time_to_y, hog_s, cut_s(push_off, angle, release_s); 1.1.2: the sha256 of bodies/servo.py and sources.py after main 0.4.3 (their docstrings name tools/ci/; no code changed); 1.1.1: every tool's licence (no file changed); 1.1.0: the stone solid to the robot while held (the handle ignores only the holding hand's link: slide.json contacts); the sensor log without `fallen`; lib/slide.py check_plan refuses integers too large for a float
+version = "1.3.2"                            # 1.3.2 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 1.3.1: lib/g1_hold.py, the rig's walker slot without a walking policy (the seat is given none, v0.1; the seat image could not build lib/slide.py's robot); 1.3.0: open low-level control (the user, 10-28): the push is yours (deliver accel, one acceleration per 20 ms: slide.json push_rows_max, push_accel_max_m_s2), the hand off the handle after the release is yours (no platform lift; a touch of the moving stone is a burned stone, R9(a)(I)), the plan takes gains kp / kd within body.toml [lowlevel] caps and feed-forward torques tau (the robot library's OpenArbiter: bodies/control/arbiter.py, opencontrol.py; no gravity compensation on the plan's joints: lib/slide.py gravity_tau); lib/slide.py run(accel, ...), time_to_y(accel, ...), push_rows, check_push; 1.2.0: the release is the thrower's (deliver release_s; a stone still held at the near hog line is a fault, WCF R5(e)): slide.json hog_line_y_m, stone_radius_m, faults.hog, lib/slide.py run(release_s=...), time_to_y, hog_s, cut_s(push_off, angle, release_s); 1.1.2: the sha256 of bodies/servo.py and sources.py after main 0.4.3 (their docstrings name tools/ci/; no code changed); 1.1.1: every tool's licence (no file changed); 1.1.0: the stone solid to the robot while held (the handle ignores only the holding hand's link: slide.json contacts); the sensor log without `fallen`; lib/slide.py check_plan refuses integers too large for a float
 sport = "curling_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controller: the robot library's open control, OpenArbiter, gains capped, feed-forward on): in the slide pose, the legs locked, the right hand on the stone's handle by a weld the sport opens at your release time (a floating grip on the stone), a palm pad in the left hand"
@@ -326,11 +326,11 @@ license = "the repository's"
 [[tools]]
 name = "gpu_rl"
 kind = "library"
-version = "0.1.0"
+version = "0.2.0"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
-api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 module = "bodies.gpu.rl"
 license = "the repository's"
 
