@@ -202,7 +202,27 @@ def commands(team, i, plan: dict) -> list[dict]:
 
 
 def contact(height: float, y: float = 0.0, grid: list[list[dict]] | None = None) -> dict:
-    """The stored swings' contact (x, y, z, t: where the sweet spot meets a ball, s after the swing's first row)
-    blended at (height, y) (the nearest's where the blend is not safe: blended)."""
+    """The stored swings' contact (x, y, z, t: where the sweet spot meets a ball, s after the swing's first row; the
+    bat's tilt and turn then, bat_deg and square_deg: calibrate.Swing.run) blended at (height, y) (the nearest's where
+    the blend is not safe: blended)."""
     ws = _weights(height, y, *((GRID, VALID) if grid is None else (grid, None)))
-    return {k: sum(w * s["contact"][k] for s, w in ws) for k in ("x", "y", "z", "t")}
+    return {k: sum(w * s["contact"][k] for s, w in ws) for k in ("x", "y", "z", "t", "bat_deg", "square_deg")}
+
+
+def targets() -> list[tuple[float, float]]:
+    """The swing targets (height, y) that are calibrated swings as they are: every stored swing's contact (the swing
+    alone) and every node of the validity map whose cell keeps every limit (usable)."""
+    out = [(s["contact"]["z"], s["contact"]["y"]) for s in _data().get("swings", [])]
+    if VALID is not None:
+        out += [(z, y) for z in VALID["z"] for y in VALID["y"] if usable(VALID, z, y)]
+    return out
+
+
+def bat_at(height: float, y: float = 0.0, s=(0.0,)) -> np.ndarray:
+    """Points of the bat at the contact of the swing at (height, y) (contact): s m along its axis from the sweet spot
+    (+: towards the tip), the axis tilted bat_deg (the tip up) and turned square_deg from square (0: the tip towards
+    -y, away from the batter)."""
+    c = contact(height, y)
+    b, sq = math.radians(c["bat_deg"]), math.radians(c["square_deg"] - 90.0)
+    a = np.array([math.cos(b) * math.cos(sq), math.cos(b) * math.sin(sq), math.sin(b)])
+    return np.array([c["x"], c["y"], c["z"]]) + np.asarray(s, float)[:, None] * a

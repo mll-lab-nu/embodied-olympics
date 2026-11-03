@@ -138,3 +138,35 @@ def test_batters_bail_from_a_pitch_into_them():
         a = ref.bat({"strikes": 0}, 0.15, "pitch")
         assert ((a or {}).get("type") == "bail") is want, (y, z, a)
     assert isinstance(base.scripted, scripted.PeerTeam)
+
+
+def test_platform_batters_call_at_the_plate_and_aim_the_barrel():
+    """The peers' and the BOSS's batter (scripted.Team.bat) call a pitch where the umpire does, at the plate's middle
+    plane (a high strike still above the zone at its swing's contact plane, 0.2 m in front of the plate, was taken:
+    task 40's practice player struck the BOSS out there), and aim the swing whose barrel meets the pitch: a pitch
+    beyond the sweet spots' reach (the zone's outer edge, its bottom) by the barrel towards the tip
+    (scripted.swing_meet), one within it by the sweet spot as before."""
+    import ball as BL
+    import devworld
+    import field as F
+    import scripted
+    from core.sport import MatchConfig
+    base = SPORT.build(MatchConfig(sport="baseball", format="single", seats=("A",), seed=1, level=4, first="opponent",
+                                   action_level="low"))
+    for y, z, near in ((-0.16, 0.70, False), (-0.24, 0.50, True), (-0.04, 0.33, True), (-0.06, 0.53, True)):
+        p = np.array([F.PITCH - 0.5, 0.2, 1.4])     # high outside (the swings' reach ends there), outer edge, bottom,
+                                                    # the middle: strikes all, at 9 m/s
+        v = devworld.aim(p, 9.0, y, z)                                      # (with drag: the pitching machine's aim)
+        assert F.in_zone(*BL.fly_to_x(p, v, x_stop=F.ZONE_X)[1][1:], BL.RADIUS)
+        m = copy.deepcopy(base, {id(mod): mod for mod in list(sys.modules.values()) if mod is not None})
+        t = m.scripted
+        m.stage, t.done, t.sent = "pitch", set(), {}
+        t.pitch_seen = lambda: (p, v, np.zeros(3))
+        t.bat()
+        assert "swing" in t.sent, (y, z, t.sent)
+        sw = t.sent["swing"]
+        bat = batting.bat_at(sw["height"], sw["y"], scripted.BARREL_S)        # the swing's barrel at its contact
+        tr = BL.track(p, v, np.zeros(3), x_end=0.0)[::-1]
+        miss = np.hypot(np.interp(bat[:, 0], tr[:, 1], tr[:, 2]) - bat[:, 1],
+                        np.interp(bat[:, 0], tr[:, 1], tr[:, 3]) - bat[:, 2])
+        assert miss.min() < 0.04 or not near, (y, z, sw, miss.min())        # its axis within 4 cm of the pitch

@@ -15,8 +15,8 @@ loses (it let the shuttle hang). Falls (D10): in a match with a joint-layer
 robot (the Engineer track: nothing given; Chi 10-30, rule D) nobody lifts a fallen robot within a rally, on either side
 (the platform's opponent too): the rally goes on; at the start of the next rally every robot is stood up and placed at
 its spot as always. In a match of FALCON robots only (the Athlete track) a robot that falls is stood up where it lies at
-once. First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends after MAX_HITS hits or MAX_POINTS points played (lets included): the
-side ahead wins, level: the side that won the last point.
+once. First to WIN_POINTS (from 10-10 by two, at most CAP_POINTS); the match also ends at its MAX_HITS-th hit (at once, within the rally: the rally is a let; badminton-g1-7)
+or after MAX_POINTS points played (lets included): the side ahead wins, level: the side that won the last point.
 """
 from __future__ import annotations
 
@@ -380,7 +380,7 @@ class G1Match:
                 if body is not None and body["k"] >= hit["k"]:
                     state = "served"
                     return touched()
-                return
+                return self._hit_cap()
             if body is not None:
                 return touched()
             if land is not None or net is not None or self.k - leg["last_k"] >= LEG_STEPS:
@@ -396,7 +396,7 @@ class G1Match:
             if body is not None and body["k"] >= hit["k"]:
                 state = "rally"
                 return touched()
-            return
+            return self._hit_cap()
         if body is not None:
             return touched()
         if net is not None:
@@ -422,6 +422,13 @@ class G1Match:
             return self._end_point(t, f"fault: side {h}'s shot landed out ({where})", fault=h)
         if self.k - leg["last_k"] >= LEG_STEPS:
             return self._end_point(h, f"side {t} did not play the shuttle within {LEG_STEPS * W.DT:.0f} s", fault=t)
+
+    def _hit_cap(self):
+        """badminton-g1-7 (OURGAPS 11-03): the match's MAX_HITS-th hit ends the rally at once (no point: a let) and with it
+        the match (_end_point: the side ahead wins, level: the side that won the last point), so a rally and the match
+        have a finite length (sport.toml [termination]). A practice drill (balls_cap) has its own end."""
+        if self.hits >= MAX_HITS and not getattr(self, "balls_cap", None):
+            return self._end_point(None, f"match_limit: the match's {MAX_HITS}th hit ends the rally and the match")
 
     def _shot(self, hit):
         self.hits += 1

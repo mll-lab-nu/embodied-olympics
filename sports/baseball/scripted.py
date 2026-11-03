@@ -18,9 +18,10 @@ nearest its ready pocket; a minimum-jerk move of the waist and the glove arm); j
 Legs: the platform's runner (runner_legs: one for every level, RUNNER_LEGS's caps), each move at its level's speed
 (RUNNER); it stops with one foot ahead, so before a scoop a staggered fielder squares its stance (skills square:
 FALCON stands it, then the runner again).
-Batting: at the release the pitch's true flight to the swing's contact plane; the batter swings at what it judges a
-strike (errors in time and height by level), then runs through first base; a pitch out of the zone that would meet its
-body it bails from (skills bail: BODY_Y, BODY_Z).
+Batting: from the release the pitch's flight (pitch_seen), called a strike or a ball where the umpire calls it (the
+plate's middle plane); the batter swings at what it calls a strike, the swing whose barrel meets the pitch (swing_meet:
+on the sweet spot, beyond the sweet spots' reach towards the tip; errors in time and height by level), then runs through
+first base; a pitch out of the zone that would meet its body it bails from (skills bail: BODY_Y, BODY_Z).
 Running: a runner forced by the batter-runner runs to the next base once the batted ball is on the ground (a fly:
 it waits; caught, it goes back to its base); the others hold; from level 2 every runner takes the next base while a
 fair ball is free beyond the infield.
@@ -83,6 +84,12 @@ BODY_Y, BODY_Z = (0.25, 0.68), (0.0, 1.35)     # m: a pitch through the batter's
                                                 # these meets its body standing in the box (its geoms' extent): out
                                                 # of the strike zone, the batter bails (D18: else a ball, not a hit by
                                                 # pitch)
+BARREL_S = np.linspace(R.BAT["s"]["barrel"][0], R.BAT["length"], 14) - R.SWEET   # m along the bat from its sweet
+                                                # spot: the barrel's points a batter aims (the knob's side -0.11 m, the
+                                                # tip +0.15 m: the bat's COR 0.46 and 0.41 there, 0.50 at the sweet spot)
+MEET_OK = 0.02                                  # m: a pitch this near the barrel's axis meets it as well as on it (a
+                                                # touch within 6.6 cm: the barrel's radius and the ball's)
+MEET_SWEET = 0.1                                # m of that distance worth a metre along the bat from the sweet spot
 LEARNT = 0.5                                    # the share of pitches at the speed the batters did worst against
 LEVELS = {   # the pitcher's delay into the clock (s), speeds (from the 6.5 m rubber: 8-10.5 m/s, about Little League's
     #          flight time at the fastest), spots (SPOTS), the share of chase pitches when ahead (CHASE), spread (m)
@@ -176,7 +183,9 @@ def warm(open_control: bool = False):
     match.hand_over plain_hold; throwing.crossings_at: 2.6-3.1 s at the first pitch when missed), the throw tables'
     stacks (throwing.stacked), the catcher's planner and data (catching.planner, catching.data), on the open-control
     arbiter the receiver's table and models (receiving.warm), the quick throw's releases (throwing._releases) and
-    inverse-dynamics model (throwing.InvDyn) and the runner's weights (shared_runner)."""
+    inverse-dynamics model (throwing.InvDyn), the runner's weights (shared_runner) and the batter's swing targets and
+    their barrels (swing_aims)."""
+    swing_aims()
     key = "pitcher/plain"
     if key in R.SETTLED and throwing.TABLES["hand"]:
         x, y, h = R.settled_pose(key, *F.MOUND)
@@ -574,24 +583,27 @@ class Team:
             return
         self.done.add("swing")
         p, v, w = seen                                                   # its spin's lift too (without it the
-        hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])   # swings missed)
-        if hit is None:
+        call = BL.fly_to_x(p, v, w, x_stop=F.ZONE_X)                     # swings missed): called where the umpire
+        if call is None:                                                 # calls it, the plate's middle plane
             return
-        _, q, _ = hit
-        hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(q[2], q[1])["x"])   # the contact plane where it comes
-        if hit is None:
-            return
-        t, q, _ = hit
-        strike = F.in_zone(q[1], q[2], BL.RADIUS)
+        strike = F.in_zone(call[1][1], call[1][2], BL.RADIUS)
         at = None if strike else BL.fly_to_x(p, v, w, x_stop=F.BATTER_SPOT[0])
         if at is not None and BODY_Y[0] < at[1][1] < BODY_Y[1] and BODY_Z[0] < at[1][2] < BODY_Z[1]:
             self.send({"type": "bail"})
             return
         if self.rng.random() > self.lv["swing"][0 if strike else 1]:
             return
+        hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(MID)["x"])     # the sweet spot's own aim: the pitch where
+        if hit is not None:                                              # it crosses its swing's contact plane
+            hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(hit[1][2], hit[1][1])["x"])
+        got = swing_meet(p, v, w, None if hit is None else (float(np.clip(hit[1][2], 0.3, 0.8)),
+                                                      float(np.clip(hit[1][1], -0.4, 0.4))))
+        if got is None:
+            return
+        t, height, y, _ = got
         self.send({"type": "swing", "t": m.k * DT + t + float(self.rng.normal(0.0, self.lv["dt"])),
-                   "height": float(np.clip(q[2] + self.rng.normal(0.0, self.lv["dh"]), 0.3, 0.8)),
-                   "y": float(np.clip(q[1] + self.rng.normal(0.0, self.lv["dh"]), -0.4, 0.4))})
+                   "height": float(np.clip(height + self.rng.normal(0.0, self.lv["dh"]), 0.3, 0.8)),
+                   "y": float(np.clip(y + self.rng.normal(0.0, self.lv["dh"]), -0.4, 0.4))})
 
     def run(self):
         """Every REPLAN steps of a play: each runner to the base it runs to (module docstring)."""
@@ -1429,6 +1441,36 @@ class Team:
                    "speed": RUNNER[self.level][0],
                    "hold_face": hold_face and face is not None, "at_once": True,
                    **({"walker": "stand"} if fine else {})})
+
+
+@functools.cache
+def swing_aims() -> tuple[np.ndarray, np.ndarray]:
+    """The swings a batter aims (batting.targets: n x 2, height and y) and their barrels at the contact (batting.bat_at
+    at BARREL_S: n x len(BARREL_S) x 3)."""
+    T = batting.targets()
+    return np.asarray(T, float), np.array([batting.bat_at(h, y, BARREL_S) for h, y in T])
+
+
+def swing_meet(p, v, w, first=None) -> tuple[float, float, float, float] | None:
+    """The swing that meets the pitch (now at p with velocity v and spin w): of the swing targets (swing_aims, and
+    `first`: the sweet spot's own aim, height and y), the one whose barrel the pitch passes nearest as the bat is at its
+    contact (within MEET_OK, the nearer its sweet spot: MEET_SWEET), as (s from now to its contact: the pitch at that
+    point of the barrel, height, y, the pitch's distance from the barrel's axis there m); None if no barrel is on the
+    pitch's way. A pitch beyond the sweet spots' reach (the zone's outer edge, its bottom: their contacts span y -0.12
+    to 0.14 m, z 0.40 to 0.68 m) is met by the barrel towards the tip, which runs out and down from it."""
+    T, P = swing_aims()
+    if first is not None:
+        T = np.vstack([np.asarray(first, float)[None], T])
+        P = np.concatenate([batting.bat_at(*first, BARREL_S)[None], P])
+    tr = BL.track(p, v, w, x_end=float(P[..., 0].min()) - 0.01, h=0.002)
+    x = tr[::-1, 1]                                                     # rising
+    ok = (P[..., 0] >= x[0]) & (P[..., 0] <= x[-1])                     # on the pitch's way (not past it, not after it
+    if len(tr) < 2 or not ok.any():                                     # lands)
+        return None
+    yb, zb, tb = (np.interp(P[..., 0], x, tr[::-1, c]) for c in (2, 3, 0))
+    d = np.where(ok, np.hypot(yb - P[..., 1], zb - P[..., 2]), np.inf)
+    i, j = np.unravel_index(int(np.argmin(np.maximum(d, MEET_OK) + MEET_SWEET * np.abs(BARREL_S)[None])), d.shape)
+    return float(tb[i, j]), float(T[i, 0]), float(T[i, 1]), float(d[i, j])
 
 
 def cover_spot(frm) -> tuple[tuple[float, float], float]:

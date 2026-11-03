@@ -189,10 +189,24 @@ def _mb(v, default_mb: int) -> int:
     return int(b // (1 << 20)) if b else default_mb
 
 
+OWN_IMAGE = "image:"                # the SIF key of a sidecar's own compose image: "image:<compose image>"
+
+
+def own_images(task) -> list[str]:
+    """The compose images of the task's sidecars that are not the world's (e.g. the practice player's own image,
+    sport.toml [devworld.practice_player] image): each needs its SIF under sifs[OWN_IMAGE + image]."""
+    comp = load_compose(Path(task.path) / "environment" / "docker-compose.yaml")
+    svcs = comp.get("services") or {}
+    world = (svcs.get("sim") or {}).get("image")
+    seat_svcs = set((task.services or {}).values()) | {"main"}
+    return sorted({str(s["image"]) for n, s in svcs.items() if n != "sim" and n not in seat_svcs
+                   and not s.get("build") and s.get("image") and s.get("image") != world})
+
+
 def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, video: bool = False,
           adapters: dict | None = None) -> Bundle:
     """The job of one Run. task: TaskView; plan: backends.base.Plan; sifs: {"world": path, "seat": path, per-seat
-    "seat:<S>" (an installed seat image), "driver"}; entry_kinds: {seat: oracle | nop | adapter}; egress: {seat:
+    "seat:<S>" (an installed seat image), "driver", "image:<ref>" per own_images(task)}; entry_kinds: {seat: oracle | nop | adapter}; egress: {seat:
     [host:port]} for the model seats; adapters: {seat: (driver spec, instruction)} for the model seats."""
     comp_path = Path(task.path) / "environment" / "docker-compose.yaml"
     comp = load_compose(comp_path)
@@ -204,6 +218,13 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
     vars_.update({k: str(v) for k, v in plan.world_env.items()})
     for e in plan.seat_env.values():
         vars_.update({k: str(v) for k, v in e.items()})
+    # the reservation's variables (cpusets, the platform seat's CPUs) are the compose file's, as the compose backend
+    # passes them: without them the world's RO_PLATFORM_CPUS took the compose default, CPUs of the reference machine
+    # outside the slot, and a match with a platform seat refused to start (FOOTBALL 11-03); no reservation: the world
+    # container's last N CPUs (base.platform_env)
+    vars_.update({k: str(v) for k, v in ((plan.reservation or {}).get("env") or {}).items()})
+    from .base import platform_env  # noqa: PLC0415
+    vars_.update(platform_env(task, vars_))
     seat_of_svc = {v: s for s, v in task.services.items() if s in plan.entries}
     seats = [s for s in task.seats if s in plan.entries]
     world_seats = [x for x in (env_of(svcs["sim"], vars_).get("RO_SEATS") or ",".join(seats)).split(",") if x]
@@ -224,6 +245,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
             role = "sidecar"
         if s.get("build"):
             image = f"seat:{seat}" if role == "seat" else "seat"
+        elif role == "sidecar" and s.get("image") and s.get("image") != svcs["sim"].get("image"):
+            image = OWN_IMAGE + str(s["image"])          # a sidecar with an image of its own (the practice player's)
         else:
             image = "world" if role != "seat" else f"seat:{seat}"
         env = env_of(s, vars_)

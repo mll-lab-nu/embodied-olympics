@@ -7,10 +7,11 @@ THE GAME
 Two sides "A" and "B"; `first` bats in the top half of every inning (the visitors). Each side bats its `lineup` robots
 (lineup ids 0..lineup-1 = the batting order) in turn (OBR 5.04(a)); a robot on base is that lineup member (real
 runners). Runner ids (`rid`) are the batting side's lineup ids. Bases: 1, 2, 3 and 4 = home. A half-inning ends at 3
-outs (OBR 5.09(e)), when the RUN_CAP-th run scores (D1), after its PITCH_CAP-th pitch (D15) or at its time limit (D13). INNINGS innings (D2), no extra
-innings; ahead after the top of the last inning, home does not bat (7.01(g)(1)); home taking the lead in the bottom of
-the last inning ends the game at once, only the winning run counting except on a home run over the fence (7.01(g)(3)).
-Level after the last inning: more hits, then fewer walks issued, then the lot (D3).
+outs (OBR 5.09(e)), when the RUN_CAP-th run scores (D1), after its PITCH_CAP-th pitch (D15) or at its time limit (D13). INNINGS innings (D2);
+level after them, up to EXTRA_INNINGS extra innings, each half begun with a runner on 2nd (D3); ahead after the top of
+the last inning, home does not bat (7.01(g)(1)); home taking the lead in the bottom of the last inning (or of an extra
+inning) ends the game at once, only the winning run counting except on a home run over the fence (7.01(g)(3)).
+Level after the last extra inning: more hits, then fewer walks issued, then the lot (D3).
 
 PHASES (`phase`)
   pitch  the pitcher has the ball; a pitch may be thrown. Runners may not leave their bases (LL 7.13).
@@ -76,6 +77,7 @@ Every event returns the list of decisions it caused; all are also kept in `log`.
   count (who = batter: the count after a pitch), out, run, run_void (a run that does not count), award (a base given),
   return (a runner sent back), batter_runner (the batter becomes a runner), left_early, retouch, infield_fly, hit,
   half_over (who = the side that batted), game_over (who = the winner; "tiebreak": runs, hits, walks or lot),
+  placed_runner (who = the runner placed on 2nd at an extra half-inning's start: D3),
   power (who = the robot over the power cap: D16),
   no_pitch, balk (who = the batter), warning (who = the fielding side: D14).
 
@@ -114,11 +116,15 @@ RULES (OBR unless marked LL)
 
 DEVIATIONS AND APPROXIMATIONS
   D1 Run cap: the half-inning also ends when the RUN_CAP-th run of the half counts; the play stops there and later runs
-     of that play do not count (MLB: no limit).
+     of that play do not count (MLB and LL Majors: no limit; RUN_CAP = 5 is Little League's Minor Division five-run
+     rule, the user's decision of 2026-11-03: "baseball can follow Little League").
   D2 INNINGS innings (LL 4.10: 6): compute and match length.
-  D3 No extra innings (OBR 7.01(b): extra innings until decided), for the match's length: level after INNINGS
-     innings, more hits wins, then fewer walks issued (ball four: the pitching's control; the user's decision of
-     2026-10-31), then the lot drawn from the match seed before the game (no draws).
+  D3 Extra innings as Little League's tournament tie-breaker (LL Tournament Rule 14, 2025: from the first extra
+     inning each half begins with the player due to bat last in that half, the one before its leadoff batter, placed
+     on 2nd; the user's decision of 2026-11-03), at most EXTRA_INNINGS of them for the match's length (OBR 7.01(b), LL:
+     until decided); the placed runner is no hit and its run a run. Level after the last extra inning: more hits wins,
+     then fewer walks issued (ball four: the pitching's control; the user's decision of 2026-10-31), then the lot drawn
+     from the match seed before the game (no draws).
   D4 Ball four is a dead ball (OBR 5.05(b)(1): live): runners off base go back to the base they last touched, then
      the forced runners advance.
   D5 With 5 robots the due batter can be on base: it is skipped (its turn is lost) and the next robot bats.
@@ -158,9 +164,9 @@ DEVIATIONS AND APPROXIMATIONS
      match is played to its end and still measures the batting (the user's decision of 2026-10-31). A pitch released
      in time ends the run.
   D15 A pitch cap per half-inning (new; the user's decision of 2026-10-31): the half also ends when the play of its
-     PITCH_CAP-th pitch ends (pitch_released counts; a slipped ball does not). PITCH_CAP = 28 is 7 walks: enough for
-     a pitcher who walks every batter to force in the run cap's 4th run (D1), so a slow fielding side gains nothing
-     by the clock. A plate appearance not finished is abandoned as at the time limit (D13).
+     PITCH_CAP-th pitch ends (pitch_released counts; a slipped ball does not). PITCH_CAP = 4 (RUN_CAP + 3) = 32 is 8
+     walks: enough for a pitcher who walks every batter to force in the run cap's 5th run (D1), so a slow fielding
+     side gains nothing by the clock (nor by walking every batter). A plate appearance not finished is abandoned as at the time limit (D13).
   D16 The power cap (new; the user's decision of 2026-10-31; robots.py POWER_PEAK_W over 10 ms, POWER_SUSTAINED_W over
      1 s: what the G1's battery can give): a robot over it commits a foul, judged as the pitcher's illegal acts are.
      The fielding side's: before the pitch is judged, the pitch is a ball and each runner advances one base from its
@@ -180,11 +186,12 @@ SIDES = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 PITCH, LIVE, DEAD = "pitch", "live", "dead"
 HOME = 4
-INNINGS, RUN_CAP, LINEUP = 2, 4, 5
+INNINGS, RUN_CAP, LINEUP = 2, 5, 5
+EXTRA_INNINGS = 2                         # D3: at most this many extra innings (LL Tournament Rule 14's runner on 2nd)
 KINDS = ("ball", "called_strike", "swinging_strike", "foul", "foul_tip", "hbp", "in_play")
 OUT_OF_PLAY = ("thrown", "ground_rule_double", "home_run")
 DELAY_WARN, DELAY_AWARD = 2, 4           # D14: delays in a row in a half-inning: a warning, the batter to first
-PITCH_CAP = 28                           # D15: pitches per half-inning (7 walks: the run cap's 4th run forced in)
+PITCH_CAP = 4 * (RUN_CAP + 3)            # D15: pitches per half-inning (8 walks: the run cap's 5th run forced in)
 POWER_ROLES = ("fielding", "batter", "runner")   # D16
 NULLIFY = ("batter", "force")            # third-out kinds after which no run of the play scores (5.08(a)(1)-(2))
 FIELDS = ("innings", "run_cap", "lineup", "first", "lot", "t", "inning", "top", "outs", "balls", "strikes",
@@ -1029,13 +1036,19 @@ class Game:
         self.batter, self.pitched = self._due(), False  # pitched: a pitch released in this half (D13)
         self.delays = 0                                 # D14: delays in a row by the fielding side
         self.half_pitches = 0                           # D15: pitches released in this half
+        if self.inning > self.innings:                  # D3: an extra inning: the half's last due batter on 2nd
+            rid = (self.batter - 1) % self.lineup
+            self.on_field.append(self._new_runner(rid, 2))
+            self._d("placed_runner", rid, "LL Tournament Rule 14 (D3)", "extra inning: the batter due last placed on 2nd",
+                    base=2)
 
     def _end_half(self, why: str, rule: str) -> None:
         self._credit_hit()
         self._d("half_over", self.batting(), rule, why)
         self.halves += 1
         home, away = self.runs[OTHER[self.first]], self.runs[self.first]
-        if self.inning >= self.innings and (home > away or not self.top):
+        if self.inning >= self.innings and (home > away or not self.top) and (
+                self.top or home != away or self.inning >= self.innings + EXTRA_INNINGS):
             self._game_over("home leads after the top half" if self.top else "end of the game",
                             "OBR 7.01(g)" if home != away else "D3")
             return

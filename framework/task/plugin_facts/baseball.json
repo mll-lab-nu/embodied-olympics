@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:270730395365d97a511320a95842297089afb2e0b71b5f938a904d540428154b",
+ "source": "sha256:e55e42557f1f3ebe42ffd884ee20b480a6dc322631c7be8349b1a282f024597b",
  "sport": "baseball",
  "tasks": {
   "baseball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-11+core-0.5",
+   "revision": "baseball-g1-12+core-0.5",
    "seats": {
     "A": {
      "actions": [
@@ -180,7 +180,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "baseball-g1-11+core-0.5",
+   "revision": "baseball-g1-12+core-0.5",
    "seats": {
     "A": {
      "actions": [
