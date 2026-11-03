@@ -259,6 +259,20 @@ max_unit_sim_s = 3600                 # a unit lasts at most the whole match
 max_sim_s = 3600                      # game time: halves end by 1500 / 3000 s, the shoot-out by 3600 s (S18)
 goal_reviews = 8                      # plugin.GOAL_REVIEWS: later goals are not reviewed
 
+[safe_action]                         # what the robots do when the seat sends no valid act, and after its side left (eo-taskspec/1
+                                      # action.safe_action; one table per track; the same rule as [timing] failure_rule)
+[safe_action.engineer]
+on_silence = "brake_hold"             # the firmware's command timeout (sim/world.py _radio / _radio_timeouts, bodies/ssl_robot
+                                      # Rig.set_base_velocity; body.toml [drive] command_timeout_s = 0.1 s): the base brakes to rest
+                                      # at its limits and stands, the dribbler stops, the kicker is disarmed
+on_exit = "stop"                      # a side that leaves ends the match (core/phases.py exit_side: duel = two entrants, match = one
+                                      # entrant + the platform seat); the plugin has no Match.failsafe, nothing else is applied
+text = "If your program sends a robot no new RobotCommand within 0.1 s of game time (the robot firmware's command timeout, as in the ER-Force simulator), the robot drops its command: it brakes to rest at its limits (5.9 m/s^2; event base_timeout) and stands there, its dribbler stops and its kicker is disarmed. The match goes on, and the referee's rules apply to robots you leave alone too. When your side resigns or leaves, the match ends."
+[safe_action.athlete]
+on_silence = "hold_last"              # the skill layer keeps each robot's last move target, dribbler speed and armed kick
+on_exit = "stop"
+text = "If your program sends nothing, each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick (until its armed_for runs out). The match goes on, and the referee's rules apply to robots you leave alone too. When your side resigns or leaves, the match ends."
+
 [timing]
 slowdown = 1                          # real time (SSLX1 10-31; soccer_ssl-2 to -9a: x5): the world's control step on one
                                       # core of an EPYC 7V13 costs ~3-4 ms mean in a duel and ~5 ms with the scripted team

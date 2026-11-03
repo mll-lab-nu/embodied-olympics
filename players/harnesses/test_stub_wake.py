@@ -244,6 +244,27 @@ def test_load_burners_report_their_cpu_time():
             os.environ.pop("STUB_LOAD_MEM_FRACTION", None)
 
 
+def test_gpu_detection():
+    """The load seat finds its GPU by CUDA_VISIBLE_DEVICES (apptainer) or NVIDIA_VISIBLE_DEVICES (docker)."""
+    spec = importlib.util.spec_from_file_location("stub_agent_gpu", STUB)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    keep = {k: os.environ.pop(k, None) for k in ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES")}
+    try:
+        os.environ["CUDA_VISIBLE_DEVICES"] = "MIG-1234"
+        assert mod.has_gpu("/usr/bin/nvidia-smi") and not mod.has_gpu(None)
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        assert not mod.has_gpu("/usr/bin/nvidia-smi")
+        del os.environ["CUDA_VISIBLE_DEVICES"]
+        os.environ["NVIDIA_VISIBLE_DEVICES"] = "void"
+        assert not mod.has_gpu("/usr/bin/nvidia-smi")
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):
