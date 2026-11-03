@@ -47,6 +47,11 @@
   "opponent": {
    "kind": "opponent",
    "ref": "private://billiards_g1/opponent"
+  },
+  "seed_pool": {
+   "cell": "eightball",
+   "kind": "seed_pool",
+   "ref": "private://billiards_g1/hidden-seeds"
   }
  },
  "public_closure": {

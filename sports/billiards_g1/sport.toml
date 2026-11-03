@@ -459,6 +459,10 @@ levels = [1, 2, 3, 4]                 # 1-3 peers, 4 the BOSS (eightball.LEVELS)
                                       # (RCB_LEVEL unset) is level 1, the lowest official level
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "ca4388f56dc91fe521e93837709a0b5a466a64b8fc530691d9280cb6773f435c"
+counts = { "duel" = 20, "eightball/L1" = 20, "eightball/L2" = 20, "eightball/L3" = 20, "eightball/L4" = 20 }
+
 
 [score]                               # the continuous score (core/score.py): larger is better
 name = "ball_share"
