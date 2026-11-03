@@ -352,6 +352,7 @@ class Partner:
     """The practice partner's whole side (one seat): its batting lineup or its five fielders, by the game's state."""
 
     SWING_MARGIN = 0.03                  # m: it swings at pitches predicted this far outside the zone (2 strikes: 0.07)
+    REACH = 0.15                         # m: mode strong's margin (a ball taken is no hit; a tie goes to more hits)
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
     HIT_MPS = 8.0                        # m/s: mode strong's least sweet-spot speed at contact (the swing's middle: the
@@ -689,7 +690,7 @@ class Partner:
         """A swing at a pitch it predicts in the zone (with its margin): the recorded variant and start step whose
         barrel passes nearest the predicted flight; None to take the pitch (or when no swing meets it)."""
         _, p = self.crossing
-        m = self.SWING_MARGIN + (0.04 if g.get("strikes", 0) >= 2 else 0.0)
+        m = (self.REACH if self.mode == "strong" else self.SWING_MARGIN) + (0.04 if g.get("strikes", 0) >= 2 else 0.0)
         lo, hi, half = self.field.zone
         r = self.field.r_ball
         if abs(p[1]) > half + r + m or not lo - r - m <= p[2] <= hi + r + m:
