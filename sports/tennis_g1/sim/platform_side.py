@@ -75,7 +75,9 @@ class Brain:
         self.side, self.ball = init["side"], init["ball"]
         self.player = GPL.Player(init["spec"], rally=init["rally"], serve=init["serve"], seed=init["seed"],
                                  kin=GPL.Kin(mj.MjModel.from_xml_string(RS.robot_xml())),
-                                 ball_lead_steps=int(init["lead"]))     # the ball flown on L + ball_lead_steps
+                                 ball_lead_steps=int(init["lead"]),     # the ball flown on L + ball_lead_steps
+                                 aim_corner_p=float(init.get("aim_corner_p") or 0.0),     # a level's style (LEVELS;
+                                 ball_noise_m=float(init.get("ball_noise_m") or 0.0))    # none: 0)
         self.view = None
         self.pool = None
         self.pending: dict = {}            # k -> (the tiles being drawn, t0), detected in k order (pool only)
@@ -230,7 +232,7 @@ class PlatformSide:
         if int(level) not in LEVELS:
             raise ValueError(f"opponent level {level} not in {sorted(LEVELS)}")
         self.m, self.g, self.side, self.level, self.seed = match, match.g, side, int(level), int(seed)
-        self.cfg = LEVELS[self.level]
+        self.cfg = dict(LEVELS[self.level])                  # (a copy: screening may set a candidate's style on it)
         self.lead, self.cam_latency = int(lead), int(cam_latency)
         self.delay = int(self.cfg["delay_steps"])          # the level's own timing (LEVELS: 2 steps, by design)
         self.process = (os.environ.get("TENNIS_G1_PLATFORM_INPROCESS") != "1") if process is None else process
@@ -253,6 +255,8 @@ class PlatformSide:
         spec = {k: spec[k] for k in ("court", "ball", "interface", "cameras")}
         return dict(side=self.side, ball=self.cfg["ball"], rally=self.cfg["rally"], serve=self.cfg["serve"],
                     seed=self.seed * 7 + self.level, lead=self.lead + int(self.cfg["ball_lead_steps"]),
+                    aim_corner_p=float(self.cfg.get("aim_corner_p") or 0.0),
+                    ball_noise_m=float(self.cfg.get("ball_noise_m") or 0.0),
                     spec=json.loads(json.dumps(spec, default=float)))   # the ball flown on to the command's effect step
 
     def _start(self):

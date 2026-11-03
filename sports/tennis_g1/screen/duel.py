@@ -10,7 +10,8 @@ the effect step; a player spec's lead=N overrides it).
 
     MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_c3 --B cam:rally_c1 \
         --points 20 --seed 21 --out OUT.json        (then: python3 sports/tennis_g1/screen/levels.py record OUT.json ...)
-      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N]   (lead: the ball flown on N steps, default --lead)
+      player spec: (cam|truth):<rally weights id>[:serve weights id][:lead=N][:aim=P][:noise=S]   (lead: the ball flown on N
+      steps, default --lead; aim / noise: a level's style, trained/g1player.Player aim_corner_p / ball_noise_m)
 The output has the B9 driver's shape (tests/b9.py game_numbers reads it) plus per-point winners by robot.
 """
 from __future__ import annotations
@@ -46,12 +47,17 @@ def parse_player(s):
     parts = s.split(":")
     mode, rally = parts[0], parts[1]
     serve, lead = "serve_s1c2", LEAD                # the ball flown on LEAD steps (the levels': to the effect step)
+    style: dict = {}
     for x in parts[2:]:
         if x.startswith("lead="):
             lead = int(x[5:])
+        elif x.startswith("aim="):
+            style["aim_corner_p"] = float(x[4:])
+        elif x.startswith("noise="):
+            style["ball_noise_m"] = float(x[6:])
         elif x:
             serve = x
-    return dict(mode=mode, rally=rally, serve=serve, lead=lead, spec=s)
+    return dict(mode=mode, rally=rally, serve=serve, lead=lead, spec=s, style=style)
 
 
 def run(a):
@@ -72,7 +78,8 @@ def run(a):
         games += 1
         spec = P.SPORT.spec(cfg, "A", m)
         pl = {s: GP.Player(spec, rally=specs[s]["rally"], serve=specs[s]["serve"], seed=a.seed * 10 + games
-                           + (0 if s == "A" else 5), kin=kin, ball_lead_steps=specs[s]["lead"]) for s in ("A", "B")}
+                           + (0 if s == "A" else 5), kin=kin, ball_lead_steps=specs[s]["lead"], **specs[s]["style"])
+              for s in ("A", "B")}
         due: list = []                                      # (effect step, seat, cmd)
         track = {"ev": [], "self": {"A": 0.0, "B": 0.0}, "falls": {"A": 0, "B": 0}}
         seen = {s: set() for s in ("A", "B")}

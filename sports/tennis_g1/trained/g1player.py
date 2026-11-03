@@ -42,6 +42,8 @@ TARGET_X = 2.5                # the rally landing target beyond the net (m)
 DROP = (0.30, 0.50, 1.3)      # the trained drop: ahead, right of the pelvis; height above the court
 DROP_JITTER = 0.02
 TOSS_REPEAT_STEPS = 6         # a toss not seen taken (the serve still "open") is sent again only after this many steps
+CORNER = (0.65, 0.75)         # a corner target (aim_corner_p): +-0.65 of the half width, 0.75 of the half length deep
+                              # (the rally networks' training corners, eo/train/env/tennis_env.py _new_target)
 
 
 def rotz(a):
@@ -51,7 +53,12 @@ def rotz(a):
 
 class Player:
     def __init__(self, spec: dict, rally: str = "rally_f3", serve: str = "serve_s1c2", seed: int = 0, kin=None,
-                 ball_lead_steps: int = 0, cams=None):
+                 ball_lead_steps: int = 0, cams=None, aim_corner_p: float = 0.0, ball_noise_m: float = 0.0):
+        """aim_corner_p, ball_noise_m (tennis_g1-8, a level's style; 0: none, the behaviour before them): each rally
+        shot (the serve excluded) aims at a corner (CORNER, the side drawn) with probability aim_corner_p, else at
+        the centre target; and its ball estimate in a rally carries a bias drawn once per incoming flight (position
+        sigma ball_noise_m, velocity sigma 2 x ball_noise_m per second): a misjudged ball, not jitter. Both draw from a
+        stream of their own (seed), never from the serve's, so a level without them plays as before."""
         self.pol = GP.Policy(rally)
         self.serve_net = GP.Actor(serve) if serve else None
         court = spec["court"]
@@ -77,6 +84,10 @@ class Player:
         self.R0 = rotz(self.yaw0)
         self.fwd = self.R0[:, 0].copy()
         self.stats = {"decisions": 0, "tosses": 0, "ball_est": 0, "ball_none": 0, "frames": 0}
+        self.aim_corner_p, self.ball_noise_m = float(aim_corner_p), float(ball_noise_m)
+        self.style_rng = np.random.default_rng([int(seed), 7177]) if (self.aim_corner_p or self.ball_noise_m) else None
+        self.flight = None                         # the incoming flight the style's target and bias belong to
+        self.bias = None
 
     # ------------------------------------------------------------------ the point's anchor and the phases
     def _anchor(self, st):
@@ -125,6 +136,26 @@ class Player:
             self.p0[:2] = (0.0, -READY_FROM_NET)
             self.pol.set_target_w((0.0, TARGET_X))
 
+    # ------------------------------------------------------------------ a level's style (aim, misjudged balls)
+    def _style(self, st, est):
+        """A new flight coming to it: draw this shot's target (a corner with aim_corner_p, else the centre target)
+        and the flight's estimate bias (ball_noise_m); the estimate returned carries the bias."""
+        if st.get("ball_state") == "coming to you":
+            played = int(round(float(st.get("t_since_played") or 0.0) / DT))
+            key = (st.get("point"), int(st.get("step") or 0) - played)
+            if key != self.flight:
+                self.flight = key
+                r = self.style_rng
+                if self.aim_corner_p and r.random() < self.aim_corner_p:
+                    self.pol.set_target_w((float(r.choice((-1.0, 1.0))) * CORNER[0] * self.W, CORNER[1] * self.L))
+                else:
+                    self.pol.set_target_w((0.0, TARGET_X))
+                self.bias = (r.normal(0.0, self.ball_noise_m, 3), r.normal(0.0, 2.0 * self.ball_noise_m, 3)) \
+                    if self.ball_noise_m else None
+        if est is None or self.bias is None:
+            return est
+        return np.asarray(est[0], float) + self.bias[0], np.asarray(est[1], float) + self.bias[1]
+
     # ------------------------------------------------------------------ the ball
     def _ball(self, k, st, frames, truth, detections=None):
         played = int(k) - int(round(float(st.get("t_since_played") or 0.0) / DT))
@@ -160,6 +191,8 @@ class Player:
         if rob.get("fallen") or rob.get("reflex"):
             return []                            # the referee refuses commands now
         est = None if truth_parked else self._ball(k, st, frames, truth, detections)
+        if self.style_rng is not None and not self.use_serve:
+            est = self._style(st, est)
         self.last_est = est
         rp = np.array(st["pelvis"]["pos"], float)
         if est is None:
