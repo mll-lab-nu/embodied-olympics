@@ -3,12 +3,41 @@
 FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`). The official
 formats are the coach formats (the owner, 2026-10-22): `match` (one seat commands team A's three robots against the
 platform's scripted team, levels 1-3) and `duel` (two such seats); `team` (one coding agent per robot, seats A1-A3
-against B1-B3, teammates talk only through the core's team channel) is a preview. One track is published, the **Engineer track** with **open robot control** (`[modes.low] official = "open"`, low-9): every
+against B1-B3, teammates talk only through the core's team channel) is a preview (not released since low-15). One track is published, the **Engineer track** with **open robot control** (`[modes.low] official = "open"`, low-9): every
 joint of a player's robot, legs included, through the robot library's open-control arbiter with the real limits;
-FALCON's released walking policy is an optional walking service whose use is recorded; a public toolkit (the robot
-library itself, an IK library, a practice simulator). No skill is given. A throw of the player's own
+since low-15 nothing else (no walking, balance, hold or get-up controller); a public toolkit (the robot library itself,
+an IK library, a practice simulator), the GPU training kit and the twin, on half an RTX PRO 6000. No skill is given. A throw of the player's own
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
+
+## low-15 (STANDARDS C4, the owner's decisions of 2026-11-03)
+
+The maintainer's C4 (11-03, #609 / #619): an Engineer seat gets environments and general libraries only; "工程师座位的
+FALCON 走路策略要拿掉" (the owner's D4 = B superseded).
+* **No FALCON for a seat's robots** (`[seat.low] policies = []`, `[modes.low] seat_walker = "none"`): no FALCON code,
+  parameters, weights or licence in the seat image; `walk`, a `joints` command's `walk` and `release` (any group) are
+  refused (400, counted `walker_refused`) and not offered (`plugin.seat_schema`). The world's seat robots are plain
+  (`World(plain=...)`, `RobotArbiter.plain_hold`): every placement holds each joint where the referee put it by plain
+  joint PD at the interface's default gains, as tennis_g1 holds its robot; with that hold alone the check ball's holder
+  falls 1.10 s after the placement and the rest pose 1.34 s (seeds 1-6, `test_placement_hold_alone_falls_and_nobody_lifts`;
+  the texts say about 1.1-1.3 s). Safe action: hold_last on silence, plain PD at the gains in force on exit (D24, E21).
+  The scripted team keeps FALCON (the platform's side).
+* **Falls, rule D** (the owner's Q2 = b; `[modes.low] fall_rule = "D"`, D20): during live play nobody lifts a fallen
+  robot; a seat's stays its program's (not limp, commands taken) and is up when upright; the next check ball places
+  all six.
+* **Tasks**: the match (L1-L3), the persistent match, the duel and the persistent duel, each with half an RTX PRO 6000
+  and the GPU training kit. The team preview (6 seats: no GPU machine class), the GPU-tier match and the two
+  walker-none matches are gone.
+* **The reference walks on its own FALCON** (`refwalk/own_falcon.py` OwnLegs; the oracle's solution files only,
+  `[modes.low] oracle_files`, never the seat): the library's policy and weights (byte copies, checked against the
+  library), ticked every world step on the observed state after the step's command, as the arbiter's walker ticked;
+  a legs-group plan each step, targets clipped to the ranges and the speed continuity with the lost PD torque fed
+  forward; and the body's old waist / arm hold (servo gains with gravity compensation, `Gravity.upper`, 0.01 Nm from
+  MuJoCo's bias) until the program commands those groups. Its B10 walk-in shots: 6/6 as low-14's (without the
+  hold emulation 0/6: the arms sagged). The coach reference sends one batch a world step (live: `wait`, the batch; the
+  images observed and decoded in a process of its own); in process core 0.5.21 (#629: batches and `local_every_s`).
+  An act latency of one step degrades its gait (the carried ball slips): the live loop keeps 0 at x5.
+* **The twin** (agent BT, merged): see "The GPU twin". Toolkit 4.1.0.
 
 ## low-14 (the owner, 2026-11-03)
 
@@ -609,7 +638,7 @@ library's own code (the rig, OpenArbiter, FALCON): with one robot it reproduces 
 precision (`tests` E9: the same release and pelvis, also with the legs on the player's joints). `Practice.sync(state)`
 sets it to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause.
 
-## The GPU twin (toolkit 3.1.0; STANDARDS C4, the twin-support principle of 2026-11-03)
+## The GPU twin (toolkit 4.1.0, the twin's part 3.1.0 on agent BT's branch; STANDARDS C4, the twin-support principle of 2026-11-03)
 
 The Engineer seats have the GPU training kit (`[seat.low.train_kit]`, `/opt/train`, `/opt/robot/lib/bodies/gpu`) and
 this sport's twin in `/opt/ro`. The twin holds everything physically present in the match and none of a competitor's
