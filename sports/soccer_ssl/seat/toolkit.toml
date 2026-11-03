@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "soccer_ssl-ssl_robot-low"
-version = "1.0.0"   # 1.0.0 (SSLTWIN, Chi 11-01): the radio command and the batched training twin of this world
+version = "1.1.0"   # 1.1.0 (NOMETHOD, Chi 11-03): ssltwin without the PPO example, the trained-policy runner and the "score" drill (random starts, built-in rewards); the environment returns the score only; 1.0.0 (SSLTWIN, Chi 11-01): the radio command and the batched training twin of this world
 sport = "soccer_ssl"
 level = "low"
 configuration = "the SSL robot (bodies/ssl_robot: omni base under the firmware's setpoint generator and PD, kicker with flat and 45 deg chip, dribbler with the capped grip), Division A field (12 m x 9 m), 1 to 11 robots a team"
@@ -28,15 +28,14 @@ name = "ssl_twin"
 kind = "library"
 file = "/opt/robot/lib/ssltwin"
 source = "seat/ssltwin"
-sha256 = "d33f7be4b218ef4c986a9dfae2b7c7eda897d9506f7bd3ffe9315333bdea000d"
-version = "1.0.0"
+sha256 = "8f7a3d2dfee402780a7dfe93938ed49e2aee6f26a28e12c7edfe51aec989d7c4"
+version = "1.1.0"
 module = "ssltwin"
-needs = ["/opt/train/bin/python (torch) for the twin; python3 (the match's MuJoCo 3.3.7) for ssltwin.official / ssltwin.policy"]
-api = ["ssltwin.env.SSLTwinEnv(num_envs, n_blue, n_yellow, drill, opponent, obs_mode, device): thousands of independent games on the GPU (or CPU threads); reset() / step(act) -> obs, reward, done, info",
+needs = ["/opt/train/bin/python (torch) for the twin; python3 (the match's MuJoCo 3.3.7) for ssltwin.official"]
+api = ["ssltwin.env.SSLTwinEnv(num_envs, n_blue, n_yellow, opponent, obs_mode, device, starts): thousands of independent games on the GPU (or CPU threads) under the minimal referee; reset() / step(act) -> obs, score change, done, info (no reward of its own)",
        "ssltwin.world.TwinWorld: the batched physics, command(...) with RobotControl's fields and units",
        "ssltwin.official.OfficialWorld: the match's own simulator behind the same interface; ssltwin.parity: the same commands in both",
-       "ssltwin.policy: a trained MLP in numpy, evaluated in the twin (--twin) or the match's simulator",
-       "ssltwin.ppo_example: a 50-line PPO example (/opt/train/bin/python -m ssltwin.ppo_example)"]
+       "ssltwin.official.numpy_obs: the twin's observation vector built from the match's simulator (numpy)"]
 algorithm = "torch: the firmware's setpoint generator and PD, the kicker, the dribbler's capped grip, the ball (sliding, rolling, flight, bounces), robot and wall contacts, SSL-Vision + the tracker, a minimal referee; every number from the official configuration, contacts calibrated in the official world (seat/ssltwin/README.md: parity and simplifications)"
 deterministic = "the same seed and actions give the same states on the same device"
 license = "the repository's"
