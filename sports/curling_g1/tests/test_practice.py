@@ -167,13 +167,11 @@ def test_exploit_practice_world_public_only():
 def test_practice_player():
     """Opponent practice_player: the duel world, your seat against our practice player (practice_player/player.py, in
     process: PRACTICE_PLAYER_LOCAL), which plays its turns inside /new and /step at the low level, as a seat: a G1
-    delivery with a handle turn (a spin, no delivery fault); framework/task/practice.py finds no problem (not official,
-    no official module or file). Its mode (/new scene {"practice_player": MODE}): strong by default, its own seat's
+    delivery with a handle turn (a spin, no delivery fault); framework/task/practice.py's own check runs in
+    tools/ci/check-task-lock.sh (a sport does not import framework/). Its mode (/new scene {"practice_player": MODE}): strong by default, its own seat's
     state carries its truth (the practice ice's kd, the stones in play, its own next draw), never yours; l1 gets the
     mode only; another mode, or the key with another opponent, is refused. A duel seat B gets seat A's practice player."""
     from core import practice as P, taskspec
-    from framework.task import practice as task_practice
-    assert task_practice.practice_player_problems("curling_g1", DECL) == []
     nd = DECL["devworld"]["practice_player"]
     assert (nd["player"], nd["level"], nd["toolkit"], nd["files"], nd["truth_state"]) == (
         "player:Player", "low", True, ["curling.py"], True)
