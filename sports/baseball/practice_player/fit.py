@@ -303,7 +303,7 @@ def hold_comp(P, start, its=3, entity_seat="A") -> tuple[np.ndarray, float]:
 
 
 def load_rows(S0):
-    """The pre-load: from the ready pose to the slot S0 (the bat down behind, the waist back), then held."""
+    """The pre-load: from the ready pose to the slot S0, then held."""
     import robots as R
     return rows([(S0, SWING["load_s"] + 0.15), (S0, 1.0)], R.READY[R.BATTER])
 
@@ -365,16 +365,23 @@ SWING_SEEDS = [[-0.69, 0.77, -1.4, -0.79, -0.38, 0.87, 1.1, -0.32, -0.23, 0.68, 
                [-0.71, 0.6, -1.38, -0.45, -0.41, 0.76, 1.0, -0.41, -0.24, 0.72, 0.41, -0.94, -0.23, 0.08]]
 
 
-def fit_swings(procs=None) -> dict:
-    """The slot S0 (the contact pose of 0.52 m at waist 0.4, the waist SWING back), then every variant's swing from
-    it, recorded (procs: FIT_PROCS, else 6)."""
+def fit_swings(procs=None, slot=None) -> dict:
+    """The slot S0, then every variant's swing from it, recorded (procs: FIT_PROCS, else 6). slot (FIT_SLOT): "ready"
+    (the default) the ready pose, the bat up over the back shoulder; "low" the contact pose of 0.52 m at waist 0.4 with
+    the waist SWING back: its bat lies down behind the plate where a catcher sets its glove for the pitch, and touching
+    that glove there is the batter's interference (6.03(a)(3)), the batter out."""
     import robots as R
     procs = procs or int(os.environ.get("FIT_PROCS", "6"))
-    P, _ = swing_pose(0.52, 0.4, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
-    T, _ = hold_comp(P, R.READY[R.BATTER])
-    S0 = T.copy()
-    S0[0] = 0.4 - SWING["back"]
-    grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6) for ts in (0.22, 0.28)]
+    slot = slot or os.environ.get("FIT_SLOT", "ready")
+    if slot == "low":
+        P, _ = swing_pose(0.52, 0.4, [R.READY[R.BATTER]] + [np.r_[0, 0, 0, x] for x in SWING_SEEDS])
+        T, _ = hold_comp(P, R.READY[R.BATTER])
+        S0 = T.copy()
+        S0[0] = 0.4 - SWING["back"]
+    else:
+        S0 = np.array(R.READY[R.BATTER], float)
+    grid = [(h, th, ts, S0.tolist()) for h in (0.45, 0.52, 0.59, 0.66) for th in (0.2, 0.4, 0.6)
+            for ts in (0.22, 0.28, 0.34)]
     out = [v for v in pool_map(swing_variant, grid, procs) if not v["fallen"] and v["catcher_clear"] >= CLEAR]
     return {"times": SWING, "slot": np.round(S0, 4).tolist(), "load": np.round(load_rows(S0), 4).tolist(),
             "variants": out}
