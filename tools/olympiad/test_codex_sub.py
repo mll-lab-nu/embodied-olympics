@@ -45,10 +45,10 @@ def test_player_row_matches_the_runners():
     assert 'model = "openai/gpt-6-astra"' in sub and 'account_scope = "seat"' in sub
     assert 'agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"' in sub
     assert 'account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]' in sub
-    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort medium included
+    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort high included (Chi 11-03)
         row = lambda b: re.search(key + r" = .*", b).group(0)
         assert row(sub) == row(astra), key
-    assert 'reasoning_effort = "medium"' in sub and 'route = "chatgpt"' in sub
+    assert 'reasoning_effort = "high"' in sub and 'route = "chatgpt"' in sub
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
     single = (REPO / "tools" / "olympiad" / "run_single.sh").read_text()
     duel = (REPO / "tools" / "olympiad" / "run_duel.sh").read_text()
