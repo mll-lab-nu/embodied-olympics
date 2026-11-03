@@ -757,7 +757,8 @@ def test_practice_player_is_the_engineer_reference():
                 for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
                                        if isinstance(x, ast.ImportFrom) and x.module}
         assert not mods & official, (f.name, mods & official)
-    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner")
+    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner",
+                                                             "twinstroke:TwinStrokePartner")
     import refpartner
     c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
     m = SPORT.build(c)
@@ -808,8 +809,9 @@ def test_practice_player_truth_state_is_its_own_only():
         assert not pl._truth_plan(st)
     finally:
         G["PP_TRUTH"] = old
-    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] ==
-                                                                   "truthpartner:TruthPartner")
+    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] in
+                                                                   ("truthpartner:TruthPartner",
+                                                                    "twinstroke:TwinStrokePartner"))
 
 
 def dataclasses_replace(c, **kw):
@@ -987,6 +989,44 @@ def test_match_ends_at_its_400th_hit_within_the_rally():
     assert t["max_units"] == M.MAX_POINTS
     assert math.isclose(t["max_unit_sim_s"], point + M.MAX_HITS * leg)
     assert math.isclose(t["max_sim_s"], M.MAX_POINTS * point + M.MAX_HITS * leg)
+
+
+def test_twinstroke_practice_player():
+    """G1PPTWIN (11-03): the practice player's learned rally controller (twinstroke.TwinStrokePartner): the shipped
+    weights match its observation, the true descent it plans from is court.py's flight, it takes over from the serve's
+    delivery with whole-body joint rows every control step (the walker's legs every 2), and one control call fits well
+    inside the 10 ms control step on a CPU."""
+    import time as _time
+    import twinstroke as TS
+    pol = TS.MLP(TS.POLICY_PATH)
+    assert pol.mean.shape == (TS.OBS_DIM,) and pol.W[-1][0].shape[0] >= TS.ACT_DIM
+    p, v = np.array([-0.5, 1.6, 1.0]), np.array([1.5, -5.0, 6.0])
+    thr = TS.through_points(p, v)
+    P_, V_, how = C.predict(tuple(p), tuple(v))
+    for i, z in enumerate(TS.THROUGH_Z):                  # court.py's own flight: the first step below z on the way down
+        j = next(n for n in range(1, len(P_)) if P_[n][2] <= z < P_[n - 1][2] and P_[n][2] < P_[n - 1][2])
+        assert np.linalg.norm(np.asarray(P_[j][:2]) - thr[i, :2]) < 0.02 and abs(thr[i, 2] - j * C.SHUTTLE_DT) < 0.002
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
+    m = SPORT.build(c)
+    spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+    pl = TS.TwinStrokePartner(spec, "B", 3)
+    rb = {"x": 0.42, "y": -1.3, "yaw": math.pi / 2, "vx": 0.0, "vy": 0.0, "joints": list(TS.REST_Q),
+          "joint_speeds": [0.0] * 29, "joint_layer": {"imu": {"quat": [0.7071, 0, 0, 0.7071], "gyro": [0, 0, 0],
+                                                              "gravity": [0, 0, -1]}, "targets": list(TS.REST_Q),
+                                                      "placed": 1, "down": False},
+          "practice_truth": {"shuttle_pos": [-0.6, 1.0, 1.4], "shuttle_vel": [0.6, -6.0, 3.0], "live": True}}
+    st = {"point": 2, "step": 500, "t_since_played": 0.02, "ball_state": "coming to you", "you_serve": False,
+          "heard": [], "robot": rb, "racket_pos": [1.1, -1.3, 1.0], "racket_vel": [0, 0, 0]}
+    ts = []
+    for k in range(6):
+        st["step"] = 500 + k
+        t0 = _time.perf_counter()
+        body = pl.act({"state": dict(st), "observation": {}})
+        ts.append(_time.perf_counter() - t0)
+        assert body["type"] == "plan" and body["groups"] == ["legs", "waist", "arms"] and len(body["q"][0]) == 29
+        assert all(np.isfinite(body["q"][0]))
+    assert pl.active and pl.tstats["takeovers"] == 1 and pl.thr[TS.PLAN_Z, 2] > 0
+    assert sorted(ts)[len(ts) // 2] < 0.005             # the median control call (the first holds the descent)
 
 
 def test_toss_for_service_follows_law_6():

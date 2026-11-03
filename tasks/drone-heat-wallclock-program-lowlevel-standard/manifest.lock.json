@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b20df965eaef5d63512869938b9cce9183be9fa0e61ef33683eab31929d0a4da",
+   "digest": "sha256:5cf93d0dc1cfd99df5c6ad359363dbd2a18e1fa5bb1d96c83deae0dfc5186437",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:ead11e18cc8f0e7ffb1550bf709b4b18dac518b455a792c3423f5e5a736da064",
-   "ref": "drone-judge@drone-race-21+core-0.2"
+   "digest": "sha256:24b3c56c024db88d4f1b4203176402a4e203fffa6afbee1d959c69fa86947282",
+   "ref": "drone-judge@drone-race-21a+core-0.2"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c9282b2bcc20361e53bcd2e4c2d0ee0a57a22ae908f2b66f323ef751d667bec4",
+   "digest": "sha256:427e0dd95766268334652d3d794a2554d9366635060699415af25bdb05e2447f",
    "in": "seat_runtime",
-   "ref": "drone-practice@drone-race-21+core-0.2"
+   "ref": "drone-practice@drone-race-21a+core-0.2"
   },
   "practice_player": {
    "digest": "sha256:b88e712b8ec83dd201e8ed1923e9efb8b126c1fe279d5440469ba067d31eaedf",
    "in": "official_runtime",
-   "ref": "drone-practice-player@drone-race-21+core-0.2"
+   "ref": "drone-practice-player@drone-race-21a+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:9d4706a07e2b3219299536548561c9e950bc2a757c929ea27763cef205566f35",
+   "digest": "sha256:14bd40704f6acf25a97a4143cfa7c436f62f378c1686f2ac03ddaf5b4b52013d",
    "in": "official_runtime",
-   "ref": "drone-practice-world@drone-race-21+core-0.2"
+   "ref": "drone-practice-world@drone-race-21a+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,28 +39,28 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:3e61dde4bbea4d544a9b46a4a00e7c2cf1091fd82620b35e7fefa955fe56f779",
+   "digest": "sha256:c3294741ecf619e42ea0aed874f12f088c07e7909dcc3280f72eeeeacd63c90d",
    "in": "seat_runtime",
    "ref": "drone-heat-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c3cd0d31f0bd0558210275068fcd7ddb2d20c452bb9d8e526dd777ddbd2a6c62",
+   "digest": "sha256:d0027b97e3c666f7284472007a6ce6e032294ed9c18d78ea0cac014bb2efa834",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:521bf581f51cf85f1ad33c0c0c88db3f7c9be111f80de91d488c356df52bd043",
    "in": "seat_runtime",
-   "ref": "drone-toolkit@drone-race-21+core-0.2"
+   "ref": "drone-toolkit@drone-race-21a+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:d509fbe794fe1bff9148cc7ff473bfb2351fa31a76ad14b900bf24e1fb5b93e2",
+   "digest": "sha256:aa9702a94337ccb942b14181681c04df24d7a03d9dada14990a7d2dcc00bea7e",
    "in": "official_runtime",
-   "ref": "drone-world-decl@drone-race-21+core-0.2"
+   "ref": "drone-world-decl@drone-race-21a+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:08273fbece8671fd901443191ba0b18eb471525fdee29b3f25ac72a1a02a9185",
+   "digest": "sha256:98648ccc3396621c097d7cd43d4a682f011c2ba837a34d097467bcc4fe03272b",
    "in": "official_runtime",
-   "ref": "drone-world@drone-race-21+core-0.2"
+   "ref": "drone-world@drone-race-21a+core-0.2"
   }
  },
  "compat": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:8b6049f33da2cb3f4b6a5910aaae560563af7eae3f62bfef2d3f2f76ad50546a",
+  "digest": "sha256:7ed1926e0f131668b80a5052efbd22fe3b12f73d1a8459b021588773c11f7ca8",
   "path": "instruction.md"
  },
  "private": {
@@ -120,16 +120,16 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:d985d6a6bb46232f4fe49ec580b8232954001dce4a270c936791af2a61d9bbb7",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:0a198c91b9b0ce54bbddbd993e583ab803a86add2e1ee481a6914eceffcf76bf",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "drone-race-21+core-0.2"
+  "sport_revision": "drone-race-21a+core-0.2"
  },
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-engineer",
  "taskspec": {
-  "digest": "sha256:03423d1bbb7b0a38af14e1d7f194b5993b044b0fd775972a521f0e446eaea208",
+  "digest": "sha256:6cb5f59e1aa5e0190f56554c9f80aa769fa35bb1585d2acdffd9c17a83eaf260",
   "path": "taskspec.json"
  }
 }
