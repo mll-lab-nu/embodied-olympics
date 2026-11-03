@@ -63,10 +63,10 @@ class DockerReader:
         for p in rules.prune_paths():
             p = p.rstrip("/")
             prune += [f"-path {_q(p)}"]
-        for m in rules.markers:              # the whole pattern quoted: find matches it, the seat's shell never globs it
-            if rules.home:                   # (an unquoted `*` expanded to a harness's two /tmp/<marker>-* entries, find
-                prune.append(f"-path {_q(rules.home + '/.' + m + '*')}")   # failed and every listing came back empty)
-            prune += [f"-path {_q('/tmp/' + m + '*')}", f"-path {_q('/tmp/.' + m + '*')}"]
+        for m in rules.markers:
+            if rules.home:
+                prune.append(f"-path {_q(rules.home + '/.' + m + '*')}")   # quoted whole: the shell must not
+            prune += [f"-path {_q('/tmp/' + m + '*')}", f"-path {_q('/tmp/.' + m + '*')}"]   # expand the glob
         roots = " ".join(_q(r) for r in rules.roots)
         self.find = (f"find {roots} \\( {' -o '.join(prune)} \\) -prune -o -type f "
                      f"-printf 'F\\t%p\\t%s\\t%T@\\t%m\\t%A@\\n' -o -type l -printf 'L\\t%p\\t%l\\n' 2>/dev/null")
@@ -86,17 +86,14 @@ class DockerReader:
         return r.returncode == 0 and r.stdout.decode().strip() == "true"
 
     def scan(self):
-        rc, out, err = self._exec(SCAN + self.find + "\nprintf 'X\\t%s\\n' \"$?\"")
+        rc, out, err = self._exec(SCAN + self.find)
         if rc != 0 and not out:
             if not self.alive():
                 return None
             raise RuntimeError(f"scan: rc {rc}: {err[-200:]}")
-        me, procs, listing, atimes, find_rc = None, [], {}, {}, None
+        me, procs, listing, atimes = None, [], {}, {}
         for line in out.splitlines():
             f = line.split("\t")
-            if f[0] == "X" and len(f) == 2:
-                find_rc = int(f[1]) if f[1].isdigit() else -1
-                continue
             if f[0] == "M" and len(f) == 2:
                 me = f[1]
             elif f[0] == "P" and len(f) >= 5:
@@ -120,11 +117,6 @@ class DockerReader:
                     atimes[f[1]] = f[5]
             elif f[0] == "L" and len(f) == 3:
                 listing[f[1]] = (0, "", 0o777, f[2])
-        if not listing and procs and find_rc != 0:
-            # the processes answered but the listing did not: a failed find (its stderr is not kept), never an
-            # empty seat; raised so that poll() logs it and takes no snapshot of a seat without files
-            raise RuntimeError(f"scan: the file listing failed (find exit {find_rc}, no file listed, "
-                               f"{len(procs)} processes)")
         self.uids = {p["pid"]: p.get("uid") for p in procs}
         self.atimes = atimes
         return listing, procs

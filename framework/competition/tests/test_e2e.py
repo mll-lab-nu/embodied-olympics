@@ -215,5 +215,43 @@ class RunDirectories(unittest.TestCase):
             self.assertEqual(d.state.rows["DRR-F01"].result["winner"], "beta")
 
 
+    def test_a_run_under_way_is_not_recorded_yet(self):
+        """`eo comp advance --runs DIR` while another process still plays the fixture: the unfinished attempt (and any
+        later one) waits; once finished it is recorded with its verdict (EVALPREP 11-03: recorded half-way, it was
+        skipped for good)."""
+        tasks, entries, cat, comps = H.demo()
+        with tempfile.TemporaryDirectory() as tmp:
+            d = H.driver(tmp, H.comp(comps["demo-duel-rr"]), cat)
+            d.plan()
+            fx = d.fixture("DRR-F01")
+            task = d.tasks["duel-demo-engineer"]
+            runs = Path(tmp) / "runs"
+            run = {"run_id": "DRR-F01/run-1", "attempt": 1, "state": "provisioning",
+                   "carry": {"A": {"in": "none", "out_candidate": None}, "B": {"in": "none", "out_candidate": None}},
+                   "outcome": {"valid": None, "rerun": "none"}}
+            canon.write_json(runs / "DRR-F01" / "run-1" / "run.json", run)
+            self.assertIsNone(report_from_dir(runs, "DRR-F01"))
+            self.assertEqual(d.advance(DirRunner(runs))["recorded"], [])
+            self.assertEqual(d.state.rows["DRR-F01"].run_ids, [])
+            canon.write_json(runs / "DRR-F01" / "run-1" / "run.json",
+                             {**run, "state": "judged", "outcome": {"valid": True, "rerun": "none"}})
+            canon.write_json(runs / "DRR-F01" / "run-1" / "verdict.json", H.verdict(fx, task, 1, winner="A", valid=True))
+            out = d.advance(DirRunner(runs))
+            self.assertEqual(out["recorded"][0]["status"], "resolved")
+            self.assertEqual(d.state.rows["DRR-F01"].final_run, "DRR-F01/run-1")
+            # a fixture whose record the ledger refuses is reported as blocked; the other fixtures are still recorded
+            fx2, bad = d.fixture("DRR-F02"), {**run, "run_id": "DRR-F02/run-1", "state": "judged",
+                                               "outcome": {"valid": True, "rerun": "none"}}
+            canon.write_json(runs / "DRR-F02" / "run-1" / "run.json", bad)
+            canon.write_json(runs / "DRR-F02" / "run-1" / "verdict.json", {**H.verdict(fx2, task, 1, winner="A",
+                                                                                        valid=True),
+                                                                             "fixture_id": "DRR-F99"})
+            canon.write_json(runs / "DRR-F03" / "run-1" / "run.json", {**bad, "run_id": "DRR-F03/run-1"})
+            canon.write_json(runs / "DRR-F03" / "run-1" / "verdict.json",
+                             H.verdict(d.fixture("DRR-F03"), task, 1, winner="B", valid=True))
+            out = d.advance(DirRunner(runs))
+            self.assertIn("DRR-F02", out["blocked"])
+            self.assertEqual(d.state.rows["DRR-F03"].status, "resolved")
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

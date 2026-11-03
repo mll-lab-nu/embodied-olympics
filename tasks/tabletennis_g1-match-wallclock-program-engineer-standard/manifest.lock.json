@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d6b40271578be117ebf60e1e2fd2f0a8d175fa409df96b74a5c7636ce63bda07",
+   "digest": "sha256:ce53e17e3bd640cdcc9291e8cc680b23dfe73ae620be60f917c0b8124ebbcfd3",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:27fb8ec37b77720f4ff8e5cee35e7871b7d51d5418445aff0e3dd3988af83eb4",
+   "digest": "sha256:419406888e77aff7ec1186cd6b7fadbebae6b743f06c413a24300dd79a70ceb0",
    "ref": "tabletennis_g1-judge@g1tt-11+core-0.5"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:761a859ff7e31ac79bc7018e83f220d6589c4ceeadadcee5fee9d9240a72e28d",
+   "digest": "sha256:a781e45174c252a00d281be40050e07577605f765d659f1967f61d13bb067a40",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-11+core-0.5"
   },
@@ -24,14 +24,14 @@
    "ref": "tabletennis_g1-practice-player@g1tt-11+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:4bae481e47215c62e8ce2b389013622cbbe1ea36643ecfeb1584996190f70f7a",
+   "digest": "sha256:4ea6f3a31e5567621e7dc1bed748e80dda094f066d1733e9ae8e7f349cb8d6cd",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-11+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:bc8dcedd904ec9c28b4bd2c20b20f3738b44575a4a072afe389ffdf28cef398c",
@@ -44,11 +44,11 @@
    "ref": "tabletennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8d0f51de0046a2bfbd6cfe33c64cd1b85291ffd86dd6aa6694d448cc433f4e9f",
+   "digest": "sha256:53e0a6b822765beea17451f949f03ad6fee69e7e57d58f9480294215e51342e7",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:850240006d7d6548ffe943290228e014d1bee2cce206c744b21ea759295a5b73",
+   "digest": "sha256:809083f2e82ded38513287890ab73183ac429542eaedf1d66016cb40bf37e6ea",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-11+core-0.5"
   },
@@ -58,7 +58,7 @@
    "ref": "tabletennis_g1-world-decl@g1tt-11+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d9b200aaee047dfb3812baeaaaa679a264971e65cf5a19b0c01a8e12b754bbc9",
+   "digest": "sha256:7c0f2d8043aa7cb5334276eb0dd0b4c2defff0eb3b458bfb6cd7eafdca71a30e",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-11+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:cf1d6499d9fb99b85a9a051be74e6ef80eb3678e85d31c1cc0f8e442d72c7a7d",
+  "digest": "sha256:5d1e6574b0598128c7c74117148ab6e273734e9235d7f3922bddf6a4ad50c445",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,19 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -97,7 +109,7 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.safe_action",
@@ -105,15 +117,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/tabletennis_g1/fullload.json)"
    }
   ],
   "generator": "gen-2",

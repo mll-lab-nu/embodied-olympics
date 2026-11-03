@@ -123,7 +123,7 @@ class Tuned(bp.Reference):
         if self.mode == "close3" and self.traffic is not None and not getattr(self.traffic, "_tuned", False):
             tr = self.traffic
 
-            def adjust(v, pos, gate=None, tr=tr):
+            def adjust(v, pos, gate=None, tr=tr, corr=None):
                 v = np.asarray(v, float)
                 s = 1.0
                 for p, vo, _ in tr.tracks:
@@ -197,12 +197,12 @@ class KcAxis(bp.Reference):
     def act(self, view):
         if self.traffic is not None and not getattr(self.traffic, "_axis", False):
             tr = self.traffic
-            tr.adjust = lambda v, pos, gate=None, tr=tr: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
+            tr.adjust = lambda v, pos, gate=None, tr=tr, corr=None: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
             tr._axis = True
         a = super().act(view)
         if self.traffic is not None and not getattr(self.traffic, "_axis", False):
             tr = self.traffic                     # a new heat built a new Traffic in this act: patched from now on
-            tr.adjust = lambda v, pos, gate=None, tr=tr: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
+            tr.adjust = lambda v, pos, gate=None, tr=tr, corr=None: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
             tr._axis = True
         return a
 
