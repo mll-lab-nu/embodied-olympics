@@ -8514,6 +8514,7 @@ class CoachReference:
         self.cps = max(1, int(round(self.dt / row)))  # control steps (rows) per world step
         self.live, self.lat = False, 0  # play() sets live; lat: the measured act latency (world steps)
         self.streams, self.sent_at = {}, {}  # robot -> SeatStream; robot -> the effect step of its last act
+        self.deferred = {}  # robot -> its command that did not fit last step's request (the batch's size limit)
         self.log = {"acts": 0, "refused": 0, "lat": {}, "streams": 0, "parts": 0, "status": 0, "observe": 0}
 
     def timed(self):
@@ -8529,7 +8530,7 @@ class CoachReference:
         now = view.get("state") or {}
         robots = now.get("robots") or {}
         if now.get("stoppages") != self.unit:
-            self.unit, self.pending, self.streams = now.get("stoppages"), {}, {}
+            self.unit, self.pending, self.streams, self.deferred = now.get("stoppages"), {}, {}, {}
         step = now.get("step")
         e = int(step) + self.lat if self.live and step is not None else None  # this act's effect step (live)
         tiles = self.tiles(view.get("observation") or {})
@@ -8558,6 +8559,8 @@ class CoachReference:
                         self.log["parts"] += 1
                         acts.append({**part, "entity": str(n)})
                     continue
+            if n in self.deferred:  # last step's command that did not fit the request: it goes now
+                body = self.deferred.pop(n)
             if not isinstance(body, dict):
                 continue
             if e is not None and too_long(body, SEAT_BODY_MAX - BATCH_MARGIN):
@@ -8565,6 +8568,15 @@ class CoachReference:
                 body = self.streams[n].first()
                 self.log["streams"] += 1
             acts.append({**body, "entity": str(n)})
+        if e is not None:  # (live) the batch within the request limit: the largest act that is no stream part waits
+            while len(acts) > 1 and len(json.dumps({"acts": acts})) > SEAT_BODY_MAX - 100:
+                parts = {id(x) for x in acts if int(x["entity"]) in self.streams and x.get("type") == "joints"}
+                big = max((x for x in acts if id(x) not in parts), key=lambda x: len(json.dumps(x)), default=None)
+                if big is None:
+                    break
+                acts.remove(big)
+                self.deferred[int(big["entity"])] = {k: v for k, v in big.items() if k != "entity"}
+                self.log["deferred"] = self.log.get("deferred", 0) + 1
         if not acts:
             return None
         if e is not None:
