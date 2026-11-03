@@ -147,6 +147,28 @@ class TaskSpec(unittest.TestCase):
         self.assertNotIn("70", txt)
         self.assertIn("maximize your total score; there is no target to stop at", txt)
 
+    def test_official_level_seed_cell(self):
+        """DRONELOCK 11-03: a format with several levels declares the level its official board plays (sport.toml
+        [formats.<f>] official_level): the Task's seed cell is that level's sub-cell (its hidden references carry the
+        level to the Run) and the lock commits to that sub-cell's count; without it the whole cell; a level the
+        format does not have is refused."""
+        from framework.task import lock  # noqa: PLC0415
+        d = sportlib.decl("drone")
+        tid = "drone-racing-wallclock-program-lowlevel-standard"
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        self.assertEqual(g.seed_cell(d, t), "racing")
+        d2 = copy.deepcopy(d)
+        d2["formats"]["racing"]["official_level"] = 2
+        self.assertEqual(g.seed_cell(d2, t), "racing/L2")
+        ts, _ = spec.build(g.task_context(d2, t, tid))
+        self.assertEqual(ts["seeds"]["cell"], "racing/L2")
+        sp = lock.seed_pool(d2, ts["seeds"]["cell"])
+        self.assertEqual(sp["commitment"]["count"], int(d2["official"]["hidden_seeds"]["counts"]["racing/L2"]))
+        for bad in (4, "2", True):
+            d2["formats"]["racing"]["official_level"] = bad
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                g.seed_cell(d2, t)
+
     def test_ranking_points_declared(self):
         """DRONELOCK 11-03: a ranking Task's scoring.points is the sport's points table per place (sport.toml
         [formats.<f>] points); without one it is null and a gap; a table of the wrong length, not monotonic or constant
