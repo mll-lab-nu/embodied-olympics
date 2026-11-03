@@ -82,8 +82,8 @@ def test_practice_player_plays_practice_world():
 
 def test_truth_modes_fixes():
     """C3 (11-02): the default mode is the strongest (the true table, its own shot choice), l1 (scene
-    practice_player) the head camera's; the practice world gives the practice player's seat its mode and, strong, the
-    true table, yours never; a stance is
+    practice_player) the head camera's; scene think_s (20-600 s) caps its thinking; the practice world gives the
+    practice player's seat its mode, its think_s and, strong, the true table, yours never; a stance is
     rehearsed as the match plays it (rounded, degrees back to radians); a stroke whose table is still there at the
     next turn did not play and is not sent again from it."""
     import math
@@ -98,7 +98,11 @@ def test_truth_modes_fixes():
     sp = load_plugin(PLUGIN)
     c = sp.practice_config(_cfg(), "A", "practice_player", 6, {"practice_player": "l1"})
     assert c.params["practice"]["mode"] == "l1", c
-    for scene, opp in (({"practice_player": "x"}, "practice_player"), ({"practice_player": "l1"}, "self")):
+    c = sp.practice_config(_cfg(), "A", "practice_player", 6, {"think_s": 60})
+    assert c.params["practice"]["think_s"] == 60.0 and c.params["practice"]["mode"] == "strong", c
+    for scene, opp in (({"practice_player": "x"}, "practice_player"), ({"practice_player": "l1"}, "self"),
+                       ({"think_s": 5}, "practice_player"), ({"think_s": "60"}, "practice_player"),
+                       ({"think_s": 60}, "self")):
         try:
             sp.practice_config(_cfg(), "A", opp, 6, scene)
             raise AssertionError(scene)
@@ -107,10 +111,11 @@ def test_truth_modes_fixes():
     os.environ["PRACTICE_PLAYER_LOCAL"] = "pp_player:Player"
     taskspec.reset()
     try:
-        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 6, first="you")
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 6, first="you", scene={"think_s": 45})
         assert "practice_player" not in w.observe_seat("A", {})["now"]
         o = w.pp_view("B")["state"]["practice_player"]                                  # its view, as it gets it
         assert o["mode"] == "strong" and set(o["truth"]["balls"]) == set(w.m.g.pos) and len(w.m.g.pos) == 16, o
+        assert o["think_s"] == 45.0, o
         sc = E8.scatter(w.m.g.seed, w.m.g.k)                       # its own coming shot's scatter, as shoot() draws it
         assert [o["truth"]["scatter"][k] for k in ("phi_deg", "speed_rel", "a", "b")] == [round(x, 6) for x in sc], o
         w.close()

@@ -18,6 +18,7 @@ the ghost ball of each pot (straight and slightly cut) and on a coarse grid. Onl
 from __future__ import annotations
 
 import math
+import time
 
 import numpy as np
 
@@ -425,12 +426,13 @@ RESCUE_DIRS = 4                                     # directions of legal direct
 RESCUE_APART = 3.0                                  # deg: the rescue's lines from one place at least this far apart
 
 
-def rescue(state, balls, starts):
+def rescue(state, balls, starts, deadline=None):
     """Any legal hit, when the ranked candidates give nothing to send: each legal ball hit at RESCUE_FRACS of its
     half-angle, and with legal ones in fewer than RESCUE_DIRS directions every degree around at two speeds too
     (kicks), the lines the robot can stand for with the shaft's line clear (_line_clear; the rest's place and the
     way in: the rehearsal decides), played out at the aim and speed errors; those legal in every draw, the least chance left to the opponent first (a held stroke
-    is a foul: ball in hand for the opponent), the best of each RESCUE_APART of direction."""
+    is a foul: ball in hand for the opponent), the best of each RESCUE_APART of direction. It stops looking at the
+    deadline (time.monotonic()) and ranks what it found."""
     legal = targets(state)
     on_8 = legal == ["8"]
     pos = {k: tuple(p) for k, p in balls.items() if k != "cue"}
@@ -455,6 +457,8 @@ def rescue(state, balls, starts):
                     break
                 lines = [(float(aim), v) for aim in np.arange(0.0, 360.0, 1.0) for v in RESCUE_KICK_SPEEDS]
             for aim, v in lines:
+                if deadline is not None and time.monotonic() > deadline:
+                    break
                 u = np.array([math.cos(math.radians(aim)), math.sin(math.radians(aim))])
                 if not (_line_clear(cue, u, pos) and K.reachable(cue, aim)):
                     continue
@@ -510,6 +514,16 @@ def exact(c, out, pos, state, scatter):
     if js[0] == "win":
         return True, 1.0 + WIN_V
     return True, 1.0 + POS_W * chance(o["rest"], _next_legal(state, call, o["rest"], legal))
+
+
+def exact_legal(c, out, pos, state, scatter):
+    """The rehearsed stroke played out as the table will play it (exact's draws): legal in each (no foul, the 8 not
+    lost), whatever it pots: a stroke to send rather than a held one (a foul)."""
+    legal = targets(state)
+    call = None if c.call in (None, "safety") else tuple(c.call.split(":"))
+    phi, v, th, a, b = at_contact(out, scatter)
+    res = outcomes(pos, c.cue, phi, v, legal, call, legal == ["8"], noise=EXACT_NOISE, theta=th, a=a, b=b)
+    return res[0][1] is not None and all(j not in ("foul", "lose") for j, _ in res)
 
 
 def break_legal(out, pos, scatter):

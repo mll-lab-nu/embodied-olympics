@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:96be40acdf3e8d896ba1f42765b0ac28a4cb7f3a7840422db1668f398e3c2a7c",
+   "digest": "sha256:a94119dbc8246de868b9163dad44ce2a734da61a21093315dd292db13d3e9997",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:158978d234aef8688bc8ac7242daecca1815f680610c1aaee347f9ab975dd14e",
+   "digest": "sha256:9741a3db7143d3c74ddf2b198a9c21b140702cfb907ef079a15ecbb353b004d5",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
@@ -48,12 +48,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:65febd2441066b599dc9cff83a6b29a001884f2f3359b5d5b87666dbe3d708a5",
+   "digest": "sha256:4897cc6c7f476e2bb22db41e7daabfbf6a187ffae8b3441f3fb5cbfc68855437",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:5fdab90e4018cda19f73aa6f47dcb50b44616c1463591383e965794f3f3c91f5",
+   "digest": "sha256:1f0efa6c16fc67ba2385de50d6d49dc055860a1d0e0a0259491c9eb7af114b79",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }

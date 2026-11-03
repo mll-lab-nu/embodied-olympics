@@ -15,9 +15,12 @@ one with /new scene {"practice_player": MODE}, its view's state.practice_player.
   l1      about level 1 (the version of 11-02 3a21e5a77): the head camera's looks (pp_eyes: 6 views from both long
           sides), its own shot choice, its plain strokes
   (PP_MODE in the environment overrides the view's mode: screen/practice_player_strength.py --pp)
+Its thinking a turn: MODES wall at most (strong 600 s), or the seat's /new scene {"think_s": T} (plugin PP_THINK_S,
+20-600 s): less is faster and weaker (fewer candidates rehearsed).
 A turn: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
-measured cue state played out again (pp_plan.confirm) and checked as the arbiter checks it (stage.check_plan); the
-first that passes is sent; else the first rehearsed one legal in every draw; else a held stroke (a foul) so the game
+measured cue state played out again (pp_plan.confirm; strong: as the table will play it, pp_plan.exact) and checked as
+the arbiter checks it (stage.check_plan); the first that passes is sent; else the first rehearsed one legal (strong:
+legal as the table will play it, pp_plan.exact_legal); else a rescue (strong); else a held stroke (a foul) so the game
 goes on. A stroke sent from a table that is still there at its next turn did not play (a foul: the stroke not played)
 and is not sent again from it. Asked again for the same shot (its act was refused), or on an error of its own, it
 sends the held stroke.
@@ -49,7 +52,8 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
                                                     # the apex: pooltool, 11 of 16 racks break legally (1.5 m/s: 4-7)
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
-WALL_S = os.environ.get("PP_WALL_S")              # s: a turn's wall-clock cap (MODES wall; timeout_s 360), for slow machines
+WALL_S = os.environ.get("PP_WALL_S")              # s: a turn's wall-clock cap (else its view's think_s, the seat's /new
+                                                    # scene, else MODES wall; sport.toml timeout_s above the most)
 STRONG_BREAKS = ((W / 2 - 0.05, 0.30), (W / 2 + 0.05, 0.30), (W / 2 - 0.10, 0.30))   # strong's break: the cue
                                                     # ball's places, full on the apex, the next when no rehearsal at
                                                     # one breaks this rack legally; the first chosen offline (a stroke
@@ -66,7 +70,8 @@ TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to t
                                                     # were chosen for, then the best sent; a pot leaving a next pot
                                                     # this likely is sent at once
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
-                                                    # (mode strong: MODES rescue_s)
+                                                    # (MODES rescue_s, a third of a shorter turn at most): half its
+                                                    # look-ahead, half its rehearsals
 BIAS_N, BIAS_MIN = 8, 3                             # first rehearsals' aim misses a bridge's bias is the median of
 WORKERS = os.environ.get("PP_WORKERS")              # worker processes (else MODES workers at most, one a core it may
                                                     # use: pp_pool.cores; one: none, its candidates rehearsed here)
@@ -75,7 +80,7 @@ NEAR_DEG = 2.0                                      # deg: a candidate this near
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
     "strong": dict(truth=True, hand_above=True, side=True, cue_above=K.CUE_HIGH, merge=True, bias=True, workers=4,
-                   break_rehearsals=BREAK_REHEARSALS, legal_fallback=True, rescue=True, rescue_s=35.0, wall=105.0,
+                   break_rehearsals=BREAK_REHEARSALS, legal_fallback=True, rescue=True, rescue_s=RESCUE_S, wall=600.0,
                    work=100, break_clean=True, break_cues=STRONG_BREAKS),
     "l1": dict(truth=False, hand_above=False, side=False, cue_above=K.CUE_ABOVE, merge=False, bias=False, workers=1,
                break_rehearsals=None, legal_fallback=False, rescue=False, rescue_s=RESCUE_S, wall=180.0,
@@ -110,13 +115,13 @@ class Player:
         mode = os.environ.get("PP_MODE") or pp.get("mode") or "strong"
         if mode != self.mode:
             self.mode, self.M = mode, MODES[mode]
-            self.wall = float(WALL_S) if WALL_S else self.M["wall"]
             cfg = {k: self.M[k] for k in ("hand_above", "side", "cue_above", "merge")}
             K.configure(**cfg)
             n = int(WORKERS) if WORKERS else min(self.M["workers"], Q.cores())
             if self.pool is not None:
                 self.pool.ex.shutdown(cancel_futures=True)
             self.pool = Q.Pool(n, cfg) if n > 1 else None
+        self.wall = float(WALL_S or pp.get("think_s") or self.M["wall"])   # the turn's thinking at most
         truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
         self.scatter = (pp.get("truth") or {}).get("scatter") if self.M["truth"] else None
         if truth is not None:                        # the true table (truth_state): no looks
@@ -178,8 +183,8 @@ class Player:
         rescue = self.M["rescue"] and not brk
         w0 = K.WORK[0]
         self.legal = None                           # a rehearsed stroke not confirmed but legal in every draw
-        body = self._try(cands, pos, state, t0, self.wall - (self.M["rescue_s"] if rescue else 0.0), w0 + self.M["work"],
-                         more, brk)
+        keep = min(self.M["rescue_s"], self.wall / 3) if rescue else 0.0   # the rescue's share
+        body = self._try(cands, pos, state, t0, self.wall - keep, w0 + self.M["work"], more, brk)
         if body is None and self.legal is not None:   # better than a held stroke (a foul): sent as it is
             plan, c = self.legal
             body = self._command(plan, c)
@@ -189,7 +194,7 @@ class Player:
             body = None
         if body is None and rescue:                 # any legal hit rather than a foul (pp_plan.rescue)
             starts = [balls["cue"]] if not bih else (far[::max(1, len(far) // RESCUE_SPOTS)][:RESCUE_SPOTS] or [hold_at])
-            rc = P.rescue(state, balls, starts)
+            rc = P.rescue(state, balls, starts, deadline=t0 + self.wall - keep / 2)
             self.note.update(rescue=len(rc), rescue_s=round(time.monotonic() - t0, 1))
             body = self._try(iter(rc), pos, state, t0, self.wall, K.WORK[0] + RESCUE_WORK, False, False)
             if body is not None:
@@ -229,7 +234,9 @@ class Player:
                 ok, val = c.call is None or P.confirm(c, out, pos, state), c.value
             if not ok:
                 self.note.setdefault("unconfirmed", []).append(c.call)
-                if self.legal is None and self.M["legal_fallback"] and P.confirm(c, out, pos, state, legal_only=True):
+                if self.legal is None and self.M["legal_fallback"] and (
+                        P.exact_legal(c, out, pos, state, sc) if sc is not None and not brk
+                        else P.confirm(c, out, pos, state, legal_only=True)):
                     self.legal = (plan, c)
                 continue
             why = K.check(self._body(plan, c))

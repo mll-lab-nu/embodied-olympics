@@ -150,6 +150,8 @@ PRACTICE_SEED0 = 1_000_000                      # a practice world's seed: 1 000
 PRACTICE_OPPONENTS = ("none", "practice_player", "self")   # public content only (decided 10-21): never a scripted level
 PP_MODES = ("strong", "l1")             # the practice player's modes (/new scene {"practice_player": MODE}), the first
                                         # the default (C3 11-02): strong reads its own seat's true table (truth_state)
+PP_THINK_S = (20, 600)                  # s: /new scene {"think_s": T}, the practice player's thinking a turn at most (its
+                                        # default the most: its strongest; less is faster and weaker)
 _VIEWS: OrderedDict = OrderedDict()     # drawn observations (state, look) -> PNG, a small cache
 
 
@@ -592,7 +594,8 @@ class BilliardsMatch(MatchBase):
         pr = self.practice
         if pr.get("opponent") == "practice_player" and seat != pr.get("seat"):     # the practice player's own seat
             mode = pr.get("mode") or PP_MODES[0]                                    # (never yours): its mode and,
-            out["practice_player"] = {"mode": mode, **({"truth": pp_truth(g)} if mode == "strong" else {})}
+            out["practice_player"] = {"mode": mode, **({"truth": pp_truth(g)} if mode == "strong" else {}),
+                                      **({"think_s": pr["think_s"]} if pr.get("think_s") is not None else {})}
         return out
 
     def stand(self, seat) -> dict:
@@ -1143,6 +1146,10 @@ class Billiards:
         mode = (scene or {}).get("practice_player")
         if mode is not None and (opponent != "practice_player" or mode not in PP_MODES):
             raise Refused(f"scene practice_player (opponent practice_player only) must be one of {list(PP_MODES)}")
+        think = (scene or {}).get("think_s")
+        if think is not None and (opponent != "practice_player" or isinstance(think, bool) or
+                                  not isinstance(think, (int, float)) or not PP_THINK_S[0] <= think <= PP_THINK_S[1]):
+            raise Refused(f"scene think_s (opponent practice_player only) must be {PP_THINK_S[0]}-{PP_THINK_S[1]} s")
         if first is not None and not isinstance(first, str):
             raise Refused("first must be you, opponent or a seat")
         base = dict(sport=cfg.sport or self.name, seed=PRACTICE_SEED0 + seed, action_level=cfg.action_level,
@@ -1155,6 +1162,8 @@ class Billiards:
             practice = {"opponent": opponent, "breaks": breaks, "seat": me}
             if opponent == "practice_player":
                 practice["mode"] = mode or PP_MODES[0]
+                if think is not None:
+                    practice["think_s"] = float(think)
             return MatchConfig(format="duel", seats=D.SIDES, first=me, level=None, params={"practice": practice},
                                **base)
         if first not in (None, "you", seat):
@@ -1172,9 +1181,9 @@ class Billiards:
         return tuple(cfg_practice.seats)
 
     def practice_scene(self, match, seat, scene):
-        """/new scene: {"first"?, "practice_player"?} (practice_config) plus the /set fields; with "balls" the table is
-        set."""
-        rest = {k: v for k, v in (scene or {}).items() if k not in ("first", "practice_player")}
+        """/new scene: {"first"?, "practice_player"?, "think_s"?} (practice_config) plus the /set fields; with "balls"
+        the table is set."""
+        rest = {k: v for k, v in (scene or {}).items() if k not in ("first", "practice_player", "think_s")}
         if rest:
             self.practice_set(match, seat, rest)
 

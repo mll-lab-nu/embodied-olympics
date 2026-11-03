@@ -9,6 +9,7 @@
   --pp-vs L1 .. L4       the practice player itself on seat A of that match (its looks drawn as the practice world
                          draws them; a truth mode reads the match's true table, put in its view by this harness)
   --pp MODE              the practice player's mode (pp_player.MODES: strong, l1; PP_MODE)
+  --think S              its thinking a turn at most (the seat's /new scene think_s, 20-600 s; PP_THINK_S)
 
 and writes one JSON line per game (seed, winner, shots, balls left, the practice player's faults and refusals). In
 the sport's image (pooltool) with the repository at its own path and the seat's toolkit on PYTHONPATH (kit/, bodies/):
@@ -167,7 +168,9 @@ def pp_vs_level(seed, level, spec_of):
     acts = refused = 0
     while m.phase().state != FINISHED:
         v = views.view(seat, {"phase": "play", "turn": "you", "your_turn": True, "done": False})
-        v["state"]["practice_player"] = {"mode": os.environ.get("PP_MODE", "strong"), "truth": pp_truth(m.g)}
+        v["state"]["practice_player"] = {"mode": os.environ.get("PP_MODE", "strong"), "truth": pp_truth(m.g),
+                                         **({"think_s": float(os.environ["PP_THINK_S"])}
+                                            if os.environ.get("PP_THINK_S") else {})}
         body = pl.act(v)
         if isinstance(body, dict) and set(body) == {"observe"}:
             v["observations"] = [look(q) for q in body["observe"]]
@@ -224,11 +227,14 @@ def main():
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
     ap.add_argument("--summary", nargs="*")
+    ap.add_argument("--think", type=float, help="its thinking a turn at most (s; PP_THINK_S)")
     a = ap.parse_args()
     if a.summary:
         return summary(a.summary)
     if a.pp:
         os.environ["PP_MODE"] = a.pp                 # read when pp_player is imported (Player.MODE)
+    if a.think:
+        os.environ["PP_THINK_S"] = str(a.think)
     from core import local
     spec_of = lambda sport, cfg, seat: local.seat_spec(sport, cfg, seat, plugin=PLUGIN)  # noqa: E731
     for seed in _ranges(a.seeds):
@@ -239,6 +245,7 @@ def main():
         except Exception as e:  # noqa: BLE001  (one game's crash is recorded, the next goes on)
             row = {"vs": a.vs or "pp-" + a.pp_vs, "seed": seed, "finished": False, "winner": None, "error": repr(e)[:400]}
         row["pp_mode"] = os.environ.get("PP_MODE", "strong")
+        row["think_s"] = a.think
         row["wall_s"] = round(time.time() - t0, 1)
         with open(a.out, "a") as f:
             f.write(json.dumps(row) + "\n")
