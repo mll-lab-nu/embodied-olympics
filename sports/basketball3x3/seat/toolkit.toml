@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "4.0.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "4.1.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
@@ -20,6 +20,7 @@ version = "4.0.0"                            # 1.0.1: [boundary] worded as the p
                                              # 3.0.0 (low-12, main's core 0.5 and robot library g1-7): no gain caps (#417: any kp / kd >= 0, a kp above the simulator's numerical-stability bound clipped; Unitree's deployment gains as the platform's default on the waist and arms), the PD's damping integrated implicitly, the joint sensors (bodies/sensing.py: the PD, the walker and the observed joints read them), Unitree's armature per motor (#403), no walking-command rate limit; the library's realism.py, sensing.py and FALCON's falcon.toml in the seat
                                              # 3.0.1 (low-14, main's robot library merged): bodies/selfcollision.py and bodies/servo.py as main has them (the seat's copies' sha256)
                                              # 4.0.0 (low-15, STANDARDS C4 of 2026-11-03): no walking or balance controller: FALCON's code, parameters, weights and licence removed (tools falcon_policy, falcon_params, falcon_weights, falcon_license); the practice simulator builds no walker and holds its placements by plain joint PD at the default gains as the match does; g1_spec.json: open_control walker none, placement_hold, falls_rule_d; walk and release refused
+                                             # 4.1.0 (the twin, agent BT's basketball-twin, merged in low-15; there 3.1.0): the match's basketball world for the GPU training kit (the court, the hoop, the ball, the six robots, the hands, the referee's events as data; basketball_twin_*), the kit's robot twin (g1_basketball_robot_only.xml, g1_basketball_chain.json)
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-7 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's own kp / kd, any >= 0 as Unitree's LowCmd takes them, a kp above the simulator's numerical-stability bound clipped; without them the platform's) and feed-forward torques allowed, the PD on the joint sensors' reading (bodies/sensing.py); no walking or balance controller (STANDARDS C4: the placement holds a placed robot by plain joint PD at the default gains until your commands); the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -256,6 +257,71 @@ file = "/opt/ro/bodies/unitree_g1/LICENSE"
 source = "../../bodies/unitree_g1/LICENSE"
 sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
 api = ["BSD-3-Clause: MuJoCo Menagerie unitree_g1"]
+
+[[tools]]
+name = "court_twin"
+kind = "library"
+file = "/opt/ro/lib/basketball_twin_gpu.py"
+source = "seat/lib/basketball_twin_gpu.py"
+sha256 = "b913ee31039be5dfd6bd1fbe9f7ef6ed1bfb674b51ecb5fdb26a5d62a107f773"
+version = "1.0.0"
+api = ["BasketballTwin(robots=None, num_envs, device='cuda:0', sensing=True, open_jitter=True, seed=0): num_envs copies of the match world in MuJoCo Warp on the GPU training kit (bodies/gpu/twin.py GpuTwin): the floor, the ring, the bracket, the backboard, the stanchion, the ball with its calibrated contacts, drag, Magnus force, rolling resistance and the net, and the robots (default all six, A1..A3, B1..B3, both teams in the same world, all their contacts), every robot under the match's chain; run it with /opt/train/bin/python",
+       "step(rows, grip=None, grip_at=None, qd=None, tau=None, kp=None, kd=None, n=1): one 20 ms world step; rows (num_envs, R, 29) for both 10 ms control steps or (num_envs, 2, R, 29); every robot's rows are the caller's, either team's; grip (num_envs, R, 2): -1 no change, 0 open, 1 close, timed by grip_at within the step; -> state() with events",
+       "the hands as the match executes them: a closed hand takes a loose ball within reach moving slowly enough relative to the palm and holds it by the match's point constraint; the held ball ignores its holder (and a releaser for 0.2 s); it slips out above 30 N; an opening hand lets go 50 ms later (+ the game's jitter); hand to hand; an opponent takes a dribbled ball",
+       "state(): joints (and the joint sensors' reading), rows, pelvis pose and velocity, the torso's tilt, palms, hands, falls, the ball's position, velocity and spin, its holder and hand, and the referee's data (possession, cleared, shot clock, live_in_s, last touch, dribble state, score, team fouls, stopped)",
+       "events (per world step, data only): the ball through the ring and a basket's points (1 / 2, by the shooter's spot at the release), releases (shot, pass, dribble, speed), catches, steals, slips, possession, the ring touched, out of bounds, violations (shot clock, travelling, not cleared, from below), held balls, fouls (holder, relative, contact, double; the fouler, the fouled robot, the approach), team-foul points, falls and getting up, ball and robot-robot contacts and each impact's approaches (D6); the twin restarts nothing: after a stoppage it goes on and calls nothing more until the next check ball",
+       "place_robots(env_ids, robots, x, y, yaw, q=None, z=None), place_ball(env_ids, pos, vel, ang_vel), place_ball_in_hand(env_ids, robot, hand), place_check_ball(env_ids, team, jitter): the match's check-ball formation, reset(env_ids), reset_referee(env_ids)",
+       "get_state(env_ids) / set_state(env_ids, state): every world's whole state (MuJoCo's, the chain's, the hands' and the referee's), read and written into any worlds",
+       "mirror_joints(x), mirror_pose(pos, quat, vel, ang_vel): the court's mirror y -> -y (left and right joints swapped, roll and yaw negated)",
+       "LayoutSampler(tw, x_range, y_range, yaw_range, min_sep, holders, hand, ball_pos, ball_vel, seed).apply(env_ids): legal states (robots standing inside the ranges, apart; the ball in a hand or free), uniform within the ranges given (default: the court's lines)",
+       "throughput(tw), bench(...): world steps per second on this GPU; overflow(): MuJoCo Warp's contact and constraint buffers in use"]
+notes = "the match world's own model and numbers (basketball_twin_model, basketball_twin.xml, basketball_twin_rules.json); float32 MuJoCo Warp 3.11 instead of the match's float64 MuJoCo 3.3.7: parity with the match world measured by the sport's parity test (tests/test_gpu_kit.py, seat/basketball_twin_parity.py); MuJoCo Warp makes at most one contact for a cylinder against a cylinder, a box or a mesh (MuJoCo C several); no cameras or images, no schedule of check balls or reviews"
+license = "the repository's"
+
+[[tools]]
+name = "court_twin_model"
+kind = "library"
+file = "/opt/ro/lib/basketball_twin_model.py"
+source = "seat/lib/basketball_twin_model.py"
+sha256 = "9df07455ec105f96ffcdbfec52261a891f70fe4c4e18f5e429eace3c46a0ab67"
+version = "1.0.0"
+api = ["compose(robots=None): the twin's MJCF text with these robots (the others' elements dropped)", "chain_of(robots, sensing): the seat robot's chain once per robot", "RULES: the match world's numbers", "is_two_point(x, y), in_court(x, y, margin), check_ball_spots(team, r0, a0, yaw_off, jitter_xy)", "MIRROR_PERM, MIRROR_SIGN, JOINTS"]
+notes = "numpy and the standard library (a CPU program may use the model with MuJoCo directly)"
+license = "the repository's"
+
+[[tools]]
+name = "court_twin_mjcf"
+kind = "model"
+file = "/opt/ro/basketball_twin.xml"
+source = "seat/basketball_twin.xml"
+sha256 = "7b6e2ad830f62970b893c0e6013f699bf6d51426a4a2159765adcc185e55e79b"
+api = ["the match world's model (world.scene_xml with the match's contact bits) without what only draws: the court's floor, the ring, the bracket, the backboard and the stanchion, the ball and its explicit contact pairs, the six G1s with the Dex3-1's mass and the stand-in's collision box and palm site per hand, the self-collision pairs, the grips' point constraints; collision meshes inline; its compiled physics steps as the match's (tests/test_gpu_kit.py)"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "robot_twin_mjcf"
+kind = "model"
+file = "/opt/ro/g1_basketball_robot_only.xml"
+source = "seat/g1_basketball_robot_only.xml"
+sha256 = "220bd6680d1b35143fce10bbedcc944240bc7d26e1974c6842fc856d4ec7ce35"
+api = ["one seat robot of the match (A1) alone on the match's floor at the origin: the kit's robot twin, GpuTwin(\"/opt/ro/g1_basketball_robot_only.xml\", \"/opt/ro/g1_basketball_chain.json\")"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "robot_chain"
+kind = "data"
+file = "/opt/ro/g1_basketball_chain.json"
+source = "seat/g1_basketball_chain.json"
+sha256 = "8af5958844c26f31ff31b09f89cde720dd0f9eae6b14fb67cf0e3155b68f4ac9"
+api = ["the match's execution chain of a seat robot (bodies/gpu/chain.py, schema eo-gpu-chain/1): rows of all 29 joints one per 10 ms control step, saturated at the joint ranges and speed limits, the interface's default gains, your kp / kd up to the simulator's stability bound, feed-forward, the PD at 1 ms on the joint sensors' reading with its damping implicit, Unitree's torque-speed curves and URDF torques, no action delay; no walking policy; bit for bit the match's arbiter on the CPU (bodies.gpu.chain.CpuChain)"]
+
+[[tools]]
+name = "court_twin_numbers"
+kind = "data"
+file = "/opt/ro/basketball_twin_rules.json"
+source = "seat/basketball_twin_rules.json"
+sha256 = "65cba7ad9e8b5156277a02a23c1d3b0ae207054ccfd9991972829b8292764006"
+api = ["the match world's numbers the twin uses (court.py, world.py): the court's lines, the hoop and the net, the ball's mass, size, drag, Magnus and rolling coefficients, the hand (reach, catch speed, grip force, settle, opening latency and jitter, release window), the check ball's formation, the falls rule, the referee's times and speeds"]
 
 [limits]
 source = "bodies/unitree_g1/body.toml (g1-7): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the simulator's numerical-stability bound on kp ([lowlevel.stability]; no gain caps: #417), the default gains ([lowlevel.default]), the joint sensors ([sensing]), the plan rules, the G1's joystick range of the walking command ([limits.walk])"
