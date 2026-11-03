@@ -271,8 +271,8 @@ policies = []                         # the Engineer seat's preset platform poli
                                       # Informational, never the official setting: the official world container is the
                                       # platform's one cap for every sport (core/machine.py, 12 vCPU)
 min_world_vcpu = 4                    # racing-full-4, measured: x1, L = 2, the camera reference, passing L1 and time trial
-                                      # seed 1, the world pinned to SMT hardware threads on host-1 (Ryzen 7950X, host
+                                      # seed 1, the world pinned to SMT hardware threads on a desktop (Ryzen 7950X, host
                                       # load 6-13): 4 vCPU (2 cores) stable (late frames 0/3247 and 1/23056, world lag p99
-                                      # 0.1 / 0.9 ms, late acts 0, replay identical), as 6, 8 and 12; on cluster A (Xeon Gold
+                                      # 0.1 / 0.9 ms, late acts 0, replay identical), as 6, 8 and 12; on a cluster node (Xeon Gold
                                       # 6338, no SMT) 4 cores stable, 3 cores with one render worker not (68 % late frames)
 min_render = { workers = 2, procs = 1, threads = 1 }   # the render config of those 4-vCPU runs
