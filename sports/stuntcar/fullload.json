@@ -4,25 +4,46 @@
   {
    "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
    "backend_id": "apptainer-gcp-cpu-local",
-   "code_sha": "ec68935ee595751a12edd921e0ae8e692f30d83c",
+   "camera": {
+    "camera": "driver",
+    "draw_s": {
+     "max": 0.401,
+     "p50": 0.0054,
+     "p99": 0.007,
+     "p99.9": 0.0082
+    },
+    "late": 1,
+    "latency_steps": 2,
+    "note": "the one late image is the first after the kick-off (a 0.4 s cold start)",
+    "observations": 2204,
+    "observer": "as fast as the seat may (one in flight)",
+    "rate_per_s": 47.2,
+    "view_to_delivery_steps": {
+     "max": 41,
+     "p50": 2,
+     "p99": 2
+    }
+   },
+   "code_note": "main 0639789d8 (stuntcar-16) + the camera observer of the load seat (players/harnesses/stub_agent.py, branch evalprep/load-observer; test seat only)",
+   "code_sha": "0639789d8",
    "gpus_per_seat": 0,
    "integrity": {
-    "acts": 4543,
+    "acts": 3915,
     "late_acts": 0,
-    "late_step_max_s": 0.006427870000152325,
-    "late_step_p99_s": 0.002389062169991122,
+    "late_step_max_s": 0.13997440000093775,
+    "late_step_p99_s": 0.0029994453192921317,
     "plan_miss_fraction": 0.0,
-    "render_miss_fraction": null,
-    "world_lag_max_s": 0.0038,
-    "world_lag_p99_s": 0.0001
+    "render_miss_fraction": 0.000454,
+    "world_lag_max_s": 0.1374,
+    "world_lag_p99_s": 0.0003
    },
-   "judged_at": "2026-11-03T05:54:11Z",
-   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded",
+   "judged_at": "2026-11-03T12:01:08Z",
+   "limits": "memory not exercised (the seat container's memory limit is not visible inside apptainer); CPUs fully loaded",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 15.98,
-     "cpu_s": 5437.2,
+     "busy_cores": 15.97,
+     "cpu_s": 5434.8,
      "gpu": null,
      "plan": {
       "cpus": 16,
@@ -34,10 +55,10 @@
     }
    },
    "machine_class": "gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:02b4f39c6bf6cf9ad1baaac2d9f4a490b3c5a5d75df171cd35d5cf58140f0d4f",
-   "report": "ADHOC-20261103T054215-8e3a32/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)",
+   "release": "sha256:8b1254ca8388987a2948e8e2b0612cc5a8ca4ad4c24ab03702bdd0e27a789aeb",
+   "report": "ADHOC-20261103T115249-ebc001/run-1 on gcp c4d-highcpu-96 slot (2 L3 domains, 32 vCPU, AMD EPYC 9B45) at 0639789d8 (stub-load seat with a camera observer, dev seed 1)",
    "result": "pass",
-   "run_id": "ADHOC-20261103T054215-8e3a32/run-1",
+   "run_id": "ADHOC-20261103T115249-ebc001/run-1",
    "seats": 1,
    "slowdown": 1.0,
    "sport": "stuntcar",
