@@ -457,5 +457,29 @@ class Resources(unittest.TestCase):
         self.assertEqual(summ["resources"]["file"], "A/resources.json")
 
 
+class DockerReaderFind(unittest.TestCase):
+    """The seat listing's harness-state patterns reach find unexpanded. Claude Code makes both
+    $HOME/.claude and $HOME/.claude.json; an unquoted -path $HOME/.claude* expanded to both and find stopped with
+    "paths must precede expression", so every Claude Code seat's snapshot listed 0 files."""
+
+    def test_marker_globs_are_quoted(self):
+        from framework.ckpt import docker_reader
+        with tempfile.TemporaryDirectory() as d:
+            t = Path(d)
+            (t / "app" / "output").mkdir(parents=True)
+            (t / "app" / "output" / "play.py").write_text("print(1)\n")
+            home = t / "home"
+            (home / ".claude").mkdir(parents=True)
+            (home / ".claude" / "s.json").write_text("{}")
+            (home / ".claude.json").write_text("{}")
+            (t / "tmp").mkdir()
+            rules = snap.Rules([str(t / "app"), str(home), str(t / "tmp")], home=str(home), markers=["claude"])
+            r = docker_reader.DockerReader("unused", rules)
+            out = subprocess.run(["sh", "-c", r.find.replace(" 2>/dev/null", "")], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn(str(t / "app" / "output" / "play.py"), out.stdout)
+            self.assertNotIn(".claude", out.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

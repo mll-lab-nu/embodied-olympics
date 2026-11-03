@@ -344,6 +344,8 @@ class ComposeBackend(Backend):
         for s, e in plan.seat_env.items():
             env.update(e)
         env.update(plan.reservation.get("env") or {})
+        from .base import platform_env  # noqa: PLC0415   (no reservation: the world's last N CPUs, never the default)
+        env.update(platform_env(plan.task, env))
         return {k: str(v) for k, v in env.items()}
 
     def _extra(self, plan: Plan) -> dict:
