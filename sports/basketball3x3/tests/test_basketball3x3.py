@@ -2832,6 +2832,19 @@ def test_brain_cpus_are_the_platform_domain(monkeypatch):
     assert coach.brain_cpus() == []
 
 
+def test_gpu_seats_have_the_training_kit():
+    """low-14 (2026-11-03): a task whose seat gets a GPU ([pool] gpus = 1: the duels, the GPU-tier matches) must be able
+    to use it: the Engineer seat declares the GPU training kit ([seat.low.train_kit]: the seat image starts FROM
+    eai-train-base with /opt/train's PyTorch, Warp, MuJoCo Warp, mjlab and rsl_rl, tools/generate.py seat_base); the
+    full-load pre-check of 2026-11-03 found the duel's seats with their MIG halves and no torch. Every GPU task is an
+    Engineer (low) task, so it has the kit."""
+    kit = DECL["seat"]["low"].get("train_kit")
+    assert isinstance(kit, dict) and isinstance(kit.get("twins"), list) and kit.get("notes"), kit
+    gpu = [t for t in DECL["tasks"] if (t.get("pool") or {}).get("gpus")]
+    assert gpu and all(t.get("action_level") == "low" and t.get("track") == "engineer" for t in gpu), gpu
+    assert {t["format"] for t in gpu} >= {"duel", "match"}
+
+
 def test_levels_walk_in_from_the_check_ball():
     """The scripted levels (coach.py, low-11): with the first check ball (its holder 8.4-8.6 m from the ring, beyond any
     standing throw) each level's holder walks in, its first walking command in effect exactly PLACE_S after the

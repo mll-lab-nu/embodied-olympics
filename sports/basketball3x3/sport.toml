@@ -187,6 +187,16 @@ files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.x
 pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the simulator has 2.2.6: the practice simulator agrees to floating-point precision, not bit for bit)
 run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; import g1_practice, kinematics, bodies.control.opencontrol\""]
 
+[seat.low.train_kit]                  # low-14 (2026-11-03): the GPU training kit (docs/gpu_training_kit.md; tools/generate.py
+                                      # train_kit) in every Engineer seat, the same image for both tiers as soccer_hsl and
+                                      # badminton_g1: the seat image starts FROM eai-train-base (/opt/train: PyTorch, NVIDIA
+                                      # Warp, MuJoCo Warp, mjlab, rsl_rl) with the kit's code in /opt/robot/lib/bodies/gpu,
+                                      # so a seat with a GPU (the duels, the GPU-tier match) can use it (the full-load
+                                      # pre-check of 2026-11-03: the duel's seats had their MIG halves but no torch). No
+                                      # official twin yet (twins = []: its model, chain and parity test are a follow-up)
+twins = []
+notes = ["No official twin of this sport's robot is shipped yet: the match robot alone is /opt/ro/g1_robot_only.xml (the library's G1 with this sport's hands and self-collision pairs, MJCF without visual meshes); the kit's model and chain tools (/opt/robot/lib/bodies/gpu) can build a twin from it, and its control is the open-control arbiter described in /opt/ro/lib/g1_spec.json."]
+
 [timing]
 slowdown = 5                          # low-14 (the owner 2026-11-03, D16): x5 (x10 up to low-13; the VM's ladder: x5 plays as x10, x2 and x1 not yet)
 start_timeout_s = 14400               # D15 (the owner 2026-11-03): 4 h of preparation for the Engineer tasks, as tennis (30 min up to low-14's first build)
