@@ -377,7 +377,7 @@ def worker_main_init(sport, side: str, cfg):
 # decides, the world asks its program and waits for the reply (the no-clock rule above), so a match stays a function
 # of its inputs and a replay that rebuilds the match gets the same decisions.
 #
-#     turn_seat(plugin, cfg, side, sport) -> TurnSeat | None   the plugin calls it where its platform side decides
+#     turn_seat(plugin, cfg, side, sport, timeout_s) -> TurnSeat | None   the plugin calls it where its side decides
 #                                       (None: cfg.platform_seat unset, e.g. a recording made before: the plugin
 #                                       decides in its own process, as before)
 #     TurnSeat.decide(job) -> dict      job and reply plain (picklable) data; the program is the real-time one's:
@@ -422,9 +422,11 @@ class TurnSeat:
             pass
 
 
-def turn_seat(plugin: str, cfg, side: str, sport=None):
+def turn_seat(plugin: str, cfg, side: str, sport=None, timeout_s: float | None = None):
     """The TurnSeat of `side` when the match plays it as a platform seat (cfg.platform_seat, set by config()), else
-    None. `sport`: the plugin's Sport, for mode "inline" (else loaded from `plugin`)."""
+    None. `sport`: the plugin's Sport, for mode "inline" (else loaded from `plugin`). `timeout_s`: one decision's
+    limit (default PROGRAM_TIMEOUT_S, a real-time sport's; a turn sport's planner may think longer, e.g. billiards'
+    trial shots), past it a technical failure."""
     ps = getattr(cfg, "platform_seat", None)
     if not ps:
         return None
@@ -434,7 +436,8 @@ def turn_seat(plugin: str, cfg, side: str, sport=None):
             sport = load_plugin(plugin)
         return TurnSeat(_Inline(sport.platform_program(side, cfg)), "inline")
     from .workers import ProcessWorker
-    return TurnSeat(ProcessWorker(plugin, KIND, side, cfg.to_json(), timeout=PROGRAM_TIMEOUT_S), "process")
+    return TurnSeat(ProcessWorker(plugin, KIND, side, cfg.to_json(),
+                                  timeout=float(timeout_s) if timeout_s else PROGRAM_TIMEOUT_S), "process")
 
 
 class TurnSeats:
