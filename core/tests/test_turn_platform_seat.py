@@ -71,6 +71,7 @@ def test_turn_seat_runs_in_its_own_process_and_closes():
     assert seat is not None and m.p.pids and m.p.pids[0] != os.getpid(), m.p.pids
     c = copy.deepcopy(m)                                                # a clone decides in this process
     assert c.p.seat is None and c.state_digest() == m.state_digest()
+    assert copy.deepcopy({"seat": seat})["seat"] is None                # a TurnSeat copies as None (no process)
     m.apply("A", {"type": "add", "v": 0.2})
     c.apply("A", {"type": "add", "v": 0.2})
     assert c.state_digest() == m.state_digest()
