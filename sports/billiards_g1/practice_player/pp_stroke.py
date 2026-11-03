@@ -64,9 +64,10 @@ SEAT_ABOVE = {"rest": 0.003, "hand": -0.002}   # m: the hand's cue axis this far
 CUE_ABOVE = 0.03                        # m: the cue this far above the V while the head comes down (mode l1)
 CUE_HIGH = 0.08                         # m: the same, mode strong: it turns down above the balls near the line (at
                                         # 0.03 its shaft swept the balls beside a clustered cue ball, 11-03)
-CFG = {"hand_above": True, "side": True, "cue_above": CUE_HIGH}   # the player's mode (configure): the hand's stroke
-                                        # above the ball's centre near a cushion (B_HAND), the cue's line corrected
-                                        # sideways by the tip's miss, the cue's height over the V on the way in
+CFG = {"hand_above": True, "side": True, "cue_above": CUE_HIGH, "merge": True}   # the player's mode (configure): the
+                                        # hand's stroke above the ball's centre near a cushion (B_HAND), the cue's line
+                                        # corrected sideways by the tip's miss, the cue's height over the V on the way
+                                        # in, the address measured on a whole stroke (merge: measure(full=True))
 LIFT = 0.06                             # m: the hand's block lifted off the rail (the way in, backwards) before it turns
 GAP0 = 0.16                             # m: the tip behind the ball at the address (the push's run-up)
 RAMP_M = 0.11                           # m: the push reaches its speed over this
@@ -633,28 +634,37 @@ def rehearse(plan, pos):
                   grip_m=plan.grip)
 
 
-def measure(plan, pos):
+def measure(plan, pos, full=False):
     """A rehearsal up to the end of the hold: where the bridge's notch and the right grip point really are then, and
-    where the cue's axis crosses the bridge's V (its offset from the seat, world frame)."""
+    where the cue's axis crosses the bridge's V (its offset from the seat, world frame). full: the whole stroke run
+    (a stage run is causal: its state at the end of the hold is the same), its out the plan's own rehearsal."""
     WORK[0] += 1
     k = plan.k_hold
-    out = ST.run(pos, plan.bridge, plan.stance, plan.rows[:k], qd=plan.qd[:k], kp=plan.kp, kd=plan.kd, cap_s=k * DT,
-                 grip_m=plan.grip, record=True)
+    if full:
+        out = ST.run(pos, plan.bridge, plan.stance, plan.rows, qd=plan.qd, kp=plan.kp, kd=plan.kd, cap_s=15.0,
+                     grip_m=plan.grip, record=True)
+        frames = out.pop("frames")
+        out.pop("ball_xyz", None)
+        q = frames[min(k, len(frames)) - 1]
+        seated = out["loose_s"] is not None and out["loose_s"] <= (k - 1) * DT
+    else:
+        out = ST.run(pos, plan.bridge, plan.stance, plan.rows[:k], qd=plan.qd[:k], kp=plan.kp, kd=plan.kd,
+                     cap_s=k * DT, grip_m=plan.grip, record=True)
+        q, seated = out["frames"][-1], out["loose_s"] is not None
     W = ST.world(plan.bridge)
     m, d = W.m, mujoco.MjData(W.m)
-    d.qpos[:] = out["frames"][-1]
+    d.qpos[:] = q
     mujoco.mj_kinematics(m, d)
     rw, b, c = m.body("right_wrist_yaw_link").id, m.body("bridge").id, m.body("cue").id
     Rb = d.xmat[b].reshape(3, 3)
     o, w = Rb.T @ (d.xpos[c] - d.xpos[b]), Rb.T @ d.xmat[c].reshape(3, 3)[:, 0]
     p = o - (o[0] / w[0]) * w                          # the cue's axis where it crosses the V's plane
     return {"notch": d.xpos[b].copy(), "grip": d.xpos[rw] + d.xmat[rw].reshape(3, 3) @ np.asarray(ST.PALM),
-            "seat": Rb[:, 1] * p[1] + Rb[:, 2] * p[2], "seated": out["loose_s"] is not None, "out": out,
-            "pitch": pitch(out["frames"][-1], W.root)}
+            "seat": Rb[:, 1] * p[1] + Rb[:, 2] * p[2], "seated": seated, "out": out, "pitch": pitch(q, W.root)}
 
 
 def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadline=None, far_ok=False,
-              work_cap=None, accept=None, rehearsals=REHEARSALS):
+              work_cap=None, accept=None, rehearsals=REHEARSALS, bias=None):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
@@ -662,7 +672,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
     touches another ball (the cue's
     line is the shot's, whatever the stance). far_ok: a clean stroke off the aim or speed (beyond PHI_OK, V_OK) will
     do too, when nothing nearer rehearsed (the caller plays its measured state out, pp_plan.confirm). accept(report):
-    a clean stroke it accepts ends the rehearsals at once."""
+    a clean stroke it accepts ends the rehearsals at once. bias {bridge: deg}: the aim's usual miss with that bridge
+    (its first rehearsals'), taken off the aim it builds first."""
     log = log if log is not None else []
     late = lambda: (deadline is not None and time.monotonic() > deadline) or \
         (work_cap is not None and WORK[0] >= work_cap)   # noqa: E731
@@ -673,15 +684,17 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
                any(t.get("by") == "cue" for t in x[3].get("touched") or []) for x in log):
             return None, "the cue touches another ball"
         lean, push = LEAN0[bridge], None
-        plan, why = B.build(cue_xy, aim_deg, speed, dn, grip, bridge=bridge, lean=lean)
+        aim0 = aim_deg - (bias or {}).get(bridge, 0.0)
+        plan, why = B.build(cue_xy, aim0, speed, dn, grip, bridge=bridge, lean=lean)
         log.append((bridge, grip, dn, why))
         if plan is None:
             continue
-        dN, dG, dU, aim, v = np.zeros(3), np.zeros(3), np.zeros(3), aim_deg, speed
+        dN, dG, dU, aim, v = np.zeros(3), np.zeros(3), np.zeros(3), aim0, speed
+        first = None                               # the settle's whole run of the plan it settled with (CFG merge)
         for _ in range(SETTLE_ITERS):              # the address: the notch and the grip point where they belong
             if late():
                 return None, "out of time"
-            M = measure(plan, pos)
+            M = measure(plan, pos, full=CFG["merge"])
             out, Na, Ga = M["out"], M["notch"], M["grip"]
             if out["fell"] is not None or out["refused"] is not None or out["touched"]:
                 log.append(("stroke", None, None, {"touched": out["touched"], "fell": out["fell"]}))
@@ -706,6 +719,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
                 if bridge != "rest":                   # the push from the grip through the V where they are
                     push = (Na - Ga) / np.linalg.norm(Na - Ga)
                     plan, why = B.build(cue_xy, aim, v, dn, grip, dN, dG, dU, bridge, lean, push)
+                elif CFG["merge"]:                     # the plan as it ran: that run is its first rehearsal
+                    first = out
                 break
             # the cue follows the hand's axis (the sleeve): turned by its miss at the V over the grip-V distance
             dN, dG, dU = dN - eN, dG + eG, dU - eS / np.linalg.norm(Na - Ga)
@@ -722,7 +737,7 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
         for _ in range(rehearsals):                # the stroke: its direction, speed and line
             if late():
                 break
-            out = rehearse(plan, pos)
+            out, first = (first, None) if first is not None else (rehearse(plan, pos), None)
             ok = out["contact"] and out["fell"] is None and not out["touched"] and out.get("in_groove") \
                 and (out.get("bridge_load_n") or 0.0) >= 0.5
             if not ok:
@@ -763,10 +778,10 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
     return None, "no stroke reaches"
 
 
-def configure(hand_above=True, side=True, cue_above=CUE_HIGH):
+def configure(hand_above=True, side=True, cue_above=CUE_HIGH, merge=True):
     """The player's mode (CFG): the hand's stroke above the ball's centre near a cushion, the sideways correction,
-    the cue's height over the V on the way in."""
-    CFG.update(hand_above=bool(hand_above), side=bool(side), cue_above=float(cue_above))
+    the cue's height over the V on the way in, the address measured on a whole stroke."""
+    CFG.update(hand_above=bool(hand_above), side=bool(side), cue_above=float(cue_above), merge=bool(merge))
 
 
 def reachable(cue_xy, aim_deg, bridges=BRIDGES):

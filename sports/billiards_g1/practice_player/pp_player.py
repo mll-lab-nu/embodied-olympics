@@ -37,6 +37,7 @@ import numpy as np  # noqa: E402
 
 import pp_eyes as E  # noqa: E402
 import pp_plan as P  # noqa: E402
+import pp_pool as Q  # noqa: E402
 import pp_stroke as K  # noqa: E402
 
 W, L, R = E.W, E.L, E.R
@@ -65,14 +66,19 @@ TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to t
                                                     # were chosen for, then the best sent; a pot leaving a next pot
                                                     # this likely is sent at once
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
+                                                    # (mode strong: MODES rescue_s)
+BIAS_N, BIAS_MIN = 8, 3                             # first rehearsals' aim misses a bridge's bias is the median of
+WORKERS = os.environ.get("PP_WORKERS")              # worker processes (MODES workers), for a machine with fewer cores
 NEAR_DEG = 2.0                                      # deg: a candidate this near a stroke that could not be built
                                                     # (from the same place) is not tried
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
-    "strong": dict(truth=True, hand_above=True, side=True, cue_above=K.CUE_HIGH, break_rehearsals=BREAK_REHEARSALS,
-                   legal_fallback=True, rescue=True, wall=300.0, work=100, break_clean=True, break_cues=STRONG_BREAKS),
-    "l1": dict(truth=False, hand_above=False, side=False, cue_above=K.CUE_ABOVE, break_rehearsals=None,
-               legal_fallback=False, rescue=False, wall=180.0, work=WORK_TURN, break_clean=False, break_cues=(BREAK_CUE,)),
+    "strong": dict(truth=True, hand_above=True, side=True, cue_above=K.CUE_HIGH, merge=True, bias=True, workers=4,
+                   break_rehearsals=BREAK_REHEARSALS, legal_fallback=True, rescue=True, rescue_s=35.0, wall=105.0,
+                   work=100, break_clean=True, break_cues=STRONG_BREAKS),
+    "l1": dict(truth=False, hand_above=False, side=False, cue_above=K.CUE_ABOVE, merge=False, bias=False, workers=1,
+               break_rehearsals=None, legal_fallback=False, rescue=False, rescue_s=RESCUE_S, wall=180.0,
+               work=WORK_TURN, break_clean=False, break_cues=(BREAK_CUE,)),
 }                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -89,6 +95,8 @@ class Player:
         self.last_k = None                           # the shot number of its last act
         self.sent = None                             # (the table it sent its last stroke from, that stroke's key)
         self.banned = set()                          # strokes that did not play from this table: not sent again
+        self.pool = None                             # its worker processes (MODES workers > 1, pp_pool)
+        self.misses = {}                             # bridge -> its first rehearsals' aim misses (MODES bias)
 
     def act(self, view):
         state = view.get("state") or {}
@@ -102,7 +110,12 @@ class Player:
         if mode != self.mode:
             self.mode, self.M = mode, MODES[mode]
             self.wall = float(WALL_S) if WALL_S else self.M["wall"]
-            K.configure(self.M["hand_above"], self.M["side"], self.M["cue_above"])
+            cfg = {k: self.M[k] for k in ("hand_above", "side", "cue_above", "merge")}
+            K.configure(**cfg)
+            n = int(WORKERS) if WORKERS else self.M["workers"]
+            if self.pool is not None:
+                self.pool.ex.shutdown(cancel_futures=True)
+            self.pool = Q.Pool(n, cfg) if n > 1 else None
         truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
         self.scatter = (pp.get("truth") or {}).get("scatter") if self.M["truth"] else None
         if truth is not None:                        # the true table (truth_state): no looks
@@ -112,7 +125,7 @@ class Player:
             if not obs:
                 return {"observe": [dict(q) for q in LOOKS]}
             balls = E.table(obs, on_table)
-        if self.B is None:
+        if self.B is None and self.pool is None:
             self.B = K.Builder()
         self.note = {"seen": len(balls), "expected": len(on_table), "cue_seen": "cue" in balls, "tried": 0,
                      "table": {b: [round(float(p[0]), 3), round(float(p[1]), 3)] for b, p in sorted(balls.items())}}
@@ -164,7 +177,8 @@ class Player:
         rescue = self.M["rescue"] and not brk
         w0 = K.WORK[0]
         self.legal = None                           # a rehearsed stroke not confirmed but legal in every draw
-        body = self._try(cands, pos, state, t0, self.wall - (RESCUE_S if rescue else 0.0), w0 + self.M["work"], more, brk)
+        body = self._try(cands, pos, state, t0, self.wall - (self.M["rescue_s"] if rescue else 0.0), w0 + self.M["work"],
+                         more, brk)
         if body is None and self.legal is not None:   # better than a held stroke (a foul): sent as it is
             plan, c = self.legal
             body = self._command(plan, c)
@@ -194,31 +208,8 @@ class Player:
         confirmed)."""
         sc = self.scatter
         trials, spare, failed = [], None, []
-        for c in cands:
-            if time.monotonic() - t0 > wall - 10.0 or K.WORK[0] >= w_end:
-                break
-            if stroke_key(c) in self.banned:
-                self.note.setdefault("banned", []).append(c.call)
-                continue
-            if any(math.dist(c.cue, q) < 0.005 and abs((c.aim - a + 180.0) % 360.0 - 180.0) < NEAR_DEG
-                   for q, a in failed):
-                self.note["near_failed"] = self.note.get("near_failed", 0) + 1   # its neighbour could not be built
-                continue
-            self.note["tried"] += 1
-            here = dict(pos, cue=tuple(c.cue))
-            if brk:
-                accept = (lambda o: P.break_legal(o, here, sc)[0]) if sc is not None else \
-                    self._break_ok if self.M["break_clean"] else None
-            elif sc is not None:
-                accept = lambda o, c=c: P.exact(c, o, pos, state, sc)[0]   # noqa: E731
-            else:
-                accept = None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state))
-            log = []
-            plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, here, log=log,
-                                    deadline=t0 + wall,
-                                    work_cap=w_end if more else min(w_end, K.WORK[0] + WORK_CAND),
-                                    far_ok=c.call is not None or brk, accept=accept,
-                                    rehearsals=self.M["break_rehearsals"] if more else K.REHEARSALS)
+        done = self._rehearsed(cands, pos, state, t0, wall, w_end, more, brk, failed)
+        for c, here, plan, out, log in done:
             if plan is None:
                 self.note.setdefault("fails", []).append(f"{c.call}: {str(out)[:40]} [{fail_steps(log)}]")
                 if out in ("no stroke reaches", "the cue touches another ball"):
@@ -247,6 +238,7 @@ class Player:
             trials.append((val, plan, c, out))
             if sc is None or brk or len(trials) >= TRIAL_K or val >= TRIAL_GOOD:
                 break
+        done.close()                                # (the workers' candidates not started are dropped)
         if not trials and spare is not None and K.check(self._body(spare[1], spare[2])) is None:
             trials = [spare]
         if not trials:
@@ -257,6 +249,74 @@ class Player:
             o = P.S.play(dict(pos, cue=tuple(c.cue)), *P.at_contact(out, sc))
             self.note["pred"] = None if o is None else sorted(o["potted"])
         return self._command(plan, c)
+
+    def _rehearsed(self, cands, pos, state, t0, wall, w_end, more, brk, failed):
+        """(c, the table with its cue ball, plan or None, its report or why not, the log) of each candidate rehearsed
+        (pp_stroke.plan_shot), in order: here one by one, or side by side in the workers (MODES workers, pp_pool)."""
+        sc = self.scatter
+        work = (lambda: w_end - K.WORK[0]) if more else (lambda: min(w_end - K.WORK[0], WORK_CAND))   # noqa: E731
+        reh = self.M["break_rehearsals"] if more else K.REHEARSALS
+        bias = self._bias()
+
+        def wanted():
+            for c in cands:
+                if time.monotonic() - t0 > wall - 10.0 or K.WORK[0] >= w_end:
+                    return
+                if stroke_key(c) in self.banned:
+                    self.note.setdefault("banned", []).append(c.call)
+                    continue
+                if any(math.dist(c.cue, q) < 0.005 and abs((c.aim - a + 180.0) % 360.0 - 180.0) < NEAR_DEG
+                       for q, a in failed):
+                    self.note["near_failed"] = self.note.get("near_failed", 0) + 1   # a neighbour could not be built
+                    continue
+                self.note["tried"] += 1
+                yield c, dict(pos, cue=tuple(c.cue))
+
+        def spec(c, here):                          # its accept test (pp_pool._accept)
+            if brk:
+                return ("break", (here, sc)) if sc is not None else ("clean", ()) if self.M["break_clean"] else \
+                    (None, ())
+            if sc is not None:
+                return "exact", (c, pos, state, sc)
+            return (None, ()) if c.call is None else ("confirm", (c, pos, state))
+
+        if self.pool is None:
+            for c, here in wanted():
+                kind, args = spec(c, here)
+                accept = self._break_ok if kind == "clean" else Q.accept(kind, args)
+                log = []
+                plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, here, log=log,
+                                        deadline=t0 + wall, work_cap=K.WORK[0] + work(),
+                                        far_ok=c.call is not None or brk, accept=accept, rehearsals=reh, bias=bias)
+                self._learn(log, bias)
+                yield c, here, plan, out, log
+            return
+        jobs = ((c, dict(cue=(float(c.cue[0]), float(c.cue[1])), aim=c.aim, v=c.v, here=here, deadline=t0 + wall,
+                         work=work(), far_ok=c.call is not None or brk, accept=spec(c, here), rehearsals=reh,
+                         bias=bias)) for c, here in wanted())
+        for c, (plan, out, log, w) in self.pool.ordered(jobs):
+            K.WORK[0] += w
+            self._learn(log, bias)
+            yield c, dict(pos, cue=tuple(c.cue)), plan, out, log
+
+    def _bias(self):
+        """The aim's usual miss of each bridge (mode bias): the median of its last BIAS_N first rehearsals' misses,
+        with BIAS_MIN of them at least (pp_stroke.plan_shot bias), else None."""
+        if not self.M["bias"]:
+            return None
+        return {b: float(np.median(x[-BIAS_N:])) for b, x in self.misses.items() if len(x) >= BIAS_MIN}
+
+    def _learn(self, log, bias):
+        """Its first rehearsal's aim miss (as built without the bias) from a plan_shot log, kept by bridge."""
+        if bias is None:
+            return
+        bridge = None
+        for x in log:
+            if x[0] in K.BRIDGES:
+                bridge = x[0]
+            elif x[0] == "stroke" and not isinstance(x[-1], dict) and x[1] is not None and bridge is not None:
+                self.misses.setdefault(bridge, []).append(float(x[1]) + bias.get(bridge, 0.0))
+                return
 
     @staticmethod
     def _break_ok(out):

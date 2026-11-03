@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b5e67ee8e8a442045dfd2af3436a9c831c299c7bec74ab21609d3cca6b9fe801",
+   "digest": "sha256:edbd01e1b66aedc5465b5cc8832961a34304e883aeaf2c0d574f887439db00ee",
    "in": "official_runtime",
    "ref": "eo-host@0.5.12"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:a27d10dd19992726b09332709d8c8d7e5ebbb21faf6a7719d5e27611f4e39bdf",
+   "digest": "sha256:fd1c94c7906a6873c96ca316eb524d636326da3f0f1173b97f785317cc2d4a78",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "practice_player": {
-   "digest": "sha256:bd2d857efc6f469acb0581bc40dc2ca644f59bcb548b6c1d7c05ecbb8de8a1c7",
+   "digest": "sha256:a2f27db2e7e1d9f4852522b109316e052eba18a30962f1c88722538f72ff19de",
    "in": "official_runtime",
    "ref": "billiards_g1-practice-player@billiards_g1-8"
   },
@@ -48,12 +48,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:16d670c401cab4b67d73f79ff15d6227b3ecb6cee662a94102e051233aa6e32e",
+   "digest": "sha256:c6fe30f073641ecb60f103569ccf9ea2cd304d7126f033696b66805451f0e729",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:2e8962944cf4d36001fa62b398f98ba29b55f0617177c44aa10cd99abc47835b",
+   "digest": "sha256:614526bf4f2b198f3b2c065c655fcea531e30046f76bc92efbdc3df20ed627f2",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:63fcabdbdbc2a9d10d4eb0822987b6c71783c16de19a7cae6aa1ace9c719c9a4",
+  "digest": "sha256:dc11f966ee91bcc4e030bf42a980973f0d0ac020377c5540129e66640d5fb575",
   "path": "taskspec.json"
  }
 }
