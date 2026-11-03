@@ -482,7 +482,10 @@ class Players:
 
     def swap(self, i, which: str) -> str | None:
         """A scripted robot's legs' walker swapped (which: "run", the runner; "stand", FALCON: it squares the stance
-        the runner leaves staggered), its memory reset; while the legs are held (plan), before their release."""
+        the runner leaves staggered), its memory reset and its pelvis height input at its nominal (as place: a scoop's
+        lower left in force on the runner while FALCON squared and the robot crouched and stood crouched it at once from
+        the stand's stance when the runner took the legs back, 2.3-3.0 kW, over the power cap; 11-03); while the legs
+        are held (plan), before their release."""
         W = self.walkers[i]
         if W is None or which not in W:
             return "this robot has one walker"
@@ -495,6 +498,8 @@ class Players:
         arb.rest[L], arb.cmd_max, arb.cmd_step = w["rest"], w["cmd_max"], w["cmd_step"]
         arb.cmd[:], arb.cmd_req[:] = 0.0, 0.0
         rig.policy.reset()
+        if getattr(rig.policy, "height_nominal", None) is not None:
+            rig.policy.set_height(rig.policy.height_nominal)
         self.walkings[i], self.walker_on[i] = w["walking"], which
         return None
 
