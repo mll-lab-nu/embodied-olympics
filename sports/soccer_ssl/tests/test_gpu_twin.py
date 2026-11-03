@@ -71,8 +71,8 @@ def test_calibration_file():
     assert abs(cal["model"]["base_mass"] - BODY["body"]["mass_kg"]) < 1e-9
 
 
-def test_numpy_policy_and_official_adapter():
-    """policy.py runs without torch; the official world moves a robot through the RobotControl path"""
+def test_official_adapter():
+    """the official world moves a robot through the RobotControl path; numpy_obs gives the twin's observation"""
     try:
         import mujoco
     except ImportError:
@@ -81,9 +81,7 @@ def test_numpy_policy_and_official_adapter():
     if not mujoco.__version__.startswith("3.3."):
         print(f"  (skipped: MuJoCo {mujoco.__version__}; the official world runs on the match's 3.3.x: python3)")
         return
-    import numpy as np
     from ssltwin.official import OfficialWorld, numpy_obs
-    from ssltwin.policy import NumpyPolicy, to_command
     ow = OfficialWorld(1, 0, kick_noise=False)
     ow.set_robots([(0.0, 0.0, 0.0)])
     ow.set_ball(1.0, 0.0)
@@ -94,12 +92,17 @@ def test_numpy_policy_and_official_adapter():
     assert 0.7 < x < 0.95, x
     o = numpy_obs(ow, [0], ball=(1.0, 0.0, 0.0, 0.0))
     assert o.shape == (1, 18)
-    path = os.path.join(os.environ.get("TMPDIR", "/tmp"), "ssltwin_test_policy.npz")
-    rng = np.random.default_rng(0)
-    np.savez(path, pi0=rng.normal(size=(8, 18)), pi1=np.zeros(8), pi2=rng.normal(size=(5, 8)), pi3=np.zeros(5))
-    a = NumpyPolicy(path)(o)[0]
-    assert len(to_command(a)) == 6 and np.all(np.abs(a) <= 1.0)
-    os.remove(path)
+
+
+def test_environment_only():
+    """NOMETHOD (Chi 11-03): the seat's twin is an environment: no training example, trained-policy runner, drill
+    preset or reward of its own (the env's knobs are the world's, its step returns the score's change)"""
+    pkg = os.path.join(SPORT, "seat", "ssltwin")
+    for f in ("ppo_example.py", "policy.py", "drills.py"):
+        assert not os.path.exists(os.path.join(pkg, f)), f
+    src = open(os.path.join(pkg, "env.py")).read()
+    for word in ("drill", "shaping", "goal_reward", "out_penalty", "_potentials"):
+        assert word not in src, word
 
 
 # ------------------------------------------------------------------------------------------------ torch
@@ -216,6 +219,34 @@ def test_deterministic():
         return o, tot
     (a, ta), (b, tb) = run(), run()
     assert torch.equal(a, b) and ta == tb
+
+
+def test_starts_and_score():
+    """caller-set starts; a goal changes the score by +1, keeps it in info and restarts from the kick-off formation"""
+    if _skip_without_torch():
+        return
+    import torch
+    from ssltwin.env import SSLTwinEnv
+
+    def starts(env, e):
+        n, hl = e.numel(), env.w.p.half_l
+        pose = torch.zeros(n, env.R, 3)
+        pose[:, 0, 0] = hl - 0.6
+        ball = torch.tensor([[hl - 0.45, 0.0]]).expand(n, 2)
+        return pose, ball
+    env = SSLTwinEnv(4, 1, 0, opponent="none", obs_mode="truth", seed=3, graph=False, starts=starts, kick_speed=4.0)
+    env.reset()
+    assert abs(float(env.w.bp[0, 0]) - (env.w.p.half_l - 0.45)) < 1e-6
+    act = torch.zeros(4, 1, 5)
+    act[..., 0], act[..., 3] = 0.5, 1.0
+    total = torch.zeros(4)
+    for _ in range(40):
+        _, sc, done, info = env.step(act)
+        total += sc
+        assert not bool(done.any())
+    assert torch.equal(total, torch.ones(4)), total
+    assert torch.equal(info["score"][:, 0], torch.ones(4, dtype=info["score"].dtype)), info["score"]
+    assert float(env.w.bp[:, :2].abs().max()) < 0.5, env.w.bp     # back on the centre spot for the kick-off
 
 
 def test_graph_equals_eager():

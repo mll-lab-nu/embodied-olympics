@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:b8a149a6e77945b30f24c92a9537851c2998fb2ef1f39892e6a33257b2ca41dd",
+   "digest": "sha256:be04ac0101adae73bb80492c5e0234ae67d8f9696027b82142927887b702333e",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:5cad274609e991bc44d3118d797cdf7beddbd78a7def901fbf227f790dd624b2",
+   "digest": "sha256:efded1fc28c448b6844e369a7f278ced4596b365e6e97a43d01a46c3f222eab8",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:6f096e39a613e7d80520a8887f1bd5814f09cca9f71dca5b874c66aaa4aacb83",
+   "source": "sha256:139e138d2ac7213d507ea935370fab66c6a29ab87b3fffe112c1788ada065c0c",
    "stale": null
   },
   "resolver": "framework.task.lock",

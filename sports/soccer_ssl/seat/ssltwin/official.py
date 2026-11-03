@@ -2,7 +2,7 @@
 
 numpy + MuJoCo only (no torch): run it with the match's python (`python3` in the seat: MuJoCo 3.3.7), the twin with
 /opt/train/bin/python. The robots get the same RobotCommand through the official firmware (World.execute(..., "radio"),
-the Engineer track's path); the referee is switched off (physics only: a drill ends on its own goal / out checks).
+the Engineer track's path); the referee is switched off (physics only: the caller judges goals and outs).
 
     ow = OfficialWorld(n_blue=1, n_yellow=1, seed=0, vision=True)
     ow.set_robots([(x, y, yaw), ...]); ow.set_ball(x, y, z=None, vel=(vx, vy, vz))
@@ -36,7 +36,7 @@ class OfficialWorld:
         teams = ("blue", "yellow") if n_yellow else ("blue",)
         self.W, self.M = W, M
         self.w = W.World(seed=seed, n_per_team=n_blue, ssl_vision=bool(vision), teams=teams)
-        self.w.referee.update = lambda snap: []          # physics only (drills judge goals / outs themselves)
+        self.w.referee.update = lambda snap: []          # physics only (the caller judges goals / outs)
         self.ids = [("blue", i) for i in range(n_blue)] + [("yellow", i) for i in range(n_yellow)]
         if not kick_noise:
             for rig in self.w.rigs.values():
@@ -118,7 +118,7 @@ def numpy_obs(ow: OfficialWorld, team_idx, ball=None, others=None, half_l=6.0, h
               yaw_rate=20.0):
     """SSLTwinEnv's observation vector (env.py _obs, blue team) built from the official world: own robots from
     their own sensors (exact pose, velocity, break beam, charge), the ball and the other robots from `ball` / `others`
-    (the tracker's view by default). Pure numpy: a policy trained in the twin runs here unchanged."""
+    (the tracker's view by default). Pure numpy: a program that reads the twin's observation runs here unchanged."""
     w = ow.w
     if ball is None:
         trk_ball, trk_rob = ow.tracked()

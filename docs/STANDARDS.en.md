@@ -344,6 +344,13 @@ no practice player file; the release check in `framework/task/practice.py` passe
 All values and fields: [R. Shared resource settings](#res). A seat with a GPU has a pinned training environment
 (/opt/train), the robot's GPU twin and a parity test ([gpu_training_kit.md](gpu_training_kit.md)).
 
+**[11-03] Seat kits give environments and general libraries only** (Chi): environments (the twin, its observation /
+action API, the minimal referee, physics, samplers of legal incoming balls, parity tests, scripted opponents that are
+part of the world) and general libraries (a ready RL trainer: rsl_rl, PyTorch, mjlab, Warp) may ship; training
+examples (e.g. WalkTask, PPO example scripts), reward functions, curricula or drill presets and example policies may
+not. As before, Engineer seats get no pretrained skill policies (walking, kicking, ...; [C1](#c1)). Instruction and doc
+text states what the environment supports and never recommends a method.
+
 <a id="d"></a>
 ## D. Fairness & integrity
 

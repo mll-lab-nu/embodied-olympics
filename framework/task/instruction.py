@@ -516,7 +516,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
     out = [f"- `{kit['python']}` runs PyTorch {V['torch']}, NVIDIA Warp {V['warp-lang']}, MuJoCo Warp {V['mujoco-warp']} "
            f"on MuJoCo {V['mujoco']}, mjlab {V['mjlab']} and rsl_rl {V['rsl-rl-lib']} (every pinned package: "
            f"`{kit['requirements']}`). The system `python3` runs the match's MuJoCo {kit['match_mujoco']} and has no "
-           "CUDA. The kit is optional: train or build however you like."]
+           "CUDA. The kit is optional; how you prepare is up to you."]
     if not gpus:
         out.append("- Without a GPU the kit runs on the CPU: torch on the CPU and MuJoCo Warp on Warp's CPU device, "
                    "much slower.")
@@ -528,10 +528,10 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
                         + (f" ({tw['name']})" if tw.get("name") else "") for tw in kit["twins"])
         out.append(f"- The official GPU twin (`bodies.gpu.twin`): {calls} runs thousands of copies of the match robot "
                    "on the GPU and executes your rows as the match does (the chain file: row limiter, action latency, "
-                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it for rsl_rl (a PPO example); "
+                   "PD, motor curves, limits). `bodies.gpu.rl` wraps it as rsl_rl's VecEnv (no task: you write it); "
                    "`bodies.gpu.mjlab_compat` gives mjlab the same robot and chain. The twin holds your robot and "
                    "what its model file adds, nothing else of the match world"
-                   + ("; check what you train in practice, which runs the match's own simulator." if practice
+                   + ("; check what you build in practice, which runs the match's own simulator." if practice
                       else "."))
         tol = kit["tolerances"]
 
@@ -543,7 +543,7 @@ def kit_lines(kit: dict, gpus: int, practice: bool) -> list[str]:
                    "same robot: " + "; ".join([trial("open", "open loop"), trial("held", "root held in the air"),
                                                trial("closed", "closed loop")])
                    + ". After impacts single trajectories drift apart; their statistics agree.")
-    out.append(f"- `{kit['readme']}` explains the kit: a quick start, a PPO run and the known gaps.")
+    out.append(f"- `{kit['readme']}` explains the kit: a quick start and the known gaps.")
     return out + [f"- {x}" for x in kit["notes"]]
 
 
