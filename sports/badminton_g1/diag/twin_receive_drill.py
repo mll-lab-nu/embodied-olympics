@@ -1,7 +1,7 @@
-"""G1TWIN (11-03): a receive policy trained on the GPU twin with the shuttle (seat/receive_example.py), played in the
+"""G1TWIN (11-03): a receive policy trained on the GPU twin with the shuttle (diag/twin_receive_train.py), played in the
 official world: the practice world in process (core/practice.py: the match's own simulator, referee and shuttle),
-robot A runs the policy (numpy, seat/receive_example.NumpyActor) on the same observation function as in the twin
-(receive_example.obs_actor) with the shuttle's true state (no cameras: the twin example's perception), robot B is the
+robot A runs the policy (numpy, twin_receive_train.NumpyActor) on the same observation function as in the twin
+(twin_receive_train.obs_actor) with the shuttle's true state (no cameras: the twin example's perception), robot B is the
 practice player (default the sport's, truthpartner:TruthPartner) and serves every point. Per serve: did A hit it,
 where its return lands (court.py's flight; good = over the net and inside the far court), how the point ended, and the
 twin's own prediction for the same serve (the serve's launch state as the match recorded it, for the parity of the two
@@ -22,7 +22,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
 ROOT = os.path.abspath(os.path.join(SPORT, "..", ".."))
-for p in (os.path.join(SPORT, "seat"), os.path.join(SPORT, "practice_player"), SPORT, ROOT,
+for p in (HERE, os.path.join(SPORT, "seat"), os.path.join(SPORT, "practice_player"), SPORT, ROOT,
           os.path.join(ROOT, "framework")):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -53,7 +53,7 @@ from core.sport import MatchConfig  # noqa: E402
 
 import court as C  # noqa: E402
 import match as MT  # noqa: E402
-import receive_example as RE  # noqa: E402
+import twin_receive_train as RE  # noqa: E402
 
 PLUGIN = os.path.join(SPORT, "plugin.py")
 cfg = MatchConfig(sport="badminton_g1", format="duel", seats=("A", "B"), seed=a.seed, first="B", slowdown=1.0,

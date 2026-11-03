@@ -36,16 +36,25 @@ robot's own frame (your half y < 0, the net the plane y = 0):
 What is not the match (parity: shuttle_parity.py; the numbers are in your task's instructions):
   * float32 for the robot and the in-twin flight (the return and fly() in float64); MuJoCo Warp instead of MuJoCo C:
     the racket's path agrees closely, single hits near the head's rim can come out differently;
-  * one robot per world: the opponent is a launch state (ShotSampler or your own); there is no referee, no score, no
-    serve sequence and no camera image (your match program sees the shuttle only through its cameras).
+  * one robot per world: the opponent is a launch state (ShotSampler, or a shot of another world); there is no referee,
+    no score, no serve sequence and no camera image (your match program sees the shuttle only through its cameras).
+
+The robot is the official twin's: the full G1, all 29 joints (legs, waist, arms) under the match's execution chain.
+
+Shots between worlds: after a hit, tw.hit holds the shot's launch state (p_out, v_out: the shuttle leaving the face)
+and its time (time: s on that world's clock, k x control_dt plus the shuttle steps); advance(p, v, n) flies states n
+shuttle steps on (the twin's own flight), mirror(x) turns a point or velocity to the other half's frame, and
+launch(ids, p, v, at_step=k) starts a shuttle in worlds ids at the beginning of their control step k. So the return of
+one world can be the incoming shuttle of any world, at the time it reaches that world's half.
 
 ShotSampler: incoming shots in your frame, flown with fly() and kept when they land where they should:
   * serves(n, right): from the server's spot (court.Court.spot mirrored to the far half; the serve's legal hit height
     court.SERVE_MAX_Z, upwards, Law 9.1), landing inside your service court (court.Court.in_service, lines in), over
     the net by net_margin;
-  * rally(n): from anywhere on the far half at a G1's hitting heights, landing inside your half;
+  * rally(n): from anywhere on the far half at a G1's hitting heights, landing inside your half (land_x / land_y: any
+    part of it, deep, short or wide);
   * sample(n, serve_share) mixes both; bank(...) holds a precomputed set; from_arrays() takes your own launch states.
-The ranges (hit points, speeds, angles) are this module's choices for a G1 opponent, not rules: change them.
+Every range (hit points, speeds, angles, landing areas) is an argument; the defaults cover the legal shots of a G1.
 """
 from __future__ import annotations
 
@@ -178,7 +187,7 @@ def _fly_kernel(p0: wp.array2d(dtype=wp.float64), v0: wp.array2d(dtype=wp.float6
 
 
 def fly(p: torch.Tensor, v: torch.Tensor, mask: torch.Tensor | None = None, z_through=None, max_s: float = 8.0,
-        court: C.Court = C.COURT) -> dict:
+        court: C.Court = C.COURT, stream=None) -> dict:
     """The shuttle-only flight of every (p, v) (N, 3) to the floor or the net, in court.SHUTTLE_DT steps (float64; one
     Warp kernel, a thread per shuttle), as court.predict and the match's flight: kind (LAND / NET, NONE if still in the
     air after max_s or not in mask), end (the landing point, or where it met the net), t (s), z_net (its height in
@@ -198,7 +207,7 @@ def fly(p: torch.Tensor, v: torch.Tensor, mask: torch.Tensor | None = None, z_th
         return out
     pp, vv = p.to(f64).contiguous(), v.to(f64).contiguous()
     W = lambda x: wp.from_torch(x)  # noqa: E731
-    with _torch_stream(dev):
+    with _torch_stream(dev, stream):
         wp.launch(_fly_kernel, dim=N, device=_wp_device(dev),
                   inputs=[W(pp), W(vv), W(act), int(round(max_s / C.SHUTTLE_DT)), float(C.SHUTTLE_DT), float(C.K_DRAG),
                           float(C.GRAV), float(court.POST_X), float(court.NET_TOP), W(zt)],
@@ -212,19 +221,27 @@ def _wp_device(dev: torch.device) -> str:
 
 
 class _torch_stream:
-    """Warp's launches on torch's current stream (no race between the two)."""
+    """Warp's launch ordered with torch: on a given Warp stream (a twin's own, which its torch work also runs on), or,
+    without one, after torch's current stream has finished and synchronised before torch reads the results."""
 
-    def __init__(self, dev: torch.device):
-        self.s = None if dev.type == "cpu" else wp.ScopedStream(wp.stream_from_torch(torch.cuda.current_stream(dev)))
+    def __init__(self, dev: torch.device, stream=None):
+        self.dev, self.stream, self.s = dev, stream, None
 
     def __enter__(self):
-        if self.s is not None:
+        if self.dev.type == "cpu":
+            return self
+        if self.stream is not None:
+            self.s = wp.ScopedStream(self.stream)
             self.s.__enter__()
+        else:
+            torch.cuda.current_stream(self.dev).synchronize()
         return self
 
     def __exit__(self, *a):
         if self.s is not None:
             self.s.__exit__(*a)
+        elif self.dev.type != "cpu":
+            wp.synchronize_device(_wp_device(self.dev))
         return False
 
 
@@ -235,6 +252,22 @@ def judge(kind: torch.Tensor, end: torch.Tensor, court: C.Court = C.COURT, far: 
     inx = x.abs() <= court.X
     iny = ((y > 0) & (y <= court.Y)) if far else ((y < 0) & (y >= -court.Y))
     return (kind == LAND) & inx & iny
+
+
+def mirror(x: torch.Tensor) -> torch.Tensor:
+    """court.mirror on tensors (..., 3): a point or velocity from one half's frame to the other's (180 degrees about z)."""
+    return torch.cat([-x[..., :2], x[..., 2:]], -1)
+
+
+def advance(p: torch.Tensor, v: torch.Tensor, n) -> tuple[torch.Tensor, torch.Tensor]:
+    """States (N, 3) flown n shuttle steps on (an int, or one per state), as the twin flies them (sh_step; nothing
+    stops them: check the net and the floor yourself, e.g. with fly())."""
+    n = torch.as_tensor(n, device=p.device).long().expand(p.shape[0])
+    for i in range(int(n.max().item()) if len(n) else 0):
+        p1, v1 = sh_step(p, v)
+        go = (i < n)[:, None]
+        p, v = torch.where(go, p1, p), torch.where(go, v1, v)
+    return p, v
 
 
 # ---------------------------------------------------------------------------------------------- incoming shots
@@ -310,18 +343,22 @@ class ShotSampler:
         return self._keep(n, draw)
 
     def rally(self, n: int, hit_z=(0.5, 1.9), speed=(3.0, 12.0), elevation_deg=(-15.0, 70.0),
-              net_margin: float = 0.02, flight_s=(0.3, 3.0)) -> dict:
+              net_margin: float = 0.02, flight_s=(0.3, 3.0), land_x=None, land_y=None) -> dict:
         """n rally shots: hit from anywhere on the far half (inside its lines, beyond 0.3 m from the net) hit_z high,
-        over the net between the posts by net_margin, landing inside your half (lines in). Same keys as serves()."""
+        over the net between the posts by net_margin, landing inside your half (lines in), within land_x (default
+        the side lines) and land_y (your frame, default -Y..-0.05: the back line to the net). Same keys as serves()."""
         c = self.court
+        lx = (-c.X, c.X) if land_x is None else land_x
+        ly = (-c.Y, -0.05) if land_y is None else land_y
 
         def draw(B):
             p = torch.stack([self._u(B, -c.X, c.X), self._u(B, 0.3, c.Y), self._u(B, *hit_z)], -1)
-            t = torch.stack([self._u(B, -c.X, c.X), self._u(B, -c.Y, -0.05)], -1)
+            t = torch.stack([self._u(B, *lx), self._u(B, *ly)], -1)
             v = self._aim(p, t, self._u(B, *elevation_deg), self._u(B, *speed))
             f = fly(p, v, court=c)
             e = f["end"]
             ok = judge(f["kind"], e, c, far=False) & (f["z_net"] >= c.NET_TOP + net_margin) & \
+                (e[:, 0] >= lx[0]) & (e[:, 0] <= lx[1]) & (e[:, 1] >= ly[0]) & (e[:, 1] <= ly[1]) & \
                 (f["t"] >= flight_s[0]) & (f["t"] <= flight_s[1])
             return p, v, ok, {"right": e[:, 0] >= 0, "land": e, "t": f["t"]}
         return self._keep(n, draw)
@@ -356,12 +393,14 @@ class ShuttleTwin(T.GpuTwin):
     """GpuTwin with the match's shuttle in every world (module docstring). Extra arguments: site (the racket head's
     site, default the sport's), body_touch (the shuttle stops on your robot's body, default True), court.
 
-    launch(ids, p, v, turn=True): shuttles in flight from p, v ((k, 3), your frame), your turn to hit them (rally:
-    the referee's turn; False: they only fly). After each step():
+    launch(ids, p, v, turn=True, at_step=None): shuttles in flight from p, v ((k, 3), your frame), your turn to hit
+    them (rally: the referee's turn; False: they only fly); now, or at the beginning of control step at_step of those
+    worlds (an int or one per world; tw.k counts each world's control steps). After each step():
       event (N,) the last event of each world's shuttle (NONE / HIT / NET / LAND / BODY), event_step its control step,
         event_time its time since the launch (s, in shuttle steps), end_pos where the flight ended;
       live (N,) in flight; turn (N,) yours to hit; shuttle_pos / shuttle_vel (N, 3);
-      hit: dict of the last hit per world (pos, v_in, v_out, head_vel, normal, offcentre, m_eff, approach, e, step);
+      hit: dict of the last hit per world (pos, v_in, v_out, head_vel, normal, offcentre, m_eff, approach, e, step,
+        p_out: where the shuttle leaves the face, time: the time of (p_out, v_out) on that world's clock, s);
       ret: the hit's return flown to its end (kind, end, t, z_net, good: over the net and inside the far court);
       d_min (N,) the closest the racket head's centre came to the shuttle since the launch (m), d_min_step;
       hit_now / ended_now (N,) bool: this control step's hits and flight ends."""
@@ -403,6 +442,14 @@ class ShuttleTwin(T.GpuTwin):
         self.hit = {k: z3() for k in ("pos", "v_in", "v_out", "head_vel", "normal")}
         self.hit.update({k: torch.zeros(N, device=dev) for k in ("offcentre", "m_eff", "approach", "e")})
         self.hit["step"] = torch.zeros(N, dtype=torch.long, device=dev)
+        self.hit["p_out"] = z3()
+        self.hit["time"] = torch.zeros(N, dtype=torch.float64, device=dev)
+        self._sub_i = 0                                                # physics steps done in this control step
+        self._part = 0
+        self._pend = torch.zeros(N, dtype=torch.bool, device=dev)      # launches waiting for their control step
+        self._pend_k = torch.zeros(N, dtype=torch.long, device=dev)
+        self._pend_p, self._pend_v = z3(), z3()
+        self._pend_turn = torch.zeros(N, dtype=torch.bool, device=dev)
         self.ret = {"kind": torch.zeros(N, dtype=torch.int32, device=dev), "end": z3(), "t": torch.zeros(N, device=dev),
                     "z_net": torch.zeros(N, device=dev), "good": torch.zeros(N, dtype=torch.bool, device=dev)}
         self.d_min = torch.full((N,), 9.0, device=dev)
@@ -433,10 +480,20 @@ class ShuttleTwin(T.GpuTwin):
         self._ready = True
 
     # ------------------------------------------------------------------ shuttles
-    def launch(self, ids, p, v, turn=True):
-        """Shuttles of worlds ids in flight from p, v ((k, 3) or (3,), your frame); turn: yours to hit."""
+    def launch(self, ids, p, v, turn=True, at_step=None):
+        """Shuttles of worlds ids in flight from p, v ((k, 3) or (3,), your frame); turn: yours to hit; at_step: at the
+        beginning of that control step of each world (default now)."""
         ids = torch.as_tensor(ids, device=self.dev).long().reshape(-1)
         k = len(ids)
+        if at_step is not None:
+            with self._in():
+                self._pend[ids] = True
+                self._pend_k[ids] = torch.as_tensor(at_step, device=self.dev).long().expand(k)
+                self._pend_p[ids] = torch.as_tensor(p, dtype=torch.float32, device=self.dev).expand(k, 3)
+                self._pend_v[ids] = torch.as_tensor(v, dtype=torch.float32, device=self.dev).expand(k, 3)
+                self._pend_turn[ids] = torch.as_tensor(turn, device=self.dev).expand(k)
+            self._out()
+            return
         with self._in():
             self.shuttle_pos[ids] = torch.as_tensor(p, dtype=torch.float32, device=self.dev).expand(k, 3)
             self.shuttle_vel[ids] = torch.as_tensor(v, dtype=torch.float32, device=self.dev).expand(k, 3)
@@ -459,6 +516,7 @@ class ShuttleTwin(T.GpuTwin):
             torch.as_tensor(ids, device=self.dev).long().reshape(-1)
         self.live[ids] = False
         self.turn[ids] = False
+        self._pend[ids] = False
         self._prev_ok[ids] = False
         self._rk_ok[ids] = False
         self.shuttle_pos[ids] = torch.tensor([0.0, 0.0, -5.0], device=self.dev)
@@ -506,10 +564,20 @@ class ShuttleTwin(T.GpuTwin):
         return out
 
     def _phys(self):
+        if self._ready and self._sub_i == 0 and bool(self._pend.any()):          # launches due at this control step
+            due = self._pend & (self._pend_k <= self.k)
+            if bool(due.any()):
+                ids = due.nonzero().flatten()
+                self._pend[ids] = False
+                self.launch(ids, self._pend_p[ids], self._pend_v[ids], self._pend_turn[ids])
         super()._phys()
+        self._sub_i += 1
         if self._ready:
             for part in range(1, self.per_sub + 1):
+                self._part = part
                 self._substep(part, self.per_sub)
+        if self._sub_i == self.sub:
+            self._sub_i = 0
 
     def _substep(self, part: int, parts: int):
         """rally.Shuttle.substep for every world: the hit check (your turn, the shuttle on your half), then one flight
@@ -645,10 +713,13 @@ class ShuttleTwin(T.GpuTwin):
         for k_, val in (("offcentre", off), ("m_eff", m_n), ("approach", u), ("e", e)):
             H[k_] = torch.where(hit, val, H[k_])
         H["step"] = torch.where(hit, self.k, H["step"])
+        H["p_out"] = torch.where(hit[:, None], p_new, H["p_out"])
+        t_hit = self.k.double() * self.c.control_dt + ((self._sub_i - 1) * self.per_sub + self._part - 1) * C.SHUTTLE_DT
+        H["time"] = torch.where(hit, t_hit, H["time"])
         self.event = torch.where(hit, torch.full_like(self.event, HIT), self.event)
         self.event_step = torch.where(hit, self.k, self.event_step)
         self.hit_now = self.hit_now | hit
-        f_ = fly(p_new, v_out, mask=hit, court=self.court)            # the return to its end (float64, one kernel)
+        f_ = fly(p_new, v_out, mask=hit, court=self.court, stream=self._stream)            # the return to its end (float64, one kernel)
         R = self.ret
         R["kind"] = torch.where(hit, f_["kind"], R["kind"])
         R["end"] = torch.where(hit[:, None], f_["end"].float(), R["end"])
@@ -665,5 +736,5 @@ class ShuttleTwin(T.GpuTwin):
         return out
 
 
-__all__ = ["ShuttleTwin", "ShotSampler", "fly", "judge", "sh_step", "net_cross", "NONE", "HIT", "NET", "LAND", "BODY",
+__all__ = ["ShuttleTwin", "ShotSampler", "fly", "judge", "sh_step", "net_cross", "mirror", "advance", "NONE", "HIT", "NET", "LAND", "BODY",
            "EVENTS", "FACE", "SITE"]

@@ -5,7 +5,7 @@
 
 [toolkit]
 id = "badminton_g1-g1-racket-low"
-version = "2.1.0"   # 2.1.0 (G1TWIN 11-03): the twin with the shuttle (shuttle_gpu.py: ShuttleTwin, ShotSampler, fly) and the receive PPO example (receive_example.py); 2.0.3 (G1FIX 11-02): court.py's net_cross reports a crossing outside the posts (Law 13.3.2); 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
+version = "2.1.0"   # 2.1.0 (G1TWIN 11-03): the twin with the shuttle (shuttle_gpu.py: ShuttleTwin, ShotSampler, fly, judge, mirror, advance); 2.0.3 (G1FIX 11-02): court.py's net_cross reports a crossing outside the posts (Law 13.3.2); 2.0.2 (G1ENG 10-31): the twin chain on implicit PD damping (#489, body g1-7), the kit modules refreshed; 2.0.1 (BMX1 10-30): the GPU kit 0.2.0 (round 3: torch cu130), the court and contact libraries listed in [seat.low]; 2.0.0 (Chi 10-30, the Engineer track "nothing given", an experiment): the joint interface covers all 29 joints (legs included), no walking policy, walking / hold service or get-up in the simulator or here; the twin's chain drives all 29 joints with no action delay (the G1's is 0); 1.0.0 (10-28): the court and contact libraries and the GPU training kit (/opt/train, bodies/gpu, the G1's twin)
 sport = "badminton_g1"
 level = "low"
 configuration = "the Unitree G1 (bodies/unitree_g1, 29 joints) with the badminton racket (sports/badminton_g1/racket.xml) in its right hand; every joint (legs, waist, arms) through the joint layer's chain (sports/badminton_g1/world.py JointArbiter: rows saturated at the ranges and speeds, the PD at 2 ms, Unitree's torque-speed curves); no walking policy"
@@ -40,20 +40,11 @@ name = "gpu_shuttle"
 kind = "library"
 file = "/opt/ro/lib/shuttle_gpu.py"
 source = "seat/shuttle_gpu.py"
-sha256 = "a1cd8d00bc81922d4210e2ebd216288bc95459cd3d4d287490d4ee78797dd1e3"
+sha256 = "b19ab8ddc8972d5820fc7e6b3c0ac6b0ae69d943709f6c08e9043d1ed44ec279"
 version = "1.0.0"
-api = ["ShuttleTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs): GpuTwin with the match's shuttle in every world: .launch(ids, p, v) / .step(rows, ...) / .event, .hit, .ret, .d_min (the flight of court.py, the contact of contact.py, the net, the floor, the body, the court's lines)", "ShotSampler(device, seed).serves(n, right) / .rally(n) / .sample(n, serve_share): legal incoming shots in your frame", "fly(p, v): batched flights to the floor or the net (float64, Warp)", "judge(kind, end): inside the far / your court's lines"]
+api = ["ShuttleTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs): GpuTwin with the match's shuttle in every world: .launch(ids, p, v) / .step(rows, ...) / .event, .hit, .ret, .d_min (the flight of court.py, the contact of contact.py, the net, the floor, the body, the court's lines)", "ShotSampler(device, seed).serves(n, right) / .rally(n) / .sample(n, serve_share): legal incoming shots in your frame", "fly(p, v): batched flights to the floor or the net (float64, Warp)", "judge(kind, end): inside the far / your court's lines", "mirror(x), advance(p, v, n), .launch(ids, p, v, at_step=k), .hit['p_out'|'v_out'|'time']: a world's shot as another world's incoming shuttle"]
 module = "shuttle_gpu"
 class = "ShuttleTwin"
-
-[[tools]]
-name = "gpu_receive_example"
-kind = "library"
-file = "/opt/ro/lib/receive_example.py"
-source = "seat/receive_example.py"
-sha256 = "e803a23859769d07279a3fff3935fbf495fc80eb0b6b737a2f20ff51ee1ecf8c"
-version = "1.0.0"
-api = ["/opt/train/bin/python receive_example.py --envs 4096 --minutes 20 --out DIR: PPO (rsl_rl) on ShuttleTwin, receiving a serve (an example; no trained policy)", "obs_actor(state, last_action) / rows_of(action, rest) / NumpyActor(policy.npz): the same observation and rows in numpy for a match program"]
 
 [[tools]]
 name = "twin_model"

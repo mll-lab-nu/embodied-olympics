@@ -1,25 +1,15 @@
-"""receive_example: a minimal PPO environment for receiving on the GPU twin with the shuttle (shuttle_gpu.ShuttleTwin).
-An example of wiring the twin, the shuttle and rsl_rl together, not a solution: no trained policy comes with it, and
-every choice below (what the policy commands, what it observes, the rewards) is one choice among many.
+"""G1TWIN (11-03), platform diagnostics (not a seat file): the receive policy of the G1TWIN report, trained with PPO on
+the GPU twin with the shuttle (seat/shuttle_gpu.ShuttleTwin), to show that a policy trained in the twin keeps its
+receive rate in the official world (diag/twin_receive_drill.py, diag/twin_receive_replay.py).
 
-    cd /opt/ro/lib && /opt/train/bin/python receive_example.py --envs 4096 --minutes 20 --out /app/output/recv
-    (logs, model_<it>.pt, policy.npz: the actor as numpy arrays, NumpyActor runs it without torch)
+    /opt/train/bin/python diag/twin_receive_train.py --envs 4096 --minutes 14 --out DIR [--resume auto]
 
-The task: your G1 stands at a stance inside its service court (the legs on one stiff row, kp 300, kd 6, as the kit's
-note says holds it standing), a legal serve comes (shuttle_gpu.ShotSampler.serves into that court), the policy moves
-the waist (3) and the right arm (7) every 10 ms control step (targets around the rest pose; the left arm rests) and
-gets the shuttle's state as observation. An episode ends when the shuttle's flight ends (a hit: its return is judged at
-once; the floor, the net or your body), when the robot falls, or after EPISODE_S.
-
-Observation (actor, robot frame: x right, y forward): gravity and angular velocity of the pelvis, the 10 commanded
-joints' positions (from rest) and speeds, the racket head's position and velocity from the pelvis, the shuttle's
-position and velocity from the pelvis while it is yours to hit (zeros otherwise), where it will come down through
-CONTACT_Z and in how long (shuttle_gpu.fly), the last action. The shuttle's state here is the true one: in the match
-your program sees it only through the head cameras (obs_noise / obs_delay_steps add a crude error model).
-
-Rewards: the racket head near the shuttle while it is yours (dense), the closest approach at the end, a hit, the
-return going forward and up, a good return (over the net, inside the far court) and its depth; penalties for touching
-the shuttle with the body, falling and jerky actions.
+The task: the G1 stands at a stance inside its service court (the legs on one stiff row, kp 300, kd 6, only to keep
+this demonstration short; the twin is the full 29-joint G1), a legal serve comes (ShotSampler.serves into that court),
+the policy moves the waist (3) and the right arm (7) every 10 ms with the shuttle's true state as observation. An
+episode ends when the shuttle's flight ends (a hit: its return judged at once; the floor, the net or the body), when
+it falls below 0.3 m, when the robot falls, or after EPISODE_S. obs_actor / rows_of / NumpyActor run the same
+observation and rows with numpy in the official world.
 """
 from __future__ import annotations
 
@@ -31,8 +21,10 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+SEAT = os.path.join(os.path.dirname(HERE), "seat")
+for _p in (SEAT, HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import numpy as np  # noqa: E402
 
@@ -322,7 +314,7 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
 
 
 def _file(name):
-    for p in (os.path.join(HERE, name), f"/opt/robot/{name}"):
+    for p in (os.path.join(SEAT, name), f"/opt/robot/{name}"):
         if os.path.isfile(p):
             return p
     raise FileNotFoundError(name)

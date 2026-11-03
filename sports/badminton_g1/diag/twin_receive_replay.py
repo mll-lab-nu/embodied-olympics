@@ -1,5 +1,5 @@
 """G1TWIN (11-03): the serves of an official-world drill (diag/twin_receive_drill.py) replayed in the GPU twin with the
-shuttle, the same policy (policy.npz), the same observation and rows (seat/receive_example.obs_actor / rows_of), the
+shuttle, the same policy (policy.npz), the same observation and rows (twin_receive_train.obs_actor / rows_of), the
 robot placed where it stood at each serve, the shuttle launched from the state the drill's policy first saw: per serve,
 does the twin give the same outcome as the official world (hit, good return)?
 
@@ -15,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
-for p in (os.path.join(SPORT, "seat"), SPORT, os.path.abspath(os.path.join(SPORT, "..", ".."))):
+for p in (HERE, os.path.join(SPORT, "seat"), SPORT, os.path.abspath(os.path.join(SPORT, "..", ".."))):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -24,7 +24,7 @@ import shuttle_gpu as SG  # noqa: E402  (torch first)
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
-import receive_example as RE  # noqa: E402
+import twin_receive_train as RE  # noqa: E402
 
 
 class TorchActor:

@@ -38,7 +38,8 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
 | `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
 | `practice_player/truthpartner.py`, `hardserve.py` | PPTRAIN 11-02: the practice player reading the shuttle's true state (declared, its seat only; the default), the hard-serve variant |
-| `seat/shuttle_gpu.py`, `seat/receive_example.py`, `seat/shuttle_parity.py` | the GPU twin with the shuttle (seat: `/opt/ro/lib/`), the receive PPO example, their parity test against the match world |
+| `seat/shuttle_gpu.py`, `seat/shuttle_parity.py` | the GPU twin with the shuttle (seat: `/opt/ro/lib/shuttle_gpu.py`), its parity test against the match world |
+| `diag/twin_receive_train.py`, `diag/twin_receive_drill.py`, `diag/twin_receive_replay.py` | G1TWIN's demonstration (platform only, not in the seat): a receive policy trained in the twin, played in the official world, the same serves replayed in the twin |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
 | `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
@@ -188,8 +189,8 @@ The Engineer seat's GPU kit (`docs/gpu_training_kit.md`) has the official twin o
 | contact | the string plane (the racket site's x axis) interpolated between physics steps, crossed within `R_HEAD`; the racket's velocity `J(point) qvel`; the effective mass along the normal and the slip from MuJoCo Warp's factorised mass matrix; the impact law; the opposite impulse on the robot | `rally._check_hit`, `world.effective_mass`, `contact.impact` |
 | net, floor, body | below the net top between the posts or outside the posts; the floor; the robot's collision geoms (MuJoCo Warp's ray cast) | `court.net_cross`, `rally.Shuttle.substep` (mj_ray) |
 | lines | a hit's return flown to its end at once (`fly`, float64, one Warp kernel) and judged | `court.Court.in_court` |
-| `ShotSampler` | legal serves into a service court (from the server's spot, hit below `SERVE_MAX_Z`, upwards) and rally shots into your half, kept by their exact flights | `court.Court.spot` / `in_service`, Law 9.1 |
-| `receive_example.py` | a PPO environment (rsl_rl): the G1 on a stiff leg row at a stance, the waist and right arm learn to return a serve; the same observation and row functions in numpy for a match program (`NumpyActor`) | an example; no trained policy ships |
+| `ShotSampler` | legal serves into a service court (from the server's spot, hit below `SERVE_MAX_Z`, upwards) and rally shots into your half (landing areas as arguments: deep, short, wide), kept by their exact flights | `court.Court.spot` / `in_service`, Law 9.1 |
+| shots between worlds | `hit['p_out']`, `hit['v_out']`, `hit['time']` (a world's shot and its time), `advance` (flown on), `mirror` (to the other half), `launch(ids, p, v, at_step=k)` (the incoming shuttle of any world at its control step k): one world's return is another world's incoming shot | the match's two worlds share one shuttle (`rally.to_side`) |
 
 Parity (`seat/shuttle_parity.py`, `tests/test_gpu_kit.py test_shuttle_parity`): the twin against the match's own code
 (`world.World` in the joint mode + `rally.Shuttle`, MuJoCo 3.3.7) from the same initial conditions: incoming flights
@@ -197,8 +198,8 @@ Parity (`seat/shuttle_parity.py`, `tests/test_gpu_kit.py test_shuttle_parity`): 
 point, off-centre distance, effective mass, outgoing velocity, the return's landing and judgement). The numbers:
 `sport.toml [seat.low.train_kit]` notes (they go into the Engineer tasks' instructions) and the G1TWIN report.
 
-Not in the twin: the referee, the score and the serve sequence, the opponent robot (shots come from `ShotSampler` or
-your own launch states) and the head cameras (the twin gives the shuttle's true state; the match program sees it
+The robot is the full 29-joint G1 of the official twin (legs, waist, arms). Not in the twin: the referee, the score and
+the serve sequence, the opponent robot (shots come from `ShotSampler`, another world's shot or your own launch states) and the head cameras (the twin gives the shuttle's true state; the match program sees it
 only through its cameras).
 
 ## What is left

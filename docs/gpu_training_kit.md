@@ -270,8 +270,8 @@ A sport may add its own objects to the twin in its seat library. badminton_g1 do
 `GpuTwin` and runs the match's shuttle after every physics step (the flight, net, floor and court lines of `court.py`,
 the racket contact of `contact.py` with the racket's velocity and effective mass from the twin's own kinematics and mass
 matrix, the shuttle touching the robot's body by MuJoCo Warp's ray cast). Its parity test runs the match's own shuttle
-code (`rally.py`, `world.py`) from the same initial conditions (`seat/shuttle_parity.py`); `seat/receive_example.py`
-is a PPO environment on it.
+code (`rally.py`, `world.py`) from the same initial conditions (`seat/shuttle_parity.py`). One robot per world; a hit's
+shot (launch state and time) can be mirrored and launched as another world's incoming shuttle at a chosen control step.
 
 ## 7. MuJoCo Warp feature audit of the 16 core sports
 

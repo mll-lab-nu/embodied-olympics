@@ -94,25 +94,47 @@ def test_gpu_parity():
     assert rep["failures"] == [], rep["failures"]
 
 
-def test_receive_example_numpy():
-    """The receive example's observation and rows run with numpy alone (a match program's), in its stated sizes."""
-    import numpy as np
-    import receive_example as RE
-    from bodies.gpu.chain import Chain
+def test_shuttle_shot_between_worlds():
+    """A world's return becomes another world's incoming shuttle (shuttle_gpu: hit p_out / v_out / time, advance,
+    mirror, launch(at_step)): world 0's G1 hits a shuttle; its shot, flown on to the next control step and mirrored,
+    starts in world 1 (its robot far away) at that step; from then on the two shuttles are each other's mirror image
+    step for step, to the floor."""
+    try:
+        import torch
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return
+    import shuttle_gpu as SG
     import make_twin as MT
-    ch = Chain.from_json(MT.CHAIN)
-    rest = np.asarray(ch.rest_q, float)
-    st = {"root_quat": np.array([[0.7071, 0.0, 0.0, 0.7071]]), "root_ang_vel": np.zeros((1, 3)),
-          "root_pos": np.array([[0.3, -1.6, 0.79]]), "joint_pos": rest[None], "joint_vel": np.zeros((1, 29)),
-          "rest": rest, "racket_pos": np.array([[0.4, -1.0, 1.4]]), "racket_vel": np.zeros((1, 3)),
-          "shuttle_pos": np.array([[0.5, 1.0, 1.8]]), "shuttle_vel": np.array([[0.0, -5.0, 2.0]]),
-          "mine": np.array([True]), "through": np.array([[0.4, -1.2, RE.CONTACT_Z]]), "t_through": np.array([0.8])}
-    o = RE.obs_actor(st, np.zeros((1, len(RE.ACT_IDX))))
-    assert o.shape == (1, RE.OBS_DIM), o.shape
-    assert np.allclose(o[0, :3], [0.0, 0.0, -1.0], atol=1e-3)            # upright: gravity straight down
-    assert np.allclose(o[0, 32:35], [0.2, 2.6, 1.01], atol=1e-3)           # the shuttle 2.6 m ahead, 0.2 m right
-    r = RE.rows_of(np.ones((1, len(RE.ACT_IDX))), rest)
-    assert r.shape == (1, 29) and np.allclose(r[0, :12], rest[:12])
+    dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+    tw = SG.ShuttleTwin(MT.MODEL, MT.CHAIN, num_envs=2, device=dev, graph=False)
+    tw.reset(pos=torch.tensor([[0.3, -1.6, tw.base_z], [30.0, 30.0, tw.base_z]], device=tw.dev), yaw=SG.FACE)
+    kp, kd = tw.kp0.clone(), tw.kd0.clone()
+    kp[:12], kd[:12] = 300.0, 6.0
+    rows = tw.rest.expand(2, -1)
+    c, n = tw.racket()
+    tw.launch([0], c[0] + 0.6 * n[0], -6.0 * n[0])                      # straight at world 0's racket face
+    for _ in range(40):
+        tw.step(rows, kp=kp, kd=kd)
+        if bool(tw.hit_now[0]):
+            break
+    assert bool(tw.hit_now[0]), "world 0 did not hit"
+    k = int(tw.k[1])                                                      # world 1 starts the shot at its step k
+    steps = round((k * tw.c.control_dt - float(tw.hit["time"][0])) / SG.C.SHUTTLE_DT)
+    p, v = SG.advance(tw.hit["p_out"][:1], tw.hit["v_out"][:1], steps)
+    assert torch.allclose(p, tw.shuttle_pos[:1], atol=1e-6) and torch.allclose(v, tw.shuttle_vel[:1], atol=1e-6)
+    tw.launch([1], SG.mirror(p), SG.mirror(v), at_step=k)
+    worst = 0.0
+    for _ in range(300):
+        tw.step(rows, kp=kp, kd=kd)
+        if not bool(tw.live.any()):
+            break
+        if bool(tw.live.all()):
+            worst = max(worst, float((SG.mirror(tw.shuttle_pos[:1]) - tw.shuttle_pos[1:]).abs().max()))
+    assert worst < 1e-6, worst
+    assert int(tw.event[1]) == SG.LAND and int(tw.event[0]) == SG.LAND
+    assert float((SG.mirror(tw.end_pos[:1]) - tw.end_pos[1:]).abs().max()) < 1e-5
 
 
 def test_shuttle_flight():
