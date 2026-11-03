@@ -405,14 +405,15 @@ def _kicks(pos, starts, legal, on_8, state):
 
 RESCUE_FRACS = tuple(np.round(np.linspace(-0.9, 0.9, 13), 3))   # of the half-angle that still hits the ball
 RESCUE_SPEEDS = (0.8, 1.15)
+RESCUE_KICK_SPEEDS = (0.9, 1.25)
 RESCUE_MAX = 12
 
 
 def rescue(state, balls, starts):
     """Any legal hit, when the ranked candidates give nothing to send: each legal ball hit at RESCUE_FRACS of its
-    half-angle and every degree around (kicks), the lines the robot can stand for (no clear-line test: the play-out
-    decides), played out at the aim and speed errors; those legal in every draw, the least chance left to the opponent
-    first (a held stroke is a foul: ball in hand for the opponent)."""
+    half-angle, and with none legal every degree around at two speeds (kicks), the lines the robot can stand for (no
+    clear-line test: the play-out decides), played out at the aim and speed errors; those legal in every draw, the
+    least chance left to the opponent first (a held stroke is a foul: ball in hand for the opponent)."""
     legal = targets(state)
     on_8 = legal == ["8"]
     pos = {k: tuple(p) for k, p in balls.items() if k != "cue"}
@@ -430,16 +431,20 @@ def rescue(state, balls, starts):
             half = math.asin(min(1.0, 2 * R / d))
             lines += [(math.degrees(math.atan2(c[1], c[0]) + f * half) % 360.0, v) for f in RESCUE_FRACS
                       for v in RESCUE_SPEEDS]
-        if len(lines) < 8:
-            lines += [(float(aim), KICK_SPEED) for aim in np.arange(0.0, 360.0, 1.0)]
-        for aim, v in lines:
-            if not K.reachable(cue, aim):
-                continue
-            (j, o), = outcomes(pos, cue, aim, v, legal, None, on_8, noise=[(0.0, 1.0)])
-            if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
-                continue
-            rest = o["rest"]
-            nominal.append((1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest)), cue, aim, v))
+        n0 = len(nominal)
+        for kick in (False, True):                  # no legal direct line (unreachable or blocked): kicks
+            if kick:
+                if len(nominal) > n0:
+                    break
+                lines = [(float(aim), v) for aim in np.arange(0.0, 360.0, 1.0) for v in RESCUE_KICK_SPEEDS]
+            for aim, v in lines:
+                if not K.reachable(cue, aim):
+                    continue
+                (j, o), = outcomes(pos, cue, aim, v, legal, None, on_8, noise=[(0.0, 1.0)])
+                if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
+                    continue
+                rest = o["rest"]
+                nominal.append((1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest)), cue, aim, v))
     nominal.sort(key=lambda n: -n[0])
     out = []
     for val, cue, aim, v in nominal[:3 * RESCUE_MAX]:
