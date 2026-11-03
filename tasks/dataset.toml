@@ -111,11 +111,11 @@ digest = "sha256:2522e88e9e8ebcb0618da94d0e4a24e4d3754abebacda7ce2b7935925ed982b
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-standard"
-digest = "sha256:357b6a7b401e5c7e1816ad316adf6e521b967860aefdaadb7f9dacd65c2fd20b"
+digest = "sha256:927b53e058247d16dc2d25a9ee4ddc53409df772078d0539b0ea7e4f6853702b"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-standard"
-digest = "sha256:e2391e91dcce7779f0b144f624784b45cd95199944bd1731afaccde14eb4d397"
+digest = "sha256:a05523db2c372626dfe799770ec71acc18fa761875cbecf3899efafc76e67df6"
 
 [[tasks]]
 name = "robot-coding-bench/discgolf-course-program-standard"
@@ -167,11 +167,11 @@ digest = "sha256:0ed30c1c66552da58181b57eb70478aa076a2e8fea30034f377e1536902cde1
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:0b00d77c7ab18a6477a7649f5b29735c797754738f8a24bca435be0bdc5d40d4"
+digest = "sha256:e4fb8a3c7d8983409d7ae8a8b2ec7dd8b9db7d1b696caeff62ef0b467856a90a"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
-digest = "sha256:fc7f2aee5f5d74f5f79728ea7e2ce3d6bc272208b4a506b9f6e51f7d26b070a7"
+digest = "sha256:7eca711272d84970a599e5950dbcd83965f80d5a9e63f63ff292d9ece0043242"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
@@ -251,19 +251,19 @@ digest = "sha256:38619f6b0ffeb008a65cfad92f85c641306ff2a1bdd817e649bc0c73510d87a
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-lowlevel-standard"
-digest = "sha256:b0581d1e9678d949a95859019bafda4a0b1d11dff0ab103e0ff6b1634727a767"
+digest = "sha256:7069bfa99ccd9ee961c5d6cc3a5b8541fec2ab1498d52dd787fa5a212f9ba2d9"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-standard"
-digest = "sha256:c8e891071c32d7eab2541056a5976108d12bece386da9db48f82a80fc6aa7820"
+digest = "sha256:562329291830d2c999cdd2d120114bf8d98a6596dc84c9674e1a381f15da5b1d"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-lowlevel-standard"
-digest = "sha256:9a97e469b69aa125b9b52678b9bfbe4a2e9fc05502933832a9cb13e2e865dab5"
+digest = "sha256:c482141673901c679f56f906fbf06428df8f61a76de62ee1b04e5964f9cada57"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-standard"
-digest = "sha256:03ac1c7ea250e17a4fca6c78fd2dd9c415c5c515060969dd958bd995bfbce67a"
+digest = "sha256:cdbac53762fed851d12d355e2891ee09b8f4e012ca90622fce3ed86fc4a9701e"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-persistent-standard"
@@ -379,13 +379,29 @@ digest = "sha256:0b83ebea8fc6aad667f43263bb592609db6d657a94eaffe4a9d4c80d1c99861
 
 [[tasks]]
 name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-standard"
-digest = "sha256:6673c957f7a338eef15667e91db5e61380b145ba8161d58ad71649dbcff2d085"
+digest = "sha256:4ba5cedea44a4e4b825393865d743129efba3b74672382cb4bf5580d8b16644d"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-wallclock-program-lowlevel-standard"
-digest = "sha256:7d5882f227babf9a12e3465d179c61918471f1b3bc46c227edcbac2c891bbd47"
+digest = "sha256:36d0cdf2c424bd33a413c750a33a829e5c1e3b46bfc04d057e0aa0871a4f7766"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-wallclock-program-standard"
-digest = "sha256:5e6bb1141ceb6f7910756590dabfc9c3d48ab28833675be2bfbf859077f732a1"
+digest = "sha256:5b0d2ae57a6102258b72d80b112f13b80426fbbe112b6e74aa6f8b7318e1f88b"
+
+[[tasks]]
+name = "robot-coding-bench/drone-heat-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:f30e279e633ecf6db61c579284ceb857e2be0356d76619d629c10fe989def5a9"
+
+[[tasks]]
+name = "robot-coding-bench/drone-race-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:3d583b6bc9ccd1088d70684ffe74a441e68b6d3b9e6728d583881894883da84d"
+
+[[tasks]]
+name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:37ca0e2df8ffa90e5af6b78db1f881da2f87015d7df711b4de671355f1ec44bc"
+
+[[tasks]]
+name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:73c8a8fe76dd0fa53762a0236dc6e619bb65303d72d93ae2cf6e5429b36a327a"
 

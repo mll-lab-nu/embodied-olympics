@@ -10,7 +10,10 @@ name = "badminton_g1"
 title = "Robot badminton (Unitree G1)"
 summary = "robot singles badminton with Unitree G1 humanoids in real time (slowed down), on a small court (the BWF court's lengths x 0.4, the net at its BWF height 1.524 m): each G1 (1.32 m, held to Unitree's motor limits; at the skill layer its legs walk on FALCON's walking policy, at the joint layer nothing is given: every one of its 29 joints is the program's) holds a 0.675 m racket in its right hand and sees only through its two head cameras; a point-mass shuttle with the real shuttle's quadratic drag (terminal speed 6.8 m/s) and no bounce; the racket meets it by a rigid-body impact (restitution 0.52, friction 0.4, the robot's effective mass at the contact: no gain); rally scoring, one game to 11; the players serve (the rally winner serves next): the server tosses the shuttle and hits it below 1.15 m into the diagonal service court; format match: you against the platform's reference G1 (the same body and skill layer, your timing and your camera's information), format duel: two players"
 protocol = "realtime"
-revision = "badminton-g1-8+core-0.4"   # 8 (G1GATE 11-03, Chi via the coordinator): the Engineer reference (the oracle and the
+revision = "badminton-g1-9+core-0.4"   # 9 (G1PPTWIN 11-03, Chi): the practice player plays its rallies with a controller
+                                      # trained in the GPU twin (twinstroke:TwinStrokePartner, every control step;
+                                      # screening/pptrain_g1twin_1103_zh.md)
+                                      # 8 (G1GATE 11-03, Chi via the coordinator): the Engineer reference (the oracle and the
                                       # practice player) waits between shots 1.70 m from the net (was 1.45 m) and turns back
                                       # to face the net twice as fast (practice_player/engref.py HOME, YAW_K): the gate
                                       # drill's back-move feeds and wide returns. The toss for service follows BWF Law 6
@@ -385,7 +388,7 @@ levels = ["high", "low"]
 set = "queues receive scenes for the shuttle machine (opponent none), one per point, in order: {\"scenes\": [scene, ...]} or one scene's fields with \"repeat\": n (at most 50), \"clear\": true drops the queue; a scene is {\"serve\": \"high\" | \"flick\" | \"drive\" | \"short\", \"court\"?: \"right\" | \"left\" (your service court; default right), \"land\"?: [x, y] (on your half; default the kind's depth of that court with a little scatter)} (the opponent's serve from its service position, hit 1.10 m high) or {\"launch\": {\"pos\": [x, y, z], \"vel\": [vx, vy, vz]}} (any shuttle state, e.g. a mid-rally shot), with \"stance\"?: [x, y] or [x, y, yaw] (your robot placed there, standing; yaw 0 faces the net) and \"delay_s\"?: 0-3 (after the point's 1 s ready time; default 0.3); your frame: you on y < 0 facing +y, the net at y = 0, m and m/s. A scene set while a point waits for its feed starts that point; after the queue the machine feeds its own shuttles again; a world with scenes runs until you close it (no game end). The reply is {ok, queued, waiting}, no shuttle state. /new takes the same as scene"
 set_scene = "the opponent's serve of a kind (high, flick, drive, short) to a landing you choose, or any shuttle state, with your robot at a stance"   # the instruction's short-scene hint (framework/task/instruction.py scene_line, PR #560)
 set_opponents = ["none"]
-note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours (or the scene you set with /set: a serve of a kind or any shuttle state, your robot at a stance), judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a strong program of the platform's (its Engineer reference: the joint layer, a trained walking policy, a stroke library, a random legal serve each point; it reads the shuttle's true position and velocity, which the practice world gives to its seat only, never to yours) in its own container (a black box) on robot B, at the joint layer; who serves first alternates with the practice seed (you on even seeds, the practice player on odd ones; /new first = you or opponent chooses); it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
+note = "The practice world is the match's world (the same robots, physics, referee, cameras) with the world seed 1 000 000 + your seed. Opponent none: your robot alone against the shuttle machine (robot B is off the field: no robot on the other side): every point one feed from above B's half to yours (or the scene you set with /set: a serve of a kind or any shuttle state, your robot at a stance), judged as in the match (a good return is your point), you never serve. Opponent practice_player: the practice player, a strong program of the platform's (the joint layer: a trained walking policy, its own rally strokes, a random legal serve each point; it reads the shuttle's true position and velocity, which the practice world gives to its seat only, never to yours) in its own container (a black box) on robot B, at the joint layer; who serves first alternates with the practice seed (you on even seeds, the practice player on odd ones; /new first = you or opponent chooses); it is not the match's opponent. Opponent self (format duel): the duel with both robots yours. The official opponent of format match (the reference G1) is never in practice"
 
 [devworld.numeric]                     # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
@@ -400,23 +403,27 @@ official = false                       # G1FIX (Chi 11-02, "the practice player 
                                        # player); its own files (practice_player/g1kit.py: no official import);
                                        # framework/task/practice.py refuses a practice player that is official or holds an
                                        # official file. The skill-layer partner (partner.py, v2) stays for the record
-player = "truthpartner:TruthPartner"   # PPTRAIN-G1 (11-02, screening/pptrain_badminton_g1_1102_zh.md; decision
-                                       # D-pptrain-a for Chi): the Engineer reference planning every shot from the
-                                       # shuttle's true state (truth_state below): 64.9 % of the 13 match serve types
-                                       # (47.2 % with its cameras), 26/26 practice-world games against the reference.
-                                       # Selectable: "refpartner:RefPartner" (the G1FIX practice player, cameras only),
-                                       # "hardserve:HardServePartner" (cameras, serves drawn by how often they won
-                                       # reference duels outright), "truthpartner:TruthHardPartner" (both)
+player = "twinstroke:TwinStrokePartner"   # G1PPTWIN (11-03, screening/pptrain_g1twin_1103_zh.md; Chi 11-03 "the
+                                       # practice player is the strongest program we have"): the truth practice player below
+                                       # (placement, receive stance, its serves) with a learned rally controller from the
+                                       # serve's delivery (receiving) or 0.3 s after its own serve to the end of the point:
+                                       # practice_player/twinstroke.py, rl/g1_twinstroke.npz (README.md, the practice
+                                       # player). Selectable:
+                                       # "truthpartner:TruthPartner" (PPTRAIN-G1 11-02: the Engineer reference planning every
+                                       # shot from the shuttle's true state), "refpartner:RefPartner" (the G1FIX practice
+                                       # player, cameras only), "hardserve:HardServePartner" (cameras, serves drawn by how
+                                       # often they won reference duels outright), "truthpartner:TruthHardPartner" (both)
 level = "low"                          # it acts at the joint layer (plan / toss), as the Engineer reference
 truth_state = true                     # PPTRAIN-G1 (11-02): true -> the practice player's own seat (never yours), in a
                                        # practice world with opponent practice_player, reads the shuttle's true position and
                                        # velocity (state.robot.practice_truth), as HSL's practice player reads the ball
-                                       # (PRACTICEMAX); the variants truthpartner:TruthPartner / TruthHardPartner use it
+                                       # (PRACTICEMAX); truthpartner:TruthPartner / TruthHardPartner and twinstroke:TwinStrokePartner use it
                                        # (screening/pptrain_badminton_g1_1102_zh.md)
-every = 2                              # a call every 2 control steps (20 ms), the reference's own loop rate
+every = 1                              # a call every control step (10 ms): the rally controller's rate (the reference
+                                       # inside it still walks every 2 steps); one call p99 about 2 ms on a CPU
 files = ["contact.py"]                 # the public impact law it imports
-resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs: perception, fit and walking policy (one call 3-30 ms)
-strength = "G1FIX 11-02 (screening/g1fix_1102_zh.md): the 13 serve types of the 11-01 matches injected (ppdrill), its legal serve share (ppserve); README.md, the practice player"
+resources = { cpus = 2, memory = "2g", pids = 64 }   # its own CPUs: perception, fit, walking policy and the rally controller
+strength = "G1PPTWIN 11-03 (screening/pptrain_g1twin_1103_zh.md): the 13 serve types of the 11-01 matches on the shuttle machine (diag/pptwin_recv.py, 43 flights x 3), 285 measured G1 serves, 32 practice-world games against the camera reference (diag/pptwin_games.py) and 32 against the truth practice player (diag/pptwin_record.py); README.md, the practice player"
 
 [options]                              # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"              # package 1, the fully open practice (the import boundary holds: [package])

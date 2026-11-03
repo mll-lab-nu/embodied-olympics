@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ac3a48ce17c143253382586e5b34d334c0754aac63111e341b830a5ef5f7c7f1",
+   "digest": "sha256:c5078562681803e802c7e176765613adfd79952f22fb117851c016541d7eb911",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:1f858ee65967bcd672390dd54f9af82386f718b76831cd4be62fb3d25b44a0f5",
-   "ref": "badminton_g1-judge@badminton-g1-8+core-0.4"
+   "digest": "sha256:dad2eb655e50ceb8413f2d74bda34d13035624c72d7bfa04b849abfa07d587a1",
+   "ref": "badminton_g1-judge@badminton-g1-9+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7ea2bd9714a1bd86e582f02ba76be09edf88c761323a6eaf70f31c7c12e4676e",
+   "digest": "sha256:84cc2ccab6c21fa09ba77db3ab0d6dfddcc4424bc707e5864d705b1b2c0a7121",
    "in": "seat_runtime",
-   "ref": "badminton_g1-practice@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:9069e5cc7fe4353103e9dce88527a8cd61fc12ad7fb75b3e2228e42ee8452c2f",
+   "digest": "sha256:29dedbc316cab57cdb40556a73505182d24818d9d5addc5b79925e4b4db3e462",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-player@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:b813411c03f9cc4183b1fac042021448184fbba0718700d4a094538a6422e6d5",
+   "digest": "sha256:d8bca458c4bdbeae491988674126cb22bf434a279ea6fc7893f52cffefa2d643",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:a119515fae0113b56e290ad0703f9cccfb9ebc4fec88cc5fa8281317d8923954",
+   "digest": "sha256:9eb16a1f8b809dee7883890f47a4c807ed2436b7ba8d39784d486e40d9be0a08",
    "in": "seat_runtime",
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4d76fca2426dca8ee3a99601134d95b7a341121db1813bc76c9774c43590795f",
+   "digest": "sha256:23450fe5ec38261a5d75db2051a01401062b6f86afd0b03352d13b1dd0c8130a",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:5a494d6c910826eafc4a8ed0f0de7daefc1a76ea792cffef5af0a95d89063da4",
    "in": "seat_runtime",
-   "ref": "badminton_g1-toolkit@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-toolkit@badminton-g1-9+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:a5a10e34e4523cf63f35b09375d2d2543f4875a929ddc098a3bcc05f31bf0956",
+   "digest": "sha256:d220be19e5bee0913aa51530ca6458437b7728647a5aa2ff60a237bc25ff9af4",
    "in": "official_runtime",
-   "ref": "badminton_g1-world-decl@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world-decl@badminton-g1-9+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c2d7d14adc49465367360c4d9f2aae274a9d1748d3f6369cba4b3d60407cfa25",
+   "digest": "sha256:824f20273325a3f5f13060d93418d2d03137bcdc1c98b094b81309135857712c",
    "in": "official_runtime",
-   "ref": "badminton_g1-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world@badminton-g1-9+core-0.4"
   }
  },
  "compat": {
@@ -124,16 +124,16 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:b0ba3603dc1bd82b51a956c7051dd6a204bbe61bf9d9c99261f5de8fa7a8940b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f4532fa0380a17aaae806609360af9c072e1dc8e0bd4b8d17fb214e838a9f44a",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "badminton-g1-8+core-0.4"
+  "sport_revision": "badminton-g1-9+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:4d49c0615b33609a01cd595109d738a9aaae077de4bedf648eec951d03b6bb22",
+  "digest": "sha256:93e7702467d8153850407b239b99e9d6ef9429e2c5a00259cac3595a64794729",
   "path": "taskspec.json"
  }
 }

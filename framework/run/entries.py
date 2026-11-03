@@ -248,7 +248,9 @@ def seat_env(ev: EntryView, seat: str) -> dict:
            f"THINK_MODEL_{seat}": "" if ev.builtin else pl().think_model(p),
            f"RO_AGENT_SHELLS_{seat}": ",".join(ev.record["harness"].get("shell_markers") or []),
            f"THINK_CHATGPT_MODEL_{seat}": "" if ev.builtin else pl().chatgpt_model(p)}
-    if not ev.builtin and p.get("route"):
+    if not ev.builtin and p.get("vendor"):      # a native harness: the user's route (players/credentials.py)
+        out[f"THINK_OPENAI_ROUTE_{seat}"] = pl().vendor_route(p)
+    elif not ev.builtin and p.get("route"):
         out[f"THINK_OPENAI_ROUTE_{seat}"] = p["route"]
     return out
 
