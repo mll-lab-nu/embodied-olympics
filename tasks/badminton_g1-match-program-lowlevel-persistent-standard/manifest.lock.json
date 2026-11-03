@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a400177aed59c4c353ee6c1a7e7c64af5ed76d183eedfbe90dd9e38280583c61",
+   "digest": "sha256:c5078562681803e802c7e176765613adfd79952f22fb117851c016541d7eb911",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
@@ -19,7 +19,7 @@
    "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:1542e7ea1098f8bbd996647761fcf8b90b7370fb5962e214ffbb4b64fe12914d",
+   "digest": "sha256:29dedbc316cab57cdb40556a73505182d24818d9d5addc5b79925e4b4db3e462",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:40f15eecbb65e9b04db9ec2ac7205cf300c2e644c3624b5d9a39cb147a13993a",
+   "source": "sha256:f4532fa0380a17aaae806609360af9c072e1dc8e0bd4b8d17fb214e838a9f44a",
    "stale": null
   },
   "resolver": "framework.task.lock",
