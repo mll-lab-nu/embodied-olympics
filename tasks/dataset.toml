@@ -375,7 +375,7 @@ digest = "sha256:6b7dad5001c2fb22406606f8719f2d2483be915375aea6f096b3cfe369f9c37
 
 [[tasks]]
 name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-standard"
-digest = "sha256:6673c957f7a338eef15667e91db5e61380b145ba8161d58ad71649dbcff2d085"
+digest = "sha256:dfde406c8d8d9962f79b57022ab45e0bcb030e096518117db8d82884128db423"
 
 [[tasks]]
 name = "robot-coding-bench/drone-heat-wallclock-program-lowlevel-standard"
@@ -384,4 +384,8 @@ digest = "sha256:7d5882f227babf9a12e3465d179c61918471f1b3bc46c227edcbac2c891bbd4
 [[tasks]]
 name = "robot-coding-bench/drone-heat-wallclock-program-standard"
 digest = "sha256:5e6bb1141ceb6f7910756590dabfc9c3d48ab28833675be2bfbf859077f732a1"
+
+[[tasks]]
+name = "robot-coding-bench/stuntcar-trickopen-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:375c93f02c24043ce71109888cae93824eb9e238867001c887cc47e9dccb6999"
 
