@@ -43,12 +43,12 @@
    "ref": "basketball3x3-toolkit@basketball3x3-low-14+core-0.5.20"
   },
   "world_decl": {
-   "digest": "sha256:b5d763354649c9541ee4efad6df14ab291c8d8b0080a8d2d02a1eec756f2ffe6",
+   "digest": "sha256:f6212cb9038d56cf19bec6b8343fba50809a5be7e3d9b98b85082fd64469798d",
    "in": "official_runtime",
    "ref": "basketball3x3-world-decl@basketball3x3-low-14+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:8028dfd23fab139d1687094e9a378a39b779b190d75bfe6179c8ce6a11a1d1b7",
+   "digest": "sha256:f723fca4724b6282b3bb7e0dce96fecfd5185b2a23b818c089e275c9bb2c7130",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-14+core-0.5.20"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fea175d2a48da97203295e7c93e72cdf220a10955200708dbf2d7d3c303cfe76",
+  "digest": "sha256:072276a3de47059a26c3836ddbadd7f946dd65855957a9493e18d2211f53be6f",
   "path": "instruction.md"
  },
  "private": {

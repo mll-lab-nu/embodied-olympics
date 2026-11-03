@@ -646,7 +646,7 @@ and every hand event, the twin replays them; joint sensing and the opening jitte
 2 s; two robots' arms swung into each other: the same first contact step, the joints within 1.4e-5 rad before it, D6's
 approaches within 1.2e-5 m/s; six robots on open-loop rows at the default gains: the joints within 2.8e-4 rad at 0.2 s
 and 1e-3 rad at 0.5 s, the pelvises within 0.5 mm until the first fall (1.2-1.3 s), the same robots down and the same
-holder at the end; the 16 B9 throws: the release in the same 1 ms step but its speed within only 0.24 m/s (2 %), the ball up to 13 cm from the match's 0.3 s later, 3 of the match's 16 baskets made (the joints agree within 1e-6 rad through the swing without the ball; with the gripped ball the difference grows from the swing's start with a time constant of about 15 ms: float32 MuJoCo Warp against float64 on the grip's point constraint under the throw's 30 N, open). The GPU run (the official numbers) is the VM's:
+holder at the end; the 16 B9 throws: the release in the same 1 ms step but its speed within only 0.24 m/s (2 %), the ball up to 13 cm from the match's 0.3 s later, 3 of the match's 16 baskets made. The match's own world under the kit's MuJoCo 3.11 (float64, CPU) releases the same throws at the twin's speed within 0.02 m/s (and, its closed-loop feed-forward and placement computed in 3.11, makes all 16): the gap is MuJoCo 3.3.7 against 3.11 on the gripped ball's throw, not MuJoCo Warp (without the ball the chain agrees within 1e-6 rad through the swing). The GPU run (the official numbers) is the VM's:
 
     RO_MATCH_PYTHON=python3 /opt/train/bin/python sports/basketball3x3/seat/basketball_twin_parity.py --n 64 \
         --device cuda --procs 8 --out R.json
