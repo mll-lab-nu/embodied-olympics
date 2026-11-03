@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:38da1d69ea6f1bcf4500544db0b64981bb368739de67635023e9034798602d11",
+   "digest": "sha256:a22f743d305bbf1688102a9d34130df3384182226b67972bca2bf69e423574af",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -14,17 +14,21 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:29079c04a4f4fb769bfff3b8029e532f7f6470d2ef9d17dfa899e50d5da1b2cf",
+   "digest": "sha256:5af660f7cf771ad46236cec04dd8f028e922c60594e6920f4dd45c1438eb892d",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
   "practice_player": {
    "digest": "sha256:bdb9497e9b3e02984e36fbb5b40cc7372015d807712ee74d0c42e1bf078bf97a",
-   "in": "official_runtime",
+   "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
+  "practice_player_runtime": {
+   "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
+   "ref": "eao-internal/ssl-tigers"
+  },
   "practice_world": {
-   "digest": "sha256:d82f664f8ba69bda6356d976b0a3650c376d018584a0dbf4623346a7de8cfa72",
+   "digest": "sha256:1666d9f42907a8f420afd287a4793376de0e5591b0b662ef57f7ffc4f65aab2b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
@@ -44,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8c43738d20583e0416d0ab333b2d67d3d01845a045b388daf5cfbbfd87e052a0",
+   "digest": "sha256:ea31a09b2e504f70408e5176737f32169c1c6995086d1e8ab79fd8fc31221f4b",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +57,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
   "world_decl": {
-   "digest": "sha256:051a69dabffd250d16e73ebeeb9775fc928fb8512ef9d541912fd3df9b2f30a6",
+   "digest": "sha256:987d0a49c4021b614bd3e6e06bee28c54bb5c0c52bb2d3198ba3c8a020fbc512",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:ec37bb8296ce196e66b6f000eeabc23c6f7ed7f8c660b6595a70ba970c8b78b8",
+   "digest": "sha256:27afdabfe2ff74632cd9ed12361c29f7adc20cd327af3d1721a99f4430f3a309",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -117,11 +121,15 @@
      "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
     ],
     "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   },
+   "practice_player_runtime": {
+    "repo_digests": [],
+    "tag": "eao-internal/ssl-tigers:0.1.0"
    }
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ec344fc00ad4a67c0c98c53c53ae81f838a691b5936a989f61857b0a53eb6d92",
+   "source": "sha256:1b4d6b203f5717b37d3d6403f80935e965191afe0097c9616b31951a82dcf3f5",
    "stale": null
   },
   "resolver": "framework.task.lock",
