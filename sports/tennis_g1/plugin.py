@@ -41,7 +41,7 @@ import nothing as NG  # noqa: E402  (tennis_g1-7, B5: nothing given for a seat's
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "tennis_g1-7+core-0.5.19"                       # = sport.toml revision
+REVISION = "tennis_g1-8+core-0.5.20"                       # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300

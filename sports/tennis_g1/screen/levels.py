@@ -13,8 +13,9 @@ Per pair: decided points (a D9 let decides nothing) with the Wilson 95 % interva
 each; a game that ended level, 10:10 or a level bound since tennis_g1-6, is counted as level, never as won), the
 return of serve (the receiver's first shot lands in, of the good serves) and the rally continuation (of the
 opponent's in-shots from hit 2 on, the fraction returned in; a shot whose point ended in a D9 let is censored).
-Players: L1 = cam:rally_f1, L2 = cam:rally_f2b, L3 = cam:rally_f3, BOSS = truth:rally_f3; all with the S1C2 drop
-serve (sim/platform_side.py LEVELS)."""
+Players (tennis_g1-8): L1 = cam:rally_f1, L2 = cam:rally_f2b:noise=0.02, L3 = cam:rally_f3:aim=0.1, BOSS =
+truth:rally_f3:aim=0.1 (screen/duel.py specs; up to tennis_g1-7 without noise / aim); all with the S1C2 drop serve
+(sim/platform_side.py LEVELS)."""
 from __future__ import annotations
 
 import json
@@ -25,7 +26,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RECORD = HERE / "levels_record.json"
-NAMES = {"cam:rally_f1": "L1", "cam:rally_f2b": "L2", "cam:rally_f3": "L3", "truth:rally_f3": "BOSS"}
+NAMES = {"cam:rally_f1": "L1", "cam:rally_f2b:noise=0.02": "L2", "cam:rally_f3:aim=0.1": "L3",   # tennis_g1-8
+         "truth:rally_f3:aim=0.1": "BOSS",
+         "cam:rally_f2b": "L2 (to tennis_g1-7)", "cam:rally_f3": "L3 (to tennis_g1-7)",
+         "truth:rally_f3": "BOSS (to tennis_g1-7)"}
 
 
 def wilson(k, n, z=1.96):

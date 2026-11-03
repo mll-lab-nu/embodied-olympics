@@ -531,6 +531,9 @@ def test_platform_levels_at_seat_parity():
     assert sorted(PS.LEVELS) == decl["formats"]["match"]["levels"] == decl["official"]["levels"]
     assert [PS.LEVELS[i]["rally"] for i in (1, 2, 3, 4)] == ["rally_f1", "rally_f2b", "rally_f3", "rally_f3"]
     assert all(PS.LEVELS[i]["ball"] == "camera" for i in (1, 2, 3)) and PS.LEVELS[4]["ball"] == "truth"
+    # tennis_g1-8 (the 11-03 recalibration): the levels' style (no timing or information lever)
+    style = {i: (PS.LEVELS[i].get("ball_noise_m", 0.0), PS.LEVELS[i].get("aim_corner_p", 0.0)) for i in (1, 2, 3, 4)}
+    assert style == {1: (0.0, 0.0), 2: (0.02, 0.0), 3: (0.0, 0.1), 4: (0.0, 0.1)}, style
     boss = [a for a in decl["asymmetry"] if a.get("channel") == "truth"]
     assert len(boss) == 1 and boss[0]["levels"] == [4]
     from core import spec as spec_mod

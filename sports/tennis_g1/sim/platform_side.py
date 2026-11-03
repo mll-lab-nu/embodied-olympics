@@ -53,10 +53,19 @@ EVERY = 2                    # a decision every 2 control steps (50 Hz of game t
 # (lead = D + L) and as the level table of 2026-10-29 was measured. With the decision step's ball instead (lead 0,
 # tennis_g1-6 until 2026-11-01) F1 out-rallied F2b after F2b's return of serve (F2b won 3 of 16 such points, 13 of 16
 # with the lead) and L1-L2 ended 20:20 with every point won by its server.
+# A level's style (tennis_g1-8, the recalibration of 11-03; trained/g1player.Player): ball_noise_m, a bias on its ball
+# estimate drawn once per incoming flight (a misjudged ball: position sigma, velocity 2 x per second); aim_corner_p, the
+# probability that a rally shot aims at a training corner instead of the centre target. Neither changes its timing or
+# its information (the parity rule's action timing and observation ages). Chosen on the reference program in process
+# (stage 5's hook after lever 0, 20 seeds per candidate on the VM): L2 F2b + noise 0.02 (the reference won 0.75 of the
+# games), L3 F3 + aim 0.1 (0.50), the BOSS F3 on the true ball + aim 0.1 (0.10); L1 F1 as it was (1.00).
 LEVELS = {1: dict(rally="rally_f1", serve="serve_s1c2", ball="camera", name="L1", delay_steps=2, ball_lead_steps=2),
-          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2),
-          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2, ball_lead_steps=2),
-          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2)}
+          2: dict(rally="rally_f2b", serve="serve_s1c2", ball="camera", name="L2", delay_steps=2, ball_lead_steps=2,
+                  ball_noise_m=0.02),
+          3: dict(rally="rally_f3", serve="serve_s1c2", ball="camera", name="L3", delay_steps=2, ball_lead_steps=2,
+                  aim_corner_p=0.1),
+          4: dict(rally="rally_f3", serve="serve_s1c2", ball="truth", name="BOSS", delay_steps=2, ball_lead_steps=2,
+                  aim_corner_p=0.1)}
 
 
 def _paths():
@@ -395,7 +404,11 @@ class PlatformSide:
         return {"kind": f"trained player {self.cfg['name']}: {self.cfg['rally']} + {self.cfg['serve']}, ball from "
                         f"{'its two cameras' if self.cfg['ball'] == 'camera' else 'the true state (BOSS)'}, its "
                         f"commands {self.delay} steps after the state they answer (by design), the ball flown on "
-                        f"{self.lead + int(self.cfg['ball_lead_steps'])} steps",
+                        f"{self.lead + int(self.cfg['ball_lead_steps'])} steps"
+                        + (f", its ball misjudged per flight (sigma {self.cfg['ball_noise_m']} m)"
+                           if self.cfg.get("ball_noise_m") else "")
+                        + (f", a rally shot aimed at a corner with p {self.cfg['aim_corner_p']}"
+                           if self.cfg.get("aim_corner_p") else ""),
                 "level": self.level, "timing": {k: v for k, v in self.timing.items() if k != "late_steps"},
                 "late_steps_max": max(self.timing["late_steps"] or [0]), "brain": brain}
 
