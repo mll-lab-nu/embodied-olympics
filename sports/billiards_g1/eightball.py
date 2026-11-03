@@ -1412,13 +1412,17 @@ class Match:
     def follow(self) -> list[dict]:
         recs, voids = [], 0
         while not self.g.done and self.g.turn == 1:
-            view = view_of(self.g, self.level)
-            d = self.decide(view, np.random.default_rng([self.seed, 104729, self.g.k]))
+            d = self.turn_decision()
             recs.append(self.g.shoot(1, d))
             voids = voids + 1 if recs[-1].get("void") else 0       # a void shot: a new draw next time (k advanced)
             if voids > self.MAX_VOIDS:
                 raise RuntimeError("the physics engine voided the scripted opponent's shot too many times")
         return recs
+
+    def turn_decision(self) -> dict:
+        """The opponent's decision for its next shot: on the table it sees (view_of), with this shot's draws (a
+        platform seat's program decides the same way in its own process: plugin.py SeatMatch)."""
+        return self.decide(view_of(self.g, self.level), np.random.default_rng([self.seed, 104729, self.g.k]))
 
     def decide(self, view, rng) -> dict:
         """The opponent's decision on the table it sees (view). billiards_g1-3, levels 1-3: when the platform cannot
