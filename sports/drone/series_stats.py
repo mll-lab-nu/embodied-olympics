@@ -41,7 +41,7 @@ def series_stats(ctx: dict) -> dict:
     out: dict = {"flights": dict(sorted(flights.items(), key=lambda kv: kv[0] != "you"))}
     st = (ev.get("standings") or {}).get(you)
     if isinstance(st, dict):
-        out["standing"] = {k: _r(st[k]) for k in STANDING_FIELDS if k in st}
+        out["standing"] = {k: _r(st[k]) for k in STANDING_FIELDS if st.get(k) is not None}
     if splits:
         out["gate_times_s"] = splits
     for k in ("kind", "winner", "decided_by"):
