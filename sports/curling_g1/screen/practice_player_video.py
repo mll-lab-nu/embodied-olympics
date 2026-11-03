@@ -4,8 +4,8 @@ on practice seed S, as screen/practice_player_strength.py plays it, drawn as ren
 spectator scene, the renderer, sport.toml [broadcast] camera at VIDEO_SCALE times its size up to the release, then
 render.house_camera until the stones rest, held hold_s).
 
-    scan    every throw of the practice player: its number, the end, the throw in the end, its shot, the stones it
-            removed (one JSON row each), no drawing
+    scan    every throw of the practice player: its number, the end, the throw in the end, its shot, each side's stones
+            in play before the oracle's throw and after its own, the shot stone after it (one JSON row each), no drawing
     video   the throws --throws N[,M..] of the practice player, each after the oracle's throw before it, and the house
             before that oracle throw held 1.5 s
 
@@ -47,6 +47,18 @@ def shot_of(pp) -> str:
         c = p.choice
         return f"{'draw' if c['target'][2] == 0 else 'hit'} to ({c['target'][0]:.2f}, {c['target'][1]:.2f}) {c['spin']}"
     return str(getattr(p, "last", ""))
+
+
+def count(stones) -> dict:
+    """In play: the oracle's (yellow, team 0) and the practice player's (red) stones."""
+    return {"oracle": sum(1 for s in stones if s["team"] == 0), "practice_player": sum(1 for s in stones if s["team"] == 1)}
+
+
+def shot_stone(stones):
+    """Whose stone is closest to the button in the house, and how far (None: no stone in the house)."""
+    import curling as C
+    h = sorted((C.dist_tee(s["x"], s["y"]), s["team"]) for s in stones if C.in_house(s["x"], s["y"]))
+    return [("oracle", "practice_player")[h[0][1]], round(h[0][0], 2)] if h else None
 
 
 def play(mode: str, seed: int, throws: set, out: str | None, hold_s: float = 1.0):
@@ -96,16 +108,16 @@ def play(mode: str, seed: int, throws: set, out: str | None, hold_s: float = 1.0
     pp.act = acting
     while w.phase != "over":
         pending["before"] = w.m.render_state()
-        before = {(round(s["x"], 3), round(s["y"], 3), s["team"]) for s in w.truth_of()["stones"]}
+        before = w.truth_of()["stones"]
         st = w.m.observe("B")
         r = w.step({"acts": [ref.act(w.pp_view("A"))]})
         frames = w.m.spectator_frames()
         if r.get("practice_player", {}).get("acts", 0) > k[0]:
             k[0] = r["practice_player"]["acts"]
-            after = {(round(s["x"], 3), round(s["y"], 3), s["team"]) for s in w.truth_of()["stones"]}
+            after = w.truth_of()["stones"]
             row = {"throw": k[0], "end": st.get("end"), "throw_in_end": (st.get("throw_in_end") or 0) + 1,
-                   "shot": shot_of(pp), "oracle_stones_removed": len({s for s in before - after if s[2] == 0}),
-                   "score": r["now"]["score"]}
+                   "shot": shot_of(pp), "stones_before": count(before), "stones_after": count(after),
+                   "shot_stone_after": shot_stone(after), "score": r["now"]["score"]}
             rows.append(row)
             print(json.dumps(row), flush=True)
             if video is not None and k[0] in throws:
