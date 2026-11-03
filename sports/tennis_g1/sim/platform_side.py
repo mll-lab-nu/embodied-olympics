@@ -86,6 +86,7 @@ class Brain:
             n = int(tilepool.KNOBS.get("brain_render_procs") or 1)
             if n > 1:                      # the tiles drawn in parallel processes (the same pixels); detection stays here
                 self.pool = tilepool.TilePool(self.side, n)
+                self.pool.map([(0, self.view.rd.qpos.copy(), (0.0, 0.0, -5.0), f"warm-up {i}") for i in range(n)])
         self.calls, self.frames, self.render_s, self.decide_s = 0, 0, 0.0, 0.0
         self.det: dict = {}
 
@@ -220,6 +221,9 @@ def _brain_main():
             _send(out, (False, f"{type(exc).__name__}: {exc}\n{traceback.format_exc()[-1500:]}"))
 
 
+WARM_TIMEOUT_S = 120                              # PlatformSide.warm_up: the longest the build waits for the level
+
+
 class PlatformSide:
     def __init__(self, match, side: str, level: int, seed: int, lead: int = 0, cam_latency: int = 6,
                  process: bool | None = None):
@@ -265,6 +269,18 @@ class PlatformSide:
                         pass
                 self.impl = _InThread(init)
             self.started = self.ex.submit(boot)
+
+    def warm_up(self):
+        """A real-time match (the match service: cfg.slowdown set): start the player's process and its renderer
+        processes now, before t0 (the preparation), not at the first step: booting them there cost every x1 game
+        148-154 skipped decisions (about 3 s; kit (a) on the VM, 11-03) whatever its length, as badminton_g1's
+        Opponent.warm_up. The build waits for it (a few seconds at the service's start, so that even a program that
+        starts the match at once meets a booted level); local play (tests, goldens, screening) is unchanged."""
+        self._start()
+        try:
+            self.started.result(timeout=WARM_TIMEOUT_S)
+        except Exception:  # noqa: BLE001  (a level that does not boot here boots at first use, as before)
+            pass
 
     # ------------------------------------------------------------------ the world thread: snapshots only
     def after_step(self):

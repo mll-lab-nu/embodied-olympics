@@ -215,6 +215,8 @@ class TennisG1(MatchBase):
             tm = parity.seat_timing(cfg, DECL)   # its cameras at the seat's camera latency
             self.platform = platform_side.PlatformSide(self, "B", self.level, cfg.seed, lead=tm.lead(),
                                                        cam_latency=tm.latency("camera"))
+            if getattr(cfg, "slowdown", None):          # a real-time match: the level's processes boot before t0
+                self.platform.warm_up()
         self.dt = DT
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}

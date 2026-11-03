@@ -810,3 +810,21 @@ def test_level_texts_for_the_fixtures():
     d1 = next(x for x in decl["deviations"] if x["id"] == "D1")["text"]
     d8 = next(x for x in decl["deviations"] if x["id"] == "D8")["text"]
     assert "level" in d1 and "coin" in d1 and "level" in d8 and "coin toss" in d8
+
+
+def test_level_boots_before_t0_in_real_time():
+    """A real-time match (cfg.slowdown set: the match service) starts the level's player process at the build, before
+    t0 (PlatformSide.warm_up; booting it at the first step skipped 148-154 decisions of every x1 game, kit (a) 11-03);
+    local play (no slowdown) still starts it at first use."""
+    import plugin
+    cfg = MatchConfig(sport="tennis_g1", format="match", seats=("A",), seed=1, first="A", level=2,
+                      action_level="low", slowdown=1.0)
+    m = plugin.SPORT.build(cfg)
+    try:
+        assert m.platform.started is not None
+        m.platform.started.result(timeout=300)
+        assert m.platform.impl is not None
+    finally:
+        m.platform.close()
+    S, m2 = _build(level=2)
+    assert m2.platform.started is None
