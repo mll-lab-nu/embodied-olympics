@@ -365,6 +365,8 @@ class Partner:
     LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on
     # the line its run drifts some 0.1 m inside (a bench: 72 of 72 runs on the bag, the pelvis 0.03-0.06 m from its
     # centre), and in a match 0.3 m inside into the first baseman covering 0.9 m inside: bumped off the bag, out at time
+    PAST = 0.5                           # m: mode strong's batter-runner this far past first's bag stops where it is
+    # (chasing a goal past the bag it circled it 0.3-0.5 m off for seconds at its turning speed, never there)
     AIMS = ((-0.17, 0.60, 0.3), (-0.24, 0.50, 0.25), (-0.23, 0.42, 0.25), (-0.20, 0.70, 0.2))
     # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: along the away edge, middle
     # height, low, lower, high
@@ -901,6 +903,8 @@ class Partner:
         a = min(max(s, 0.0) + self.LEAD_M, L + self.OVERRUN)
         if self.mode != "strong":
             return hx + a * ux, hy + a * uy
+        if s > L + self.PAST:                             # past the bag: there (it stops where it is)
+            return st["x"], st["y"]
         nx, ny = uy, -ux                                  # mode strong: LANE to the line's foul side
         return hx + a * ux + self.LANE * nx, hy + a * uy + self.LANE * ny
 
