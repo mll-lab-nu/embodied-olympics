@@ -84,7 +84,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - Parity with the match's simulator (`ssltwin.parity`, the same commands in both): the robot's base within 2 mm, kicks and passes within a few centimetres, rolling and bounces within 0.1-0.4 m over seconds, the same program within about 5 points in goals and outs on the same starts; the twin simplifies robot pushing (robots never turn from contacts), the ball's occlusion in SSL-Vision and the referee (no stops, placements, fouls or cards). Check what you train in practice, which runs the match's own simulator.
 
 ### Compute and workspace
-- Your seat has 16 vCPUs (hardware threads) in one L3 cache domain, 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
+- Your seat has 10 vCPUs (hardware threads), 32 GB of memory and no GPU, shared by everything you run (your tools, programs, training and practice).
 - There is no internet: everything you need is installed.
 - Keep your programs, trained models, logs and notes in `/app/output/`.
 

@@ -232,6 +232,9 @@ ENV: dict = {
     "RO_WORLD_CPU": Var("deploy", "", "core 0.5.5: the world thread's own CPU: 'first' (the lowest CPU of the "
                         "process's affinity) or a CPU number; the worker processes (camera, render, plan) without "
                         "their own RO_<KIND>_<SEAT>_CPUS then leave it free (sport.toml [observation] world_cpu)"),
+    "RO_LEND_PRACTICE": Var("deploy", "", "X1RT 11-03 (core/lend.py): the practice services holding a share of the "
+                            "world's vCPUs in the preparation, SEAT=URL,...; the world asks them back before "
+                            "it first runs (the generator, sport.toml [devworld] lend_world_cpus)"),
     "RO_WORLD_GC": Var("deploy", "young", "X1RT 11-03: young = the world process starts no full collection of Python's "
                        "cyclic collector by itself while the match runs (one between units; core/workers.world_gc); "
                        "auto = Python's own (a full collection stopped the world up to ~84 ms)"),
@@ -286,6 +289,9 @@ ENV: dict = {
     "PRACTICE_START_METHOD": Var("practice", "spawn", "multiprocessing start method of a practice world"),
     "PRACTICE_START_S": Var("practice", "300", "a practice world must start within this long"),
     "PRACTICE_TRUTH": Var("practice", "", "1: ground truth (tasks without a TaskSpec)"),
+    "PRACTICE_OWN_CPUS": Var("practice", "", "X1RT 11-03 (core/lend.py): the seat's own vCPUs; the rest of the "
+                             "container's are the world's, lent in the preparation and given back on POST "
+                             "/lend/return"),
     "DEVWORLD_GATE": Var("practice", "", "the gate file the sim writes (devworld access)"),
     "DEVWORLD_PROTOCOL": Var("practice", "", "turn: the turn sports' practice rule"),
     "RO_PRACTICE_HOME": Var("practice", None, "the sandbox tree (default: the directory above core/)"),

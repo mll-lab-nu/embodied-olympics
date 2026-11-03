@@ -1,0 +1,200 @@
+{
+ "ball": {
+  "AREA": 0.004254470435197441,
+  "CD": 0.35,
+  "E0": 0.5,
+  "E_K": 4.0,
+  "E_MIN": 0.1,
+  "GRASS_K": 0.0,
+  "INERTIA": 7.854592e-05,
+  "K_DRAG": 0.0008859934681298671,
+  "K_LIFT": 0.0025314099089424774,
+  "MASS": 0.145,
+  "MU": 0.5,
+  "RADIUS": 0.0368,
+  "RHO": 1.19,
+  "SPIN_TAU": 30.0
+ },
+ "bat": {
+  "BAT_P": "r0_",
+  "GRIP": [
+   0.226139,
+   -0.51305,
+   0.266377,
+   0.784018
+  ],
+  "PALM": [
+   0.08,
+   0.0,
+   0.0
+  ],
+  "SWEET": 0.536,
+  "grip_left": 0.045,
+  "grip_right": 0.135,
+  "length": 0.686,
+  "mass": 0.454,
+  "r_barrel": 0.0286
+ },
+ "field": {
+  "BACKSTOP": -5.0,
+  "FENCE": 33.3,
+  "MOUND": [
+   6.75,
+   0.0,
+   3.141592653589793
+  ],
+  "PITCH": 6.5,
+  "PLATE_FRONT": 0.431,
+  "RUBBER": [
+   0.61,
+   0.15
+  ],
+  "ZONE_HALF": 0.216,
+  "ZONE_HI": 0.706,
+  "ZONE_LO": 0.356,
+  "ZONE_X": 0.2155
+ },
+ "hands": {
+  "CAPTURE_R": 0.06,
+  "CATCH_MPS": 25.0,
+  "CLEAR_S": 0.1,
+  "EXCLUDE_S": 0.2,
+  "GLOVE_WINDOW": 5,
+  "HARD": 0.004,
+  "HOLD_GAP": 0.005,
+  "PALM_N_RIGHT": 1.0,
+  "SETTLE_S": 0.2,
+  "SIGMA_T": 0.0015,
+  "SLIP_N": 30.0,
+  "SOFT": 0.02,
+  "STILL_MPS": 0.3,
+  "TRANSFER_R": 0.09,
+  "hold_glove": [
+   0.17,
+   -0.072,
+   0.0
+  ],
+  "hold_hand": [
+   0.08,
+   0.0418,
+   0.0
+  ]
+ },
+ "machine": {
+  "RELEASE": [
+   0.35,
+   -0.25,
+   1.45
+  ],
+  "SCATTER_DEG": 1.5,
+  "bounds": {
+   "delay_s": [
+    0.5,
+    12.0
+   ],
+   "speed": [
+    8.0,
+    14.0
+   ],
+   "y": [
+    -0.6,
+    0.6
+   ],
+   "z": [
+    0.1,
+    1.2
+   ]
+  },
+  "default": {
+   "delay_s": [
+    2.0,
+    2.0
+   ],
+   "speed": [
+    9.0,
+    9.0
+   ],
+   "y": [
+    0.0,
+    0.0
+   ],
+   "z": [
+    0.53,
+    0.53
+   ]
+  }
+ },
+ "release": {
+  "PAST": -0.3,
+  "RUBBER_M": 0.6,
+  "SLIP_MPS": 2.0
+ },
+ "slots": {
+  "BATTER": 0,
+  "CATCHER": 5,
+  "DEFENCE": [
+   1,
+   2,
+   3,
+   4,
+   5
+  ],
+  "GLOVE_GEOMS": [
+   "glove_back",
+   "glove_fingers",
+   "glove_thumb",
+   "glove_web"
+  ],
+  "N": 9,
+  "OFFENCE": [
+   0,
+   6,
+   7,
+   8
+  ],
+  "PITCHER": 1,
+  "prefixes": [
+   "r0_",
+   "r1_",
+   "r2_",
+   "r3_",
+   "r4_",
+   "r5_",
+   "r6_",
+   "r7_",
+   "r8_"
+  ]
+ },
+ "world": {
+  "BAT_DOWN": [
+   0.7071068,
+   0.7071068,
+   0.0,
+   0.0
+  ],
+  "BAT_JUMP": 0.2,
+  "BAT_R": [
+   [
+    0.3,
+    0.0125
+   ],
+   [
+    0.43,
+    0.019
+   ],
+   [
+    0.686,
+    0.0286
+   ]
+  ],
+  "BAT_REACH": 0.8464,
+  "DT": 0.02,
+  "FENCE": 101,
+  "GRAVITY": -9.81,
+  "GROUND": 100,
+  "GROUND_TOL": 0.003,
+  "H": 0.002,
+  "NET": 102,
+  "SUB": 10
+ }
+}

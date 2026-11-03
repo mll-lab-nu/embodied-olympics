@@ -360,6 +360,44 @@ class Pool(unittest.TestCase):
                 self.assertEqual(pool_alloc.main(["alloc", "--trial", "np", "--compose", str(nop), "--platform", "8"]),
                                  2)
 
+    def test_practice_holds_a_share_of_the_world_in_the_preparation(self):
+        """X1RT 11-03 (core/lend.py; [devworld] lend_world_cpus): each seat's practice service holds its pool plus an
+        equal share of the world's whole cores (compose default and allocator); its seat's own vCPUs as
+        PRACTICE_OWN_CPUS; the world gets the URLs to ask back; the seat's own container never holds a world vCPU."""
+        import tempfile
+        from unittest import mock
+        d = sportlib.decl("beachvolleyball")
+        t = dict(g.tasks_of("beachvolleyball"))["beachvolleyball-duel-program-lowlevel-standard"]
+        self.assertEqual(g.lend_share(d, t), 0)
+        d["devworld"]["lend_world_cpus"] = True
+        self.assertEqual(g.lend_share(d, t), 6)                           # world 12, two seats: 3 whole cores each
+        svc, out = None, {}
+        for line in g.compose(d, t).splitlines():
+            if line.startswith("  ") and not line.startswith("   ") and line.rstrip().endswith(":"):
+                svc = line.strip()[:-1]
+            for k in ("cpus", "cpuset", "PRACTICE_OWN_CPUS", "RO_LEND_PRACTICE"):
+                if line.strip().startswith(k + ":"):
+                    out[(svc, k)] = line.split(":", 1)[1].strip().strip('"')
+        self.assertEqual(out[("practice_a", "cpus")], "22")
+        self.assertEqual(out[("practice_a", "cpuset")], "${RCB_PRACTICE_CPUS_A:-1-3,8-15,25-27,32-39}")
+        self.assertEqual(out[("practice_b", "cpuset")], "${RCB_PRACTICE_CPUS_B:-4-6,16-23,28-30,40-47}")
+        self.assertEqual(out[("practice_a", "PRACTICE_OWN_CPUS")], "${RCB_POOL_CPUS_A:-8-15,32-39}")
+        self.assertEqual(out[("seat_a", "cpuset")], "${RCB_POOL_CPUS_A:-8-15,32-39}")
+        self.assertEqual(out[("sim", "RO_LEND_PRACTICE")], "A=http://practice_a:8100,B=http://practice_b:8100")
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            a = pool_alloc.allocate("duel", {"A": 16, "B": 16}, 12)
+        P = pool_alloc.parse_list  # noqa: N806
+        world, pa, pb = set(P(a["RCB_SIM_CPUS"])), set(P(a["RCB_PRACTICE_CPUS_A"])), set(P(a["RCB_PRACTICE_CPUS_B"]))
+        sa, sb = set(P(a["RCB_POOL_CPUS_A"])), set(P(a["RCB_POOL_CPUS_B"]))
+        self.assertTrue(sa < pa and sb < pb and len(pa - sa) == len(pb - sb) == 6, a)
+        self.assertTrue((pa - sa) | (pb - sb) <= world and not (pa - sa) & (pb - sb), a)
+        self.assertTrue(all((c + 24 in pa) == (c in pa) for c in range(24)), a)    # whole cores
+
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]
         free = set(range(16))

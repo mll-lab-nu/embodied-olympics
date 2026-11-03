@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:da1a738477bbc2e06811e6faa2b6c737eb91855c6b2293fca731ba0f440f0c79",
+   "digest": "sha256:2a2c1173ec5010b297c707804e833cc832f05e81f2e9f8634fb2c101af813045",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:0e5cbbeece4e9a6407b2a3a137ca01cf33221a5671137a0f65e629aa47be7482",
+   "digest": "sha256:9d60f3ca02b940b2c6a4c12baa4cc6bd5b6697417fe36e52b982b7b97b11b857",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4078b8c202b67856d06f4ca99f472e23378f5fc61520b51f5d25be87604a5061",
+   "digest": "sha256:db7109ab824f83f79f2951d2121c7806399c0c4e4e4bd7a87f34a5b1b05e39c4",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "drone-practice-player@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:daac27003dae63411a9bb2aaa2e657147e0327968ba275670ca637c3d79fcffc",
+   "digest": "sha256:fcff18664f4852323468e7df0ec8a5a1beef91159be3513d5d33c4d143470f49",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:26e3371c4e309bd1661a12749e0a02da6238dfff5387a80c9be5e3303dbaac38",
+   "digest": "sha256:4c6e4d875f774e8cb6f7b0ee6d71bc08e766bc6c35d8e2bc75cc6f99bdc8a253",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:0517b98ef21a60aa799f78dc435ff2338490f06f97d5034346736a8c9467e874",
+  "digest": "sha256:10c434c6fa8af2a54d3d6d2a40f7bf58b1df2b458f4e830da34123d9a7df32b5",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -129,7 +129,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-heat-engineer",
  "taskspec": {
-  "digest": "sha256:03423d1bbb7b0a38af14e1d7f194b5993b044b0fd775972a521f0e446eaea208",
+  "digest": "sha256:ebea21d96df0fc8f809689ecc934ded492791605646bd1f584fa1da4d49abfdc",
   "path": "taskspec.json"
  }
 }

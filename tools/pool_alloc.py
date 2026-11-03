@@ -253,6 +253,7 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
                 mine += got
             free -= set(mine)
             out[name] = fmt_list(got)
+        out.update(practice_cpus(cores, out, list(seats)))
         if platform:                               # the world's container holds the platform seat's domain too
             out["RCB_SIM_CPUS"] = fmt_list(sorted(set(parse_list(out["RCB_SIM_CPUS"])) |
                                                   set(parse_list(out["RCB_PLATFORM_CPUS"]))))
@@ -270,6 +271,22 @@ def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = Fal
         L.data[trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now}
         L.save()
     return out
+
+
+def practice_cpus(cores: list[dict], out: dict, seats: list) -> dict:
+    """X1RT 11-03 (core/lend.py; sport.toml [devworld] lend_world_cpus): {"RCB_PRACTICE_CPUS_<seat>": the seat's pool
+    plus its share of the world's whole cores}: the cpuset of a seat's practice service that holds a share of the
+    world's vCPUs in the preparation (given back before the world first runs). The shares are equal (the world's whole
+    cores split in CPU order, the rest lent to nobody); the world's (not the platform seat's) only. Never held in the
+    ledger: they are the world's."""
+    world = set(parse_list(out.get("RCB_SIM_CPUS", "")))
+    whole = [c["threads"] for c in cores if c["threads"] and set(c["threads"]) <= world]
+    m = len(whole) // len(seats) if seats else 0
+    res = {}
+    for i, s in enumerate(seats):
+        share = {t for th in whole[i * m:(i + 1) * m] for t in th}
+        res[f"RCB_PRACTICE_CPUS_{s}"] = fmt_list(sorted(set(parse_list(out[f"RCB_POOL_CPUS_{s}"])) | share))
+    return res
 
 
 def release(trial: str) -> bool:

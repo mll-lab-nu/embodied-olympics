@@ -114,7 +114,13 @@ def test_practice_player_world_runs():
             r = w.step({"acts": [], "n": 10})
         assert r["practice_player"]["acts"] >= 1 and r["practice_player"]["refused"] == 0 and r["practice_player"]["faults"] == 0, r["practice_player"]
         assert w.m.ump.released is not None or w.m.pitches, "the partner's pitcher has not pitched"
-        view = w.pp_view("B")
+        # core 0.5.21: the practice world gives the match's delayed frames (step k - L's, none in a pitch's first L
+        # steps, drawn at the practice player's image steps): look at its next image steps until one has a frame
+        for _ in range(4):
+            view = w.pp_view("B")
+            if view["observation"].get("tiles"):
+                break
+            w.step({"acts": [], "n": w.pp_every})
         assert "game" in view["state"] and "robots" in view["state"] and view["observation"].get("tiles")
         w.close()
     finally:
@@ -230,7 +236,10 @@ def test_partner_reads_field_from_spec():
     q.running(g, robots)
     assert q.goals["b1"][:2] == new["first"]
     act = q.steer(robots)[0]                          # running: its own leg policy's 12 targets (+ the upper body)
-    assert act["type"] == "joints" and act["entity"] == "b1" and len(act["q"]) == 29
+    import lowcmd
+    rows = np.atleast_2d(act["q"])                    # (mode strong: rows, each within the continuity limit)
+    assert act["type"] == "joints" and act["entity"] == "b1" and rows.shape[1] == 29
+    assert 1 <= rows.shape[0] <= lowcmd.MAX_ROWS
 
 
 def test_machine_scatter():

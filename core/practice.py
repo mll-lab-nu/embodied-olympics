@@ -89,6 +89,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import spec as spec_mod
 from . import taskspec
+from . import lend as lend_mod
 from . import practice_player as pp_mod
 from .diaglog import view_steps
 from .service import Views
@@ -235,7 +236,7 @@ class PracticeWorld(Views):
             self.pp_every = int(nd["every"])
             # X1RT 11-03: the control steps between the images it is given (images_every; default: at every
             # observation; 0: never): an observation without them draws nothing (a stepped practice world waits
-            # for each drawing: baseball's practice ran at 0.4x real time, 87 % of it drawing)
+            # for each drawing: a 9-robot sport's practice ran at 0.4x real time, 87 % of it drawing)
             self.pp_images_every = max(0, int(nd.get("images_every", self.pp_every)))
             self.pp_level = str(nd.get("level") or self.cfg.action_level)
             self.pp_info = {"name": nd["name"], "seats": list(self.pp_seats), "acts": 0, "refused": 0,
@@ -788,11 +789,15 @@ class _RTService:
     """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
 
     @staticmethod
-    def make(sport, plugin, cfg_p, data, images=True, **kw):
+    def make(sport, plugin, cfg_p, data, images=True, stream_seats=None, **kw):
         from .realtime import RealtimeService
+        streamed = None if stream_seats is None else frozenset(stream_seats)
 
         class PracticeMatch(RealtimeService):
             draw_images = bool(images)           # core 0.5.4: False = a world without cameras (state only)
+            # X1RT 11-03: the every-step camera for the practising seat only (the other side, which nobody drives, drew
+            # its frames every step for nobody: a 9-robot practice world's other half of the drawing)
+            stream_seats = streamed
 
             def finalize(self):                  # practice: nothing graded, replayed or filmed
                 # X1RT 11-03: but one last final.json (not graded) with the whole match's timing (phase over;
@@ -875,7 +880,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first, s
         fx = taskspec.fixture(cfg_p.seats, env)
         fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
-        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env,
+        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env, stream_seats=mine,
                               images=speed.get("cameras", True))
         if scene:
             hk = getattr(sport, "practice_scene", None)
@@ -951,7 +956,7 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     from .sport import MatchConfig
     taskspec.process_default("OMP_NUM_THREADS", "1")
     # X1RT 11-03: the match's drawing (its tile processes, its lossless PNG level), as a realtime practice world's:
-    # javelin's frame took 21 ms here at the default level 6, 7 ms in the match at its level 0
+    # a single-seat sport's frame took 21 ms here at the default level 6, 7 ms in the match at its level 0
     ob = spec_mod.load(plugin).get("observation") or {}
     for name, val in (("RO_CAMERA_PROCS", ob.get("render_procs")), ("RO_PNG_LEVEL", ob.get("png_level"))):
         if val is not None:
@@ -1059,6 +1064,7 @@ class Worlds:
         self.paused = None                      # why the worlds are paused now (None: open)
         self.truth = (ts.options["practice.package"] == "open"         # package 1: ground truth on request
                       or taskspec.setting("PRACTICE_TRUTH") == "1")     # (the pilot's switch, tasks without a TaskSpec)
+        self.lender = lend_mod.Lender(taskspec.setting("PRACTICE_OWN_CPUS"))   # X1RT 11-03: the world's lent vCPUs
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
 
@@ -1496,6 +1502,8 @@ def make_server(worlds, text, port):
                     code, out = worlds.close(str(body.get("id")))
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
+                elif ep == "lend/return":            # X1RT 11-03 (core/lend.py): the world asks before it runs
+                    code, out = 200, worlds.lender.give_back()
                 else:
                     code, out = 404, {"error": "unknown endpoint (GET / lists them)"}
             except Refused as exc:

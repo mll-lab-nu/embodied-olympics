@@ -22,7 +22,14 @@
                              stance: the walker's legs, the role's ready pose robots.placed_pose, the soles on the
                              ground).
 
-Both models are self-contained files (bodies/gpu/model.py: collision meshes inline, visual meshes dropped; the same
+  seat/g1_field_twin.xml     the match's whole world (scene.scene_xml without the looks): the nine robots, the ball,
+                             the bat, the ground, the fence and the backstop net, the bat's equalities and the ball's
+                             holds (inactive), every geom's contact bits as scene.contact_bits sets them written into
+                             the file. One change for MuJoCo Warp: the ball's condim-6 pairs with the fence and the
+                             net get a rolling friction of ROLL_MIN (0 in the match; docs/gpu_training_kit.md section
+                             7: NaN risk). The robots run the role chains above (seat/field_gpu.py merges them).
+
+All models are self-contained files (bodies/gpu/model.py: collision meshes inline, visual meshes dropped; the same
 physics, checked). Run from the repository root with the match's MuJoCo (the sport's image):
 python3 sports/baseball/seat/make_twin.py
 """
@@ -50,6 +57,8 @@ from bodies import selfcollision as SC  # noqa: E402
 SLOTS = {"batter": R.BATTER, "fielder": R.FIELDERS[0]}   # the match's slot whose robot each twin is
 MODEL = {r: os.path.join(HERE, f"g1_{r}_twin.xml") for r in SLOTS}
 CHAIN = {r: os.path.join(HERE, f"g1_{r}_chain.json") for r in SLOTS}
+FIELD_MODEL = os.path.join(HERE, "g1_field_twin.xml")
+ROLL_MIN = 1e-5                                          # the field twin's least rolling friction on condim-6 pairs
 GROUPS = ("legs", "waist", "arms")
 SENSE_SEED = 0                                           # the match's joint sensing seed (match.py: cfg.seed)
 
@@ -121,6 +130,87 @@ def model_xml(role: str) -> str:
             "collision meshes inline; Unitree G1 model: BSD-3-Clause, MuJoCo Menagerie) -->\n" + out + "\n")
 
 
+def field_match_xml() -> str:
+    """The match's world as World builds it (scene.scene_xml(9, looks=False), scene.contact_bits on the compiled model),
+    the bits written into the file's geoms."""
+    xml = S.scene_xml(R.N, looks=False)
+    m0 = mujoco.MjModel.from_xml_string(xml)
+    m1 = mujoco.MjModel.from_xml_string(xml)
+    S.contact_bits(m1, R.N)
+    root = ET.fromstring(xml)
+    els = {el.get("name"): el for el in root.iter("geom") if el.get("name")}
+    for g in range(m1.ngeom):
+        b0 = (int(m0.geom_contype[g]), int(m0.geom_conaffinity[g]))
+        b1 = (int(m1.geom_contype[g]), int(m1.geom_conaffinity[g]))
+        if b0 == b1:
+            continue
+        name = mujoco.mj_id2name(m1, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+        if name not in els:
+            raise RuntimeError(f"geom {g} ({name!r}) gets contact bits but has no named element")
+        els[name].set("contype", str(b1[0]))
+        els[name].set("conaffinity", str(b1[1]))
+    root.set("model", "baseball_field_twin")
+    return ET.tostring(root, encoding="unicode")
+
+
+def roll_min(xml: str) -> str:
+    """ROLL_MIN on every condim-6 pair whose rolling friction is below it (the field twin's one change)."""
+    root = ET.fromstring(xml)
+    for el in root.iter("pair"):
+        if el.get("condim") == "6" and el.get("friction"):
+            f = [float(x) for x in el.get("friction").split()]
+            if len(f) == 5 and min(f[3], f[4]) < ROLL_MIN:
+                f[3], f[4] = max(f[3], ROLL_MIN), max(f[4], ROLL_MIN)
+                el.set("friction", " ".join(f"{x:g}" for x in f))
+    return ET.tostring(root, encoding="unicode")
+
+
+def spread(m) -> np.ndarray:
+    """A qpos of the field model with the robots apart (robot i's pelvis at (3 i, 0, 0.8), joints at 0) and the ball
+    falling at (-2, 5, 0.5): qpos0 stacks the nine robots on each other (1567 contacts at once, chaotic)."""
+    q = m.qpos0.copy()
+    for j in range(m.njnt):
+        if m.jnt_type[j] != mujoco.mjtJoint.mjJNT_FREE:
+            continue
+        name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.jnt_bodyid[j]))
+        a = int(m.jnt_qposadr[j])
+        if name == "ball":
+            q[a:a + 3] = (-2.0, 5.0, 0.5)
+        elif name.endswith("pelvis"):
+            q[a:a + 3] = (3.0 * int(name[1:name.index("_")]), 0.0, 0.8)
+    return q
+
+
+def same_field(xml_a: str, xml_b: str, steps: int = 200) -> list[str]:
+    """bodies/gpu/model.same_physics's model check, and both stepped identically from spread() for `steps`."""
+    from bodies.gpu import model as TM
+    out = TM.same_physics(xml_a, xml_b, steps=0)
+    if out:
+        return out
+    a, b = mujoco.MjModel.from_xml_string(xml_a), mujoco.MjModel.from_xml_string(xml_b)
+    da, db = mujoco.MjData(a), mujoco.MjData(b)
+    da.qpos[:], db.qpos[:] = spread(a), spread(b)
+    for _ in range(steps):
+        mujoco.mj_step(a, da)
+        mujoco.mj_step(b, db)
+    d = float(np.abs(da.qpos - db.qpos).max())
+    return [f"qpos after {steps} steps differs by {d:.3g}"] if d > 1e-9 else []
+
+
+def field_xml() -> str:
+    from bodies.gpu import model as TM
+    xml = field_match_xml()
+    out = TM.self_contained(xml)
+    bad = same_field(xml, out)
+    if bad:
+        raise RuntimeError(f"the self-contained model differs from the match's: {bad}")
+    return ("<!-- The baseball match's world for the GPU training kit: the nine Unitree G1s, the ball, the bat, the "
+            "ground, the fence and the backstop net (sports/baseball/scene.py scene_xml without the looks, contact bits "
+            "of scene.contact_bits; the ball's pairs with the fence and the net at a rolling friction of 1e-5, 0 in the "
+            "match; generated by sports/baseball/seat/make_twin.py, collision meshes inline; Unitree G1 model: "
+            "BSD-3-Clause, MuJoCo Menagerie) -->\n" + roll_min(out) + "\n")
+
+
 def rig_of(m, role: str):
     """The match's rig and open-control arbiter of `role` on model m (g1team.Players: the rig with the players'
     walker, set_control: OwnLegs with the joint sensing of slot i's stream), placed as Players.place places a robot
@@ -164,6 +254,10 @@ def main():
         m = mujoco.MjModel.from_xml_path(MODEL[role])
         print(f"wrote {MODEL[role]} (nbody {m.nbody}, nu {m.nu}, timestep {m.opt.timestep}) and {CHAIN[role]} "
               f"({c.summary()})")
+    with open(FIELD_MODEL, "w") as fh:
+        fh.write(field_xml())
+    m = mujoco.MjModel.from_xml_path(FIELD_MODEL)
+    print(f"wrote {FIELD_MODEL} (nbody {m.nbody}, nv {m.nv}, nu {m.nu}, ngeom {m.ngeom}, neq {m.neq})")
 
 
 if __name__ == "__main__":
