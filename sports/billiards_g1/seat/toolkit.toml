@@ -32,12 +32,12 @@ name = "stroke_stage"
 kind = "library"
 file = "/opt/robot/stage.py"
 source = "stage.py"
-sha256 = "96fe806af516bd5fd8480708ac9061dd9ca0c90a32c415ffd56319cf45fcd89e"
+sha256 = "5f1b1d4692c641c195c7e3f78fbe38ba9d29f49cd7f58476aa7f764ede62d01c"
 version = "billiards_g1-5"
 module = "stage"
 api = ["the match's stroke stage (MuJoCo, 1 ms steps): world_xml(bridge) the stroke scene's MJCF (the 7-ft table, the 16 balls as mocap bodies, the cue welded in the right hand with the pivot PIVOT (inactive), the bridge in the left, the G1); the cue's, the bridges' and the table's geometry and holds (cue_xml, bridge_xml, cue_hold(bridge, grip_m), bridge_hold, GRIP, CARRY_ARMS, carry(bridge))",
        "world(bridge).place(stance, pos, grip_m): the robot standing ready in CARRY at a stance (x, y, yaw rad), the balls at pos; legal_stance(stance, bridge, grip_m), check_plan(...): the low level's checks",
-       "run(pos, bridge, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, ext_m, controller): a stroke as the match runs it (the rows to the arbiter as plans, the hand's finger closing over the seated cue and the grip loosening to the pivot (World.loosen), controller.step(sensors) every controller.period steps) and its measurement at the tip-ball contact (V0, phi, theta, a, b, touched, fell): the same commands give the same stroke, bit for bit"]
+       "run(pos, bridge, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, ext_m, controller): a stroke as the match runs it (the stance rounded as the match rounds a command's: match_stance; the rows to the arbiter as plans, the hand's finger closing over the seated cue and the grip loosening to the pivot (World.loosen), controller.step(sensors) every controller.period steps) and its measurement at the tip-ball contact (V0, phi, theta, a, b, touched, fell): the same commands give the same stroke, bit for bit"]
 license = "the repository's"
 
 [[tools]]

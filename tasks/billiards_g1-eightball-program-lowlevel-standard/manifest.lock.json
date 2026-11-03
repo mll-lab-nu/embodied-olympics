@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:b81d595fc9a0361ce9aa567e12016d05013f38d2ffd3111789d126bdbf035957",
+   "digest": "sha256:299d14552f3a93dc57dc2b29c7cababd10deb192900bc131b51e60bb9a188296",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
@@ -34,11 +34,11 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:366253f90872218d165daa292aa3c7fdf48b061f44cedddad07e851711bb51d0",
+   "digest": "sha256:93293c9907d4f88731e9c199d74415983c600018814aa8d031c4e5624d4648d0",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:8aa64748951c3f37e61713211f1bfeccf0e1613d79d9fac38a21a4d1b7fc4b1e",
+   "digest": "sha256:96a2caf89347e1b9619f851d83103b633e08d6c870309a95eadbeda79f4226c7",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
@@ -48,7 +48,7 @@
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:5a4a399f19346af35682974f5e413ae0e8878a642e3b0662a4611c9ac7e2e4ce",
+   "digest": "sha256:b4da4bda960278f3a83c1792d330800a94acb0e5789ae917b8a3c04d59a8fe9d",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
