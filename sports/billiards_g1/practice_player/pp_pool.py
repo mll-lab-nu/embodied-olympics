@@ -1,17 +1,35 @@
-"""The practice player's candidates rehearsed side by side (mode strong, MODES workers): worker processes, each with
-its own stroke builder (pp_stroke.Builder), each candidate one pp_stroke.plan_shot in a worker. The player hands its
-candidates in rank order and reads their results in that order (Pool.ordered): what it sends does not depend on
-which worker finished first. A worker counts its own pp_stroke.WORK; each result carries the work it took.
+"""The practice player's candidates rehearsed side by side (mode strong: MODES workers at most, one a core it may use,
+none on one core): worker processes, each with its own stroke builder (pp_stroke.Builder), each candidate one
+pp_stroke.plan_shot in a worker. The player hands its candidates in rank order and reads their results in that order
+(Pool.ordered): what it sends does not depend on which worker finished first. A worker counts its own
+pp_stroke.WORK; each result carries the work it took.
 """
 from __future__ import annotations
 
 import concurrent.futures as cf
 import multiprocessing as mp
+import os
 
 import pp_plan as P
 import pp_stroke as K
 
 _B = None                                           # the worker's stroke builder
+
+
+def cores():
+    """The cores this process may use: its CPU affinity, and fewer under its cgroup's CPU quota (a container's
+    cpus: cgroup v2 cpu.max, v1 cpu.cfs_quota_us)."""
+    n = len(os.sched_getaffinity(0))
+    for f, g in (("/sys/fs/cgroup/cpu.max", None), ("/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
+                                                     "/sys/fs/cgroup/cpu/cpu.cfs_period_us")):
+        try:
+            q, per = open(f).read().split() if g is None else (open(f).read().strip(), open(g).read().strip())
+        except (OSError, ValueError):
+            continue
+        if q not in ("max", "-1"):
+            n = min(n, max(1, int(q) // int(per)))
+        break
+    return n
 
 
 def _init(cfg):

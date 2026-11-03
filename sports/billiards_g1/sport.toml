@@ -391,8 +391,9 @@ looks = 12                            # head-camera looks a turn (it takes 6: bo
 timeout_s = 240                       # one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's
                                       # stroke stage within a work budget (pp_player.MODES work: strong 100, l1 60 inverse-kinematics
                                       # builds and stage runs, then a rescue's 40) and a wall-clock cap (MODES wall: strong 105 s, l1 180 s)
-resources = { cpus = 4, memory = "4g", pids = 64 }   # mode strong rehearses 4 candidates side by side (pp_pool: 4 worker
-                                      # processes, its turn about 4 x faster; cluster A one core: 147 s a turn on average); l1 uses one
+resources = { cpus = 1, memory = "2g", pids = 64 }   # one core: the duel's machine plan (2 seats x 16 + world 12 + system 2
+                                      # + 2 practice players) is 48 of 48 vCPU (11-03, task 39). Given more cores, mode strong
+                                      # rehearses its candidates side by side, one worker process a core (pp_pool, up to 4)
 toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
 truth_state = true                    # C3 11-02: mode strong, in a practice world with opponent practice_player, its own
                                       # seat (never yours) reads every ball's true position and its own coming shot's

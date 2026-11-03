@@ -68,7 +68,8 @@ TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to t
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
                                                     # (mode strong: MODES rescue_s)
 BIAS_N, BIAS_MIN = 8, 3                             # first rehearsals' aim misses a bridge's bias is the median of
-WORKERS = os.environ.get("PP_WORKERS")              # worker processes (MODES workers), for a machine with fewer cores
+WORKERS = os.environ.get("PP_WORKERS")              # worker processes (else MODES workers at most, one a core it may
+                                                    # use: pp_pool.cores; one: none, its candidates rehearsed here)
 NEAR_DEG = 2.0                                      # deg: a candidate this near a stroke that could not be built
                                                     # (from the same place) is not tried
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
@@ -112,7 +113,7 @@ class Player:
             self.wall = float(WALL_S) if WALL_S else self.M["wall"]
             cfg = {k: self.M[k] for k in ("hand_above", "side", "cue_above", "merge")}
             K.configure(**cfg)
-            n = int(WORKERS) if WORKERS else self.M["workers"]
+            n = int(WORKERS) if WORKERS else min(self.M["workers"], Q.cores())
             if self.pool is not None:
                 self.pool.ex.shutdown(cancel_futures=True)
             self.pool = Q.Pool(n, cfg) if n > 1 else None
