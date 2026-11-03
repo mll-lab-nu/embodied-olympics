@@ -567,9 +567,10 @@ class BasketballMatch(MatchBase):
         }
 
     def failsafe(self, seat, mode="park"):
-        """eo-world/1 safe_action on_exit (sport.toml [safe_action.engineer] park; any mode): the robots of a side that
-        left a match that goes on stand on the walking policy at once (never zero torque); the Host applies and logs
-        it as the seat's command row."""
+        """eo-world/1 safe_action on_exit (sport.toml [safe_action.engineer] hold; any mode): the internal park command,
+        which apply() carries out (the seat's robots hold every joint's last target by plain PD at the gains in force:
+        never zero torque, no walker; a FALCON-offered study seat's robots stand on the walker); the Host applies and
+        logs it as the seat's command row."""
         return dict(PARK)
 
     # ---------------------------------------------------------------- referee

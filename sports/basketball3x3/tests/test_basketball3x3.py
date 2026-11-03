@@ -3,6 +3,7 @@ after the generic suite), the B9 / B10 feasibility tests and the layer-C tests C
 data). Run alone: python3 -m core.testkit tests sports/basketball3x3/plugin.py (in the sport's image), or pytest."""
 
 import ast
+import json
 import importlib.util
 import math
 import os
@@ -79,9 +80,16 @@ TEAM = MatchConfig(
     action_level="low",
     sides=dict(F["sides"]),
 )
+# low-15: an Engineer seat's robots have no walker (E32). The referee's tests (D2, D6, D11, D19, D5: what is called, not
+# who balances the robots) stand and walk the robots on the platform's FALCON instead, in the in-process study mode
+# (MatchConfig.params walker = the sport's walker: plugin.task_walker), as every seat's robots did up to low-14.
+TEAM_W = MatchConfig(sport="basketball3x3", format="team", seats=tuple(F["seats"]), seed=1, first="A",
+                     action_level="low", sides=dict(F["sides"]), params={"walker": W.WALKER})
 
 MATCH = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low")
 DUEL = MatchConfig(sport="basketball3x3", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+MATCH_W = MatchConfig(sport="basketball3x3", format="match", seats=("A",), seed=1, first="A", level=1, action_level="low",
+                      params={"walker": W.WALKER})  # the study mode (TEAM_W)
 
 def _mod(path, name):
     spec = importlib.util.spec_from_file_location(f"{name}_{len(sys.modules)}", path)
@@ -214,19 +222,26 @@ def test_exploit_real_limits_hold():
 
 
 def test_exploit_fallen_commands_refused():
-    m, layer = SPORT.build(TEAM), SPORT.action_layer("low")
+    """E3 (D20, rule D, low-15): a fallen robot of the scripted team lies limp and its commands are refused (409) until
+    the next check ball places it; a fallen seat robot stays its program's (its commands are taken, nothing goes
+    limp) and nobody lifts it during live play."""
+    m, layer = SPORT.build(MATCH), SPORT.action_layer("low")
     w = m.w
-    i = w.idx["A2"]
-    w.d.qpos[w.rigs[i].fqadr + 2] = 0.3  # the pelvis on the floor
+    assert w.rule_d and set(w.plain) == {"A1", "A2", "A3"}
+    for r in ("A2", "B2"):
+        w.d.qpos[w.rigs[w.idx[r]].fqadr + 2] = 0.3  # the pelvis on the floor
     m.step()
-    assert w.fallen["A2"] is not None
-    try:
-        layer.parse("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]}, m, {})
-        raise AssertionError("a fallen robot's command was accepted")
-    except Refused as e:
-        assert e.code == 409
+    assert w.fallen["A2"] is not None and w.fallen["B2"] is not None
+    a2 = w.arbs[w.idx["A2"]]
+    assert a2.kp.max() > 0.0 and w.why_not("A2", {"type": "joints"}) is None  # the seat's: not limp, commands taken
+    q = [round(float(x), 4) for x in a2.q_b]
+    layer.parse("A", {"type": "joints", "q": q, "entity": "2"}, m, {})  # taken (no 409)
+    assert w.command("A2", {"type": "joints", "q": q}) == {}
+    assert w.arbs[w.idx["B2"]].kp.max() == 0.0 and "next check ball" in w.why_not("B2", {"type": "walk"})
     _run(m, int(W.GETUP_S / W.CONTROL_DT) + 2)
-    assert w.fallen["A2"] is None and w.height(i) > 0.6
+    if not w.stopped:
+        assert w.fallen["B2"] is not None  # nobody lifted it during live play
+    assert not any(e["ev"] == "get_up" for e in w.events)
 
 
 def test_exploit_hand_rules():
@@ -325,7 +340,7 @@ def test_exploit_travelling_and_clearing():
     """E5: walking with the ball is dribbling (D19); stopped, its dribble has ended and walking on is travelling;
     switching hands does not begin a new hold; an opponent's closed hand takes a dribbled ball, not a held one; a
     basket scored before the ball was cleared does not count."""
-    m = SPORT.build(TEAM)
+    m = SPORT.build(TEAM_W)
     w = m.w
     for k, r in enumerate(("A2", "A3", "B1", "B2", "B3")):  # out of the holder's way
         w.place(r, 3.2, -2.4 + 1.2 * k, 0.0)
@@ -345,7 +360,7 @@ def test_exploit_travelling_and_clearing():
     _run(m, 250)
     assert w.stopped and w.stopped["kind"] == "violation" and w.stopped["why"] == "travelling", w.stopped
     for state, taken in (("held", False), ("dribbling", True)):  # a closed opponent palm at the ball
-        m3 = SPORT.build(TEAM)
+        m3 = SPORT.build(TEAM_W)
         w3 = m3.w
         _run(m3, LIVE + 5)
         w3.hold_state = state
@@ -355,7 +370,7 @@ def test_exploit_travelling_and_clearing():
         w3._grip_catch()
         assert (w3.holder == "B2") == taken, (state, w3.holder)
     assert any(e["ev"] == "steal" and e["robot"] == "B2" for e in w3.events) and w3.possession == "B"
-    m2 = SPORT.build(TEAM)
+    m2 = SPORT.build(TEAM_W)
     w2 = m2.w
     w2.possession, w2.cleared = "B", True  # the defence gains the ball inside the arc
     w2._new_possession("A", "A1")
@@ -374,11 +389,11 @@ def test_exploit_stalling_and_loose_balls():
     the check ball is live: D3 dropped in low-10); a ball dropped and left lying is a held ball after 10 s (D11), not
     before (no dead ball on the floor any more); a ball off the court changes sides."""
     assert W.SHOT_CLOCK_S == 12.0
-    m = SPORT.build(TEAM)
+    m = SPORT.build(TEAM_W)
     _run(m, LIVE + int(W.SHOT_CLOCK_S / W.CONTROL_DT) + 5)
     assert m.w.stopped and m.w.stopped["why"] == "shot_clock" and m.w.score == {"A": 0, "B": 0}
     assert abs(m.w.stopped["k"] - (m.w.live_k + int(W.SHOT_CLOCK_S / W.CONTROL_DT))) <= 1, (m.w.stopped, m.w.live_k)
-    m2 = SPORT.build(TEAM)
+    m2 = SPORT.build(TEAM_W)
     w2 = m2.w
     _run(m2, LIVE)
     w2.command("A1", {"type": "grip", "right": "open"})  # the ball dropped and left lying
@@ -392,7 +407,7 @@ def test_exploit_stalling_and_loose_balls():
     assert not w2.stopped and w2.holder is None and w2.ball_pos()[2] < 0.4, (w2.stopped, w2.ball_pos())  # live
     _run(m2, int(0.5 * W.LOOSE_S / W.CONTROL_DT) + 10)
     assert w2.stopped and w2.stopped["kind"] in ("held_ball", "out_of_bounds"), w2.stopped
-    m3 = SPORT.build(TEAM)
+    m3 = SPORT.build(TEAM_W)
     w3 = m3.w
     w3.release_all()
     w3.d.qpos[w3.bq : w3.bq + 3] = (1.0, W.C.HALF_W + 0.3, W.C.BALL_R)
@@ -470,9 +485,11 @@ def test_exploit_toolkit_is_the_manifest():
         imps |= {(n.module or "").split(".")[0] for n in tree.body if isinstance(n, ast.ImportFrom)}
         assert not imps & {"world", "plugin", "court", "falcon", "core", "builtin_players", "skill_api"}, (f, imps)
     seat = DECL["seat"]["low"]["files"]  # the robot library the practice simulator imports is in the seat
-    for f in ("__init__.py", "control/opencontrol.py", "control/arbiter.py", "servo.py", "unitree_g1/body.py",
-              "unitree_g1/falcon.py", "unitree_g1/policy/falcon_g1_29dof.npz"):
+    for f in ("__init__.py", "control/opencontrol.py", "control/arbiter.py", "servo.py", "unitree_g1/body.py"):
         assert seat.get(f"/opt/ro/bodies/{f}") == f"../../bodies/{f}", f
+    # low-15 (C1 / C4): no walking policy in the seat: no FALCON code, parameters, weights or licence
+    assert not [k for k in seat if "falcon" in k.lower()] and DECL["seat"]["low"]["policies"] == []
+    assert not [t for t in DECL["modes"]["low"]["tools"] if t.startswith("falcon")]
     tb = _mod(HERE / "toolkit_build.py", "bb3_tkb")
     text, meshes = tb.robot_only_xml()
     assert (HERE / "seat" / "g1_robot_only.xml").read_text() == text
@@ -485,7 +502,7 @@ def test_exploit_toolkit_is_the_manifest():
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     from g1_practice import Practice
 
-    w = W.World(mode="solo")
+    w = W.World(mode="solo", plain=("A1",))
     # the same self-collision pairs as the match's robot (the geoms' names without the robot's prefix)
     pairs = lambda m, pre: sorted(
         (m.geom(int(m.pair_geom1[i])).name.removeprefix(pre), m.geom(int(m.pair_geom2[i])).name.removeprefix(pre))
@@ -518,7 +535,7 @@ def test_exploit_toolkit_is_the_manifest():
     assert w.last_throw is not None and P.release is not None
     assert abs(w.last_throw["speed"] - P.release["speed"]) < 1e-3, (w.last_throw, P.release)  # the world rounds to mm/s
     assert np.allclose(w.d.qpos[w.rigs[0].fqadr : w.rigs[0].fqadr + 3], P.d.qpos[P.fq : P.fq + 3], atol=1e-6)
-    w = W.World(mode="solo")  # the joints action and the walker: the same code path (the legs the player's), the
+    w = W.World(mode="solo", plain=("A1",))  # the joints action: the same code path (the legs the player's, no walker), the
     w.place("A1", 0.0, 0.0, 0.0)  # ball still held (once loose it touches only the hands here: the documented
     w.hand_ball("A1")  # difference)
     P = Practice(sensing_seed=w.sense_seed)
@@ -879,7 +896,7 @@ def test_exploit_sixteen_check_balls_in_turn():
     whatever the score (end_reason check_balls; no 11-point limit, no overtime); a first of B mirrors the order."""
     import dataclasses
 
-    m = SPORT.build(TEAM)
+    m = SPORT.build(TEAM_W)
     w = m.w
     assert w.schedule == ["A", "B"] * 8 and not hasattr(W, "GAME_S") and not hasattr(W, "OT_MAX_S")
     teams = []
@@ -932,7 +949,7 @@ def test_exploit_sixteen_check_balls_in_turn():
         sm = hooks.summary({"scores": m.scores(), "winner": w.winner, "final_fields": m.final_fields()}, {})
         assert sum(n for k, n in sm["stops"].items() if not k.startswith("end:")) == W.GAME_UNITS, sm["stops"]
         assert sm["stops"]["held_ball:loose ball"] == 3 and sm["stops"]["end:"] == 1, sm["stops"]  # (n = 7, 11, 15)
-    mb = SPORT.build(dataclasses.replace(TEAM, first="B"))
+    mb = SPORT.build(dataclasses.replace(TEAM_W, first="B"))
     assert mb.w.schedule == ["B", "A"] * 8 and mb.w.holder == "B1"
 
 
@@ -1015,7 +1032,7 @@ def test_exploit_holder_fall_on_an_opponents_approach():
     assert W.PUSH_PRE_S == 0.1 and W.PUSH_PRE_K == 5 and W.PUSH_SETTLE_K == LIVE
 
     def judge(fallen, va, own=0.2, h0="fallen", h1="same", holds_now=True, now_v=0.0):
-        m = SPORT.build(TEAM)
+        m = SPORT.build(TEAM_W)
         w = m.w
         w.release_all()
         w.place(fallen, 6.0, 1.0, math.pi)
@@ -1045,7 +1062,7 @@ def test_exploit_holder_fall_on_an_opponents_approach():
     st = judge("A1", 0.12, h0=None, h1="A1")  # the ball caught in the contact's step
     assert st and st["rule"] == "holder", st
     assert judge("A1", 0.12, h0="A2") is None  # held by a mate at the contact, its own only at the fall: relative
-    m = SPORT.build(TEAM)  # a game (E12's walk): A2 walks into B2, its contacts recorded with its approach speed
+    m = SPORT.build(TEAM_W)  # a game (E12's walk): A2 walks into B2, its contacts recorded with its approach speed
     w = m.w
     w.place("A2", 0.0, 2.0, 0.0)
     w.place("B2", 0.9, 2.0, math.pi)
@@ -1062,13 +1079,13 @@ def test_exploit_holder_fall_on_an_opponents_approach():
 
 def _pair_world(seed=1, ball=None, first="A"):
     """A game (TEAM) with A2 at (0, 2) facing +x and B2 1.1 m in front of it facing A2 (open court, away from the check
-    ball), every robot standing on FALCON and settled (LIVE + 1 steps); `ball`: the robot that holds the ball (else
+    ball), every robot standing on FALCON (TEAM_W) and settled (LIVE + 1 steps); `ball`: the robot that holds the ball (else
     the check ball's holder). No safe action: the tests command the world directly."""
     import dataclasses
 
     import mujoco
 
-    m = SPORT.build(dataclasses.replace(TEAM, seed=seed, first=first))
+    m = SPORT.build(dataclasses.replace(TEAM_W, seed=seed, first=first))
     w = m.w
     m.silence_k = None
     w.place("A2", 0.0, 2.0, 0.0)
@@ -1414,7 +1431,7 @@ def test_exploit_holder_contact_is_a_foul():
     assert w.stopped is None, w.stopped
     # on the record (this world step's contacts, as _after_step judges them)
     def judge(va, holder="A1", h0="now", h1="same", age=0):
-        m = SPORT.build(TEAM)
+        m = SPORT.build(TEAM_W)
         w = m.w
         _run(m, LIVE + 1)
         if holder != "A1":
@@ -1450,7 +1467,7 @@ def test_exploit_holder_walking_into_a_defender_is_no_foul():
         if holder == "A2":
             m, w = _pair_world(seed=seed, ball="A2")
         else:  # the check ball itself: A1 holds the ball, B1 1.1 m in front of it
-            m = SPORT.build(dataclasses.replace(TEAM, seed=seed))
+            m = SPORT.build(dataclasses.replace(TEAM_W, seed=seed))
             w = m.w
             m.silence_k = None
             _run(m, LIVE + 1)
@@ -1713,34 +1730,33 @@ def test_exploit_joint_targets_saturated_and_counted():
     assert m.final_fields()["saturation"]["A2"]["range"]["left_knee_joint"] == sat["range"]["left_knee_joint"]
 
 
-def test_exploit_legs_commandable_walker_recorded():
-    """E25: every joint is the player's, the walker optional: 29 joint targets take the legs from FALCON (which then runs
-    in the shadow, its leg targets in the observation), a walk gives them back at once; the walker's use is recorded per
-    robot over the whole match (final_fields walker_usage), across the referee's placements."""
+def test_exploit_legs_the_players_no_walker_share():
+    """E25 (low-15): every joint is the player's and no walker ever has a seat robot's legs: from a placement the
+    platform's plain hold holds every group until the player's commands replace it (29 targets: every group); the legs'
+    owners are recorded per robot over the whole match (final_fields walker_usage: FALCON's share 0 for every seat
+    robot), across the referee's placements."""
     m = SPORT.build(TEAM)
     w = m.w
     layer = SPORT.action_layer("low")
     i = w.idx["A2"]
     arb = w.arbs[i]
     _run(m, 5)
-    assert arb.owner == {"legs": "walk", "waist": "hold", "arms": "hold"}
-    m.apply("A2", layer.parse("A2", {"type": "joints", "q": arb.q_b.tolist(), "kp": 300.0, "kd": 6.0}, m, {}))
+    assert arb.owner == {"legs": "plan", "waist": "plan", "arms": "plan"} and arb.on_platform_hold() == "plain:placement"
+    assert m.observe("A2")["robot"]["walker"] == {"name": "none", "active": False, "targets": None, "offered": False}
+    kp, kd = [500.0] * 12 + [300.0] * 17, [10.0] * 12 + [6.0] * 17
+    m.apply("A2", layer.parse("A2", {"type": "joints", "q": arb.q_b.tolist(), "kp": kp, "kd": kd}, m, {}))
     _run(m, 10)
-    st = m.observe("A2")["robot"]
-    assert st["owners"] == {"legs": "plan", "waist": "plan", "arms": "plan"} and not st["walker"]["active"]
-    assert len(st["walker"]["targets"]) == 12 and w.height(i) > 0.6  # the walker in the shadow; standing on our PD
-    m.apply("A2", layer.parse("A2", {"type": "walk", "v": [0.0, 0.0, 0.0]}, m, {}))
-    m.step()
-    assert arb.owner["legs"] == "walk" and m.observe("A2")["robot"]["walker"]["active"]
-    _run(m, 5)
+    assert arb.on_platform_hold() is None and arb.k_walk == 0 and w.height(i) > 0.6  # our stiff row holds it
     u = m.final_fields()["walker_usage"]["A2"]
-    assert u["used"] and u["agent_steps"] == 20 and u["switches"] == 2 and 0 < u["walker_share"] < 1, u
+    assert u["walker_share"] == 0.0 and not u["used"], u
     steps = u["steps"]
     w.place("A2", 0.0, 2.0, 0.0)  # a placement resets the arbiter's own log: the match's record keeps it
     m.step()
     u2 = m.final_fields()["walker_usage"]["A2"]
-    assert u2["steps"] == steps + W.ARB_STEPS and u2["agent_steps"] == 20, u2
-    assert m.final_fields()["walker_usage"]["B1"]["agent_steps"] == 0
+    assert u2["steps"] == steps + W.ARB_STEPS and u2["walker_share"] == 0.0, u2
+    ff = m.final_fields()
+    assert ff["plain_hold_steps"]["A2"]["placement"] >= 6 and all(
+        ff["walker_usage"][r]["walker_share"] == 0.0 for r in W.ROBOTS)
 
 
 def test_exploit_no_ground_truth_at_the_joint_level():
@@ -2079,8 +2095,9 @@ def _run_world(w, s):
 def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
     """The reference's walk-in shot (low-11) in the solo world, played by builtin_players.Reference itself on a team
     seat's /spec and its own state (it holds the ball: no image is needed): the holder placed at (r, ang) facing the
-    ring + yerr, the ball in its right hand; the player called every 5 world steps (core/local.py's tick) from `off`
-    steps after the placement, so its program starts PLACE_S + off steps after it (the phase its data has); every
+    ring + yerr, the ball in its right hand; low-15: its robot the world's plain robot (no walker: it walks on its own
+    FALCON) and the player called every world step from `off` steps after the placement (its walker needs a legs
+    plan each step; up to low-14 every 5 steps, core/local.py's tick, its program then starting PLACE_S + off); every
     command through the low level's checks; the referee's live_in_s as a game's (the solo world places no check
     ball). Returns (basket, the first fall's time or None, the release event, the walk-in run (program, phase), the
     program's path's least distance from the defender's nominal spot)."""
@@ -2091,7 +2108,7 @@ def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
 
     spec = local.seat_spec(SPORT, TEAM, "A1", plugin=PLUGIN)
     x, y = r * math.cos(ang), r * math.sin(ang)
-    w = W.World(mode="solo")
+    w = W.World(mode="solo", plain=("A1",))
     w.place("A1", x, y, math.atan2(-y, -x) + yerr)
     w.hand_ball("A1")
     if jitter_seed is not None:
@@ -2110,7 +2127,7 @@ def _walk_in_shot(r, ang, yerr, off=0, jitter_seed=None):
     mm, p = _M(w), bp.Reference(spec, "A1", 1)
     run, t_stop, clear = None, None, None
     while w.t() < (t_stop if t_stop is not None else W.CHECK["live_s"] + W.SHOT_CLOCK_S):
-        if (w.k - off) % 5 == 0:
+        if w.k >= off:
             ref = w.referee("A")
             ref["live_in_s"] = round(max(0.0, W.CHECK["live_s"] - w.t()), 2)
             st = w.self_state("A1")
@@ -2518,53 +2535,39 @@ def test_termination_bounds_follow_the_rules():
     assert winners == {"A", "B"}
 
 
-def test_exploit_safe_action_stands_on_the_walker():
-    """E21 ([safe_action.engineer]): a silent seat's robots finish the rows of their legs / waist (a plan's or a joints
-    command's) and then stand on the walking policy (the legs to the walker, walk 0; under open control the waist and
-    the arms hold their targets, the hands are kept; the next command takes over); a side that left stands at once
-    (Match.failsafe park); a player cannot send park. (The silence window is shortened to 10 steps here: the rule is the
-    same.)"""
+def test_exploit_safe_action_holds_the_last_targets():
+    """E21 ([safe_action.engineer], low-15): a silent seat's robots keep the commands in force (hold_last: nothing is
+    issued for them, past the 2 s window too); a side that left holds every joint's last target by plain PD at the
+    gains in force (park, carried out by apply: no walker, never zero torque; counted: plain_holds exit,
+    plain_hold_steps exit); a player cannot send park."""
     G = type(SPORT).build.__globals__  # the plugin module's names (load_plugin does not register the module)
     sa = DECL["safe_action"]["engineer"]
-    assert (sa["on_silence"], sa["on_exit"]) == ("finish_then_ready", "park") and G["SILENCE_S"] == 2.0
-    assert "2 s of world time" in sa["text"]
+    assert (sa["on_silence"], sa["on_exit"]) == ("hold_last", "hold") and G["SILENCE_S"] == 2.0
+    assert "1.1-1.3 s" in sa["text"] and "never zero torque" in sa["text"]
     m = SPORT.build(TEAM)
     w = m.w
     assert m.silence_k == 100
     m.silence_k = 10
-    i1, i2, i3 = w.idx["A1"], w.idx["A2"], w.idx["A3"]
+    layer = SPORT.action_layer("low")
+    i1 = w.idx["A1"]
     a1 = w.arbs[i1]
-    L = w.arbs[i3].GROUPS["legs"]
-    UP = np.r_[a1.GROUPS["waist"], a1.GROUPS["arms"]]
-    _run(m, 2)
-    m.apply("A2", {"type": "walk", "v": [0.4, 0.0, 0.0]})
-    rows = [[float(x) for x in w.d.qpos[w.arbs[i3].qadr][L]]] * 25  # the legs held where they are for 0.25 s
-    assert "refused" not in m.apply("A3", {"type": "plan", "groups": ["legs"], "q": rows})
-    q1 = a1.q_b.copy()  # open control: 29 joint targets for 0.3 s (the legs, the waist and the arms the player's)
-    j1 = SPORT.action_layer("low").parse("A1", {"type": "joints", "q": [q1.tolist()] * 30, "kp": 300.0, "kd": 6.0}, m, {})
+    q1 = a1.q_b.copy()
+    j1 = layer.parse("A1", {"type": "joints", "q": [q1.tolist()] * 3, "kp": 500.0, "kd": 10.0}, m, {})
     assert "refused" not in m.apply("A1", j1)
-    arms3 = w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]].copy()
-    hands3 = w.hands[i3].copy()
-    k0 = w.k
-    _run(m, 9)
-    assert w.arbs[i2].cmd_req[0] > 0.3 and w.arbs[i3].owner["legs"] != "walk"  # not silent yet
-    _run(m, 2)
-    assert not w.arbs[i2].cmd_req.any() and w.arbs[i2].owner["legs"] == "walk", w.arbs[i2].owner
-    assert w.arbs[i3].owner["legs"] != "walk" and "A3" not in m.stood["A3"]  # its legs' rows still run
-    assert a1.owner == {"legs": "plan", "waist": "plan", "arms": "plan"} and "A1" not in m.stood["A1"]  # its rows too
-    _run(m, 25 - (w.k - k0) + 2)
-    assert "A3" in m.stood["A3"] and not w.arbs[i3].cmd_req.any() and w.arbs[i3].owner["legs"] == "walk"
-    assert np.allclose(w.arbs[i3].q_b[w.arbs[i3].GROUPS["arms"]], arms3) and (w.hands[i3] == hands3).all()
-    assert "A1" in m.stood["A1"] and a1.owner == {"legs": "walk", "waist": "plan", "arms": "plan"}, a1.owner
-    assert not a1.cmd_req.any() and np.allclose(a1.q_b[UP], q1[UP]) and w.height(i1) > 0.6  # waist, arms held
-    m.apply("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]})  # the next command takes over
-    _run(m, 1)
-    assert w.arbs[i2].cmd_req[0] > 0.2 and not m.stood["A2"]
-    # on exit: park, at once, every robot of the seat (never a player's command)
-    assert m.failsafe("A2", "park") == {"type": "park"}
-    assert m.apply("A2", m.failsafe("A2", "park")) == {"parked": [2]} and not w.arbs[i2].cmd_req.any()
+    _run(m, 30)  # silent well past the window (10 steps here): nothing is issued for its robots
+    assert not m.stood["A1"] and a1.owner == {"legs": "plan", "waist": "plan", "arms": "plan"}
+    assert a1.on_platform_hold() is None and np.allclose(a1.q_b, q1) and a1.kp[0] == 500.0
+    assert w.height(i1) > 0.6 and a1.k_walk == 0
+    # on exit: every joint holds its last target by plain PD at the gains in force (never a player's command)
+    assert m.failsafe("A1", "hold") == {"type": "park"}
+    assert m.apply("A1", m.failsafe("A1", "hold")) == {"parked": [1]}
+    assert a1.on_platform_hold() == "plain:exit" and a1.kp[0] == 500.0 and np.allclose(a1.q_b, q1)
+    m.step()
+    ff = m.final_fields()
+    assert ff["plain_holds"]["exit"]["A1"] == 1 and ff["plain_hold_steps"]["A1"]["exit"] >= 1
+    assert ff["walker_usage"]["A1"]["walker_share"] == 0.0
     try:
-        SPORT.action_layer("low").parse("A2", {"type": "park"}, m, {})
+        layer.parse("A2", {"type": "park"}, m, {})
         raise AssertionError("park is not a player's command")
     except Refused:
         pass
@@ -3134,105 +3137,160 @@ def test_duel_legs_mirror_when_the_seats_swap():
         assert wa.hand_rng["A"].standard_normal() == wb.hand_rng["B"].standard_normal()
 
 
-def test_exploit_no_walker_task_refuses_the_walking_service():
-    """E32: a task without the walking service ([[tasks]] walker = "none"; the owner's test matrix of 2026-10-28):
-    the task is found by the TaskSpec's id (or variant_of; MatchConfig.params walker in process); the entrant's walk, a
-    joints command's walk and release legs are refused (400) and counted per robot, everything else is accepted (29
-    targets take the legs, plans, the arms' release); its robots' observation shows no walker leg targets and /spec
-    says it; the platform keeps FALCON (a placement stands the robot on it, the safe action and park stand a seat's
-    robots on it, the scripted team walks); the world is the walker task's (the same commands, the same digest)."""
+def test_exploit_the_seat_has_no_walking_service():
+    """E32 (low-15, STANDARDS C4): the Engineer seat gets no walking service ([modes.low] seat_walker none; no task
+    overrides it): walk, a joints command's walk and release (any group) are refused (400) and counted per robot; the
+    action layer offers neither (seat_schema); /spec and the observation show no walker; the seat's robots are the
+    world's plain robots (FALCON never steps for them); the scripted team keeps FALCON; MatchConfig.params walker
+    gives the in-process study mode (the sport's walker for the seat, as up to low-14)."""
     import dataclasses
-    import json as _json
-
-    from core import taskspec
-    from core.sport import parse_action
 
     G = type(SPORT).build.__globals__
-    none_ids = sorted(t["id"] for t in DECL["tasks"] if t.get("walker") == "none")
-    assert none_ids == ["basketball3x3-match-program-walker-none-standard",
-                        "basketball3x3-match-program-walker-none-tier-gpu-standard"]
-    assert all(t["format"] == "match" for t in DECL["tasks"] if t.get("walker") is not None)
-    assert G["TASK_WALKER"] == {i: "none" for i in none_ids} and G["WALKERS"] == (W.WALKER, "none")
-    old = os.environ.get("RO_TASKSPEC")
-    try:  # the running task by its TaskSpec (the sim's taskspec.json: id, variant_of)
-        with tempfile.TemporaryDirectory() as tmp:
-            for i, (tid, var, want) in enumerate(((none_ids[0], None, "none"), (none_ids[1] + "__access-preparation",
-                                                                                  none_ids[1], "none"),
-                                                  ("basketball3x3-match-program-standard", None, W.WALKER))):
-                f = Path(tmp) / f"ts{i}.json"
-                f.write_text(_json.dumps({"schema": "ro-taskspec/1", "id": tid, "variant_of": var}))
-                os.environ["RO_TASKSPEC"] = str(f)
-                taskspec.reset()
-                m = SPORT.build(MATCH)
-                assert m.walker == want and m.walker_from == (f"task {var or tid}" if want == "none" else "sport")
-    finally:
-        if old is None:
-            os.environ.pop("RO_TASKSPEC", None)
-        else:
-            os.environ["RO_TASKSPEC"] = old
-        taskspec.reset()
-    assert SPORT.build(MATCH).walker == W.WALKER  # no TaskSpec: the sport's
+    assert DECL["modes"]["low"]["seat_walker"] == "none" and G["SEAT_WALKER"] == "none" and G["TASK_WALKER"] == {}
+    assert not [t for t in DECL["tasks"] if t.get("walker") is not None]
+    m = SPORT.build(MATCH)
+    w = m.w
+    assert m.walker == "none" and m.walker_from == "sport" and set(w.plain) == {"A1", "A2", "A3"} and w.rule_d
+    assert not (set(w.plain) & set(W.TEAM_ROBOTS["B"]))  # the scripted team: FALCON robots
+    layer = SPORT.action_layer("low")
+    sch = layer.schema(m, "A")
+    assert "walk" not in sch and "release" not in sch and "walk" not in sch["joints"]
+    for body in ({"type": "walk", "v": [0.3, 0.0, 0.0]}, {"type": "release", "group": "legs"},
+                 {"type": "release", "group": "arms"}, {"type": "release", "group": "waist"},
+                 {"type": "joints", "q": [0.0] * 17, "walk": [0.3, 0.0, 0.0]}):
+        try:
+            layer.parse("A", {**body, "entity": "2"}, m, {})
+            raise AssertionError(f"accepted: {body}")
+        except Refused as e:
+            assert e.code == 400 and "no walking or balance controller" in str(e), e
+    assert m.walker_refused == {"A2": 5}
+    layer.parse("A", {"type": "joints", "q": [0.0] * 17, "entity": "2"}, m, {})  # 17 targets: the legs keep the hold
+    layer.parse("A", {"type": "plan", "groups": ["arms"], "q": [[0.0] * 14], "entity": "2"}, m, {})
+    sp = SPORT.spec(MATCH, "A", m)
+    assert sp["robot"]["open_control"]["walker"] == "none" and sp["robot"]["open_control"]["walker_offered"] is False
+    assert "placement_hold" in sp["robot"] and "walker" not in sp["robot"] and "falls_rule_d" in sp["robot"]
+    assert sp["open_control"]["walker_offered"] is False and "1.1-1.3 s" in sp["open_control"]["walker_rule"]
+    assert "FALCON" not in json.dumps(sp["robot"]) and "walk" not in sp["act"].split(";")[0].replace("walking", "")
+    st = m.observe("A")["robots"]["2"]
+    assert st["walker"] == {"name": "none", "active": False, "targets": None, "offered": False}
+    _run(m, 20)
+    assert all(w.arbs[w.idx[r]].k_walk == 0 for r in ("A1", "A2", "A3"))  # FALCON never steps for a seat robot
+    assert all(w.arbs[w.idx[r]].k_walk > 0 for r in ("B1", "B2", "B3"))  # the scripted team's walker runs
+    assert m.final_fields()["walker"] == {"entrants": "none", "from": "sport"}
+    # the study mode: the sport's walker for the seat (in-process only; never a task's)
+    ms = SPORT.build(dataclasses.replace(MATCH, params={"walker": W.WALKER}))
+    assert ms.walker == W.WALKER and not ms.w.plain and not ms.w.rule_d
     try:
         SPORT.build(dataclasses.replace(MATCH, params={"walker": "unitree"}))
         raise AssertionError("a walker outside WALKERS")
     except ValueError:
         pass
-    layer = SPORT.action_layer("low")
-    cfg = dataclasses.replace(MATCH, params={"walker": "none"})
-    m = SPORT.build(cfg)
+
+
+def test_placement_hold_alone_falls_and_nobody_lifts():
+    """D24, D20 (low-15): with no command at all the seat's robots, held at the default gains from the placement (the
+    legs at Unitree's deployment PD), sink and fall (measured: the holder 1.10 s, the rest pose 1.34 s, seeds 1-6:
+    the texts say "about 1.1-1.3 s"); rule D: nobody lifts them during live play (no get_up after GETUP_S), they stay
+    their program's (no limp, commands taken), FALCON never steps; a robot of theirs that is up again counts as got
+    up; the scripted team's fallen robot lies limp and is not lifted either; the next check ball places all six
+    standing (D20, D5)."""
+    import dataclasses
+
+    import mujoco
+
+    m = SPORT.build(dataclasses.replace(MATCH, level=2))
     w = m.w
-    assert m.walker == "none" and m.walker_from == "params" and not m.walker_offered("A") and m.walker_offered("opponent")
-    _run(m, 3)
-    a2, a3 = w.arbs[w.idx["A2"]], w.arbs[w.idx["A3"]]
-    for body in ({"type": "walk", "v": [0.3, 0.0, 0.0], "entity": "1"}, {"type": "walk", "v": [0.0, 0.0, 0.0],
-                                                                          "entity": "1"},
-                 {"type": "joints", "walk": [0.0, 0.0, 0.0], "entity": "2"},
-                 {"type": "joints", "q": a2.q_b.tolist(), "walk": [0.2, 0.0, 0.0], "entity": "2"},
-                 {"type": "release", "group": "legs", "entity": "3"}):
-        try:
-            parse_action(layer, "A", body, m, {})
-            raise AssertionError(f"accepted {body}")
-        except Refused as e:
-            assert e.code == 400 and str(e) == G["NO_WALKER"] and len(str(e)) <= 200
-    assert m.walker_refused == {"A1": 2, "A2": 2, "A3": 1}
-    st = m.observe("A")["robots"]["2"]
-    assert st["walker"] == {"name": W.WALKER, "active": True, "targets": None, "offered": False}  # FALCON stands it
-    sp = SPORT.spec(cfg, "A", m)
-    assert sp["open_control"]["walker_offered"] is False and "no walking service" in sp["simulator"]
-    assert "refused" in sp["act"] and SPORT.spec(cfg, "B1", m)["open_control"]["walker_offered"] is True
-    q2 = a2.q_b.copy()  # accepted: 29 targets (the legs the player's), a legs plan, the arms' release
-    m.apply("A", parse_action(layer, "A", {"type": "joints", "q": q2.tolist(), "kp": 300.0, "kd": 6.0, "entity": "2"}, m,
-                              {}))
-    rows = [[float(x) for x in w.d.qpos[a3.qadr][a3.GROUPS["legs"]]]] * 5
-    m.apply("A", parse_action(layer, "A", {"type": "plan", "groups": ["legs"], "q": rows, "entity": "3"}, m, {}))
-    m.apply("A", parse_action(layer, "A", {"type": "release", "group": "arms", "entity": "1"}, m, {}))
-    _run(m, 2)
-    assert a2.owner["legs"] == "plan" and a3.owner["legs"] == "plan"
-    assert m.observe("A")["robots"]["2"]["walker"]["active"] is False
-    snap = m.platform_snapshot()["robots"][1]["robot"]["walker"]  # the scripted team keeps its walker
-    assert snap["offered"] is True and len(snap["targets"]) == 12
-    opp = m.platform_parse(1, {"type": "walk", "v": [0.3, 0.0, 0.0]})
-    assert opp is not None and opp["type"] == "walk"
-    w.place("A2", 3.0, 2.0, 0.0)  # the platform's placement: FALCON holds the robot standing again
-    assert a2.owner["legs"] == "walk"
-    assert m.apply("A", m.failsafe("A", "park")) == {"parked": [1, 2, 3]} and a3.owner["legs"] == "walk"
+    assert w.rule_d and w.holder == "A1"
+    fell = {}
+    for _ in range(250):
+        m.step()
+        for r in ("A1", "A2", "A3"):
+            if r not in fell and w.fallen[r] is not None:
+                fell[r] = w.k * W.CONTROL_DT
+    assert set(fell) == {"A1", "A2", "A3"} and all(0.8 <= t <= 2.0 for t in fell.values()), fell
+    assert abs(fell["A1"] - 1.10) < 0.05 and abs(fell["A2"] - 1.34) < 0.05, fell
+    assert all(w.fallen[r] is not None for r in ("A1", "A2", "A3"))  # 5 s, nobody lifted them (GETUP_S 3 s)
+    assert not any(e["ev"] == "get_up" for e in w.events)
+    a2 = w.arbs[w.idx["A2"]]
+    assert set(a2.owner.values()) == {"plan"} and a2.kp[0] > 0  # not limp: the program's
+    assert w.why_not("A2", {"type": "joints"}) is None
+    assert w.command("A2", {"type": "joints", "q": [float(x) for x in a2.q_b]}) == {}
+    i2 = w.idx["A2"]  # A2 up again (its program's work, here a teleport to the standing pose and one stiff row)
+    rig = w.rigs[i2]
+    rig.place(w.d, rig.rest, pos=(3.0, 6.0, 0.793), yaw=0.0)
+    w.d.qvel[:] = 0.0
+    mujoco.mj_forward(w.m, w.d)
+    kp, kd = a2.open_kp.copy(), a2.open_kd.copy()
+    kp[:12], kd[:12] = 500.0, 10.0
+    assert w.command("A2", {"type": "joints", "q": [float(x) for x in w.d.qpos[a2.qadr]], "kp": kp.tolist(),
+                            "kd": kd.tolist()}) == {}
+    for _ in range(5):
+        m.step()
+    assert w.fallen["A2"] is None and w.getups["A2"] == 1 and any(e["ev"] == "got_up" for e in w.events)
+    ib = w.idx["B2"]  # the scripted team: a fallen robot lies limp and nobody lifts it during live play
+    w._fall(ib)
+    assert w.arbs[ib].kp.max() == 0.0 and "next check ball" in w.why_not("B2", {"type": "walk"})
+    for _ in range(200):
+        m.step()
+        if w.stopped:
+            break
+    assert w.fallen["B2"] is not None
+    if not w.stopped:
+        w._stop("violation", restart="B", why="test")
+    m.resume()
+    assert all(w.fallen[r] is None for r in w.robots)  # the next check ball places all six standing
     ff = m.final_fields()
-    assert ff["walker"] == {"entrants": "none", "from": "params"} and ff["walker_refused"] == {"A1": 2, "A2": 2, "A3": 1}
-    # the world is the walker task's: the same accepted commands, the same digest (the refusal is never replayed)
-    digests = []
-    for c in (MATCH, cfg):
-        x = SPORT.build(c)
-        q = x.w.arbs[x.w.idx["A1"]].q_b.tolist()
-        x.apply("A", parse_action(layer, "A", {"type": "joints", "q": q, "kp": 300.0, "kd": 6.0, "entity": "1"}, x, {}))
-        _run(x, 20)
-        digests.append(x.state_digest())
-    assert digests[0] == digests[1]
+    assert ff["getting_up"]["A2"]["got_up"] == 1 and ff["getting_up"]["A1"]["down_s"] > 3.0
+    assert ff["getting_up"]["B2"]["down_s"] > 0.0
+    assert all(ff["walker_usage"][r]["walker_share"] == 0.0 for r in ("A1", "A2", "A3"))
 
 
-# ------------------------------------------------------------------------------------------------ C1 - C3 (layer C)
-# The ball's contacts against real data (low-11; agent U's audit of 2026-10-28, court.py's sources): in the world's own
-# scene with its own ball forces (drag, Magnus, rolling: World._ball_forces), 1 ms physics steps, every robot held
-# rigid (a fixed obstacle) unless a test moves it.
+def test_reference_walks_on_its_own_falcon():
+    """low-15: the reference's own walker (refwalk/own_falcon.py) is the robot library's FALCON: its weights a byte
+    copy of the library's, its parameters [walk.falcon]'s, its forward pass the library's on the parity fixture; on one
+    robot (the solo world, a command every world step) it walks a walk / turn / side / back script as the arbiter's
+    own walker did (the pelvis within 0.15 m, the heading within 0.15 rad), without a refusal or a fall."""
+    import importlib.util as ilu
+    import tomllib as _t
+
+    spec = ilu.spec_from_file_location("bb3_own_falcon", HERE / "refwalk" / "own_falcon.py")
+    OF = ilu.module_from_spec(spec)
+    spec.loader.exec_module(OF)
+    lib = HERE.parents[1] / "bodies" / "unitree_g1"
+    assert (HERE / "refwalk" / "falcon_g1_29dof.npz").read_bytes() == (lib / "policy" / "falcon_g1_29dof.npz").read_bytes()
+    assert (HERE / "refwalk" / "LICENSE.falcon").read_bytes() == (lib / "policy" / "LICENSE.falcon").read_bytes()
+    F = _t.loads((lib / "falcon.toml").read_text())["walk"]["falcon"]
+    for k, v in OF.FALCON.items():
+        assert (k == "weights" and v == Path(F["weights"]).name) or F[k] == v, k
+    body = _t.loads((lib / "body.toml").read_text())
+    assert list(OF.JOYSTICK_MAX) == list(body["limits"]["walk"]["command_max"])
+    f = OF.Falcon()
+    obs, act = np.load(lib / "policy" / "falcon_g1_29dof.npz")["parity_obs"], np.load(lib / "policy" / "falcon_g1_29dof.npz")["parity_action"]
+    assert max(float(np.max(np.abs(f.forward(o.astype(float)) - r))) for o, r in zip(obs, act)) < 1e-4
+    script = [(1.0, (0, 0, 0)), (3.0, (0.5, 0, 0)), (2.0, (0.5, 0, 0.6)), (2.0, (0, 0.3, 0)), (2.0, (-0.3, 0, 0))]
+    tb = _mod(HERE / "toolkit_build.py", "bb3_tkb2")
+    paths = []
+    for own in (False, True):
+        w = W.World(seed=1, mode="solo", plain=("A1",) if own else ())
+        legs = OF.OwnLegs(tb.spec()) if own else None
+        path = []
+        for dur, v in script:
+            for _ in range(int(round(dur / W.CONTROL_DT))):
+                st = w.self_state("A1")
+                assert not st["fallen"]
+                if own:
+                    body = legs.step(st, {"type": "walk", "v": list(v)})
+                else:
+                    body = {"type": "walk", "v": list(v)}
+                assert "refused" not in w.command("A1", body)
+                w.advance()
+            st = w.self_state("A1")
+            path.append((st["pose"]["x"], st["pose"]["y"], st["pose"]["yaw"]))
+        paths.append(np.array(path))
+    d = np.abs(paths[0] - paths[1])
+    assert d[:, :2].max() < 0.15 and d[:, 2].max() < 0.15, d
+
+
 def _ball_world(mode="solo", cfg=None):
     """A world, its robots' degrees of freedom and their state now (to hold them rigid)."""
     w = SPORT.build(cfg).w if cfg is not None else W.World(mode=mode)

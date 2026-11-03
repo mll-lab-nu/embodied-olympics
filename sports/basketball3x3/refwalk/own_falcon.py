@@ -159,7 +159,9 @@ class OwnLegs:
     arbiter's warm start). The legs are FALCON's from the first command after a placement (until then the platform's
     plain hold)."""
 
-    def __init__(self, robot=None):
+    GROUPS = {"legs": slice(0, 12), "waist": slice(12, 15), "arms": slice(15, 29)}
+
+    def __init__(self, robot=None, upper_ff=None):
         """robot: the game spec's robot (/spec robot, g1_spec.json): the legs' speed limits (a plan's first row stays
         within them of the target in force, as the arbiter checks) and the default gains of the other groups."""
         self.f = Falcon()
@@ -171,11 +173,20 @@ class OwnLegs:
         if rg:
             R = np.asarray(rg, float)[:12]
             self.lo, self.hi = R[:, 0], R[:, 1]
+        tl = robot.get("torque_limit_nm")
+        self.tau_max = np.asarray(tl[:12], float) * (1.0 - 1e-3) if tl else None
         sp = robot.get("speed_limit_rad_s")
         self.step_max = (np.asarray(sp[:12], float) * 0.01 * (1.0 - 1e-3)) if sp else None
         pl = robot.get("plan") or {}
         self.def_kp = [float(x) for x in pl.get("default_kp", [])] or None
         self.def_kd = [float(x) for x in pl.get("default_kd", [])] or None
+        hg = robot.get("hold_gains") or {}
+        self.hold_kp = [float(x) for x in hg.get("kp", [0.0] * 29)]
+        self.hold_kd = [float(x) for x in hg.get("kd", [0.0] * 29)]
+        # upper_ff(q, quat) -> the 17 gravity torques of the waist and the arms (builtin_players Gravity.upper): the
+        # body's hold the arbiter gave a placed robot's waist and arms until the player commanded them (its servo gains
+        # with gravity compensation), now the program's own (the seat's placement holds them by plain PD only)
+        self.upper_ff = upper_ff
         self.prev = None  # the legs' target in force (the observed joints.target)
         self.place()
 
@@ -185,6 +196,10 @@ class OwnLegs:
         self.active = True  # FALCON has the legs
         self.warm = True
         self.target = None  # the leg targets for the next world step
+        self.tau = [0.0] * 12  # the legs' feed-forward that makes up for a clipped target (_legs_row)
+        self.held = {"waist": self.upper_ff is not None, "arms": self.upper_ff is not None}  # held as the body held them
+        self.held_q = None  # their targets at the placement (the carry pose for the check ball's holder)
+        self.upper_tau = None
         self.refused = 0
 
     @property
@@ -199,8 +214,15 @@ class OwnLegs:
         q = np.asarray(st["joints"]["q"], float)
         dq = np.asarray(st["joints"]["dq"], float)
         tgt = np.asarray(st["joints"]["target"], float)
-        self.prev = tgt[:12].copy()
+        # where a plan's first row is checked from (the arbiter's continuity rule): the legs' target in force, or
+        # where the joints are when the legs come from anything but a plan or a hold
+        self.prev = (tgt[:12] if (st.get("owners") or {}).get("legs", "plan") in ("plan", "hold") else q[:12]).copy()
+        self.q_legs = q[:12].copy()
         arms, waist_yaw = tgt[15:29], float(tgt[12])
+        if any(self.held.values()):
+            if self.held_q is None:
+                self.held_q = [round(float(x), 5) for x in tgt[12:29]]
+            self.upper_tau = [round(float(x), 4) for x in self.upper_ff(q, quat)]
         cmd = self.cmd if self.active else np.zeros(3)
         if self.warm:
             fr, _ = self.f.frame(quat, gyro, q, dq, cmd, arms, waist_yaw)
@@ -210,19 +232,64 @@ class OwnLegs:
         return self.target
 
     def _legs_row(self):
-        """FALCON's targets for the next step, within the joint ranges (a plan is refused beyond them: the arbiter's
-        own walker sent FALCON's targets unchecked, which only pushed a joint harder into its limit) and the speed limits
-        of the legs' target in force (the continuity rule for a plan's first row); held over both control steps."""
-        t = np.asarray(self.target, float)
-        if self.lo is not None:
-            t = np.clip(t, self.lo, self.hi)
+        """FALCON's targets for the next step as a plan row, held over both control steps: within the joint ranges (a
+        plan is refused beyond them; the arbiter's own walker sent FALCON's targets unchecked) and the speed limits from
+        the legs' target in force (the continuity rule for a plan's first row). What a clipped target loses goes as a
+        feed-forward torque (self.tau = kp (FALCON's target - the row's), within the torque limits), so the PD torque
+        is FALCON's own: kp (target - q) - kd qd."""
+        t0 = np.asarray(self.target, float)
+        t = t0
+        if self.lo is not None:  # (1e-5 inside: the rounding below stays in range)
+            t = np.clip(t, self.lo + 1e-5, self.hi - 1e-5)
         if self.prev is not None and self.step_max is not None:
             t = np.clip(t, self.prev - self.step_max, self.prev + self.step_max)
-        return [round(float(x), 5) for x in t]
+        row = np.round(t, 5)
+        tau = np.asarray(self.kp) * (t0 - row)
+        if self.tau_max is not None:
+            tau = np.clip(tau, -self.tau_max, self.tau_max)
+        self.tau = [round(float(x), 4) for x in tau]
+        return [float(x) for x in row]
+
+    def _held(self, skip=()):
+        """The held groups (not in skip) as plan columns: [(group, row, kp, kd, tau)], in the body's order."""
+        out = []
+        if self.held_q is None or self.upper_tau is None:
+            return out
+        for g in ("waist", "arms"):
+            if self.held.get(g) and g not in skip:
+                sl = self.GROUPS[g]
+                o = sl.start - 12
+                n = sl.stop - sl.start
+                out.append((g, self.held_q[o:o + n], self.hold_kp[sl], self.hold_kd[sl], self.upper_tau[o:o + n]))
+        return out
 
     def legs_plan(self):
         r = self._legs_row()
-        return {"type": "plan", "groups": ["legs"], "q": [r] * CPS, "kp": self.kp, "kd": self.kd}
+        cols = [("legs", r, self.kp, self.kd, self.tau)] + self._held()
+        out = {"type": "plan", "groups": [c[0] for c in cols], "q": [sum((c[1] for c in cols), [])] * CPS,
+               "kp": sum((list(c[2]) for c in cols), []), "kd": sum((list(c[3]) for c in cols), [])}
+        tau = sum((list(c[4]) for c in cols), [])
+        if any(tau):
+            out["tau"] = [tau] * CPS
+        return out
+
+    def _from_where_they_are(self, b, rows):
+        """A joints command that takes the legs from FALCON: its leg columns saturated at the speed limits from where
+        the legs are (the measured joints), row after row, as the arbiter saturated a command taking the legs from its
+        own walker (OpenArbiter.command take: from the walker, from where it is; low-14's throws and pick-ups ran so);
+        from FALCON's own plan the arbiter would saturate them from the target in force instead."""
+        if self.step_max is None or getattr(self, "q_legs", None) is None:
+            return b
+        prev = np.asarray(self.q_legs, float)
+        out_rows = []
+        for r in rows:
+            r = list(r)
+            lg = np.clip(np.asarray(r[:12], float), prev - self.step_max, prev + self.step_max)
+            prev = lg
+            out_rows.append([round(float(x), 5) for x in lg] + r[12:])
+        out = dict(b)
+        out["q"] = out_rows if isinstance(b["q"][0], list) else out_rows[0]
+        return out
 
     def _gains(self, v, mine, default, cols):
         """FALCON's leg gains, then the program's for its columns (one number, a list, or the platform's default)."""
@@ -232,25 +299,60 @@ class OwnLegs:
             return mine + [float(v)] * cols
         return mine + (default[-cols:] if default else [])
 
-    def wrap(self, body):
-        """The command to send this world step for the program's `body` (the class text); None: nothing to send."""
+    def step(self, st, body):
+        """One world step: the program's command `body` for it (None, or what it would have sent to the arbiter's
+        walker), its robot's observed state `st`; returns the command to send. The command first sets what FALCON
+        runs on (its walking command, whether it has the legs), then FALCON ticks on the state, as the arbiter's
+        walker ticked at the boundary where the command took effect."""
+        self.intent(body)
+        self.tick(st)
+        return self.emit(body)
+
+    def intent(self, body):
+        """What `body` does to the walker: a walk (or release legs, or joints with walk) gives FALCON the legs with
+        its command (clipped to the joystick range: a release's is 0); 29 joint targets or a plan with the legs give
+        them to the program's rows (FALCON in the shadow on a zero command, as the arbiter's)."""
         b = body if isinstance(body, dict) else None
         t = (b or {}).get("type")
         lim = np.array(JOYSTICK_MAX)
+        self.handover = False  # FALCON gives the legs to the program's rows this step
         if t == "walk" or (t == "release" and b.get("group") == "legs"):
             v = b.get("v", (0.0, 0.0, 0.0)) if t == "walk" else (0.0, 0.0, 0.0)
             self.cmd, self.active = np.clip(np.asarray(v, float), -lim, lim), True
+        elif t == "joints" and b.get("walk") is not None:
+            self.cmd, self.active = np.clip(np.asarray(b["walk"], float), -lim, lim), True
+        elif t == "joints":
+            q = b.get("q")
+            rows = q if (q and isinstance(q[0], list)) else [q]
+            if rows and len(rows[0]) == 29:
+                self.handover, self.active = self.active, False
+        elif t == "plan" and "legs" in list(b.get("groups") or []):
+            self.handover, self.active = self.active, False
+        if t == "joints" and b.get("q") is not None:
+            self.held = {"waist": False, "arms": False}
+        elif t == "plan":
+            for g in b.get("groups") or []:
+                if g in self.held:
+                    self.held[g] = False
+
+    def wrap(self, body):
+        """intent() and emit() without a tick (the target of the last tick)."""
+        self.intent(body)
+        return self.emit(body)
+
+    def emit(self, body):
+        """The command to send this world step for the program's `body` (the class text); None: nothing to send."""
+        b = body if isinstance(body, dict) else None
+        t = (b or {}).get("type")
+        if t == "walk" or (t == "release" and b.get("group") == "legs"):
             return self.legs_plan()
         if t == "joints":
             q = b.get("q")
             rows = q if (q and isinstance(q[0], list)) else [q]
             full = bool(rows) and len(rows[0]) == 29
-            if b.get("walk") is not None:
-                self.cmd, self.active = np.clip(np.asarray(b["walk"], float), -lim, lim), True
-            elif full:  # the program's rows take the legs (a throw, a pick-up): FALCON in the shadow
-                self.active = False
-                return b
-            if not self.active:
+            if full and b.get("walk") is None and self.handover:
+                return self._from_where_they_are(b, rows)
+            if (full and b.get("walk") is None) or not self.active:
                 return b
             # 17 targets (or joints with walk): one joints command of all 29, FALCON's leg row on every row (a joints
             # command saturates at the limits, as the program's own command would)
@@ -264,30 +366,40 @@ class OwnLegs:
                 out["kp"], out["kd"] = kp, kd
             for k in ("qd", "tau"):
                 v = b.get(k)
+                pre = self.tau if k == "tau" else [0.0] * 12
                 if isinstance(v, list) and v and isinstance(v[0], list):
-                    out[k] = [[0.0] * 12 + list(r)[-17:] for r in v]
+                    out[k] = [pre + list(r)[-17:] for r in v]
                 elif isinstance(v, list) and v:
-                    out[k] = [0.0] * 12 + list(v)[-17:]
+                    out[k] = [pre + list(v)[-17:] for _ in wa]
+                elif k == "tau" and any(self.tau):
+                    out[k] = [self.tau + [0.0] * 17 for _ in wa]
             return out
         if t == "plan":
             groups = list(b.get("groups") or [])
-            if "legs" in groups:
-                self.active = False
+            if "legs" in groups or not self.active:
                 return b
-            if not self.active:
-                return b
-            n, cols = len(b["q"]), len(b["q"][0])
+            cols = len(b["q"][0])
+            n = len(b["q"])
             leg = self._legs_row()
+            held = self._held(skip=groups)  # (a held waist goes before the program's arms: the body's order)
+            hw = [h for h in held if h[0] == "waist"]
+            ha = [h for h in held if h[0] == "arms"]
+            pk = self._gains(b.get("kp"), [], self.def_kp, cols)
+            pd = self._gains(b.get("kd"), [], self.def_kd, cols)
+            prog = ("prog", None, pk, pd, None)
+            order = [("legs", leg, self.kp, self.kd, self.tau)] + hw + [prog] + ha
             out = dict(b)
-            out["groups"] = ["legs"] + groups
-            out["q"] = [leg + list(r) for r in b["q"]]
-            kp = self._gains(b.get("kp"), self.kp, self.def_kp, cols)
-            kd = self._gains(b.get("kd"), self.kd, self.def_kd, cols)
-            out["kp"], out["kd"] = kp, kd
-            for k in ("qd", "tau"):
-                v = b.get(k)
-                if isinstance(v, list) and v and isinstance(v[0], list):
-                    out[k] = [[0.0] * 12 + list(r) for r in v]
+            out["groups"] = ["legs"] + [h[0] for h in hw] + groups + [h[0] for h in ha]
+            out["q"] = [sum((list(c[1]) if c[0] != "prog" else list(r) for c in order), []) for r in b["q"]]
+            out["kp"] = sum((list(c[2]) for c in order), [])
+            out["kd"] = sum((list(c[3]) for c in order), [])
+            qd, tau = b.get("qd"), b.get("tau")
+            if isinstance(qd, list) and qd and isinstance(qd[0], list):
+                out["qd"] = [sum(([0.0] * len(c[1]) if c[0] != "prog" else list(r) for c in order), []) for r in qd]
+            trows = tau if (isinstance(tau, list) and tau and isinstance(tau[0], list)) else [[0.0] * cols] * n
+            out["tau"] = [sum((list(c[4]) if c[0] != "prog" else list(r) for c in order), []) for r in trows]
+            if not any(any(r) for r in out["tau"]):
+                out.pop("tau")
             return out
         if t == "grip" or not self.active:  # a grip alone this step (the legs keep last step's target)
             return b

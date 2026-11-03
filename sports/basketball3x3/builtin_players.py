@@ -266,11 +266,12 @@ HANDOVER_S = 0.1  # the legs to FALCON this long after the recovery's end (step(
 # g1-5 (body.toml [lowlevel] kp_max / kd_max: legs 1000 / 20, waist 500 / 15, arms 400 / 10), with which every table
 # throw and the walk-in data were searched; #417 (g1-6) took the caps away (any gain >= 0; /spec plan kp_max is now
 # the simulator's stability bound and kd_max null), so the reference sends these numbers as its own
-THROW_DATA_WORLD = "basketball3x3-low-14"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
+THROW_DATA_WORLD = "basketball3x3-low-15"  # the world revision the throw table (THROW_TABLE_B64), the turn programs and
 # the walk-in data were searched and measured in (low-10's table on low-10's physics, R1's walk-in data on low-11's;
 # low-12: the table re-searched on this world, agent BM, and the walk-in data v4 with the stance models, agent BM2:
 # 190 / 224 validated, README; low-13 changed no physics, only D6's calls and the scripted L3, low-14 none either,
-# only the slowdown and the core: low-12's data carry over); the tests treat throw-dependent results as expected failures while it is not the sport's revision
+# only the slowdown and the core; low-15 none either: the seat's robots lost the platform's FALCON, the reference walks
+# on its own copy of it, the same policy and stance: low-12's data carry over); the tests treat throw-dependent results as expected failures while it is not the sport's revision
 REF_KP = (1000.0,) * 12 + (500.0,) * 3 + (400.0,) * 14
 REF_KD = (20.0,) * 12 + (15.0,) * 3 + (10.0,) * 14
 
@@ -480,6 +481,23 @@ class Gravity:
                 r[:, :2] = com[:, :2] - pf[:, :2]
                 gen += (a * (np.cross(pf - pj, F) + np.cross(r, F))).sum(1)
             out[:, j] = -(a * tg).sum(1) - gen
+        return out
+
+    def upper(self, q, quat, g=9.81):
+        """The gravity torques of the waist and the arms (17: the body's hold fed them forward, the gravity part of
+        MuJoCo's qfrc_bias) at the joints q (29) with the pelvis at quat (w, x, y, z): low-15, the reference's own hold
+        of a group the platform no longer holds (OwnLegs.upper)."""
+        X, R = self.fk(np.asarray(q, float)[None])
+        X, R = X[0], R[0]
+        gp = _quat2mat(quat).T @ np.array([0.0, 0.0, -g])  # gravity in the pelvis frame
+        com_b = X + np.einsum("bij,bj->bi", R, self.ipos)
+        f = self.mass[:, None] * gp[None]
+        out = []
+        for j in range(12, 29):
+            b = self.jb[j]
+            a = R[b] @ np.asarray(self.k["axis"][b], float)
+            tg = (self.SUB[b][:, None] * np.cross(com_b - X[b][None], f)).sum(0)
+            out.append(float(-(a @ tg)))
         return out
 
     def point(self, Q, body, local):
@@ -7639,6 +7657,25 @@ def walk_out_target(x, y, arc_r):
 
 
 # ------------------------------------------------------------------------------------------------ players
+def own_legs(robot, upper_ff=None):
+    """The reference's own walker (refwalk/own_falcon.py OwnLegs): beside this module in the sport and in the oracle's
+    solution files ([modes.low] oracle_files)."""
+    try:
+        from refwalk.own_falcon import OwnLegs
+    except ImportError:
+        import importlib.util
+        import sys
+        from pathlib import Path
+
+        f = Path(__file__).resolve().parent / "refwalk" / "own_falcon.py"
+        spec = importlib.util.spec_from_file_location("refwalk_own_falcon", f)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        OwnLegs = mod.OwnLegs
+    return OwnLegs(robot, upper_ff)
+
+
 class Reference:
     def __new__(cls, *args, **kwargs):
         """A coach seat (formats match, duel: /spec your_robots, no your_robot) gets the CoachReference: the reference
@@ -7693,6 +7730,10 @@ class Reference:
         self.world_dt = float(m.get("world_step_s", 0.02))
         walkin_data(spec["hoop"]["ring_height_m"])  # (its data decoded once here, about 0.3 s, not at a check ball)
         self.squat_off = squat_offset(spec)  # the ball's spot for the squat, relative to the standing pelvis
+        # low-15: its own walker (refwalk/own_falcon.py) where the seat has none (/spec open_control walker_offered
+        # false: every Engineer seat); the scripted team's players (coach.py) keep the platform's (walker offered)
+        offered = (spec.get("open_control") or {}).get("walker_offered", True)
+        self.legs = own_legs(spec.get("robot"), lambda q, quat: gravity().upper(q, quat)) if offered is False else None
 
     # -------------------------------------------------------------- perception
     def perceive(self, view, st, t):
@@ -7778,10 +7819,13 @@ class Reference:
 
     # -------------------------------------------------------------- the tactics
     def placement(self, now, t):
-        """A check ball (the first call after it): the referee placed every robot standing, FALCON fresh."""
+        """A check ball (the first call after it): the referee placed every robot standing (the platform's plain hold);
+        its own FALCON takes the legs fresh (low-15: OwnLegs, as the arbiter's walker did up to low-14)."""
         if now.get("stoppages") == self.unit:
             return
         self.unit = now.get("stoppages")
+        if self.legs is not None:
+            self.legs.place()
         self.ball, self.mode, self.arms, self.hands, self.last = None, None, None, None, None
         self.seen, self.target = [], None
         self.moved, self.prog_run, self.walkin = False, None, None
@@ -7799,17 +7843,32 @@ class Reference:
                 or (self.hold_t0 is not None and not self.moved and self.placed_t is not None))
 
     def act(self, view):
+        """The command for this world step (low-15): its decision (decide) through its own walker (OwnLegs.wrap: the
+        legs plan from its FALCON every step while FALCON has the legs); None while its robot is down (rule D: it stays
+        down until the next check ball places it; the reference has no get-up)."""
         now = view["state"]
-        st, ref = now.get("robot"), now.get("referee") or {}
+        st = now.get("robot")
         if st is None or st.get("fallen"):
             self.mode = None
             return None
+        self.placement(now, float(now.get("t", now.get("t_sim", 0.0))))
+        if self.legs is None:  # the platform's walker (the scripted team; a study seat that offers it)
+            return self.decide(view)
+        return self.legs.step(st, self.decide(view))
+
+    def decide(self, view):
+        now = view["state"]
+        st, ref = now.get("robot"), now.get("referee") or {}
         t = float(now.get("t", now.get("t_sim", 0.0)))
-        self.placement(now, t)
         self.perceive(view, st, t)
-        moving = any(abs(x) > 0.01 for x in st["walk"]["command"]) or st["owners"].get("legs") != "walk"
+        if self.legs is not None:  # its walking command in force, and whether its walker has the legs
+            walking = any(abs(x) > 0.01 for x in self.legs.cmd) and self.legs.active
+            moving = walking or not self.legs.active
+        else:
+            walking = any(abs(x) > 0.01 for x in st["walk"]["command"])
+            moving = walking or st["owners"].get("legs") != "walk"
         self.still_t = None if moving else (self.still_t if self.still_t is not None else t)
-        if any(abs(x) > 0.01 for x in st["walk"]["command"]) and self.prog_run is None:
+        if walking and self.prog_run is None:
             self.moved = True
         if st["has_ball"]:
             if self.hold_t0 is None:
@@ -8261,6 +8320,8 @@ class Reference:
 SEAT_BODY_MAX = 60000  # bytes: the live loop sends an act's JSON at most this long (core/http.py refuses a POST body
 # above 64 KiB; the act's request id and entity are added): a longer command goes as a stream (SeatStream)
 STREAM_MARGIN = 40  # rows (10 ms control steps): a stream's continuation goes out once fewer of its rows are left
+BATCH = True  # low-15: CoachReference sends one batch a world step (each robot's own walker needs its legs plan)
+BATCH_MARGIN = 6000  # bytes of a batch left to the other robots' acts beside a stream's part
 LAT_WINDOW = 15  # the live loop's latency estimate: the median of the last acts' (effect step - the state's step)
 
 
@@ -8346,7 +8407,7 @@ class CoachReference:
         effect step, the placement counted from the referee's) and plan the throw's legs extrapolated to it (as L3 does
         for its reaction delay); 0 at the official x5 and x10 (every act took effect at the step it read: the VM's x5 games, 2026-11-02)."""
 
-    every_s = 0.02  # the live client's cadence (game seconds): a call every world step, one act per call
+    every_s = 0.02  # the live client's cadence (game seconds): a call every world step
 
     def __init__(self, spec, seat, seed=0, players=None):
         self.spec, self.seat = spec, seat
@@ -8355,6 +8416,9 @@ class CoachReference:
                        for n in (int(x) for x in spec["your_robots"])}
         self.players = dict(players)
         self.robots = sorted(self.players)
+        # low-15: one batch a call when its players walk on their own walkers (every robot's legs plan each step);
+        # else (the scripted L3's queue, coach.TeamQueue; a study seat) low-14's one act a call
+        self.batch = BATCH and any(getattr(p, "legs", None) is not None for p in self.players.values())
         self.pending = {}  # robot -> (the call it was decided at, its command)
         self.calls, self.unit = 0, None
         m = spec.get("match") or {}
@@ -8369,6 +8433,60 @@ class CoachReference:
         return any(p.timed() for p in self.players.values())
 
     def act(self, view):
+        """One call a world step. low-15 (each robot walks on its own FALCON, refwalk/own_falcon.py, whose legs plan
+        must go out every world step): every robot's command of this step in one batch ({"acts": [...]}, each naming
+        its robot; the live service's batches, and core/local.py's in-process); without batches (BATCH False) the
+        low-14 order, one act a call."""
+        if not self.batch:
+            return self._act_one(view)
+        now = view.get("state") or {}
+        robots = now.get("robots") or {}
+        if now.get("stoppages") != self.unit:
+            self.unit, self.pending, self.streams = now.get("stoppages"), {}, {}
+        step = now.get("step")
+        e = int(step) + self.lat if self.live and step is not None else None  # this act's effect step (live)
+        tiles = self.tiles(view.get("observation") or {})
+        self.calls += 1
+        lead = self.lat * self.dt
+        acts = []
+        for n, p in self.players.items():
+            st = robots.get(str(n))
+            p.ack_lead_s = lead
+            if st is None:
+                continue
+            sub = {k: v for k, v in now.items() if k not in ("robots", "your_robots")}
+            sub.update(robot=st, your_robot=n)
+            if lead > 0.0 and "t" in sub:  # decide for the effect step (the live loop's measured latency)
+                sub["t"] = round(float(sub["t"]) + lead, 6)
+            body = p.act({"state": sub, "observation": tiles.get(n, {})})  # (its walker ticks on every call)
+            s_ = self.streams.get(n)
+            if s_ is not None:  # a stream's continuation (its rows are timed) unless the robot is commanded otherwise
+                if e is None or st.get("fallen") or s_.over(e):
+                    del self.streams[n]
+                elif isinstance(body, dict) and body.get("type") in ("joints", "plan", "walk", "release"):
+                    del self.streams[n]  # its player commands the robot otherwise: the rest of the stream is dropped
+                else:
+                    part = s_.next(e)
+                    if part is not None:
+                        self.log["parts"] += 1
+                        acts.append({**part, "entity": str(n)})
+                    continue
+            if not isinstance(body, dict):
+                continue
+            if e is not None and too_long(body, SEAT_BODY_MAX - BATCH_MARGIN):
+                self.streams[n] = SeatStream(body, e, self.cps, SEAT_BODY_MAX - BATCH_MARGIN)
+                body = self.streams[n].first()
+                self.log["streams"] += 1
+            acts.append({**body, "entity": str(n)})
+        if not acts:
+            return None
+        if e is not None:
+            for a in acts:
+                self.sent_at[int(a["entity"])] = e
+        self.log["batch_max_bytes"] = max(self.log.get("batch_max_bytes", 0), len(json.dumps(acts)))
+        return acts[0] if len(acts) == 1 else {"acts": acts}
+
+    def _act_one(self, view):
         now = view.get("state") or {}
         robots = now.get("robots") or {}
         if now.get("stoppages") != self.unit:
