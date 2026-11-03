@@ -78,11 +78,17 @@ class Field:
         b = grab(rf"first \({NUM}, {NUM}\), second \({NUM}, {NUM}\), third \({NUM}, {NUM}\)", f, "field (the bases)")
         self.zone_x = grab(rf"strike zone's plane\) at x = {NUM}", f, "field (the plate's middle)")[0]
         self.mound = (grab(rf"pitcher placed at x = {NUM}", f, "field (the pitcher)")[0], 0.0)
+        self.fence = grab(rf"the fence 1 m high at {NUM} m", f, "field (the fence)")[0]
+        self.backstop = grab(rf"the backstop net at x = {NUM}", f, "field (the backstop)")[0]
         half, self.r_ball, lo, hi = grab(rf"\|y\| <= {NUM} \+ the ball's radius {NUM}, {NUM} <= z <= {NUM}", z,
                                          "zone")
         self.zone = (lo, hi, half)
         self.home = (self.zone_x, 0.0)
         self.bases = {1: (b[0], b[1]), 2: (b[2], b[3]), 3: (b[4], b[5]), 4: self.home}
+
+    def x_in(self, x) -> bool:
+        """Is x on the field (a metre behind the backstop net to the fence: a ball seen there may be the ball)?"""
+        return self.backstop - 1.0 < x < self.fence
 
 
 # =========================================================================================== perception
@@ -370,6 +376,8 @@ class Partner:
     # ball's impulse takes some 3-5 m/s off it, and a contact slower than 3 m/s is a bunt, a two-strike foul bunt out)
     LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
     LOOK_S = 0.04                        # s between the images it reads (it observes every 20 ms: its legs)
+    PITCH_AFTER_S = 0.8                  # s: its pitch's row 0 after the placing's plan was sent
+    AIM_LATE_S = 0.02                    # s: a swing sent is re-aimed only while it starts later than this
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
     GO_M = 11.0                          # m: a runner takes the next base when the batted ball is this far from it
@@ -557,7 +565,7 @@ class Partner:
         self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist(),
                          "bias": self.aim_bias.round(3).tolist()})
         return {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist(),
-                "k0": k + int(round(0.8 / self.dt)), "open": round(float(t_open), 3)}
+                "k0": k + int(round(self.PITCH_AFTER_S / self.dt)), "open": round(float(t_open), 3)}
 
     def learn_pitch(self):
         """After its pitch: where its eyes saw it cross the plate's middle plane (its fitted flight, before any bounce)
@@ -629,7 +637,7 @@ class Partner:
         tr = self.track
         if tr is None or tr.p0 is None:
             near = [r for r in rays if corridor(r, self.field)]
-            pts = triangulate(near)
+            pts = triangulate(near, self.field)
             if not pts:
                 return
             if tr is None:
@@ -677,14 +685,15 @@ class Partner:
         camera's or the nearest head camera's ray on the ground."""
         last = self.batted[-1][1] if self.batted else np.array([0.5, 0.0, 0.5])
         gate = 3.0 if not self.batted else 1.5 + 25.0 * (t - self.batted[-1][0])
-        pts = [p for p in triangulate(rays) if np.linalg.norm(p - last) < gate]
+        pts = [p for p in triangulate(rays, self.field) if np.linalg.norm(p - last) < gate]
         if not pts:
             gp = []
             for r in rays:
                 if r["d"][2] < -0.02:
                     s = (self.field.r_ball - r["o"][2]) / r["d"][2]
                     p = r["o"] + s * r["d"]
-                    if np.linalg.norm(p[:2] - last[:2]) < gate and -6.0 < p[0] < 30.0 and abs(p[1]) < 30.0:
+                    if np.linalg.norm(p[:2] - last[:2]) < gate and self.field.x_in(p[0]) and \
+                            abs(p[1]) < self.field.fence:
                         gp.append((s, p))
             if gp:
                 pts = [min(gp, key=lambda x: x[0])[1]]
@@ -700,7 +709,8 @@ class Partner:
         b = g.get("batter")
         if (b in robots and robots[b].get("bat") and self.track is not None and self.track.p0 is not None
                 and self.t_cross is not None and g.get("stage") == "pitch"
-                and (self.swung is None or self.swung[1] > k + self.plan_gap)):       # (re-aimed while it has not started)
+                and (self.swung is None or self.swung[1] > k + int(round(self.AIM_LATE_S / self.dt)))):  # (re-aimed
+                                                                  # while it has not started)
             out.append(self.swing_cmd(g, robots[b], k, t))
         out += self.running(g, robots)
         return out
@@ -1134,14 +1144,14 @@ def corridor(r, field) -> bool:
     return best < 0.7
 
 
-def triangulate(rays) -> list:
-    """3D points where rays of two different cameras meet within 0.12 m."""
+def triangulate(rays, field) -> list:
+    """3D points on the field (field.x_in) where rays of two different cameras meet within 0.12 m."""
     out = []
     for i in range(len(rays)):
         for j in range(i + 1, len(rays)):
             if rays[i]["cam"] == rays[j]["cam"]:
                 continue
             p, gap = meet(rays[i]["o"], rays[i]["d"], rays[j]["o"], rays[j]["d"])
-            if p is not None and gap < 0.12 and -6.0 < p[0] < 30.0 and p[2] > 0.0:
+            if p is not None and gap < 0.12 and field.x_in(p[0]) and p[2] > 0.0:
                 out.append(p)
     return out

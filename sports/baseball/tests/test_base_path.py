@@ -68,3 +68,15 @@ def test_the_toml_texts_state_the_base_path():
         in decl["spec"]["field"]
     d1 = next(d for d in decl["deviations"] if d["id"] == "D1")["text"]
     assert f"bases {F.BASE:.1f} m apart" in d1
+
+
+def test_the_acts_reach_the_whole_field():
+    """The high level's points (skill_api: move, glove, scoop) take every base, every default station and the field
+    from the backstop net to the fence (on the 10 m diamond x stopped at 25 m: Little League's second base, 25.9 m,
+    was out of a move's range and the reference's forced runners never left first)."""
+    import skill_api as SA
+    x, y = SA.XY["x"], SA.XY["y"]
+    pts = [F.base_xy(b) for b in (1, 2, 3)] + F.default_stations() + [(F.BACKSTOP, 0.0), (F.FENCE, 0.0)]
+    assert all(x["min"] <= px <= x["max"] and y["min"] <= py <= y["max"] for px, py in pts)
+    assert SA.POCKET == {k: {**v, "doc": SA.POCKET[k]["doc"]} for k, v in SA.XY.items()}
+
