@@ -9,6 +9,8 @@ when it can be played (fresh: at once; persistent: after both lines' previous fi
     grand_prix@1          N sides in one fixture (races): fixed or rotating seats, rotating start positions
     open_board@1          one entrant against the Task's platform side, the same seed set for everyone, entrants
                           admitted over time (fresh only)
+    open_board_serial@1   persistent solo series: one line per entrant (one seat, against nothing or the Task's
+                          platform side), the same seeds in the same order for everyone, serial lines
     ladder@1              one entrant against platform opponent levels (one Task per level), all levels or climbing
     heats_final@1         a time trial ranks the entrants, snake-seeded heats, the heats' first places fly a final
                           (drone racing after FAI F9U / MultiGP: 6 entrants -> two heats of 3 -> a final of 4)
@@ -533,6 +535,9 @@ class OpenBoard(_Solo):
         errs, warns = [], []
         key, task = self._task(ctx)
         errs += self._solo_task_problems(key, task)
+        if ctx.comp.mode == "persistent":
+            errs.append(f"{self.id} is a fresh format; a persistent solo series uses open_board_serial@1 (its fixtures "
+                        "wait for the line's previous result)")
         if ctx.comp.admission and ctx.comp.mode != "fresh":
             errs.append("admission over time is for fresh competitions only")
         p = ctx.comp.params
@@ -575,6 +580,70 @@ class OpenBoard(_Solo):
 
     def admit(self, ctx: Context, entrant: str, index: int) -> list[Planned]:
         return self._rows_for(ctx, entrant, index)
+
+
+class OpenBoardSerial(_Solo):
+    """The persistent solo series (PERSIST4, Chi 11-03: "单人项目的话，持续项目都需要加"): one line per entrant, every
+    entrant plays the same seeds in the same order (comparable results, as open_board@1), one after another: the
+    entrant's fixture k is made only after its fixture k - 1 has its result (its carry_in is then known). A seed is
+    never played twice in a line (the seed list repeats none); lines are disjoint, so they may run side by side up to
+    schedule.concurrency. The Task has one entrant side of one seat, against nothing (a time trial, a trick show) or
+    the Task's platform side. Entrants are fixed at the start (no admission in a persistent competition); entrant k
+    (0-based) gets fixtures <code>-F<k*id_block + i>."""
+    name = "open_board_serial"
+    admits = False
+    persistent = True
+
+    def check(self, ctx: Context) -> tuple[list, list]:
+        errs, warns = [], []
+        if ctx.comp.mode != "persistent":
+            errs.append(f"{self.id} plans persistent lines; the competition's continuity.mode is fresh (a fresh solo "
+                        "board is open_board@1)")
+        key, task = self._task(ctx)
+        errs += self._solo_task_problems(key, task)
+        if task is not None and task.entrant_sides and len(task.entrant_sides[0].seats) != 1:
+            errs.append(f"{self.id} needs a task whose entrant side has one seat (one seat per line)")
+        if ctx.comp.admission:
+            errs.append("admission over time is for fresh competitions only")
+        if ctx.comp.policies.persistent_seeds == "distinct":
+            errs.append(f"{self.id} plays the same seeds for every entrant: policy persistent_seeds unique_per_line")
+        mat = ctx.comp.params.get("materialize", "on_predecessors_resolved")
+        if mat != "on_predecessors_resolved":
+            errs.append("params.materialize: on_predecessors_resolved (a persistent fixture's carry_in is known only "
+                        "after the previous fixture of its line has its result)")
+        p = ctx.comp.params
+        try:
+            sd = self._seeds(ctx, p.get("seed_refs", p.get("seeds")), task)
+            keys = [seeds_mod.key(s) for s in sd]
+            if len(set(keys)) != len(keys):
+                errs.append("the seed list repeats a seed: no hidden seed twice in a line (decision 10)")
+            if p.get("seeds_per_entrant") is not None and int(p["seeds_per_entrant"]) != len(sd):
+                errs.append(f"params.seeds_per_entrant {p['seeds_per_entrant']} but {len(sd)} seeds")
+            if len(sd) >= self._block(ctx):
+                errs.append(f"{len(sd)} seeds do not fit params.id_block {self._block(ctx)}")
+            errs += seeds_mod.problems(sd, official=ctx.comp.official, task=task)
+        except StrategyError as e:
+            errs.append(str(e))
+        return errs, warns
+
+    def plan(self, ctx: Context) -> list[Planned]:
+        key, task = self._task(ctx)
+        if task is None:
+            raise StrategyError(f"task {key} is unknown: its slots are needed to plan")
+        p = ctx.comp.params
+        sd = self._seeds(ctx, p.get("seed_refs", p.get("seeds")), task)
+        seat = task.entrant_sides[0].seats[0]
+        rows = []
+        for k, e in enumerate(ctx.entrants):
+            prev = None
+            for i, seed in enumerate(sd, 1):
+                r = self._row(ctx, key, task, e, seed, {"entrant": e, "seed_index": i})
+                r.fixture_id = self._number(ctx, k, i - 1)
+                r.lines = {seat: line_name(e)}
+                r.depends_on = [prev] if prev else []
+                prev = r.fixture_id
+                rows.append(r)
+        return rows
 
 
 class Ladder(_Solo):
@@ -855,7 +924,8 @@ class HeatsFinal(Strategy):
         return out
 
 
-STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), GrandPrix(), OpenBoard(), Ladder(), HeatsFinal())}
+STRATEGIES = {s.id: s for s in (RoundRobin(), RoundRobinSerial(), GrandPrix(), OpenBoard(), OpenBoardSerial(), Ladder(),
+                                 HeatsFinal())}
 
 
 def get(strategy_id: str) -> Strategy:

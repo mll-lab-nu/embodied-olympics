@@ -75,5 +75,31 @@ class Objective(unittest.TestCase):
             self.assertIsNone(re.search(r"\b" + word, text), word)
 
 
+class SoloSeries(unittest.TestCase):
+    """PERSIST4 (Chi 11-03): a persistent solo series (open_board_serial@1; a time trial, a trick show): the series'
+    length is the seed list's, nothing is said of opponents, and the objective names no win."""
+    SOLO = {"competition_id": "c-solo", "title": "the Persistent time trial", "official": True,
+            "entrants": [{"entrant": "a"}, {"entrant": "b"}], "continuity": PERSISTENT,
+            "schedule": {"strategy": "open_board_serial@1",
+                         "params": {"seeds_per_entrant": 3,
+                                    "seeds": ["hidden-pool/trial/1", "hidden-pool/trial/4", "hidden-pool/trial/7"]}},
+            "aggregate": {"rule": "mean_score@1"}}
+
+    def test_solo_series_brief(self):
+        from framework.competition import dryrun  # noqa: PLC0415
+        ts = dryrun.demo_tasks()["trial-demo-engineer-persistent"][0]
+        self.assertEqual(brief.series_length(self.SOLO), 3)
+        b = brief.brief(self.SOLO, ts)
+        setup = " ".join(b["setup"])
+        self.assertIn("The series has 3 official matches for you", setup)
+        self.assertIn("a good result in one match does not finish your work: the next one still counts", setup)
+        self.assertNotIn("opponent", setup.lower())
+        self.assertNotIn("won", setup)
+        self.assertIn("every entrant plays the same seeds in the same order", " ".join(b["rules"]))
+        pb = brief.part_b(self.SOLO, ts)
+        self.assertIn("- The series: 3 official matches for each entrant", pb)
+        self.assertNotIn("Your opponents carry", pb)
+
+
 if __name__ == "__main__":
     unittest.main()
