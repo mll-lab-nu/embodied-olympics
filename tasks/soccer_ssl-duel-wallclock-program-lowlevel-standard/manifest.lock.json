@@ -99,7 +99,7 @@
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T055316-a1e789/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
+    "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T171458-69a600/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at 0c47cc8780f6 (stub-load-practice seats: full load + Sumatra practice on both seats, dev seed 1; SSLKEEPER 11-03)"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6fa7c514fbb9e68b3a87f565f03182c5fb3be4958cd4f15e7ce3c7f381cf8b66",
+   "source": "sha256:bca4179a3868ad194044b0920e33235b35c4938e707d0b03e3ac91f143ca481d",
    "stale": null
   },
   "resolver": "framework.task.lock",

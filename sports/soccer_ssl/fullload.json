@@ -4,25 +4,25 @@
   {
    "backend_certification": "eo-contract/apptainer/c4d-highcpu-96/20261103",
    "backend_id": "apptainer-gcp-cpu-local",
-   "code_sha": "ec68935ee595751a12edd921e0ae8e692f30d83c",
+   "code_sha": "0c47cc8780f68cbefbde80bccca237b85c186cbd",
    "gpus_per_seat": 0,
    "integrity": {
-    "acts": 58193,
+    "acts": 56467,
     "late_acts": 0,
-    "late_step_max_s": 0.027059320000262232,
-    "late_step_p99_s": 0.003914509589740192,
+    "late_step_max_s": 0.020634717999200802,
+    "late_step_p99_s": 0.003656420787301613,
     "plan_miss_fraction": 0.0,
     "render_miss_fraction": null,
-    "world_lag_max_s": 0.0231,
+    "world_lag_max_s": 0.0177,
     "world_lag_p99_s": 0.0007
    },
-   "judged_at": "2026-11-03T06:37:38Z",
-   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded",
+   "judged_at": "2026-11-03T18:00:34Z",
+   "limits": "memory not exercised: the seat container's memory limit is not visible inside apptainer, so the burners touched none; CPUs fully loaded; practice: both seats played practice worlds against the practice player TIGERs Sumatra (eao-internal/ssl-tigers, cpuset of the seat) from the preparation to the end of the match (stub-load-practice: 2 worlds each, 38 838 / 38 818 Sumatra acts, 0 refused, 0 faults)",
    "load": {
     "A": {
      "burners": 16,
-     "busy_cores": 15.87,
-     "cpu_s": 23185.1,
+     "busy_cores": 14.38,
+     "cpu_s": 20726.1,
      "gpu": null,
      "plan": {
       "cpus": 16,
@@ -30,12 +30,12 @@
       "mem_mb": 0,
       "memory_limit_mb": 0
      },
-     "wall_s": 1460.8
+     "wall_s": 1440.9
     },
     "B": {
      "burners": 16,
-     "busy_cores": 15.87,
-     "cpu_s": 23183.8,
+     "busy_cores": 14.39,
+     "cpu_s": 20728.2,
      "gpu": null,
      "plan": {
       "cpus": 16,
@@ -43,14 +43,14 @@
       "mem_mb": 0,
       "memory_limit_mb": 0
      },
-     "wall_s": 1460.8
+     "wall_s": 1441.0
     }
    },
    "machine_class": "gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45)",
-   "release": "sha256:d66c9d6a5c6246bdecc2a870ad64b19ef5170ed921bc13d4033bfea140831de8",
-   "report": "ADHOC-20261103T055316-a1e789/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)",
+   "release": "sha256:ddef6f0605b2515d2090cc7492b1b67fd6c6d2c97c2114a30b6c2d66a1c91aff",
+   "report": "ADHOC-20261103T171458-69a600/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at 0c47cc8780f6 (stub-load-practice seats: full load + Sumatra practice on both seats, dev seed 1; SSLKEEPER 11-03)",
    "result": "pass",
-   "run_id": "ADHOC-20261103T055316-a1e789/run-1",
+   "run_id": "ADHOC-20261103T171458-69a600/run-1",
    "seats": 2,
    "slowdown": 1.0,
    "sport": "soccer_ssl",
