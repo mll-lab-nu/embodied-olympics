@@ -227,25 +227,38 @@ class Eyes:
 
 
 # =========================================================================================== tracking
-def fly(p, v, t, h=0.005):
-    """The flight from p at v for t s (gravity, drag): position and velocity."""
+def fly(p, v, t, h=0.005, acc=None):
+    """The flight from p at v for t s (gravity, drag; acc: a constant extra acceleration, the spin's lift as mode
+    strong fits it from the true states): position and velocity."""
     p, v = np.array(p, float), np.array(v, float)
+    g = np.array([0.0, 0.0, -G]) + (0.0 if acc is None else np.asarray(acc, float))
     n = max(1, int(abs(t) / h))
     hh = t / n
     for _ in range(n):
-        a = np.array([0.0, 0.0, -G]) - DRAG * np.linalg.norm(v) * v
+        a = g - DRAG * np.linalg.norm(v) * v
         vm = v + 0.5 * hh * a
-        am = np.array([0.0, 0.0, -G]) - DRAG * np.linalg.norm(vm) * vm
+        am = g - DRAG * np.linalg.norm(vm) * vm
         p = p + hh * vm
         v = v + hh * am
     return p, v
 
 
-def path(p, v, ts):
+def lift(samples):
+    """The extra acceleration (the spin's lift, the drag's misfit) of a flight from its true states [(t, velocity)]:
+    the mean over consecutive pairs of the velocity's change over the time less gravity and drag (None: under two)."""
+    out = []
+    for (t1, v1), (t2, v2) in zip(samples, samples[1:]):
+        if t2 - t1 > 1e-6:
+            vm = 0.5 * (v1 + v2)
+            out.append((v2 - v1) / (t2 - t1) - (np.array([0.0, 0.0, -G]) - DRAG * np.linalg.norm(vm) * vm))
+    return np.mean(out, axis=0) if out else None
+
+
+def path(p, v, ts, acc=None):
     """Positions at the times ts (sorted, from 0) of the flight from p at v."""
     out, t0 = [], 0.0
     for t in ts:
-        p, v = fly(p, v, t - t0)
+        p, v = fly(p, v, t - t0, acc=acc)
         t0 = t
         out.append(p)
     return np.asarray(out)
@@ -261,6 +274,7 @@ class Track:
         self.p0 = None if p0 is None else np.asarray(p0, float)
         self.v0 = None if v0 is None else np.asarray(v0, float)
         self.err = None
+        self.acc = None                                  # mode strong: the fitted extra acceleration (lift)
         self.ground = []                                 # (t, x, y) of the ball on the ground
 
     def add(self, t, o, d):
@@ -269,7 +283,7 @@ class Track:
     def predict(self, t):
         if self.p0 is None:
             return None
-        return fly(self.p0, self.v0, t - self.t0)[0]
+        return fly(self.p0, self.v0, t - self.t0, acc=self.acc)[0]
 
     def fit(self, iters=8):
         """Gauss-Newton on (p0, v0): each ray's distance from the predicted point at its time."""
@@ -339,6 +353,7 @@ class Partner:
     SWING_MARGIN = 0.03                  # m: it swings at pitches predicted this far outside the zone (2 strikes: 0.07)
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
+    LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
@@ -383,6 +398,7 @@ class Partner:
         self.cleared = set()             # its fielders already stepped off the base paths this play (fielding)
         self.t_cross = None
         self.crossing = None
+        self.truth = []                  # mode strong: the pitch's true states (t, velocity) so far
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -546,8 +562,10 @@ class Partner:
         free = ball.get("held_by") is None
         before = self.t_cross is None or t < self.t_cross - 0.02
         if g.get("stage") == "pitch" and free and before and v[0] < -1.0 and p[0] > self.field.zone_x + 0.05:
+            self.truth.append((t, v))
             self.track = Track(t, p, v)
             self.track.true = True
+            self.track.acc = lift(self.truth[-self.LIFT_N:])
             self.cross()
             return
         if free and self.track is not None and not before and (g.get("batted") is not None or g.get("phase") == "live"):
@@ -610,7 +628,7 @@ class Partner:
         if v[0] >= -1.0:
             return None
         for _ in range(300):
-            p2, v2 = fly(p, v, 0.005, 0.005)
+            p2, v2 = fly(p, v, 0.005, 0.005, tr.acc)
             if p2[0] <= self.field.zone_x:
                 f = (p[0] - self.field.zone_x) / max(1e-9, p[0] - p2[0])
                 return t + 0.005 * f, p + f * (p2 - p)
@@ -665,7 +683,7 @@ class Partner:
             return None                                   # not in the slot (a swing's first row would jump)
         tr = self.track
         ts = np.arange(self.t_cross - 0.12, self.t_cross + 0.06, 0.002)
-        P = path(tr.p0, tr.v0, ts - tr.t0) if ts[0] >= tr.t0 else None
+        P = path(tr.p0, tr.v0, ts - tr.t0, tr.acc) if ts[0] >= tr.t0 else None
         if P is None:
             return None
         front = P[:, 0] >= self.field.zone_x - self.BEHIND  # a contact over the plate, not behind it (the catcher)
