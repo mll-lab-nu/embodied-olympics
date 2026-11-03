@@ -34,11 +34,11 @@
    "ref": "athletics-100m-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:25ecf0f14e545f719d0ff42f2a87d982a8986bc5dce2cd3ebc309897f7ab28f4",
+   "digest": "sha256:24b0fb7949bea8f3e2d6c88c413dfae0570b2a18a275bd2792a88f0ce577c89a",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:25ee14a409d4ef5a2020bb4024ef87dc267e9a4b0af6451dfc6fd0b2137d61d5",
+   "digest": "sha256:9f89012e604256646a73e3fe4b79eff7398c13d74a8bcf1dc4dbf04a11602e85",
    "in": "seat_runtime",
    "ref": "athletics-toolkit@athletics-10"
   },
@@ -48,7 +48,7 @@
    "ref": "athletics-world-decl@athletics-10"
   },
   "world_plugin": {
-   "digest": "sha256:572a9fdb2a9a1b0673e9576bfaf5d6060d8cfe8ac4531c3de2e59107e4466227",
+   "digest": "sha256:f04d0ebaf779c50ff0d0f3340081aae8e2896ebb5d55f703efe1340c6664bf15",
    "in": "official_runtime",
    "ref": "athletics-world@athletics-10"
   }
@@ -115,7 +115,7 @@
   "legacy_task_id": "athletics-100m-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:983c532013661b9a6ad6dbfa7153414a040bba510f722ae98e04c38a839361b2",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "athletics-10"
