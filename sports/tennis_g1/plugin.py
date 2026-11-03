@@ -36,6 +36,7 @@ if str(SIM) not in sys.path:
 
 import court as CO  # noqa: E402
 import g1world as GW  # noqa: E402
+import nothing as NG  # noqa: E402  (tennis_g1-7, B5: nothing given for a seat's robot)
 
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
@@ -209,6 +210,13 @@ class TennisG1(MatchBase):
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
         self._feed = None                  # tilepool.CaptureFeed, or False (no tiles at capture here)
+        # tennis_g1-7 (B5, the owner's release scope of 11-01): nothing is given for a seat's robot (sim/nothing.py):
+        # no walk, no walker; every placement holds it by plain joint PD at the interface's default gains. The platform
+        # side's robot keeps its walker (a practice world names the practising seats: practice_config)
+        wo = (cfg.params or {}).get("walk_off_seats")   # (a test of the world's own mechanics may pass [])
+        self.walk_off = set(cfg.seats if wo is None else wo)
+        for seat in sorted(self.walk_off):
+            NG.strict(self.g.W.robots[_side(seat)], self.g.d)
 
     @property
     def k(self):
@@ -258,8 +266,16 @@ class TennisG1(MatchBase):
         return g.install(side, {k: v for k, v in cmd.items() if k not in ("late_steps", "job")})
 
     def failsafe(self, seat, mode="hold"):
-        """The safe action (eo-world/1): a robot whose side leaves stands on the walker (FALCON, a zero walking
-        command; its waist and arms keep their last targets): never zero torque."""
+        """The safe action (eo-world/1), never zero torque: a seat's robot (nothing given) holds its last joint targets
+        by plain PD at the gains in force (nothing balances it); the platform's robot stands on the walker (FALCON, a
+        zero walking command; its waist and arms keep their last targets)."""
+        if seat in self.walk_off:
+            arb = self.g.W.robots[_side(seat)].arb
+            kp, kd = arb.kp.copy(), arb.kd.copy()
+            for grp, ix in arb.GROUPS.items():                  # (each group's own plan's gains: in force from its step)
+                if grp in arb.plans:
+                    kp[ix], kd[ix] = arb.plans[grp]["kp"], arb.plans[grp]["kd"]
+            return {"type": "joints", "q": arb.q_b.tolist(), "kp": kp.tolist(), "kd": kd.tolist()}
         return {"type": "walk", "v": [0.0, 0.0, 0.0]}
 
     def phase(self):
@@ -330,8 +346,9 @@ class TennisG1(MatchBase):
              "racket_pos": _r(st["racket_pos"], 4), "racket_normal": _r(st["racket_normal"], 4),
              "racket_shaft": _r(st["racket_shaft"], 4),
              "robot": R.status(),
-             "walker": {"active": R.arb.owner["legs"] == "walk", "cmd": _r(R.arb.cmd, 4),
-                        "targets": _r(R.arb.walker_q)},
+             "walker": ({"active": False, "available": False} if seat in self.walk_off else
+                        {"active": R.arb.owner["legs"] == "walk", "cmd": _r(R.arb.cmd, 4),
+                         "targets": _r(R.arb.walker_q)}),
              "owners": dict(R.arb.owner),
              "command": copy.deepcopy(g.commands[side]),
              "points": [{k: v for k, v in p.items() if k in ("point", "winner", "how", "score")}
@@ -396,10 +413,25 @@ class JointLayer:
     delay_steps = 0
 
     def schema(self, match, seat):
-        return _low_schema()
+        s = _low_schema()
+        if seat in getattr(match, "walk_off", ()):     # tennis_g1-7 (B5): no walk for a seat's robot
+            s = copy.deepcopy(s)
+            s.pop("walk", None)
+            s["joints"].pop("walk", None)
+        return s
 
     def parse(self, seat, body, match, ctx):
-        cmd = validate(body if isinstance(body, dict) else {})
+        if seat in getattr(match, "walk_off", ()):
+            if isinstance(body, dict) and (body.get("type") == "walk" or body.get("walk") is not None):
+                raise Refused(NG.WHY, 400)
+            try:
+                cmd = validate(body if isinstance(body, dict) else {})
+            except Refused as e:
+                if ACT_CALL in str(e):
+                    raise Refused(str(e).replace(ACT_CALL, NG.ACT_CALL), e.code) from None
+                raise
+        else:
+            cmd = validate(body if isinstance(body, dict) else {})
         if cmd["type"] == "toss":
             import referee as RF
             g = match.g
@@ -600,6 +632,7 @@ class TennisG1Sport:
         if first is not None and first not in SEATS:
             raise Refused("first must be you, opponent, A or B")
         params = dict(cfg.params or {})
+        params["walk_off_seats"] = list(SEATS) if opponent == "self" else [me]   # B5: the practising seats' robots
         if opponent == "none" and (DECL.get("devworld") or {}).get("none_server", "seat") == "seat":
             params["server"] = me                    # nobody drives the other robot: the seat serves every point
         return dataclasses.replace(cfg, format="duel", seats=SEATS, sides=None, level=None, platform=None,
@@ -679,6 +712,18 @@ class TennisG1Sport:
                               "halves (the first from the right)"))
         if not m.duel:
             out["match"]["opponent_level"] = m.level
+        if seat in m.walk_off:                          # tennis_g1-7 (B5): nothing given for your robot
+            out["calls"] = dict(out["calls"], act=NG.ACT_CALL)
+            other = [s for s in SEATS if s != side]
+            them = ("the opponent's robot is held the same way until its program commands it"
+                    if other and other[0] in m.walk_off else
+                    "the opponent's robot is held by its walker until its program commands it")
+            kp, kd = NG.hold_gains(R.arb)
+            out["interface"] = dict(out["interface"], walker=NG.WALKER,
+                                    each_point=("every point starts with both robots standing still in the ready pose "
+                                                "at their spots (serve.spot); " + NG.HOLD + "; " + them),
+                                    placement_hold={"law": "plain joint PD at the ready pose, no gravity compensation, "
+                                                           "no feed-forward", "kp": kp.tolist(), "kd": kd.tolist()})
         return out
 
 

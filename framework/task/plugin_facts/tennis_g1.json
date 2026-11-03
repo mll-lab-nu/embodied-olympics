@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:12b621dd0219d5ce9eea631e86201bb63f0762b94111a30120d26648bdc9eaf5",
+ "source": "sha256:c06a7166d27572d821d697bae941dd2b79151c6ae08867bd0e4e42e4794410ed",
  "sport": "tennis_g1",
  "tasks": {
   "tennis_g1-duel-wallclock-program-engineer-standard": {
@@ -16,7 +16,6 @@
     "A": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [
@@ -73,7 +72,6 @@
     "B": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [
@@ -153,7 +151,6 @@
     "A": {
      "actions": [
       "joints",
-      "walk",
       "toss"
      ],
      "cameras": [

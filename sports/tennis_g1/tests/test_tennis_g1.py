@@ -28,11 +28,13 @@ from core.sport import MatchConfig, Refused  # noqa: E402
 B9_RECORD = HERE / "b9_record.json"
 
 
-def _build(fmt="match", seed=1, level=1, first="A"):
+def _build(fmt="match", seed=1, level=1, first="A", walkers=False):
+    """walkers: the seats' robots on their walkers (walk_off_seats = []), for a test of the world's own mechanics that
+    needs a standing robot without a program; tennis_g1-7's seats are given nothing (sim/nothing.py)."""
     import plugin
     seats = ("A",) if fmt == "match" else ("A", "B")
     cfg = MatchConfig(sport="tennis_g1", format=fmt, seats=seats, seed=seed, first=first, level=level,
-                      action_level="low")
+                      action_level="low", params={"walk_off_seats": []} if walkers else {})
     return plugin.SPORT, plugin.SPORT.build(cfg)
 
 
@@ -158,7 +160,7 @@ def test_exploit_toss_rules():
     import plugin
     import referee as RF
     assert RF.DROP_SERVE is True
-    S, m = _build(fmt="duel")
+    S, m = _build(fmt="duel", walkers=True)
     g = m.g
     L = _layer()
     y_ok = -CO_COURT_Y() - 0.2                                     # 0.2 m behind the baseline
@@ -212,7 +214,7 @@ def test_drop_serve_switch():
     y_ok = -CO_COURT_Y() - 0.2
     assert RF.toss_problem([0.5, y_ok, 1.0], 0.3, [0.45, -CO_COURT_Y() - 0.4]) is not None
     assert RF.toss_problem([0.5, y_ok, 1.0], 0.0, [0.45, -CO_COURT_Y() - 0.4]) is None
-    S, m = _build(fmt="duel")
+    S, m = _build(fmt="duel", walkers=True)
     g = m.g
     _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
     pel = g.pelvis_own("A")
@@ -220,7 +222,7 @@ def test_drop_serve_switch():
     _until(m, lambda: g.rs["sv"]["drop_bounced"] or g.serve_log[-1].get("verdict"), 300)
     assert g.rs["sv"]["drop_bounced"] and g.serve_log[-1].get("verdict") is None, g.serve_log[-1]
     # a strike before the bounce: a fault
-    S, m = _build(fmt="duel")
+    S, m = _build(fmt="duel", walkers=True)
     g = m.g
     _until(m, lambda: g.k >= g.rs["sv"]["open_k"])
     pel = g.pelvis_own("A")
@@ -316,7 +318,7 @@ def test_exploit_reflex_and_fall_refuse_commands():
 def test_exploit_net_touch_loses():
     """With the ball in play, robot B placed with its racket through the net plane touches the net (a solid body:
     the contact pushes back): B loses the point (ITF Rule 24 g)."""
-    S, m = _build(fmt="duel")
+    S, m = _build(fmt="duel", walkers=True)
     g = m.g
     _serve_in_play(m, "A")
     g.W.robots["B"].place(g.d, (0.0, -0.45))
@@ -416,9 +418,23 @@ def test_exploit_termination_bound():
 
 
 def test_exploit_failsafe_stands():
-    """Match.failsafe: a walk command of zero (the legs to the walker, standing), never zero torque; the robot stays
-    up for 3 s after its program left in the middle of a joint command."""
+    """Match.failsafe, never zero torque: a seat's robot (nothing given, tennis_g1-7) holds its last joint targets by
+    plain PD at the gains in force; a robot on its walker (the platform's) gets a walk command of zero and stays up
+    for 3 s after its program left in the middle of a joint command."""
     S, m = _build()
+    R = m.g.W.robots["A"]
+    q = R.arb.q_b.copy()
+    q[22] -= 0.8
+    m.apply("A", {"type": "joints", "q": q.tolist()})
+    for _ in range(20):
+        m.step()
+    fs = m.failsafe("A", "stop")
+    assert fs["type"] == "joints" and len(fs["q"]) == 29 and len(fs["kp"]) == 29
+    assert "rejected" not in m.apply("A", fs)
+    m.step()
+    assert R.arb.owner["legs"] == "plan" and R.arb.walker_usage()["walker_steps"] == 0
+    assert np.max(np.abs(m.g.d.ctrl[R.arb.aid])) > 1.0               # torques are applied (not a limp robot)
+    S, m = _build(walkers=True)
     g = m.g
     R = g.W.robots["A"]
     q = R.arb.q_b.copy()
@@ -426,13 +442,13 @@ def test_exploit_failsafe_stands():
     m.apply("A", {"type": "joints", "q": q.tolist()})                # every joint the agent's (the legs too)
     for _ in range(20):
         m.step()
-    fs = m.failsafe("A", "stop")
+    fs = m.failsafe("A", "stop")                                   # (A not given nothing here)
     assert fs == {"type": "walk", "v": [0.0, 0.0, 0.0]}
     assert "rejected" not in m.apply("A", fs)
     for _ in range(300):
         m.step()
     assert not R.fallen and R.arb.owner["legs"] == "walk"
-    assert np.max(np.abs(g.d.ctrl[R.arb.aid])) > 1.0                # torques are applied (not a limp robot)
+    assert np.max(np.abs(g.d.ctrl[R.arb.aid])) > 1.0
 
 
 # ------------------------------------------------------------------------------------------------ physics
@@ -607,36 +623,39 @@ def test_trained_players_keep_their_timing():
 
 
 def test_seat_toolkit_runs_from_its_own_files():
-    """The seat's low-level files (sport.toml [seat.low] files) are complete: copied alone into an /opt/ro-like tree,
-    the seat image's smoke run ([seat.low] run: RobotSim, 10 steps) works without the repository (the G1's body.py
-    imports bodies/realism.py since g1-5), and the shipped robot-only model (seat/g1_robot_only.xml, written by
-    robot_xml(0, 0)) has the match's joints with Unitree's armature per motor, as RobotSim builds it."""
+    """The seat's low-level files (sport.toml [seat.low] files, tennis_g1-7: the nothing-given seat's toolkit manifest,
+    the GPU kit's twin of the G1 with its racket and its execution chain) are complete: copied alone into an
+    /opt/robot-like tree, the twin loads without the repository and has the match's joints with Unitree's armature
+    per motor, as the sport's robot-only simulator builds the robot."""
     import os
-    import shlex
     import shutil
     import subprocess
     import tempfile
     import tomllib
     decl = tomllib.loads((SPORT / "sport.toml").read_text())
     low = decl["seat"]["low"]
+    assert low["policies"] == [] and not low.get("run")
     with tempfile.TemporaryDirectory() as tmp:
         for dst, src in low["files"].items():
-            assert dst.startswith("/opt/ro/"), dst
-            t, s_ = Path(tmp) / dst[len("/opt/ro/"):], SPORT / src
+            assert dst.startswith("/opt/robot/"), dst
+            t, s_ = Path(tmp) / dst[len("/opt/robot/"):], SPORT / src
             t.parent.mkdir(parents=True, exist_ok=True)
             (shutil.copytree if s_.is_dir() else shutil.copy)(s_, t)
-        model = Path(tmp) / "g1_robot_only.xml"
-        model.write_text(model.read_text().replace("/opt/ro/", tmp + "/"))
-        check = ("import numpy as np, mujoco as mj, g1_robot_sim as RS; s = RS.RobotSim(); s.step(10); "
-                 f"m = mj.MjModel.from_xml_path({str(model)!r}); "
-                 "assert m.nv == s.model.nv and np.allclose(m.dof_armature, s.model.dof_armature); "
-                 "assert len(set(np.round(m.dof_armature[6:], 6))) == 5, m.dof_armature")
-        runs = [shlex.split(r.replace("/opt/ro", tmp)) for r in low["run"]]
-        assert all(a[:2] == ["python", "-c"] and len(a) == 3 for a in runs), runs
-        for code in [a[2] for a in runs] + [f"import sys; sys.path[:0] = [{tmp!r}, {tmp + '/lib'!r}]; " + check]:
-            r = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp, capture_output=True, text=True,
-                               timeout=600, env=dict(os.environ, PYTHONPATH=""))
-            assert r.returncode == 0, r.stderr[-2000:]
+        twin = Path(tmp) / "g1_tennis_robot_only.xml"
+        code = (f"import mujoco as mj, json; m = mj.MjModel.from_xml_path({str(twin)!r}); "
+                "print(json.dumps([m.nv, [round(float(x), 6) for x in m.dof_armature]]))")
+        r = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp, capture_output=True, text=True, timeout=600,
+                           env=dict(os.environ, PYTHONPATH=""))
+        assert r.returncode == 0, r.stderr[-2000:]
+        import json
+        nv, arm = json.loads(r.stdout.strip().splitlines()[-1])
+        for p in (str(SPORT / "seat" / "lib"), str(SPORT.parent.parent)):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import g1_robot_sim as RS
+        ref = RS.RobotSim().model
+        assert nv == ref.nv and np.allclose(arm, ref.dof_armature, atol=1e-6)
+        assert len(set(np.round(arm[6:], 6))) == 5, arm
 
 def test_oracle_acts_pass_the_core_checks():
     """The oracle's acts pass the core's action checks (core.sport.parse_action: the published schema, then the

@@ -250,10 +250,16 @@ def _trained_dir() -> str:
     raise FileNotFoundError("g1player.py: neither solution/skill nor trained/")
 
 
+TWIN = "/opt/robot/g1_tennis_robot_only.xml"   # tennis_g1-7 (B5): the nothing-given seat's twin of the G1 with its racket
+
+
 def _toolkit_model():
-    """The robot-only model of the seat's toolkit (g1_robot_sim.robot_xml: the G1 with the match's racket), for the
-    racket's velocity from the joints: /opt/ro (a seat) or the sport's seat/lib (the simulator, the repo)."""
+    """The robot-only model of the G1 with the match's racket, for the racket's velocity from the joints: in a seat of
+    tennis_g1-7 the GPU kit's twin (TWIN: the same model, self-contained; sport.toml [seat.low.train_kit]); up to
+    tennis_g1-6 the toolkit's g1_robot_sim.robot_xml (/opt/ro); in the simulator and the repo the sport's seat/lib."""
     here = os.path.dirname(os.path.abspath(__file__))
+    if os.path.isfile(TWIN):
+        return importlib.import_module("mujoco").MjModel.from_xml_path(TWIN)
     for root, lib in (("/opt/ro", "/opt/ro/lib"), (os.path.dirname(here), os.path.join(here, "seat", "lib"))):
         if os.path.isfile(os.path.join(lib, "g1_robot_sim.py")):
             for p in (lib, root):
@@ -262,7 +268,7 @@ def _toolkit_model():
             rs = importlib.import_module("g1_robot_sim")
             mj = importlib.import_module("mujoco")
             return mj.MjModel.from_xml_string(rs.robot_xml())
-    raise FileNotFoundError("g1_robot_sim.py: neither /opt/ro/lib nor seat/lib")
+    raise FileNotFoundError(f"the G1's model: none of {TWIN}, /opt/ro/lib/g1_robot_sim.py, seat/lib/g1_robot_sim.py")
 
 
 class TrainedReference:
@@ -458,16 +464,21 @@ class TrainedReference:
 
 
 class Stand:
-    """Stands: the legs to the walker once (then nothing), never serves."""
+    """Stands, never serves: at each point's first call it holds the pose it was placed in with stiff gains (nothing is
+    given for a seat's robot since tennis_g1-7: no walker; sim/nothing.py STIFF_TEXT: legs kp 400 / kd 8, the waist and
+    arms at the interface's default gains), then nothing."""
+    KP = [400.0] * 12 + [300.0] * 3 + [100.0, 100.0, 50.0, 50.0, 20.0, 20.0, 20.0] * 2
+    KD = [8.0] * 12 + [3.0] * 3 + [2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0] * 2
 
     def __init__(self, spec: dict, seat: str, seed: int = 0):
-        self.done = False
+        self.point = None
 
     def act(self, view):
-        if self.done:
+        st = view.get("state") or {}
+        if st.get("point") == self.point or "q_target" not in st:
             return None
-        self.done = True
-        return {"type": "walk", "v": [0.0, 0.0, 0.0]}
+        self.point = st.get("point")
+        return {"type": "joints", "q": list(st["q_target"]), "kp": self.KP, "kd": self.KD}
 
     def review(self, reply):
         return "stand: never strikes", "stand"
