@@ -1,5 +1,16 @@
 {
  "images": {
+  "eao-internal/ssl-tigers:0.1.0": {
+   "created": "2026-11-01T08:04:02.990073736-06:00",
+   "digest": "sha256:fc2e5841b16cfde7cb49f26ba1a72242830db3fe12524a773e2ce5711caef8a9",
+   "internal": true,
+   "note": "INTERNAL ONLY, never pushed to a public registry or published (TIGERs Mannheim's Sumatra licence: educational, research, non-commercial; Chi D20 = A, 11-03): built locally from tools/ssl_tigers/docker (fetches TIGERs' public source), copied to evaluation hosts by image ID (gcp prep / docker save | load)",
+   "pinned_at": "2026-11-03T11:25:26Z",
+   "pinned_on": "host-1",
+   "recipe": "tools/ssl_tigers/docker",
+   "ref": "eao-internal/ssl-tigers",
+   "repo_digests": []
+  },
   "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0": {
    "created": "2026-10-02T04:05:01.982751999-05:00",
    "digest": "sha256:02e46c3290caefbdda49ca03431b6416c804a8a6738bcba3c4b51f33d9dbd667",
