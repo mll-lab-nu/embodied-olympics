@@ -170,12 +170,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["pp", "l1", "l2", "l3", "l4", "vs1", "vs2", "vs3", "vs4", "summary"])
     ap.add_argument("--pp-mode", default="strong", choices=["strong", "l1"])
+    ap.add_argument("--pp-search", default="", help="mode strong: its search as JSON (strong.SEARCH: top, reply_level, my_axes)")
     ap.add_argument("files", nargs="*")
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
     a = ap.parse_args()
     if a.mode == "summary":
         return summary(a.files)
+    if a.pp_search:
+        import strong
+        strong.SEARCH.update(json.loads(a.pp_search))
     for s in seeds(a.seeds):
         t = time.time()
         if a.mode == "pp":
@@ -185,6 +189,8 @@ def main():
         else:
             row = level_match(s, int(a.mode[1]))
         row["wall_s"] = round(time.time() - t, 1)
+        if a.pp_search:
+            row["pp_search"] = json.loads(a.pp_search)
         line = json.dumps(row, default=float)
         print(line, flush=True)
         if a.out:

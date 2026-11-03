@@ -758,6 +758,8 @@ def shots(stones, team, fgz, last, kd, level="mine"):
 def scatter(shot, sig, axes=1):
     """[(weight, shot)]: three points along the speed (weights 1/6, 2/3, 1/6 at -+ sqrt(3) sigma), with axes = 2 also
     two along the angle (1/3 at the centre, 1/6 each)."""
+    if axes == 0:                                    # the practice player: the shot alone (its draw cancelled)
+        return [(1.0, shot)]
     v, a, sp = shot
     dv, da = math.sqrt(3.0) * sig[0], math.sqrt(3.0) * sig[1]
     if axes == 1:
@@ -770,7 +772,7 @@ def reply(st, c, n, fgz, last, kd):
     """The other team's reply to `st` (after n stones of the end) as I model it: the shot worst for me among its
     candidates thrown without error, then its execution scatter; returns (my expected chance, the shot)."""
     outs = [(value(model_throw(st, 1, s, fgz, kd), c, n + 1), i, s)
-            for i, (kind, s) in enumerate(shots(st, 1, fgz, last, kd, "reply"))]
+            for i, (kind, s) in enumerate(shots(st, 1, fgz, last, kd, c.get("reply_level", "reply")))]
     if not outs:
         return value(st, c, n), None
     bv, _, best = min(outs)
@@ -799,8 +801,9 @@ def search(stones, fgz, kd, c):
         one.append((value(st1, c, k + 1) + bonus(st1), kind, s))
     order = sorted(range(len(one)), key=lambda i: -one[i][0])
     pick, kinds = [], set()
+    top = int(c.get("top", TOP))                     # the practice player may look at more
     for i in order:
-        if len(pick) < TOP or one[i][1] not in kinds:
+        if len(pick) < top or one[i][1] not in kinds:
             pick.append(i)
             kinds.add(one[i][1])
     rfgz = k + 1 < FGZ_STONES
@@ -809,7 +812,7 @@ def search(stones, fgz, kd, c):
     for i in pick:
         _, kind, s = one[i]
         tot = 0.0
-        for w, sn in scatter(s, sig, 2 if left_opp == 0 else 1):
+        for w, sn in scatter(s, sig, c.get("my_axes", 2 if left_opp == 0 else 1)):
             st1 = model_throw(stones, 0, sn, fgz, kd)
             tot += w * ((value(st1, c, k + 1) if left_opp == 0 else reply(st1, c, k + 1, rfgz, rlast, kd)[0])
                         + bonus(st1))

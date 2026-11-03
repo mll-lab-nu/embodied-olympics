@@ -22,6 +22,8 @@ sys.path.insert(0, str(HERE))
 import lower  # noqa: E402
 import refplan  # noqa: E402
 
+SEARCH = {}                                   # the planner's search beyond the reference's (refplan.search ctx:
+                                              # top, reply_level, my_axes)
 MY_NOISE = (0.0012, 0.03)                     # 1 sigma (m/s, deg) left with the draw cancelled: the robot's joint
                                               # sensors (sport.toml execution_noise_1sigma: about 1 mm/s and 0.02 deg
                                               # for a draw) and the hands' rehearsal (lower: about 0.1 mm/s, 0.02 deg)
@@ -45,6 +47,7 @@ class Strong(refplan.Reference):
             if ctx is not None:
                 ctx.update(kd_sd=0.0, kd_fits=99, opp_noise=self.opp_noise,    # the ice known, its draw cancelled
                            my_noise=MY_NOISE if truth.get("noise") is not None else refplan.NOISE_ME)
+                ctx.update(SEARCH)
             v, a, spin, self.last = refplan.plan(stones, self.mine, fgz=(st.get("throw_in_end") or 99) <= 5,
                                                  kd=float(truth["kd"]), ctx=ctx)
             return self.hands.for_release(v, a, spin, scatter=truth.get("noise"), refine=1)
