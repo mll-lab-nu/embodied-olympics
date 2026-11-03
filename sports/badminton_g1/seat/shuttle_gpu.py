@@ -41,7 +41,7 @@ What is not the match (parity: shuttle_parity.py; the numbers are in your task's
 
 The robot is the official twin's: the full G1, all 29 joints (legs, waist, arms) under the match's execution chain.
 
-Shots between worlds: after a hit, tw.hit holds the shot's launch state (p_out, v_out: the shuttle leaving the face)
+Cross-world state transfer: after a hit, tw.hit holds the shot's launch state (p_out, v_out: the shuttle leaving the face)
 and its time (time: s on that world's clock, k x control_dt plus the shuttle steps); advance(p, v, n) flies states n
 shuttle steps on (the twin's own flight), mirror(x) turns a point or velocity to the other half's frame, and
 launch(ids, p, v, at_step=k) starts a shuttle in worlds ids at the beginning of their control step k. So the return of
@@ -53,7 +53,7 @@ ShotSampler: incoming shots in your frame, flown with fly() and kept when they l
     the net by net_margin;
   * rally(n): from anywhere on the far half at a G1's hitting heights, landing inside your half (land_x / land_y: any
     part of it, deep, short or wide);
-  * sample(n, serve_share) mixes both; bank(...) holds a precomputed set; from_arrays() takes your own launch states.
+  * sample(n, serve_share) mixes both in the share you give; from_arrays() takes launch states you give.
 Every range (hit points, speeds, angles, landing areas) is an argument; the defaults cover the legal shots of a G1.
 """
 from __future__ import annotations
@@ -363,8 +363,9 @@ class ShotSampler:
             return p, v, ok, {"right": e[:, 0] >= 0, "land": e, "t": f["t"]}
         return self._keep(n, draw)
 
-    def sample(self, n: int, serve_share: float = 0.5, **kw) -> dict:
-        """Serves and rally shots mixed (kind: 1 serve, 0 rally)."""
+    def sample(self, n: int, serve_share: float, **kw) -> dict:
+        """n shots, the share serve_share of them serves(), the rest rally() (kind: 1 serve, 0 rally); kw: serve={...},
+        rally={...} their arguments."""
         ns = int(round(n * serve_share))
         parts = []
         if ns:
@@ -402,7 +403,8 @@ class ShuttleTwin(T.GpuTwin):
       hit: dict of the last hit per world (pos, v_in, v_out, head_vel, normal, offcentre, m_eff, approach, e, step,
         p_out: where the shuttle leaves the face, time: the time of (p_out, v_out) on that world's clock, s);
       ret: the hit's return flown to its end (kind, end, t, z_net, good: over the net and inside the far court);
-      d_min (N,) the closest the racket head's centre came to the shuttle since the launch (m), d_min_step;
+      d_min (N,) the closest the racket head's centre has come to the shuttle since the launch (m), d_min_step the
+        control step of it;
       hit_now / ended_now (N,) bool: this control step's hits and flight ends."""
 
     def __init__(self, model, chain, num_envs: int = 1024, device: str = "cuda:0", site: str = SITE,
@@ -595,7 +597,7 @@ class ShuttleTwin(T.GpuTwin):
             n = torch.where(self._rk_ok[:, None], ni, n)
         sp, sv = self.shuttle_pos, self.shuttle_vel
         turn = live & self.turn
-        # the racket head's closest approach (for your rewards; the match does not use it)
+        # d_min: the closest the racket head's centre has come to the shuttle since its launch (a measurement)
         d = torch.linalg.vector_norm(sp - c, dim=-1)
         closer = turn & (d < self.d_min) & (sp[:, 1] < 0.2)
         self.d_min = torch.where(closer, d, self.d_min)
