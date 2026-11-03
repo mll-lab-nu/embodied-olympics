@@ -1,32 +1,32 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:86f9ad3a7208619d481e9c48f1f5a7904709d0c394f87bf7898c78cae06be56c",
+   "digest": "sha256:2ab5e3c857ef770cebc6a592ea717b82c2e297648ec7d0dcae6473a73b828719",
    "in": "official_runtime",
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:427aa8ff939150789f13441d314ab2a362be0ef77e176cb37aa9fb68af6870c6",
-   "ref": "badminton_g1-judge@badminton-g1-8+core-0.4"
+   "digest": "sha256:6feb315ca144681c729f0dbdee20d1536835945efb3ae033ffd1f0b0accae3d7",
+   "ref": "badminton_g1-judge@badminton-g1-9+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5fb2f23aa93c011a4b56980af88f839e08a529933a1120bbb90f0af9b6416e07",
+   "digest": "sha256:c4284ba47250d83aeaff43adf789e212c9ecb967852027c2ebf16d172857be3a",
    "in": "seat_runtime",
-   "ref": "badminton_g1-practice@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice@badminton-g1-9+core-0.4"
   },
   "practice_player": {
-   "digest": "sha256:9069e5cc7fe4353103e9dce88527a8cd61fc12ad7fb75b3e2228e42ee8452c2f",
+   "digest": "sha256:29dedbc316cab57cdb40556a73505182d24818d9d5addc5b79925e4b4db3e462",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-player@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-player@badminton-g1-9+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:68141196e728a7c000149344507a886e36c959c7fd0f3fcd0616d1642926652d",
+   "digest": "sha256:60fa3a68aeb1cb158a899aa966bc39b64aa8992286cbb902b82a8d048a4054fd",
    "in": "official_runtime",
-   "ref": "badminton_g1-practice-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-practice-world@badminton-g1-9+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -39,28 +39,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:7d8f485fb8e09b9ac03eb3e30d453b09ec359b9415204d218b29dc01ae70af4a",
+   "digest": "sha256:bbf3f30e4033f8212df396746100ea291ffa85c5b7f213286d9c9560f4a2dfae",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:1662ef59a98f9f953fbb6b43279290840e9063a6f9f2a52e33fcd8f123783343",
+   "digest": "sha256:8198a1a6881adcea1b4570f11213587c62b33f04e83eb406ff144608afd5623e",
    "ref": "build:environment/seat"
   },
   "toolkit": {
    "digest": "sha256:ab6df3c43201d90e1fc8840817cf028c3279149c26f5926a4f709343480c8e5f",
    "in": "seat_runtime",
-   "ref": "badminton_g1-toolkit@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-toolkit@badminton-g1-9+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:f487a1f5780dbfc0f1828d0cb4da953db7e7cdba94eb89ed5b714330c5328185",
+   "digest": "sha256:c1fddec3b493c28aeeb0763de36b7ff9f56648fb1ef98da26e5b54e1d065cabe",
    "in": "official_runtime",
-   "ref": "badminton_g1-world-decl@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world-decl@badminton-g1-9+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:c2d7d14adc49465367360c4d9f2aae274a9d1748d3f6369cba4b3d60407cfa25",
+   "digest": "sha256:824f20273325a3f5f13060d93418d2d03137bcdc1c98b094b81309135857712c",
    "in": "official_runtime",
-   "ref": "badminton_g1-world@badminton-g1-8+core-0.4"
+   "ref": "badminton_g1-world@badminton-g1-9+core-0.4"
   }
  },
  "compat": {
@@ -116,16 +116,16 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:b0ba3603dc1bd82b51a956c7051dd6a204bbe61bf9d9c99261f5de8fa7a8940b",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:f4532fa0380a17aaae806609360af9c072e1dc8e0bd4b8d17fb214e838a9f44a",
+   "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "badminton-g1-8+core-0.4"
+  "sport_revision": "badminton-g1-9+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "badminton-g1-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:6f37fbaed06e7929d7551aecda1322e90a790b20e802066c15de5f1d7a74df06",
+  "digest": "sha256:0bea9634eefa63d2e03346ab3a075824a120ffd4bffff0938d5acfad00548898",
   "path": "taskspec.json"
  }
 }
