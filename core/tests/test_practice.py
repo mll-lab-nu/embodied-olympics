@@ -295,6 +295,91 @@ def test_practice_player_images_every():
                 taskspec.reset()
 
 
+_CAM_PLUGIN = '''
+
+class CamWorld(World):
+    camera_model = "request"                     # the practice world sets "stream" (as the match service)
+
+    def camera_job(self, seat):
+        return {"k": int(self.k), "frames": 1 if self.camera_model == "stream" else 2}, {"own_tag": int(self.k)}
+
+
+class CamFixture(Fixture):
+    def build(self, cfg):
+        return CamWorld(cfg)
+
+    def worker_call(self, obj, kind, job):
+        from core.observe import png
+        import numpy as np
+        return {"png": png(np.full((4, 4 * job["frames"], 3), job["k"] % 256, np.uint8))}
+
+
+SPORT = CamFixture()
+'''
+
+
+def _cam_fixture(tmp: Path, latency: int, extra: str = "") -> str:
+    """The realtime fixture with its own every-step camera (camera_model "stream", latency L) and, optionally, the
+    practice player (_pp_fixture)."""
+    plugin = Path(_pp_fixture(tmp, extra))
+    plugin.write_text(plugin.read_text() + _CAM_PLUGIN)
+    toml = plugin.parent / "sport.toml"
+    toml.write_text(toml.read_text().replace('[observation]\n', f'[observation]\ncamera_model = "stream"\n'
+                                                                f'latency_steps = {latency}\n', 1))
+    return str(plugin)
+
+
+def test_stepped_world_gives_the_match_frame_timing():
+    """X1RT 11-03 (5b): a stepped practice world of a stream-camera task gives an observation at step k the frame of
+    step k - L (the match's observe_stream keys), none in a unit's first L steps; a fresh world answers as the match's
+    frozen world (drawn now); the frame a /step ends at is sent to be drawn while the world steps, once the seat has
+    observed after a /step; the practice player sees the frame of k - L as well."""
+    from core import taskspec
+    L = 3
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = _cam_fixture(Path(tmp), L)
+        os.environ["PRACTICE_PLAYER_LOCAL"] = "test_practice:_Mirror"
+        taskspec.reset()
+        try:
+            w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "none", 0)
+            assert set(w.lagged) == {"A"} and w.m.camera_model == "stream"
+            k0 = int(w.m.k)
+            ob = w.observe({})["observation"]                   # fresh: drawn now, as the match's frozen world
+            assert [f["step"] for f in ob["frames"]] == [k0] and "camera_model" not in ob, ob
+            w.step({"acts": [], "n": 2})                        # 2 < L steps into the unit: no frame yet
+            ob = w.observe({})["observation"]
+            assert ob["frames"] == [] and "no frame yet" in ob["note"] and ob["camera_model"] == "stream", ob
+            fs = w.lagged["A"]
+            for n in (10, 1, 7):
+                taken = fs.stats["frames_taken"]
+                w.step({"acts": [], "n": n})
+                assert fs.stats["frames_taken"] == taken + 1    # sent while stepping (the seat observed after a /step)
+                ob = w.observe({})["observation"]
+                k = int(w.m.k)
+                assert [f["step"] for f in ob["frames"]] == [k - L] and ob["delivered_step"] == k, ob
+                assert ob["own_tag"] == k - L and ob["image_png_b64"] and ob["latency_steps"] == L, ob
+            w.step({"acts": [], "n": 5})
+            taken = fs.stats["frames_taken"]
+            w.step({"acts": [], "n": 5})                        # not observed since the last /step: nothing ahead
+            assert fs.stats["frames_taken"] == taken
+            w.close()
+            plugin = _cam_fixture(Path(tmp) / "pp", L)
+            taskspec.reset()
+            w = practice.PracticeWorld(plugin, rt_cfg(("A", "B"), fmt="duel"), "A", "practice_player", 0)
+            assert set(w.lagged) == {"A", "B"}
+            seen, act = [], w.pp.act
+            w.pp.act = lambda world, seat, view: (seen.append((int(w.m.k), [f["step"] for f in
+                                                                             view["observation"]["frames"]])),
+                                                  act(world, seat, view))[1]
+            k0 = int(w.m.k)
+            w.step({"acts": [], "n": 10})
+            assert seen == [(k, [k - L] if k - L >= k0 else []) for k in range(k0, k0 + 10) if k % 2 == 0], seen
+            w.close()
+        finally:
+            os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+            taskspec.reset()
+
+
 class _Still:
     """A second practice player for the variant test: it never moves; close() is recorded."""
 
