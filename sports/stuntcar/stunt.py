@@ -448,13 +448,14 @@ def _slabs(prefix, pts, width, rgba, keep_first=False, th=2.0, trim=True):
     return out
 
 
-def _car_visual(paint="0.86 0.30 0.07 1"):
+def _car_visual(paint="0.86 0.30 0.07 1", canopy=True):
+    """canopy=False (stuntcar-16, the onboard scene): without the glass canopy, which the driver's camera sits in and
+    looks through."""
     L, W = CAR["L"], CAR["W"]
     glass, dark = "0.06 0.08 0.12 1", "0.05 0.05 0.06 1"
     g = [f'<geom type="box" pos="0 0 -0.10" size="{L/2 - 0.08:.3f} {W/2 - 0.03:.3f} 0.17" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="1.15 0 0.02" size="1.05 0.96 0.19" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="-1.20 0 0.05" size="1.00 0.97 0.23" rgba="{paint}" class="vis"/>',
-         f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>',
          f'<geom type="box" pos="-2.12 0 0.04" size="0.05 0.86 0.05" rgba="1.0 0.15 0.10 1" class="vis"/>',
          f'<geom type="box" pos="2.10 0 -0.04" size="0.05 0.80 0.03" rgba="0.95 0.95 0.9 1" class="vis"/>',
          f'<geom type="box" pos="0 {W/2 - 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>',
@@ -463,6 +464,8 @@ def _car_visual(paint="0.86 0.30 0.07 1"):
         ex = -np.array(d, float)
         g.append(f'<geom type="cylinder" pos="{p[0]} {p[1]} {p[2]}" size="0.06 0.04" zaxis="{ex[0]} {ex[1]} {ex[2]}" '
                  f'rgba="0.35 0.35 0.38 1" class="vis"/>')
+    if canopy:
+        g.append(f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>')
     return g
 
 
@@ -493,9 +496,21 @@ def _arena(c):
     return out
 
 
-def scene_xml(c, physics=True):
+# stuntcar-16 (STUNTCAM 11-03): the seat's onboard (driver's) image draws the floor without its mirror reflection
+# (MuJoCo draws a reflective plane's scene twice: about 11 of the 27 ms of a 320 x 240 image on 12 llvmpipe CPUs) and
+# with a coarser concrete repeat, so its speckle stays visible as a ground reference; the car has no glass canopy (the
+# camera sits in it) and the near plane is 5 cm (the bonnet in view). Look only: contact, geometry and the spectators'
+# scene (videos) unchanged; the MSAA and floor grid cuts are sport.toml [observation.camera_lod].
+FLOOR = dict(texrepeat="80 30", reflectance=0.08)
+FLOOR_ONBOARD = dict(texrepeat="16 6", reflectance=0.0)
+ONBOARD_NEAR_M = 0.05
+
+
+def scene_xml(c, physics=True, onboard=False):
     """The course (kickers, parked rows, landing decks / hills / pad, arena) and the car. physics=True: the simulated
-    car (free chassis, suspended wheels); False: the players' render scene (car and wheels as mocap bodies)."""
+    car (free chassis, suspended wheels); False: the render scene (car and wheels as mocap bodies). onboard=True (with
+    physics=False): the players' scene of the driver's camera (stuntcar-16): FLOOR_ONBOARD, no canopy, near plane
+    ONBOARD_NEAR_M."""
     world = []
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
@@ -537,7 +552,8 @@ def scene_xml(c, physics=True):
     lights = "".join(f'<light pos="{xx} -10 34" dir="0.0 0.25 -1" cutoff="60" exponent="4" diffuse="0.75 0.75 0.70" '
                      f'specular="0.15 0.15 0.15" castshadow="false"/>'
                      for xx in np.arange(-60.0, c["arena"]["x1"] - 20, 35.0))
-    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml()
+    onboard = onboard and not physics
+    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml(canopy=not onboard)
     sensors = '<sensor><accelerometer name="acc" site="imu"/></sensor>' if physics else ""
     act = ""
     if physics:
@@ -545,6 +561,11 @@ def scene_xml(c, physics=True):
                                      for w in WHEELS) + "".join(f'<position name="steer_{w}" joint="steer_{w}" kp="3000" '
                                                                 f'ctrlrange="-{STEER_MAX} {STEER_MAX}"/>' for w in ("fl", "fr")) + "</actuator>"
     floor_x = max(200.0, c["arena"]["x1"] + 10)
+    fl = FLOOR_ONBOARD if onboard else FLOOR
+    znear = "0.02"
+    if onboard:                             # MuJoCo's near plane is relative to the model's extent
+        ext = mujoco.MjModel.from_xml_string(scene_xml(c, physics=False)).stat.extent
+        znear = f"{ONBOARD_NEAR_M / ext:.6g}"
     return f"""<mujoco model="stuntcar">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{DT / SUB}" integrator="implicitfast" cone="elliptic" density="1.2"/>
@@ -553,12 +574,12 @@ def scene_xml(c, physics=True):
     <global offwidth="1280" offheight="720" fovy="40"/>
     <quality shadowsize="2048" offsamples="4"/>
     <headlight ambient="0.32 0.32 0.34" diffuse="0.40 0.40 0.40" specular="0.05 0.05 0.05"/>
-    <map znear="0.02" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
+    <map znear="{znear}" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
     <rgba haze="0.05 0.05 0.06 1" fog="0.05 0.05 0.06 1"/>
   </visual>
   <asset>
     <texture name="concrete" type="2d" builtin="flat" rgb1="0.30 0.30 0.31" rgb2="0.26 0.26 0.27" width="256" height="256" mark="random" random="0.08" markrgb="0.36 0.36 0.37"/>
-    <material name="floor" texture="concrete" texrepeat="80 30" reflectance="0.08"/>
+    <material name="floor" texture="concrete" texrepeat="{fl['texrepeat']}" reflectance="{fl['reflectance']}"/>
     <material name="lamp" emission="2.0" rgba="1 1 0.95 1"/>
   </asset>
   <default>
@@ -646,9 +667,9 @@ def car_xml(setup=None):
     </body>"""
 
 
-def car_mocap_xml():
+def car_mocap_xml(canopy=True):
     r, w = CAR["r_wheel"], CAR["w_wheel"]
-    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual())}</body>'
+    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual(canopy=canopy))}</body>'
     for nm in WHEELS:
         out += f'<body name="wh_{nm}" mocap="true">{"".join(_wheel_visual(r, w))}</body>'
     return out
@@ -697,13 +718,16 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 # axis labels and no trick list: any manoeuvre the car can fly counts.
 #   segments: the body rate w (rad/s, body frame) splits into rotation segments: a segment runs while |w| >= 0.5 rad/s
 #     and the rate's direction stays within 60 deg of the segment's mean axis (a pause over 0.3 s or a turn of the
-#     axis ends it); a segment COUNTS when it turns at least 90 deg (smaller ones: wobble and corrections, no credit)
+#     axis ends it); a segment COUNTS when it turns at least 90 deg (net) (smaller ones: wobble and corrections, no credit)
 #     and its chain turns the car at least 150 deg, a half turn within 30 deg: a chain = consecutive such segments with
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
 #   D = 1.0 + row + 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns + holds + A + H
-#     turns = the counted segments' rotation (the integral of |w|) / 360 deg, at most 6 (linear: every turn the same)
+#     turns = the counted segments' net rotation / 360 deg, at most 6 (linear: every turn the same); a segment's net
+#       rotation = how far the attitude turned about the segment's axis from its first to its last sample (unwrapped:
+#       full turns add), so a wobble inside a spin (out and back) adds no turns (stuntcar-14, D11, Chi 11-02,
+#       EXPLOIT-STUNT #7: it was the integral of |w|, which a pitch wobble inside a roll inflated)
 #     reversal = a counted segment followed by a counted segment about the opposite axis (> 135 deg apart), at most 4
 #     axis change = consecutive counted segments 45-135 deg apart, at most 4; a reversal or an axis change links two
 #       full turns (both segments at least 330 deg; STUNTGAME 11-01: a half turn and back is rotation, not a combination)
@@ -771,6 +795,21 @@ def _qangle(a, b):
     return 2.0 * math.acos(min(1.0, abs(float(np.dot(a, b)))))
 
 
+def _turned_about(qs, i0, i1, vec):
+    """The rotation (rad, >= 0) of the attitude about the body axis vec from qs[i0] to qs[i1], unwrapped step by step
+    (the twist of qs[i0]^-1 qs[k] about the axis: the turn about it, the tilt away from it left out; full turns add)."""
+    a = np.asarray(vec, dtype=float) / max(float(np.linalg.norm(vec)), 1e-12)
+    q0 = np.asarray(qs[i0], dtype=float)
+    q0c = np.array([q0[0], -q0[1], -q0[2], -q0[3]])
+    acc = prev = 0.0
+    for k in range(i0 + 1, i1 + 1):
+        r = _qmul(q0c, np.asarray(qs[k], dtype=float))
+        ang = 2.0 * math.atan2(float(np.dot(r[1:], a)), float(r[0]))
+        acc += (ang - prev + math.pi) % (2.0 * math.pi) - math.pi
+        prev = ang
+    return abs(acc)
+
+
 def flight_content(qs, ws, dt):
     """The measured content of one flight (see SCORE): qs attitudes (w, x, y, z), ws body rates (rad/s), one per step of
     dt -> dict(turns, reversals, axis_changes, combo_turns, holds, segments, profile, hold_g, mirror profile...)."""
@@ -783,7 +822,7 @@ def flight_content(qs, ws, dt):
     def close():
         if cur is not None and cur["ang"] > 1e-9:
             segs.append(cur)
-    for w in ws:
+    for i, w in enumerate(ws):
         r = float(np.linalg.norm(w))
         if r < sc["seg_rate_min"]:
             gap += dt
@@ -799,11 +838,21 @@ def flight_content(qs, ws, dt):
                 close()
                 cur = None
         if cur is None:
-            cur = dict(vec=np.zeros(3), ang=0.0)
+            cur = dict(vec=np.zeros(3), ang=0.0, i0=i)
         cur["vec"] = cur["vec"] + w * dt
         cur["ang"] += r * dt
+        cur["i1"] = i
     close()
-    cand = [g for g in segs if math.degrees(g["ang"]) >= sc["seg_min_deg"]]
+    # stuntcar-14 (D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's rotation is its net angle: how far the attitude turned
+    # about the segment's axis from its first to its last sample (unwrapped, so multiple turns count), not the integral
+    # of |w|: a wobble inside a spin swings out and back and adds nothing (also the extra roll the spin needs to undo the
+    # wobble's tilt), at most the angle the body rates turned it through (their |w| over the same samples); a spin
+    # about a steady axis is unchanged
+    for g in segs:
+        i1 = min(g["i1"] + 1, len(qs) - 1)
+        path = sum(float(np.linalg.norm(w)) for w in ws[g["i0"]:i1]) * dt    # never more than the path turned
+        g["net"] = min(_turned_about(qs, g["i0"], i1, g["vec"]), path)
+    cand = [g for g in segs if math.degrees(g["net"]) >= sc["seg_min_deg"]]
     chains = []                     # STUNTGAME 11-01: consecutive segments with no reversal between them
     for g in cand:
         if chains:
@@ -819,7 +868,7 @@ def flight_content(qs, ws, dt):
             continue                # the chain does not turn the car a half turn: rocking, tilting out and back, coning
         for g in ch:
             a = g["vec"] / max(float(np.linalg.norm(g["vec"])), 1e-12)
-            counted.append(dict(deg=round(math.degrees(g["ang"]), 1), axis=[round(float(v), 4) for v in a]))
+            counted.append(dict(deg=round(math.degrees(g["net"]), 1), axis=[round(float(v), 4) for v in a]))
     rev = axc = 0
     for g0, g1 in zip(counted, counted[1:]):
         if min(g0["deg"], g1["deg"]) < sc["link_min_deg"]:

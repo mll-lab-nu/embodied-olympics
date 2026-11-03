@@ -6,7 +6,8 @@ delivered 5 steps late).
 
     python3 screen/practice_player_strength.py --pp strong --vs L3 --seed 1 [--half-s 300]
 
-  --pp     strong (the default mode, soccer-rc-14: the truth reference's plan on the declared true state, its team on the
+  --pp     tactic (PPTRAIN 11-02: the strong plan with team play and learned decision parameters, tactic.py /
+           tactic.json, on the true state and the nat gait), strong (the default mode, soccer-rc-14: the truth reference's plan on the declared true state, its team on the
            scripted levels' nat gait, as the practice world builds it), strong_loco (screening only: the same plan on the
            skill layer's Loco gait), camera (the camera-only practice team, mode "camera", on Loco); strong_nat = strong
            (the name of the PRACTICEMAX batch, measured before the practice world gave the gait)
@@ -35,7 +36,7 @@ for p in (SPORT_DIR, os.path.dirname(os.path.dirname(SPORT_DIR)), os.path.join(S
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pp", default="strong", choices=("strong", "strong_loco", "camera", "strong_nat"))
+    ap.add_argument("--pp", default="strong", choices=("strong", "strong_loco", "camera", "strong_nat", "tactic"))
     ap.add_argument("--vs", default="L3")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default=None, help="A | B (default: A on odd seeds, B on even)")
@@ -45,7 +46,7 @@ def main(argv=None):
     ap.add_argument("--latency", type=int, default=5)
     ap.add_argument("--json", default=None)
     a = ap.parse_args(argv)
-    nat = a.pp in ("strong", "strong_nat")
+    nat = a.pp in ("strong", "strong_nat", "tactic")
     if a.half_s:
         os.environ["SOCCER_HALF_S"] = str(a.half_s)
     if a.vs == "tref":
@@ -73,7 +74,7 @@ def main(argv=None):
         cfg = MatchConfig(sport="soccer_hsl", format="duel", seats=("A", "B"), seed=a.seed, first=first,
                           action_level="low" if low else "high",
                           params={"practice": {"opponent": "practice_player", "seat": "A", "levels": {"B": "high"},
-                                               "mode": "strong" if nat else "camera" if a.pp == "camera" else "loco"}})
+                                               "mode": "tactic" if a.pp == "tactic" else "strong" if nat else "camera" if a.pp == "camera" else "loco"}})
         levels, pp_seat = {"A": "low" if low else "high", "B": "high"}, "B"
     m = sport.build(cfg)
     if a.vs == "tref":                                     # the truth reference in the scripted team's place
@@ -93,7 +94,7 @@ def main(argv=None):
     def spec_for(s):
         sp = seat_spec(sport, dataclasses.replace(cfg, action_level=levels[s]), s, m=m, plugin=plugin_path)
         if s == pp_seat:
-            sp["practice_player"] = {"mode": "camera" if a.pp == "camera" else "strong"}
+            sp["practice_player"] = {"mode": "camera" if a.pp == "camera" else "tactic" if a.pp == "tactic" else "strong"}
         return json.loads(json.dumps(sp, default=float))
 
     players = {pp_seat: pp_team.Practice(spec_for(pp_seat), pp_seat, a.seed)}

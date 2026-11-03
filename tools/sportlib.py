@@ -44,8 +44,11 @@ IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation",   # presentation/: spectator renders only
               "seed_commitments.json",                     # the verifier's (core/seeds.py), not the sim's
               "calibration_commitments.json",              # tools/check stage 5's calibration set (tools/seeds.py)
+              "fullload.json",                             # the legal full-load record (tools/fullload.py): the
+              #                                              generator's (integrity.tolerance), never the sim's
               "screen",                                    # the screening hooks (tools/screen), not the sim's
               "diagnose.py", "diag",                       # post-match analysis (core/diagnose.py), never in a match
+              "series_stats.py",                           # the previous-match feed's sport statistics (runner host)
               "practice_player"}                                       # the black-box practice player: only its own container mounts it
                                                            # (and a check's sim with the tests: assemble_sim with_tests)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz

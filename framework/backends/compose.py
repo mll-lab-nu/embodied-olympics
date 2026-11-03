@@ -126,7 +126,7 @@ class ComposeBackend(Backend):
                                  "max_size": size_text(carry.cap_bytes())},
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "oom_kill", "harness_install", "egress_cut",
-                               "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "match_start",
+                               "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "series_feed", "match_start",
                                "match_end", "seat_reclaimed", "fault_injected", "cleanup"],
                     "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
                     "service_guarantees": base.declared_service_guarantees("compose")}}
@@ -224,6 +224,8 @@ class ComposeBackend(Backend):
                 h.p.exec(h.seat_svc[s], "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             for s, c in plan.carry_in.items():   # state dir may live under it
                 self._load_carry(h, s, c)
+            for s, d in plan.series_feed.items():     # persistent: the previous match's feed (outside the carried paths)
+                self._series_feed(h, s, d)
             self._competition_rules(h)
             if h.adapters:
                 self._install(h)
@@ -342,6 +344,8 @@ class ComposeBackend(Backend):
         for s, e in plan.seat_env.items():
             env.update(e)
         env.update(plan.reservation.get("env") or {})
+        from .base import platform_env  # noqa: PLC0415   (no reservation: the world's last N CPUs, never the default)
+        env.update(platform_env(plan.task, env))
         return {k: str(v) for k, v in env.items()}
 
     def _extra(self, plan: Plan) -> dict:
@@ -437,6 +441,18 @@ class ComposeBackend(Backend):
         h.events.add("carry_in_loaded", seat=seat, digest=got, expected=c["digest"])
         if got != c["digest"]:
             raise BackendError(f"seat {seat}: the loaded state {got} is not the carry-in snapshot {c['digest']}")
+
+    def _series_feed(self, h: ComposeHandle, seat: str, local) -> None:
+        """The seat's previous-match feed at SERIES_DIR (framework/run/series_feed.py): root-owned, read-only for the
+        seat, outside its snapshot paths (never carried, never counted against the cap)."""
+        from .base import SERIES_DIR, series_tar  # noqa: PLC0415
+        cid = h.p.cid(h.seat_svc[seat])
+        r = subprocess.run(["docker", "cp", "-", f"{cid}:/"], input=series_tar(local), capture_output=True,
+                           timeout=600, env=dk.minimal_env())
+        if r.returncode != 0:
+            raise BackendError(f"series feed to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
+        h.events.add("series_feed", seat=seat, path=SERIES_DIR,
+                     files=sorted(f.name for f in Path(local).iterdir() if f.is_file()))
 
     # ------------------------------------------------------------------ start, events, wait
     def start(self, h: ComposeHandle) -> None:

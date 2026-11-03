@@ -6,9 +6,13 @@ levels L1-L4 (coach.py) and imports none of the sport's files.
 
     Practice(spec, seat, seed).act(view) -> {"type": ..., "entity": "N", ...} | None
 
-Three modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the others kept selectable):
+Four modes (PRACTICEMAX, Chi 11-02: the practice player as strong as we can make it, the others kept selectable;
+PPTRAIN 11-02, soccer-rc-15: mode tactic, learned in the official world, is the default):
 
-  strong  (default) the strongest program we have at this interface: the truth reference's plan (ref_plan.py: every
+  tactic  (default) the strong plan below with team play (carrying the ball, chasing where the ball will be, the
+          goalkeeper's rush) and its decision parameters learned by search over official-world matches (tactic.py,
+          tactic.json; review doc pptrainsoccerhsl), on the declared true state and the nat gait
+  strong  the strongest program we have at this interface: the truth reference's plan (ref_plan.py: every
           field robot goes for the ball with the in-walk kick, the goalkeeper on its line between the ball and the goal,
           the kick-off / penalty / shoot-out roles from the referee) on the true state its seat gets in a practice
           world (declared, sport.toml [devworld.practice_player] truth_state: the referee's `practice_truth`, the
@@ -27,8 +31,10 @@ import numpy as np
 
 import camera_team
 import ref_plan as RP
+import tactic as TP
 
-MODES = ("strong", "loco", "camera")
+MODES = ("tactic", "strong", "loco", "camera")
+DEFAULT_MODE = "tactic"                       # PPTRAIN 11-02 (soccer-rc-15); strong stays selectable
 
 
 class Strong(RP.CamCoach):
@@ -60,17 +66,26 @@ class Strong(RP.CamCoach):
         return body
 
 
+class Tactic(TP.TacticMixin, Strong):
+    """Mode tactic (PPTRAIN 11-02): the strong plan with team play and learned decision parameters (tactic.py,
+    tactic.json) on the declared true state."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed)
+        self.P = TP.load_params()
+
+
 def mode_of(spec) -> str:
-    m = str(((spec.get("practice_player") or {}).get("mode")) or "strong")
-    return m if m in MODES else "strong"
+    m = str(((spec.get("practice_player") or {}).get("mode")) or DEFAULT_MODE)
+    return m if m in MODES else DEFAULT_MODE
 
 
 class Practice:
-    """The practice player of the mode its spec names (default strong)."""
+    """The practice player of the mode its spec names (default tactic)."""
 
     def __init__(self, spec, seat, seed=0):
         self.mode = mode_of(spec)
-        self.p = (camera_team.Practice if self.mode == "camera" else Strong)(spec, seat, seed)
+        self.p = {"camera": camera_team.Practice, "tactic": Tactic}.get(self.mode, Strong)(spec, seat, seed)
 
     @property
     def stats(self):

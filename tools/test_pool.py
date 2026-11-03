@@ -144,6 +144,12 @@ class Pool(unittest.TestCase):
         self.assertTrue(cm.fits([16, 16]))                                 # 16 + 16 + 12 + 2 = 46
         self.assertTrue(cm.fits([16], 16))                                 # a seat against a platform seat
         self.assertFalse(cm.fits([16, 16, 16]))
+        for tid, t in g.tasks_of("drone"):                                # Chi 11-02: more than 2 player seats -> 96
+            m = g.machine(g.sportlib.decl("drone"), t)
+            n = m["seats"]["count"]
+            self.assertEqual(m["machine_vcpu"], 96 if n > 2 else 48, tid)
+            self.assertEqual(m.get("machine_class"), "c4d-highcpu-96" if n > 2 else None, tid)
+            self.assertTrue(m["fits"] or n <= 2, tid)
         for tid, t in g.tasks_of("tabletennis"):                          # the declared minimum seat (SEATCPU)
             self.assertEqual(g.min_seat(d, t), {"vcpu": {"athlete": 4, "engineer": 8}[g.track(d, t)],
                                                 "source": "platform"}, tid)

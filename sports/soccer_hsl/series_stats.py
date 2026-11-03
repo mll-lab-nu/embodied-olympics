@@ -1,0 +1,87 @@
+"""soccer_hsl's extra statistics for the previous-match feed of a persistent series (framework/run/series_feed.py):
+public facts of the match from the world's events, per side ("you" / "opponent"): goals per robot, the robot-seconds
+spent removed (a removal's penalty time), the stoppages by kind and the time the referee added. Cheap: one pass over
+the event list, no replay; a penalty shoot-out's kicks (striker, keeper, result) when there was one. (The keeper's ball-in-view share would need the seat's camera frames: not here.)
+
+Per robot (PERSISTBRIEF, Chi 11-03): the world's own per-robot counts (final.json summary.stats): touches, kicks,
+passes, dribbles and the seconds spent dribbling, receives, falls, get-ups, removals (penalties), arm touches and the
+distance walked. The world records no ball-carry distance and no shots on goal: the dribble seconds are the nearest
+record, and nothing is guessed for shots."""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+
+
+ROBOT_FIELDS = (("touches", "touches"), ("kicks", "kicks"), ("passes_completed", "passes"), ("dribbles", "dribbles"),
+                ("dribble_s", "dribble_s"), ("receives", "receives"), ("receives_ok", "receives_ok"),
+                ("goals", "goals"), ("own_goals", "own_goals"), ("shootout_goals", "shootout_goals"),
+                ("falls", "falls"), ("get_ups", "get_ups"), ("get_up_failed", "get_up_failed"),
+                ("penalties", "removals"), ("arm_touches", "arm_touches"), ("distance_m", "walked_m"))
+
+
+def per_robot(ctx: dict, who, side_of) -> dict:
+    """{"you": {robot: {field: n}}, "opponent": {...}} from the world's summary.stats (absent: {})."""
+    final = ctx.get("final") or {}
+    summ = final.get("summary") or (final.get("sport_fields") or {}).get("summary") or {}
+    stats = summ.get("stats") if isinstance(summ, dict) else None
+    out: dict = {}
+    if not isinstance(stats, dict):
+        return out
+    for rob, st in sorted(stats.items()):
+        if not isinstance(st, dict):
+            continue
+        s = side_of({"robot": rob})
+        if s is None:
+            continue
+        row = {}
+        for key, name in ROBOT_FIELDS:
+            v = st.get(key)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                row[name] = round(v, 1) if isinstance(v, float) else v
+        out.setdefault(who(s), {})[rob] = row
+    return dict(sorted(out.items(), key=lambda kv: kv[0] != "you"))
+
+
+def series_stats(ctx: dict) -> dict:
+    you = ctx["you_side"]
+    sides = sorted(set(ctx["sides"].values()))
+
+    def who(side):
+        return "you" if side == you else "opponent"
+
+    def side_of(e):
+        t = e.get("team")
+        if t in sides:
+            return t
+        r = e.get("robot")
+        if isinstance(r, str):
+            for s in sides:
+                if r.startswith(s):
+                    return s
+        return None
+    goals = defaultdict(Counter)
+    removed_s = Counter()
+    stops, added, pso = Counter(), 0.0, []
+    for e in ctx["events"]:
+        ev = e.get("ev")
+        if ev == "goal":
+            scorer = e.get("robot") or "?"
+            goals[who(e.get("team"))][scorer + (" (own goal)" if e.get("own_goal") else "")] += 1
+        elif ev == "penalty" and isinstance(e.get("seconds"), (int, float)):
+            s = side_of(e)
+            if s:
+                removed_s[who(s)] += float(e["seconds"])
+        elif ev == "stoppage":
+            stops[str(e.get("kind"))] += 1
+        elif ev == "time_added" and isinstance(e.get("added_s"), (int, float)):
+            added += float(e["added_s"])
+        elif ev == "pso_kick":
+            pso.append({"n": e.get("n"), "kicker": who(e.get("team")), "striker": e.get("striker"),
+                        "keeper": e.get("keeper"), "result": e.get("result"), "t": e.get("t")})
+    return {"per_robot": per_robot(ctx, who, side_of),
+            "goals_by_robot": {k: dict(v) for k, v in goals.items()},
+            "robot_seconds_removed": {k: round(v, 1) for k, v in removed_s.items()},
+            "stoppages": dict(stops), "time_added_s": round(added, 1),
+            **({"penalty_shootout": {"kicks": pso, "goals": {w: sum(1 for k in pso if k["kicker"] == w and
+                                                                     k["result"] == "goal")
+                                                             for w in ("you", "opponent")}}} if pso else {})}

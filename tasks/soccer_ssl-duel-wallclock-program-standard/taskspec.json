@@ -7,7 +7,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "Engineer (low level): each robot's RobotCommand holds for 0.1 s of game time (the robot firmware's command timeout, as in the ER-Force simulator); if your program sends that robot no new command by then, the robot drops it: it brakes to rest at its limits (5.9 m/s^2; event base_timeout) and stands there, its dribbler stops and its kicker is disarmed. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
+   "text": "If your program sends nothing, each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick (until its armed_for runs out). The match goes on, and the referee's rules apply to robots you leave alone too. When your side resigns or leaves, the match ends."
   }
  },
  "action_layer": "skill",
@@ -93,8 +93,7 @@
    "opponents": [
     "none",
     "self",
-    "practice_player",
-    "champion"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }
@@ -185,7 +184,7 @@
     "A",
     "B"
    ],
-   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+   "meaning": "the team that kicks off first (and shoots first in a penalty shoot-out)"
   },
   "robots": [
    {
