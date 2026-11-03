@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0362f95af5021a25b60eba733a464df90d555e3aee0cb4da772115302966eb35",
+ "source": "sha256:b6cc49c4f988022050c53da475ad3eaf78dda91a73316c100faa2a8462e776b3",
  "sport": "stuntcar",
  "tasks": {
   "stuntcar-trickopen-wallclock-program-lowlevel-standard": {
