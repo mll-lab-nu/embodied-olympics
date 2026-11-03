@@ -237,14 +237,27 @@ def subtree(m, root: int) -> set:
 class Robot:
     """One G1 of the world: its rig, its open-control arbiter (the joint interface), its reflexes and records."""
 
-    def __init__(self, W: "World", side: str):
+    def __init__(self, W: "World", side: str, mode: str = "walker"):
         from bodies.control.opencontrol import OpenArbiter
         m = W.m
         self.W, self.side, self.prefix = W, side, PREFIX[side]
-        self.rig = W.B.rig(m, self.prefix, arm=ARM, hand=None, walker=WALKER)   # the racket: g1_racket.mount
+        # mode (tennis_g1-7, B5): "walker" (FALCON on the legs: the platform's robot, the practice player's), "none" (a
+        # seat's robot, nothing given: no walking policy at all, every placement held by plain PD at the interface's
+        # default gains, sim/nothing.py) or "held" (as "none", the legs held stiff: a practice world's robot that
+        # nobody drives). "none" / "held" build no FALCON (a seat's practice sandbox holds none of its files)
+        if mode not in ("walker", "none", "held"):
+            raise ValueError(f"robot mode {mode!r}: walker, none or held")
+        self.mode = mode
+        if mode == "walker":
+            self.rig = W.B.rig(m, self.prefix, arm=ARM, hand=None, walker=WALKER)   # the racket: g1_racket.mount
+        else:
+            import nothing as NG
+            self.rig = NG.rig_none(W.B, m, self.prefix, arm=ARM, hand=None)
         # the joint sensors (bodies/sensing.py): the match seed, stream 0 for both robots (parity: the same noise
         # sequence; one draw per robot per 1 ms PD step, held or not, so the two streams stay aligned)
         self.arb = OpenArbiter(self.rig, gains="capped", sensing=(int(W.sensing_seed), 0))
+        if mode != "walker":
+            self.arb._walk_targets = lambda d: None    # no walking policy ever runs for this robot
         self.JOINTS = list(self.arb.JOINTS)
         self.qadr, self.vadr = self.arb.qadr, self.arb.vadr
         self.root_q, self.root_v = self.rig.fqadr, self.rig.fvadr
@@ -312,6 +325,9 @@ class Robot:
         self.arb.reset(d, legs="walk")
         self.arb.act.reset()
         self.reset_records()
+        if self.mode != "walker":                    # B5: no walker; every joint held by plain PD (sim/nothing.py)
+            import nothing as NG
+            NG.plain_hold(self, d, stiff=self.mode == "held")
 
     # ------------------------------------------------------------------ the joint interface
     def blocked(self) -> str | None:
@@ -452,7 +468,7 @@ class World:
     """The venue with the robots of `sides` (module docstring) and the ball (b_p, b_v, b_w; mode parked | held |
     live)."""
 
-    def __init__(self, sides=SIDES, self_collision=True, sensing_seed: int = 0):
+    def __init__(self, sides=SIDES, self_collision=True, sensing_seed: int = 0, modes: dict | None = None):
         self.B = g1_body()
         self.sensing_seed = int(sensing_seed)          # the joint sensors' noise stream (the match seed)
         self.sides = tuple(sides)
@@ -466,7 +482,7 @@ class World:
         self._f6 = np.zeros(6)
         self._ft = np.zeros(6)
         mj.mj_resetData(m, self.d)
-        self.robots = {s: Robot(self, s) for s in self.sides}
+        self.robots = {s: Robot(self, s, (modes or {}).get(s, "walker")) for s in self.sides}   # modes: Robot
         self._geom_side = {}
         for s, r in self.robots.items():
             for g in r.geoms:

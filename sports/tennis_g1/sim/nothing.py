@@ -64,11 +64,19 @@ def hold_gains(arb):
     return kp, kd
 
 
-def plain_hold(R, d):
+STIFF_KP_LEGS, STIFF_KD_LEGS = 400.0, 8.0     # STIFF_TEXT's row (the legs; the waist and the arms at the defaults)
+
+
+def plain_hold(R, d, stiff: bool = False):
     """Robot R right after its placement: every joint on plain PD at where it is (the ready pose) at hold_gains, owned
-    by the program's side ("plan": no hold with gravity compensation, no walker), and its walker switched off."""
+    by the program's side ("plan": no hold with gravity compensation, no walker), and its walker switched off.
+    stiff: the legs at STIFF_TEXT's gains instead (a practice world's robot that nobody drives, opponent none: it
+    stands still where the walker held it up to tennis_g1-6; no walker exists in a seat given nothing)."""
     arb = R.arb
     kp, kd = hold_gains(arb)
+    if stiff:
+        kp, kd = kp.copy(), kd.copy()
+        kp[:12], kd[:12] = STIFF_KP_LEGS, STIFF_KD_LEGS
     q0 = d.qpos[R.qadr].copy()
     arb.reset(d, legs="agent")
     for g in ("legs", "waist", "arms"):
@@ -81,23 +89,65 @@ def plain_hold(R, d):
     arb._walk_targets = lambda d: None          # FALCON never runs for this robot (its memory stays as reset)
 
 
-def strict(R, d):
-    """Robot R from now on: every placement by plain_hold (a subclass of its class: its own place, then the hold)."""
-    if not getattr(R, "walk_off", False):
-        R.__class__ = _strict_class(type(R))
-    plain_hold(R, d)                            # the robot is placed already (the match's first point)
+class NoWalker:
+    """The walking policy's stand-in for a G1 given nothing (as badminton_g1's robot.NoWalker, Chi 10-30): it takes
+    FALCON's place in the library's rig and arbiter without a network, weights or FALCON's files (a seat given nothing
+    holds none: bodies/policies.toml), from the public body declaration only: the leg stance (body.toml [legs] stance,
+    the waist and the arms at 0) and the legs' default gains ([legs] kp / kd). It never steps (plain_hold owns every
+    joint; the robot's _walk_targets is switched off)."""
+
+    def __init__(self, decl, arm_actor=False):
+        import numpy as np
+        self.default_all = np.array([float(x) for x in decl["legs"]["stance"]] + [0.0] * 17, float)
+        self.default = self.default_all[:12].copy()
+        self.kp = np.array(decl["legs"]["kp"], float)
+        self.kd = np.array(decl["legs"]["kd"], float)
+        self.arm_actor = False
+        self.reset()
+
+    def reset(self):
+        import numpy as np
+        self.action = np.zeros(0)
+        self.history = np.zeros(0)
+        self.heading = None
+        self.targets = self.default.copy()
+
+    def state(self):
+        import numpy as np
+        return np.zeros(0)
+
+    def step(self, *a, **k):
+        raise RuntimeError("this robot is given nothing: no walking policy")
+
+    def wrist_torque(self, kp):
+        import numpy as np
+        return np.zeros(len(kp))
 
 
-_STRICT: dict = {}
+_RIG_LOCK = __import__("threading").Lock()
 
 
-def _strict_class(base):
-    if base not in _STRICT:
-        class StrictRobot(base):
-            walk_off = True
-
-            def place(self, d, xy_own, yaw_own=math.pi / 2, q=None):
-                super().place(d, xy_own, yaw_own, q)
-                plain_hold(self, d)
-        _STRICT[base] = StrictRobot
-    return _STRICT[base]
+def rig_none(B, m, prefix, **kw):
+    """The library's G1 rig without a walking policy: NoWalker where the rig builds FALCON (walker "falcon_legs", the
+    rig's layout of the legs); FALCON's module is never asked for its weights, and a seat without it (its practice
+    sandbox) builds this robot through a stand-in module (as badminton_g1 robot.rig(..., "none"))."""
+    import importlib
+    import sys
+    import types
+    name = "bodies.unitree_g1.falcon"
+    with _RIG_LOCK:
+        try:
+            FM, stub = importlib.import_module(name), None
+        except ImportError:                          # a seat's practice sandbox holds no policy code
+            FM = stub = types.ModuleType(name)
+            sys.modules[name] = stub
+        real, FM.Falcon = getattr(FM, "Falcon", None), NoWalker
+        try:
+            r = B.rig(m, prefix, walker="falcon_legs", **kw)
+        finally:
+            if stub is not None:
+                sys.modules.pop(name, None)
+            else:
+                FM.Falcon = real
+    r.walker = "none"
+    return r

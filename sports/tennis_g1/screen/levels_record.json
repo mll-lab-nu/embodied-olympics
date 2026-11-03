@@ -1,10 +1,10 @@
 {
- "what": "tennis_g1's opponent levels measured against each other: in-process games (screen/duel.py) of the format duel's world and referee (core 0.5.7, the robot library g1-7: the joint sensors, implicit PD damping), both robots with sim/platform_side.py's level configurations: L1 = cam:rally_f1, L2 = cam:rally_f2b, L3 = cam:rally_f3, BOSS = truth:rally_f3, all with the S1C2 drop serve; a decision every 2 control steps on Match.observe and the camera frames a seat's observe delivers then (6 steps old), each command in effect 2 steps later (LEVELS delay_steps), the ball flown on to that step (LEVELS ball_lead_steps = 2). Host MuJoCo 3.3.7, frames drawn with Mesa llvmpipe (CPU).",
- "games_source": "/data/user/screening/tennis_t7_scratch/runs/levels1/lv_{1..8}.json (seeds 351-358: L1-L2, L2-L3, BOSS-L3 2 x 20 points (both sides), L3-L1 2 x 10) + levels1x/lv_{1,2}.json and levels1y/lv_{1,2}.json (L1-L2, seeds 361, 362, 371, 372: 80 more points, since 40 did not separate the step), 2026-11-01, snapshot ec689533f; 14 x 20 / 10 points, both sides",
- "rerun": "MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_f1 --B cam:rally_f2b --seed 351 --points 20 --out G.json; python3 sports/tennis_g1/screen/levels.py record G.json ...",
+ "what": "tennis_g1's opponent levels measured against each other: in-process games (screen/duel.py) of the format duel's world and referee (core 0.5.19, the robot library g1-7: the joint sensors, implicit PD damping), both robots with sim/platform_side.py's level configurations: L1 = cam:rally_f1, L2 = cam:rally_f2b, L3 = cam:rally_f3, BOSS = truth:rally_f3, all with the S1C2 drop serve; a decision every 2 control steps on Match.observe and the camera frames a seat's observe delivers then (6 steps old), each command in effect 2 steps later (LEVELS delay_steps), the ball flown on to that step (LEVELS ball_lead_steps = 2). Host MuJoCo 3.3.7, frames drawn with Mesa llvmpipe (CPU), the cameras without MSAA (tennis_g1-7).",
+ "games_source": "the shared host (docker, osmesa, 2 CPUs per game), 2026-11-03, tennis-g1-7 8d552fad5 (before B5: the seats were not yet given nothing; screen/duel.py drives both robots with the levels' players): seeds 351-358 as 11-01 (L1-L2, L2-L3, BOSS-L3 2 x 20 points, L3-L1 2 x 10), 361, 362, 371, 372 (L1-L2, 80 more points), and 363, 364, 373, 374 (L2-L3, 80 more points) and 365, 366 (BOSS-L3, 40 more points), since 40 points did not separate those two steps; 18 games, both sides",
+ "rerun": "MUJOCO_GL=osmesa LP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 python -B sports/tennis_g1/screen/duel.py --A cam:rally_f1 --B cam:rally_f2b --seed 351 --points 20 --out G.json; python3 sports/tennis_g1/screen/levels.py record G.json ...",
  "games": [
   {
-   "file": "lv_1.json",
+   "file": "lv_351.json",
    "seed": 351,
    "players": {
     "A": "cam:rally_f1",
@@ -14,8 +14,8 @@
     {
      "winner": "B",
      "score": {
-      "A": 7,
-      "B": 9
+      "A": 5,
+      "B": 7
      },
      "decided_by": "game",
      "level": false
@@ -64,17 +64,17 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 5,
+     "hits": 3,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
+       1,
        1
+      ],
+      "B": [
+       1,
+       0
       ]
      },
      "falls": []
@@ -138,75 +138,56 @@
     },
     {
      "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
      "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
      "let": false,
      "hits": 4,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       1,
+       2,
        1
       ],
       "B": [
        1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
        0
       ]
      },
@@ -216,16 +197,73 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 3,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        1,
-       1
+       0
       ],
       "B": [
-       1,
+       0,
        0
       ]
      },
@@ -273,16 +311,16 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 3,
+     "hits": 1,
      "serve_good": true,
-     "return_in": true,
+     "return_in": false,
      "cont": {
       "A": [
-       1,
-       1
+       0,
+       0
       ],
       "B": [
-       1,
+       0,
        0
       ]
      },
@@ -292,57 +330,17 @@
      "server": "A",
      "winner": "B",
      "let": false,
-     "hits": 8,
+     "hits": 6,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       4,
-       3
-      ],
-      "B": [
        3,
-       3
-      ]
-     },
-     "falls": [
-      "A"
-     ]
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
+       2
       ],
       "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
        2,
-       1
-      ],
-      "B": [
-       1,
-       1
+       2
       ]
      },
      "falls": []
@@ -407,7 +405,7 @@
    ]
   },
   {
-   "file": "lv_2.json",
+   "file": "lv_352.json",
    "seed": 352,
    "players": {
     "A": "cam:rally_f2b",
@@ -467,17 +465,17 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 5,
+     "hits": 3,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       2,
+       1,
+       0
+      ],
+      "B": [
+       1,
        1
-      ],
-      "B": [
-       2,
-       2
       ]
      },
      "falls": []
@@ -541,7 +539,7 @@
     },
     {
      "server": "B",
-     "winner": "B",
+     "winner": "A",
      "let": false,
      "hits": 6,
      "serve_good": true,
@@ -549,10 +547,10 @@
      "cont": {
       "A": [
        2,
-       1
+       2
       ],
       "B": [
-       2,
+       3,
        2
       ]
      },
@@ -600,101 +598,6 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
      "hits": 1,
      "serve_good": true,
      "return_in": false,
@@ -730,20 +633,115 @@
      "falls": []
     },
     {
-     "server": "B",
+     "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 2,
+     "hits": 1,
      "serve_good": true,
-     "return_in": true,
+     "return_in": false,
      "cont": {
       "A": [
        0,
        0
       ],
       "B": [
-       1,
+       0,
        0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
       ]
      },
      "falls": []
@@ -808,7 +806,7 @@
    ]
   },
   {
-   "file": "lv_3.json",
+   "file": "lv_353.json",
    "seed": 353,
    "players": {
     "A": "cam:rally_f2b",
@@ -818,16 +816,7 @@
     {
      "winner": "B",
      "score": {
-      "A": 1,
-      "B": 7
-     },
-     "decided_by": "game",
-     "level": false
-    },
-    {
-     "winner": "B",
-     "score": {
-      "A": 3,
+      "A": 5,
       "B": 7
      },
      "decided_by": "game",
@@ -837,19 +826,19 @@
    "points": [
     {
      "server": "B",
-     "winner": "B",
+     "winner": "A",
      "let": false,
-     "hits": 9,
+     "hits": 4,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       4,
-       3
+       1,
+       1
       ],
       "B": [
-       4,
-       4
+       2,
+       1
       ]
      },
      "falls": []
@@ -877,6 +866,82 @@
      "server": "A",
      "winner": "B",
      "let": false,
+     "hits": 10,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       4
+      ],
+      "B": [
+       4,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 23,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       11,
+       11
+      ],
+      "B": [
+       11,
+       10
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
      "hits": 2,
      "serve_good": true,
      "return_in": true,
@@ -915,7 +980,275 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 6,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       9
+      ],
+      "B": [
+       9,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       4
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       5
+      ],
+      "B": [
+       5,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_354.json",
+   "seed": 354,
+   "players": {
+    "A": "cam:rally_f3",
+    "B": "cam:rally_f2b"
+   },
+   "games": [
+    {
+     "winner": "A",
+     "score": {
+      "A": 7,
+      "B": 4
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -931,46 +1264,27 @@
      "falls": []
     },
     {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
      "server": "B",
-     "winner": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
      "let": false,
      "hits": 1,
      "serve_good": true,
@@ -1008,7 +1322,140 @@
     },
     {
      "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
      "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
      "let": false,
      "hits": 1,
      "serve_good": true,
@@ -1021,6 +1468,236 @@
       "B": [
        0,
        0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 12,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       5
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_355.json",
+   "seed": 355,
+   "players": {
+    "A": "truth:rally_f3",
+    "B": "cam:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 5,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       8
+      ],
+      "B": [
+       9,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 32,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       16,
+       15
+      ],
+      "B": [
+       15,
+       15
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 15,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       7,
+       7
       ]
      },
      "falls": []
@@ -1046,9 +1723,1977 @@
     },
     {
      "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 16,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       7
+      ],
+      "B": [
+       7,
+       7
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
      "winner": "A",
      "let": false,
+     "hits": 26,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       12,
+       12
+      ],
+      "B": [
+       13,
+       12
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 13,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       6
+      ],
+      "B": [
+       6,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 17,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       8
+      ],
+      "B": [
+       8,
+       7
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       9
+      ],
+      "B": [
+       9,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       4
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       8
+      ],
+      "B": [
+       9,
+       9
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_356.json",
+   "seed": 356,
+   "players": {
+    "A": "cam:rally_f3",
+    "B": "truth:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 3,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    },
+    {
+     "winner": "B",
+     "score": {
+      "A": 2,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 9,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       4,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 9,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       4
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 14,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       6
+      ],
+      "B": [
+       7,
+       6
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 12,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       5
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       8
+      ],
+      "B": [
+       9,
+       9
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 13,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       6
+      ],
+      "B": [
+       6,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 41,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       20,
+       20
+      ],
+      "B": [
+       20,
+       19
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 22,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       10,
+       9
+      ],
+      "B": [
+       10,
+       10
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 17,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       7
+      ],
+      "B": [
+       8,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 31,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       15,
+       15
+      ],
+      "B": [
+       15,
+       14
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_357.json",
+   "seed": 357,
+   "players": {
+    "A": "cam:rally_f3",
+    "B": "cam:rally_f1"
+   },
+   "games": [
+    {
+     "winner": "A",
+     "score": {
+      "A": 7,
+      "B": 2
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 15,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       7,
+       7
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 9,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       4,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_358.json",
+   "seed": 358,
+   "players": {
+    "A": "cam:rally_f1",
+    "B": "cam:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 1,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_361.json",
+   "seed": 361,
+   "players": {
+    "A": "cam:rally_f1",
+    "B": "cam:rally_f2b"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 4,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
      "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_362.json",
+   "seed": 362,
+   "players": {
+    "A": "cam:rally_f2b",
+    "B": "cam:rally_f1"
+   },
+   "games": [
+    {
+     "winner": "A",
+     "score": {
+      "A": 7,
+      "B": 4
+     },
+     "decided_by": "game",
+     "level": false
+    },
+    {
+     "winner": "A",
+     "score": {
+      "A": 7,
+      "B": 2
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       4
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_363.json",
+   "seed": 363,
+   "players": {
+    "A": "cam:rally_f2b",
+    "B": "cam:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 5,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -1078,6 +3723,86 @@
       "B": [
        2,
        1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 15,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       7,
+       7
+      ]
+     },
+     "falls": [
+      "A"
+     ]
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": [
+      "A"
+     ]
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 7,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 12,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       5
+      ],
+      "B": [
+       5,
+       5
       ]
      },
      "falls": []
@@ -1122,19 +3847,19 @@
     },
     {
      "server": "A",
-     "winner": "B",
+     "winner": "A",
      "let": false,
-     "hits": 4,
+     "hits": 3,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       2,
+       1,
        1
       ],
       "B": [
        1,
-       1
+       0
       ]
      },
      "falls": []
@@ -1178,10 +3903,10 @@
      "falls": []
     },
     {
-     "server": "B",
+     "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 4,
+     "hits": 3,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -1190,17 +3915,36 @@
        1
       ],
       "B": [
-       2,
-       1
+       1,
+       0
       ]
      },
      "falls": []
     },
     {
-     "server": "A",
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 9,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       4,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
      "winner": "A",
      "let": false,
-     "hits": 7,
+     "hits": 9,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -1209,8 +3953,103 @@
        3
       ],
       "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
        3,
-       2
+       3
       ]
      },
      "falls": []
@@ -1218,8 +4057,8 @@
    ]
   },
   {
-   "file": "lv_4.json",
-   "seed": 354,
+   "file": "lv_364.json",
+   "seed": 364,
    "players": {
     "A": "cam:rally_f3",
     "B": "cam:rally_f2b"
@@ -1229,195 +4068,13 @@
      "winner": "A",
      "score": {
       "A": 7,
-      "B": 1
-     },
-     "decided_by": "game",
-     "level": false
-    },
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 4
+      "B": 5
      },
      "decided_by": "game",
      "level": false
     }
    ],
    "points": [
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 13,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       6,
-       6
-      ],
-      "B": [
-       6,
-       5
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 14,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       6,
-       5
-      ],
-      "B": [
-       6,
-       6
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 9,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       4,
-       4
-      ],
-      "B": [
-       4,
-       3
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": [
-      "B"
-     ]
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
     {
      "server": "A",
      "winner": "B",
@@ -1435,42 +4092,25 @@
        4
       ]
      },
-     "falls": []
+     "falls": [
+      "A"
+     ]
     },
     {
-     "server": "A",
+     "server": "B",
      "winner": "A",
      "let": false,
-     "hits": 3,
+     "hits": 2,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       1,
-       1
+       0,
+       0
       ],
       "B": [
        1,
        0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       2
-      ],
-      "B": [
-       3,
-       3
       ]
      },
      "falls": []
@@ -1508,188 +4148,6 @@
       ],
       "B": [
        0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       1
-      ],
-      "B": [
-       2,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 9,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       4,
-       4
-      ],
-      "B": [
-       4,
-       3
-      ]
-     },
-     "falls": []
-    }
-   ]
-  },
-  {
-   "file": "lv_5.json",
-   "seed": 355,
-   "players": {
-    "A": "truth:rally_f3",
-    "B": "cam:rally_f3"
-   },
-   "games": [
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 2
-     },
-     "decided_by": "game",
-     "level": false
-    },
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 2
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       1,
        0
       ]
      },
@@ -1718,17 +4176,131 @@
      "server": "B",
      "winner": "A",
      "let": false,
-     "hits": 20,
+     "hits": 6,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       9,
-       9
+       2,
+       2
       ],
       "B": [
-       10,
-       9
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 15,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       7,
+       7
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 17,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       7
+      ],
+      "B": [
+       8,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
       ]
      },
      "falls": []
@@ -1748,6 +4320,101 @@
       "B": [
        2,
        1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 14,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       6,
+       6
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
       ]
      },
      "falls": []
@@ -1772,229 +4439,117 @@
      "falls": []
     },
     {
-     "server": "A",
+     "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 22,
+     "hits": 9,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       11,
-       10
+       4,
+       3
       ],
       "B": [
-       10,
-       10
+       4,
+       4
       ]
      },
      "falls": []
-    },
+    }
+   ]
+  },
+  {
+   "file": "lv_365.json",
+   "seed": 365,
+   "players": {
+    "A": "truth:rally_f3",
+    "B": "cam:rally_f3"
+   },
+   "games": [
     {
-     "server": "B",
      "winner": "A",
-     "let": false,
-     "hits": 13,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       5,
-       5
-      ],
-      "B": [
-       6,
-       5
-      ]
+     "score": {
+      "A": 7,
+      "B": 2
      },
-     "falls": []
-    },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
     {
      "server": "B",
-     "winner": "A",
+     "winner": "B",
      "let": false,
      "hits": 3,
      "serve_good": true,
      "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 20,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       9
+      ],
+      "B": [
+       9,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
      "cont": {
       "A": [
        0,
        0
       ],
       "B": [
-       1,
+       0,
        0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 22,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       10,
-       10
-      ],
-      "B": [
-       11,
-       10
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 24,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       12,
-       11
-      ],
-      "B": [
-       11,
-       11
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 16,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       7,
-       7
-      ],
-      "B": [
-       8,
-       7
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 34,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       16,
-       16
-      ],
-      "B": [
-       17,
-       16
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 15,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       7,
-       7
-      ],
-      "B": [
-       7,
-       6
       ]
      },
      "falls": []
@@ -2022,7 +4577,45 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 7,
+     "hits": 29,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       14,
+       14
+      ],
+      "B": [
+       14,
+       13
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -2031,173 +4624,27 @@
        3
       ],
       "B": [
-       3,
-       2
+       4,
+       3
       ]
      },
      "falls": []
-    }
-   ]
-  },
-  {
-   "file": "lv_6.json",
-   "seed": 356,
-   "players": {
-    "A": "cam:rally_f3",
-    "B": "truth:rally_f3"
-   },
-   "games": [
-    {
-     "winner": "B",
-     "score": {
-      "A": 1,
-      "B": 7
-     },
-     "decided_by": "game",
-     "level": false
     },
     {
+     "server": "B",
      "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 5
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "A",
-     "winner": "B",
      "let": false,
-     "hits": 2,
+     "hits": 3,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       1,
-       0
-      ],
-      "B": [
        0,
        0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       2
-      ],
-      "B": [
-       3,
-       3
-      ]
-     },
-     "falls": [
-      "A"
-     ]
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 9,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       4,
-       3
-      ],
-      "B": [
-       4,
-       4
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       2
-      ],
-      "B": [
-       2,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       1
       ],
       "B": [
        1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       2
-      ],
-      "B": [
-       3,
-       3
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 17,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       7,
-       7
-      ],
-      "B": [
-       8,
-       7
+       0
       ]
      },
      "falls": []
@@ -2225,54 +4672,16 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 20,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       9,
-       8
-      ],
-      "B": [
-       9,
-       9
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
      "hits": 6,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        2,
-       2
+       1
       ],
       "B": [
        2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       3
-      ],
-      "B": [
-       3,
        2
       ]
      },
@@ -2282,7 +4691,26 @@
      "server": "B",
      "winner": "A",
      "let": false,
-     "hits": 16,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 15,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -2291,27 +4719,8 @@
        7
       ],
       "B": [
-       8,
-       7
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
+       7,
+       6
       ]
      },
      "falls": []
@@ -2320,7 +4729,26 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 7,
+     "hits": 13,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       6
+      ],
+      "B": [
+       6,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
      "serve_good": true,
      "return_in": true,
      "cont": {
@@ -2329,27 +4757,8 @@
        3
       ],
       "B": [
-       3,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 42,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       21,
-       20
-      ],
-      "B": [
-       20,
-       20
+       4,
+       3
       ]
      },
      "falls": []
@@ -2358,17 +4767,152 @@
      "server": "B",
      "winner": "A",
      "let": false,
-     "hits": 24,
+     "hits": 20,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       11,
-       11
+       9,
+       9
       ],
       "B": [
-       12,
-       11
+       10,
+       9
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 19,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       9,
+       8
+      ],
+      "B": [
+       8,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 12,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       5
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_366.json",
+   "seed": 366,
+   "players": {
+    "A": "cam:rally_f3",
+    "B": "truth:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 2,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 14,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       7,
+       6
+      ],
+      "B": [
+       6,
+       6
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 33,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       16,
+       15
+      ],
+      "B": [
+       16,
+       16
       ]
      },
      "falls": []
@@ -2396,629 +4940,70 @@
      "server": "A",
      "winner": "B",
      "let": false,
-     "hits": 8,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       4,
-       3
-      ],
-      "B": [
-       3,
-       3
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 7,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
-      ]
-     },
-     "falls": []
-    }
-   ]
-  },
-  {
-   "file": "lv_7.json",
-   "seed": 357,
-   "players": {
-    "A": "cam:rally_f3",
-    "B": "cam:rally_f1"
-   },
-   "games": [
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 1
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 5,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       1
-      ],
-      "B": [
-       2,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 8,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       3
-      ],
-      "B": [
-       4,
-       3
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 10,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       4,
-       4
-      ],
-      "B": [
-       5,
-       4
-      ]
-     },
-     "falls": []
-    }
-   ]
-  },
-  {
-   "file": "lv_8.json",
-   "seed": 358,
-   "players": {
-    "A": "cam:rally_f1",
-    "B": "cam:rally_f3"
-   },
-   "games": [
-    {
-     "winner": "B",
-     "score": {
-      "A": 1,
-      "B": 7
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 10,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       5,
-       4
-      ],
-      "B": [
-       4,
-       4
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 26,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       13,
-       12
-      ],
-      "B": [
-       12,
-       12
-      ]
-     },
-     "falls": [
-      "A"
-     ]
-    }
-   ]
-  },
-  {
-   "file": "lv_1.json",
-   "seed": 361,
-   "players": {
-    "A": "cam:rally_f1",
-    "B": "cam:rally_f2b"
-   },
-   "games": [
-    {
-     "winner": "B",
-     "score": {
-      "A": 7,
-      "B": 9
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       1,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
      "hits": 9,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        4,
-       4
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": null,
+     "let": true,
+     "hits": 51,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       25,
+       25
+      ],
+      "B": [
+       24,
+       24
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
       ],
       "B": [
        4,
@@ -3031,36 +5016,17 @@
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 1,
+     "hits": 24,
      "serve_good": true,
-     "return_in": false,
+     "return_in": true,
      "cont": {
       "A": [
-       0,
-       0
+       11,
+       10
       ],
       "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
+       11,
+       11
       ]
      },
      "falls": []
@@ -3080,521 +5046,6 @@
       "B": [
        1,
        0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       2
-      ],
-      "B": [
-       2,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 2,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    }
-   ]
-  },
-  {
-   "file": "lv_2.json",
-   "seed": 362,
-   "players": {
-    "A": "cam:rally_f2b",
-    "B": "cam:rally_f1"
-   },
-   "games": [
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 4
-     },
-     "decided_by": "game",
-     "level": false
-    }
-   ],
-   "points": [
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       1
-      ],
-      "B": [
-       2,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
       ]
      },
      "falls": [
@@ -3603,57 +5054,19 @@
     },
     {
      "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 1,
+     "hits": 6,
      "serve_good": true,
-     "return_in": false,
+     "return_in": true,
      "cont": {
       "A": [
-       0,
-       0
+       3,
+       2
       ],
       "B": [
-       0,
-       0
+       2,
+       2
       ]
      },
      "falls": []
@@ -3676,11 +5089,182 @@
       ]
      },
      "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       2
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       3,
+       3
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 34,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       17,
+       16
+      ],
+      "B": [
+       16,
+       16
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
     }
    ]
   },
   {
-   "file": "lv_1.json",
+   "file": "lv_371.json",
    "seed": 371,
    "players": {
     "A": "cam:rally_f1",
@@ -3738,18 +5322,18 @@
     },
     {
      "server": "A",
-     "winner": "B",
+     "winner": "A",
      "let": false,
-     "hits": 4,
+     "hits": 5,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        2,
-       1
+       2
       ],
       "B": [
-       1,
+       2,
        1
       ]
      },
@@ -3797,35 +5381,35 @@
      "server": "A",
      "winner": "A",
      "let": false,
-     "hits": 1,
+     "hits": 15,
      "serve_good": true,
-     "return_in": false,
+     "return_in": true,
      "cont": {
       "A": [
-       0,
-       0
+       7,
+       7
       ],
       "B": [
-       0,
-       0
+       7,
+       6
       ]
      },
      "falls": []
     },
     {
      "server": "A",
-     "winner": "B",
+     "winner": "A",
      "let": false,
-     "hits": 4,
+     "hits": 5,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        2,
-       1
+       2
       ],
       "B": [
-       1,
+       2,
        1
       ]
      },
@@ -3852,18 +5436,18 @@
     },
     {
      "server": "B",
-     "winner": "A",
+     "winner": "B",
      "let": false,
-     "hits": 2,
+     "hits": 1,
      "serve_good": true,
-     "return_in": true,
+     "return_in": false,
      "cont": {
       "A": [
        0,
        0
       ],
       "B": [
-       1,
+       0,
        0
       ]
      },
@@ -3890,18 +5474,75 @@
     },
     {
      "server": "A",
-     "winner": "A",
+     "winner": "B",
      "let": false,
-     "hits": 3,
+     "hits": 6,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
-       1,
-       1
+       3,
+       2
       ],
       "B": [
-       1,
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
        0
       ]
      },
@@ -3910,6 +5551,25 @@
     {
      "server": "B",
      "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
      "let": false,
      "hits": 1,
      "serve_good": true,
@@ -4001,87 +5661,11 @@
       ]
      },
      "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "B",
-     "let": false,
-     "hits": 4,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       1
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
     }
    ]
   },
   {
-   "file": "lv_2.json",
+   "file": "lv_372.json",
    "seed": 372,
    "players": {
     "A": "cam:rally_f2b",
@@ -4092,16 +5676,7 @@
      "winner": "A",
      "score": {
       "A": 7,
-      "B": 2
-     },
-     "decided_by": "game",
-     "level": false
-    },
-    {
-     "winner": "A",
-     "score": {
-      "A": 7,
-      "B": 2
+      "B": 5
      },
      "decided_by": "game",
      "level": false
@@ -4148,18 +5723,18 @@
     },
     {
      "server": "B",
-     "winner": "A",
+     "winner": "B",
      "let": false,
-     "hits": 10,
+     "hits": 9,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        4,
-       4
+       3
       ],
       "B": [
-       5,
+       4,
        4
       ]
      },
@@ -4180,6 +5755,139 @@
       "B": [
        0,
        0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
       ]
      },
      "falls": []
@@ -4223,19 +5931,76 @@
      "falls": []
     },
     {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
      "server": "B",
      "winner": "B",
      "let": false,
-     "hits": 3,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
      "serve_good": true,
      "return_in": true,
      "cont": {
       "A": [
        1,
-       0
+       1
       ],
       "B": [
-       1,
+       2,
        1
       ]
      },
@@ -4256,196 +6021,6 @@
       "B": [
        0,
        0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 3,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       1,
-       0
-      ],
-      "B": [
-       1,
-       1
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 8,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       3,
-       3
-      ],
-      "B": [
-       4,
-       3
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "A",
-     "winner": "A",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "B",
-     "let": false,
-     "hits": 1,
-     "serve_good": true,
-     "return_in": false,
-     "cont": {
-      "A": [
-       0,
-       0
-      ],
-      "B": [
-       0,
-       0
-      ]
-     },
-     "falls": []
-    },
-    {
-     "server": "B",
-     "winner": "A",
-     "let": false,
-     "hits": 6,
-     "serve_good": true,
-     "return_in": true,
-     "cont": {
-      "A": [
-       2,
-       2
-      ],
-      "B": [
-       3,
-       2
       ]
      },
      "falls": []
@@ -4489,6 +6064,821 @@
      "falls": []
     }
    ]
+  },
+  {
+   "file": "lv_373.json",
+   "seed": 373,
+   "players": {
+    "A": "cam:rally_f2b",
+    "B": "cam:rally_f3"
+   },
+   "games": [
+    {
+     "winner": "B",
+     "score": {
+      "A": 1,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    },
+    {
+     "winner": "B",
+     "score": {
+      "A": 3,
+      "B": 7
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 8,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       3
+      ],
+      "B": [
+       3,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": [
+      "A"
+     ]
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 6,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       3,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       4
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    }
+   ]
+  },
+  {
+   "file": "lv_374.json",
+   "seed": 374,
+   "players": {
+    "A": "cam:rally_f3",
+    "B": "cam:rally_f2b"
+   },
+   "games": [
+    {
+     "winner": "A",
+     "score": {
+      "A": 7,
+      "B": 5
+     },
+     "decided_by": "game",
+     "level": false
+    }
+   ],
+   "points": [
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 12,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       6,
+       5
+      ],
+      "B": [
+       5,
+       5
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       2
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       1
+      ],
+      "B": [
+       2,
+       1
+      ]
+     },
+     "falls": [
+      "B"
+     ]
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 4,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 9,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       4
+      ],
+      "B": [
+       4,
+       3
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 3,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       1,
+       1
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 17,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       8,
+       7
+      ],
+      "B": [
+       8,
+       8
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 11,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       5,
+       5
+      ],
+      "B": [
+       5,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 10,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       4,
+       4
+      ],
+      "B": [
+       5,
+       4
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "A",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       1,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "A",
+     "let": false,
+     "hits": 1,
+     "serve_good": true,
+     "return_in": false,
+     "cont": {
+      "A": [
+       0,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "A",
+     "winner": "B",
+     "let": false,
+     "hits": 2,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       1,
+       0
+      ],
+      "B": [
+       0,
+       0
+      ]
+     },
+     "falls": []
+    },
+    {
+     "server": "B",
+     "winner": "B",
+     "let": false,
+     "hits": 5,
+     "serve_good": true,
+     "return_in": true,
+     "cont": {
+      "A": [
+       2,
+       1
+      ],
+      "B": [
+       2,
+       2
+      ]
+     },
+     "falls": []
+    }
+   ]
   }
  ],
  "table": [
@@ -4497,41 +6887,41 @@
     "BOSS",
     "L3"
    ],
-   "points": 40,
-   "lets": 0,
-   "decided": 40,
+   "points": 80,
+   "lets": 1,
+   "decided": 79,
    "won": {
-    "BOSS": 28,
-    "L3": 12
+    "BOSS": 50,
+    "L3": 29
    },
-   "share_first": 0.7,
+   "share_first": 0.633,
    "wilson95_first": [
-    0.546,
-    0.819
+    0.523,
+    0.731
    ],
    "games": {
-    "BOSS": 3,
+    "BOSS": 4,
     "L3": 1,
     "level": 0
    },
    "return_of_serve": {
     "BOSS": [
-     20,
-     20
+     40,
+     42
     ],
     "L3": [
-     20,
-     20
+     38,
+     38
     ]
    },
    "rally_continuation": {
     "BOSS": [
-     191,
-     203
+     374,
+     401
     ],
     "L3": [
-     183,
-     211
+     364,
+     414
     ]
    }
   },
@@ -4544,13 +6934,13 @@
    "lets": 0,
    "decided": 120,
    "won": {
-    "L1": 43,
-    "L2": 77
+    "L1": 42,
+    "L2": 78
    },
-   "share_first": 0.358,
+   "share_first": 0.35,
    "wilson95_first": [
-    0.278,
-    0.447
+    0.271,
+    0.439
    ],
    "games": {
     "L1": 0,
@@ -4559,22 +6949,22 @@
    },
    "return_of_serve": {
     "L1": [
-     2,
-     59
+     0,
+     58
     ],
     "L2": [
-     37,
-     61
+     33,
+     62
     ]
    },
    "rally_continuation": {
     "L1": [
-     52,
-     72
+     60,
+     80
     ],
     "L2": [
-     35,
-     54
+     47,
+     60
     ]
    }
   },
@@ -4587,13 +6977,13 @@
    "lets": 0,
    "decided": 20,
    "won": {
-    "L1": 2,
-    "L3": 18
+    "L1": 3,
+    "L3": 17
    },
-   "share_first": 0.1,
+   "share_first": 0.15,
    "wilson95_first": [
-    0.028,
-    0.301
+    0.052,
+    0.36
    ],
    "games": {
     "L1": 0,
@@ -4612,12 +7002,12 @@
    },
    "rally_continuation": {
     "L1": [
-     26,
-     34
+     15,
+     22
     ],
     "L3": [
-     24,
-     26
+     12,
+     15
     ]
    }
   },
@@ -4626,46 +7016,46 @@
     "L2",
     "L3"
    ],
-   "points": 40,
+   "points": 120,
    "lets": 0,
-   "decided": 40,
+   "decided": 120,
    "won": {
-    "L2": 11,
-    "L3": 29
+    "L2": 46,
+    "L3": 74
    },
-   "share_first": 0.275,
+   "share_first": 0.383,
    "wilson95_first": [
-    0.161,
-    0.428
+    0.301,
+    0.473
    ],
    "games": {
     "L2": 0,
-    "L3": 4,
+    "L3": 7,
     "level": 0
    },
    "return_of_serve": {
     "L2": [
-     13,
-     21
+     38,
+     59
     ],
     "L3": [
-     19,
-     19
+     61,
+     61
     ]
    },
    "rally_continuation": {
     "L2": [
-     57,
-     78
+     199,
+     252
     ],
     "L3": [
-     59,
-     70
+     191,
+     237
     ]
    }
   }
  ],
- "status": "tennis_g1-6 (2026-11-01, T7; core 0.5.7, the robot library g1-7: the joint sensors, implicit damping): the levels' commands 2 steps after their decision (option 1) and their ball flown on to that step (ball_lead_steps = 2, as tennis_g1-4/5). Every step separated (the first's Wilson 95 % interval excludes 0.5): L1-L2 43-77 (120 points), L2-L3 11-29, BOSS-L3 28-12 (40 each), L1-L3 2-18 (20). The networks are the 10-29 fine-tunes (D = 2, random command delay 0-3 extra rows, Unitree's armature); a d = 0 fine-tune with the sensors would replace option 1 (owner)",
+ "status": "tennis_g1-7 (2026-11-03; core 0.5.19, the cameras without MSAA, the owner 11-02; D13: recalibrate if the order changes): the order is unchanged and every step separated (the first's Wilson 95 % interval excludes 0.5): L1-L2 42-78 (120 decided, L1 0.35 [0.271, 0.439]); L2-L3 46-74 (120 decided, L2 0.383 [0.301, 0.473]); L1-L3 3-17 (20 decided, L1 0.15 [0.052, 0.36]); BOSS-L3 50-29 (79 decided, BOSS 0.633 [0.523, 0.731]). No recalibration. These games ran before B5 (57b4e7a55), which changes only how a seat's robot is held at its placement (plain PD at the default gains); the levels' own players are unchanged",
  "history": [
   {
    "revision": "tennis_g1-5 (2026-10-29, FINE-TUNED, core 0.4: D = 2, the ball flown on 2 = the effect step, no joint sensors, explicit PD damping, #403's draft armature): L1 = rally_f1, L2 = rally_f2b, L3 = rally_f3, BOSS = truth rally_f3",
@@ -5366,6 +7756,184 @@
     }
    ],
    "games_source": "eo/tennis_rel/s2/eval/rr2_*.json (8 x 20 points, one heavy-lock session) and M_*.json (4 x 10 points L2 vs L3)"
+  },
+  {
+   "revision": "tennis_g1-6 (2026-11-01, T7; core 0.5.7, the robot library g1-7 (MSAA on, core 0.5.7)",
+   "games_source": "/data/user/screening/tennis_t7_scratch/runs/levels1/lv_{1..8}.json (seeds 351-358: L1-L2, L2-L3, BOSS-L3 2 x 20 points (both sides), L3-L1 2 x 10) + levels1x/lv_{1,2}.json and levels1y/lv_{1,2}.json (L1-L2, seeds 361, 362, 371, 372: 80 more points, since 40 did not separate the step), 2026-11-01, snapshot ec689533f; 14 x 20 / 10 points, both sides",
+   "table": [
+    {
+     "pair": [
+      "BOSS",
+      "L3"
+     ],
+     "points": 40,
+     "lets": 0,
+     "decided": 40,
+     "won": {
+      "BOSS": 28,
+      "L3": 12
+     },
+     "share_first": 0.7,
+     "wilson95_first": [
+      0.546,
+      0.819
+     ],
+     "games": {
+      "BOSS": 3,
+      "L3": 1,
+      "level": 0
+     },
+     "return_of_serve": {
+      "BOSS": [
+       20,
+       20
+      ],
+      "L3": [
+       20,
+       20
+      ]
+     },
+     "rally_continuation": {
+      "BOSS": [
+       191,
+       203
+      ],
+      "L3": [
+       183,
+       211
+      ]
+     }
+    },
+    {
+     "pair": [
+      "L1",
+      "L2"
+     ],
+     "points": 120,
+     "lets": 0,
+     "decided": 120,
+     "won": {
+      "L1": 43,
+      "L2": 77
+     },
+     "share_first": 0.358,
+     "wilson95_first": [
+      0.278,
+      0.447
+     ],
+     "games": {
+      "L1": 0,
+      "L2": 7,
+      "level": 0
+     },
+     "return_of_serve": {
+      "L1": [
+       2,
+       59
+      ],
+      "L2": [
+       37,
+       61
+      ]
+     },
+     "rally_continuation": {
+      "L1": [
+       52,
+       72
+      ],
+      "L2": [
+       35,
+       54
+      ]
+     }
+    },
+    {
+     "pair": [
+      "L1",
+      "L3"
+     ],
+     "points": 20,
+     "lets": 0,
+     "decided": 20,
+     "won": {
+      "L1": 2,
+      "L3": 18
+     },
+     "share_first": 0.1,
+     "wilson95_first": [
+      0.028,
+      0.301
+     ],
+     "games": {
+      "L1": 0,
+      "L3": 2,
+      "level": 0
+     },
+     "return_of_serve": {
+      "L1": [
+       0,
+       10
+      ],
+      "L3": [
+       10,
+       10
+      ]
+     },
+     "rally_continuation": {
+      "L1": [
+       26,
+       34
+      ],
+      "L3": [
+       24,
+       26
+      ]
+     }
+    },
+    {
+     "pair": [
+      "L2",
+      "L3"
+     ],
+     "points": 40,
+     "lets": 0,
+     "decided": 40,
+     "won": {
+      "L2": 11,
+      "L3": 29
+     },
+     "share_first": 0.275,
+     "wilson95_first": [
+      0.161,
+      0.428
+     ],
+     "games": {
+      "L2": 0,
+      "L3": 4,
+      "level": 0
+     },
+     "return_of_serve": {
+      "L2": [
+       13,
+       21
+      ],
+      "L3": [
+       19,
+       19
+      ]
+     },
+     "rally_continuation": {
+      "L2": [
+       57,
+       78
+      ],
+      "L3": [
+       59,
+       70
+      ]
+     }
+    }
+   ]
   }
  ]
 }

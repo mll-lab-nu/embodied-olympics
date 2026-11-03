@@ -160,7 +160,8 @@ def feet_problem(feet_xy, half) -> str | None:
 class Game:
     """One game between side A and side B (module docstring)."""
 
-    def __init__(self, seed: int = 1, first: str = "A", world=None, fixed_server: str | None = None):
+    def __init__(self, seed: int = 1, first: str = "A", world=None, fixed_server: str | None = None,
+                 modes: dict | None = None):
         if first not in SIDES:
             raise ValueError("first must be A or B")
         if fixed_server is not None and fixed_server not in SIDES:
@@ -168,7 +169,8 @@ class Game:
         self.seed, self.first = int(seed), first
         self.fixed_server = fixed_server        # practice only (sport.toml [devworld] none_server): this side serves
                                                 # every point (halves alternating as usual); None: the tie-break order
-        self.W = world or GW.World(SIDES, sensing_seed=self.seed)   # the joint sensors' noise from the match seed
+        self.W = world or GW.World(SIDES, sensing_seed=self.seed, modes=modes)   # the joint sensors' noise from the
+                                                # match seed; modes: each robot's (g1world.Robot: walker, none, held)
         self.m, self.d = self.W.m, self.W.d
         self.k = 0
         self.events: list[dict] = []

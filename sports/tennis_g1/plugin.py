@@ -191,8 +191,17 @@ class TennisG1(MatchBase):
         self.cfg = cfg
         self.duel = len(cfg.seats) > 1
         fixed = (cfg.params or {}).get("server")      # practice only (practice_config, [devworld] none_server)
+        # tennis_g1-7 (B5, the owner's release scope of 11-01): nothing is given for a seat's robot (sim/nothing.py): no
+        # walking policy is built for it (g1world.Robot mode "none": a seat's practice sandbox holds none of FALCON's
+        # files), no walk act; every placement holds it by plain joint PD at the interface's default gains. The platform
+        # side's robot and the practice player's keep their walker; a practice world's robot that nobody drives
+        # (opponent none) is held stiff without one (mode "held"; practice_config names both)
+        wo = (cfg.params or {}).get("walk_off_seats")   # (a test of the world's own mechanics may pass [])
+        self.walk_off = set(cfg.seats if wo is None else wo)
+        held = set((cfg.params or {}).get("held_seats") or ())
+        modes = {**{_side(s): "held" for s in held}, **{_side(s): "none" for s in self.walk_off}}
         self.g = RF.Game(seed=cfg.seed, first=(cfg.first or "A") if self.duel else "A",
-                         fixed_server=fixed if fixed in SEATS else None)
+                         fixed_server=fixed if fixed in SEATS else None, modes=modes)
         self.platform = None
         self.level = None
         if not self.duel:
@@ -210,13 +219,6 @@ class TennisG1(MatchBase):
         self.reviewed = 0
         self.side_names = {"A": "A", "B": "B" if self.duel else OPPONENT}
         self._feed = None                  # tilepool.CaptureFeed, or False (no tiles at capture here)
-        # tennis_g1-7 (B5, the owner's release scope of 11-01): nothing is given for a seat's robot (sim/nothing.py):
-        # no walk, no walker; every placement holds it by plain joint PD at the interface's default gains. The platform
-        # side's robot keeps its walker (a practice world names the practising seats: practice_config)
-        wo = (cfg.params or {}).get("walk_off_seats")   # (a test of the world's own mechanics may pass [])
-        self.walk_off = set(cfg.seats if wo is None else wo)
-        for seat in sorted(self.walk_off):
-            NG.strict(self.g.W.robots[_side(seat)], self.g.d)
 
     @property
     def k(self):
@@ -633,6 +635,7 @@ class TennisG1Sport:
             raise Refused("first must be you, opponent, A or B")
         params = dict(cfg.params or {})
         params["walk_off_seats"] = list(SEATS) if opponent == "self" else [me]   # B5: the practising seats' robots
+        params["held_seats"] = [s for s in SEATS if s != me] if opponent == "none" else []   # nobody drives it
         if opponent == "none" and (DECL.get("devworld") or {}).get("none_server", "seat") == "seat":
             params["server"] = me                    # nobody drives the other robot: the seat serves every point
         return dataclasses.replace(cfg, format="duel", seats=SEATS, sides=None, level=None, platform=None,

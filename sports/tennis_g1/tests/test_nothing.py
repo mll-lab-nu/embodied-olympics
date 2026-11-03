@@ -263,3 +263,45 @@ def test_smoke_match_vs_l2_stiff_stand():
     print(f"\n[nothing] smoke vs L2: {steps * S['GW'].CONTROL_DT:.1f} s of game time, {points} points, score "
           f"{m.scores()}, tosses taken {tossed}, A falls {falls}, finished {m.phase().state == FINISHED}")
     assert points >= 1 and falls == 0 and R.arb.walker_usage()["walker_steps"] == 0
+
+
+def test_practice_sandbox_builds_without_walker_files():
+    """The release task's seat image (the generator's Dockerfile): its practice sandbox (environment/practice_sandbox,
+    copied to /opt/practice) holds none of FALCON's files (nothing given), and the image's smoke step
+    `import ro_practice as rp; w = rp.new(0); w.step([], n=5, truth=True); w.close()` builds the practice world from it
+    alone (B5 57b4e7a55 failed here: g1world built every G1 with FALCON, ModuleNotFoundError bodies.unitree_g1.falcon,
+    found by the VM's prebuild 11-03). The task is generated as tools/generate.py writes it; the smoke step runs in a
+    fresh interpreter whose sys.path has only ro_practice.py's directory and the sandbox (no repository)."""
+    import os
+    import re
+    import shlex
+    import subprocess
+    tmp = Path(tempfile.mkdtemp(prefix="sandbox-"))
+    try:
+        # the generator in a process of its own (this file's other tests put an assembled simulator on sys.path)
+        gen = ("import sys; sys.path[:0] = ['tools', '.']; import generate; from pathlib import Path; "
+               "tid, t = next((i, t) for i, t in generate.tasks_of('tennis_g1') if t['format'] == 'match'); "
+               f"print(generate.write_task('tennis_g1', tid, t, Path({str(tmp)!r})))")
+        r = subprocess.run([sys.executable, "-c", gen], cwd=REPO, capture_output=True, text=True, timeout=900,
+                           env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"})
+        assert r.returncode == 0, r.stderr[-3000:]
+        for task in [Path(r.stdout.strip().splitlines()[-1])]:
+            env_dir = task / "environment"
+            sandbox = env_dir / "practice_sandbox"
+            assert sandbox.is_dir() and (env_dir / "ro_practice.py").is_file()
+            assert not [p for p in sandbox.rglob("*") if p.name.startswith("falcon")], "FALCON's files in the seat"
+            docker = (env_dir / "Dockerfile").read_text()
+            smoke = re.search(r'^RUN python -c "(import ro_practice[^"]*)"', docker, re.M).group(1)
+            env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp)}
+            for line in docker.splitlines():                   # the image's ENV lines (the defaults of ${X:-v})
+                if line.startswith("ENV "):
+                    for kv in shlex.split(line[4:]):
+                        k, _, v = kv.partition("=")
+                        env[k] = re.sub(r"\$\{[A-Z0-9_]+:-([^}]*)\}", r"\1", v)
+            env["RO_PRACTICE_HOME"] = str(sandbox)
+            env["RO_PRACTICE_LOG"] = str(tmp / "usage.jsonl")
+            r = subprocess.run([sys.executable, "-s", "-c", smoke], cwd=env_dir, env=env, capture_output=True,
+                               text=True, timeout=900)
+            assert r.returncode == 0, r.stderr[-3000:]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:f8b033aa16bbaaa0fb5c7d643f3b2918c5a2b81e6001891c227ef90ff5a6a264",
+   "digest": "sha256:b85b0e91560009b83fd04a7168618ca0cea615c96868f2c1dc5f5115658e01ae",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-7+core-0.5.19"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-7+core-0.5.19"
   },
   "practice_world": {
-   "digest": "sha256:d661356036e7121fcc49584626a87342408d208beafa3d3cb13ce9556d95f0fe",
+   "digest": "sha256:55898968ce45367caec4def2803bbc6932d03f6cb6d3b307ea550beaaddd153f",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-7+core-0.5.19"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cd775c369e1cd5546c447fd3fc5617da7b40e10fe95169c3d5c08ac61f7bf64b",
+   "digest": "sha256:504f78fad55fdd3ee9563095aefc4d66196a071300297b6fffdaf1f933d4c916",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-7+core-0.5.19"
   },
   "world_plugin": {
-   "digest": "sha256:e7d53ccd42534cdc7bccbfbbd63d7ffea31c020592862764630955e2fcd0981d",
+   "digest": "sha256:a618e9942beee1c7a8254c3222bf274f9ec13df849ceac65a89b7a7cf385eacc",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-7+core-0.5.19"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:c06a7166d27572d821d697bae941dd2b79151c6ae08867bd0e4e42e4794410ed",
+   "source": "sha256:b1f764bbbbc8069327c303636345269527ba1ab93a7df78bccd33d4f9b547ee5",
    "stale": null
   },
   "resolver": "framework.task.lock",
