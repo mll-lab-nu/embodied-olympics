@@ -137,10 +137,14 @@ def merge_chains(chains: list, prefixes: list) -> Chain:
     return out
 
 
-def field_chain(chains: dict | None = None) -> tuple[Chain, list]:
-    """The nine robots' chain (merge_chains of each slot's role chain) and the role chains in slot order."""
+def field_chain(chains: dict | None = None, sensing: bool = True) -> tuple[Chain, list]:
+    """The nine robots' chain (merge_chains of each slot's role chain) and the role chains in slot order; sensing
+    False: the joint sensing off (the strict parity trials)."""
     paths = chains or CHAINS
     role = {r: Chain.from_json(p) for r, p in paths.items()}
+    if not sensing:
+        for c in role.values():
+            c.sensing = None
     per = [role[ROLE[i]] for i in range(NR)]
     return merge_chains(per, [RM.prefix(i) for i in range(NR)]), per
 
@@ -254,12 +258,15 @@ class FieldTwin(T.GpuTwin):
     world's placing, k (N,) control steps (the twin's)."""
 
     def __init__(self, model=MODEL, chains: dict | None = None, num_envs: int = 256, device: str = "cuda:0",
-                 nconmax: int | None = None, njmax: int | None = None, seed: int = 0, graph: bool = True):
+                 nconmax: int | None = None, njmax: int | None = None, seed: int = 0, graph: bool = True,
+                 sensing: bool = True):
         self._ready = False
         m = T.load_model(model)
-        chain, self.role_chains = field_chain(chains)
+        chain, self.role_chains = field_chain(chains, sensing)
+        q_ref = m.qpos0.copy()                        # the compiled reference (hinges turn by qpos - qpos0)
         m.qpos0[:] = placed_qpos(m, self.role_chains)  # the model's qpos0 stacks the robots on each other (1900
-        # contacts): the twin's buffers are sized from this pose and a placing starts from it
+        # contacts): the base sizes its buffers from this pose (and self.qpos0, a placing's start, is it); the models'
+        # reference is restored right after
         if nconmax is None:
             nconmax = 48 * NR                         # standing robots: about 8 contacts each; generous
         if njmax is None:
@@ -267,6 +274,9 @@ class FieldTwin(T.GpuTwin):
         super().__init__(m, chain, num_envs=num_envs, device=device, prefix="", nconmax=nconmax, njmax=njmax,
                          seed=seed, graph=False)
         m, dev, N = self.m, self.dev, self.n_envs
+        m.qpos0[:] = q_ref
+        self.wm.qpos0.assign(wp.array(np.broadcast_to(q_ref, self.wm.qpos0.shape).astype(np.float32),
+                                      dtype=self.wm.qpos0.dtype, device=self.wp_device))
         self.has_root = False                         # the base's single-root paths off: nine roots here
         L = torch.long
         free = {int(m.jnt_bodyid[j]): j for j in range(m.njnt) if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE}
@@ -528,6 +538,41 @@ class FieldTwin(T.GpuTwin):
             st = self.state()
         self._out()
         return st
+
+    def put_state(self, ids, qpos, qvel=None, eq_active=None, parked=None):
+        """Worlds ids set to a full state (state transfer: e.g. the match world's, or another world's): qpos (k, nq),
+        qvel (k, nv) (default 0), eq_active (k, neq) (default as they are), parked (k, 9) (default none: a parked
+        robot is frozen where qpos has it, which must be clear of everything); each robot's rows its joints now, the
+        platform's gains, no feed-forward; the events, falls and physics step counts cleared. The other modules' own
+        state (a hold, the bat's slot) is theirs to set (eq_active carries the bat's and the holds' equalities)."""
+        dev = self.dev
+        ids = torch.as_tensor(ids, device=dev).long().reshape(-1)
+        k = len(ids)
+        with self._in():
+            self.qpos[ids] = torch.as_tensor(qpos, dtype=self.qpos.dtype, device=dev).expand(k, -1)
+            self.qvel[ids] = 0.0 if qvel is None else torch.as_tensor(qvel, dtype=self.qvel.dtype, device=dev).expand(k, -1)
+            if eq_active is not None:
+                self.eq_active[ids] = torch.as_tensor(eq_active, device=dev).to(self.eq_active.dtype).expand(k, -1)
+            self.qacc_warmstart[ids] = 0.0
+            self.xfrc_applied[ids] = 0.0
+            self.qfrc_applied[ids] = 0.0
+            qj = self.qpos[ids][:, self.jq].float()
+            cols = torch.arange(NR * NJ, device=dev)
+            self.row[ids] = qj
+            self.qd_row[ids], self.ff_row[ids], self.tau[ids] = 0.0, 0.0, 0.0
+            self.kp_row[ids], self.kd_row[ids] = self.kp0, self.kd0
+            self.meas_q[ids], self.meas_qd[ids] = qj, 0.0
+            self.ring[:, ids[:, None], cols[None]] = self._pack()[ids]
+            self.parked[ids] = False if parked is None else torch.as_tensor(parked, device=dev).bool().expand(k, NR)
+            self._any_parked = bool(self.parked.any())
+            self.park_pose[ids] = self.qpos[ids][:, self.robot_qs]
+            self.fallen[ids] = False
+            self.fell_at[ids] = 0
+            self.n_phys[ids] = 0
+            self.ev[ids], self.ev_n[ids], self.ev_who[ids] = False, -1, 0
+            with wp.ScopedDevice(self.wp_device):
+                mjw.forward(self.wm, self.wd)
+        self._out()
 
     def reset(self, env_ids=None, **kw) -> dict:
         return self.place(env_ids, **kw)
