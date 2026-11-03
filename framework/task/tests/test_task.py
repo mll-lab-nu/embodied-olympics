@@ -97,6 +97,38 @@ class TaskSpec(unittest.TestCase):
         d, t, ctx, ts, gaps = built()
         self.assertIn("action.safe_action", [x["path"] for x in gaps])      # table tennis declares none (yet)
 
+    def test_common_gaps_first_meaning_disk_fullload(self):
+        """EVALPREP 11-02: slots.first.meaning comes from sport.toml [formats.<f>] first_meaning (else the generic
+        sentence and a gap; a lone entrant side has nothing to choose); seat_resources.disk is the declared soft rule
+        (provenance.declared, never a gap); integrity.tolerance is closed by the sport's passing full-load row for the
+        Task (sports/<sport>/fullload.json), else a gap."""
+        def paths(gs):
+            return [x["path"] for x in spec.gap_list(gs)[0]]
+        d, t, ctx, ts, gaps = built()                                       # table tennis declares no first_meaning
+        self.assertIn("slots.first.meaning", paths(gaps))
+        self.assertNotIn("seat_resources.disk", paths(gaps))
+        self.assertIn("seat_resources.disk", [x["path"] for x in spec.gap_list(gaps)[1]])
+        self.assertIn("integrity.tolerance", paths(gaps))
+        d2 = dict(d, formats={**d["formats"], "duel": {**d["formats"]["duel"], "first_meaning": "the first server"}})
+        ctx2 = dict(ctx, decl=d2, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "pass", "report": "test"}]})
+        ts2, gaps2 = spec.build(ctx2)
+        self.assertEqual(ts2["slots"]["first"]["meaning"], "the first server")
+        self.assertNotIn("slots.first.meaning", paths(gaps2))
+        self.assertNotIn("integrity.tolerance", paths(gaps2))
+        self.assertEqual(spec.validate(ts2, gaps2)[0], [])
+        failed = dict(ctx, fullload={"schema": "eo-fullload/1", "rows": [
+            {"task_key": ts["task_key"], "result": "fail", "report": "test"}]})
+        self.assertIn("integrity.tolerance", paths(spec.build(failed)[1]))
+        _, _, _, solo, sgaps = built("drone-racing-wallclock-program-lowlevel-standard", "drone")
+        self.assertNotIn("slots.first.meaning", paths(sgaps))               # one entrant side, no platform side
+        self.assertEqual(solo["slots"]["first"]["choices"], ["A"])
+        # 11-03: the per-container memory split is a declaration; a vision format (SSL) has no camera gap
+        _, _, _, _, ssl = built("soccer_ssl-duel-wallclock-program-lowlevel-standard", "soccer_ssl")
+        self.assertNotIn("sensors.cameras", paths(ssl))
+        self.assertNotIn("seat_resources.memory", paths(ssl))
+        self.assertIn("seat_resources.memory", [x["path"] for x in spec.gap_list(ssl)[1]])
+
     def test_format_rule_keys(self):
         """[formats.<f>] rule_keys picks that format's [spec] rule texts for the instruction's Rules bullets."""
         d = {"formats": {"a": {"seats": ["A"]}, "b": {"seats": ["A"], "rule_keys": ["b_rules"]}},
@@ -214,6 +246,29 @@ class Instruction(unittest.TestCase):
         self.assertIn("starts from a clean seat", fresh)
         self.assertIn("This is a persistent series", pers)
         self.assertIn("up to 20 GB", pers)
+        # mechanism C (PERSISTIMPL 11-02): from match 2, what the seat has and what is asked; never how
+        self.assertIn("From your second match on, you start with: your previous match in `/app/series/prev/`", pers)
+        self.assertIn("the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you "
+                      "carried over", pers)
+        self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
+                      "decide what to improve, and verify each improvement", pers)
+        self.assertIn("How you do it is up to you.", pers)
+        self.assertIn("gives two post-match steps", pers)
+        for x in ("DIAGNOSIS", "/app/series/prev", "two post-match steps"):
+            self.assertNotIn(x, fresh)
+
+    def test_persistent_preparation_names_the_tools_the_task_has(self):
+        """Mechanism C's tool list follows the Task: practice, short scenes (/set), the seat's own programs (self)."""
+        ctx = {"pkg_open": True, "sidecar_opponents": ["none", "practice_player", "self"],
+               "decl": {"devworld": {"set": True}}}
+        self.assertEqual(instruction.verify_where(ctx, True),
+                         " in practice, in short scenes you set up or against your own programs")
+        self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
+        self.assertEqual(instruction.verify_where({}, True), "")
+        for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")):
+            md = (ts_dir / "instruction.md").read_text()
+            self.assertIn("From your second match on, you start with", md, ts_dir)
+            self.assertIn("You are asked to review your previous match", md, ts_dir)
 
     def test_compose(self):
         d, t, ctx, ts, _ = built()
@@ -255,6 +310,28 @@ class Instruction(unittest.TestCase):
                                                                  "resources, including your GPU. There is no internet"),
                     text.replace(instruction.ADHOC_SETUP, "x")):
             self.assertTrue(lint(bad), bad[-200:])
+
+    def test_short_scene_hint(self):
+        """Chi 11-02: a practice world that takes /set ([devworld] set) gets the short-scene line, naming
+        `game practice set`, what /set places ([devworld] set_scene) and whom it works against ([devworld]
+        set_opponents); without set, no line. The lint accepts `game practice set` only."""
+        hint = "set up a short scene with `game practice set`"
+        d, t, ctx, ts, _ = built()                              # TT low duel: the ball machine, opponent none only
+        text = instruction.render(ts, d, t, ctx)
+        self.assertIn(hint, text)
+        self.assertIn("balls from the ball machine", text)
+        self.assertIn("in a world without an opponent; then play it for a few seconds", text)
+        self.assertEqual(prompt_lint.lint(text, ts, d, t, ctx), [])
+        self.assertTrue(prompt_lint.lint(text.replace("`game practice set`", "`game practice new`", 1), ts, d, t, ctx))
+        d2 = copy.deepcopy(d)
+        d2["devworld"]["set_opponents"] = ["practice_player_x"]   # works with none of this task's opponents: no line
+        self.assertNotIn(hint, instruction.render(ts, d2, t, dict(ctx, decl=d2)))
+        del d2["devworld"]["set"]
+        self.assertNotIn("short scene", instruction.render(ts, d2, t, dict(ctx, decl=d2)))
+        del d2["devworld"]["set_opponents"]
+        d2["devworld"]["set"] = "x"
+        text = instruction.render(ts, d2, t, dict(ctx, decl=d2))
+        self.assertIn("against any of the practice opponents; then play it for a few seconds", text)
 
     def test_body_facts(self):
         from framework.task import bodyfacts

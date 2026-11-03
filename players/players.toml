@@ -217,6 +217,21 @@ account_env = []
 route = "none"
 config_version = "1"
 
+# stub-load: the legal full-load test seat (tools/fullload.py; EVALPREP 11-03): stub-stay, and from the kick-off on
+# every CPU the seat may use and its GPU busy (burners at nice 19, half the container's memory touched); no model.
+[[player]]
+id = "stub-load"
+model = ""
+harness = "testseat"
+harness_version = "1"
+agent_import_path = "players.harnesses.stub_wake:StubWake"
+play = ["program"]
+agent_kwargs = { stay = 1, load = 1 }
+disabled_tools = []
+account_env = []
+route = "none"
+config_version = "1"
+
 # Built-in players (no model): the sport's reference player (solution/) and a seat that never calls.
 [[player]]
 id = "oracle"

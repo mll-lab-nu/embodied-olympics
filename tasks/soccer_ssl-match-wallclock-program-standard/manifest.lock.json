@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ff43afb078659dbcca0abcb795da2050d4935506111f7e586d30509baf7fc33d",
+   "digest": "sha256:46cc277ad74d7a5c86a4b62c76a5f76b17febce8d6f72cc982be42879aee574b",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.17"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:d222ac0fe8ea3731419c0f2698598cddae2bfaffd102343d394f0cf15470e5ad",
+   "digest": "sha256:df8a4775bca39990a1d1c00bf02ec8a91f218a56ae648f3afe6d7a33ef12f3ac",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:3b88ba2ae40e832fa736a59d1914d339145eeb9a7facc761b43041a56a38b849",
+   "digest": "sha256:41075141d2471d93868e8b232e729cacf772b7c5d1df677b699032115ab239fe",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.17"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -39,16 +39,16 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:54a02b01637b825a0133f4d4baa6669a651fc7faabaffcde106b89c501fb46ad",
+   "digest": "sha256:3d8cbb80d42a811b027cbfbaa29ddc7681413d9c57120de41e9bfef0316095ae",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:185e9812ffb533bfe083046f35277e5d04e66272cfc8c4cafdd31c69d57c6ee9",
+   "digest": "sha256:b04d7ff086253e154f373976f596293232df63311e8c5d53f7db4aa34a875d19",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:364e8905461f351ee8be7bd646d60a2e4aff92cc9cd7d2918cd758a0c8eaeb3a",
+   "digest": "sha256:1d643ab93b7c078fd2d2d54590c0da3bc35413a9ce599fbec41b0c8707df1352",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c14235524327af9107e5c268df3f4f5fd39e8ace4786e7b54dc2a493173994b2",
+  "digest": "sha256:b3825f66eceebdbd5b7b44401e2f4e5af5f66ab556f51133ca707b226069947b",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,19 @@
   }
  },
  "provenance": {
-  "core": "0.5.17",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "no seat camera: the format's perception is 'vision'",
+    "path": "sensors.cameras",
+    "source": "sport.toml [formats.<format>] perception"
+   },
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -87,27 +99,15 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
-   },
-   {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_ssl/fullload.json)"
    },
    {
     "path": "seat_resources",
@@ -126,7 +126,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:942d33f53d7c24b7fc8c6e19ff6706330f02d397e55147dceaa08a8f5987a356",
+   "source": "sha256:5eeffa990cdd90c55176e36b797c990fffb505e75ae6fb03d8f9e0c61b43f6e5",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -135,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:52040752be81eb42b7a252d5a10a55818d64bd9d276e40980539ff00b18995fc",
+  "digest": "sha256:3fe9fc89b5ca48519571b8475e4c752e2227819a07214841769c5eef60c367ed",
   "path": "taskspec.json"
  }
 }

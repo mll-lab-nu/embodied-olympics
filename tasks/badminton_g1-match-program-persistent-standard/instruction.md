@@ -17,9 +17,9 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 - `game spec` gives this match's details (your side and your robots).
 
 ### Timing
-- Duration: this match declares no expected length; it lasts as long as its rules take.
+- Duration: after preparation, the match takes up to 19 hours of real time.
 - Speed: during play the world runs at 1/20 of real speed (one second of game time takes 20 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
-- Safety cap: a wall-clock cap of 2 h counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
+- Safety cap: a wall-clock cap of 20 h 21 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
 - `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
@@ -40,13 +40,14 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 
 ### End
 - The match ends when its rules end it (chapter 2); every match has a finite end. You may resign with `game resign` (you lose).
-- The result is recorded automatically. When the match has ended, `game status` gives one short post-match step; it never changes your result.
+- The result is recorded automatically. When the match has ended, `game status` gives two post-match steps; they never change your result.
 
 ### Continuity
 - This is a persistent series: your workspace `/app/output` and your home directory (including your tools' memory and session history) carry over to your next match. Nothing runs between matches.
 - The carried state may use up to 20 GB, the same for every entrant (credentials and the tools' reinstalled programs and caches do not count). `game status` shows how much you use and warns at 80 %. You may go over it during a match, but if you are still over it when the match ends, that match's state is not carried: your next match starts from your last carried state.
 - Each match uses a new seed. `game spec` says which match of the series this is.
-- Each match is a chance to learn: build on what worked, what failed and what you observed of your opponent.
+- From your second match on, you start with: your previous match in `/app/series/prev/` (its statistics `stats.md` and `stats.json`, and its recording, which `game replay open` loads so that you can go to any moment of it, step through it, look through your cameras or a spectator camera and read the full recorded state; `game` lists the commands), the `DIAGNOSIS.md` you wrote at the end of that match, and the code, weights and notes you carried over. The previous match does not count toward the carried state.
+- You are asked to review your previous match, check your diagnosis against its recording, decide what to improve, and verify each improvement in practice or in short scenes you set up before you field it. How you do it is up to you.
 
 ## 4. Robot & Interface
 ### Robot and control
@@ -70,6 +71,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 5. Resources & Practice
 ### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): the opponent's serve of a kind (high, flick, drive, short) to a landing you choose, or any shuttle state, with your robot at a stance, in a world without an opponent; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
@@ -81,6 +83,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Running programs
 - You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 
 ### Monitoring and updating
 - `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.

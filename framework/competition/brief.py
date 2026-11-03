@@ -32,6 +32,8 @@ RULE_TEXT = {
     "points_total@1": "each finishing position scores points, and entrants are ranked by their total",
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
+    "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
+                      "trial stays the main score"),
 }
 SCHEDULE_TEXT = {
     "round_robin@1": "a round robin: every pair of entrants meets",
@@ -40,6 +42,8 @@ SCHEDULE_TEXT = {
     "grand_prix@1": "a series of races between the entrants",
     "open_board@1": "an open board: every entrant plays the platform's opponent on the same seeds",
     "ladder@1": "a ladder: every entrant plays the platform's opponent levels in turn",
+    "heats_final@1": ("a time trial ranks the entrants, snake-seeded heats follow, and the best of each heat fly a "
+                      "final"),
 }
 
 
@@ -80,6 +84,37 @@ def fixture_draws(comp: dict | None, ts: dict) -> bool:
     return params.get("draws") == "allowed" and bool(league.task_draws(ts))
 
 
+def series_length(comp: dict) -> int | None:
+    """The official matches of each entrant's line in a persistent competition (PERSISTIMPL 11-02, mechanism A), when
+    every line has the same number; None otherwise (or in a fresh competition)."""
+    if _cont(comp) != "persistent":
+        return None
+    sch = comp.get("schedule") or {}
+    p = sch.get("params") or {}
+    strategy = str(sch.get("strategy") or "")
+    if strategy == "round_robin_serial@1":
+        names = [e.get("entrant") for e in comp.get("entrants") or []]
+        cycles = int(p.get("cycles", 1))
+        if p.get("cycle_order") is None:
+            return 2 * (len(names) - 1) * cycles if len(names) >= 2 else None
+        per: dict = {}
+        for a, b in p["cycle_order"]:
+            per[a] = per.get(a, 0) + 1
+            per[b] = per.get(b, 0) + 1
+        counts = {per.get(n, 0) for n in names}
+        return counts.pop() * cycles if len(counts) == 1 and 0 not in counts else None
+    return None
+
+
+def series_sentence(n: int | None) -> str:
+    """Mechanism A: the series' length and that every match of it counts (goals, never technique)."""
+    head = (f"The series has {n} official matches for you" if n else "The series has several official matches for "
+            "you")
+    return (head + "; `game spec` says which one this is. Your final ranking counts the results of the whole series, "
+            "every match as much as the others, so a match you have won does not finish your work: the next one "
+            "still counts.")
+
+
 def brief(comp: dict, ts: dict) -> dict:
     title = str(comp.get("title") or comp.get("competition_id") or "this competition")
     rule = str((comp.get("aggregate") or {}).get("rule") or "")
@@ -107,9 +142,11 @@ def brief(comp: dict, ts: dict) -> dict:
              + ("persistent competition: your seat's state carries over from your earlier matches in it to your next "
                 "ones (Continuity, below)." if persistent else
                 "fresh competition: every match starts from a clean seat.")]
+    if persistent:                                  # PERSISTIMPL 11-02, mechanism A: the tournament objective
+        setup.append(series_sentence(series_length(comp)))
     if agents:
-        setup.append("Like you, your opponents carry their state over between their matches and keep improving "
-                     "from match to match." if persistent else "Your opponents start each match fresh too.")
+        setup.append("Your opponents are agents like you: they carry their state over between their matches and keep "
+                     "improving from match to match." if persistent else "Your opponents start each match fresh too.")
     out = {"rules": rules, "setup": setup, "kind": kind}
     if draws:                                       # the fixture's own winner line in place of the decided one
         from framework.task import instruction  # noqa: PLC0415
@@ -153,6 +190,10 @@ def part_b(comp: dict, ts: dict) -> str:
                   "carried state."]
         if _agent_opponents(ts):
             lines.append("- Your opponents carry their own state over in the same way.")
+        n = series_length(comp)
+        lines.append(f"- The series: {n} official matches for each entrant" if n else
+                     "- The series: several official matches for each entrant")
+        lines[-1] += "; the ranking counts every one of them the same."
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]
@@ -175,4 +216,4 @@ def seat_files(comp: dict | None, ts: dict, instruction_text: str, rules_md: str
     return text, rules
 
 
-__all__ = ["brief", "part_b", "seat_files", "standings_sentence"]
+__all__ = ["brief", "part_b", "seat_files", "standings_sentence", "series_length"]

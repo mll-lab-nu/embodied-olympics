@@ -65,6 +65,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 5. Resources & Practice
 ### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), your own program, the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `champion` (the champion practice player: TIGERs Mannheim's Sumatra, the AI of the RoboCup SSL Division A champions, run unmodified as a black box (you cannot read its code or settings), the strongest practice opponent; it commands the other team with RobotControl every second control step, a world against it runs no faster than real time, and its container uses up to 8 of your seat's vCPU while that world is open (one such world at a time); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): the positions of your robots, the ball and (with an opponent) the opponents' robots, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Compute and workspace
@@ -76,6 +77,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Running programs
 - You may act yourself or run programs that observe and command your robots continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 
 ### Monitoring and updating
 - `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.

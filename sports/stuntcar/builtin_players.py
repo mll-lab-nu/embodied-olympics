@@ -867,6 +867,10 @@ class FlatPilot:
     YAW_A_FRAC = 0.8          # stuntcar-12 yaw_turn: brake at this share of the yaw acceleration measured while spinning up
     YAW_KR = 8.0              # 1/s: the yaw turn's rate loop
     YAW_A_NOM = 2.0           # rad/s^2: the front jets' yaw acceleration assumed until it is measured
+    YAW_CAL_SEQ = ((0.4, 1.0, 0.0), (0.8, 0.0, 1.0), (0.4, 1.0, 0.0))   # stuntcar-13: left, right, left (net rate ~0)
+    YAW_CAL_SKIP = 0.08       # s: the valve lag at each phase's start, left out of the fit
+    YAW_CAL_FRAC = 0.7        # brake at this share of the braking jet's calibrated acceleration (the corners' landing
+                              # brake disturbs the yaw late in the turn: 0.8 over-turned 15-30 deg on weak-jet seeds)
     BANK_MAX = math.radians(40.0)  # the line's lift tilt limit
     TILT_H = 1.0              # m: below this the tilt limit falls to 8 deg at touchdown
 
@@ -902,6 +906,8 @@ class FlatPilot:
         self.push = None            # (t_end, throttle)
         self.yawj = None            # (t_end, left, right)
         self.yawt = None            # stuntcar-12: a closed-loop yaw turn to the course axis (yaw_turn)
+        self.yawc = None            # stuntcar-13: the yaw-jet calibration in flight (yaw_cal)
+        self.cal = {}               # its result: {jet index: yaw acceleration (rad/s^2) from that jet alone}
         self.reorient_after = None  # (t, duration)
         self.roll_pending = None    # a roll that starts at the top of the climb
         self.pitch_prof = None      # (11-01, measurement tricks) a flip: (t0, duration, angle) on the integrated body-y rate
@@ -957,7 +963,12 @@ class FlatPilot:
         elif k == "yaw_turn":                          # stuntcar-12: turns x 360 deg about the vertical, ending on the
             sgn = -1.0 if cmd.get("side", "right") == "right" else 1.0   # course axis (forward or switch), from lift-off
             self.yawt = dict(ang=sgn * 2 * math.pi * float(cmd.get("turns", 1.0)), frac=float(cmd.get("a_frac", self.YAW_A_FRAC)),
-                             t0=None, psi=None, psi_u=None, target=None, r0=0.0, a=None)
+                             t0=None, psi=None, psi_u=None, target=None, r0=0.0, a=None,
+                             a_brake=None if cmd.get("a_brake") is None else float(cmd["a_brake"]))
+        elif k == "yaw_cal":                           # stuntcar-13: from the climb's top, each front jet alone in turn
+            self.yawc = dict(seq=[tuple(x) for x in cmd.get("seq", self.YAW_CAL_SEQ)],   # (seconds, left, right)
+                             at_vz=float(cmd.get("at_vz", 99.0)), vz_top=-1e9, t0=None, samples=[])   # 99: as soon as
+                                                                         # the kick is over (the corners off, coasting)
         elif k == "flip":                              # (11-01, measurement) front (nose down) or back, at the climb's top
             sgn = 1.0 if cmd.get("side", "front") == "front" else -1.0
             self.pitch_pending = dict(ang=sgn * 2 * math.pi * float(cmd.get("turns", 1.0)), dur=float(cmd.get("duration", 1.4)),
@@ -1118,6 +1129,11 @@ class FlatPilot:
             rp["vz_top"] = max(rp["vz_top"], vz)
             if rp["vz_top"] > 3.0 and vz <= min(rp["at_vz"], rp["vz_top"] - 0.3):   # past the climb's top speed
                 self._start_roll(t, rp["ang"], rp["dur"])
+        yc = self.yawc
+        if yc is not None and air and yc["t0"] is None:      # stuntcar-13: the yaw-jet calibration, at the climb's top
+            yc["vz_top"] = max(yc["vz_top"], vz)
+            if yc["vz_top"] > 3.0 and vz <= min(yc["at_vz"], yc["vz_top"] - 0.3):
+                yc["t0"] = t
         for nm in ("pitch_pending", "yaw_pending", "tilt"):  # (11-01) the measurement tricks, at the climb's top
             pp = getattr(self, nm, None)
             if pp is None or not air or pp.get("t0") is not None:
@@ -1276,6 +1292,10 @@ class FlatPilot:
             u[self.yaw_name["yaw_r"]] = self.yawj[2]
             return
         if not air:
+            if self.yawc is not None and self.yawc["t0"] is not None:
+                self._yaw_cal_finish()
+            return
+        if self.yawc is not None and self.yawc["t0"] is not None and self._yaw_cal(u, R, om, t):
             return
         if self.yawt is not None and R[2, 2] > 0.5 and self._yaw_turn(u, R, om, t):
             return
@@ -1290,6 +1310,40 @@ class FlatPilot:
             arm = self.yaw_arm[k] * self.F[k]
             if arm * tz > 0:
                 u[k] = float(np.clip(tz / arm, 0.0, 1.0))
+
+    def _yaw_cal(self, u, R, om, t):
+        """stuntcar-13: the calibration sequence (each front jet alone at full, YAW_CAL_SEQ) with the heading rate from
+        the INS; at its end each jet's yaw acceleration = the least-squares slope of the rate over its phases (the first
+        YAW_CAL_SKIP s of each left out), into self.cal {jet index: rad/s^2}. -> True while it holds the jets."""
+        yc = self.yawc
+        wz = float((R @ np.asarray(om, float))[2])
+        el, i = t - yc["t0"], 0
+        while i < len(yc["seq"]) and el >= yc["seq"][i][0]:
+            el -= yc["seq"][i][0]
+            i += 1
+        if i >= len(yc["seq"]) or R[2, 2] < 0.5:
+            self._yaw_cal_finish()
+            return False
+        dur, l_, r_ = yc["seq"][i]
+        if el >= self.YAW_CAL_SKIP:
+            yc["samples"].append((i, t, wz))
+        u[self.yaw_name["yaw_l"]] = l_
+        u[self.yaw_name["yaw_r"]] = r_
+        return True
+
+    def _yaw_cal_finish(self):
+        """The calibration's fits (also when the car touches down before the sequence is over)."""
+        yc = self.yawc
+        fits = {}
+        for ph, (dur, l_, r_) in enumerate(yc["seq"]):
+            pts = [(tt, w) for (p_, tt, w) in yc["samples"] if p_ == ph]
+            if len(pts) >= 5:
+                ts = np.array([q[0] for q in pts])
+                ws = np.array([q[1] for q in pts])
+                k = self.yaw_name["yaw_l"] if l_ > 0 else self.yaw_name["yaw_r"]
+                fits.setdefault(k, []).append(abs(float(np.polyfit(ts, ws, 1)[0])))
+        self.cal = {k: float(np.mean(v)) for k, v in fits.items()}
+        self.yawc = None
 
     def _yaw_turn(self, u, R, om, t):
         """stuntcar-12 (EXPLOIT-STUNT #1: the open-loop yaw jets of the old yaw 360 landed 48 of 89 jumps crosswise): the
@@ -1307,7 +1361,8 @@ class FlatPilot:
         e = yt["target"] - yt["psi_u"]
         if yt["a"] is None and t - yt["t0"] >= 0.4:      # spun up at full jets for 0.4 s (the valve lag included)
             yt["a"] = max(0.5, abs(wz - yt["r0"]) / (t - yt["t0"]))
-        a = yt["frac"] * (yt["a"] or self.YAW_A_NOM)
+        # stuntcar-13: the braking jet's own yaw acceleration, measured in a practice run (yaw_cal), when given
+        a = (self.YAW_CAL_FRAC * yt["a_brake"]) if yt["a_brake"] else yt["frac"] * (yt["a"] or self.YAW_A_NOM)
         if abs(e) < math.radians(2.0) and abs(wz) < 0.15:
             self.yawt = None
             return False
@@ -1351,6 +1406,9 @@ TRICKS = {     # the scripted tricks: hop height H (CG rise, m), climb speed, ro
     # yaw 360 that did not land (the 360 needs most of the ~4 s flight with the front jets' ~1.3-2.1 rad/s^2: on the
     # seeds whose jets are weak it over- or under-turns, a half turn lands)
     "yaw180t": dict(H=9.0, v_up=13.0, roll=None, yaw=None, yaw_turn=("right", 0.5), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
+    # straight_cal (stuntcar-13): the straight practice hop flown as high as the yaw 360 (9 m), long enough in the coast
+    # for the yaw-jet calibration (FlatPilot yaw_cal: each front jet alone, 1.6 s)
+    "straight_cal": dict(H=9.0, v_up=13.0, roll=None, yaw=None, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "yaw360_open": dict(H=9.0, v_up=13.0, roll=None, yaw=2.0, land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "roll_yaw": dict(H=6.5, v_up=13.0, roll=("right", 1.0, 1.6, 6.0), yaw=None, yaw_at=(1.0, 6.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
     "flip": dict(H=7.0, v_up=13.0, roll=None, yaw=None, flip=("front", 1.0, 1.6, 7.0), land=dict(sink=0.9, v_down=14.0, decel=12.0), t_air=None, ballistic=True),
@@ -1368,6 +1426,7 @@ class FlatReference:
     HOLD_LOOPS, HOLD_MAX_S = 4.0, 0.30   # HOLD_S, at most HOLD_MAX_S (a later command replaces it)
     DRIVE_K, DRIVE_A = 3.0, 5.0  # the run-up: m/s^2 per m/s of speed error, at most (11-01: the rear motors' 5,880 N m;
                                  # was 1.5 and 3.5 with the 8 m/s cap of the slow hops)
+    CALIBRATE = True             # stuntcar-13: the straight practice hop measures each front yaw jet (FlatPilot yaw_cal)
     LEAD = None                  # s: the state is rolled forward by the act's lead before the controller sees it; None:
                                  # /spec action.layer_delay_steps x control dt (core 0.5.0, e = r + L; it was the
                                  # declared reaction delay D = 30 ms, now removed)
@@ -1385,6 +1444,7 @@ class FlatReference:
             lead = int(act.get("layer_delay_steps") or 0) * float(tm.get("control_dt") or DT)
         self.lead = float(self.LEAD if lead is None else lead)
         self.run, self.pilot, self.st = None, None, None
+        self.yaw_cal = None          # stuntcar-13: {front jet index: yaw acceleration (rad/s^2)}, from a practice run
 
     # ------------------------------------------------------------------ the event's plan
     def trick_for(self, run, practice_runs, results):
@@ -1418,6 +1478,16 @@ class FlatReference:
         if "roll_right_1" in landed and "roll_left_1" in landed:
             return "yaw180"                     # two different tricks are in: try a third for a higher pair
         return "roll" if "roll_right_1" not in landed else "roll_left"
+
+    def a_brake(self, side):
+        """stuntcar-13: the yaw acceleration of the front jet that brakes a turn to `side`, as the practice run measured
+        it (None before any calibration)."""
+        if not self.yaw_cal:
+            return None
+        P = self.pilot
+        sgn = -1.0 if side == "right" else 1.0
+        k = next((k for k in P.YAW if P.yaw_arm[k] * sgn < 0), None)
+        return self.yaw_cal.get(k)
 
     def _hop_plan(self, tr):
         """Where to lift off and how fast to run up (replica S3): the nose reaches each parked vehicle only once the
@@ -1487,7 +1557,10 @@ class FlatReference:
             if tr.get("yaw_at"):                        # yaw jets from the climb's top: (seconds, at_vz)
                 P.request({"type": "yaw_jets", "left": 1.0, "right": 0.0, "duration": tr["yaw_at"][0], "at_vz": tr["yaw_at"][1]}, t)
             if tr.get("yaw_turn"):                      # stuntcar-12: a closed-loop yaw turn from lift-off (side, turns)
-                P.request({"type": "yaw_turn", "side": tr["yaw_turn"][0], "turns": tr["yaw_turn"][1]}, t)
+                P.request({"type": "yaw_turn", "side": tr["yaw_turn"][0], "turns": tr["yaw_turn"][1],
+                           "a_brake": self.a_brake(tr["yaw_turn"][0])}, t)
+            if s.get("calibrate"):                      # stuntcar-13: the practice hop measures the yaw jets
+                P.request({"type": "yaw_cal"}, t)
             s["phase"], s["t_hop"] = "launch", t
         elif s["phase"] == "launch" and not any(ins["tyre_contact"]):
             s["phase"], s["t_lo"] = "air", t
@@ -1561,12 +1634,15 @@ class FlatReference:
         ins = st["ins"]
         t = ins["t"]
         if self.pilot is None or self.run != st["run"]:
+            if self.pilot is not None and self.pilot.cal:   # stuntcar-13: keep the yaw-jet calibration of the run
+                self.yaw_cal = dict(self.pilot.cal)
             self.run = st["run"]
             self.pilot = FlatPilot(self.sp)
             for k_, v_ in self.tune.items():
                 setattr(self.pilot, k_, v_)
             trick = self.trick_for(st["run"], st.get("practice_runs", 0), st.get("results") or [])
-            self.st = dict(trick=trick, phase="start")
+            cal = self.CALIBRATE and trick == "straight" and st["run"] <= st.get("practice_runs", 0)
+            self.st = dict(trick="straight_cal" if cal else trick, phase="start", calibrate=cal)
         s = self.st
         if s["trick"] == "bigjump":
             self._script_bigjump(ins, t, s)

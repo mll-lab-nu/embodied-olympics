@@ -1,7 +1,7 @@
 {
  "image": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:087f42bd25dbe0d47f0f4d8af9b3e15b3283184d57161f3dde8192db2d970267",
+ "source": "sha256:6f096e39a613e7d80520a8887f1bd5814f09cca9f71dca5b874c66aaa4aacb83",
  "sport": "soccer_hsl",
  "tasks": {
   "soccer_hsl-duel-wallclock-program-lowlevel-persistent-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -164,7 +164,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -317,7 +317,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -498,7 +498,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -679,7 +679,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -761,7 +761,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -857,7 +857,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A1": {
      "actions": [
@@ -1075,7 +1075,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A1": {
      "actions": [
@@ -1416,7 +1416,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "soccer-rc-14+core-0.2",
+   "revision": "soccer-rc-17+core-0.2",
    "seats": {
     "A1": {
      "actions": [

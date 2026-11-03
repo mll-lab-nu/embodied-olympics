@@ -37,6 +37,8 @@ class Court:
         self.scale = float(c.get("scale_of_bwf", 0.4))
         self.X, self.Y = float(c.get("singles_half_width_m", 1.036)), float(c.get("half_length_m", 2.68))
         self.NET_TOP = float(c.get("net_top_m", 1.524))
+        self.SPOT = {True: tuple(c.get("serve_spot_right_court_xy") or (0.268, -1.6)),     # /spec court: the pelvis
+                     False: tuple(c.get("serve_spot_left_court_xy") or (-0.768, -1.6))}    # before a serve (own frame)
 
 
 SHUTTLE_DT = 0.001                             # s: the shuttle's integration step (court.py SHUTTLE_DT)

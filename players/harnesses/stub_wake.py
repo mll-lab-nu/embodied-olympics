@@ -9,7 +9,8 @@ it keeps what it was given (/logs/agent/given_instruction.md, given_rules.md: th
             (a review window: a short `game ready` from the seat's agent shell; the post-match request:
             /app/output/controller.toml), exit again
 
-Kwargs (players.toml agent_kwargs or --seat-kwarg): stay=1 (stays in session and answers every review itself: it must
+Kwargs (players.toml agent_kwargs or --seat-kwarg): load=1 (the legal full-load test seat, stub-load: every usable
+CPU and the GPU busy from the kick-off on, see stub_agent.py; load_mem_fraction), stay=1 (stays in session and answers every review itself: it must
 never be woken), slow_wake=N (the N-th wake hangs: the wake's wall budget must stop it), wake={...} (the wake
 settings, e.g. a small max_wakes to see the cap). The in-seat program is stub_agent.py, run as `eo-stub` (a link to
 the seat's python3; adapters.toml [stub] shell_markers), so its reviews count as the agent's own.
@@ -40,13 +41,15 @@ def _on(v) -> bool:
 
 
 class StubWake(BaseAgent):
-    def __init__(self, *args, solution_dir: str | None = None, stay=None, slow_wake=None,
-                 think_proxy_url: str | None = None, **kwargs):
+    def __init__(self, *args, solution_dir: str | None = None, stay=None, slow_wake=None, load=None,
+                 load_mem_fraction=None, think_proxy_url: str | None = None, **kwargs):
         self._wake = pop_wake(kwargs)
         self._carry = carry_kwargs(kwargs)
         self._solution_dir = solution_dir
         self._stay = _on(stay)
         self._slow_wake = int(slow_wake or 0)
+        self._load = _on(load)
+        self._load_mem = load_mem_fraction
         self._n = 0
         self._proxy = (think_proxy_url or "").rstrip("/")
         for k in ("version",):                    # a model seat's kwargs the stub has no use for
@@ -64,7 +67,12 @@ class StubWake(BaseAgent):
         return await environment.exec(command=command, env=env, cwd=cwd, timeout_sec=timeout_sec)
 
     def _env(self) -> dict:
-        return {"STUB_STAY": "1" if self._stay else "0", "STUB_SLOW_WAKE": str(self._slow_wake or "")}
+        env = {"STUB_STAY": "1" if self._stay else "0", "STUB_SLOW_WAKE": str(self._slow_wake or "")}
+        if self._load:                              # the legal full-load test seat (tools/fullload.py)
+            env["STUB_LOAD"] = "1"
+            if self._load_mem is not None:
+                env["STUB_LOAD_MEM_FRACTION"] = str(self._load_mem)
+        return env
 
     async def setup(self, environment) -> None:
         await carry_in(self, environment, self._carry)
