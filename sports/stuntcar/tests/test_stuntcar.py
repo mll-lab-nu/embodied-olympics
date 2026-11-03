@@ -707,5 +707,5 @@ def test_exploit_tumble_and_repeated_turns():
     roll5 = S.content_value(_content([((12.0, 0, 0), 5 * 2 * math.pi / 12.0)]))
     assert abs(roll5["rotation"] - (0.8 * 3 + 0.4 * 2)) < 0.03         # 3.2, not 4.0
     link = S.content_value(stopped)
-    assert link["axis_changes"] == S.SCORE["per_axis_change"] == 3.0 and abs(link["rotation"] - 1.6) < 0.03
+    assert link["axis_changes"] == S.SCORE["per_axis_change"] == 4.0 and abs(link["rotation"] - 1.6) < 0.03
 

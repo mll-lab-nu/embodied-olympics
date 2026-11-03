@@ -705,13 +705,13 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
              chain_min_deg=150.0, link_min_deg=330.0,   # STUNTGAME 11-01: a chain turns >= a half turn; links join full turns
              # stuntcar-17 (STUNTHOLD, Chi 11-03, option C: harder tricks worth much more than repeated turns, so the trick
              # show has headroom): 0.8 per turn for the first 3 turns, 0.4 per turn beyond (at most 6); reversal 0.4 ->
-             # 2.5, axis change 0.3 -> 3.0, combo turn 0.5 -> 3.0; a reversal / an axis change counts only when the
+             # 3.0, axis change 0.3 -> 4.0, combo turn 0.5 -> 4.0; a reversal / an axis change counts only when the
              # rotation stops between the two segments (the body rate below seg_rate_min at least once): a free tumble
              # whose axis drifts is one rotation, not two linked ones (the ceiling probe: a commanded diagonal 720 that
              # tumbled was paid as an axis change)
-             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=2.5, max_reversals=4,
-             per_axis_change=3.0, max_axis_changes=4, link_stop=True,
-             axis_change_deg=(45.0, 135.0), per_combo_turn=3.0,
+             per_turn=0.8, turn_tail_from=3.0, per_turn_tail=0.4, max_turns=6.0, per_reversal=3.0, max_reversals=4,
+             per_axis_change=4.0, max_axis_changes=4, link_stop=True,
+             axis_change_deg=(45.0, 135.0), per_combo_turn=4.0,
              # holds: tilt 20 -> 60, 0.3 -> 0.15 per s, cap 1.2 -> 0.6 (Chi 11-01); stuntcar-17 (STUNTHOLD, Chi 11-03, B):
              # 0.3 per s counted up to 2 s, at most 1.2 per jump (a long hold ~ 1-1.5 turns)
              hold_tol_deg=3.0, hold_min_s=0.5, hold_max_s=2.0, hold_min_tilt_deg=60.0, per_hold_s=0.3, hold_max=1.2,
@@ -735,7 +735,7 @@ SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sin
 #     no reversal (> 135 deg) between them, its turn = the length of the sum of their rotation vectors (the integral of
 #     w), so a wobbling half turn still counts while rocking or tilting out and back (each swing its own chain) and coning
 #     (the swings cancel) earn nothing (STUNTGAME 11-01: rocking +-50 deg paid more than a full roll)
-#   D = 1.0 + row + rotation + 2.5 x reversals + 3.0 x axis changes + 3.0 x combo turns + holds + A + H
+#   D = 1.0 + row + rotation + 3.0 x reversals + 4.0 x axis changes + 4.0 x combo turns + holds + A + H
 #     (stuntcar-17, Chi 11-03 option C; were 0.8 x turns + 0.4 x reversals + 0.3 x axis changes + 0.5 x combo turns)
 #     rotation = 0.8 per turn for the first 3 turns, 0.4 per turn beyond (stuntcar-17; was 0.8 for every turn)
 #     turns = the counted segments' net rotation / 360 deg, at most 6; a segment's net
