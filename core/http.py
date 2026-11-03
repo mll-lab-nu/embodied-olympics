@@ -33,6 +33,69 @@ from .sport import Refused, check_body
 SLOTS, RATE = 4, 20                       # per seat: open requests, requests per second (the floors; core 0.3.0)
 
 
+class JsonRaw:
+    """X1RT 11-02: a JSON string value given as its ASCII text's bytes (a frame's base64 image, made in the camera
+    worker): the reply is written with these bytes spliced in (Handler.send), never scanned by json.dumps nor turned
+    into a str in the world's process (that held the GIL ~7 ms for a 2 MB image). str(x) and x[i:j] give the text
+    for an in-process caller, as base64.b64decode(x) does (a bytes-like object)."""
+    __slots__ = ("raw",)
+
+    def __init__(self, raw):
+        self.raw = memoryview(raw).cast("B")
+
+    def __str__(self):
+        return bytes(self.raw).decode("ascii")
+
+    def __len__(self):
+        return self.raw.nbytes
+
+    def __bool__(self):
+        return self.raw.nbytes > 0
+
+    def __getitem__(self, i):
+        return bytes(self.raw[i]).decode("ascii")
+
+    def __buffer__(self, flags):                # Python 3.12 (PEP 688): bytes-like, so base64.b64decode(x) works
+        return self.raw
+
+
+def encode_reply(value) -> list:
+    """value -> the reply's bytes as a list of pieces: json.dumps of value with every JsonRaw spliced in as a JSON
+    string, its bytes not copied (X1RT 11-02)."""
+    raws: list = []
+
+    def lift(x):
+        if isinstance(x, JsonRaw):
+            raws.append(x.raw)
+            return f"@@ro-raw-{len(raws) - 1}@@"
+        if isinstance(x, dict):
+            return {k: lift(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [lift(v) for v in x]
+        return x
+    if not _has_raw(value):
+        return [json.dumps(value, default=float).encode()]
+    text = json.dumps(lift(value), default=float).encode()
+    out, at = [], 0
+    for i, raw in enumerate(raws):
+        mark = f'"@@ro-raw-{i}@@"'.encode()
+        j = text.index(mark, at)
+        out += [text[at:j] + b'"', raw, b'"']
+        at = j + len(mark)
+    out.append(text[at:])
+    return out
+
+
+def _has_raw(x, depth=0) -> bool:
+    if isinstance(x, JsonRaw):
+        return True
+    if depth > 3:
+        return False
+    if isinstance(x, dict):
+        return any(_has_raw(v, depth + 1) for v in x.values())
+    return False
+
+
 def seat_limits(service, seats) -> dict:
     """{seat: (open requests, requests per second)}: the service's derived limits, the floors without them."""
     lim = getattr(service, "limits", None) or {}
@@ -89,15 +152,16 @@ def make_server(service, seats, hosts, port=8000):
             self.connection.settimeout(10)
 
         def send(self, code, value):
-            raw = json.dumps(value, default=float).encode()
+            parts = encode_reply(value)              # X1RT 11-02: a frame's image spliced in, never copied
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Content-Length", str(sum(memoryview(p).nbytes for p in parts)))
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
             try:
-                self.wfile.write(raw)
+                for p in parts:
+                    self.wfile.write(p)
             except (BrokenPipeError, ConnectionResetError):
                 pass
 

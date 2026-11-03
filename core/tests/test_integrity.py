@@ -370,6 +370,71 @@ def test_every_step_camera_of_a_sport_that_draws_its_own_images():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+def test_a_drawn_frame_is_delivered_in_the_lock_section_of_its_step():
+    """X1RT 11-02: a stream observation whose frame of k - L is drawn takes it, and composes its state, in the same
+    world-lock section as its step k, so the world cannot step in between. Before, the frame was fetched off the lock and
+    the state composed under a second lock: a world step in between made an on-time frame a late observation (g4 x1:
+    beach volleyball duel 0.07-0.32 %, baseball 26-35 %). Here the off-lock fetch is made to last two steps."""
+    svc, post = _img_service(3, slowdown=5.0, model="stream")     # 1 step = 50 ms: a tiny scene draws in time
+    fs = svc.streams["A"]
+    get0, slow_gets = fs.get, []
+
+    def slow_get(*a, **kw):                                         # the old path: the world steps meanwhile
+        slow_gets.append(1)
+        time.sleep(2 * svc.period)
+        return get0(*a, **kw)
+    fs.get = slow_get
+    th = [threading.Thread(target=tc.play, args=(svc, post, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    got = []
+    while len(got) < 8 and svc.phase != "over":
+        n = len(slow_gets)
+        code, out = post["observe"]("A", {})
+        ob = out.get("observation") or {}
+        if code == 200 and ob.get("camera_model") == "stream" and ob.get("frames"):
+            got.append((ob, out["now"], len(slow_gets) == n))
+        time.sleep(0.07)
+    fin = tc.finish(svc)
+    ready = [(ob, now) for ob, now, fast in got if fast]           # the frame was drawn: no off-lock fetch
+    assert len(ready) >= 4, (len(ready), len(got))
+    for ob, now in ready:
+        f = ob["frames"][0]
+        assert not f["late"] and ob["delivered_step"] == now["step"] == f["step"] + 3, (f, ob["delivered_step"])
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+
+
+def test_a_raw_image_is_spliced_into_the_reply_as_the_same_json():
+    """X1RT 11-02 (core/http.py): a JsonRaw value (a frame's base64 text made in the camera worker) is written into
+    the reply's bytes as they are; the reply parses to what json.dumps of the text gives; in-process callers read it
+    as text or bytes."""
+    import base64
+    import json
+    from core.http import JsonRaw, encode_reply
+    from core.workers import _recv, _send
+    import pickle
+    img = os.urandom(300000)
+    b64 = base64.b64encode(img)
+    r, w = os.pipe()
+    with os.fdopen(w, "wb") as fw:                     # the worker's reply, its image out of band
+        th = threading.Thread(target=_send, args=(fw, (True, {"png_b64": pickle.PickleBuffer(b64), "n": 3})))
+        th.start()
+        with os.fdopen(r, "rb") as fr:
+            ok, out = _recv(fr)
+        th.join()
+    assert ok and out["n"] == 3 and bytes(out["png_b64"]) == b64
+    raw = JsonRaw(out["png_b64"])
+    value = {"call": "observe", "now": {"step": 7, "x": [1.5, "a"]},
+             "observation": {"image_png_b64": raw, "tiles": [{"camera": "c", "x": 0}]}}
+    parts = encode_reply(value)
+    assert len(parts) > 1 and any(isinstance(p, memoryview) for p in parts)
+    got = json.loads(b"".join(bytes(p) for p in parts))
+    want = json.loads(json.dumps({**value, "observation": {**value["observation"], "image_png_b64": b64.decode()}}))
+    assert got == want
+    assert base64.b64decode(raw) == img and str(raw) == b64.decode() and raw[:8] == b64[:8].decode() and raw
+    assert encode_reply({"a": 1}) == [b'{"a": 1}']
+
+
 def test_a_late_drawing_is_a_render_miss():
     svc, post = _img_service(1, slow_draw=0.15)          # 1 step = 10 ms: a 150 ms drawing misses it
     try:

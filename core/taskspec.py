@@ -232,6 +232,11 @@ ENV: dict = {
     "RO_WORLD_CPU": Var("deploy", "", "core 0.5.5: the world thread's own CPU: 'first' (the lowest CPU of the "
                         "process's affinity) or a CPU number; the worker processes (camera, render, plan) without "
                         "their own RO_<KIND>_<SEAT>_CPUS then leave it free (sport.toml [observation] world_cpu)"),
+    "RO_WORLD_GIL": Var("deploy", "hold", "X1RT 11-02: hold = the world process's mujoco.mj_step keeps Python's GIL "
+                        "(the same C function, the same bits; core/workers.hold_gil_in_physics); release = the binding's "
+                        "own, which gives the GIL up at every physics step"),
+    "RO_WORLD_CORE": Var("deploy", "1", "X1RT 11-02: with the world thread on its own CPU (RO_WORLD_CPU), 1 = its SMT "
+                         "siblings stay free too (the world's whole core, core/workers.world_core); 0 = its CPU only"),
     "RO_HOST_CPUS": Var("deploy", "1", "core 0.5.5: with the world thread on its own CPU (RO_WORLD_CPU), how many CPUs "
                         "the world process's other threads get next to it (core/workers.host_cpus)"),
     "RO_CPUS_ALL": Var("deploy", "", "core 0.5.5: the world container's CPUs (set by the world process for the "
