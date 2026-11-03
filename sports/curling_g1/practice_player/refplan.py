@@ -785,7 +785,8 @@ def search(stones, fgz, kd, c):
     k = int(c["k"])
     left_opp = int(c["left_opp"])
     last = int(c["left_me"]) == 1 and left_opp == 0
-    sig = (math.hypot(NOISE_ME[0], ICE_V * float(c.get("kd_sd", 0.0))), NOISE_ME[1])
+    me = c.get("my_noise") or NOISE_ME             # the practice player: its scatter left after cancelling its draw
+    sig = (math.hypot(me[0], ICE_V * float(c.get("kd_sd", 0.0))), me[1])
     info = ICE_INFO if int(c.get("kd_fits", ICE_FITS)) < ICE_FITS else 0.0
 
     def bonus(st1):                                  # my stone in play and nothing else moved: the ice learns from it

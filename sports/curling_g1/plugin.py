@@ -460,7 +460,7 @@ class CurlingMatch(MatchBase):
                                            "opponent": sum(1 for s in g.sheet.stones if s["team"] != t)}})
         pr = (self.cfg.params or {}).get("practice") or {}
         if pr.get("opponent") == "practice_player" and seat != pr.get("seat"):     # the practice player's own seat
-            out["practice_player"] = {"mode": pr["mode"], **({"truth": practice_player_truth(g)}
+            out["practice_player"] = {"mode": pr["mode"], **({"truth": practice_player_truth(g, t)}
                                                              if pr["mode"] == "strong" else {})}
         return out
 
@@ -556,11 +556,12 @@ PRACTICE_OPPONENTS = ("none", "practice_player", "self")
 PP_MODES = ("strong", "l1")             # the practice player's modes (/new scene {"practice_player": MODE}), the first the default
 
 
-def practice_player_truth(g) -> dict:
+def practice_player_truth(g, team: int) -> dict:
     """The practice player's own true state (sport.toml [devworld.practice_player] truth_state, mode strong): the
-    practice ice's deceleration scale and every stone in play."""
+    practice ice's deceleration scale, every stone in play and its own execution scatter's draw for its next throw
+    (team: its team; (dv m/s, da deg), the match adds it to that throw's push and angle: Match._noise)."""
     return {"kd": float(g.kd), "stones": [{"x": float(s["x"]), "y": float(s["y"]), "colour": COLOUR[s["team"]]}
-                                          for s in g.sheet.stones]}   # sport.toml [devworld] opponents: public content only
+                                          for s in g.sheet.stones], "noise": [float(z) for z in g._noise(team)]}   # sport.toml [devworld] opponents: public content only
                                         # (decided 10-21): the empty sheet, the black-box practice player (its own
                                         # container: practice_player/, [devworld.practice_player]), self-play; never a
                                         # scripted level (L1-L4 are official opponents)

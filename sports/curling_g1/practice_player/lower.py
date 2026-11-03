@@ -103,14 +103,32 @@ class Hands:
         tau[:, :3] = 0.0
         return k0, rows, [[round(float(v), 6) for v in r] for r in tau]
 
-    def command(self, push: float, angle: float, spin: str, start_x: float = 0.0) -> dict:
-        """The deliver act: the push to `push` m/s, the delivery angle, the release at y = 8.5 m, the turn of `spin`."""
-        accel = slide.push_rows(min(push, PUSH_MAX))
-        release_s = self.R.time_to_y(accel, angle, RELEASE_Y)
+    def command(self, push: float, angle: float, spin: str, start_x: float = 0.0, scatter=(0.0, 0.0)) -> dict:
+        """The deliver act: the push to `push` m/s, the delivery angle, the release at y = 8.5 m, the turn of `spin`.
+        scatter (dv, da): the execution scatter the match will add to this command (its push rows scaled to their
+        speed + dv, its angle + da; sport.toml execution_noise_1sigma draw), cancelled: the command's push is
+        push - dv and its angle angle - da, so the stone leaves at `push` and `angle`; the release time is the
+        executed push's."""
+        dv, da = scatter
+        accel = slide.push_rows(min(max(push - dv, 0.1), PUSH_MAX))
+        f = (slide.push_speed(accel) + dv) / slide.push_speed(accel)
+        release_s = self.R.time_to_y([a * f for a in accel], angle, RELEASE_Y)
         k0, rows, tau = self.plan(release_s, spin)
-        return {"type": "deliver", "accel": [round(float(a), 6) for a in accel], "angle": round(float(angle), 6),
+        return {"type": "deliver", "accel": [round(float(a), 6) for a in accel],
+                "angle": round(float(min(ANGLE_MAX, max(-ANGLE_MAX, angle - da))), 6),
                 "release_s": round(float(release_s), 6), "start_x": round(float(start_x), 6),
                 "plan": {"k0": k0, "rows": rows, "tau": tau}}
+
+    def rehearse(self, cmd: dict, scatter=(0.0, 0.0)) -> dict:
+        """The toolkit's rehearsal of `cmd` as the match executes it with the execution scatter (dv, da): the stone at
+        the release (x, y, speed, direction_deg, spin, fault)."""
+        dv, da = scatter
+        accel = [float(a) for a in cmd["accel"]]
+        v = slide.push_speed(accel)
+        f = max(v + dv, 0.0) / v if v > 0.0 else 1.0
+        pl = cmd["plan"]
+        return self.R.run([a * f for a in accel], cmd["angle"] + da, rows=pl["rows"], k0=pl["k0"], tau=pl["tau"],
+                          release_s=cmd["release_s"], start_x=cmd.get("start_x", 0.0), after_s=0.0)
 
     # ------------------------------------------------------------------ the release model (data.json)
     def _table(self, spin: str, key: str, angle: float) -> np.ndarray:
@@ -130,23 +148,42 @@ class Hands:
         return {"x": y * math.tan(math.radians(angle)) + get("x_off"), "y": y, "speed": get("speed"),
                 "direction_deg": angle + get("dir_off"), "dir_off": get("dir_off")}
 
-    def for_release(self, speed: float, direction: float, spin: str, reach: float = 30.0) -> dict:
+    def for_release(self, speed: float, direction: float, spin: str, reach: float = 30.0, scatter=None,
+                    refine: int = 0) -> dict:
         """The deliver command whose stone leaves at `speed` along `direction` (deg) from the point where the ray at
         that direction from the hack crosses y = 8.5 m (refplan.release_point: where the reference's planner puts the
         release): the delivery angle for the direction, the push for the speed, start_x (at most START_X) for the
-        point; what start_x cannot move, the direction turns so that the stone passes the same point `reach` m on."""
+        point; what start_x cannot move, the direction turns so that the stone passes the same point `reach` m on.
+        scatter (dv, da): the match's execution scatter of this throw, cancelled (command). refine: that many
+        rehearsals (rehearse), each correcting the push, the angle and start_x by the release's error against the
+        model."""
+        sc = tuple(scatter or (0.0, 0.0))
         P = self.data["push"]
-        angle, push = direction, None
-        for _ in range(4):
-            push = self.push_for(speed, angle, spin)
-            if push is None:                                   # out of the push's range: its nearest end
-                push = P[0] if speed < self.release(P[0], angle, spin)["speed"] else P[-1]
-            angle = direction - self.release(push, angle, spin)["dir_off"]
-        rel = self.release(push, angle, spin)
-        dx = RELEASE_Y * math.tan(math.radians(direction)) - rel["x"]
-        sx = min(START_X, max(-START_X, dx))
-        angle = min(ANGLE_MAX, max(-ANGLE_MAX, angle + math.degrees((dx - sx) / reach)))
-        return self.command(push, angle, spin, start_x=sx)
+        xt = RELEASE_Y * math.tan(math.radians(direction))
+        bias = {"speed": 0.0, "dir": 0.0, "x": 0.0}               # the rehearsed release less the model's
+        cmd = None
+        for it in range(refine + 1):
+            angle, push = direction, None
+            for _ in range(4):
+                push = self.push_for(speed - bias["speed"], angle, spin)
+                if push is None:                               # out of the push's range: its nearest end
+                    push = P[0] if speed < self.release(P[0], angle, spin)["speed"] else P[-1]
+                angle = direction - self.release(push, angle, spin)["dir_off"] - bias["dir"]
+            rel = self.release(push, angle, spin)
+            dx = xt - rel["x"] - bias["x"]
+            sx = min(START_X, max(-START_X, dx))
+            angle = min(ANGLE_MAX, max(-ANGLE_MAX, angle + math.degrees((dx - sx) / reach)))
+            cmd = self.command(push, angle, spin, start_x=sx, scatter=sc)
+            if it == refine:
+                break
+            r = self.rehearse(cmd, sc)
+            if r.get("fault") or r.get("spin") != spin:
+                break
+            model = self.release(push, angle, spin)
+            xa = r["x"] + (RELEASE_Y - r["y"]) * math.tan(math.radians(r["direction_deg"]))   # its line at y = 8.5
+            bias = {"speed": r["speed"] - model["speed"], "dir": r["direction_deg"] - model["direction_deg"],
+                    "x": xa - (model["x"] + sx)}
+        return cmd
 
     def push_for(self, speed: float, angle: float, spin: str) -> float | None:
         """The push speed that releases the stone at `speed` (None: out of the push's range)."""

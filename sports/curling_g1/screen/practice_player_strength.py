@@ -113,7 +113,7 @@ def level_match(seed: int, level: int, pp_mode: str | None = None) -> dict:
         v = views.view("A", {"phase": "play", "turn": "you", "your_turn": True, "awaiting_review": False,
                              "done": False, "clock_left_s": CLOCK_S})
         if pp_mode is not None:                # its state as in a practice world: its mode (and its truth)
-            v["state"]["practice_player"] = {"mode": pp_mode, **({"truth": PL.practice_player_truth(m.g)}
+            v["state"]["practice_player"] = {"mode": pp_mode, **({"truth": PL.practice_player_truth(m.g, 0)}
                                                                  if pp_mode == "strong" else {})}
             t = time.time()
             act = ref.act(v)
