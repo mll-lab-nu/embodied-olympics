@@ -55,12 +55,18 @@ The owner (2026-10-31): migrate to main now, accept D = 0 (the platform's rule),
 ## The GPU twin and its layers (STANDARDS C4, 11-03)
 
 The seat's twin holds what is physically in the match and no decision of the player's (Chi, 11-03). `seat/ball_gpu.py`
-(BallTwin, seat `/opt/ro/lib/ball_gpu.py`) adds to the official twin of the robot, in every world, the ball, the net,
+(BallTwin, seat `/opt/robot/lib/ball_gpu.py`) adds to the official twin of the robot, in every world, the ball, the net,
 the court, the racket impact, the touches, the toss device and the referee's rules on the ball, each read from the
 simulator's own files (`sim/ball.py`, `sim/court.py`, shipped beside it); one robot per world (tennis couples the two
 robots only through the ball), with a neutrally named cross-world state transfer. Its parity with the match's own code:
 `seat/ball_parity.py` (the twin against `sim/g1world.py`, `sim/ball.py`, `sim/referee.py` on MuJoCo 3.3.7);
-`tests/test_gpu_kit.py` (the CPU parts run on the kit's Python without a GPU).
+`tests/test_gpu_kit.py` (the CPU parts run on the kit's Python without a GPU). Measured 11-03 with Warp's CPU device
+(the joint sensors off): the flight's every event in the same 1 ms step (256 balls, 2e-14 m), the first event of 512
+aimed swings the same in 511 (202 / 201 hits; the one a ball at the strung area's rim), the ball's velocity out within
+2.5 mm/s at the median and 14 mm/s at the 95th percentile, the touches of 1024 held balls all the same, the referee's
+first decision on 8000 random event sequences all the same; with the sensors on 256 / 256 and 11 / 39 mm/s. The run on
+a GPU: `ball_parity.py --device cuda` (the remaining differences are MuJoCo Warp 3.11 in float32 against MuJoCo C 3.3.7
+in float64, stated, not tuned away).
 
 | Tool (seat file) | What it is | Layer |
 |---|---|---|
@@ -72,7 +78,7 @@ robots only through the ball), with a neutrally named cross-world state transfer
 | BallTwin's body touch | the ball against every collision geom of the robot but the racket's head | 2 |
 | `toss()`, `hold()`, `clear()`, `launch()`, `place()`, `reset()` | the toss device; placing and resetting the ball and the robot (the referee's spots, rule G3) | 2 |
 | `Rules` (`tw.rules`), `tw.events`, `tw.fallen` | the referee's rules on the ball as data: bounces in / out, service court, cord let, faults, points, timeouts; the fall test | 2 |
-| `ball_physics`, `venue` (`/opt/ro/lib/ball.py`, `court.py`) | the simulator's own ball and venue files | 2 |
+| `ball_physics`, `venue` (`/opt/robot/lib/ball.py`, `court.py`) | the simulator's own ball and venue files | 2 |
 | `snapshot()` / `restore()` | the worlds' whole state read and written | 3 |
 | `mirror()`, `fly()`, `advance()`, `flight_step()`, `tw.ret` | the other half's frame; the ball alone stepped in time | 3 |
 | `launch(..., at_step=k, by=...)` with `tw.hit` `p_out` / `v_out` / `w_out` / `time` | cross-world state transfer | 3 |

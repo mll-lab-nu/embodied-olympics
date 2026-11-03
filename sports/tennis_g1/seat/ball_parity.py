@@ -766,6 +766,10 @@ def check(rep: dict, tol: dict = TOL) -> list[str]:
     return bad
 
 
+def _progress(what: str, t0: float):
+    print(f"[ball_parity] {what} done at {time.time() - t0:.0f} s", file=sys.stderr, flush=True)
+
+
 def run(n: int = 512, n_flight: int = 1024, n_touch: int = 1024, n_rules: int = 4000, seed: int = 0,
         sensing: bool = False, device: str = "cuda:0", procs: int = 4, trials=("flight", "contact", "touch", "rules")):
     import torch
@@ -780,21 +784,26 @@ def run(n: int = 512, n_flight: int = 1024, n_touch: int = 1024, n_rules: int = 
         F = flight_twin(n_flight, seed, device)
         Fc = _cpu_subprocess("flight", {k: F[k] for k in ("p", "v", "w", "steps")}, sensing, procs)
         rep["flight"] = compare_flight(F, Fc)
+        _progress("flight", t0)
     if "touch" in trials:
         T_ = touch_samples(n_touch, seed, device)
         Tc = _cpu_subprocess("touch", T_, sensing, procs)
         rep["touch"] = compare_touch(T_, Tc)
+        _progress("touch", t0)
     if "rules" in trials:
         sc = rule_scenarios(n_rules, seed)
         rep["rules"] = compare_rules(rules_twin(sc, device), _cpu_subprocess("rules", sc, sensing, procs))
+        _progress("rules", t0)
     if "throughput" in trials:
         rep["throughput"] = throughput(int(os.environ.get("BALL_THROUGHPUT_N", "4096")), device)
+        _progress("throughput", t0)
     if "contact" in trials:
         S = make_samples(n, seed, device)
         G = contact_twin(S, sensing, device)
         Cc = _cpu_subprocess("contact", S, sensing, procs)
         rep["contact"] = compare_contact(G, Cc)
         rep["contact"]["wall_twin_s"] = G["wall_s"]
+        _progress("contact", t0)
     rep["wall_s"] = round(time.time() - t0, 1)
     rep["failures"] = check(rep)
     return rep

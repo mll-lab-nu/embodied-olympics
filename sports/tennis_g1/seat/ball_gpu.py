@@ -6,7 +6,7 @@ Every number is read from the simulator's own files (ball.py and court.py, next 
 
 Run it with the kit's Python (/opt/train/bin/python):
 
-    import sys; sys.path[:0] = ["/opt/ro/lib", "/opt/robot/lib"]
+    import sys; sys.path.insert(0, "/opt/robot/lib")
     import ball_gpu as BG                          # torch first (the kit's import-order rule), then ball / court
     tw = BG.BallTwin("/opt/robot/g1_tennis_robot_only.xml", "/opt/robot/g1_tennis_chain.json", num_envs=4096)
     tw.place(ids, role="receiver", half=BG.RIGHT)  # robots at the referee's spots in the ready pose (rule G3)
@@ -80,7 +80,7 @@ import xml.etree.ElementTree as ET
 HERE = os.path.dirname(os.path.abspath(__file__))
 for _p in (HERE, os.path.join(os.path.dirname(HERE), "sim"), "/opt/robot/lib",
            os.path.abspath(os.path.join(HERE, "..", "..", ".."))):
-    # the seat: ball.py / court.py next to this file (/opt/ro/lib), bodies.gpu in /opt/robot/lib; a checkout: the
+    # the seat: ball.py / court.py and bodies.gpu next to this file (/opt/robot/lib); a checkout: the
     # sport's sim/ (ball.py, court.py) and the repository root (bodies/gpu)
     if (os.path.isfile(os.path.join(_p, "ball.py")) or os.path.isdir(os.path.join(_p, "bodies", "gpu"))) \
             and _p not in sys.path:

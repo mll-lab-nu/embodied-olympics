@@ -55,9 +55,9 @@ class = "GpuTwin"
 [[tools]]
 name = "gpu_ball"
 kind = "library"
-file = "/opt/ro/lib/ball_gpu.py"
+file = "/opt/robot/lib/ball_gpu.py"
 source = "seat/ball_gpu.py"
-sha256 = "57a1d85dfb9c5b8e00888d570deb9d0df0cf8b83eb450bf1257fb2f1d673ed24"
+sha256 = "724dc5553380a530a6ca43293499967ec1a0984a2decff28145ed4aff3f2fde0"
 version = "1.0.0"
 api = ["BallTwin('/opt/robot/g1_tennis_robot_only.xml', '/opt/robot/g1_tennis_chain.json', num_envs): GpuTwin with, in every world, the match's ball (ball.py's flight, court bounce, net cord and net, float64), the net and posts as solid bodies, the racket-ball impact with the robot's effective mass and the reaction on the racket, the ball touching the robot's body, the toss device and the referee's rules on the ball: .launch(ids, p, v, w, at_step, by) / .toss(ids, pos) / .hold / .clear / .place(ids, role, half) / .start_point(ids, server, half) / .step(rows, ...) / .events, .hit, .ret, .rules, .fallen",
        "Rules: the referee's rules on one world's ball as data (state, decision, loser, reason)",
@@ -70,7 +70,7 @@ class = "BallTwin"
 [[tools]]
 name = "ball_physics"
 kind = "library"
-file = "/opt/ro/lib/ball.py"
+file = "/opt/robot/lib/ball.py"
 source = "sim/ball.py"
 sha256 = "f2d2c2ad7f886cae2a88a67e7d3e4d5f9bf9c0cce94d696a621c4b80970aba45"
 version = "1.0.0"
@@ -79,7 +79,7 @@ api = ["the match's ball, the simulator's own file (numpy): ball_advance (one 1 
 [[tools]]
 name = "venue"
 kind = "library"
-file = "/opt/ro/lib/court.py"
+file = "/opt/robot/lib/court.py"
 source = "sim/court.py"
 sha256 = "378e17c30a82aa996596fdaa0836a6c283d3735cc5c2d6392b169cdcf14f1a2e"
 version = "1.0.0"
