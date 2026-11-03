@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "3.0.0"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "3.0.1"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
                                              # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
                                              # 1.0.4: g1_spec.json rebuilt: a game's opening jitter 2 ms as in the match (was 3 ms, a stale build)
@@ -18,6 +18,7 @@ version = "3.0.0"                            # 1.0.1: [boundary] worded as the p
                                              # 2.1.0 (low-10): the Dex3-1's 0.71 kg in each hand of the robot model (the wrist-yaw links' inertials, world.DEX3_LINK; g1_spec.json hand.mass), so the practice simulator's robot is the match's again; the elliptic friction cone of the match (world.FRICTION_CONE)
                                              # 2.2.0 (layer C, agent X's basketball3x3-cfix of 2026-10-28, merged in low-12; not released alone): the ball's contacts of the match in g1_spec.json ball and the practice simulator (the floor's restitution to FIBA's 2024 drop test, solref -60000 -36; the friction rows' solreffriction 0.02 1; the ball against the robot -20000 -28, was MuJoCo's default; Cd 0.54)
                                              # 3.0.0 (low-12, main's core 0.5 and robot library g1-7): no gain caps (#417: any kp / kd >= 0, a kp above the simulator's numerical-stability bound clipped; Unitree's deployment gains as the platform's default on the waist and arms), the PD's damping integrated implicitly, the joint sensors (bodies/sensing.py: the PD, the walker and the observed joints read them), Unitree's armature per motor (#403), no walking-command rate limit; the library's realism.py, sensing.py and FALCON's falcon.toml in the seat
+                                             # 3.0.1 (low-14, main's robot library merged): bodies/selfcollision.py and bodies/servo.py as main has them (the seat's copies' sha256)
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-7 (no attachment) + arbiter + opencontrol: OpenArbiter with capped gains (the player's own kp / kd, any >= 0 as Unitree's LowCmd takes them, a kp above the simulator's numerical-stability bound clipped; without them the platform's) and feed-forward torques allowed, the PD on the joint sensors' reading (bodies/sensing.py); FALCON on the legs only (rig walker='falcon_legs'), an optional walking service; the hands: the Dex3-1's 0.71 kg in each wrist-yaw link and a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -117,7 +118,7 @@ name = "bodies_selfcollision"
 kind = "library"
 file = "/opt/ro/bodies/selfcollision.py"
 source = "../../bodies/selfcollision.py"
-sha256 = "cd55cae28ffd4c68cd7686771538c73ad3de5d1e54f60a6642cc0728fcfc4344"
+sha256 = "53a82c17936ff56912055702969cb7b12fbcfb506a9e292ca7f08a177b0e4b4a"
 version = "g1-7"
 api = ["the robot's self-collision (body.toml [self_collision]): its contact pairs, plan / add_pairs, the Monitor that records them"]
 
@@ -126,7 +127,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "aac16bb305f9797eb9e892cf0c69875e32c29b58772e1bad0d8bacd842ca9311"
+sha256 = "598f5c3cfe7e372eaf8dfde16ccaceb4da706b777f094112a1bb10b5470bf986"
 version = "g1-7"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort, the PD's implicit damping (Actuators)"]
 

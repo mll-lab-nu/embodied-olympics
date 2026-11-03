@@ -69,7 +69,7 @@ from core import parity
 
 LEVELS = {1: "coarse", 2: "shooter", 3: "reference"}
 EVERY = 5  # it decides every 5 world steps (0.1 s, the built-in players' tick in core/local.py)
-LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.6 s of wall at x10: three renders, three players)
+LEAD_STEPS = 3  # its planning budget = its reaction delay (world steps; 0.3 s of wall at the official x5, 0.6 s at low-13's x10: three renders, three players)
 PROCESS = True  # the brain in its own process (False: a thread of the world's process; the same results)
 
 

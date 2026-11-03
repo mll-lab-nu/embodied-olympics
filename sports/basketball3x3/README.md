@@ -10,6 +10,23 @@ library itself, an IK library, a practice simulator). No skill is given. A throw
 (`/app/output/skill/throw.py`) is optional: if present it is evaluated after the match as a diagnostic, reported
 separately, never scored.
 
+## low-14 (the owner, 2026-11-03)
+
+Revision `basketball3x3-low-14+core-0.5.19`: no physics change (the throw data's world marker moved to low-14: the
+low-12 table, walk-in data and B9 throws carry over).
+
+* **The official slowdown is x5** (D16; x10 up to low-13): the world runs at 1/5 of real speed. On the official VM
+  (agent G2's ladder, 2026-11-02) x5 played the x10 game: valid, the reference coach 29 of 32 shots made at x5 / x10,
+  no throw slipped; x2 and x1 are not playable yet (the reference's throw streams, the world's step). The worst-case
+  wall time is 9120 s (D23: 1800 s preparation + 41 x 120 s reviews + 480 s x 5), the safety cap 2 h 39 min.
+* **Main's core 0.5.19 merged** (origin/main 7de9d955d): each seat 16 vCPU, 32 GB and the platform's pids (the
+  sport's `[pool]` memory and pids, now below the platform's, removed); the toolkit 3.0.1 (main's
+  `bodies/selfcollision.py` and `bodies/servo.py` in the seat).
+* **The duels' seats get half an RTX PRO 6000** (one MIG 2g.48gb+gfx instance, `framework/task/defaults.toml`
+  `[seat.gpu]`): `[pool] gpus = 1` on the duel and the persistent duel.
+* **The four goldens re-recorded on low-13** (the low-13 pre-check, 2026-11-02; the committed ones were older): match
+  vs L1 14:6, duel 12:12, team-ref 14:14, team-random 0:0; they replay identically on low-14.
+
 ## low-13 (the owner, 2026-11-02)
 
 Revision `basketball3x3-low-13+core-0.5.7`: no physics change (the throw data's world marker moved to low-13: the

@@ -2482,7 +2482,7 @@ def test_termination_bounds_follow_the_rules():
     assert tb["max_sim_s"] >= W.TIME_CAP_K * W.CONTROL_DT - 1e-9 and tb["max_unit_sim_s"] >= tb["max_sim_s"]
     assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
     wall = 1800 + 0.2 + tb["max_units"] * DECL["timing"]["ready_timeout_s"] + tb["max_sim_s"] * DECL["timing"]["slowdown"]
-    assert abs(wall - 11520.2) < 1e-6, wall  # the owner's worst case (2026-10-22): 3.2 h
+    assert abs(wall - 9120.2) < 1e-6, wall  # the owner's worst case (2026-10-22): 3.2 h at x10; low-14 (x5): 2.5 h
     m = SPORT.build(TEAM)
     w = m.w
     for i in range(W.MAX_REVIEWED_STOPS + 4):
