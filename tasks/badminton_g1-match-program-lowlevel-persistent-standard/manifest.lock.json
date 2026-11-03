@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:733edfdcd29ff38390bd05f1b774cf1ce38393d9881a83eb1f0a5a57f6086e67",
+   "digest": "sha256:8c4b7e25a8dcd285fe744be01960e34bbfc80327b49983222e45dc16400c8063",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-7+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-7+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:0015ea5731d8beec005384ecb77e5f06c859eb4a2eaddbca6e525a46723061bf",
+   "digest": "sha256:8e0b15a04c33174b6d3717397e5207f7afa0d1fb0d8899a3d85bd360cfc7ce4f",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-7+core-0.4"
   },
@@ -44,21 +44,21 @@
    "ref": "badminton-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bcd7079b9a609c02bdbfd56d8e1ffe3c25e4102314480f2442ff8bf343968f50",
+   "digest": "sha256:d1585f154f753bd1083e70760cf0e9e939ec150c300b2521950e446bd3fcdcd2",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:21f18033e1436e4c574b786c36ef3b9675c1a6ae7fb4afa77015de70a96b86ce",
+   "digest": "sha256:935ac8492d1b262b5e4f2806824f29dca569289dc3004f1780c4c43beab5ea6a",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:fbf407ed82e1799062233d8bd881c778b6fdf25c02622dfc37884e948cc390a2",
+   "digest": "sha256:44674f50a85b8c0d1f5b12240f0219a3019cc730646d5220ffe08271e49c9953",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:af7bbe03e68fc38bd722d7d52b85b114ef32b6b4a07fc2523a04653a70006991",
+   "digest": "sha256:0b777bc7fbfdac346945b327ec83e239ac8555d8e11e4f6d8ef9a51f39077c77",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-7+core-0.4"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:7f5cb8c988ea785026eef03db3ec529ca0efddff4a7d635883b1d1876e7b8b99",
+  "digest": "sha256:b4f1e0b390fb4731050e5daae040fb3a96c71b970729f6fe6309d0a3054ca969",
   "path": "instruction.md"
  },
  "private": {
@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:310e8b5523d2cb760042687c9b218e628b81fb7de777823e4c162377b81f3db1",
+   "source": "sha256:4513caf1e8a719926628be959bc7122731ccd95d36b76467ac892e1204a9ab11",
    "stale": null
   },
   "resolver": "framework.task.lock",

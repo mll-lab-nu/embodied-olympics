@@ -10,7 +10,7 @@ tiers. On a CPU-only seat the same code runs on the CPU.
    │ /opt/train (pinned venv)        │      │ chain.py   the match's execution chain │   │ seat/<robot>_robot_only  │
    │  torch 2.14.1+cu130             │      │            read from JointPD/Arbiter   │◄──│ seat/<robot>_chain.json  │
    │  warp-lang 1.17.0+cu12          │─────►│ twin.py    GpuTwin: MuJoCo Warp batch  │   │ sport.toml               │
-   │  mujoco 3.11 / mujoco-warp 3.11 │      │ rl.py      rsl_rl VecEnv + example     │   │  [seat.low.train_kit]    │
+   │  mujoco 3.11 / mujoco-warp 3.11 │      │ rl.py      rsl_rl VecEnv + runner      │   │  [seat.low.train_kit]    │
    │  mjlab 1.6.0, rsl_rl 5.4.2      │      │ mjlab_compat.py  actuator + entity     │   │ tests/test_gpu_kit.py    │
    └────────────────────────────────┘      │ parity.py  twin vs the CPU match world │   │  (parity, mandatory)     │
           COPY --from (generator)           └───────────────────────────────────────┘   └──────────────────────────┘
@@ -30,7 +30,7 @@ allocator (`tools/pool_alloc.py gpus`) hands each GPU seat its own MIG instance 
 instance by its base profile (`MIG 2g.48gb` on the test VM), so the check compares the base; that the instance is
 the `+gfx` variant is not visible there. The `+gfx`
 profile is the MIG profile with graphics support (EGL rendering in the slice). The kit's torch build has sm_120 kernels
-(below), so the same image runs there. The throughput and PPO numbers in section 5 were measured on A100, A40 and RTX
+(below), so the same image runs there. The throughput numbers in section 5 were measured on A100, A40 and RTX
 4090 cards, not yet on the official slice.
 
 ### Allocating the halves
@@ -135,22 +135,12 @@ print(st["root_pos"][:4], T.throughput(tw))
 ## 4. mjlab + rsl_rl quickstart
 
 **rsl_rl directly on the twin** (`bodies/gpu/rl.py`). `TwinEnv` is rsl_rl's `VecEnv`: one step is one control step
-and actions become rows. `WalkTask` is a worked example (velocity-command tracking for a legged robot). Subclass
-`TwinEnv` for your own task: `observations()`, `rewards()`, `terminated()`, `reset_envs(ids)`.
+and actions become rows. It holds no task: a subclass defines `observations()`, `rewards()`, `terminated()` and
+`reset_envs(ids)`. `runner(env, log_dir, iters)` is rsl_rl's `OnPolicyRunner` (mjlab's subclass) with mjlab's default
+PPO configuration; `export(run, env, path)` writes the actor as numpy arrays for a match program without torch.
 
-```
-cd /opt/robot/lib && /opt/train/bin/python -m bodies.gpu.rl \
-    --model /opt/robot/booster_t1_23dof_robot_only.xml --chain /opt/robot/booster_t1_23dof_chain.json \
-    --envs 4096 --iters 300 --out /app/output/ppo_t1          # tensorboard logs, model_*.pt, policy.npz
-```
-
-```python
-from bodies.gpu import rl, twin as T
-env = rl.WalkTask(T.GpuTwin(model, chain, num_envs=4096))
-run = rl.runner(env, "/app/output/ppo", iters=300)   # rsl_rl OnPolicyRunner (mjlab's), PPO defaults of mjlab
-run.learn(300)
-rl.export(run, env, "/app/output/ppo/policy.npz")     # the actor as numpy arrays for the match program
-```
+Seat kits ship environments and general libraries only (Chi 11-03): no task, reward function, curriculum, drill
+preset, training example or trained example policy (docs/STANDARDS.en.md C4).
 
 **mjlab** (`bodies/gpu/mjlab_compat.py`). Use it to build your own `ManagerBasedRlEnv` (terrain, commands,
 curriculum, domain randomization) with the match robot and chain:
@@ -227,18 +217,6 @@ passes the strict windows by the same margins (open 4e-4 rad).
 | G1 + racket (10 ms, 10) | A100 | 60 k | 111 k | 131 k | 1 300 |
 | | A40 | 56 k | 87 k | 103 k | 1 000 |
 
-### PPO smoke test
-
-`python -m bodies.gpu.rl`: T1 `WalkTask`, 4096 worlds, 300 iterations × 24 steps (29.5 M environment steps).
-
-| GPU | Wall time | Env steps / s | Mean reward, iteration 0 → 299 | Mean episode length (of 1000) |
-|---|---|---|---|---|
-| A100 | 497 s | 59 k | 0.21 → 35.3 | 48 → 947 |
-| A40 | 646 s | 46 k | 0.89 → 29.0 | 72 → 810 |
-
-The robots learn to stay up for most of the 20 s episode. A walking gait needs thousands of iterations: the 10-27 runs
-needed 1400 for the T1 on a 4090. PPO runs at about 1/6 of the raw twin's rate because of the example task's
-observations, rewards and resets, plus the PPO update.
 
 ## 6. Adopting the kit in a sport
 
