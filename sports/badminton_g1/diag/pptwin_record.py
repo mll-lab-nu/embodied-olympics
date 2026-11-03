@@ -59,6 +59,8 @@ for seat, ref in (("A", a.a), ("B", a.b)):
     mod, _, cls = ref.partition(":")
     players[seat] = Every(getattr(importlib.import_module(mod), cls)(local.seat_spec(S, cfg, seat, plugin=PLUGIN), seat,
                                                                      a.seed))
+if a.out.endswith(".json"):                     # (a runner that appends --out NAME.json: the directory NAME)
+    a.out = a.out[:-5]
 os.makedirs(a.out, exist_ok=True)
 t0 = time.time()
 r = local.play(S, cfg, players, data=a.out, plugin=PLUGIN, render=False, every=1)

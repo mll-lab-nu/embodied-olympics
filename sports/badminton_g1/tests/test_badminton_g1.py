@@ -757,7 +757,8 @@ def test_practice_player_is_the_engineer_reference():
                 for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
                                        if isinstance(x, ast.ImportFrom) and x.module}
         assert not mods & official, (f.name, mods & official)
-    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner")
+    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner",
+                                                             "twinstroke:TwinStrokePartner")
     import refpartner
     c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
     m = SPORT.build(c)
