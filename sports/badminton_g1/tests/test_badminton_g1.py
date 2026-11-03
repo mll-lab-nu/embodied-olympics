@@ -713,6 +713,39 @@ def test_engref_serves_a_random_legal_serve():
     assert {x["kind"] for x in tab} >= {"high", "flick", "short"}
 
 
+def test_hard_serve_practice_player_variant():
+    """PPTRAIN-G1 (11-02): the practice player variant hardserve:HardServePartner draws from the same legal serves as
+    the Engineer reference, seeded, every serve possible, the ones that won reference duels outright more often."""
+    import collections
+    import json as _json
+    import hardserve as HS
+    import engref as E
+    c = cfg("duel", level="low")
+    m = SPORT.build(c)
+    spec = SPORT.spec(c, "A", m)
+
+    def draws(cls, seed, n=600):
+        r = cls(spec, "A", seed)
+        return [(right, None if (o := r.serve_option(np.zeros(2), right)) is None else (o["scale"], o["row"], o["yaw"]))
+                for right in (True, False) * n]
+    a, b = draws(HS.HardServeReference, 1), draws(HS.HardServeReference, 1)
+    assert a == b and draws(HS.HardServeReference, 2) != a
+    base = draws(E.EngReference, 1)
+    assert {o for _, o in a} <= {o for _, o in base}            # only the reference's legal serves
+    aces = _json.load(open(Path(PLUGIN).parent / "practice_player" / "rl" / "g1_serve_aces.json"))["serves"]
+
+    def rate(right, o):
+        key = "%s|None|%d|0.0" % (right, 78 if right else 75) if o is None else "%s|%s|%s|%s" % (right, o[0], o[1], float(o[2]))
+        return (aces.get(key) or {}).get("rate", 0.3)
+    mean = lambda d: sum(rate(r, o) for r, o in d) / len(d)  # noqa: E731
+    assert mean(a) > mean(base) + 0.1                           # harder serves on average
+    cnt = collections.Counter(o for _, o in a)
+    assert len(cnt) >= 20                                       # still many serve types
+    import hardserve
+    pp = hardserve.HardServePartner(spec, "B", 3)
+    assert isinstance(pp.ref, HS.HardServeReference)
+
+
 def test_practice_player_is_the_engineer_reference():
     """G1FIX (Chi 11-02): the practice player is the Engineer reference (practice_player/refpartner.py) at the joint
     layer, in its own directory with no official import; it serves (toss, then a plan) in a practice world."""
@@ -724,7 +757,7 @@ def test_practice_player_is_the_engineer_reference():
                 for n in x.names} | {x.module.split(".")[0] for x in ast.walk(ast.parse(f.read_text()))
                                        if isinstance(x, ast.ImportFrom) and x.module}
         assert not mods & official, (f.name, mods & official)
-    assert DECL["devworld"]["practice_player"]["player"] == "refpartner:RefPartner"
+    assert DECL["devworld"]["practice_player"]["player"] in ("refpartner:RefPartner", "truthpartner:TruthPartner")
     import refpartner
     c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)   # odd seed: it serves first
     m = SPORT.build(c)
@@ -748,6 +781,35 @@ def test_practice_player_is_the_engineer_reference():
         if m.g.shots:
             break
     assert "toss" in kinds and "plan" in kinds and m.g.shots and m.g.shots[0]["serve"], (kinds[-5:], m.g.points[-1:])
+
+
+def test_practice_player_truth_state_is_its_own_only():
+    """PPTRAIN-G1 (11-02): with [devworld.practice_player] truth_state (or RO_PP_TRUTH=1) the practice player's seat in a
+    practice world against it reads the shuttle's true state; your seat never does, nor any seat outside such a world;
+    the truth variant plans a shot from it."""
+    import truthpartner as TP
+    G = type(SPORT).spec.__globals__                         # the loaded plugin module's globals
+    c = SPORT.practice_config(cfg("match", level="low"), "A", "practice_player", 3, None)
+    old = G["PP_TRUTH"]
+    try:
+        G["PP_TRUTH"] = True
+        m = SPORT.build(c)
+        assert "practice_truth" in m.observe("B")["robot"] and "practice_truth" not in m.observe("A")["robot"]
+        d = SPORT.build(cfg("duel", level="low"))
+        assert all("practice_truth" not in d.observe(s)["robot"] for s in ("A", "B"))
+        spec = SPORT.spec(dataclasses_replace(c, action_level="low"), "B", m)
+        pl = TP.TruthHardPartner(spec, "B", 3)
+        st = {"point": 4, "step": 900, "t_since_played": 0.1, "ball_state": "coming to you", "heard": [],
+              "robot": {"x": 0.268, "y": -1.6, "practice_truth": {"shuttle_pos": [-0.6, 1.0, 1.4],
+                                                                  "shuttle_vel": [0.6, -6.0, 3.0], "live": True}}}
+        assert pl._truth_plan(st)
+        assert pl.ref.plan is not None and pl.ref.plan.get("k_c") is not None and pl.ref.plan["k_c"] > 900
+        st["robot"]["practice_truth"]["live"] = False
+        assert not pl._truth_plan(st)
+    finally:
+        G["PP_TRUTH"] = old
+    assert DECL["devworld"]["practice_player"]["truth_state"] is (DECL["devworld"]["practice_player"]["player"] ==
+                                                                   "truthpartner:TruthPartner")
 
 
 def dataclasses_replace(c, **kw):

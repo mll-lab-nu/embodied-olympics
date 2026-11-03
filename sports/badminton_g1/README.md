@@ -37,6 +37,7 @@ over and finished on 2026-10-27 (revision badminton-g1-3):
 | `plugin.py`, `skill_api.py`, `sport.toml`, `grade.py`, `builtin_players.py` | contract 2, the skill contracts, the declarations, the grade hook, the camera reference player (the tasks' oracle) |
 | `practice_player/refpartner.py`, `engref.py`, `g1kit.py`, `walker_g1.py`, `rl/` | the black-box practice player, the Engineer reference (its own container; never in the simulator or the seat); also the tasks' oracle |
 | `practice_player/partner.py` | the skill-layer partner (the practice player before G1FIX round 3; kept for the record) |
+| `practice_player/truthpartner.py`, `hardserve.py` | PPTRAIN 11-02: the practice player reading the shuttle's true state (declared, its seat only; the default), the hard-serve variant |
 | `screen/qualify.py`, `screen/reference.py` | in-process matches of two platform brains at the seat's timing (the qualification), the tools/check stage-5 hook |
 | `diag/gate.py`, `diag/repertoire.py`, `diag/eyecal.py`, `diag/reachtab.py`, `diag/practice_player_play.py` | the feasibility gate, the serve repertoire, the camera model's calibration, the reference player's reach table, the partner in process |
 
@@ -147,6 +148,15 @@ return lands in, timed to the flight; with none, or when the walk to the canned 
 high serves), the walker and the canned strokes as before. Only swings that turn the waist at most 11 rad/s are used
 (faster ones spun the robot about its feet after the contact); 8 steps after the contact the walking policy takes the
 legs and waist.
+
+Since PPTRAIN 11-02 the practice player plans every shot from the shuttle's true position and velocity
+(`truthpartner.py`: the Engineer reference's own planner on the true flight in place of its camera fit; serves,
+walking and strokes unchanged). The practice world gives this truth to the practice player's seat only
+(`state.robot.practice_truth`, sport.toml [devworld.practice_player] truth_state, stated in the practice note), never
+to a seat; as HSL's practice player reads the ball. It returns 64.9 % of the 11-01 match serve types (47.2 % with its
+cameras) and won 26 of 26 practice-world games against the camera reference. The G1FIX practice player
+(`refpartner:RefPartner`) and the hard-serve variant (`hardserve:HardServePartner`) stay selectable in sport.toml.
+Measurements: screening/pptrain_badminton_g1_1102_zh.md.
 
 The skill-layer partner (`practice_player/partner.py`, v2 G1FIX: its own toss tracking, a stroke-variant ladder, a
 high/deep and a short/flat legal serve) is kept for the record: 23.2 % of the 13 match serve types returned, 96.3 %

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3764c4a82cc1b321b5066833f06c859db16ddee0cb5ace4992d06ce6619b8e0d",
+   "digest": "sha256:ff220324540e173153408cb11f7a5722ede81f75be0b5fda06f0bf396d5a5709",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.18"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:0aa77557e067822f911258e7c4c14da2fc4a4e035dfdffcd3a7e987d3a2af283",
+   "digest": "sha256:b71c32531826cd48df7ed5227f1ee84ea7e883a376fe4f824c8be0268d0ea138",
    "ref": "soccer_hsl-judge@soccer-rc-16+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.18"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f806ce9eb4b1749a8f550fe8cf08cf6a9c5605abc76f95cc201b243b3ce17964",
+   "digest": "sha256:30e62f93beece323eedf14020024516b510314d9dcc2f7d89725986c43aefc7f",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:43845a7a8a0c485f8137808cf133f84bd8b608b1689225ebfda1d08fec0f499e",
+  "digest": "sha256:0d9e443e228248943e3a0d7c2099c8bb88fa66438d131898d0e018225ad2355b",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.18",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:325cf1062ca7bf8f4ed84acd42824f9a25328e0c466aa39d1b4fa8eca614ec01",
+   "source": "sha256:2be709f1439a603570dc27c41842c1aeefea269f92da864073e38da5a136a84f",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -113,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:965bb9da28713f2bc6596b48dd1008cac11d7e009a1ac33f023240056d389ecd",
+  "digest": "sha256:2b1132aaf31de7f81a2c7ec9c28958128072e6831981510d5d6766c060c10499",
   "path": "taskspec.json"
  }
 }
