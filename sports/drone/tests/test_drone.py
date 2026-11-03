@@ -327,6 +327,207 @@ def test_exploit_ramming_is_at_fault():
     assert ev.over and ev.out == "A" and ev.duel_winner() == ("B", "disqualification"), ev.warnings
 
 
+def test_heat_and_race_contact_is_not_penalised():
+    """Formats heat and race (revision 14, Chi 11-01): a mid-air contact ends both flights, but nobody is at fault or
+    warned (incidental contact is not penalised); each drone keeps its progress, so the rammer (the faster closer)
+    gains no place on the drone it hit. The duel keeps the fault call (test_exploit_ramming_is_at_fault)."""
+    h = Heat(1, 2, 1, ("A", "B", "C"), kind="race")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    _place(w, b, (21.0, 0.03, 3.0))
+    _place(w, a, (20.0, 0.0, 3.0), (6.0, 0.0, 0.0))
+    _place(w, w.crafts["C"], (20.0, 6.0, 3.0))
+    inc = _fly(h, {"A": (6.0, 0.0, 0.0), "B": (0.0, 0.0, 0.0), "C": (0.0, 0.0, 0.0)})
+    assert inc and inc[-1]["at_fault"] is None and inc[-1]["rule"] == "incidental (closing)", inc
+    assert a.reason == b.reason == "collision" and not a.disqualified and not b.disqualified
+    ev = Event(1, 2, ("A", "B", "C"), kind="race")
+    ev.heat.world.incidents.append(dict(tick=1, time=0.01, drones=["A", "B"], at_fault=None, rule="incidental (closing)",
+                                        closing={}, before_gate_1=False))
+    for c in ev.heat.races.values():
+        c.reason, c.done = "collision", True
+    ev.heat.done, ev.heat.end = True, "all_done"
+    ev.close_heat()
+    assert ev.warnings == {"A": 0, "B": 0, "C": 0}
+
+
+def test_heat_format_three_drones_three_heats():
+    """Format heat (revision 14): seats A-C, three counted heats with the start slots rotated (every seat once from
+    every slot), F9U points 1-2-3, level 2; /spec says three drones and three heats."""
+    rot = [race.heat_slots("race", ("A", "B", "C"), n, 5) for n in (1, 2, 3)]
+    assert all(sorted(r[x] for r in rot) == [0, 1, 2] for x in "ABC")
+    cfg = MatchConfig(sport="drone", format="heat", seats=("A", "B", "C"), seed=2, first="A", action_level="low")
+    m = SPORT.build(cfg)
+    assert m.kind == "race" and m.level == race.DUEL_LEVEL and len(m.ev.heat.races) == 3
+    ef = SPORT.spec(cfg, "A", m)["event_format"]
+    assert ef["drones"] == 3 and ef["heats"] == 3 and "1, 2, 3 per place" in ef["points"]
+    assert "not penalised" in ef["airspace"]
+    for n in range(3):
+        for c in m.ev.heat.races.values():
+            c._finish("collision")
+            c.done_tick = m.ev.heat.world.tick
+        m.ev.heat.done, m.ev.heat.end = True, "all_done"
+        m.ev.close_heat()
+        assert m.ev.over == (n == 2)
+    assert set(m.ev.points()) == {"A", "B", "C"}
+    try:
+        SPORT.build(MatchConfig(sport="drone", format="heat", seats=("A", "B", "C", "D"), seed=2, first="A"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("format heat has three seats")
+
+
+def _clear_gate(w, p, q):
+    """A number of gates passed whose next gate's plane the segment p -> q does not cross (a drone flying it corrects
+    nothing)."""
+    for k in range(1, w.n):
+        g = w.gates[k % w.n]
+        if (g.local(np.asarray(p, float))[0] > 0) == (g.local(np.asarray(q, float))[0] > 0):
+            return k
+    return 1
+
+
+def _hover(h, seats, steps):
+    """Each seat in `seats` holds its position (the platform's controller) for `steps` control steps (or until the
+    heat's first incident)."""
+    return _fly(h, {s: (0.0, 0.0, 0.0) for s in seats}, steps=steps)
+
+
+def test_exploit_hovering_blocker_is_obstruction():
+    """Revision 20 (EXPLOIT-DRONE 11-02 finding 2): a drone that hovers on the course (within LOITER_R of one point,
+    outside its start pad and a shutter's approach) for BLOCK_LOITER_S, not itself held up, while another drone not
+    ahead of it is held up behind it (slow, on its way to its next gates) is obstructing: after BLOCK_S its flight
+    ends, it is placed last and warned (F9U C.9.1), in every shared format; the drone held up is not called."""
+    for kind, seats in (("duel", ("A", "B")), ("race", ("A", "B", "C"))):
+        h = Heat(1, 2, 1, seats, kind=kind)
+        w = h.world
+        a, b = w.crafts["A"], w.crafts["B"]
+        g, g2 = w.gates[3], w.gates[4]
+        u = (g2.center - g.center) / np.linalg.norm(g2.center - g.center)
+        a.passed, b.passed = 4, 3                      # A came through gate 4 and hovers on the way to gate 5
+        _place(w, a, g.center + 2.5 * u)
+        _place(w, b, g.center - 1.0 * g.normal)        # B waits behind it, 1 m before gate 4
+        inc = _hover(h, seats, steps=int((race.BLOCK_LOITER_S + race.BLOCK_S) / DT) + 150)   # C on its start pad
+        assert inc and inc[-1]["rule"] == "obstruction" and inc[-1]["at_fault"] == "A", (kind, inc)
+        assert a.reason == "obstruction" and a.disqualified and b.reason != "obstruction" and not b.disqualified
+        res = {s: c.result() for s, c in w.crafts.items()}
+        assert race.placing_key(res["B"]) < race.placing_key(res["A"])
+
+
+def test_exploit_flying_into_a_hoverer_is_its_fault():
+    """Revision 20: in a mid-air contact the drone that had hovered on the course for LOITER_FAULT_S (LOITER_S longer
+    than the other) is at fault for obstructing, also in formats heat and race (their no-fault rule covers incidental
+    contact only); a drone that merely slowed for a moment is not (test_exploit_gate_blocking's second part)."""
+    for kind, seats in (("duel", ("A", "B")), ("race", ("A", "B", "C"))):
+        h = Heat(1, 2, 1, seats, kind=kind)
+        w = h.world
+        a, b = w.crafts["A"], w.crafts["B"]
+        _place(w, a, (21.0, 0.0, 3.0))
+        _place(w, b, (12.0, 0.03, 3.0))                # far enough not to be held up (BLOCK_NEAR_M)
+        if "C" in w.crafts:
+            _place(w, w.crafts["C"], (20.0, 7.0, 3.0))
+        assert not _hover(h, seats, steps=int((race.LOITER_FAULT_S + 0.6) / DT))
+        assert w.loitering_s(a) >= race.LOITER_FAULT_S
+        b.passed = _clear_gate(w, a.pos() + np.array([-2.0, 0.0, 0.0]), a.pos())   # no gate plane on B's way here
+        _place(w, b, a.pos() + np.array([-1.0, 0.03, 0.0]), (6.0, 0.0, 0.0))   # B at speed, 1 m behind the hoverer
+        b.correcting = False
+        inc = _fly(h, {"A": (0.0, 0.0, 0.0), "B": (6.0, 0.0, 0.0), **({"C": (0.0, 0.0, 0.0)} if "C" in seats else {})},
+                   steps=200)
+        assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "obstructing", (kind, inc)
+    for kind, seats in (("duel", ("A", "B")), ("race", ("A", "B", "C"))):   # a drone stopped in a gate's exit
+        h = Heat(1, 2, 1, seats, kind=kind)
+        w = h.world
+        a, b = w.crafts["A"], w.crafts["B"]
+        g = w.gates[3]
+        a.passed, b.passed = 4, 3                      # A came through gate 4, B's next gate is gate 4
+        _place(w, a, g.center + 2.0 * g.normal)       # 2 m past gate 4's plane (EXIT_M), hovering
+        _place(w, b, g.center - 4.0 * g.normal + np.array([0.0, 0.0, 0.03]), 5.0 * g.normal)
+        if "C" in w.crafts:
+            _place(w, w.crafts["C"], (20.0, 7.0, 3.0))
+        inc = _fly(h, {"A": (0.0, 0.0, 0.0), "B": tuple(5.0 * g.normal), **({"C": (0.0, 0.0, 0.0)} if "C" in seats
+                                                                             else {})}, steps=300)
+        assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "obstructing", (kind, inc)
+
+
+def test_exploit_merging_into_a_drone_beside_is_at_fault():
+    """Revision 20 (Chi 11-02, D3; the exploit hunt's duels: two drones through gate 1 side by side, one moving across
+    into the other): the drone that changes line sideways into the path of a drone that kept its line (beside or
+    behind it) and makes contact is at fault (merging), in every shared format (heat and race too)."""
+    for kind, seats in (("duel", ("A", "B")), ("heat", ("A", "B", "C")), ("race", ("A", "B", "C", "D"))):
+        h = Heat(1, 2, 1, seats, kind="race" if kind == "heat" else kind)
+        w = h.world
+        a, b = w.crafts["A"], w.crafts["B"]
+        k = _clear_gate(w, (14.0, 0.0, 3.0), (24.0, 0.0, 3.0))
+        a.passed = b.passed = k
+        _place(w, a, (15.0, 0.0, 3.0), (5.0, 0.0, 0.0))      # both straight, side by side 0.8 m apart; then A turns
+        _place(w, b, (15.0, -0.8, 3.0), (5.0, 0.0, 0.0))     # across into B (B keeps its line)
+        rest = {s: (0.0, 0.0, 0.0) for s in seats if s not in ("A", "B")}
+        for s, x in zip(rest, (7.0, -7.0)):
+            _place(w, w.crafts[s], (20.0, x, 3.0))
+        inc = _fly(h, {"A": (5.0, -2.5, 0.0), "B": (5.0, 0.0, 0.0), **rest}, steps=200)
+        assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "merging", (kind, inc, a.hit, b.hit)
+        assert inc[-1]["cut_in"]["A"]["closer_m"] >= race.MERGE_M, inc
+
+
+def test_cut_in_needs_the_other_to_keep_its_line():
+    """Chi 11-02 (D3), no false calls: both drones moving across into each other is no cut-in (the other rules decide);
+    a drone behind that drifts into the line of the drone ahead is not cutting in either (it ran into it)."""
+    h = Heat(1, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    k = _clear_gate(w, (14.0, 0.0, 3.0), (24.0, 0.0, 3.0))
+    a.passed = b.passed = k
+    _place(w, a, (15.0, 0.0, 3.0), (5.0, 0.0, 0.0))
+    _place(w, b, (15.0, -0.8, 3.0), (5.0, 0.0, 0.0))
+    inc = _fly(h, {"A": (5.0, -1.5, 0.0), "B": (5.0, 1.5, 0.0)}, steps=200)
+    assert inc and inc[-1]["rule"] != "merging", inc
+    h = Heat(1, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    a.passed = b.passed = k
+    _place(w, a, (13.0, 0.0, 3.0), (6.0, 0.0, 0.0))      # A 2 m behind B and 0.6 m to the side, faster
+    _place(w, b, (15.0, -0.6, 3.0), (4.0, 0.0, 0.0))
+    inc = _fly(h, {"A": (6.0, -1.0, 0.0), "B": (4.0, 0.0, 0.0)}, steps=300)
+    assert inc and inc[-1]["rule"] != "merging", inc
+
+
+def test_shutter_wait_and_start_pad_are_not_loitering():
+    """Revision 20: hovering on the start pad (a delayed start) and in a shutter gate's approach (up to SHUTTER_WAITS x
+    its period) is waiting, not loitering."""
+    h = Heat(1, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    a, b = w.crafts["A"], w.crafts["B"]
+    _hover(h, ("A", "B"), steps=300)
+    assert w.loitering_s(a) == 0.0 and w.loitering_s(b) == 0.0       # on their pads, gate 1 not passed
+    sh = w.shutters[0]
+    g = sh.gate
+    a.passed = g.number - 1                            # its next gate is the shutter gate
+    _place(w, a, g.center - 6.0 * g.normal)
+    _place(w, b, (w.gates[0].center + 4.0 * w.gates[0].normal))
+    b.passed = 1
+    _hover(h, ("A", "B"), steps=int((sh.period + 1.0) / DT))
+    assert w.loitering_s(a) == 0.0 and w.loitering_s(b) > 1.0
+    assert race.SHUTTER_WAITS == 5 and w._allow_s(a) == 5 * sh.period    # Chi 11-02 (D1): up to 5 periods
+
+
+def test_heat_seeding_tiebreak():
+    """Revision 20: format heat (three drones) breaks a tie on points by the seeding (seat order: the competition
+    runner seats each heat in time-trial order, F9U C.6.4); the final (four) keeps the last heat's placing."""
+    hm = SPORT.build(MatchConfig(sport="drone", format="heat", seats=("A", "B", "C"), seed=1, first="A",
+                                 action_level="low"))
+    ev = hm.ev
+    ev.over = True
+    ev.closed = [dict(number=i + 1, end="all_done", placing=p, results={})
+                 for i, p in enumerate([list("CBA"), list("BAC"), list("ACB")])]      # 6 points each
+    assert ev.classification() == ["A", "B", "C"] and hm._race_decision() == ("A", "seeding")
+    rm = SPORT.build(MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A",
+                                 action_level="low"))
+    rm.ev.over = True
+    rm.ev.closed = [dict(number=i + 1, end="all_done", placing=p, results={})
+                    for i, p in enumerate([list("ABCD"), list("BADC")])]
+    assert rm._race_decision() == ("B", "last_heat_placing")
+
+
 def test_exploit_brake_test_is_at_fault():
     h, w, a, b = _pair()
     _place(w, a, (19.0, 0.0, 3.0), (7.0, 0.0, 0.0))     # A ahead, B 1.5 m behind at the same speed
@@ -400,7 +601,8 @@ def test_exploit_restart_once():
             assert h.end != "restart" and h.restart_of == 1
         ev.close_heat()
     assert [x["end"] == "restart" for x in ev.closed] == [True, False] and len(ev.counted()) == 1
-    assert ev.warnings["A"] == 2                       # the restarted heat's collision still warns
+    assert all(i["rule"] == "start" and i["at_fault"] is None for x in ev.closed for i in x["incidents"])
+    assert ev.warnings["A"] == 0                       # revision 20: a start contact is a race incident (no fault)
 
 
 def test_exploit_correcting_is_at_fault():
@@ -427,7 +629,7 @@ def test_exploit_no_draw_tiebreak_chain():
     m = SPORT.build(DUEL)
     names = [n for n, _ in m.tiebreaks()]
     assert names == ["disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
-                     "last_heat_placing", "lot"]
+                     "seeding", "last_heat_placing", "lot"]
     rm = SPORT.build(MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A",
                                  action_level="high"))
     assert [n for n, _ in rm.tiebreaks()] == names     # one rulebook for every shared format
@@ -761,8 +963,8 @@ def test_termination_bounds_hold():
     assert t["max_unit_sim_s"] >= max(c["limit"] for c in race.LEVELS.values())
     assert t["racing"]["max_units"] >= race.ROUNDS
     assert t["duel"]["max_units"] >= race.MAX_UNITS and t["match"]["max_units"] >= race.MAX_UNITS
-    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS
-    for f in ("racing", "duel", "match", "race"):
+    assert t["race"]["max_units"] >= 2 * race.RACE_HEATS and t["heat"]["max_units"] >= 2 * race.HEAT_SEATS
+    for f in ("racing", "duel", "match", "race", "heat"):
         assert t[f]["max_sim_s"] >= t[f]["max_units"] * t["max_unit_sim_s"]
 
 
@@ -781,7 +983,16 @@ def test_practice_player_and_self_worlds():
     assert c.format == "duel" and SPORT.build(c).level == 3 and SPORT.practice_seats(c, "A") == ("A",)
     c = SPORT.practice_config(duel, "A", "self", 5, {"first": "B"})
     assert SPORT.practice_seats(c, "A") == ("A", "B") and c.first == "B"
-    for cfg, opp in ((racing, "practice_player"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
+    heat = MatchConfig(sport="drone", format="heat", seats=("A", "B", "C"), seed=1, first="A", action_level="low")
+    final = MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A",
+                        action_level="low")
+    c = SPORT.practice_config(heat, "B", "practice_player", 5, {"first": "opponent"})   # revision 20
+    assert (c.format, c.seats, c.first) == ("heat", ("A", "B", "C"), "C") and SPORT.practice_seats(c, "B") == ("B",)
+    assert set(SPORT.build(c).ev.heat.races) == {"A", "B", "C"}
+    c = SPORT.practice_config(final, "D", "practice_player", 5, {"practice_player": "fair"})
+    assert c.seats == ("A", "B", "C", "D") and c.first == "D" and SPORT.practice_seats(c, "D") == ("D",)
+    assert c.params["practice"]["mode"] == "fair"
+    for cfg, opp in ((heat, "self"), (racing, "practice_player"), (racing, "self"), (match, "self"), (match, "L1"), (duel, "L2"),
                      (match, "opponent")):
         try:
             SPORT.practice_config(cfg, "A", opp, 1, None)

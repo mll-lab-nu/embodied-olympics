@@ -24,6 +24,8 @@ Rules (name@version; a version fixes the behaviour):
                                       count-back (more firsts, then seconds, ...), then mean rank; the secondary
                                       bradley_terry rates the pairs the rankings imply.
     mean_score@1                      score tasks: mean score with a 95% normal interval.
+    heats_final@1                     the time trial -> heats -> final classification (schedule heats_final@1);
+                                      the time trial's own table stays the main score
     ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
                                       with >= pass.min_valid valid results), then the win rate at the next level.
     league_table@1                    the football round robin (league.py): win 3, draw 1 (level after regular
@@ -43,7 +45,7 @@ from .model import entrant_of
 Z95 = 1.959963984540054
 ELO = 400.0 / math.log(10.0)
 RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1",
-         league.RULE)
+         "heats_final@1", league.RULE)
 # the rules that count a draw (a tie for first: half a win each way; core 0.5.2, fixtures that allow a draw; the
 # league table's draw is one point each, framework/competition/league.py)
 DRAW_RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", league.RULE)
@@ -528,6 +530,26 @@ def _ladder(comp, state, tasks, tables: list) -> dict:
             "matrix": {}, "pairwise": [], "notes": [f"cleared = win rate >= {win} with >= {min_valid} valid results"]}
 
 
+def _heats_final(comp, state, tasks) -> dict:
+    """heats_final@1: the event's classification (the final's places, then the heat places below the advancing
+    ones), with each entrant's time-trial value (the main score, its own table)."""
+    from .schedule import STRATEGIES, Context  # noqa: PLC0415
+    hf = STRATEGIES["heats_final@1"]
+    ctx = Context(comp=comp, tasks=tasks, entrants=state.entrants() or comp.entrant_names, state=state)
+    trial = dict(hf.trial_ranking(ctx))
+    rows = []
+    for r in hf.classification(ctx):
+        v = trial.get(r["entrant"])
+        rows.append({"entrant": r["entrant"], "rank": r["place"], "played": None, "points": None,
+                     "trial": None if v is None else round(v, 6), "note": r["stage"]})
+    notes = [] if rows else ["no classification before the final has its result"]
+    return {"group": "heats_final", "rule": "heats_final@1",
+            "tasks": [comp.params.get(s, {}).get("task") for s in hf.STAGES], "rows": rows, "matrix": {},
+            "pairwise": [], "notes": notes,
+            "trial_ranking": [{"entrant": e, "trial": None if v is None else round(v, 6)}
+                              for e, v in hf.trial_ranking(ctx)]}
+
+
 def gait_tiebreak(task) -> bool:
     """Whether a table's Task takes the gait score as its last tiebreak (framework/task/season.py)."""
     if task is None or not task.taskspec:
@@ -561,6 +583,8 @@ def aggregate(comp, state, tasks: dict, *, as_of: str | None = None, league_stat
     primary = None
     if rule == "ladder@1":
         primary = _ladder(comp, state, tasks, tables)
+    elif rule == "heats_final@1":
+        primary = _heats_final(comp, state, tasks)
     elif tables:
         primary = tables[0] if len(tables) == 1 else max(tables, key=lambda t: t["fixtures"]["resolved"])
     report = {"competition_id": comp.id, "rule": rule, "as_of": as_of, "tables": tables,
