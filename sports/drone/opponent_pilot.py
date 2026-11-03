@@ -68,7 +68,7 @@ class ScriptedPilot:
     def control(self, world):
         me = world.crafts[R.OPP]
         k = world.tick
-        st = me.status()
+        st = me.status(truth=True)   # the platform's fly controller: the true state
         st.update(step=k, heat=world.round_no, world="running", flight_over=me.done)
         if k >= self.next_k:
             self.next_k = k + round(bp.CADENCE / R.DT)
@@ -279,8 +279,10 @@ class _PeerBrain:
 def peer_cpus() -> list[int]:
     """The cores its process is pinned to, so that its strength does not follow the host's load (as table tennis'
     planner's reserved cores; the world's thread keeps off them): RO_PEER_opponent_CPUS (core/taskspec.py
-    RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the last two of this process's cores when it has
-    four or more (the last one with two or three; none with one: unpinned)."""
+    RO_<KIND>_<SEAT>_CPUS, the deployment's choice, e.g. "6-7"), else the platform seat's CPUs (sport.toml
+    [platform_seat] cpus, RO_PLATFORM_CPUS: the world's other threads and processes leave them; PLATSEAT, Chi 11-02),
+    else the last two of this process's cores when it has four or more (the last one with two or three; none with one:
+    unpinned)."""
     v = os.environ.get(f"RO_PEER_{R.OPP}_CPUS", "")
     if v:
         out = set()
@@ -288,6 +290,10 @@ def peer_cpus() -> list[int]:
             a = part.split("-")
             out.update(range(int(a[0]), int(a[-1]) + 1))
         return sorted(out)
+    from core import workers
+    plat = workers.platform_cpus()
+    if plat:
+        return sorted(plat)
     try:
         have = sorted(os.sched_getaffinity(0))
     except (AttributeError, OSError):
@@ -489,7 +495,7 @@ class PeerPilot:
 
     @staticmethod
     def _state(world, me):
-        st = me.status()
+        st = me.status(truth=True)   # the platform's fly controller: the true state
         st.update(step=world.tick, heat=world.round_no, world="running", flight_over=me.done)
         return st
 
@@ -557,7 +563,9 @@ class PeerPilot:
                 return out
             if self.brain is None:
                 self.brain = self._start(match)
-            st = match.observe(R.OPP)
+            # the RL level reads the true state (declared DP2: its own drone's true state and the per-gate calls);
+            # the camera levels get a player's observation (sensors only, the timing system's laps)
+            st = match._observe(R.OPP, truth=bool(self.rl))
             st.update(step=int(k), world="running", seat=R.OPP)
             if self.rl:                                  # the RL level: the true world state, no image
                 job = {"state": _plain(st), "render": None, "truth": _plain(self._truth(heat.world))}

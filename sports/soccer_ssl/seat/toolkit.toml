@@ -1,0 +1,66 @@
+# Toolkit manifest: soccer_ssl (RoboCup SSL Division A) x the SSL robot (bodies/ssl_robot), LOW level ("Agent as
+# Robotics Engineer", open robot control; schema: framework/skilleval/toolkit.py). Everything an Engineer seat is given
+# for its robots is listed here, the same for every player; anything else (the Athlete track's skill layer, the
+# simulator's internals, the referee's private state) is not available. The seat has this file as
+# /opt/robot/toolkit.toml. Changing it changes the task: bump [toolkit] version and sport.toml [sport] revision, refresh
+# the sha256 (python3 -m skilleval.toolkit check sports/soccer_ssl/seat/toolkit.toml --fix).
+
+[toolkit]
+id = "soccer_ssl-ssl_robot-low"
+version = "1.0.0"   # 1.0.0 (SSLTWIN, Chi 11-01): the radio command and the batched training twin of this world
+sport = "soccer_ssl"
+level = "low"
+configuration = "the SSL robot (bodies/ssl_robot: omni base under the firmware's setpoint generator and PD, kicker with flat and 45 deg chip, dribbler with the capped grip), Division A field (12 m x 9 m), 1 to 11 robots a team"
+definition = "Embodied Olympics Engineer track (open robot control, decided 2026-10-21): the robots' radio (the SSL simulation protocol's RobotControl) with the robot's real limits; the player's program drives every robot itself"
+decision = "Chi 2026-10-21: Engineer first for soccer_ssl; Chi 2026-11-01 (soccer_ssl-10): the command is the SSL simulation protocol's RobotControl; Chi 2026-11-01 (SSLTWIN): the batched training twin is a tool of the Engineer seat, listed here; the seat has no GPU by default (the twin runs on its CPU threads), the GPU-probe cells give it one per run"
+optional = true                              # every tool but the radio command is optional
+
+[[tools]]
+name = "robot_control"
+kind = "interface"
+api = ["act {robot_commands: [{id, move_command: {local_velocity: {forward, left, angular}}, kick_speed, kick_angle, dribbler_speed}]}: one RobotControl message of the SSL simulation protocol (lowlevel_api.py; game spec low_level)",
+       "a RobotCommand replaces the robot's previous one; it lapses after 0.1 s (the base brakes to rest, the dribbler stops, the kicker is disarmed)",
+       "observe: own robots (pose, velocity, dribbler contact, kicker charge), SSL-Vision detections and the tracker's ball and robots, the referee (game spec)"]
+rate = "100 Hz control steps (10 ms); a program typically sends one RobotControl every 1-5 steps"
+
+[[tools]]
+name = "ssl_twin"
+kind = "library"
+file = "/opt/robot/lib/ssltwin"
+source = "seat/ssltwin"
+sha256 = "d33f7be4b218ef4c986a9dfae2b7c7eda897d9506f7bd3ffe9315333bdea000d"
+version = "1.0.0"
+module = "ssltwin"
+needs = ["/opt/train/bin/python (torch) for the twin; python3 (the match's MuJoCo 3.3.7) for ssltwin.official / ssltwin.policy"]
+api = ["ssltwin.env.SSLTwinEnv(num_envs, n_blue, n_yellow, drill, opponent, obs_mode, device): thousands of independent games on the GPU (or CPU threads); reset() / step(act) -> obs, reward, done, info",
+       "ssltwin.world.TwinWorld: the batched physics, command(...) with RobotControl's fields and units",
+       "ssltwin.official.OfficialWorld: the match's own simulator behind the same interface; ssltwin.parity: the same commands in both",
+       "ssltwin.policy: a trained MLP in numpy, evaluated in the twin (--twin) or the match's simulator",
+       "ssltwin.ppo_example: a 50-line PPO example (/opt/train/bin/python -m ssltwin.ppo_example)"]
+algorithm = "torch: the firmware's setpoint generator and PD, the kicker, the dribbler's capped grip, the ball (sliding, rolling, flight, bounces), robot and wall contacts, SSL-Vision + the tracker, a minimal referee; every number from the official configuration, contacts calibrated in the official world (seat/ssltwin/README.md: parity and simplifications)"
+deterministic = "the same seed and actions give the same states on the same device"
+license = "the repository's"
+
+[[tools]]
+name = "gpu_training_env"
+kind = "library"
+file = "/opt/train/requirements.txt"
+source = "../../tools/images/train-kit/requirements.txt"
+sha256 = "ba6cc8f836ebc20c7561790b1106d8fc77085601205e026a1aee7f5b0915d4e8"
+version = "eai-train-kit 0.1.0"
+api = ["/opt/train/bin/python: PyTorch (CUDA build; the CPU without a GPU) and the kit's pinned packages (the full list is this file; licenses /opt/train/LICENSES.md)"]
+license = "BSD-3-Clause (PyTorch), Apache-2.0 (Warp, MuJoCo); /opt/train/LICENSES.md"
+
+[limits]
+source = "bodies/ssl_robot/body.toml ([limits.base], [limits.kicker], [limits.dribbler], [drive])"
+enforced_by = "lowlevel_api.py (values beyond the limits are held at them) and the robot's firmware in the simulator (bodies/servo.py PlanarBase, the kicker and dribbler models)"
+
+[forbidden]
+skills = ["move: the Athlete track's move skill (skill_api.py, plugin.SkillLayer: pose targets executed for you) - not given at the low level",
+          "kick: the Athlete track's kick skill (aimed kicks executed for you)",
+          "dribble: the Athlete track's dribble skill"]
+modules = ["builtin_players.py", "grade.py", "opponents"]   # the reference players, the verifier, the scripted levels: never in the seat image
+develop = "nothing prescribed (open robot control): the player's program drives every robot with RobotControl messages however it likes"
+
+[boundary]
+none = "open robot control without a skill API test (no skill contract at the low level): no boundary baseline"

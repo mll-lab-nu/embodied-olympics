@@ -39,9 +39,10 @@ from pathlib import Path
 from . import bodyfacts, instruction as ins, season
 
 LEGACY_HEAD = "\n## The skill contract (legacy task)"
-GAME_CMDS = {"spec", "rules", "status", "start", "wait", "observe", "act", "ready", "resign", "say", "team", "program",
-             "practice"}
+GAME_CMDS = {"spec", "rules", "status", "time", "start", "wait", "observe", "act", "ready", "resign", "say", "team",
+             "program", "practice", "replay"}
 PROGRAM_SUB = {"start", "restart", "stop", "status"}
+PRACTICE_SUB = {"set"}                    # `game practice set`: the short-scene hint (instruction.scene_line)
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -106,7 +107,7 @@ def _expected(ts, f) -> dict:
     """Stated value -> the exact text the instruction must use for it."""
     tm, res = ts["timing"], ts["seat_resources"]
     out = {"prepare": f"You have {ins.minutes(tm['prepare_s'])} before the match starts",
-           "cpus": ins.cpu_text(res["cpus"]), "memory": f"{f['memory']} of memory"}
+           "cpus": ins.cpu_text(res["cpus"], ins.seat_l3(ts)), "memory": f"{f['memory']} of memory"}
     if f["realtime"]:
         if tm.get("slowdown"):
             out["speed"] = f"1/{tm['slowdown']:g} of real speed"
@@ -186,8 +187,10 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
             bad.append(f"`game {cmd}` does not exist")
         if cmd == "program" and sub and sub not in PROGRAM_SUB:
             bad.append(f"`game program {sub}` does not exist")
-        if cmd == "practice" and (sub or not f["sidecar"]):
+        if cmd == "practice" and ((sub and sub not in PRACTICE_SUB) or not f["sidecar"]):
             bad.append("`game practice " + (sub or "") + "` named without a practice service or with a subcommand")
+        if cmd == "replay" and (sub not in (None, "open") or not f["sidecar"]):
+            bad.append("`game replay` named without a practice service or with a subcommand other than open")
         if cmd in ("say", "team") and not f["team"]:
             bad.append(f"`game {cmd}` in a task without teammates")
     # paths
@@ -196,6 +199,8 @@ def lint(text: str, ts: dict, d: dict, t: dict, ctx: dict, rules_text: str | Non
     allowed_paths |= seat                     # every file the seat image carries (exp/preptime2: robot_sim*.py)
     if f["pkg_open"]:
         allowed_paths |= {"/opt/practice", "/opt/practice/README.md"}
+    if "This is a persistent series" in text:     # the previous match's feed (framework/run/series_feed.py)
+        allowed_paths |= {"/app/series/prev/"}
     for p in (ctx.get("toolkit_path"), ctx.get("robot_model")):
         if p:
             if seat and p not in seat:
@@ -320,8 +325,12 @@ def lint_1030(text: str, ts: dict, d: dict, t: dict, ctx: dict, f: dict, competi
         driven = set(bodyfacts.joints(ctx.get("robot_model_src")))
         if len(cam) != 1 or any(f"`{j}`" not in cam[0] for j in js) or not set(js) <= driven:
             bad.append("the movable-camera line does not name the joints that move the camera")
+    elif f.get("camera_skill") and f["track"] != "engineer" and ts["sensors"].get("cameras"):
+        if len(cam) != 1 or f"`{f['camera_skill']}`" not in cam[0]:
+            bad.append("the Athlete's movable-camera line does not name the skill that aims the camera")
     elif cam:
-        bad.append("a movable-camera line where the camera does not move with actuated joints (or not Engineer)")
+        bad.append("a movable-camera line where the camera does not move with actuated joints (Engineer) or by a "
+                   "declared camera skill (Athlete)")
     # the Engineer's command names come from `game spec`; the Athlete's skills from what is available
     eng = [x for x in lines if x.startswith("- You are the Engineer")]
     if f["track"] == "engineer":

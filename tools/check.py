@@ -58,6 +58,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -288,6 +289,8 @@ def contract(sport: str, R: Report):
         if off == "open" and lo.get("oracle_class"):
             f, _, obj = str(lo["oracle_class"]).partition(":")
             f = f if f.endswith(".py") else f + ".py"
+            if not (src / f).is_file() and (src / "practice_player" / f).is_file():   # an oracle that is also the
+                f = "practice_player/" + f                                             # practice player (generate.py)
             ok = (src / f).is_file() and bool(obj) and f"class {obj}" in (src / f).read_text()
             R.add(S, "[modes.low] oracle_class (module:Name): the open-control task's oracle exists", ok,
                   lo["oracle_class"])
@@ -399,13 +402,30 @@ def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
 
 # ------------------------------------------------------------------------------------------------ docker helpers
 _RUNS = itertools.count()               # unique container names when stage 5 runs several at once (--jobs)
+_LIVE: set = set()                      # this process's containers still running (removed on SIGTERM / an exception)
+IN_CONTAINER_GRACE_S = 300              # the container's own `timeout` = the stage's limit + this (TKHANG 11-01)
+CLIENT_GRACE_S = 600                    # the docker client's limit here = the stage's limit + this
+
+
+def _stop_all(signum, frame):
+    """SIGTERM (an outer `timeout`, a CI cancel): remove this process's containers, then exit. Killing tools/check
+    used to leave its container running: 10-30 / 10-31 two stage-2 containers ran on 22 h and 36 h after it was gone."""
+    for name in list(_LIVE):
+        golden.remove_container(name)
+    sys.exit(128 + signum)
 
 
 def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit",
              script: str | None = None, files: tuple = (), screen: bool = False) -> subprocess.CompletedProcess:
     """Run `python3 -m module ARGS` (or the given `script`, as /out/run.py) in the sport's image, the assembled sim at
     /srv (read-only, the working directory), /out writable; r.rows = /out/res.json. files: copied to /out (next to
-    run.py, importable by it); screen: also the sport's screening directory, at /srv/sport/screen (never a task's)."""
+    run.py, importable by it); screen: also the sport's screening directory, at /srv/sport/screen (never a task's).
+
+    Time limits (TKHANG 11-01), `timeout` the stage's (sportlib.stage_timeout): core.testkit gets it as its budget
+    ($RO_TESTKIT_BUDGET_S: each test within it, a test past its limit fails with its traceback); the program runs
+    under the container's own `timeout` (+ IN_CONTAINER_GRACE_S), so the container ends even when this process is
+    killed; at + CLIENT_GRACE_S, on an exception or on SIGTERM the container is stopped and removed here (killing the
+    docker client alone leaves it running). A timeout is returned as exit 124 with the rows /out/res.json has."""
     timeout = timeout or sportlib.stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
@@ -418,12 +438,27 @@ def in_image(sport: str, args: list[str], timeout=None, module: str = "core.test
             shutil.copy2(f, out / Path(f).name)
         if script is not None:
             (out / "run.py").write_text(script)
-        cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
-               "--network", "none", *docker_limits.args(sport),
+        name = f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}"
+        cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", *docker_limits.args(sport),
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
-               "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
-               sportlib.image(sport), "python3", *(["/out/run.py"] if script is not None else ["-m", module]), *args]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+               "-e", "PYOPENGL_PLATFORM=osmesa", "-e", f"RO_TESTKIT_BUDGET_S={timeout:.0f}",
+               "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv", sportlib.image(sport),
+               "timeout", "-k", "30", f"{timeout + IN_CONTAINER_GRACE_S:.0f}",
+               "python3", *(["/out/run.py"] if script is not None else ["-m", module]), *args]
+        _LIVE.add(name)
+        try:                                   # subprocess.run kills the docker client on a timeout or an exception
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + CLIENT_GRACE_S)
+        except subprocess.TimeoutExpired as exc:
+            golden.remove_container(name)
+            err = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+            out_ = exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+            r = subprocess.CompletedProcess(cmd, 124, out_, err + f"\ntools/check: {name} gave no result within "
+                                            f"{timeout + CLIENT_GRACE_S:.0f} s; container removed")
+        except BaseException:
+            golden.remove_container(name)
+            raise
+        finally:
+            _LIVE.discard(name)
         r.rows = json.loads((out / "res.json").read_text()) if (out / "res.json").exists() else []
         return r
 
@@ -1030,6 +1065,7 @@ def main(argv):
     ap.add_argument("--external")
     ap.add_argument("--jobs", type=int, default=1, help="stage 5: reference-check containers at once (one per level)")
     a = ap.parse_args(argv)
+    signal.signal(signal.SIGTERM, _stop_all)         # this run's containers go with it (in_image)
     if a.sport not in sportlib.names():
         print(f"no sports/{a.sport}/sport.toml")
         return 2

@@ -249,6 +249,8 @@ class HarborBackend(Backend):
     def provision(self, plan: Plan) -> HarborHandle:
         task = plan.task
         events = EventLog(plan.run_dir / "platform" / "events.jsonl")
+        if plan.series_feed:                 # PERSISTFEED: delivered by the compose, apptainer and fake backends only
+            events.add("series_feed_skipped", seats=sorted(plan.series_feed), why="not delivered by the harbor backend")
         jobs = plan.run_dir / "platform" / "harbor"
         jobs.mkdir(parents=True, exist_ok=True)
         job = job_name(plan.run_id)

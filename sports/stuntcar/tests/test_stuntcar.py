@@ -49,7 +49,7 @@ def test_exploit_bad_and_frozen_actions_are_refused():
     m, low, high = SPORT.build(BIG), SPORT.action_layer("low"), SPORT.action_layer("high")
     d0 = m.state_digest()
     good = {"type": "thrust", "nozzles": [0.0] * 10, "wheels": [0.0] * 4, "duration": 0.5}
-    for body in ({**good, "nozzles": [1.2] + [0.0] * 9}, {**good, "nozzles": [0.0] * 9}, {**good, "wheels": [3000.0, 0, 0, 0]},
+    for body in ({**good, "nozzles": [1.2] + [0.0] * 9}, {**good, "nozzles": [0.0] * 9}, {**good, "wheels": [6000.0, 0, 0, 0]},
                  {**good, "duration": 2.0}, {**good, "duration": 0.0}, {**good, "nozzles": [float("nan")] + [0.0] * 9},
                  {k: v for k, v in good.items() if k != "wheels"}, {**good, "spin": 1}, {"type": "fly"}):
         try:
@@ -113,6 +113,7 @@ def test_exploit_contact_and_zone_rules():
     row = ev.course["jumps"][0]["row"]
     j.mt.update(touchdown_t=2.0, touchdown_x=row[-1]["x_max"] - 1.0, touchdown_y=0.0, touchdown_vn=-1.0, touchdown_pitch_deg=0.0,
                 touchdown_roll_deg=0.0, four_wheels_t=2.05, min_clearance=0.3, peak_g=2.0)
+    j.over = {v["name"] for v in row}                               # some part of the car passed over every vehicle
     assert run.judge_jump(j)["fail"]                               # landed on / before the row
     j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=35.0)
     assert "tilted" in run.judge_jump(j)["fail"]                   # gen-2: roll fails beyond 30 deg
@@ -129,12 +130,93 @@ def test_exploit_contact_and_zone_rules():
     assert not ok["fail"] and ok["points"] > 0
 
 
+def test_exploit_row_bypass_clears_nothing():
+    """E12 (stuntcar-12, EXPLOIT-STUNT 11-02 #2): the row is cleared only by a jump that lifted off before it and passed
+    some part of the car over every vehicle; driving round the row on the floor and hopping past it (no vehicle under
+    the flight: its clearance never measured), or flying past one vehicle beside it, clears nothing."""
+    ev = S.Event(3, 2, "trickopen")
+    run, row = ev.run, ev.course["jumps"][0]["row"]
+    names = {v["name"] for v in row}
+    j = _flat_jump(ev, [0.0, 0.0, 0.0])
+    assert not run.judge_jump(j)["fail"]
+    j.over = set()                                                  # went round the whole row
+    j.mt.update(min_clearance=1e9, liftoff_x=row[-1]["x_max"] + 5.0)
+    r = run.judge_jump(j)
+    assert r["fail"].startswith("did not clear the row") and r["points"] == 0.0 and not r["cleared"]
+    j.mt.update(liftoff_x=-3.0)                                     # lifted off before the row, beside the vehicles
+    r = run.judge_jump(j)
+    assert "never over" in r["fail"] and set(r["not_over"]) == names
+    j.over = names - {row[0]["name"]}                               # beside one vehicle
+    assert run.judge_jump(j)["not_over"] == [row[0]["name"]]
+    j.over = set(names)
+    j.mt.update(min_clearance=0.5, liftoff_x=row[0]["x_min"] + 0.5)  # over every vehicle but lifted off past the first
+    assert "lifted off past" in run.judge_jump(j)["fail"]
+    j.mt.update(liftoff_x=-3.0)
+    assert not run.judge_jump(j)["fail"]
+    # in the world: a run's referee marks the vehicles some hull corner or tyre passed over in the air
+    v = row[0]
+    over = set()
+    run.d.qpos[0:3] = [0.5 * (v["x_min"] + v["x_max"]), 0.5 * (v["y_extent"][0] + v["y_extent"][1]), v["height"] + 2.0]
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) > 0.5 and v["name"] in over
+    over = set()
+    run.d.qpos[1] = v["y_extent"][1] + 4.0                           # beside it: never over
+    S.mujoco.mj_forward(run.m, run.d)
+    assert run._clearance(row, over) == 1e9 and not over
+
+
+def test_exploit_heading_at_touchdown_is_judged():
+    """E13 (stuntcar-12, Chi 11-02; EXPLOIT-STUNT 11-02 #1): the heading at touchdown (the body x axis to the course
+    axis, forward or switch, the nearer) is judged from 0 deg: E minus 0.02 per deg up to 10 deg, 0.1 per deg beyond;
+    beyond 45 deg (crosswise) the jump scores 0. A yaw spun at any length and landed across no longer pays."""
+    ev = S.Event(3, 2, "trickopen")
+    run = ev.run
+    assert S.heading_error_deg(0.0) == 0.0 and S.heading_error_deg(-178.0) == 2.0 and S.heading_error_deg(91.0) == 89.0
+    assert S.heading_error_deg(360.0 + 7.0) == 7.0
+    for psi, ded in ((0.0, 0.0), (1.5, 0.03), (10.0, 0.2), (20.0, 1.2), (180.0 - 30.0, 2.2), (45.0, 3.7)):
+        j = _flat_jump(ev, [0.0, 0.0, -360.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert not r["fail"] and abs(r["deductions"].get("heading", 0.0) - ded) < 1e-6, (psi, r["deductions"])
+        assert abs(r["execution"] - (10.0 - sum(r["deductions"].values()))) < 1e-6
+    for psi in (46.0, 90.0, -120.0):
+        j = _flat_jump(ev, [0.0, 0.0, -400.0])
+        j.mt.update(touchdown_heading_deg=psi)
+        r = run.judge_jump(j)
+        assert "across the course" in r["fail"] and r["points"] == 0.0, psi
+
+
+def test_exploit_wheels_have_a_top_speed():
+    """E14 (stuntcar-12, EXPLOIT-STUNT 11-02 #6): the rear motors have a top speed (wheel_omega_max): no torque spins a
+    wheel past it (in the air they reached ~810 rad/s); braking torque against the spin stays."""
+    w = S.CAR["wheel_omega_max"]
+    assert S.drive_torque([0, 0, 5880.0, 5880.0], [0, 0, w + 1.0, -w - 1.0])[2:] == [0.0, S.CAR["motor_power_W"] / (w + 1.0)]
+    assert S.drive_torque([0, 0, -1000.0, 1000.0], [0, 0, w + 1.0, 0.5 * w])[2:] == [-1000.0, 1000.0]
+    ev = S.Event(1, 1, "trickopen")
+    run = ev.run
+    run.d.qpos[2] += 3.0                                           # in the air, full torque on the rear wheels
+    for _ in range(300):
+        run.set_command(np.zeros(S.NN), [0.0, 0.0, 5880.0, 5880.0], 0.01)
+        run.step()
+        if run.d.qpos[2] < 1.0:
+            break
+    assert max(abs(float(run.d.qvel[a])) for a in run.dadr_spin) <= w * 1.02
+
+
+def test_revision_is_the_declared_one():
+    """final.json and the episode header carry sport.toml's revision (it was a hard-coded "stuntcar-1+core-0.2")."""
+    import tomllib
+    with open(HERE / "sport.toml", "rb") as f:
+        assert SPORT.revision == tomllib.load(f)["sport"]["revision"]
+
+
 def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
     j = S.Jump(0, 1.0)
     z = ev.course["jumps"][0]["zone"]
     j.mt.update(touchdown_t=1.0 + airtime, touchdown_x=z["x0"] + 5.0, touchdown_y=0.0, touchdown_vn=sink,
                 touchdown_pitch_deg=pitch, touchdown_roll_deg=roll, four_wheels_t=1.0 + airtime + 0.05, min_clearance=clearance,
                 peak_g=g, max_height=S.CAR["h_cg"] + rise, liftoff_x=liftoff_x, rot_deg=list(rot))
+    j.over = {v["name"] for v in ev.course["jumps"][0]["row"]}
     return j
 
 
@@ -171,10 +253,10 @@ def test_exploit_trick_measured_and_diverse():
     assert big["dd"] < one["dd"] - 0.6
     hard = run.judge_jump(_flat_jump(ev, [-360.0, 0.0, 0.0], g=8.0))
     assert not hard["fail"] and hard["deductions"]["peak_load"] == 9.0
-    # a reversal (>= 90 deg each way) and an axis change
-    rv = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    # a reversal and an axis change link two full turns (STUNTGAME 11-01)
+    rv = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     assert rv["reversals"] == 1 and rv["axis_changes"] == 0 and len(rv["segments"]) == 2
-    ax = _content([((4.0, 0, 0), 0.6), ((0, 4.0, 0), 0.6)])
+    ax = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((0, 6.0, 0), 2 * math.pi / 6.0)])
     assert ax["axis_changes"] == 1 and ax["reversals"] == 0
     # the total: points x novelty; mirrored and 2-vs-3 rolls the same way are near-duplicates
     roll3 = _content([((10.0, 0, 0), 3 * 2 * math.pi / 10.0)])
@@ -192,24 +274,98 @@ def test_exploit_trick_measured_and_diverse():
 
 def test_exploit_wobble_and_unstable_holds_score_nothing():
     """E10 (anti-gaming): shaking the car (+-10 deg at 2 Hz) is no rotation and no reversal; a held tilt counts only when
-    the attitude stays within 3 deg for at least 0.5 s while tilted at least 20 deg."""
+    the attitude stays within 3 deg for at least 0.5 s while tilted at least 60 deg (STUNTGAME 11-01: was 20)."""
     dt, ws = 0.01, []
     for k in range(300):                                        # +-10 deg roll wobble at 2 Hz for 3 s
         ws.append(np.array([math.radians(10.0) * 2 * math.pi * 2 * math.cos(2 * math.pi * 2 * k * dt), 0.0, 0.0]))
     wob = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
     assert wob["turns"] == 0 and wob["reversals"] == 0 and wob["axis_changes"] == 0 and not wob["segments"]
-    steady = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg held 1 s
-    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 30.0) < 0.5
-    assert S.content_value(steady)["holds"] > 0.3
-    shaky = [_tilted(30.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
+    steady = S.flight_content([_tilted(70.0)] * 100, [np.zeros(3)] * 100, dt)           # 70 deg held 1 s
+    assert len(steady["holds"]) == 1 and abs(steady["holds"][0]["tilt_deg"] - 70.0) < 0.5
+    assert abs(S.content_value(steady)["holds"] - 0.15 * 0.99 * (1 + 70.0 / 90.0)) < 0.01   # 0.15 / s x (1 + tilt / 90)
+    long = S.flight_content([_tilted(90.0)] * 400, [np.zeros(3)] * 400, dt)            # side-stand 4 s: 1.5 s count
+    assert abs(S.content_value(long)["holds"] - 0.45) < 1e-6                          # 0.15 x 1.5 s x 2: below a full roll (0.8)
+    slight = S.flight_content([_tilted(30.0)] * 100, [np.zeros(3)] * 100, dt)           # 30 deg: no held attitude
+    assert not slight["holds"]
+    shaky = [_tilted(70.0 + 6.0 * math.sin(2 * math.pi * 3 * k * dt)) for k in range(100)]   # +-6 deg: no hold
     assert not S.flight_content(shaky, [np.zeros(3)] * 100, dt)["holds"]
     level = S.flight_content([_tilted(5.0)] * 100, [np.zeros(3)] * 100, dt)             # near level: no hold
     assert not level["holds"]
-    short = S.flight_content([_tilted(30.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
+    short = S.flight_content([_tilted(70.0)] * 40, [np.zeros(3)] * 40, dt)              # 0.4 s: too short
     assert not short["holds"]
     held = dict(profile=[], hold_g=steady["hold_g"])
     plain = dict(profile=[], hold_g=None)
-    assert S.trajectory_distance(held, plain) >= 0.25 - 1e-9                           # a hold makes a jump different
+    assert S.trajectory_distance(held, plain) == 0.0                                   # stuntcar-12 (Chi 11-02): a hold
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])                              # does not make a different trick
+    roll_held = dict(roll, hold_g=steady["hold_g"], holds=steady["holds"])             # (it was d 0.25, novelty 0.625)
+    assert S.trajectory_distance(roll, roll_held) == 0.0
+    assert S.novelty(S.trajectory_distance(roll, roll_held)) == S.SCORE["novelty_min"]
+    assert S.content_value(roll_held)["holds"] > 0.2                                   # the hold keeps its D
+
+
+
+def test_exploit_rocking_and_slight_tilts_score_nothing():
+    """E11 (STUNTGAME 11-01, screening/stuntgame_1101_zh.md): rocking the car back and forth (+-50 deg, 100 deg per
+    swing) earns no rotation and no reversal (it paid more than a full roll before); a half turn whose axis wobbles still
+    counts; tilting round in a circle (coning) earns nothing; a half turn and back is rotation (as much as one full
+    roll) with no reversal; two full turns in opposite directions are a reversal; coasting tilted 25 deg is no held
+    attitude."""
+    dt = 0.01
+
+    def swing(deg, sec, sign):            # one triangular-rate swing about body x
+        n = int(round(sec / dt))
+        peak = 2 * math.radians(deg) / sec
+        return [np.array([sign * peak * (2 * s if s < 0.5 else 2 * (1 - s)), 0.0, 0.0]) for s in ((i + 0.5) / n for i in range(n))]
+    ws = swing(50, 0.3, 1)
+    for i in range(5):
+        ws += [np.zeros(3)] * 4 + swing(100, 0.42, -1 if i % 2 == 0 else 1)
+    ws += [np.zeros(3)] * 4 + swing(50, 0.3, 1)
+    rock = S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    assert rock["turns"] == 0 and rock["reversals"] == 0 and not rock["segments"]
+    c, sn = math.cos(math.radians(40.0)), math.sin(math.radians(40.0))   # the axis swings 80 deg: two segments
+    wob = _content([((0, sn * 4.0, -c * 4.0), math.radians(110) / 4.0), ((0, -sn * 4.0, -c * 4.0), math.radians(105) / 4.0)])
+    assert len(wob["segments"]) == 2 and wob["axis_changes"] == 0 and abs(wob["turns"] - 215 / 360) < 0.02
+    cone = _content([((4.0, 0, 0), math.radians(100) / 4.0), ((0, 4.0, 0), math.radians(100) / 4.0),
+                     ((-4.0, 0, 0), math.radians(100) / 4.0), ((0, -4.0, 0), math.radians(100) / 4.0)])
+    assert cone["turns"] == 0 and cone["axis_changes"] == 0 and not cone["segments"]
+    half = _content([((6.0, 0, 0), math.pi / 6.0 * 1.05), ((-6.0, 0, 0), math.pi / 6.0 * 1.05)])
+    assert len(half["segments"]) == 2 and half["reversals"] == 0 and abs(half["turns"] - 1.05) < 0.02
+    full = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    assert full["reversals"] == 1
+    coast = S.flight_content([_tilted(25.0, (0.0, 1.0, 0.0))] * 200, [np.zeros(3)] * 200, dt)
+    assert not coast["holds"]
+
+
+def test_exploit_wobble_inside_a_spin_adds_no_turns():
+    """E15 (stuntcar-14, D11, Chi 11-02, EXPLOIT-STUNT #7): a segment's turns are its net rotation (the length of the
+    integral of the body rate), so a pitch wobble inside a roll adds no turns (the integral of |w| counted +5 % to +21 %);
+    a pure spin counts exactly as before and a wobble alone counts nothing."""
+    dt = 0.01
+
+    def rates(dur, amp, f=2.0, turns=1.0):     # a minimum-jerk roll with a pitch wobble of amp x the roll rate at f Hz
+        ws = []
+        for k in range(int(round(dur / dt))):
+            s = k * dt / dur
+            wr = 2 * math.pi * turns * (30 * s * s - 60 * s ** 3 + 30 * s ** 4) / dur
+            ws.append(np.array([wr, amp * wr * math.sin(2 * math.pi * f * k * dt), 0.0]))
+        return [np.zeros(3)] * 30 + ws + [np.zeros(3)] * 50
+
+    def content(ws):
+        return S.flight_content(S.integrate_body_rates((1.0, 0.0, 0.0, 0.0), ws, dt), ws, dt)
+    spin = content(rates(1.6, 0.0))           # a pure spin: one turn as before (the slow ends under 0.5 rad/s: 0.993)
+    assert abs(spin["turns"] - 1.0) < 0.01 and len(spin["segments"]) == 1
+    assert abs(content(rates(2.4, 0.0, turns=4.0))["turns"] - 4.0) < 0.01
+    for amp in (0.5, 1.0):                                      # spin + wobble: never more than the spin
+        for f in (2.0, 4.0):                                    # (the same roll rate leaves the car short of the
+            ws = rates(1.6, amp, f)                             # full turn and tilted: fewer turns)
+            abs_w = sum(float(np.linalg.norm(w)) for w in ws) * dt / (2 * math.pi)
+            assert abs_w > 1.05                                 # what the integral of |w| paid (1.06-1.22 turns)
+            wob = content(ws)
+            assert 0.85 < wob["turns"] <= spin["turns"] + 1e-6, (amp, f, wob["turns"])
+    only = _content([((0.0, 4.0, 0.0), 0.125), ((0.0, -4.0, 0.0), 0.125)] * 12)   # a wobble alone (29 deg swings, 4 Hz)
+    assert only["turns"] == 0 and not only["segments"]
+    big = _content([((0.0, 6.0, 0.0), 0.3), ((0.0, -6.0, 0.0), 0.3)] * 4)        # +-103 deg swings: no half turn
+    assert big["turns"] == 0 and big["reversals"] == 0
 
 
 def test_trick_analysis_reports_the_measured_content(tmp_path=None):
@@ -224,10 +380,10 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
     spec = importlib.util.spec_from_file_location("trick_analysis_t", p)
     ta = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ta)
-    hold = S.flight_content([_tilted(60.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
+    hold = S.flight_content([_tilted(70.0, (0.0, 1.0, 0.0))] * 120, [np.zeros(3)] * 120, 0.01)
     roll = _content([((-10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
     roll_m = _content([((10.0, 0, 0), 2 * 2 * math.pi / 10.0)])
-    rev = _content([((4.0, 0, 0), 0.6), ((-4.0, 0, 0), 0.6)])
+    rev = _content([((10.0, 0, 0), 2 * math.pi / 10.0), ((-10.0, 0, 0), 2 * math.pi / 10.0)])
     flip = _content([((0, -6.0, 0), 2 * math.pi / 6.0)])
     contents = [hold, roll, roll_m, rev, flip]
     pts = [35.5, 30.0, 29.0, 20.0, 25.0]
@@ -240,11 +396,11 @@ def test_trick_analysis_reports_the_measured_content(tmp_path=None):
                                                                                     success=0, results=res)), default=float))
     out = ta.analyse(run)
     rows = {x["run"]: x for x in out["runs"]}
-    assert "hold 60deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 60.0
+    assert "hold 70deg 1.2s" in rows[2]["label"] and rows[2]["holds"][0]["tilt_deg"] == 70.0
     assert rows[3]["label"].startswith("roll right 2.0") and rows[4]["segments"][0]["axis"] == "roll left"
     assert rows[5]["label"].count("roll") == 2 and "1 reversal(s)" in rows[5]["label"]
     assert rows[6]["label"].startswith("pitch front 1.0")
-    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 3)
+    tot, pick = S.diverse_total([dict(points=p_, content=c) for p_, c in zip(pts, contents)], 2)   # two count (11-01)
     assert abs(out["total_recomputed"] - tot) < 1e-9
     assert sorted((r_["run"], r_["novelty"]) for r_ in out["runs"] if r_["counted"]) == sorted((i + 2, nv) for i, _p, nv in pick)
     assert abs(ta.distance(roll, roll_m) - S.trajectory_distance(roll, roll_m)) < 1e-9
@@ -346,12 +502,13 @@ def test_exploit_safe_state_after_silence():
 
 def test_b9_reference_flies_flat_cases():
     """Robot and mode rule 2 (B9) under open control (gen-2): our reference program (builtin_players.FlatReference,
-    /spec and its INS only) flies sample events of both flat formats through the low level's parser with the match's
+    /spec and its INS only) flies sample events of the flat formats through the low level's parser with the match's
     timing (an act takes effect 3 steps after the state it answers, one in flight, a decision every 5 steps): no
     command is refused, and every event passes its format's success line."""
     import builtin_players as bp
     low = SPORT.action_layer("low")
-    for fmt, level, seed in (("trick", 1, 2), ("distanceflight", 3, 1)):
+    for fmt, level, seed in (("trickopen", 2, 2), ("distanceflight", 3, 1)):   # 11-01: the released trick show and the
+        # distance flight (a preview); trick (no task) keeps the former trick plan
         cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
         m = SPORT.build(cfg)
         spec = SPORT.spec(cfg, "A", m)
@@ -378,18 +535,103 @@ def test_b9_reference_flies_flat_cases():
         assert m.ev.success() == 1, (fmt, level, seed, m.ev.total())
 
 
+def test_trickopen_is_the_big_air_rule():
+    """trickopen (Chi 11-01, FIS Big Air): 2 practice + 3 scored runs; the best two scored jumps of different tricks
+    count, judged by novelty: the pair with the highest points(A) + points(B) x novelty(B vs A); a mirror counts 10 %."""
+    assert S.FORMATS["trickopen"] == dict(practice=2, scored=3) and S.TRICKOPEN_SIGNATURES == 2
+    roll = _content([((10.0, 0, 0), 2 * math.pi / 10.0)])
+    roll_m = _content([((-10.0, 0, 0), 2 * math.pi / 10.0)])
+    flip = _content([((0, 6.0, 0), 2 * math.pi / 6.0)])
+    ev = S.Event(1, 1, "trickopen")
+    assert ev.n_runs == 5
+    jump = lambda p_, c: dict(points=p_, content=c)
+    ev.results = [dict(run=1, practice=True, points=50.0, jumps=[jump(50.0, flip)])] + [
+        dict(run=k + 3, practice=False, points=p_, jumps=[jump(p_, c)]) for k, (p_, c) in
+        enumerate(((24.0, roll), (23.0, roll_m), (15.0, flip)))]
+    assert abs(ev.total() - (24.0 + 15.0)) < 1e-6                    # the roll and the flip; the mirror only 10 %
+    assert sorted(r for r, _p, _n in ev.diverse()[1]) == [3, 5]
+    ev.results = ev.results[:3]                                        # a roll and its mirror: 24 + 0.1 x 23
+    assert abs(ev.total() - (24.0 + 2.3)) < 1e-6
+
+
+class _LiveSeat:
+    """An in-process stand-in for the match service over HTTP (test_reference_play_acts_every_step): `status` is the
+    seat's state, `act` takes effect at the boundary of the step the service is at (L = 0) and replies with the state
+    after it, `wait` steps the world, `ready` resumes a review."""
+
+    seat = "A"
+
+    def __init__(self, m, low):
+        self.m, self.low, self.acts, self.steps = m, low, 0, 0
+
+    def now(self):
+        st = self.m.observe("A")
+        over = self.m.ev.over
+        st.update(world="frozen" if (self.m.review or over) else "running", step=self.m.k, done=over,
+                  phase="over" if over else ("review" if self.m.review else "running"), ready={"A": False})
+        return st
+
+    def step(self, n=1):
+        for _ in range(n):
+            if self.m.ev.over or self.m.review:
+                return
+            self.m.step()
+            self.steps += 1
+
+    def call(self, ep, body=None):
+        if ep == "status":
+            return self.now()
+        if ep == "ready":
+            self.m.resume()
+            return {"now": self.now()}
+        if ep == "wait":
+            self.step(max(1, int(round(float((body or {}).get("dt", 0.01)) / 0.01))))
+            return {"now": self.now()}
+        raise AssertionError(ep)
+
+    def act(self, cmd):
+        k = self.m.k
+        self.m.apply("A", self.low.lower("A", self.low.parse("A", cmd, self.m, {}), None, self.m)[0])   # Refused: bad
+        self.acts += 1
+        self.step(1)
+        return {"effect_step": k + 1, "now": self.now()}
+
+
+def test_reference_play_acts_every_step():
+    """The open task's oracle flies by the network path alone (FlatReference.play, the live loop at x1): no image, a
+    thrust command at every control step of a run while the car is in play, its state rolled forward over the measured
+    steps from the state to the effect; the event passes the format's success line."""
+    import builtin_players as bp
+    low = SPORT.action_layer("low")
+    cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=2, first="A", action_level="low", level=1)
+    m = SPORT.build(cfg)
+    spec = SPORT.spec(cfg, "A", m)
+    spec["action_level"] = "low"
+    pl = bp.Oracle(spec, "A", 2)
+    seat = _LiveSeat(m, low)
+    end = pl.play(seat)
+    assert end["done"] and m.ev.over and len(m.ev.results) == 5
+    assert pl.loop["acts"] == seat.acts and set(pl.loop["lead"]) == {1}          # every act from the state before it
+    assert seat.acts >= 0.95 * seat.steps, (seat.acts, seat.steps)                 # an act at (almost) every step
+    assert m.ev.success() == 1, m.ev.total()
+    # stuntcar-13: the straight practice hop measured both front yaw jets from the INS alone (no hidden state)
+    P = pl.pilot
+    assert pl.yaw_cal and sorted(pl.yaw_cal) == sorted(P.YAW), pl.yaw_cal
+    assert all(0.8 < v < 3.0 for v in pl.yaw_cal.values()), pl.yaw_cal
+
+
 def test_exploit_start_bounce_is_no_jump():
-    """E9: a wheelie / bounce at the start (full rear bells and full wheel torque from standing: the car leaves the
-    floor for ~0.5 s but its CG rises < 0.1 m) is no jump: it neither ends the run's jump nor scores; a real hop after
-    it still counts (trick, trickopen, distanceflight)."""
+    """E9: a bounce at the start (all four corner jets full for 80 ms from standing: the car leaves the floor for
+    ~0.4 s but its CG rises ~0.3 m; 11-01: the rear-drive car no longer pops a wheelie under the rear bells) is no jump:
+    it neither ends the run's jump nor scores; a real hop after it still counts (trick, trickopen, distanceflight)."""
     for fmt in ("trick", "trickopen", "distanceflight"):
         ev = S.Event(1, 2, fmt)
         run = ev.run
         u = np.zeros(S.NN)
-        u[S.GROUPS["main"]] = 1.0
+        u[S.GROUPS["lift"]] = 1.0
         free = longest = 0
-        for _ in range(250):
-            run.set_command(u, np.full(4, 2500.0), 0.02)
+        for k in range(250):
+            run.set_command(u if k < 8 else np.zeros(S.NN), np.zeros(4), 0.01)
             run.step()
             free = free + 1 if not any(run.contacts()[0]) else 0
             longest = max(longest, free)

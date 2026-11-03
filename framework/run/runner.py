@@ -31,6 +31,7 @@ from . import monitor as monmod
 from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
+GRACE_IN_SLACK_S = 300.0      # the default grace (framework/task/defaults.toml timing.grace_s) WAIT_SLACK_S covers
 WAIT_SLACK_S = 900.0          # beyond the wall cap: the world's own finalisation (replay check) and the grace period
 T0_WAIT_DEFAULT_S = 1800.0    # the start barrier's wait when the TaskSpec does not say (gen-1 START_TIMEOUT_S)
 
@@ -188,6 +189,22 @@ class Runner:
                    for r in pre.get("checks") or [])
 
     # ------------------------------------------------------------------ one Run
+    @staticmethod
+    def _level(fixture: dict) -> str | None:
+        """The opponent level this Run plays, when the Fixture fixes one: its RCB_LEVEL override, else the level of
+        its hidden seed's cell (hidden-pool/match/l4/3 -> "4"); None otherwise."""
+        lv = (fixture.get("overrides") or {}).get("RCB_LEVEL")
+        if lv not in (None, ""):
+            return str(lv)
+        seed = fixture.get("seed") or {}
+        if seed.get("kind") != "dev" and seed.get("ref"):
+            try:
+                level = tasks.parse_hidden_ref(seed["ref"])[2]
+            except ValueError:
+                return None
+            return None if level is None else str(level)
+        return None
+
     def _seed_env(self, fixture: dict, task) -> dict:
         seed = fixture["seed"]
         if seed["kind"] == "dev":
@@ -234,6 +251,14 @@ class Runner:
             if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
                 cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
         cap = self._snapshot_cap(fixture, task) if persistent else None
+        feed = {}
+        if persistent and self.options.get("series_feed", "on") != "off":
+            # PERSISTFEED (Chi 11-02): each seat's previous match, its statistics and recording, as information
+            # (framework/run/series_feed.py); written under the Run's series/ and sealed with its evidence
+            from . import series_feed  # noqa: PLC0415
+            feed = series_feed.prepare(fixture, self.store, self.runs_dir, rec.dir / "series", log=self.log)
+            if feed:
+                self.log(f"{rec.run_id}: previous-match feed for seat(s) {', '.join(sorted(feed))}")
         world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
                                                 separators=(",", ":"))
         # a competition's fixture (option `competition`, its eo-competition/1 definition): the brief composed into
@@ -249,7 +274,7 @@ class Runner:
                     grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
                                   else task.grace_s),
                     inject=inject, hooks=hooks, options=self.options,
-                    controllers=ckpt.config(task, self.runs_dir, self.options))
+                    controllers=ckpt.config(task, self.runs_dir, self.options), series_feed=feed)
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
@@ -272,6 +297,9 @@ class Runner:
         fxmod.save(fixture, run_dir / "fixture.json")   # the Run directory is self-contained: sealed as evidence
         try:
             req = task.requirements(persistent)
+            level = self._level(fixture)                   # core 0.5.13: the platform seat sized for this Run's level
+            if level is not None:
+                req["level"] = level
             if persistent:
                 req.update(snapshot_quota=self._snapshot_cap(fixture, task), snapshot_store=str(self.store.root))
             pre = self.backend.check(rec.run_id, req, ents, task=task, mode=mode, carry_in=cin)
@@ -611,7 +639,9 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     plus the world's finalisation and the grace period."""
     timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
     t0_wait = ((timing.get("start_barrier") or {}).get("t0_wait_s")) or T0_WAIT_DEFAULT_S
-    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S
+    # WAIT_SLACK_S holds the default grace (300 s); a longer one (a persistent Task's post-match window) adds the rest
+    extra = max(0.0, float(timing.get("grace_s") or 0) - GRACE_IN_SLACK_S)
+    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S + extra
 
 
 def continuity_for_host(fixture: dict, paths: dict, cap: int | None, warn_at: float | None = None) -> dict:
