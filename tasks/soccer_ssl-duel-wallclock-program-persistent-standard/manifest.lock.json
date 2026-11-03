@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d9e605ec2e010d8364ffac7f1b60cc5c6e383332d2b1e0f6925dc29bca179446",
+   "digest": "sha256:dc217277af86aa793af26279f31bc05871c365badcd9f78b92b30750b96e8563",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:25705b3ba032c2216e9ba01a469db06704049729c1408f5ea6ffc164a1a0b0bf",
+   "digest": "sha256:4953ab9d1ced6a2b0a4abf500730014f4dfa5b305a226940162957b61c742d2f",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6345d81290107fd9debad177ab8bd8ceb7c10d837eb50396da134e31f44edc5f",
+   "digest": "sha256:57b3b773d05f3792ba86793554121f41c84555d362756bb935f5a57d99c48433",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -30,7 +30,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3b38fc32c0236b451dbb9702c1b46f5db0fbf8df3d331960e56f57a949b3598c",
+   "digest": "sha256:d34e8296283a3b0d8012878d806f87db55b5fe437f2bf1a710bab6d4f88f2f19",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:6fa7c514fbb9e68b3a87f565f03182c5fb3be4958cd4f15e7ce3c7f381cf8b66",
+   "source": "sha256:bca4179a3868ad194044b0920e33235b35c4938e707d0b03e3ac91f143ca481d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

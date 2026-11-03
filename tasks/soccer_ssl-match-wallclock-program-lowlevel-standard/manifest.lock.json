@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1bb106acec7531217e7d378ef6a88554f9797d28fe724cb1a8e56c57ad8248e7",
+   "digest": "sha256:d4d7d73a246163fc3267bba662c1f6dce9c725386d09ba0cdddb499e125dcfe0",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:8ef07e307b44c483a55c81acb35da99ec19d6a1b181422b396d4807db0e75340",
+   "digest": "sha256:c1a3568192dd7581b204f3317c21401ace12c0fbe0f5f3255542a92177462d62",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:deb18a6dc42b49c7ce24a25bf41ba38d42e96e36e3615d5f8fd079e63a6d634d",
+   "digest": "sha256:310b7d4b48fed11550e5cd881293148931463d0c9769940d94b38bc68190b058",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:f07f54cfcc942bd77ce8b1b8e9be35b0894d5044a81580f51ececff72569f781",
+   "digest": "sha256:51a9569e66ed47859d68a0aa25d95808663aadba63cf66d6d3d21d3064afa3b7",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:913183360b9e6cc9c4b6b884c727f558555ced1de1471cacd54fbe1d66135632",
+   "digest": "sha256:edff953e5fe00f79e74dc735938f25136a479f4f7ec96fd60745541768ed264a",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -93,7 +93,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -141,7 +141,7 @@
   },
   "legacy_task_id": "soccer_ssl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6fa7c514fbb9e68b3a87f565f03182c5fb3be4958cd4f15e7ce3c7f381cf8b66",
+   "source": "sha256:bca4179a3868ad194044b0920e33235b35c4938e707d0b03e3ac91f143ca481d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

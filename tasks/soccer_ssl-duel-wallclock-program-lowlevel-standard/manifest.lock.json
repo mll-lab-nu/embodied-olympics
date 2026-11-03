@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1bf1af23eb4c44a35dc742df9f404ccf96057d635fc496af8a8544d9db4b39c0",
+   "digest": "sha256:387b96568ab3690a9180eba2b0e4fbac49c63616680e248666e12d2a1bb854b9",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:9e1d48b6467cf8927070659fddaad97c875a7b09349f17d70642d416c621b67f",
+   "digest": "sha256:2146a16b809aaff165dfe0f94d05bf19a5590b79a569912217faec9b2d16a1cb",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a04929a003a3853a58fe491feb113be61c9100b661b6fd7fadda5237eea3c354",
+   "digest": "sha256:98335d41e2fa2d5629f8d3f421af9084b5f5e649a64e57d3d6ce5487f1b5be4c",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -28,14 +28,14 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:1f3affddd49eb683b82147e8f03720998077baace628e522bd56d5bf54d63d6b",
+   "digest": "sha256:9c08b7c5f30591b302f71e27adb8498348c6389176c1630034d382d3eba84d9b",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a73a60ba0b825f5e2e31548abdc510150b1a7b008e507469eeb29b9048e37369",
+   "digest": "sha256:32c6e1fb366478bf93a50492cc6f6ecfdda5b82ae5bb144730fb1675a700a63d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -99,7 +99,7 @@
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
     "path": "integrity.tolerance",
-    "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T055316-a1e789/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at ec68935ee595 (stub-load seats, dev seed 1)"
+    "source": "sports/soccer_ssl/fullload.json: ADHOC-20261103T171458-69a600/run-1 on gcp c4d-highcpu-96 slot (3 L3 domains, 48 vCPU, AMD EPYC 9B45) at 0c47cc8780f6 (stub-load-practice seats: full load + Sumatra practice on both seats, dev seed 1; SSLKEEPER 11-03)"
    },
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:6fa7c514fbb9e68b3a87f565f03182c5fb3be4958cd4f15e7ce3c7f381cf8b66",
+   "source": "sha256:bca4179a3868ad194044b0920e33235b35c4938e707d0b03e3ac91f143ca481d",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7c0bed22ea8a67e27a71b7ec2681cfdfd5d13ab0ee435834c79a65f77f2ecda",
+   "digest": "sha256:910fb65419053819d0fa24cca3cca68892ee015c614c98c0fc7a782bda802c88",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:32c990fb4af3ddc09e07b592cb6f644a3119d55ce040f9d5f9ad0b9a454a579e",
+   "digest": "sha256:12097f4a3e2195fafc0bcffd8c7574402412ebff1d7f4d684925efcdeeb4b42e",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,19 +14,19 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c885c98a8e33a2c7adea55ac4a3d58c8b2873cd0a9512a5a76c93e81db445daf",
+   "digest": "sha256:b3b4b482979b85ba002bbeebd5d947ec766343a37527394fb6a82aa13ecc1519",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:e954dc12d91d3f0322c9cc38cd10650d484399032ef9352b12620df57b8ad1e1",
+   "digest": "sha256:9fa54b28ee186820b5eef6cc44588e5a0c2400dbee46f0d4f9ac6d570631db21",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e4882347e44a7b903c7bf7378b88647047a8acb217dfda6f142db5458033c63b",
+   "digest": "sha256:86a1f647ed999bc3785796516c5b6b5f2494d794ee4bd0d272569a746d0e6495",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "the decided defaults (FWSPEC-4, 10-21), held under the legal full load of this Task on the official machine class",
