@@ -597,6 +597,9 @@ def test_screening_frames_are_as_old_as_a_match_delivers_them():
             want = [int(hist[max(0, len(hist) - 1 - b)]["k"]) for b in reversed(RF.VIEW_BACK)]
             assert steps == want and steps[-1] <= m.g.k - lat, (m.g.k, steps, want)
     assert m.g.k >= 2 * lat and raw is not None
+
+
+def test_trained_players_keep_their_timing():
     """Option 1 (tennis_g1-6, 2026-10-31): every trained player schedules its commands 2 control steps after the state
     it decided on, the timing its networks were fine-tuned for: the platform's levels (LEVELS delay_steps, tested in
     test_platform_levels_at_seat_parity) and our reference program on the seat (TrainedReference.DELAY_STEPS, its own
