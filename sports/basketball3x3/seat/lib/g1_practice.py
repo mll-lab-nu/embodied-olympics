@@ -1,15 +1,25 @@
 """A practice simulator of your robot alone (the toolkit, /opt/ro/lib/g1_practice.py): the G1 of the match
 (/opt/ro/g1_robot_only.xml) standing on a floor, with the ball, driven by the same joint-level commands as in the match
 and executed by the same code: the robot library itself (/opt/ro/bodies: the rig, the open-control arbiter
-bodies/control/opencontrol.py with the match's gains mode, FALCON on the legs as the optional walking service, the
-motor curves of bodies/servo.py; the walker's warm start after a placement as the match's referee does it: _Arbiter),
-with this sport's hands and ball (the numbers: /opt/ro/lib/g1_spec.json, also in the
-game's /spec). It is not the match's simulator: no court, no hoop, no other robot, no referee. Deterministic.
+bodies/control/opencontrol.py with the match's gains mode, the motor curves of bodies/servo.py), with this sport's
+hands and ball (the numbers: /opt/ro/lib/g1_spec.json, also in the game's /spec). It is not the match's simulator: no
+court, no hoop, no other robot, no referee. Deterministic.
+
+No walking or balance controller (this toolkit has none, and none is offered to your program in the match, not even
+at a placement): as in the match, every placement (reset, sync) holds every joint where it is put by plain joint PD (no
+gravity compensation, no feed-forward, no balance term) at the placement hold's gains (the interface's default gains:
+the legs at Unitree's deployment PD, the waist and the arms at Unitree's walking-deployment gains, #417; g1_spec.json
+placement_hold) until your commands replace it; the rig's leg-policy slot is empty (_NoWalker: it computes nothing).
+The commands follow the match's rules: walk, joints with walk and release are refused (NO_WALKER). Measured in the match
+world: with the hold alone a placed robot sinks and falls in about 1.3 s (the rest pose) and the check ball's holder
+(its right arm in the carry pose with the ball) in about 1.1 s. In the match nobody lifts a fallen robot during live
+play (falls rule D); here a fall ends the run (reset()).
 
     from g1_practice import Practice
     P = Practice()                         # standing at the origin facing +x, the ball in the closed right hand
     P.act({"type": "joints", "q": rows_of_29, "kp": .., "kd": .., "grip": [[0.42, "right", "open"]]})
-    P.act({"type": "plan", "groups": ["arms"], "q": rows, "kp": 300, "kd": 6, "grip": [[0.42, "right", "open"]]})
+    P.act({"type": "plan", "groups": ["legs", "arms"], "q": rows, "kp": 300, "kd": 6,
+           "grip": [[0.42, "right", "open"]]})
     P.step(50)                             # 50 world steps of 20 ms (commands take effect at the next step)
     P.state()                              # the robot's own state, as in the match's observation (the joints as
                                            # the joint sensors report them: Practice(sensing_seed=None) for exact)
@@ -19,11 +29,11 @@ game's /spec). It is not the match's simulator: no court, no hoop, no other robo
     P.arb, P.rig, P.m, P.d                 # the arbiter (OpenArbiter), the rig, the MuJoCo model and data
 
 Commands (as in the match; a refused command returns {"refused": reason} and changes nothing):
-    joints   {"q": 29 or 17 targets (one row or rows), "walk", "qd", "tau", "kp", "kd", "grip"}: OpenArbiter.command
-             (saturated at the ranges and speed limits, counted: P.arb.saturation())
-    walk     {"v": [vx, vy, wz]}: FALCON takes the legs at once
-    plan     {"groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand, state]]}
-    release  {"group": "legs" | "waist" | "arms"}
+    joints   {"q": 29 or 17 targets (one row or rows), "qd", "tau", "kp", "kd", "grip"}: OpenArbiter.command (saturated
+             at the ranges and speed limits, counted: P.arb.saturation()); a walk is refused (17 targets: the legs keep their hold)
+    plan     {"groups": [some of legs, waist, arms], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand,
+             state]]}
+    release  refused (the body's hold has gravity compensation: not offered in the match)
     grip     {"left": "open" | "close", "right": "open" | "close"}
 An opening hand (a grip command or a command's grip event) lets the ball go hand.open_latency_s later (the match's
 hand); Practice(jitter_seed=...) adds a game's opening jitter.
@@ -32,7 +42,9 @@ Differences from the match (documented, small): the robot's links touch only the
 pairs, as in the match: an arm is stopped by the torso, the hip or the other arm); with the floor and the ball only the
 feet and the hands' boxes touch (in the match the links also touch the ball, other robots and, in a fall, the floor: a
 fall here is only the pelvis below fall_pelvis_z_m, and the robot is not made limp); the ball's flight here has the
-match's drag, Magnus and rolling forces and its floor and robot contacts (g1_spec.json ball), but no hoop.
+match's drag, Magnus and rolling forces and its floor and robot contacts (g1_spec.json ball), but no hoop. Placements
+hold the robot by plain joint PD here as in the match (the same release and the same pelvis from the same commands, from
+the placement on).
 """
 
 from __future__ import annotations
@@ -58,33 +70,47 @@ from bodies import load_body  # noqa: E402
 from bodies.control.opencontrol import OpenArbiter  # noqa: E402
 
 GROUP_ORDER = ("legs", "waist", "arms")
+# the match's refusal (plugin.py NO_WALKER: the same text)
+NO_WALKER = ("no walking or balance controller is given (walker none): walk, joints with walk and release are "
+             "refused; drive every joint yourself with joint targets or plans")
 
 
-class _Arbiter(OpenArbiter):
-    """The match's arbiter: OpenArbiter with the walker's warm start after a placement (g1_spec.json open_control
-    walker_warm_start; the match's world.RobotArbiter): the walker's first step after a reset fills its observation
-    history with that step's frame, as if the robot had stood there (without it the zero history of a fresh start
-    turns a standing robot by about 0.1 rad in its first second)."""
+class _NoWalker:
+    """The rig's leg-policy slot, empty: this toolkit has no walking or balance controller. It keeps the placed stance
+    (body.toml [legs] stance: the body's own numbers, the stance the match's referee places a robot in) and computes
+    nothing; it never drives the legs here (every placement gives the legs to your commands)."""
 
-    def __init__(self, rig, gains, feedforward, warm_start, sensing=None):
-        self.warm_start, self._warm = bool(warm_start), False
-        super().__init__(rig, gains=gains, feedforward=feedforward, sensing=sensing)
+    def __init__(self, decl):
+        L = decl["legs"]   # g1-7: no walker's parameter file in this toolkit (body.load_decl merges none)
+        self.default = np.array(L["stance"][:12], float)
+        self.kp, self.kd = np.array(L["kp"], float), np.array(L["kd"], float)
+        self.targets = self.default.copy()
 
-    def reset(self, d, legs="walk"):
-        super().reset(d, legs)
-        self._warm = self.warm_start
+    def reset(self):
+        self.targets = self.default.copy()
 
-    def _walk_targets(self, d):
-        if self._warm and self.k_walk % 2 == 0:
-            self._warm = False
-            pol, rig, G = self.rig.policy, self.rig, self.GROUPS
-            if all(hasattr(pol, a) for a in ("frame", "history", "history_len")):
-                j, v = rig.fqadr, rig.fvadr
-                jq, jqd = self.measured(d)  # the joint sensors' reading (the exact state right after a placement)
-                f, _ = pol.frame(d.qpos[j + 3 : j + 7], d.qvel[v + 3 : v + 6], jq, jqd,
-                                 self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])
-                pol.history = np.tile(f, pol.history_len)
-        super()._walk_targets(d)
+    def step(self, *args):
+        return self.default.copy()
+
+    def state(self):
+        return np.zeros(0)
+
+
+def _rig(m):
+    """The robot library's G1 rig (bodies/unitree_g1/body.py G1Rig) with an empty leg-policy slot: the library imports
+    a walker's module and reads its parameters when it builds a rig (body.walker_class; none of them is in this
+    toolkit), so _NoWalker stands in for one (the path of a walker with its own gains, as AGILE's, which reads no
+    walker file) while the rig is built; the rig then reports walker "none"."""
+    import bodies.unitree_g1.body as g1
+
+    orig = g1.walker_class
+    g1.walker_class = lambda walker: _NoWalker
+    try:
+        rig = load_body("unitree_g1").rig(m, "", hand=None, walker="agile")
+    finally:
+        g1.walker_class = orig
+    rig.walker = "none"
+    return rig
 
 
 class Practice:
@@ -156,9 +182,9 @@ class Practice:
         self.joints = S["joints"]
         self.G = {g: np.array(ix) for g, ix in S["groups"].items()}
         O = S["open_control"]
-        self.rig = load_body("unitree_g1").rig(m, "", hand=None, walker=O["walker"])
+        self.rig = _rig(m)
         sense = None if sensing_seed is None or O.get("sensing") is None else (int(sensing_seed), 0)
-        self.arb = _Arbiter(self.rig, O["gains"], O["feedforward"], O.get("walker_warm_start", False), sense)
+        self.arb = OpenArbiter(self.rig, gains=O["gains"], feedforward=O["feedforward"], sensing=sense)
         assert list(self.arb.JOINTS) == list(self.joints)
         self.qadr, self.vadr, self.aid = self.arb.qadr, self.arb.vadr, self.arb.aid
         self.per_world = int(round(S["physics"]["world_step_s"] / S["physics"]["control_dt_s"]))
@@ -182,15 +208,16 @@ class Practice:
 
     # ------------------------------------------------------------------ setup
     def reset(self, ball="right", arms=None, x=0.0, y=0.0, yaw=0.0):
-        """Standing at (x, y) facing yaw as the match's referee places a robot (FALCON fresh on the legs, the waist and
-        the arms held by the body); arms: 14 angles (default: the rest pose, the carry pose for the arm holding the
-        ball, as the check ball's holder); ball: "right" / "left" (in that closed hand) or None (on the floor, 3 m
-        ahead)."""
+        """Standing at (x, y) facing yaw as the match's referee places a robot (every joint held there by plain joint
+        PD at the placement hold's gains, no walker); arms: 14 angles (default: the rest
+        pose, the carry pose for the arm holding the ball, as the check ball's holder); ball: "right" / "left" (in that
+        closed hand) or None (on the floor, 3 m ahead)."""
         m, d = self.m, self.d
         mujoco.mj_resetData(m, d)
         self.rig.place(d, self.rig.rest, pos=(x, y, self.S["standing_pelvis_z"]), yaw=yaw)
         mujoco.mj_kinematics(m, d)
-        self.arb.reset(d)
+        self.arb.reset(d, legs="agent")
+        self._plain_hold(d.qpos[self.qadr])
         A = self.G["arms"]
         if arms is not None or ball in ("left", "right"):
             a = np.array(d.qpos[self.qadr[A]] if arms is None else arms, float)
@@ -218,24 +245,40 @@ class Practice:
             self._attach(h, instant=True)
         mujoco.mj_forward(m, d)
 
+    def _plain_gains(self):
+        """The placement hold's gains in the joint order (kp, kd): the interface's default gains (OpenArbiter open_kp /
+        open_kd: the legs at Unitree's deployment PD, the waist and the arms at Unitree's walking-deployment gains), the match's
+        world.RobotArbiter.plain_gains."""
+        return self.arb.open_kp.copy(), self.arb.open_kd.copy()
+
+    def _plain_hold(self, q, groups=GROUP_ORDER):
+        """The groups held at q (29 values) by plain joint PD at the placement hold's gains (no gravity compensation,
+        no feed-forward), as the match's referee holds a placed robot (world.RobotArbiter.plain_hold)."""
+        arb = self.arb
+        kp, kd = self._plain_gains()
+        q = np.asarray(q, float)
+        for g in groups:
+            ix = arb.GROUPS[g]
+            arb.plans[g] = dict(Q=q[ix][None].copy(), QD=None, TAU=None, i=0, kp=kp[ix].copy(), kd=kd[ix].copy(),
+                                clip=True, take=False, platform="plain:placement")
+            arb._set_owner(g, "plan", "placement: plain joint PD (no walker)")
+            arb.q_a[ix] = arb.q_b[ix] = q[ix]
+            arb.kp[ix], arb.kd[ix] = kp[ix], kd[ix]
+            arb.bias_mask[ix] = False
+            arb.ff[ix] = 0.0
+            arb.qd_des[ix] = 0.0
+
     def _hold_arms(self, q):
-        """The arms held at q by the body (owner hold: the servo gains with gravity compensation), as the match's
-        referee holds the check ball's carry pose."""
-        arb, ix = self.arb, self.arb.GROUPS["arms"]
-        arb.plans.pop("arms", None)
-        arb.q_a[ix] = arb.q_b[ix] = np.asarray(q, float)
-        arb.kp[ix], arb.kd[ix] = arb.servo_kp[ix], arb.servo_kd[ix]
-        arb.bias_mask[ix] = True
-        arb.ff[ix] = 0.0
-        arb.qd_des[ix] = 0.0
-        arb._set_owner("arms", "hold", "placed")
+        """The arms held at q (14 values) by the plain hold, as the match's referee holds the check ball's carry pose."""
+        full = self.arb.q_b.copy()
+        full[self.arb.GROUPS["arms"]] = np.asarray(q, float)
+        self._plain_hold(full, groups=("arms",))
 
     def sync(self, state):
         """Set the practice robot to an observed state (the observation's robot object): its pose and velocities, its
-        joints and their targets (held where they are: the waist and the arms by the body, the legs by FALCON), the
-        ball in the hand that holds it (else lying 3 m ahead). FALCON's memory is not observable and starts fresh: a
-        rehearsal from a synced state is exact (up to the observation's rounding) for the joint groups your commands
-        hold."""
+        joints and their targets (held at their targets by the plain hold: the placement hold's gains, which may
+        differ from your commands' gains), the ball in the hand that holds it (else lying 3 m ahead). A rehearsal from
+        a synced state is exact (up to the observation's rounding) for the joint groups your commands hold."""
         hand = state.get("ball_hand") if state.get("has_ball") else None
         p = state["pose"]
         self.reset(ball=None, arms=np.array(state["joints"]["q"], float)[self.G["arms"]], x=p["x"], y=p["y"],
@@ -248,8 +291,8 @@ class Practice:
         d.qpos[self.qadr] = state["joints"]["q"]
         d.qvel[self.vadr] = state["joints"]["dq"]
         tgt = np.array(state["joints"]["target"], float)
-        arb.q_a[:] = arb.q_b[:] = tgt
         arb.walker_q = tgt[self.G["legs"]].copy()
+        self._plain_hold(tgt)  # every group held at its target by the plain hold
         mujoco.mj_forward(self.m, d)
         self.rig.sync(d)
         if hand in ("left", "right"):
@@ -354,19 +397,17 @@ class Practice:
         arb, d = self.arb, self.d
         t = cmd.get("type")
         why = None
+        if t == "walk" or (t == "joints" and cmd.get("walk") is not None) or t == "release":
+            return {"refused": NO_WALKER}
         if t == "joints":
             why = arb.command(d, **{k: cmd.get(k) for k in ("q", "walk", "qd", "tau", "kp", "kd")})
             if why is None:
                 self._schedule(cmd.get("grip"))
-        elif t == "walk":
-            why = arb.walk(d, cmd.get("v"))
         elif t == "plan":
             why = arb.plan(d, list(cmd.get("groups") or []), cmd.get("q"), cmd.get("qd"), cmd.get("tau"),
                            cmd.get("kp"), cmd.get("kd"))
             if why is None:
                 self._schedule(cmd.get("grip"))
-        elif t == "release":
-            why = arb.release(d, cmd.get("group"))
         elif t == "grip":
             self.grip_events = []
             for h, side in enumerate(("left", "right")):
@@ -451,7 +492,8 @@ class Practice:
 
     def state(self) -> dict:
         """The robot's own state with the match observation's keys (robot object): pose, velocity, imu, joints (q, dq,
-        tau, target), owners, plans, walk, walker, saturated, palms, has_ball, ball_hand, hands, fallen; plus t."""
+        tau, target), owners, plans, walk, walker (none: offered false), saturated, palms, has_ball, ball_hand,
+        hands, fallen; plus t."""
         d, arb = self.d, self.arb
         quat = d.qpos[self.fq + 3 : self.fq + 7]
         w, x, y, z = quat
@@ -473,7 +515,7 @@ class Practice:
             owners=dict(arb.owner),
             plans={g: dict(rows=len(p["Q"]), done=int(p["i"])) for g, p in arb.plans.items()},
             walk=dict(command=arb.cmd.tolist(), requested=arb.cmd_req.tolist()),
-            walker=dict(name=self.rig.walker, active=arb.owner["legs"] == "walk", targets=arb.walker_q.tolist()),
+            walker=dict(name="none", offered=False, active=False, targets=None),  # no walker here (match: walker none)
             saturated=sorted(self.saturated, key=self.joints.index),
             palms=dict(left=d.site_xpos[self.palm[0]].tolist(), right=d.site_xpos[self.palm[1]].tolist()),
             has_ball=self.holder_hand is not None,

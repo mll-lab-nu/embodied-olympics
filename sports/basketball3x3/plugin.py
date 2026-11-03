@@ -7,8 +7,9 @@ six Unitree G1 of the robot library. Three formats on one world:
           channel)
 One track is published, the Engineer track (sport.toml [modes.low] official = "open"): open joint-level control; a
 player gets its robots' model, every joint through the robot library's open-control arbiter with the real limits,
-FALCON's released walking policy as an optional walking service whose use is recorded, and a public toolkit (the robot
-library itself, an IK library, a practice simulator), and develops the sport's skills itself; no skill is given. A
+and a public toolkit (the robot library itself, an IK library, a practice simulator, the GPU training kit); nothing
+else (low-15, STANDARDS C4 of 2026-11-03): no walking, balance, hold or get-up controller for its robots, not even at a
+placement (world.py: the seat's robots are the world's plain robots), and develops the sport's skills itself. A
 throw skill of its own (/app/output/skill/throw.py) is optional: if the final program directory holds one, it is
 evaluated after the match as a diagnostic, reported separately, never scored.
 
@@ -27,13 +28,21 @@ The four groups of contract ②:
   observation  observe(): the own robot's state (a coach seat: its three robots', "robots"), the referee's information,
                the team's events of the current unit; no ball or other robot coordinates; cameras(): each own robot's
                head camera (the G1's D435i colour stand-in; a coach seat: three tiles head1, head2, head3)
-The match record (final_fields): per robot the walking service's use (walker_usage) and the saturated targets; the
-task's walking service for the entrants (walker: a task may offer none, task_walker) and its refusals.
+The match record (final_fields): per robot the walking service's use (walker_usage: 0 for a seat's robot) and the
+saturated targets; the entrants' walking service (walker: none, task_walker) and its refusals (walker_refused); the
+world steps each seat robot spent on the platform's plain-PD hold, by why (plain_hold_steps: placement, exit) and the
+exit's holds (plain_holds); with fall rule D the get-ups (getting_up). A seat's robots never have FALCON
+(World(plain=...)): every placement holds each joint where the referee put it by plain joint PD at the interface's
+default gains (world.RobotArbiter.plain_hold) until the player's commands replace it; silence keeps the commands in
+force (hold_last); on exit every joint holds its last target by plain PD. The walk command, a joints command's walk
+and release (any group: the body's hold has gravity compensation) are refused. The FALCON-offered path (falcon_legs_steps,
+safe_action stands / parks) is kept for in-process studies only (MatchConfig.params walker = the sport's walker).
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import threading
 import tomllib
@@ -71,7 +80,7 @@ ROBOT_SPEC = json.loads(open(os.path.join(HERE, "seat", "lib", "g1_spec.json")).
 OPP = "opponent"  # the platform's scripted team (format match)
 LEVELS = tuple(int(x) for x in DECL["formats"]["match"]["levels"])  # its levels (coach.py: development opponents, 2026-10-27)
 DEFAULT_LEVEL = 2  # MatchConfig.level unset (RO_LEVEL empty): level 2, as soccer_hsl
-PRIVATE_EVENTS = ("fall", "get_up", "catch", "release", "slip", "refused")
+PRIVATE_EVENTS = ("fall", "get_up", "got_up", "catch", "release", "slip", "refused")
 CAMERA = dict(name="head", width=480, height=360)  # the head_left camera of bodies/unitree_g1 (58 deg vertical)
 # The live service's request limit (core/http.py: a POST body of at most 64 KiB; larger: HTTP 400 "request too large",
 # nothing done), stated to the players (the owner 2026-10-31; sport.toml [spec] requests says the same): a full command
@@ -108,7 +117,7 @@ SCHEMA = {
             "len": 3,
             "unit": "[m/s, m/s, rad/s]",
             "doc": "optional: the walking service's command [vx, vy, wz] (the legs to FALCON from the next step; "
-            "with 29 targets their leg values are then ignored)",
+            "with 29 targets their leg values are then ignored; refused where no walking service is offered)",
         },
         "qd": {"type": "vector or rows", "unit": "rad/s", "doc": "optional velocity targets (q's shape, or one row)"},
         "tau": {
@@ -134,7 +143,8 @@ SCHEMA = {
             "frame [vx forward, vy left, wz counter-clockwise], held until replaced; clipped to the G1's real joystick "
             "range and FALCON's training range ([-0.8, 0.8] x [-0.5, 0.5] x [-1, 1]), no rate limit (as Unitree's "
             "deployment); FALCON stands below 0.2 m/s and, with no speed, below 0.2 rad/s; the legs go to FALCON at "
-            "once (the waist and the arms stay yours or held)",
+            "once (the waist and the arms stay yours or held); refused where no walking service is offered "
+            "(the Engineer seat: no walking or balance controller is given)",
         },
     },
     "plan": {
@@ -166,7 +176,9 @@ SCHEMA = {
         "group": {
             "type": "enum",
             "values": ["legs", "waist", "arms"],
-            "doc": "the legs to FALCON (at once: a walk of 0), the waist / the arms held by the body where they are",
+            "doc": "the legs to FALCON (at once: a walk of 0), the waist / the arms held by the body where they are; "
+            "refused where no walking service is offered (every group: no walker, and the body's hold has gravity "
+            "compensation)",
         }
     },
     "grip": {
@@ -186,18 +198,32 @@ SILENCE_S = 2.0
 STAND = {"type": "walk", "v": [0.0, 0.0, 0.0]}
 PARK = {"type": "park"}
 
-# The walking service of a task (the owner's test matrix, 2026-10-28: FALCON offered or not x the CPU or the GPU tier).
-# [modes.low] walker is the sport's; a [[tasks]] entry's walker = "none" offers the entrant no walking service: its
-# walk, a joints command's walk and release legs are refused (400, NO_WALKER, counted per robot in final_fields
-# walker_refused) and its robots' observation shows no walker targets. The platform's own actions keep FALCON: every
-# placement (check ball, get-up) starts with it holding the robot standing until the player commands the legs, the
-# safe action stands a silent seat's robots on it and a side that left is parked on it (never zero torque), and the
-# scripted team of the match format plays as it does everywhere. The refusal is in the action layer (RobotLayer.parse,
-# never replayed), so the world, its replay and its digest are the same as with the walker offered.
+# The entrants' walking service (low-15, STANDARDS C4 of 2026-11-03: no walking policy in an Engineer seat): none.
+# [modes.low] seat_walker = "none" is every task's (a [[tasks]] entry's walker overrides it; none does). The walk
+# command, a joints command's walk and release (any group) are refused in the action layer (400, NO_WALKER, counted per
+# robot in final_fields walker_refused; RobotLayer.parse, never replayed), the action layer offers neither (seat_schema:
+# core's [seat.low] policies check), and the world holds the seat's robots by plain PD only (World(plain=...)): no
+# FALCON at a placement, in the safe action (hold_last) or on exit (plain PD at the gains in force). [modes.low] walker
+# (FALCON on the legs) is the scripted team's, and the entrants' only in in-process studies (MatchConfig.params walker).
 WALKERS = (W.WALKER, "none")
-NO_WALKER = ("no walking service in this task (walker none): walk, joints with walk and release legs are refused; "
-             "drive the legs with 29 joint targets or a legs plan")
+NO_WALKER = ("no walking or balance controller is given (walker none): walk, joints with walk and release are "
+             "refused; drive every joint yourself with joint targets or plans")
+LEGS_CAUSES = ("placement", "safe_action", "exit", "player")  # why FALCON has an entrant robot's legs (final_fields)
+HOLD_CAUSES = ("placement", "exit")  # why the platform's plain hold holds a seat robot (final_fields)
 TASK_WALKER = {str(t["id"]): t["walker"] for t in DECL.get("tasks", []) if t.get("id") and t.get("walker") is not None}
+SEAT_WALKER = str(DECL["modes"]["low"].get("seat_walker", "none"))  # the entrants' walking service (C4: none)
+
+
+def seat_schema(offered: bool) -> dict:
+    """SCHEMA as a seat's action layer offers it (game spec, the plugin facts' actions): a seat without the walking
+    service (walker none: every Engineer seat since low-15) has no walk and no release command and no joints walk
+    field (core's [seat.low] policies check, Chi 10-31: a seat that lists no FALCON cannot be offered `walk`); parse()
+    still refuses them (NO_WALKER, counted walker_refused)."""
+    if offered:
+        return SCHEMA
+    out = {k: v for k, v in SCHEMA.items() if k not in ("walk", "release")}
+    out["joints"] = {k: v for k, v in SCHEMA["joints"].items() if k != "walk"}
+    return out
 
 
 def _task_ids() -> tuple[str, ...]:
@@ -221,7 +247,7 @@ def task_walker(cfg) -> tuple[str, str]:
         val, src = p, "params"
     else:
         tid = next((x for x in _task_ids() if x in TASK_WALKER), None)
-        val, src = (TASK_WALKER[tid], f"task {tid}") if tid else (W.WALKER, "sport")
+        val, src = (TASK_WALKER[tid], f"task {tid}") if tid else (SEAT_WALKER, "sport")
     if val not in WALKERS:
         raise ValueError(f"walker must be one of {list(WALKERS)}, not {val!r} ({src})")
     return val, src
@@ -254,10 +280,14 @@ class BasketballMatch(MatchBase):
         self.cfg = cfg
         first = str(cfg.first or "A")[:1]
         self.first = first if first in W.TEAMS else "A"
+        # the task's walking service for the entrant's commands (task_walker: FALCON offered, or none); a seat's
+        # robots in a task without it are the world's plain robots (no FALCON at any time: World(plain=...))
+        self.walker, self.walker_from = task_walker(cfg)
+        plain = () if self.walker != "none" else tuple(r for s in cfg.seats for r in robots_of(s))
         # core 0.5.2: a fixture that allows a draw (MatchConfig.draws = sport.toml [tiebreaks] draw_after, "points"): a
         # level score at the end is a draw (the world's end_reason "draw", no winner, no coin)
         self.w = W.World(seed=int(cfg.seed), first=self.first, stream=lambda name: stream(cfg, name),
-                         draws=bool(getattr(cfg, "draws", None)))
+                         draws=bool(getattr(cfg, "draws", None)), plain=plain)
         self.dt = W.CONTROL_DT
         self.forfeited = None
         self._kin, self._kin_lock = None, threading.Lock()
@@ -270,9 +300,17 @@ class BasketballMatch(MatchBase):
         self.platform_team = next((t for t in W.TEAMS if not set(W.TEAM_ROBOTS[t]) & seated), None)
         self.level = self._level(cfg) if self.platform_team else None
         self.scripted = None
-        # the task's walking service for the entrant's commands (task_walker: FALCON offered, or none) and its refusals
-        self.walker, self.walker_from = task_walker(cfg)
-        self.walker_refused: dict = {}
+        self.walker_refused: dict = {}  # the refusals of the walking service (walker none)
+        # the platform's safe action (sport.toml [safe_action.engineer]) per entrant robot: stands (on silence, STAND
+        # issued) and parks (on exit); and the world steps in which FALCON had an entrant robot's legs, by why (the
+        # placement's hold until the player's first command, the safe action, a side that left, the player's walk)
+        self.entrant_robots = tuple(r for s in cfg.seats for r in robots_of(s) if r not in plain)  # the FALCON-offered path (studies)
+        self.safe_action = {"stands": {}, "parks": {}}
+        self.falcon_steps = {r: dict.fromkeys(LEGS_CAUSES, 0) for r in self.entrant_robots}
+        self.plain_steps = {r: dict.fromkeys(HOLD_CAUSES, 0) for r in plain}  # world steps on the plain hold
+        self.plain_holds = {"exit": {}}  # the exit's plain holds per robot
+        self.legs_cause = dict.fromkeys(self.entrant_robots, "placement")
+        self.placed_seen = {r: self.w.placements[r] for r in self.entrant_robots}
         # core 0.4.7 (core/parity.py): the seat's timing the scripted team plays under (MatchConfig.timing, the Host's;
         # else sport.toml: L, the camera latency; core 0.5.0: no D)
         self.seat_timing = parity.seat_timing(cfg, DECL)
@@ -330,8 +368,8 @@ class BasketballMatch(MatchBase):
         st = self.w.self_state(robot)
         if self.walker_offered(seat):
             st["walker"]["offered"] = True
-        else:
-            st["walker"] = {**st["walker"], "offered": False, "targets": None}
+        else:  # no walker at all for this robot (FALCON never runs for it)
+            st["walker"] = {"name": "none", "active": False, "targets": None, "offered": False}
         return st
 
     def robot(self, seat, entity=None) -> str:
@@ -357,6 +395,7 @@ class BasketballMatch(MatchBase):
     # ---------------------------------------------------------------- world
     def step(self):
         self._silence()
+        self._count_falcon()
         n = len(self.w.events)
         self.w.advance()
         if self.w.done and self.scripted is not None:  # the scripted team's process ends with the match
@@ -370,11 +409,33 @@ class BasketballMatch(MatchBase):
         if self.silence_k is None or w.stopped or w.done:
             return
         for seat, k0 in self.last_cmd_k.items():
-            if w.k - k0 < self.silence_k:
+            if w.k - k0 < self.silence_k or not self.walker_offered(seat):  # no walker: hold_last (nothing issued)
                 continue
             for r in robots_of(seat):
                 if r not in self.stood[seat] and self._stand(r):
                     self.stood[seat].add(r)
+
+    def _placed(self, r):
+        """A new placement of entrant robot r (World.placements: a check ball, a get-up) since we last looked: FALCON
+        holds it standing until the player's first command (the cause "placement")."""
+        n = self.w.placements[r]
+        if n != self.placed_seen[r]:
+            self.placed_seen[r], self.legs_cause[r] = n, "placement"
+
+    def _count_falcon(self):
+        """The world step about to run: each entrant robot whose legs FALCON has, counted by why (falcon_legs_steps;
+        the commands due and the safe action of this boundary already applied); each plain robot on the platform's
+        plain hold (a group's plan is the platform's: from a placement until the player's commands replace it, or
+        from the exit), by why (plain_hold_steps)."""
+        w = self.w
+        for r in self.entrant_robots:
+            self._placed(r)
+            if w.arbs[w.idx[r]].owner["legs"] == "walk":
+                self.falcon_steps[r][self.legs_cause[r]] += 1
+        for r, c in self.plain_steps.items():
+            why = w.arbs[w.idx[r]].on_platform_hold()
+            if why:
+                c[why.split(":", 1)[1]] += 1
 
     def _stand(self, r) -> bool:
         """Robot r stood on the walking policy (True: done, or it stands already, or it is down: a fallen robot is
@@ -391,13 +452,17 @@ class BasketballMatch(MatchBase):
         if arb.owner["legs"] == "walk" and not np.any(arb.cmd_req):
             return True
         w.command(r, dict(STAND))
+        if r in self.legs_cause:  # an entrant robot: one use of the safe action (final_fields safe_action stands)
+            self._placed(r)
+            self.safe_action["stands"][r] = self.safe_action["stands"].get(r, 0) + 1
+            self.legs_cause[r] = "safe_action"
         return True
 
     def state_digest(self):
         return self.w.state_sha()
 
     def schema(self, seat):
-        return SCHEMA
+        return seat_schema(self.walker_offered(seat))
 
     def apply(self, seat, cmd):
         w = self.w
@@ -405,8 +470,16 @@ class BasketballMatch(MatchBase):
             if w.stopped or w.done:
                 return {"rejected": "the world is stopped"}  # the check ball places them standing anyway
             for r in robots_of(seat):
-                if w.fallen[r] is None:
+                if (w.fallen[r] is None or w.rule_d) and r in self.plain_steps:  # every joint holds its last target by plain
+                    arb = w.arbs[w.idx[r]]  # PD at the gains in force (no feed-forward, no walker; never zero torque)
+                    arb.plain_hold(w.d, W.PLAIN_HOLD + ":exit", q=arb.q_b, gains=(arb.kp.copy(), arb.kd.copy()))
+                    self.plain_holds["exit"][r] = self.plain_holds["exit"].get(r, 0) + 1
+                elif w.fallen[r] is None:
                     w.command(r, dict(STAND))
+                    if r in self.legs_cause:  # final_fields safe_action parks
+                        self._placed(r)
+                        self.safe_action["parks"][r] = self.safe_action["parks"].get(r, 0) + 1
+                        self.legs_cause[r] = "exit"
             return {"parked": [int(r[1]) for r in robots_of(seat)]}
         if seat in self.last_cmd_k:
             self.last_cmd_k[seat], self.stood[seat] = w.k, set()
@@ -418,6 +491,12 @@ class BasketballMatch(MatchBase):
         if why:
             return {"rejected": why}
         out = w.command(robot, low)
+        if robot in self.legs_cause and "refused" not in out and (
+            low.get("type") == "walk" or low.get("walk") is not None
+            or (low.get("type") == "release" and low.get("group") == "legs")
+        ):  # the player's own walk (a task with the walking service): FALCON has the legs at its request
+            self._placed(robot)
+            self.legs_cause[robot] = "player"
         return {"robot": int(robot[1]), **out}
 
     # ---------------------------------------------------------------- the platform side (format match)
@@ -700,6 +779,22 @@ class BasketballMatch(MatchBase):
             # (without it, walker_usage counts only the platform's standing: placements, the safe action, on exit)
             "walker": {"entrants": self.walker, "from": self.walker_from},
             "walker_refused": dict(sorted(self.walker_refused.items())),
+            # the platform's safe action per entrant robot (stands: a silent seat's robots stood on FALCON after
+            # SILENCE_S; parks: a side that left) and the world steps in which FALCON had each entrant robot's legs, by
+            # why (placement: from a placement to the player's first command; safe_action; exit; player: its walk)
+            "safe_action": {"stands": dict(sorted(self.safe_action["stands"].items())),
+                            "parks": dict(sorted(self.safe_action["parks"].items())), "silence_s": SILENCE_S},
+            "falcon_legs_steps": {r: dict(v) for r, v in sorted(self.falcon_steps.items())},  # FALCON-offered seats
+            # the world steps each seat robot spent on the platform's plain-PD hold (no FALCON), by
+            # why: placement (a placement or a get-up, until the player's commands replace the hold), exit; and the
+            # exit's holds; walker_usage shows FALCON's share (0 for these robots)
+            "plain_hold_steps": {r: dict(v) for r, v in sorted(self.plain_steps.items())},
+            "plain_holds": {"exit": dict(sorted(self.plain_holds["exit"].items()))},
+            # falls rule D ([modes.low] fall_rule): nobody lifts a fallen robot during live play (either team);
+            # per robot: got_up = times it got up by itself, down_s = world time spent down before that or the next
+            # check ball (falls: stats)
+            **({"getting_up": {r: {"got_up": w.getups[r], "down_s": round(w.down_k[r] * W.CONTROL_DT, 2)}
+                               for r in w.robots}} if w.rule_d else {}),
             "saturation": {r: w.saturation(i) for i, r in enumerate(w.robots)},
             "forfeit": None
             if not self.forfeited
@@ -768,7 +863,8 @@ class RobotLayer(SchemaLayer):
     its robot ("entity", or "robot" as an alias): one of its own team's."""
 
     def schema(self, match, seat):
-        return SCHEMA
+        offered = getattr(match, "walker_offered", None)  # (the evaluator's solo world: the sport's walker)
+        return seat_schema(offered is None or offered(seat))
 
     def parse(self, seat, body, match, ctx):
         if not isinstance(body, dict) or body.get("type") not in SCHEMA:
@@ -858,9 +954,7 @@ class RobotLayer(SchemaLayer):
         if ent is not None or len(getattr(match, "entities", lambda s: ())(seat)) > 1:  # robot(seat) only)
             cmd["entity"] = robot[1]  # a coach seat's act names its robot (the core's admission key)
         offered = getattr(match, "walker_offered", None)  # (the evaluator's solo world: the sport's walker)
-        if offered is not None and not offered(seat) and (
-            t == "walk" or "walk" in cmd or (t == "release" and cmd["group"] == "legs")
-        ):
+        if offered is not None and not offered(seat) and (t == "walk" or "walk" in cmd or t == "release"):
             refused = getattr(match, "walker_refused", None)
             if refused is not None:
                 refused[robot] = refused.get(robot, 0) + 1
@@ -942,10 +1036,22 @@ class Basketball3x3:
             "the optional walking service: FALCON's released policy on the legs (" + W.WALKER + "), its use recorded "
             "(walker_usage, not scored)"
             if offered
-            else "no walking service for your commands in this task (walker none): FALCON's released policy ("
-            + W.WALKER + ") only holds your robots standing at the platform's placements (check ball, get-up) until "
-            "you command their legs, in the safe action and on exit; your walk, a joints command's walk and release "
-            "legs are refused"
+            else "nothing is given for your robots: no walking, balance, hold or get-up controller, not even at a "
+            "placement; your commands drive every joint. At every check ball (the start and every stoppage's restart) "
+            "the referee places all six robots standing and holds every joint of yours where it put it by plain joint "
+            "PD at the default gains (no gravity compensation, no balance term; the legs at Unitree's deployment PD, "
+            "the waist and the arms at Unitree's walking-deployment gains: robot placement_hold) until your commands "
+            "replace it; with that hold alone a placed G1 sinks and falls in about 1.1-1.3 s. " + (
+                "Falls (rule D): during live play nobody lifts a fallen robot, yours or the scripted team's; a fallen "
+                f"robot of yours stays yours (your commands keep running; it is up again when its pelvis is at least "
+                f"{W.UP_Z:g} m high, its trunk within {math.degrees(W.UP_TILT):.0f} degrees of vertical and no body "
+                "link touches the floor) or stays down until the next check ball"
+                if m.w.rule_d else
+                f"Falls: a fallen robot is stood up where it lies {W.GETUP_S:g} s later and held there by the same "
+                "plain PD"
+            ) + ". "
+            "Silent, your robots keep the commands in force; if your side leaves, every joint holds its last target "
+            "by plain PD. The scripted team (format match) walks on FALCON's released policy, the platform's"
         )
         return {
             "team": team,
@@ -958,12 +1064,17 @@ class Basketball3x3:
                 else "3v3, one robot per seat"
             ),
             "act": (
-                '{"type": "joints", "q": 29 or 17 targets (one row or rows), "walk": [vx, vy, wz], "qd": .., '
-                '"tau": .., "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | {"type": "walk", "v": [vx, vy, wz]} | '
-                '{"type": "plan", "groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., '
-                '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
-                '{"type": "grip", "left": open|close, "right": open|close}'
-                + ("" if offered else "; in this task walk, a joints command's walk and release legs are refused")
+                (
+                    '{"type": "joints", "q": 29 or 17 targets (one row or rows), "walk": [vx, vy, wz], "qd": .., '
+                    '"tau": .., "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | {"type": "walk", "v": [vx, vy, wz]} | '
+                    '{"type": "plan", "groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., '
+                    '"grip": [[t_s, hand, state]]} | {"type": "release", "group": G} | '
+                    if offered else
+                    '{"type": "joints", "q": 29 or 17 targets (one row or rows), "qd": .., "tau": .., "kp": .., '
+                    '"kd": .., "grip": [[t_s, hand, state]]} | {"type": "plan", "groups": [...], "q": rows, '
+                    '"qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand, state]]} | '
+                )
+                + '{"type": "grip", "left": open|close, "right": open|close}'
                 + "; " + REQUEST_DOC
             ),
             "request_max_bytes": REQUEST_MAX_BYTES,
@@ -1090,7 +1201,13 @@ class Basketball3x3:
                 "loose_ball_s": W.LOOSE_S,
                 "held_ball": f"nobody holds the ball for loose_ball_s, or it rests on the ring, the bracket or the "
                 f"board for {W.LODGED_S:g} s: a held ball, the end of the check ball (D11)",
-                "fall": f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s",
+                "fall": (f"pelvis below {W.FALL_Z} m or a body link on the floor. Rule D: during live play "
+                         "nobody lifts a fallen robot, on either team: yours stays your program's and is up again when "
+                         f"its pelvis is at least {W.UP_Z} m high, its trunk within "
+                         f"{math.degrees(W.UP_TILT):.0f} degrees of vertical and no body link touches the floor; the "
+                         "scripted team's lies limp; every check ball places all six robots standing"
+                         if m.w.rule_d else
+                         f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s"),
                 "hand": "D18 (sport.toml): the Dex3-1 stand-in, with the Dex3-1's 0.71 kg in each hand (the wrist-yaw "
                 "link with the hand: 0.795 kg; /spec robot); a closed hand takes a ball whose centre comes "
                 f"within {W.REACH_M:.3f} m of its palm point moving at most {W.CATCH_VREL} m/s relative "

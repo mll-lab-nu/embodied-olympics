@@ -24,6 +24,7 @@ checks that the committed files are what this writes):
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -41,6 +42,13 @@ MODEL = HERE / "seat" / "g1_robot_only.xml"
 MESHES = HERE / "seat" / "meshes"
 LICENSES = HERE / "seat" / "LICENSES"
 SPEC = HERE / "seat" / "lib" / "g1_spec.json"
+NO_CONTROLLER = (
+    "nothing is given for your robot (STANDARDS C4): no walking or balance controller, no hold service and no get-up, "
+    "not even at a placement: every check ball places your robot standing and holds every joint there by plain joint "
+    "PD at the default gains (placement_hold: with them alone the robot sinks and falls in about 1.1-1.3 s) until your "
+    "commands replace it; nobody lifts a fallen robot during live play (falls_rule_d); walk, a joints command's walk "
+    "and release are refused"
+)
 
 
 def robot_only_xml() -> tuple[str, list[Path]]:
@@ -102,7 +110,7 @@ def robot_only_xml() -> tuple[str, list[Path]]:
     return ET.tostring(root, encoding="unicode") + "\n", sorted(files[n] for n in used)
 
 
-def spec() -> dict:
+def _spec_falcon() -> dict:
     """The robot's low-level numbers, from the match's own objects (a solo world)."""
     w = W.World(mode="solo")
     arb = w.arbs[0]
@@ -230,6 +238,67 @@ def spec() -> dict:
         "carry_right_arm": list(W.CARRY_R),
         "standing_pelvis_z": 0.793,
     }
+
+
+def spec() -> dict:
+    """The robot's numbers as the Engineer seat has them (low-15, STANDARDS C4: no walker for a seat's robots; the
+    game spec's robot): _spec_falcon() without a walker the player could command (open_control walker none), the
+    placement hold's law and gains (world.RobotArbiter.plain_gains: the interface's default gains) instead of FALCON's
+    numbers, and the falls rule (world.FALL_RULE)."""
+    s = _spec_falcon()
+    arb = W.World(mode="solo").arbs[0]
+    F = W.B.decl["walk"]["falcon"]
+    oc = dict(s["open_control"])
+    for k in ("walker", "walker_warm_start"):
+        oc.pop(k, None)
+    oc.update(walker="none", walker_offered=False, walker_rule=NO_CONTROLLER)
+    s["open_control"] = oc
+    s["hold_gains"] = {**s["hold_gains"], "law": "a held group (owner hold: the scripted team's waist and arms, the "
+                       "carry pose of its check ball): tau = kp (q_target - q) - kd qd + the gravity and Coriolis "
+                       "torques of the robot's model (qfrc_bias); never used for your robot (release is refused; its "
+                       "placements hold every joint by plain PD: placement_hold)"}
+    hold_kp, hold_kd = W.RobotArbiter.plain_gains(arb)
+    out = {}
+    for k, v in s.items():
+        if k == "walker":   # FALCON's numbers: the scripted team's, not the seat's
+            out["placement_hold"] = {
+                "law": "at every placement (a check ball: the start and every check ball after a made basket or a "
+                "stoppage place all six robots standing, fallen or not) each joint is held where the referee put it "
+                "by plain joint PD: tau = kp (q_target - q) - kd qd on the joint sensors' reading, no gravity "
+                "compensation, no feed-forward, no balance term, no walker, until your commands replace it group by "
+                "group; if your side leaves, each joint holds its last target by plain PD at the gains in force",
+                "kp": [float(x) for x in hold_kp],
+                "kd": [float(x) for x in hold_kd],
+                "gains": "the interface's default gains (open_control pd: the legs at Unitree's deployment PD, the "
+                "waist and the arms at Unitree's walking-deployment gains); with them alone a placed robot sinks and "
+                "falls in about 1.3 s (the check ball's holder, its arm in the carry pose with the ball, in about "
+                "1.1 s)",
+                "placed_stance": [float(x) for x in F["default_angles"]],
+            }
+            continue
+        out[k] = v
+        if k == "fall_pelvis_z_m" and W.FALL_RULE == "D":
+            out["falls_rule_d"] = {  # world.py rule D
+                "up_pelvis_z_m": W.UP_Z,
+                "up_trunk_tilt_deg": round(math.degrees(W.UP_TILT), 3),
+                "law": "a robot has fallen when its pelvis is below fall_pelvis_z_m or a body link touches the floor; "
+                "during live play nobody lifts it (either team): yours stays your program's (your commands keep "
+                "running) and is up again when its pelvis is at least up_pelvis_z_m high, its trunk within "
+                "up_trunk_tilt_deg of vertical and no body link on the floor; the scripted team's lies limp; every "
+                "check ball (the start, and after every made basket or stoppage) places all six robots standing",
+            }
+    return _no_falcon_words(out)
+
+
+def _no_falcon_words(o):
+    """The seat's spec says nothing of FALCON (the scripted team's walker): a group taken over from a hold."""
+    if isinstance(o, dict):
+        return {k: _no_falcon_words(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_no_falcon_words(v) for v in o]
+    if isinstance(o, str):
+        return o.replace("from FALCON or a hold", "from a hold").replace("the legs are FALCON's or yours", "every joint is yours")
+    return o
 
 
 def main():

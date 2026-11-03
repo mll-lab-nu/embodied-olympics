@@ -81,7 +81,8 @@ TEAM_FOUL_PENALTY, PENALTY_POINTS = 7, 1  # team fouls (FIBA 3x3 Art. 15: from a
 # fouled team keeps the ball: its check ball replayed, or the next one is its own anyway); a double foul gives none
 SHOT_CLOCK_S = 12.0  # FIBA 3x3 Art. 7 (low-10: D3, 24 s, dropped; study C 5: a clear-and-shoot possession on the
 # official floor takes 8.5-10.5 s at the G1's 2 m/s, Unitree)
-FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20)
+FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20;
+# FALL_RULE "D", a world with plain robots: nobody is lifted during live play, the next check ball places everyone)
 TRAVEL_M = 1.0  # D19: once its dribble has ended, a holder's pelvis more than this from where it stopped: travelling
 DRIBBLE_START_M = 0.15  # D19: walking with the ball is dribbling (the G1 has no dribble): a holder that walks (its
 # walking command non-zero) or whose pelvis gets this far from where it took the ball is dribbling ...
@@ -262,6 +263,26 @@ WARM_START = bool(_LOW.get("walker_warm_start", True))  # the walker's observati
 # bodies/sensing.py's parity rule); "off": the exact state (comparisons only)
 SENSING = str(_LOW.get("sensing", "match"))
 LIMP_KD = 2.0  # a fallen robot's joints: no stiffness, this damping (N m s / rad)
+# The Engineer seat's robots are "plain" (low-15, STANDARDS C4 of 2026-11-03: the seat gets environments and general
+# libraries only, no walking or balance policy; World(plain=...): every seat robot): FALCON never runs for a plain
+# robot, not at a placement, not in the shadow. Every placement (each check ball; a get-up when FALL_RULE is "getup")
+# holds each joint where the referee put it by plain joint PD (tau = kp (q_target - q) - kd qd: no gravity
+# compensation, no feed-forward, no balance term) at PLAIN_GAINS = the interface's default gains (OpenArbiter open_kp /
+# open_kd: the legs at Unitree's deployment PD, the waist and the arms at Unitree's walking-deployment gains, #417), as
+# tennis_g1 holds its seat robot and badminton_g1's JointArbiter a placed robot: alone it lets a placed G1 sink and fall
+# in about 1.1-1.3 s (test_placement_hold_alone_falls_and_nobody_lifts); the player's commands replace the hold. The
+# scripted team (format match) keeps FALCON on its legs (a world scripted opponent: the platform's side).
+# Falls ([modes.low] fall_rule): "D" (rule D, badminton_g1's D10, Chi 10-30): in a world with plain robots nobody lifts
+# a fallen robot during live play, on either team: a plain robot stays its program's (no limp, its commands keep
+# running) and gets up by itself (upright: the pelvis at least UP_Z high, the trunk within UP_TILT of vertical, no fall
+# body on the floor) or stays down; a FALCON robot (the scripted team) lies limp; every check ball (the start, every
+# stoppage's restart) stands up and places all six robots, fallen or not (D5, D20). "getup": as before low-15, the
+# referee stands a fallen robot up where it lies GETUP_S later (a plain robot on the plain hold again).
+FALL_RULE = str(_LOW.get("fall_rule", "D"))
+if FALL_RULE not in ("D", "getup"):
+    raise ValueError(f"[modes.low] fall_rule must be D or getup, not {FALL_RULE!r}")
+PLAIN_HOLD = "plain"
+UP_Z, UP_TILT = 0.60, math.radians(34.0)  # rule D: up again (badminton_g1 robot.py UP_Z, UP_TILT)
 N_JOINTS = 29  # the G1's actuated joints (the arbiter's order: legs 12, waist 3, arms 14)
 
 
@@ -277,16 +298,52 @@ class RobotArbiter(OpenArbiter):
     standing there, as if it had stood there all along: low-8's own FALCON port did the same): 0.02 rad in 1 s. Only at a
     reset: the walker keeps its own history when it takes the legs back from the player (it runs in the shadow)."""
 
-    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START, sensing=None):
+    def __init__(self, rig, gains="capped", feedforward=True, warm_start=WARM_START, sensing=None, plain=False):
         self.warm_start = bool(warm_start)
         self._warm = False
+        self.plain = bool(plain)  # an Engineer seat's robot: no walker ever (plain_hold)
         super().__init__(rig, gains=gains, feedforward=feedforward, sensing=sensing)
 
     def reset(self, d, legs="walk"):
-        super().reset(d, legs)
-        self._warm = self.warm_start
+        super().reset(d, "agent" if self.plain else legs)
+        self._warm = self.warm_start and not self.plain
+        if self.plain:
+            self.plain_hold(d, PLAIN_HOLD + ":placement")
+
+    def plain_gains(self):
+        """PLAIN_GAINS in the arbiter's joint order (kp, kd): the interface's default gains (open_kp / open_kd: the legs
+        at Unitree's deployment PD, the waist and the arms at Unitree's walking-deployment gains, #417), checked against
+        the simulator's stability bound (kp_max; kd_max is infinite with the implicit damping)."""
+        kp, kd = self.open_kp.copy(), self.open_kd.copy()
+        if (kp > self.kp_max + 1e-9).any() or (kd > self.kd_max + 1e-9).any():
+            raise ValueError("the plain hold's gains exceed the simulator's stability bound")
+        return kp, kd
+
+    def plain_hold(self, d, why, q=None, gains=None):
+        """Every joint held at q (default: where it is) by plain joint PD (no gravity compensation, feed-forward or
+        walker) at `gains` (default PLAIN_GAINS), each group a one-row plan of the player's side marked as the
+        platform's hold (plans[g]["platform"] = why: the match record's plain_hold_steps); the player's next command
+        for a group replaces it."""
+        kp, kd = self.plain_gains() if gains is None else gains
+        q0 = d.qpos[self.qadr].copy() if q is None else np.asarray(q, float).copy()
+        for g, ix in self.GROUPS.items():
+            self.plans[g] = dict(Q=q0[ix][None], QD=None, TAU=None, i=0, kp=np.asarray(kp, float)[ix].copy(),
+                                 kd=np.asarray(kd, float)[ix].copy(), clip=True, take=False, platform=why)
+            self._set_owner(g, "plan", why)
+        self.q_a[:] = self.q_b[:] = q0
+        self.kp[:], self.kd[:] = kp, kd
+        self.qd_des[:] = 0.0
+        self.ff[:] = 0.0
+        self.bias_mask[:] = False
+        self.cmd_req = np.zeros(3)
+
+    def on_platform_hold(self):
+        """The platform's plain hold this robot is on (a group's plan is the platform's), else None."""
+        return next((P["platform"] for P in self.plans.values() if P.get("platform")), None)
 
     def _walk_targets(self, d):
+        if self.plain:  # FALCON never runs for a plain robot (its memory stays as reset; no shadow targets)
+            return
         if self._warm and self.k_walk % 2 == 0:  # the walker's first policy step after the reset
             self._warm = False
             pol, rig, G = self.rig.policy, self.rig, self.GROUPS
@@ -314,8 +371,22 @@ class RobotArbiter(OpenArbiter):
             self._set_owner(g, "hold", "fallen")
 
     def hold_arms(self, d, q):
-        """The arms held (owner hold, the body's servo gains with gravity compensation) at q (14 values)."""
+        """The arms held (owner hold, the body's servo gains with gravity compensation) at q (14 values); a plain
+        robot's by plain PD at the placement hold's gains (plain_gains: the platform's hold, no gravity compensation)."""
         ix = self.GROUPS["arms"]
+        if self.plain:
+            P = self.plans.get("arms") or {}
+            kp, kd = self.plain_gains()
+            self.plans["arms"] = dict(Q=np.asarray(q, float)[None].copy(), QD=None, TAU=None, i=0, kp=kp[ix].copy(),
+                                      kd=kd[ix].copy(), clip=True, take=False,
+                                      platform=P.get("platform") or PLAIN_HOLD + ":placement")
+            self.q_a[ix] = self.q_b[ix] = np.asarray(q, float)
+            self.kp[ix], self.kd[ix] = kp[ix], kd[ix]
+            self.bias_mask[ix] = False
+            self.ff[ix] = 0.0
+            self.qd_des[ix] = 0.0
+            self._set_owner("arms", "plan", "placed (plain)")
+            return
         self.plans.pop("arms", None)
         self.q_a[ix] = self.q_b[ix] = np.asarray(q, float)
         self.kp[ix], self.kd[ix] = self.servo_kp[ix], self.servo_kd[ix]
@@ -347,11 +418,12 @@ def jdefault(o):
     return o.tolist() if hasattr(o, "tolist") else str(o)
 
 
-def scene_xml(robots=ROBOTS, lod="standard") -> str:
+def scene_xml(robots=ROBOTS, lod="standard", court=True) -> str:
     """The MJCF of the court with `robots` (library G1s, prefix "<name>_"): each hand gets the Dex3-1's mass
     (dex3_inertials), a massless collision box and its palm site (the Dex3-1 stand-in, D18); the ball's grip
     constraints; the ball's explicit contact pairs. The robots' contact bits are set on the compiled model
-    (contact_bits)."""
+    (contact_bits). court=False: the floor and the robots only (no ball, hoop or lines: the GPU twin's model,
+    seat/make_twin.py; the match always has court=True)."""
     if len(robots) > 6:
         raise ValueError("at most 6 robots (contact bits)")
     root = ET.fromstring(
@@ -373,8 +445,9 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
         condim="3",
         rgba=C.WOOD,
     )
-    for e in ET.fromstring(f"<w>{C.world_xml()}</w>"):
-        wb.append(e)
+    if court:
+        for e in ET.fromstring(f"<w>{C.world_xml()}</w>"):
+            wb.append(e)
     for k, r in enumerate(robots):
         x = 2.0 + 0.6 * k
         B.mount(root, f"{r}_", (x, 3.5, 0.0), 0.0, hand=None, lod=lod, accent=TEAM_RGBA[r[0]], head_pitch=HEAD_PITCH,
@@ -400,10 +473,11 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
             ET.SubElement(
                 wy, "site", name=f"{r}_{side}_palm", pos=" ".join(map(str, PALM[side])), size="0.01", group="5"
             )
-    root.append(ET.fromstring(f"<contact>{C.contact_xml()}</contact>"))
+    root.append(ET.fromstring(f"<contact>{C.contact_xml() if court else ''}</contact>"))
     for r in robots:  # self-collision (bodies/selfcollision.py, body.toml [self_collision]), the hands' boxes included
         SC.add_pairs(root, self_collision_plan(root, f"{r}_"))
-    root.append(ET.fromstring(f"<equality>{C.equality_xml(robots)}</equality>"))
+    if court:
+        root.append(ET.fromstring(f"<equality>{C.equality_xml(robots)}</equality>"))
     act = root.find("actuator")
     root.remove(act)
     root.append(act)
@@ -467,12 +541,15 @@ def contact_bits(m, robots=ROBOTS):
 
 
 class World:
-    def __init__(self, seed=1, first="A", stream=None, mode="3v3", lod="standard", draws=False):
+    def __init__(self, seed=1, first="A", stream=None, mode="3v3", lod="standard", draws=False, plain=()):
         """stream(name) -> numpy Generator (core.rng.stream bound to the match config); mode: a key of MODES ("solo":
         one robot, no referee: the skill tests); draws: the match's fixture allows a draw (core 0.5.2 MatchConfig.draws,
-        sport.toml [tiebreaks] draw_after = "points"): a level score at the end is a draw, no coin is tossed."""
+        sport.toml [tiebreaks] draw_after = "points"): a level score at the end is a draw, no coin is tossed; plain: the
+        robots that never have FALCON (the Engineer seats' robots; their placements hold them by plain PD)."""
         self.seed, self.first, self.mode = int(seed), first, mode
         self.draws = bool(draws)
+        self.plain = frozenset(plain)
+        self.rule_d = bool(self.plain) and FALL_RULE == "D"  # falls rule D: nobody lifts during live play
         self.robots = MODES[mode]
         self.team_robots = {t: tuple(r for r in self.robots if r[0] == t) for t in TEAMS}
         self.game = mode == "3v3"
@@ -502,6 +579,7 @@ class World:
         self.rim_geoms = {m.geom(f"rim{i}").id for i in range(C.RIM_SEGMENTS)}
         self.oob_geoms = {m.geom(n).id for n in ("pole", "pole_arm")}
         self.floor = m.geom("floor").id
+        self.torso = [m.body(f"{r}_torso_link").id for r in self.robots]  # rule D: upright()
         self.geom_robot, self.fall_geom = {}, {}
         for i, r in enumerate(self.robots):
             pre = f"{r}_"
@@ -535,6 +613,8 @@ class World:
         self.reviewed, self.units = 0, 0  # stoppages reviewed so far (D23); units ended (the reviewed ones + the end)
         self.stopped, self.done, self.winner, self.end_reason = None, False, None, None
         self.fallen = {r: None for r in self.robots}
+        self.down_k = {r: 0 for r in self.robots}  # rule D: world steps each robot spent down during live play
+        self.getups = {r: 0 for r in self.robots}  # rule D: times a robot got up by itself
         self.hands = np.zeros((len(self.robots), 2), bool)  # closed?
         self.grip_events = {r: [] for r in self.robots}  # (physics step, hand index, closed?)
         self.holder, self.ball_hand = None, None
@@ -593,6 +673,8 @@ class World:
         self.sat_total = np.zeros((len(self.robots), len(SAT_KINDS), N_JOINTS), dtype=np.int64)  # the match's
         # saturations before the current placement (per kind and joint; the arbiter's own count restarts at a reset)
         self.sat_step = [set() for _ in self.robots]  # the joints saturated in the current world step
+        self.placements = {r: 0 for r in self.robots}  # each robot's placements so far (the match record's
+        # falcon_legs_steps: FALCON holds a placed robot standing until its player's first command; plugin.py)
         for i, r in enumerate(self.robots):
             self.place(r, 2.0 + 0.6 * i, 3.0, 0.0, fresh=True)
         if self.game:
@@ -602,19 +684,22 @@ class World:
 
     def place(self, name, x, y, yaw, fresh=False):
         """Robot `name` standing at (x, y) facing yaw: the arms at rest, FALCON fresh on the legs (the walker holds it
-        standing until its player commands the legs), the waist and the arms held by the body."""
+        standing until its player commands the legs), the waist and the arms held by the body; a plain robot: every
+        joint held there by plain joint PD (RobotArbiter.plain_hold), no walker."""
         i = self.idx[name]
         rig = self.rigs[i]
         rig.place(self.d, rig.rest, pos=(x, y, 0.793), yaw=yaw)
         mujoco.mj_kinematics(self.m, self.d)
         if fresh or self.arbs[i] is None:
             sense = None if self.sense_seed is None else (self.sense_seed, int(name[1]) - 1)
-            self.arbs[i] = RobotArbiter(rig, gains=GAINS, feedforward=FEEDFORWARD, sensing=sense)
+            self.arbs[i] = RobotArbiter(rig, gains=GAINS, feedforward=FEEDFORWARD, sensing=sense,
+                                        plain=name in self.plain)
         else:
             a = self.arbs[i]
             self.owner_logs[i] += a.owner_log
             self.sat_total[i] += a.sat_counts
         self.arbs[i].reset(self.d)
+        self.placements[name] = self.placements.get(name, 0) + 1
         self.hands[i] = False
         self.grip_events[name] = []
         self.fallen[name] = None
@@ -916,6 +1001,12 @@ class World:
     def height(self, i):
         return float(self.d.qpos[self.rigs[i].fqadr + 2])
 
+    def upright(self, i) -> bool:
+        """Rule D: robot i is up on its feet: the pelvis at least UP_Z high, the trunk within UP_TILT of vertical, no
+        fall body on the floor (badminton_g1 world.upright, plus this sport's floor test)."""
+        T = self.d.xmat[self.torso[i]].reshape(3, 3)
+        return bool(self.height(i) >= UP_Z and T[2, 2] >= math.cos(UP_TILT) and i not in self.floor_hits)
+
     # ------------------------------------------------------------------ commands
     def command(self, name, cmd) -> dict:
         """A robot's joint-level command, taking effect at this world step. Returns {} or {"refused": reason} (a plan
@@ -926,8 +1017,13 @@ class World:
         return self._apply(name, cmd)
 
     def why_not(self, name, cmd):
-        """Why a command cannot be carried out now (None if it can): the robot's own state only."""
+        """Why a command cannot be carried out now (None if it can): the robot's own state only. Rule D: a fallen
+        plain robot stays its program's (it gets up by itself); a fallen FALCON robot waits for the next check ball."""
         f = self.fallen[name]
+        if f is not None and self.rule_d:
+            if name in self.plain:
+                return None
+            return f"robot {name[1]} has fallen; nobody lifts it during live play: it is placed at the next check ball"
         if f is not None:
             left = max(0.0, GETUP_S - (self.k - f) * CONTROL_DT)
             return f"robot {name[1]} has fallen; it is stood up in {left:.2f} s"
@@ -1212,6 +1308,12 @@ class World:
             if self.fallen[name] is None and (self.height(i) < FALL_Z or i in self.floor_hits):
                 self._fall(i)
                 fell.append(i)
+            elif self.fallen[name] is not None and self.rule_d:  # rule D: nobody lifts it during live play
+                self.down_k[name] += 1
+                if name in self.plain and self.upright(i):  # its program got it up
+                    self.fallen[name] = None
+                    self.getups[name] += 1
+                    self.event("got_up", robot=name)
             elif self.fallen[name] is not None and (self.k - self.fallen[name]) * CONTROL_DT >= GETUP_S:
                 x, y = self.xy(i)
                 self.place(
@@ -1352,7 +1454,8 @@ class World:
         self.grip_events[name] = []
         if self.holder == name:
             self.release(name, "fall")
-        self.arbs[i].limp(self.d)
+        if not (self.rule_d and name in self.plain):  # rule D: a plain robot stays its program's (no limp)
+            self.arbs[i].limp(self.d)
         self.event("fall", robot=name)
 
     def _holder_contacts(self):
@@ -1589,7 +1692,7 @@ class World:
             palms=dict(left=R3(d.site_xpos[self.palm[i, 0]]), right=R3(d.site_xpos[self.palm[i, 1]])),
             pelvis_height=round(self.height(i), 4),
             fallen=f is not None,
-            getup_in_s=None if f is None else round(max(0.0, GETUP_S - (self.k - f) * CONTROL_DT), 2),
+            getup_in_s=None if f is None or self.rule_d else round(max(0.0, GETUP_S - (self.k - f) * CONTROL_DT), 2),
             has_ball=self.holder == name,
             ball_hand=None if self.holder != name else ("left", "right")[self.ball_hand],
             dribble=None if self.holder != name else self.hold_state,  # D19: held (may dribble), dribbling, ended

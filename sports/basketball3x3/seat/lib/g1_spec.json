@@ -438,7 +438,7 @@
    1.0,
    1.0
   ],
-  "law": "a held group (owner hold: the waist and the arms until you command them, the check ball's carry pose): tau = kp (q_target - q) - kd qd + the gravity and Coriolis torques of the robot's model (qfrc_bias); the legs are FALCON's or yours (a fallen robot's joints are limp: no stiffness)"
+  "law": "a held group (owner hold: the scripted team's waist and arms, the carry pose of its check ball): tau = kp (q_target - q) - kd qd + the gravity and Coriolis torques of the robot's model (qfrc_bias); never used for your robot (release is refused; its placements hold every joint by plain PD: placement_hold)"
  },
  "plan": {
   "row_dt_s": 0.01,
@@ -570,7 +570,7 @@
    1.0,
    1.0
   ],
-  "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless every row is inside the joint ranges, consecutive rows differ by at most the speed limit x 10 ms, the first row is within that of the group's current target (or, for a group taken from FALCON or a hold, of where its joints are), tau_row within the torque limits and the gains >= 0; a kp above kp_max (the simulator's numerical-stability bound, not a property of the real robot: bodies/gainbound.py) is clipped to it, kd has no bound (kd_max null): the damping is integrated implicitly (pd_damping \"implicit\": the actuator carries -kd qd and MuJoCo's implicitfast integrator treats it implicitly, on every motor the motor curve leaves unclipped and on a clipped one braking its joint to a stop within the 1 ms step, |qd| inertia_kg_m2 < 1 ms x |tau|; bodies/servo.py Actuators); without gains a group runs at default_kp / default_kd (open_control pd kp / kd: the legs at Unitree's walking gains, the waist and arms at Unitree's walking deployment); when the rows run out the group holds the last row (same gains); q and qd in the law are the joint sensors' reading (open_control sensing)"
+  "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless every row is inside the joint ranges, consecutive rows differ by at most the speed limit x 10 ms, the first row is within that of the group's current target (or, for a group taken from a hold, of where its joints are), tau_row within the torque limits and the gains >= 0; a kp above kp_max (the simulator's numerical-stability bound, not a property of the real robot: bodies/gainbound.py) is clipped to it, kd has no bound (kd_max null): the damping is integrated implicitly (pd_damping \"implicit\": the actuator carries -kd qd and MuJoCo's implicitfast integrator treats it implicitly, on every motor the motor curve leaves unclipped and on a clipped one braking its joint to a stop within the 1 ms step, |qd| inertia_kg_m2 < 1 ms x |tau|; bodies/servo.py Actuators); without gains a group runs at default_kp / default_kd (open_control pd kp / kd: the legs at Unitree's walking gains, the waist and arms at Unitree's walking deployment); when the rows run out the group holds the last row (same gains); q and qd in the law are the joint sensors' reading (open_control sensing)"
  },
  "open_control": {
   "joints": [
@@ -984,7 +984,6 @@
     "qd_noise_std_rad_s": "S18 (DERIVED: no published value; two estimates near 0.05 rad/s, plausible range 0.02-0.15)"
    }
   },
-  "walker": "falcon_legs",
   "limits_rule": "targets saturated at the ranges and speed limits (from the previous step's target), qd at the speed limits, tau at the effort; malformed commands refused",
   "motor_curves": {
    "X1": [
@@ -1114,40 +1113,76 @@
   },
   "gains": "capped",
   "feedforward": true,
-  "walker_warm_start": true
+  "walker": "none",
+  "walker_offered": false,
+  "walker_rule": "nothing is given for your robot (STANDARDS C4): no walking or balance controller, no hold service and no get-up, not even at a placement: every check ball places your robot standing and holds every joint there by plain joint PD at the default gains (placement_hold: with them alone the robot sinks and falls in about 1.1-1.3 s) until your commands replace it; nobody lifts a fallen robot during live play (falls_rule_d); walk, a joints command's walk and release are refused"
  },
- "walker": {
-  "name": "falcon_legs",
-  "policy": "FALCON's released G1 policy, the robot library's port (bodies/unitree_g1/falcon.py, body.toml [walk.falcon]); on the legs only, optional",
+ "placement_hold": {
+  "law": "at every placement (a check ball: the start and every check ball after a made basket or a stoppage place all six robots standing, fallen or not) each joint is held where the referee put it by plain joint PD: tau = kp (q_target - q) - kd qd on the joint sensors' reading, no gravity compensation, no feed-forward, no balance term, no walker, until your commands replace it group by group; if your side leaves, each joint holds its last target by plain PD at the gains in force",
   "kp": [
    100.0,
    100.0,
    100.0,
-   200.0,
+   150.0,
+   40.0,
+   40.0,
+   100.0,
+   100.0,
+   100.0,
+   150.0,
+   40.0,
+   40.0,
+   300.0,
+   300.0,
+   300.0,
+   100.0,
+   100.0,
+   50.0,
+   50.0,
    20.0,
    20.0,
+   20.0,
    100.0,
    100.0,
-   100.0,
-   200.0,
+   50.0,
+   50.0,
+   20.0,
    20.0,
    20.0
   ],
   "kd": [
-   2.5,
-   2.5,
-   2.5,
-   5.0,
-   0.2,
-   0.1,
-   2.5,
-   2.5,
-   2.5,
-   5.0,
-   0.2,
-   0.1
+   2.0,
+   2.0,
+   2.0,
+   4.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   4.0,
+   2.0,
+   2.0,
+   3.0,
+   3.0,
+   3.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   1.0,
+   1.0,
+   1.0,
+   2.0,
+   2.0,
+   2.0,
+   2.0,
+   1.0,
+   1.0,
+   1.0
   ],
-  "default": [
+  "gains": "the interface's default gains (open_control pd: the legs at Unitree's deployment PD, the waist and the arms at Unitree's walking-deployment gains); with them alone a placed robot sinks and falls in about 1.3 s (the check ball's holder, its arm in the carry pose with the ball, in about 1.1 s)",
+  "placed_stance": [
    -0.1,
    0.0,
    0.0,
@@ -1177,24 +1212,7 @@
    0.0,
    0.0,
    0.0
-  ],
-  "rate_hz": 50,
-  "action_scale": 0.25,
-  "command_max": [
-   0.8,
-   0.5,
-   1.57
-  ],
-  "command_accel": null,
-  "trained_max": [
-   1.0,
-   1.0,
-   1.0
-  ],
-  "speed_min_m_s": 0.2,
-  "turn_min_rad_s": 0.2,
-  "heading_gain": 0.5,
-  "base_height_m": 0.75
+  ]
  },
  "physics": {
   "timestep_s": 0.001,
@@ -1291,6 +1309,11 @@
   "condim": 6
  },
  "fall_pelvis_z_m": 0.45,
+ "falls_rule_d": {
+  "up_pelvis_z_m": 0.6,
+  "up_trunk_tilt_deg": 34.0,
+  "law": "a robot has fallen when its pelvis is below fall_pelvis_z_m or a body link touches the floor; during live play nobody lifts it (either team): yours stays your program's (your commands keep running) and is up again when its pelvis is at least up_pelvis_z_m high, its trunk within up_trunk_tilt_deg of vertical and no body link on the floor; the scripted team's lies limp; every check ball (the start, and after every made basket or stoppage) places all six robots standing"
+ },
  "carry_right_arm": [
   -0.6,
   -0.15,
