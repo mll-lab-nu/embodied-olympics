@@ -19,7 +19,7 @@
    "ref": "baseball-practice@baseball-g1-13+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:8944e79c07125c4b98c0a0b0c75d3b845e51b3f9008cdc17928c04a8931d0339",
+   "digest": "sha256:cd7936f96f4bb8df003933b92ea7f10dbff8e468b72460aba819fd056fdc1481",
    "in": "official_runtime",
    "ref": "baseball-practice-player@baseball-g1-13+core-0.5"
   },
