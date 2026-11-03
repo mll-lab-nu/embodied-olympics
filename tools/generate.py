@@ -696,6 +696,18 @@ def core_platform_seat():
     return platform_seat
 
 
+def request_max_kib(d) -> int:
+    """core 0.5.20 (REQLIMIT, Chi 11-02): the sport's request body limit in KiB (sport.toml [limits]
+    request_max_kib, core/spec.py: 64 undeclared, at most 1024, with `measured`); ValueError naming the sport for a
+    declaration the core would refuse, so no task of it is generated."""
+    core_taskspec()
+    from core import spec as core_spec
+    try:
+        return core_spec.request_max_kib(d)
+    except ValueError as e:
+        raise ValueError(f"{(d.get('sport') or {}).get('name')}: {e}") from None
+
+
 def core_version() -> str:
     """The core's VERSION (core/__init__.py), read without importing the package."""
     m = re.search(r'^VERSION = "([^"]+)"', (REPO / "core" / "__init__.py").read_text(), re.M)
@@ -1026,8 +1038,17 @@ def practice_player_resources(d) -> dict:
     return r
 
 
+def practice_player_image(d) -> str:
+    """The practice player container's image as compose names it: [devworld.practice_player] image (a pinned tag of
+    tools/images/digests.json, e.g. an internal image that holds a third-party program a variant runs), by its digest;
+    default the sport's official image."""
+    n = task_practice.practice_player_decl(d)
+    tag = (n or {}).get("image")
+    return task_images.compose_ref(task_images.resolve(str(tag))) if tag else official_image(d)
+
+
 def practice_player_service(d, t, s, single) -> list[str]:
-    """The compose lines of seat s's practice player container: the official image, its tree read-only, its own internal
+    """The compose lines of seat s's practice player container: its image (practice_player_image), its tree read-only, its own internal
     network shared only with that seat's practice service (the seat cannot reach it), small limits."""
     n = task_practice.practice_player_decl(d)
     r = practice_player_resources(d)
@@ -1037,7 +1058,7 @@ def practice_player_service(d, t, s, single) -> list[str]:
     lay = cpu_layout(d, t) if r.get("cpuset") == "seat" else None
     pin = ([f'    cpuset: "{cpuset_var(f"RCB_POOL_CPUS_{s}", None if lay is None else lay["seats"][s], seat_cpus(d, t))}"']
            if r.get("cpuset") == "seat" else [])
-    return [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
+    return [f"  {name}:", f"    image: {practice_player_image(d)}", "    volumes:", "      - ./practice_player:/srv:ro",
             "    working_dir: /srv", '    command: ["python3", "/srv/practice_player_server.py", "serve"]',
             f"    cpus: {r['cpus']}", *pin, f"    mem_limit: {r['memory']}", f"    memswap_limit: {r['memory']}",
             f"    pids_limit: {r['pids']}", "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]',
@@ -1264,6 +1285,13 @@ def toolkit_kinds(d) -> dict:
             if x.get("name")}
 
 
+def _read_json(path: Path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
     persistent_seating(d, t)
@@ -1315,6 +1343,9 @@ def task_context(d, t, tid) -> dict:
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
+        # the sport's legal full-load record (sports/<sport>/fullload.json, tools/fullload.py): its passing row for a
+        # Task closes the integrity.tolerance gap (framework/task/spec.py fullload_row)
+        "fullload": _read_json(sportlib.SPORTS / d["sport"]["name"] / task_spec.FULLLOAD_FILE),
         # the Engineer seat's preset platform policies (sport.toml [seat.low] policies, bodies/policies.toml)
         **policy_context(d, t, list(seat0.get("actions") or [])),
     }
@@ -1993,7 +2024,16 @@ def machine(d, t) -> dict:
     m["total_vcpu"] = sum(task_spec.machine_parts(m).values())
     m["fits"] = cm.fits([m["seats"]["vcpu_each"]] * len(seats), m["platform_seat"]["vcpu"],
                         m["practice_players"]["count"] * m["practice_players"]["vcpu_each"])
+    multi = task_defaults.get("machine.multi")
+    if len(seats) > int(multi["seats_over"]):      # Chi 11-02: more than 2 player seats -> one 96-vCPU machine
+        m.update(machine_vcpu=int(multi["vcpu"]), machine_class=str(multi["class"]),
+                 machine_rule=MACHINE_MULTI_RULE, fits=m["total_vcpu"] <= int(multi["vcpu"]))
     return {"status": "set", **m}
+
+
+MACHINE_MULTI_RULE = ("Chi 11-02: formats with more than 2 player seats use one 96-vCPU machine (c4d-highcpu-96 class, "
+                      "6 L3 domains x 16 vCPU); every seat keeps its 16 vCPU, the world its 12; duels and single-seat "
+                      "formats use the 48-vCPU machine")
 
 
 MACHINE_NOT_SET = ("not set (untuned): an Engineer team format with one seat per robot; no such match has been tuned, "
@@ -2025,6 +2065,7 @@ def machine_line(m: dict) -> str:
                                         f"LP{mw['render']['threads']})" if mw["render"] else "")
            if mw["vcpu"] else "min world not measured")
     return (" + ".join(parts) + f" = {m['total_vcpu']} vCPU of {m['machine_vcpu']}"
+            + (f" ({m['machine_class']}, more than 2 player seats)" if m.get("machine_class") else "")
             + ("" if m["fits"] else " (DOES NOT FIT)") + f"; {low}; min seat {m['min_seat']['vcpu']}")
 
 
@@ -2326,6 +2367,7 @@ def _conventions():
 
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     d = task_decl(sportlib.decl(sport), t)
+    request_max_kib(d)                             # core 0.5.20: refuse a [limits] declaration the core refuses
     src = sportlib.SPORTS / sport
     out = root / tid
     if out.exists():
@@ -2603,7 +2645,7 @@ def machine_table(names) -> int:
     the world container and its split, platform seat, system, practice players, the total against the machine, and
     the task's declared minimum stable world; unit vCPU)."""
     print(f"{'task':62} {'track':8} {'seats':>6} {'world(p/r/pl)':>13} {'platf':>5} {'sys':>3} {'pplay':>5} "
-          f"{'total':>5} {'fits':>4}  min world")
+          f"{'total':>5} {'of':>3} {'fits':>4}  min world")
     for s in generated_sports(names):
         d = sportlib.decl(s)
         for tid, t in tasks_of(s):
@@ -2617,9 +2659,10 @@ def machine_table(names) -> int:
             print(f"{tid:62} {track(d, t):8} {m['seats']['count']}x{m['seats']['vcpu_each']:<4} "
                   f"{w['vcpu']:>3} ({w['physics_referee']}/{w['render']}/{w['plan']}) {m['platform_seat']['vcpu']:>5} "
                   f"{m['system']['vcpu']:>3} {m['practice_players']['count'] * m['practice_players']['vcpu_each']:>5} "
-                  f"{m['total_vcpu']:>5} {'yes' if m['fits'] else 'NO':>4}  {low}")
-    print("vCPU = one hardware thread; world = the official cap (core/machine.py), split physics+referee / render / "
-          "plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
+                  f"{m['total_vcpu']:>5} {m['machine_vcpu']:>3} {'yes' if m['fits'] else 'NO':>4}  {low}")
+    print("vCPU = one hardware thread; of = the machine's vCPUs (48; more than 2 player seats: 96, Chi 11-02, "
+          "framework/task/defaults.toml [machine.multi]); world = the official cap (core/machine.py), split "
+          "physics+referee / render / plan; min world = the sport's declared fewest stable world vCPU (VCPUMIN; '-' = not measured), "
           "informational")
     return 0
 

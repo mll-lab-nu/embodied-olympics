@@ -184,6 +184,14 @@ def contract(sport: str, R: Report):
     bad = parity_mod.problems(d)
     R.add(S, "[[asymmetry]] id, what, channel, levels / formats / tracks, text (core/parity.py)", not bad,
           bad[:4] or f"{len(d.get('asymmetry') or [])} declared asymmetr{'y' if len(d.get('asymmetry') or []) == 1 else 'ies'}")
+    from core import spec as spec_mod  # noqa: PLC0415  (core 0.5.20: standard library only)
+    try:                                    # core 0.5.20 (REQLIMIT): [limits] request_max_kib, 64 to 1024, measured
+        kib, why = spec_mod.request_max_kib(d), None
+    except ValueError as e:
+        kib, why = None, str(e)
+    R.add(S, f"[limits] request_max_kib: {spec_mod.REQUEST_KIB_DEFAULT} to {spec_mod.REQUEST_KIB_MAX} KiB with "
+          "`measured` (core 0.5.20)", why is None, why or f"{kib} KiB" + ("" if (d.get("limits") or {}).get(
+              "request_max_kib") is not None else " (default)"))
     fm = d.get("formats", {})
     R.add(S, "[formats] declared", bool(fm), sorted(fm))
     multi = False
