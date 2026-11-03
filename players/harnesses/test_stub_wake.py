@@ -214,6 +214,95 @@ def test_the_wake_loop_drives_the_stub_end_to_end():
     assert [t["mode"] for t in st["turns"]][:2] == ["start", "wake"], st
 
 
+def test_load_burners_report_their_cpu_time():
+    """STUB_LOAD (the full-load test seat): one burner per usable CPU, each reporting its CPU time."""
+    import signal  # noqa: PLC0415
+    with tempfile.TemporaryDirectory() as d:
+        os.environ["STUB_LOAD_DIR"] = d
+        os.environ["STUB_LOAD_MEM_FRACTION"] = "0"
+        try:
+            spec = importlib.util.spec_from_file_location("stub_agent_load", STUB)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            plan = mod.start_load()
+            try:
+                assert plan["cpus"] == len(os.sched_getaffinity(0)) and len(plan["pids"]) >= plan["cpus"], plan
+                t_end = time.time() + 30
+                while time.time() < t_end and not (Path(d) / "cpu0.json").exists():
+                    time.sleep(0.5)
+                rep = json.load(open(Path(d) / "cpu0.json"))
+                assert rep["i"] == 0 and rep["mem_mb"] == 0, rep
+                assert json.load(open(Path(d) / "plan.json"))["cpus"] == plan["cpus"]
+            finally:
+                for pid in plan["pids"]:                 # our own burners only, by PID
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+        finally:
+            os.environ.pop("STUB_LOAD_DIR", None)
+            os.environ.pop("STUB_LOAD_MEM_FRACTION", None)
+
+
+def test_practice_loop_records_worlds_and_refusals():
+    """STUB_PRACTICE: the stub plays practice worlds against the named opponent with no acts of its own and records
+    every world, its wall and game time and the practice player's reply; a refused /new (409) is recorded too."""
+    spec = importlib.util.spec_from_file_location("stub_agent_practice", STUB)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    calls = []
+
+    def fake(*a, timeout=120):
+        calls.append(a)
+        if a[:2] == ("practice", "new"):
+            body = json.loads(a[2])
+            if body["opponent"] == "missing":
+                return {"error": "the practice player missing could not begin", "http_status": 409}
+            return {"id": f"w{body['seed']}"}
+        if a[:2] == ("practice", "step"):
+            k = sum(1 for c in calls if c[:2] == ("practice", "step"))
+            return {"now": {"t_sim": 0.5 * k, "ref": {"score": {"us": 0, "them": k // 3}}},
+                    "practice_player": {"name": "champion", "acts": k}, "done": k == 4,
+                    **({"result": {"winner": "B"}} if k == 4 else {})}
+        return {}
+    mod.state = lambda: {"phase": "prepare"}
+    with tempfile.TemporaryDirectory() as d:
+        rec = mod.practice_loop("champion", 0.3, 50, out_dir=d, call=fake)
+        assert rec["worlds"][0]["id"] == "w1" and rec["worlds"][0]["steps"] == 4, rec
+        assert rec["worlds"][0]["result"] == {"winner": "B"} and rec["worlds"][0]["game_s"] == 1.5, rec
+        assert rec["worlds"][0]["practice_player"]["name"] == "champion" and not rec["errors"], rec
+        assert ("practice", "close", "w1") in calls and ("practice", "step", "w1", "[]", "50") in calls, calls
+        assert json.load(open(Path(d) / "practice.json"))["opponent"] == "champion"
+    with tempfile.TemporaryDirectory() as d:
+        mod.time.sleep, sleep = (lambda s: None), mod.time.sleep
+        try:
+            rec = mod.practice_loop("missing", 30, 50, out_dir=d, call=fake)
+        finally:
+            mod.time.sleep = sleep
+        assert len(rec["errors"]) == 5 and rec["errors"][0]["http_status"] == 409 and rec["steps"] == 0, rec
+
+
+def test_gpu_detection():
+    """The load seat finds its GPU by CUDA_VISIBLE_DEVICES (apptainer) or NVIDIA_VISIBLE_DEVICES (docker)."""
+    spec = importlib.util.spec_from_file_location("stub_agent_gpu", STUB)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    keep = {k: os.environ.pop(k, None) for k in ("CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES")}
+    try:
+        os.environ["CUDA_VISIBLE_DEVICES"] = "MIG-1234"
+        assert mod.has_gpu("/usr/bin/nvidia-smi") and not mod.has_gpu(None)
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        assert not mod.has_gpu("/usr/bin/nvidia-smi")
+        del os.environ["CUDA_VISIBLE_DEVICES"]
+        os.environ["NVIDIA_VISIBLE_DEVICES"] = "void"
+        assert not mod.has_gpu("/usr/bin/nvidia-smi")
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):

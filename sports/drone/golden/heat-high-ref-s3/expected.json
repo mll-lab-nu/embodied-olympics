@@ -1,0 +1,13 @@
+{
+ "expect": {
+  "state_sha": "b37b2e2f9bf264e3d57d307f65ae60036a7069a995468f6ac99e14ba44156dda",
+  "scores": {
+   "A": -7,
+   "B": -5,
+   "C": -6
+  },
+  "winner": "B",
+  "k": 44492
+ },
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference', 'C': 'reference'}, cfg {'sport': 'drone', 'format': 'heat', 'seats': ['A', 'B', 'C'], 'seed': 3, 'first': 'A', 'action_level': 'high', 'sides': None}"
+}

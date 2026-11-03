@@ -32,6 +32,8 @@ RULE_TEXT = {
     "points_total@1": "each finishing position scores points, and entrants are ranked by their total",
     "mean_score@1": "entrants are ranked by their mean score over their matches",
     "ladder@1": "entrants climb the opponent levels; a level counts as cleared at the win rate `game rules` states",
+    "heats_final@1": ("the final's places come first, then the heat places below the qualifying ones; the time "
+                      "trial stays the main score"),
 }
 SCHEDULE_TEXT = {
     "round_robin@1": "a round robin: every pair of entrants meets",
@@ -40,6 +42,8 @@ SCHEDULE_TEXT = {
     "grand_prix@1": "a series of races between the entrants",
     "open_board@1": "an open board: every entrant plays the platform's opponent on the same seeds",
     "ladder@1": "a ladder: every entrant plays the platform's opponent levels in turn",
+    "heats_final@1": ("a time trial ranks the entrants, snake-seeded heats follow, and the best of each heat fly a "
+                      "final"),
 }
 
 
