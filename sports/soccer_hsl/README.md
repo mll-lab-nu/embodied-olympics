@@ -210,6 +210,11 @@ Chi's decision "match real HSL completely". World soccer-rc-9:
   - the robot-only models (`seat/<body>_robot_only.xml`, from `seat/make_robot_only.py`);
   - `seat/lib/robot_sim.py` (RobotSim: the match's execution chain with the library's JointPD);
   - `seat/lib/robot_sim_gpu.py` and the GPU training kit (`/opt/train`, `bodies/gpu`);
+  - since toolkit 3.1.0 (HSLTWIN, Chi 11-03) the soccer twin `seat/lib/soccer_twin_gpu.py` (SoccerTwin on the kit's
+    GpuTwin) with `seat/lib/soccer_twin_model.py`, `seat/<body>_soccer_twin.xml` and `seat/soccer_twin_rules.json`
+    (from `seat/make_soccer_twin.py`: the match's own model and numbers): the ball, the goals and 1-3 robots per
+    team, every robot under the seat's rows, rule events as data; no referee, no rewards. Parity with soccer.World:
+    `seat/soccer_twin_parity.py`, `tests/test_gpu_kit.py`;
   - the robot library's files.
 
   No learned skill is in the toolkit: no walking or get-up skill, no skill runtime, no weights (up to 2.1.0 the
@@ -355,7 +360,9 @@ and the player is free to train its own gaits; the observation is the cameras, t
     end within 2 mm;
   - `lib/bodies`: the robot library's own vendor_body.py, realism.py, selfcollision.py, servo.py, limits.py,
     sources.py and the two entries' body.toml and model.xml;
-  - `lib/robot_sim_gpu.py`, `lib/bodies/gpu`, `/opt/train`: the GPU training kit (one GPU per seat).
+  - `lib/robot_sim_gpu.py`, `lib/bodies/gpu`, `/opt/train`: the GPU training kit (one GPU per seat);
+  - `lib/soccer_twin_gpu.py`, `lib/soccer_twin_model.py`, `<body>_soccer_twin.xml`, `soccer_twin_rules.json`: the
+    match's soccer world on the GPU (both teams' robots, the ball, the goals).
 
   No walk / stand / get-up / kick skill runs in the simulator for the Engineer's robots, and the seat holds no learned
   skill or weights.
