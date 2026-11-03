@@ -90,7 +90,7 @@ EVENTS = (
     # the robots (this file)
     "fall", "up", "bump",
     # the umpire (umpire_gpu): calls
-    "pitch", "strike", "ball", "foul_tip", "hit_by_pitch", "fair", "foul", "fly_caught", "home_run",
+    "pitch", "strike", "ball", "foul_tip", "hit_by_pitch", "in_play", "fair", "foul", "fly_caught", "home_run",
     "ground_rule_double", "base_touched", "force_out", "tag_out", "run",
 )
 EV = {k: i for i, k in enumerate(EVENTS)}
@@ -163,6 +163,62 @@ def placing() -> dict:
     for i in RM.OFFENCE[1:]:
         parked[i] = True
     return {"pos": pos, "yaw": yaw, "parked": parked}
+
+
+def qaxis_z(q: torch.Tensor) -> torch.Tensor:
+    """The z axis (..., 3) of quaternions q (..., 4) wxyz."""
+    w, x, y, z = q.unbind(-1)
+    return torch.stack([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], -1)
+
+
+def hand_geoms(m) -> dict:
+    """{geom: (robot, side)} of the defence robots' holding geoms: the glove's leather (side 0) and the throwing
+    hand's box (side 1)."""
+    out = {}
+    for i in RM.DEFENCE:
+        for side, names in ((0, RM.GLOVE_GEOMS), (1, ("hand",))):
+            for n in names:
+                out[m.geom(RM.prefix(i) + n).id] = (i, side)
+    return out
+
+
+def body_points(m, i: int, stride: int = 8) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Robot i's collision surface as points in their bodies' frames: every stride-th vertex of its collision meshes
+    (radius 0), its spheres' centres and its cylinders' axes (5 points; radius theirs). (points (P, 3), bodies (P,),
+    radii (P,))."""
+    T_ = mujoco.mjtGeom
+    pts, bod, rad = [], [], []
+    root = m.body(RM.prefix(i) + "pelvis").id
+    for g in range(m.ngeom):
+        b = int(m.geom_bodyid[g])
+        a = b
+        while a not in (0, root):
+            a = int(m.body_parentid[a])
+        if a != root or not (m.geom_contype[g] or m.geom_conaffinity[g]):
+            continue
+        R = np.zeros(9)
+        mujoco.mju_quat2Mat(R, m.geom_quat[g])
+        R = R.reshape(3, 3)
+        t = int(m.geom_type[g])
+        if t == T_.mjGEOM_MESH:
+            k = int(m.geom_dataid[g])
+            v = m.mesh_vert[m.mesh_vertadr[k]:m.mesh_vertadr[k] + m.mesh_vertnum[k]][::stride]
+            r = np.zeros(len(v))
+        elif t == T_.mjGEOM_SPHERE:
+            v, r = np.zeros((1, 3)), np.array([m.geom_size[g][0]])
+        elif t in (T_.mjGEOM_CYLINDER, T_.mjGEOM_CAPSULE):
+            h = m.geom_size[g][1]
+            v = np.stack([np.zeros(5), np.zeros(5), np.linspace(-h, h, 5)], 1)
+            r = np.full(5, m.geom_size[g][0])
+        elif t == T_.mjGEOM_BOX:
+            v = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]) * m.geom_size[g]
+            r = np.zeros(8)
+        else:
+            continue
+        pts.append(m.geom_pos[g] + v @ R.T)
+        bod.append(np.full(len(v), b))
+        rad.append(r)
+    return np.concatenate(pts), np.concatenate(bod), np.concatenate(rad)
 
 
 def placed_qpos(m, role_chains: list) -> np.ndarray:
@@ -245,6 +301,10 @@ class FieldTwin(T.GpuTwin):
                 if a == r:
                     self.robot_of_body[b] = i
         self.robot_of_geom = self.robot_of_body[torch.as_tensor(m.geom_bodyid, device=dev, dtype=L)]
+        self.hand_owner = torch.full((m.ngeom,), -1, dtype=L, device=dev)   # holding geoms: robot, side (hand_geoms)
+        self.hand_side = torch.full((m.ngeom,), -1, dtype=L, device=dev)
+        for g, (i, sd) in hand_geoms(m).items():
+            self.hand_owner[g], self.hand_side[g] = i, sd
         t = wp.to_torch
         self.xquat = t(self.wd.xquat)
         self.xfrc_applied, self.qfrc_applied = t(self.wd.xfrc_applied), t(self.wd.qfrc_applied)
@@ -509,4 +569,5 @@ class FieldTwin(T.GpuTwin):
         return out
 
 
-__all__ = ["FieldTwin", "EVENTS", "EV", "NEV", "merge_chains", "field_chain", "placing", "MODEL", "CHAINS"]
+__all__ = ["FieldTwin", "EVENTS", "EV", "NEV", "merge_chains", "field_chain", "placing", "MODEL", "CHAINS",
+           "hand_geoms", "qaxis_z", "body_points"]
