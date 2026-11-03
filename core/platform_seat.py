@@ -407,6 +407,10 @@ class TurnSeat:
             self.cpus = list(res["cpus"])
         return res
 
+    def __deepcopy__(self, memo):
+        return None                                   # a copy of a match (a clone, core/diagnose.py) holds no process:
+                                                      # the plugin's copy decides in its own process (same decisions)
+
     def report(self) -> dict:
         return {"mode": self.mode, "decisions": self.decisions, "cpus": self.cpus, "failed": self.failed,
                 "program_s": self.program_s.report()}
