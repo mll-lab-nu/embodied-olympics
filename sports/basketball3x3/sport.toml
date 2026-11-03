@@ -97,7 +97,7 @@ affects_result = false
 [[deviations]]
 id = "D23"
 rule = "Art. 6 (playing time), the stoppages (D2, D21)"
-text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the next check ball beyond the arc, its team the schedule's, D2, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match that has not ended after its 16th check ball (D2) ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level a draw or the seeded coin toss (as after the 16th). FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the 16 check balls (2026-10-31: the camera reference coach against L2 and L3, 8 games) took 141-151 s of world time with 15 reviewed stoppages, a check ball 8.4-17.4 s; the worst case is now 1800 s of preparation + 41 x 120 s of reviews + 480 s x 5 = 9120 s of wall time (2.5 h; at x10 up to low-13: 11520 s)"
+text = "a finite evaluation bound (the owner, 2026-10-22): the first 40 stoppages of a match freeze the world for the reviews (D2); every later stoppage restarts at once, without freezing the world and without a review: its game rules still apply (the next check ball beyond the arc, its team the schedule's, D2, D5), the referee's events announce it (stoppage, restart) and the observation counts it (stoppages; referee reviews_left); a match that has not ended after its 16th check ball (D2) ends at 480 s of world time (every 20 ms world step, the check ball's 0.5 s before it is live included; referee world_time_left_s): more points wins, if level a draw or the seeded coin toss (as after the 16th). FIBA's game ends by its clock alone and has no limit on stoppages; without the caps the game clock (it runs only while the ball is live) and the stoppages (each one a review of up to 120 s) bound neither the world time nor the wall time of a match. Data: screening step 4 games had 31-39 stoppages and at most 308.7 s of world time, the random golden (team-random-s2-B, low-7) 99 stoppages in 410 s; the 16 check balls (2026-10-31: the camera reference coach against L2 and L3, 8 games) took 141-151 s of world time with 15 reviewed stoppages, a check ball 8.4-17.4 s; the worst case is now 14400 s of preparation (D15: 4 h) + 41 x 120 s of reviews + 480 s x 5 = 21720 s of wall time (6.0 h; with 30 min of preparation 9120 s at x5, 11520 s at x10 up to low-13)"
 affects_result = true
 
 [formats.match]                       # one coach seat (team A's three robots, entities 1-3) against the platform's scripted
@@ -186,7 +186,7 @@ run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; impor
 
 [timing]
 slowdown = 5                          # low-14 (the owner 2026-11-03, D16): x5 (x10 up to low-13; the VM's ladder: x5 plays as x10, x2 and x1 not yet)
-start_timeout_s = 1800
+start_timeout_s = 14400               # D15 (the owner 2026-11-03): 4 h of preparation for the Engineer tasks, as tennis (30 min up to low-14's first build)
 ready_timeout_s = 120                 # every review (the owner 2026-10-22: 300 -> 120 s; D23: at most 40 reviews a match)
 # core 0.5.0 (decided 10-28): no reaction delay D; an act takes effect
                                       # at e = r + L (r: the step at which the service admits it; L = 0 on the
@@ -498,7 +498,7 @@ action_level = "low"
 track = "engineer"
 format = "match"
 action_level = "low"
-agent_timeout_s = 14400           # 4 h: the worst case 9120 s (D23: 1800 s preparation + 41 x 120 s reviews + 480 s x 5; low-13 at x10: 11520 s) + the start
+agent_timeout_s = 26520           # D15 (2026-11-03): 4 h of preparation + 9120 s (the x5 worst case after 30 min of preparation: 1800 s + 41 x 120 s reviews + 480 s x 5) + 3000 s; the safety cap is 22807 s (the worst case 21720 s + 5 %); main's cap 30600 s (tools/ci/check-task-fields.sh: 5 h + the preparation beyond 30 min)
 # the seat's controller of three robots, its camera perception and its own tools share it (soccer_hsl); the seat's vCPUs are the platform's (framework/task/defaults.toml [seat.cpus]: 16 since main's SEATCPU option B, merged into low-14; 8 at low-12 / 13; low-11 declared cpus = 6) (low-14: memory and pids are the platform's Engineer seat, 32g / 8192, framework/task/defaults.toml)
 [[tasks]]                         # the Series release of the coach match (decided 10-21: persistent only with one seat per side)
 track = "engineer"
@@ -506,12 +506,12 @@ id = "basketball3x3-match-program-persistent-standard"
 format = "match"
 action_level = "low"
 continuity = "persistent"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 [[tasks]]                         # the official coach duel: seat A team A, seat B team B
 track = "engineer"
 format = "duel"
 action_level = "low"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 pool = { gpus = 1 }   # low-14 (the owner 2026-11-03): each seat half an RTX PRO 6000 (defaults.toml [seat.gpu]: MIG 2g.48gb+gfx)
 [[tasks]]                         # the Persistent Championship's duel (the maintainer's competition page, 10-28): one seat per side,
 track = "engineer"                # so persistent v1 allows it (decided 10-21); a pair's two legs swap the seats with the fixture's
@@ -519,7 +519,7 @@ id = "basketball3x3-duel-program-persistent-standard"   # first side fixed (A): 
 format = "duel"                   # in leg 2 (test_duel_legs_mirror_when_the_seats_swap)
 action_level = "low"
 continuity = "persistent"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 pool = { gpus = 1 }   # low-14: as the duel, half an RTX PRO 6000 per seat
 # The owner's test matrix (2026-10-28, W7: match against L1 on one seed, {FALCON offered, nothing} x {CPU, GPU}): the
 # coach match at the GPU tier, and both tiers without the walking service. The GPU tier: one GPU (defaults.toml
@@ -535,7 +535,7 @@ track = "engineer"
 id = "basketball3x3-match-program-tier-gpu-standard"
 format = "match"
 action_level = "low"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 pool = { gpus = 1 }
 [[tasks]]
 track = "engineer"
@@ -543,14 +543,14 @@ id = "basketball3x3-match-program-walker-none-standard"
 format = "match"
 action_level = "low"
 walker = "none"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 [[tasks]]
 track = "engineer"
 id = "basketball3x3-match-program-walker-none-tier-gpu-standard"
 format = "match"
 action_level = "low"
 walker = "none"
-agent_timeout_s = 14400
+agent_timeout_s = 26520
 pool = { gpus = 1 }
 
 [broadcast]

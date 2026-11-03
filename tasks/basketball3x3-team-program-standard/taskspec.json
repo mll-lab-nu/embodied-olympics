@@ -251,7 +251,7 @@
    "ref": "basketball3x3/team@basketball3x3-low-14+core-0.5.19",
    "text": "16 check balls decide the game, 8 for each team in turn, the first team's first (game spec match.first_possession): more points after the 16th wins, and a match that reaches 480 s of world time first ends there by the same rule; if level, in a fixture that allows a draw (a round-robin match: game spec result.draws) the match is a draw, otherwise (the last resort, not from the rulebook) a seeded fair coin toss decides it, also at 0 : 0."
   },
-  "wall_bound_s": 9120.2
+  "wall_bound_s": 21720.2
  },
  "timing": {
   "clock_s": null,
@@ -261,13 +261,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.1,
-  "prepare_s": 1800.0,
+  "prepare_s": 14400.0,
   "slowdown": 5.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 9577.0
+  "wall_cap_s": 22807.0
  },
  "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {

@@ -17,8 +17,13 @@ low-12 table, walk-in data and B9 throws carry over).
 
 * **The official slowdown is x5** (D16; x10 up to low-13): the world runs at 1/5 of real speed. On the official VM
   (agent G2's ladder, 2026-11-02) x5 played the x10 game: valid, the reference coach 29 of 32 shots made at x5 / x10,
-  no throw slipped; x2 and x1 are not playable yet (the reference's throw streams, the world's step). The worst-case
-  wall time is 9120 s (D23: 1800 s preparation + 41 x 120 s reviews + 480 s x 5), the safety cap 2 h 39 min.
+  no throw slipped; x2 and x1 are not playable yet (the reference's throw streams, the world's step).
+* **4 h of preparation** (D15, as tennis; 30 min before): `[timing] start_timeout_s = 14400`. The worst-case wall time is
+  21720 s (D23: 14400 s preparation + 41 x 120 s reviews + 480 s x 5), the safety cap 6 h 20 min, the agent's time
+  26520 s.
+* **The scripted team's brain on CPUs of its own** (`[platform_seat]`, the platform domain; agent BJ's fix from the x1
+  rounds): started while the seats prepare, its process on the platform CPUs from its first instruction, so it no
+  longer stalls the world at the match start.
 * **Main's core 0.5.19 merged** (origin/main 7de9d955d): each seat 16 vCPU, 32 GB and the platform's pids (the
   sport's `[pool]` memory and pids, now below the platform's, removed); the toolkit 3.0.1 (main's
   `bodies/selfcollision.py` and `bodies/servo.py` in the seat).
@@ -495,8 +500,8 @@ scene with its drag (1 ms steps, the robot held rigid), `tests` C1-C3; every con
   stoppages (reviews of 120 s); every later stoppage restarts at once inside its world step (its check ball, the
   schedule's team; events `stoppage`, `restart`; referee `reviews_left`); a match that has not ended after its 16th
   check ball (D2) ends at 480 s of world time (referee `world_time_left_s`): more points wins, if level the seeded coin
-  toss. Worst case 1800 + 41 x 120 +
-  480 x 10 = 11,520 s of wall time. Tests E20.
+  toss. Worst case 14,400 (D15) + 41 x 120 +
+  480 x 5 = 21,720 s of wall time (11,520 s at x10 with 30 min of preparation, up to low-13). Tests E20.
 * **The safe action** (`[safe_action.engineer]`, `plugin.SILENCE_S`): a seat silent for 2 s of world time has each
   robot finish the rows of its legs and waist (a plan's or a joints command's) and then stand on the walker (walk 0;
   the waist and the arms hold their targets, the hands are kept); a side that leaves stands at once
