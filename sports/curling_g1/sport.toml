@@ -293,7 +293,18 @@ renderer = "mujoco"
 frame_budget_ms = 1500                # curling_g1-11: house 600 x 1000 + head 640 x 360 (the hack camera no longer: 1.36 -> 0.83 Mpx); before, measured ~110 ms in the hall (scenery.py), osmesa, load ~8: house 600 x 1000 (30 ms) + hack 1024 x 576 (32 ms) + head 480 x 360 (44 ms); curling_g1-7 without the head ~150 ms on a loaded host
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2                           # one row: house, head (curling_g1-11: the hack camera only in the replay videos)
+png_level = 1                         # speed-up list item 8 (the time doc's section 4 table): zlib level 1, the
+                                      # PNG of house + head 52 -> 20 ms p50 (137 -> 211 kB); cluster A 12 CPUs, 9 layouts x 3 rounds
+render_procs = 2                      # item 5: the two tiles drawn in 2 processes (RO_CAMERA_PROCS, core TilePool), pixel-identical
 see = "the head camera is the real G1's Intel RealSense D435i colour camera (69.4 x 42.5 deg), fixed on the trunk where the real robot has it, tilted 47.6 deg down: the G1 has no neck; your robot stands ready in the hack whenever you observe, so its head camera shows the ice just ahead of the hack and the house camera shows the far house"
+
+[observation.camera_lod]               # speed-up list item 8 (core 0.5.4): the players' images only, never the physics or the
+                                       # replay video. msaa 0: render 129 -> 104 ms p50, mean pixel change 1.2/255, stone
+                                       # reading (builtin_players.perceive) unchanged. Not taken (measured, no gain): the
+                                       # G1's meshes at 20 % (the robot is 26k of 348k triangles drawn; 183 -> 181 ms) and a
+                                       # 2 m plane grid (only small printed planes). Item 9 (drone camera_lite) not taken:
+                                       # 8 slices draw the house rings and the stones as octagons (183 -> 123 ms)
+msaa = 0
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them
 world = "metres; the hack is the origin (the robot starts its slide there), +y runs down the sheet towards the far house, +x is to the right as seen from the hack, z up; the release line is y = 8.5 (the high level's throw is the stone's state there, where the platform's skill lets go; at the low level you choose when to let go), the near hog line y = 10.059 (the robot must let go before the stone's front edge reaches it, R5(e))"
