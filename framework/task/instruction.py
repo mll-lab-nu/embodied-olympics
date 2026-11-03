@@ -256,7 +256,8 @@ def _hours(s: float) -> str:
     return f"{h:g} hours"
 
 
-def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, variants: dict | None = None,
+                        pp_describe: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -269,7 +270,8 @@ def _practice_opponents(sandbox: list, sidecar: list, pp: str | None = None, var
         elif x == "self":
             text.append("your own program")
         elif pp is not None and x == pp:        # the sport's black-box practice player (decided 10-21)
-            text.append("the practice player (a program of the platform's, not the official opponent; in the "
+            text.append("the practice player (" + (f"{pp_describe}; " if pp_describe else "")   # its describe, if declared
+                        + "a program of the platform's, not the official opponent; in the "
                         "practice service `game practice` only, which names its opponent id)")
         elif x in (variants or {}):              # its variants (core 0.5.17): [devworld.practice_player.variants.<x>] describe
             d = str((variants[x] or {}).get("describe") or "another practice player of the platform's, not the official "
@@ -295,7 +297,17 @@ def verify_where(ctx, realtime: bool) -> str:
         where.append("in short scenes you set up")
     if "self" in [*sb, *sc]:
         where.append("against your own programs")
-    return " " + listing(where, "or")
+    return " " + (", or ".join(where) if len(where) > 2 else listing(where, "or"))   # Chi 11-03: "…, or …, or …"
+
+
+def improvement_line(ctx) -> str:
+    """What counts as an improvement (PERSISTBRIEF, Chi 11-03, option B as edited): the practice player clause only where this
+    Task's practice offers it (sandbox or sidecar opponents name practice_player)."""
+    sb, sc = ctx.get("sandbox_opponents") or [], ctx.get("sidecar_opponents") or []
+    pp = bool(ctx.get("pkg_open") or sc) and "practice_player" in [*sb, *sc]
+    return (("The practice player is a strong program; losing to it does not by itself show that a change is "
+             "worse. " if pp else "")
+            + "What counts as an improvement, and what you compare against, is up to you.")
 
 
 def scene_line(ctx, opponents: list, realtime: bool) -> str | None:
@@ -759,7 +771,11 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 "carried over. The previous match does not count toward the carried state.",
                 "- You are asked to review your previous match, check your diagnosis "
                 "against its recording, decide what to improve, and verify each improvement"
-                + verify_where(ctx, f["realtime"]) + " before you field it. How you do it is up to you."]
+                + verify_where(ctx, f["realtime"]) + " before you field it. " + improvement_line(ctx)]
+        if not one_seat:                    # core/phases.py start_rule: play begins once every seat has started
+            both = "both seats have" if f["n_seats"] == 2 else "every seat has"
+            cont.append(f"- Preparation ends when {both} declared ready with `game start`, or when the preparation "
+                        "time runs out: after you send `game start`, the match may start at any moment.")
     else:
         cont = ["- This match starts from a clean seat: nothing carries over into it from earlier matches, and nothing "
                 "carries out of it."]
@@ -880,7 +896,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     sc_opp = ctx.get("sidecar_opponents") or []
     pp = ((ctx.get("decl") or {}).get("devworld") or {}).get("practice_player")
     opp_names = _practice_opponents(sb_opp, sc_opp, "practice_player" if isinstance(pp, dict) else None,
-                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None)
+                                    (pp.get("variants") or {}) if isinstance(pp, dict) else None,
+                                    str(pp.get("describe") or "") or None if isinstance(pp, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "

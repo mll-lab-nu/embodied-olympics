@@ -28,9 +28,11 @@ No player images (the renderer draws the replay video only).
 
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team is off the field: its robots are not built; place your robots and the ball with /set), in the duels `self`, and `practice_player`: the black-box
-practice coach (`[devworld.practice_player]`, `practice_player/coach.py`, its own container, core/practice_player.py) commanding the other team of the
-duel's world from a player's observation (its robots' state, the referee, the overhead cameras) at the skill level,
-ball placement and stop rules included; about L1's strength, well below L2 (`screen/practice_player_run.py`). The scripted levels are
+practice player (`[devworld.practice_player]`, since Chi 11-03 the default and only one): TIGERs Mannheim's Sumatra run unmodified as
+a black box (`practice_player/champion.py`, its own container on the internal image eao-internal/ssl-tigers, core/practice_player.py),
+commanding the other team of the duel's world from a player's observation (SSL-Vision, the game controller) at the Engineer level,
+ball placement and stop rules included; it runs no faster than real time and on the seat's vCPU (up to 8, about 2.3 on average
+under full load, SSLCHAMP 11-03). The scripted coach (`practice_player/coach.py`) is a screening baseline only. The scripted levels are
 official and never offered. Package 1 (open): the import boundary holds (`[package]`).
 
 | File | Part of contract ② | What it is |
@@ -46,7 +48,8 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 | `tests/test_division_a.py` | world | Division A's rules: field, 11 robots, timings, no aimless kick, robot ball placement, goal substitution area |
 | `tests/test_rules.py`, `test_field_ball.py`, `test_smoke.py` | world | line B's rule tests and smoke matches (Division B positions; the shared referee logic) |
 | `builtin_players.py`, `opponents/` | built-in players | line D: the camera-only reference player; the scripted team `ScriptedTeam(level, team, rng)` |
-| `practice_player/coach.py` | practice player | the practice opponent `practice_player`: a camera-only coach of its own (no official code), never in the sim or the seat; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
+| `practice_player/champion.py` | practice player | the practice opponent `practice_player`: TIGERs Sumatra behind its own bridge (no official code), never in the sim or the seat; `screen/champion_practice.py`, `tests/test_champion.py` |
+| `practice_player/coach.py` | screening baseline | a camera-only coach of its own (no official code), never offered since Chi 11-03; `screen/practice_player_run.py` measures it, `tests/test_practice_player.py` |
 
 ## The interface in short
 

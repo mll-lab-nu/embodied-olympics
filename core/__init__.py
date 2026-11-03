@@ -4,7 +4,12 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.20"  # 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
+VERSION = "0.5.21"  # 0.5.21 (PCAM 11-03): a synchronous practice world draws the every-step camera as the match does:
+# with the task's camera model "stream" a sport that draws its own images learns it (Match.camera_model = "stream":
+# one frame of its cameras side by side, the match's image size), and an observation at step k shows the frame of step
+# k - L (L: the declared latency), the frame the match delivers at its available step k (core/practice.py
+# keep_frames, camera_job); before, it drew the request model's frames (another size) of the step itself
+# 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
 # request_max_kib = N (a whole number of KiB from 64 to 1024) with `measured` (where the measurement is: the x1 latency
 # with the largest request, the post-match replay memory of the longest match); undeclared: 64 KiB, every sport's
 # limit before. core/spec.request_max_kib reads it; the match service (core/http.py, Service.request_max) and the

@@ -33,9 +33,9 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Watch your opponents throughout the match: their recurring patterns, strengths and weaknesses, and how their play changes. Use what you see to anticipate them and adapt your tactics; how you model them is up to you.
 
 ### Reviews
-- After every scoring unit the world freezes for up to 300 s.
-- Use the window to look back: why the scoring unit went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
-- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the scoring unit went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
+- After every round or heat the world freezes for up to 300 s.
+- Use the window to look back: why the round or heat went as it did, what worked and what failed, what your opponents did, and what you will change. You may inspect logs, train, test and redeploy programs during the window.
+- Write the review yourself with `game ready "WHY" "PLAN"` (WHY: why the round or heat went as it did; PLAN: what you will change; up to 2000 characters each). A review sent by a program is refused, and a review you do not send is recorded as missed; neither changes the score.
 - The world resumes when every seat has sent it, or at the deadline.
 
 ### End
@@ -65,7 +65,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 
 ## 5. Resources & Practice
 ### Practice
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays) or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays), the practice player (the practice racer: a racing policy trained with reinforcement learning (PPO on progress through the gates, the Swift method) in a GPU copy of this world, flying acro commands every 3 control steps; declared: it reads its own drone's true state and the per-gate calls, the true course (gates, panels, each heat's shutter timing) and the other drones' true position and velocity (your drone never gets any of these); a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id) or `practice_pilot` (the practice pilot: the scripted pilot of the camera reference flown with the high level's fly commands; declared: it reads its own drone's true state and the per-gate calls (your drone never does); scene practice_player strong (default), fair (on the telemetry you get, as the match's L1 / L2) or moderate (a slow partner); in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): your drone's position, heading and speed, such as just before any gate of any lap, against any of the practice opponents; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 

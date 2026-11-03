@@ -281,7 +281,10 @@ class Instruction(unittest.TestCase):
                       "carried over", pers)
         self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
                       "decide what to improve, and verify each improvement", pers)
-        self.assertIn("How you do it is up to you.", pers)
+        self.assertNotIn("How you do it is up to you.", pers)
+        self.assertIn("before you field it. The practice player is a strong program; losing to it does not by itself "
+                      "show that a change is worse. What counts as an improvement, and what you compare against, is up "
+                      "to you.", pers)
         self.assertIn("gives two post-match steps", pers)
         for x in ("DIAGNOSIS", "/app/series/prev", "two post-match steps"):
             self.assertNotIn(x, fresh)
@@ -291,13 +294,30 @@ class Instruction(unittest.TestCase):
         ctx = {"pkg_open": True, "sidecar_opponents": ["none", "practice_player", "self"],
                "decl": {"devworld": {"set": True}}}
         self.assertEqual(instruction.verify_where(ctx, True),
-                         " in practice, in short scenes you set up or against your own programs")
+                         " in practice, or in short scenes you set up, or against your own programs")
         self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
         self.assertEqual(instruction.verify_where({}, True), "")
         for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")):
             md = (ts_dir / "instruction.md").read_text()
             self.assertIn("From your second match on, you start with", md, ts_dir)
             self.assertIn("You are asked to review your previous match", md, ts_dir)
+            self.assertIn("What counts as an improvement, and what you compare against, is up to you.", md, ts_dir)
+            ts = json.loads((ts_dir / "taskspec.json").read_text())
+            seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
+            self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
+            self.assertEqual("The practice player is a strong program" in md, "the practice player (a program of the platform's" in md,
+                             ts_dir)
+
+    def test_persistent_improvement_line(self):
+        """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
+        tail = "What counts as an improvement, and what you compare against, is up to you."
+        pp = "The practice player is a strong program; losing to it does not by itself show that a change is worse. "
+        self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
+                         pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "practice_player"]}), pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "self"]}), tail)
+        self.assertEqual(instruction.improvement_line({"sandbox_opponents": ["practice_player"]}), tail)  # not open
+        self.assertEqual(instruction.improvement_line({}), tail)
 
     def test_compose(self):
         d, t, ctx, ts, _ = built()
@@ -733,6 +753,46 @@ class PracticePublicOnly(unittest.TestCase):
                          out / "environment" / "practice_sandbox" / "sport" / "p.py")
             hits = [v for v in practice.violations(out) if v["kind"] == "practice_player"]
             self.assertTrue(hits and "practice player" in hits[0]["what"], hits)
+
+    def test_practice_player_own_image(self):
+        """[devworld.practice_player] image (SSLCHAMP 11-03): the practice player container runs that pinned image (by
+        digest) and the lock pins it as practice_player_runtime; an unpinned tag or a variant's own image is refused;
+        without the key it runs the official image."""
+        from framework.task import images, practice
+        from framework.task import lock as task_lock
+        d = sportlib.decl(TT)
+        self.assertNotIn("image", d["devworld"]["practice_player"])
+        self.assertEqual(g.practice_player_image(d), g.official_image(d))
+        tag = next(iter(images.load()["images"]))                       # any pinned tag stands in for it
+        own = copy.deepcopy(d)
+        own["devworld"]["practice_player"]["image"] = tag
+        self.assertEqual(practice.practice_player_problems(TT, own), [])
+        self.assertEqual(g.practice_player_image(own), images.load()["images"][tag]["digest"])
+        bad = copy.deepcopy(d)
+        bad["devworld"]["practice_player"]["image"] = "example.invalid/not-pinned:0"
+        self.assertTrue(any("image" in x and "no pin" in x for x in practice.practice_player_problems(TT, bad)))
+        bad = copy.deepcopy(own)
+        bad["devworld"]["practice_player"]["variants"] = {"v": {"player": "partner:Partner", "image": tag}}
+        self.assertTrue(any("variants.v] image" in x for x in practice.practice_player_problems(TT, bad)))
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            arts = json.loads((out / "manifest.lock.json").read_text())["artifacts"]
+            self.assertEqual(arts["practice_player"]["in"], "official_runtime")
+            self.assertNotIn("practice_player_runtime", arts)
+        ssl = sportlib.decl("soccer_ssl")                              # the sport that declares one (the champion)
+        tag = ssl["devworld"]["practice_player"]["image"]
+        tid, t = next((k, dict(v)) for k, v in g.tasks_of("soccer_ssl") if "duel" in k)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("soccer_ssl", tid, t, Path(tmp))
+            lk = json.loads((out / "manifest.lock.json").read_text())
+            pin = images.resolve(tag)
+            self.assertEqual(lk["artifacts"]["practice_player"]["in"], "practice_player_runtime")
+            self.assertEqual(lk["artifacts"]["practice_player_runtime"], {"ref": pin["ref"], "digest": pin["digest"]})
+            self.assertIn("practice_player_runtime", images.lock_images(lk))      # the Runner checks it at the start
+            comp = (out / "environment" / "docker-compose.yaml").read_text()
+            self.assertIn(f"image: {pin['digest']}", comp)
+            self.assertNotIn("practice_player_runtime", task_lock.components(out))
 
     def test_public_task_passes(self):
         from framework.task import practice
