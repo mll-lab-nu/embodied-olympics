@@ -49,6 +49,10 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = os.environ.get("PP_WALL_S")              # s: a turn's wall-clock cap (MODES wall; timeout_s 360), for slow machines
+STRONG_BREAK = ((W / 2 - 0.05, 0.30), 0.0)         # strong's break: the cue ball's place and the aim off the apex
+                                                    # (deg), chosen offline (a stroke is the same on every rack): its
+                                                    # rehearsal (a -0.05) breaks legally in 0.64 of match racks 1-60 at
+                                                    # the match's scatter (pooltool), from (W/2, 0.30) full 0.58
 BREAK_A, BREAK_V_MIN = 0.12, 1.6                    # strong's break: a rehearsal sent with the tip's sideways miss
                                                     # within BREAK_A ball radii, not below the centre, V0 >= V_MIN
                                                     # (pooltool, match racks 1-40, b 0.1: a 0 breaks legally in 29,
@@ -59,9 +63,9 @@ RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescu
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
     "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True,
-                   rescue=True, wall=300.0, break_clean=True),
+                   rescue=True, wall=300.0, break_clean=True, break_cue=STRONG_BREAK[0], break_daim=STRONG_BREAK[1]),
     "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False, rescue=False,
-               wall=180.0, break_clean=False),
+               wall=180.0, break_clean=False, break_cue=BREAK_CUE, break_daim=0.0),
 }                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -137,8 +141,10 @@ class Player:
         pos = {b: tuple(p) for b, p in balls.items() if b != "cue"}
         brk = bool(state.get("break_shot"))
         if brk:
-            u = np.array([W / 2, 0.75 * L]) - np.array(BREAK_CUE)
-            cands = iter([P.Cand(np.array(BREAK_CUE), None, math.degrees(math.atan2(u[1], u[0])), V_BREAK, 0.0, {})])
+            cue0 = np.array(self.M["break_cue"], float)
+            u = np.array([W / 2, 0.75 * L]) - cue0
+            cands = iter([P.Cand(cue0, None, math.degrees(math.atan2(u[1], u[0])) + self.M["break_daim"], V_BREAK, 0.0,
+                                 {})])
         else:
             if not bih and "cue" not in balls:      # not seen: nothing to aim from (a held stroke)
                 return self._hold(why="cue ball not seen")
