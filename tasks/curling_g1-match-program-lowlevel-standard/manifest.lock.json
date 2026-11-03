@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b7484e0bed8f74ade093e5ed99c9941391fcb0f5823fd7ee5e9d37d5499b2a14",
+   "digest": "sha256:4304d02c0b18672bccf5cc5644427df3f89ef2df281de7fd48084c0586cf5db3",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:f26d616d98d136b3c154dd91f8c7c5ee5f7c309a380ad547b92c8fa590632b60",
+   "digest": "sha256:bbf15c72ef94bb44370881952d0fe416d8d186aea091d9cbb3c35f248ed1dc46",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4165a7b2e30a493cf3b87ce98f9870c1855f60120090295d865b2609e19d4582",
+   "digest": "sha256:4026e3b683a7048974569c8446d02c180f267e0edb9394b8aa6b9dd522fbf1cc",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
@@ -24,7 +24,7 @@
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:7dcd7088afd2649df2bcfb71889ef478931903600bf41dacd713c3c0e8c2cca3",
+   "digest": "sha256:8b1ce4c15a308bedd10756c1a665616093d8cc9daf2b767001b7aa9cc91b5c3e",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
@@ -44,7 +44,7 @@
    "ref": "curling-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f7883d7f9a70cc884c0d87c2dcca51bc4b9a318ffa602a4c59eeb6d84308612c",
+   "digest": "sha256:52da2101430d2b06bcb907319101621dc1f10b6ea056a7964362a677efd0fedb",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:2ac168a40aeb2966f9aeb6f1530ccd40405b336ca9df43dffa301f7d0f584c44",
+   "digest": "sha256:c9dead4a605b9dbd54d228a16a2c7a740428418a02f4950fb6738098328fd7bc",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:cb6befea96bb425bfceb6de76306109ed59d7f84294d8ccaa12ea4e7d96a1dc2",
+   "digest": "sha256:3dff901768bf2e209ca9e35bd8f0daf317ac894a32dd6dc02092aacb4119fe2d",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -76,6 +76,16 @@
   "opponent": {
    "digest": "sha256:36a14f749164154d5c56276cad98dcdf3b00e83cda025f833a2a232bb676d469",
    "ref": "private://curling_g1/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 60,
+    "published": "sha256:168d45315578123656d300301c314004c92ce3b839fc83bfa0a65799042978f9",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:62615d7e9d1e9aebaa6572137f03e966e855fcbbb8237f9667998b00b18fcf83",
+   "ref": "private://curling_g1/hidden-seeds"
   }
  },
  "provenance": {
@@ -116,10 +126,6 @@
    {
     "path": "integrity.tolerance",
     "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/curling_g1/fullload.json)"
-   },
-   {
-    "path": "private.seed_pool",
-    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
   ],
   "generator": "gen-2",
@@ -143,7 +149,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "curling-g1-match-engineer",
  "taskspec": {
-  "digest": "sha256:69e71ed20eb2fcaf179bef1691a3fae617557c2bd42003ffbbcf387c3f9f376d",
+  "digest": "sha256:bb1b8eac3810ea46cda1bd3b786dff21b6720adf0d0d24247efa350079053c16",
   "path": "taskspec.json"
  }
 }

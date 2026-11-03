@@ -516,9 +516,10 @@ private_official = ["skill.py", "calibration.json", "slide_pose.json",
                                       # calibration and the slide pose with the skill's side table), the official
                                       # scripted team (levels 1-4) and the BOSS, the reference,
                                       # the grader and the checks, the diagnostic's evaluator and hidden requests
-lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players", "plugin.py:skill"]   # the red team (built
+lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players", "plugin.py:skill", "plugin.py:curling_opponent"]   # the red team (built
                                       # only for a match with a level: Match(level, kd)), Sport.players(), the platform's
-                                      # skill (imported where a throw is lowered: the high level, the scripted team)
+                                      # skill (imported where a throw is lowered: the high level, the scripted team), the
+                                      # scripted team as a platform seat (plugin.py SeatTeam, TeamProgram)
 transitional_cut = []
 
 [players]
