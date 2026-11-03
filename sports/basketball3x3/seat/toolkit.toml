@@ -294,7 +294,7 @@ name = "court_twin_mjcf"
 kind = "model"
 file = "/opt/ro/basketball_twin.xml"
 source = "seat/basketball_twin.xml"
-sha256 = "7b6e2ad830f62970b893c0e6013f699bf6d51426a4a2159765adcc185e55e79b"
+sha256 = "10b3074e2c9b1bc2ea1464de8ac5299b294e3bb7cc95a6e0cf28486e469ace6d"
 api = ["the match world's model (world.scene_xml with the match's contact bits) without what only draws: the court's floor, the ring, the bracket, the backboard and the stanchion, the ball and its explicit contact pairs, the six G1s with the Dex3-1's mass and the stand-in's collision box and palm site per hand, the self-collision pairs, the grips' point constraints; collision meshes inline; its compiled physics steps as the match's (tests/test_gpu_kit.py)"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
 
@@ -320,7 +320,7 @@ name = "court_twin_numbers"
 kind = "data"
 file = "/opt/ro/basketball_twin_rules.json"
 source = "seat/basketball_twin_rules.json"
-sha256 = "65cba7ad9e8b5156277a02a23c1d3b0ae207054ccfd9991972829b8292764006"
+sha256 = "51e28cd4bfb643b1cfca8522c34cf4fbd753aaa8e19c392f3d8547c7a0667dca"
 api = ["the match world's numbers the twin uses (court.py, world.py): the court's lines, the hoop and the net, the ball's mass, size, drag, Magnus and rolling coefficients, the hand (reach, catch speed, grip force, settle, opening latency and jitter, release window), the check ball's formation, the falls rule, the referee's times and speeds"]
 
 [limits]

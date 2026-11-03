@@ -20,7 +20,10 @@ declare -A FILES=(
   [stuntcar]="tests/test_specleak.py"
   [soccer_ssl]="tests/test_specleak.py"
   [badminton_g1]="tests/test_specleak.py"
+  [basketball3x3]="tests/test_basketball3x3.py tests/test_gpu_kit.py"
 )
+# basketball3x3 (low-15, STANDARDS E1: every sport's own tests in CI): test_basketball3x3.py about 6 min on the dev
+# host's CPU, test_gpu_kit.py seconds (its GPU parity part skips itself without the GPU kit)
 # test_specleak.py (SPECLEAK 11-02, core 0.5.15): nothing a seat reads in play (/spec, the observation) follows a true
 # pose the observation contract withholds; a few hundred steps each, seconds
 # Known failures left out until their fix lands (SKIP[sport:file], each with why; the runner fails when a name is

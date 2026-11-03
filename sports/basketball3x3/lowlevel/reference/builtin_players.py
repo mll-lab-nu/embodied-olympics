@@ -7790,6 +7790,8 @@ class Reference:
         from collections import deque as _deque
 
         self.walk_log = _deque(maxlen=4096)  # (the state's step, v) of each walking command it gave its walker
+        if self.legs is not None:  # core 0.5.21: a robot seat's reference is called every world step in process too
+            self.local_every_s = float(m.get("world_step_s", 0.02))
 
     # -------------------------------------------------------------- perception
     def perceive(self, view, st, t):
@@ -8469,6 +8471,8 @@ class CoachReference:
         # low-15: one batch a call when its players walk on their own walkers (every robot's legs plan each step);
         # else (the scripted L3's queue, coach.TeamQueue; a study seat) low-14's one act a call
         self.batch = BATCH and any(getattr(p, "legs", None) is not None for p in self.players.values())
+        if self.batch:  # core 0.5.21 (core/local.py cadence): called every world step in process too
+            self.local_every_s = self.every_s
         self.pending = {}  # robot -> (the call it was decided at, its command)
         self.calls, self.unit = 0, None
         m = spec.get("match") or {}
