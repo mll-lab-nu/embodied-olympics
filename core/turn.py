@@ -72,6 +72,10 @@ class TurnService(Service):
         self.pipeline = ActPipeline(self)         # core 0.3.0: one action pipeline (core/acts.py)
         self.limits = derive_limits(0.0, 0.0, {s: len(self.m.entities(s)) for s in self.cfg.seats}, self.ts,
                                     protocol="turn")
+        # our branch (core/platform_seat.py TurnSeat; Chi's question 53 assumed yes): the match's platform sides, each a
+        # program in its own process that the plugin asks on its side's turn; reported in final.json, closed at the end
+        from .platform_seat import TurnSeats
+        self.pseats = TurnSeats(self.m)
 
     def routes(self, post):
         fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
@@ -492,4 +496,5 @@ class TurnService(Service):
 
     def extra_final(self):
         return {"clock_s": self.clock_s, "clock_used_s": {s: round(st.clock_used(), 1) for s, st in self.seats.items()},
-                "started": {s: st.joined for s, st in self.seats.items()}}
+                "started": {s: st.joined for s, st in self.seats.items()},
+                **({"platform_seat": self.pseats.report()} if self.pseats else {})}

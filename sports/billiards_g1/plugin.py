@@ -42,6 +42,7 @@ for the break (breaker(): core.rng stream "coin_toss"; both formats since billia
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -75,12 +76,18 @@ import headcam as HC  # noqa: E402  (the players' camera: the G1's head camera, 
 import stage  # noqa: E402
 import stroke_codec as Z  # noqa: E402  (the compact form of a stroke's columns: public, the seat's toolkit has it)
 from core import parity  # noqa: E402  (core 0.4.7: the scripted opponent's timing and information)
+from core import platform_seat  # noqa: E402  (our branch: the scripted opponent as a turn platform seat)
 from core.rng import stream  # noqa: E402
 from core.spec import load  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchBase, MatchConfig, Phase, Refused, SchemaLayer  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DECL = load(HERE)                                   # sport.toml
+PLUGIN = os.path.join(HERE, "plugin.py")
+PLATFORM_REPLY_S = 900.0                # one decision of the scripted opponent in its platform seat (core/platform_seat.py
+                                        # turn_seat; core's default 60 s is a real-time program's): its looks and detector
+                                        # (levels 1-3) or up to 6 trial strokes (the BOSS) on one core; measured: see
+                                        # docs/screening/billiards_g1/platform_seat/results.json
 E8.PERCEIVE = lambda pos: perceived(pos)             # levels 1-3 (peers) plan on the table their camera shows
 E8.REACH = lambda *a: reachable(*a)                  # the scripted opponent plans only strokes the robot can play
 REVISION = "billiards_g1-8"             # -8: two-handed strokes (D21), the 60 s shot time (D22), no policies in the seat, the GPU training kit in the seat; -7: the head camera as the real G1's (headcam.MOUNT, 42.5 deg); -6: the hand bridge too in a player's stance (the rest keeps the walking stance); the break at 1.75 m/s with the cloth bridge; -5: the closed bridge on the cloth (bridge cloth: a player's stance, a pendulum stroke); -4: the cue hand a loose pivot once the cue lies in the bridge (D19), the rest's grips behind the balance point; -3: the players see only the G1's head camera (looks; the peers' four looks); -2: Engineer only (joints), peers + BOSS, the lean stance, no hands; -1 copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
@@ -265,74 +272,15 @@ def pp_truth(g) -> dict:
             "scatter": {"phi_deg": round(dphi, 6), "speed_rel": round(dv, 6), "a": round(da, 6), "b": round(db, 6)}}
 
 
-class BilliardsMatch(MatchBase):
-    def __init__(self, cfg):
-        self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
-        self.clock_at_shot = {}                              # D22: each seat's chess clock left at its last shot
-        self.link = None                                     # the scripted opponent's parity link (eightball)
-        self.single = len(cfg.side_list()) == 1
-        self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
-        if self.single and self.practice.get("opponent") == "none":     # practice: no opponent, its turns pass
-            self.g = E8.Game(int(cfg.seed), 0)
-            self.g.execute = self.execute
-            self.mt, self.player = None, {cfg.seats[0]: 0}
-            self.sides = [cfg.side_of(cfg.seats[0]), OPP]
-        elif self.single:
-            level = int(cfg.level or 1)
-            if level not in E8.LEVELS:
-                raise ValueError(f"opponent level must be one of {sorted(E8.LEVELS)}")
-            g = E8.Game(int(cfg.seed), 0 if breaker(cfg) != OPP else 1)
-            g.execute = self.execute
-            self.mt = E8.Match.__new__(E8.Match)             # eightball.Match with the guarded game
-            self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
-            self.mt.read = [] if E8.LEVELS[level].get("boss") else None   # the BOSS reads your strokes (Match.shot)
-            self.mt.opening = None                           # follow() below, once execute is wired
-            self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
-            self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
-            if self.mt.read is not None:
-                self.link.model("truth", "the true table, its trial strokes and your strokes as measured")
-            else:
-                self.link.model("camera", "four fixed looks a turn with the players' head camera, read by the "
-                                          "platform's ball detector (a player: at most 12 looks a shot)")
-            self.g = g
-            self.player = {cfg.seats[0]: 0}
-            self.sides = [cfg.side_of(cfg.seats[0]), OPP]
-        else:
-            self.d = D.Duel(int(cfg.seed), self.practice.get("breaks") or breaker(cfg))
-            self.g = self.d.g
-            self.g.execute = self.execute
-            self.player = {"A": 0, "B": 1}
-            self.sides = ["A", "B"]
-        self.looks: dict = {}                                # seat -> (shot number, looks made at it)
+class PlatformStrokes:
+    """The platform's strokes (skill.py, private) for the high level and the scripted opponent: planned, played,
+    checked (playable) and, for the BOSS, rehearsed (corrected). The match (BilliardsMatch) and the opponent's
+    platform seat program (OpponentProgram) each keep their own caches: deterministic, a cache never changes a
+    result."""
+
+    def __init__(self):
         self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
         self._strokes: OrderedDict = OrderedDict()           # (table, request) -> the BOSS's measured stroke
-        if self.single and self.mt is not None:
-            self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
-            self.platform_played(self.mt.opening)
-
-    # ---------------------------------------------------------------- world
-    def state_digest(self):
-        return self.g.state_sha()
-
-    def schema(self, seat):
-        return SCHEMA
-
-    def decision(self, cmd) -> dict:
-        """The decision dict of eightball.Game.shoot: a shot (high level: the skill strokes) or a stroke (low level:
-        the player's own joint targets, under "plan")."""
-        if cmd["type"] == "stroke":
-            plan = plan_of(cmd)
-            x, y, facing = cmd["stance"]
-            plan["stance"] = [x, y, math.radians(facing)]          # the stage's yaw (rad)
-            dec = {"type": "stroke", "bridge": cmd["bridge"], "plan": plan}
-        else:
-            dec = {"type": "shoot", "aim_deg": cmd["aim_deg"], "speed": cmd["speed"],
-                   "spin_x": cmd.get("spin_x", 0.0), "spin_y": cmd.get("spin_y", 0.0), "bridge": cmd["bridge"]}
-        if cmd.get("cue_x") is not None:
-            dec["cue_xy"] = [cmd["cue_x"], cmd["cue_y"]]
-        if cmd.get("call") is not None:
-            dec["call"] = cmd["call"]
-        return dec
 
     def planned(self, pos: dict, dec: dict, bridge: str) -> dict:
         """The platform skill's stroke for a shot from this table (skill.plan; raises skill.Infeasible). Cached: the
@@ -348,15 +296,9 @@ class BilliardsMatch(MatchBase):
                 self._plans.popitem(last=False)
         return self._plans[key]
 
-    def execute(self, p: int, pos: dict, dec: dict) -> dict:
-        """eightball.Game.execute: the robot's stroke in MuJoCo (stage.run) -> the cue at contact. Low level: the
-        player's stance and joint targets with its plan updates (run_stroke); high level and the scripted opponent: the
-        platform's skill (the opponent takes the first bridge that reaches, in skill.BRIDGES' order: the cloth, the
-        hand, the rest; a stroke none can play fouls on the shot clock)."""
-        if dec["type"] == "stroke":
-            bridge, plan = dec["bridge"], dec["plan"]
-            st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
-            return dict(st, bridge=bridge, stance=plan["stance"])
+    def platform_execute(self, p: int, pos: dict, dec: dict) -> dict:
+        """The platform skill's stroke for a shot (BilliardsMatch.execute: the high level and the scripted opponent;
+        the opponent's platform seat program: its own trials and checks)."""
         key = None
         if "rehearse" in dec:                                # the BOSS: its trials (eightball.trial_value) and its shot
             key = (tuple(sorted((k, round(v[0], 9), round(v[1], 9)) for k, v in pos.items())), dec.get("bridge"),
@@ -419,6 +361,126 @@ class BilliardsMatch(MatchBase):
         except skill.Infeasible:
             return plan
 
+
+class SeatMatch(E8.Match):
+    """eightball.Match whose scripted opponent decides in its platform seat (STANDARDS A2 rule 1; core/platform_seat.py
+    TurnSeat, our branch: Chi's question 53 assumed answered yes). On its turn the world sends the program the game
+    (a copy without its stroke hook), the level, the seed and the BOSS's reading of your strokes, and waits: the
+    program (OpponentProgram, its own process and CPUs) decides on its copy as turn_decision does here (its looks and
+    detector for levels 1-3, its trial strokes for the BOSS), so the match is the one the in-process opponent plays.
+    seat None (a match without cfg.platform_seat, e.g. a recording made before; a copy of a match: a TurnSeat copies
+    as None): it decides here."""
+
+    seat = None
+
+    def turn_decision(self) -> dict:
+        if self.seat is None:
+            return super().turn_decision()
+        g = copy.copy(self.g)
+        g.execute = None
+        return self.seat.decide({"game": g, "level": self.level, "seed": self.seed, "read": self.read})["decision"]
+
+
+class OpponentProgram(PlatformStrokes):
+    """The scripted opponent's program in its platform seat's process (Billiards.platform_program): decide(job) ->
+    {"decision"}: eightball.Match.turn_decision on the job's game, with this program's own platform strokes (its
+    checks for levels 1-3, its trials for the BOSS)."""
+
+    def decide(self, job: dict) -> dict:
+        g = job["game"]
+        g.execute = self.execute
+        m = E8.Match.__new__(E8.Match)
+        m.level, m.seed, m.g, m.read = int(job["level"]), int(job["seed"]), g, job["read"]
+        m.playable = self.playable
+        return {"decision": m.turn_decision()}
+
+    def execute(self, p: int, pos: dict, dec: dict) -> dict:
+        return self.platform_execute(p, pos, dec)
+
+
+class BilliardsMatch(MatchBase, PlatformStrokes):
+    def __init__(self, cfg):
+        self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
+        self.clock_at_shot = {}                              # D22: each seat's chess clock left at its last shot
+        self.link = None                                     # the scripted opponent's parity link (eightball)
+        self.single = len(cfg.side_list()) == 1
+        self.practice = dict((cfg.params or {}).get("practice") or {})   # a practice world (Billiards.practice_config)
+        if self.single and self.practice.get("opponent") == "none":     # practice: no opponent, its turns pass
+            self.g = E8.Game(int(cfg.seed), 0)
+            self.g.execute = self.execute
+            self.mt, self.player = None, {cfg.seats[0]: 0}
+            self.sides = [cfg.side_of(cfg.seats[0]), OPP]
+        elif self.single:
+            level = int(cfg.level or 1)
+            if level not in E8.LEVELS:
+                raise ValueError(f"opponent level must be one of {sorted(E8.LEVELS)}")
+            g = E8.Game(int(cfg.seed), 0 if breaker(cfg) != OPP else 1)
+            g.execute = self.execute
+            self.mt = SeatMatch.__new__(SeatMatch)           # eightball.Match with the guarded game
+            self.mt.seat = self.pseat = platform_seat.turn_seat(PLUGIN, cfg, OPP, SPORT, PLATFORM_REPLY_S)
+                                                             # its platform seat (a TurnSeat: its own process) when
+                                                             # the match has one (cfg.platform_seat), else None
+            self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
+            self.mt.read = [] if E8.LEVELS[level].get("boss") else None   # the BOSS reads your strokes (Match.shot)
+            self.mt.opening = None                           # follow() below, once execute is wired
+            self.mt.playable = self.playable                 # a peer re-decides a stroke the platform refuses
+            self.link = parity.PlatformLink(parity.seat_timing(cfg, DECL), OPP)
+            if self.mt.read is not None:
+                self.link.model("truth", "the true table, its trial strokes and your strokes as measured")
+            else:
+                self.link.model("camera", "four fixed looks a turn with the players' head camera, read by the "
+                                          "platform's ball detector (a player: at most 12 looks a shot)")
+            self.g = g
+            self.player = {cfg.seats[0]: 0}
+            self.sides = [cfg.side_of(cfg.seats[0]), OPP]
+        else:
+            self.d = D.Duel(int(cfg.seed), self.practice.get("breaks") or breaker(cfg))
+            self.g = self.d.g
+            self.g.execute = self.execute
+            self.player = {"A": 0, "B": 1}
+            self.sides = ["A", "B"]
+        self.looks: dict = {}                                # seat -> (shot number, looks made at it)
+        self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
+        self._strokes: OrderedDict = OrderedDict()           # (table, request) -> the BOSS's measured stroke
+        if self.single and self.mt is not None:
+            self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
+            self.platform_played(self.mt.opening)
+
+    # ---------------------------------------------------------------- world
+    def state_digest(self):
+        return self.g.state_sha()
+
+    def schema(self, seat):
+        return SCHEMA
+
+    def decision(self, cmd) -> dict:
+        """The decision dict of eightball.Game.shoot: a shot (high level: the skill strokes) or a stroke (low level:
+        the player's own joint targets, under "plan")."""
+        if cmd["type"] == "stroke":
+            plan = plan_of(cmd)
+            x, y, facing = cmd["stance"]
+            plan["stance"] = [x, y, math.radians(facing)]          # the stage's yaw (rad)
+            dec = {"type": "stroke", "bridge": cmd["bridge"], "plan": plan}
+        else:
+            dec = {"type": "shoot", "aim_deg": cmd["aim_deg"], "speed": cmd["speed"],
+                   "spin_x": cmd.get("spin_x", 0.0), "spin_y": cmd.get("spin_y", 0.0), "bridge": cmd["bridge"]}
+        if cmd.get("cue_x") is not None:
+            dec["cue_xy"] = [cmd["cue_x"], cmd["cue_y"]]
+        if cmd.get("call") is not None:
+            dec["call"] = cmd["call"]
+        return dec
+
+    def execute(self, p: int, pos: dict, dec: dict) -> dict:
+        """eightball.Game.execute: the robot's stroke in MuJoCo (stage.run) -> the cue at contact. Low level: the
+        player's stance and joint targets with its plan updates (run_stroke); high level and the scripted opponent: the
+        platform's skill (the opponent takes the first bridge that reaches, in skill.BRIDGES' order: the cloth, the
+        hand, the rest; a stroke none can play fouls on the shot clock)."""
+        if dec["type"] == "stroke":
+            bridge, plan = dec["bridge"], dec["plan"]
+            st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
+            return dict(st, bridge=bridge, stance=plan["stance"])
+        return self.platform_execute(p, pos, dec)
+
     def apply(self, seat, cmd):
         g = self.g
         if g.done or self.to_move() != seat:
@@ -467,6 +529,11 @@ class BilliardsMatch(MatchBase):
             k = int(r["k"])
             self.link.submit(k, [k], {"state": k, ch: k})
             self.link.due(k)
+
+    def platform_turn_seats(self):
+        """core/platform_seat.py TurnSeats: the scripted opponent's platform seat, when it has one."""
+        seat = getattr(self, "pseat", None)
+        return {OPP: seat} if seat is not None else {}
 
     def platform_report(self):
         """core 0.4.7: the scripted opponent's measured timing (core/parity.py PlatformLink)."""
@@ -1035,6 +1102,10 @@ class Billiards:
 
     def build(self, cfg):
         return BilliardsMatch(cfg)
+
+    def platform_program(self, side, cfg):
+        """core/platform_seat.py: the scripted opponent's program in its own process (the `eightball` format's OPP)."""
+        return OpponentProgram()
 
     def action_layer(self, level):
         if level == "high":

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:80b74b613a82bdf769301ac6f9f37a6147e6957addd869631afd081f9643418f",
+   "digest": "sha256:bb8cf0dfbbfd9f39aedcf1d574c341c53d33b90a6e27a72d56e819fc4c0c8f1f",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:d7116d9e63e9a9849df0fe012960760c7c2054fb2c2f453cd20f5ed1dc6b1b08",
+   "digest": "sha256:aa11a9cc118c5227d483520ae51aa36daa42b6fce92332eda653ad0bb5a9d186",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:9b6b46f5b1525aead2ee840eb7effebfd0c5726fa42ba839ae756ac8ec1efadc",
+   "digest": "sha256:8f36a786033a89b6b59bf93f7698f69b29eedc5afcf5860c91e9f0b51753e179",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:31e6169d03a7b29d0794822ba10c0f2a1d04353c1c9ee21fa4f22fa8ce1a32e8",
+   "source": "sha256:0a9a713b67736b8face463db27082ffcbaf2144899bbdce23dfab9294b7e481d",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -210,6 +210,13 @@ notes = ["The twin's rows command all 29 joints (legs, waist, arms; Unitree's or
          "The twin is your robot alone on the match's floor: no cue in the right hand (the match's cue weighs 0.567 kg, more with an extender, held at the right wrist by a pivot, in a sleeve until it lies in the bridge's V), no bridge or rest in the left (welded to the wrist: 0.05 kg, the rest 0.25 kg), no table, rails or balls (nothing to lean on or to touch), and no stroke measurement; check what you build in the stroke stage (/opt/robot/stage.py), which runs the match's physics.",
          "Parity with the match's MuJoCo 3.3.7 (the sport's GPU kit test, test_gpu_kit.py; the CPU chain steps the arbiter's plan bit for bit, with and without qd, tau, kp, kd; an RTX 4090, NVIDIA driver 595, the kit 0.2.0): up to the first impact (a foot set down again at 0.22 s) the joints within 1e-6 rad and the pelvis within 0.3 micrometres open and closed loop; with the pelvis held in the air the joints within 1e-6 rad over the whole 4 s. Over the whole 4 s free, where the robot falls on both sides alike (the pelvis drops 0.63-0.65 m on both), the joints differ by up to 0.33 rad and the pelvis by up to 2.4 cm: after impacts single trajectories drift apart; statistics agree."]
 
+[platform_seat]                       # STANDARDS A2 rule 1 (our branch: core/platform_seat.py TurnSeat, Chi's question 53
+                                      # assumed yes): the scripted opponent (levels 1-4) plays as a player seat, its
+                                      # decision (levels 1-3: four looks and the detector; the BOSS: its trial strokes) in
+                                      # a process of its own on the platform seat's CPUs (the track's seat size, 16), asked
+                                      # on its turn (the world waits: the same decisions as in the world's process);
+                                      # formats: those with opponent = true (`eightball`)
+
 [tracks]                              # the one track mapping (fwspec decision 5): the joint level serves Engineer; no Athlete
 engineer = "low"                      # track (the release plan: Engineer only, open robot control; as tabletennis_g1)
 
