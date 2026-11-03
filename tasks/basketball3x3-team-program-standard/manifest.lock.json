@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4894d53ae0adf4628db978d30158a915e15c7c55b033a8bb63f49a7523d69f3a",
+   "digest": "sha256:559045f8dedaab96dd22fde0c21646b6bf72a54f786893f3b23e43c0cb8f83c8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:8152de84af83eae1b60183bd9fdc6deacb4e2e9e0a7bfdc3ee45a1b89bbae9e3",
+   "digest": "sha256:17c4aa791a46cb055093f4622fccb7a140b49188639cbf7d9c9f9317e9d173af",
    "ref": "basketball3x3-judge@basketball3x3-low-14+core-0.5.19"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:17e9c66cb507b3b566821578e17385de56cdf55c41c50783eec9838f64c24b46",
+  "digest": "sha256:1d4717a66a9a2fedc223208269a5b4734d4a6c70d77a63e6e8a2cd9af0163f54",
   "path": "instruction.md"
  },
  "private": {
@@ -75,19 +75,22 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/basketball3x3/fullload.json)"
    },
    {
     "path": "practice",
