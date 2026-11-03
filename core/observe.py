@@ -228,22 +228,6 @@ class TilePool:
                 out[i] = img
         return out
 
-    def warm(self, state: dict, cams: list):
-        """Every process draws one camera of each image size of the job. A process builds a renderer the first time
-        it draws a size (30-70 ms), and tile i goes to process i % procs: a later layout with more tiles, or with
-        another order, would otherwise meet a cold process in the match."""
-        first = {}
-        for i, c in enumerate(cams):
-            first.setdefault((c.width, c.height), i)
-        idx = sorted(first.values())
-        for p, a in self.helpers:
-            a.send((state, cams, idx))
-        self.renderer.render(state, cams, only=idx)
-        for p, a in self.helpers:
-            kind, val = a.recv()
-            if kind != "ok":
-                raise RuntimeError(f"a tile process failed: {val}")
-
     def close(self):
         for p, a in self.helpers:
             try:
@@ -319,14 +303,9 @@ class CameraWorker:
         return out
 
     def draw_job(self, job: dict) -> dict:
-        """Any job of the core's camera worker: a reply job (frames) or an observation (state + cameras). An
-        observation marked `warm` (a stream's warm-up job, core/realtime.py init_streams) first has every tile
-        process draw each of its image sizes (TilePool.warm)."""
+        """Any job of the core's camera worker: a reply job (frames) or an observation (state + cameras)."""
         if "frames" in job:
             return self.draw_frames(job)
-        if job.get("warm") and self.pool is not None:
-            from renderers.base import CameraDef
-            self.pool.warm(job["state"], [CameraDef.from_dict(c) for c in job["cams"]])
         out = self.draw(job["state"], job["cams"], job.get("columns", 2))
         if job.get("b64") and out.get("png"):
             # X1RT 11-02 (a stream frame, core/realtime.py take_frames): the image's base64 text made here, in the

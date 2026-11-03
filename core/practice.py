@@ -96,8 +96,8 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 
 SEED_BASE = 1_000_000
 N_MAX = 50
-LAG_WAIT_S = 60.0               # X1RT 11-03: a stepped world's wait for a frame being drawn (a render worker's start)
 BODY_MAX = spec_mod.REQUEST_KIB_DEFAULT << 10      # a sport without [limits] request_max_kib (core 0.5.20: Worlds.body_max)
+LAG_WAIT_S = 60.0               # X1RT 11-03: a stepped world's wait for a frame being drawn (a render worker's start)
 REPLAY_MAX = 512 << 20          # core 0.5.19: a replay file (POST /replay/new), gzip
 REPLAY_OPS = ("info", "seek", "step", "observe", "spectator", "truth")
 HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
@@ -423,7 +423,7 @@ class PracticeWorld(Views):
         from .stream import FrameStream
         self.lag_ring, self.lag_sent, self.lag_unit0, self.lag_seen, self.lag_want = {}, {}, {}, set(), {}
         if (self.protocol != "realtime" or self.obs_latency is None
-                or camera_model(taskspec.load(), self.decl, os.environ) != "stream"):
+                or camera_model(taskspec.load(), self.decl) != "stream"):
             return {}
         if not self.cameras:                     # a sport's own camera_job: a job of this step's frame only
             try:

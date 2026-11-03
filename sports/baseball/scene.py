@@ -2,7 +2,10 @@
 nine players (robots.py: five defence robots, four offence slots); the field's looks (markings, stands, boards: scenery.py) are visual geoms only. The same text is the
 physics model (world.py) and the renderers' scene (Sport.scene).
 
-Contacts are set on the compiled model (contact_bits), every geom's bits by what it is: robot k's collision geoms bit k
+Contacts are set on the compiled model (contact_bits), every geom's bits by what it is; the bat's, the gloves' parts' and
+the throwing hands' boxes (no bits in the robot model) are also written into the MJCF before the compile
+(compile_bits): MuJoCo builds each body's bounding-volume tree of its collision geoms at the compile, and a geom left
+out of it is never in collision detection whatever bits it gets later (the throwing hands' boxes, before 11-03). robot k's collision geoms bit k
 (they meet the other robots, the ground, the ball, the walls and the bat, never their own robot: its self-collision
 pairs are explicit), its glove's parts HANDS (they meet the other robots, the ground, the walls and the ball: soft
 leather, the default contact; catching and holding are hands.py) and its throwing hand's box HANDS (not the ball:
@@ -121,8 +124,29 @@ def scene_xml(n: int = R.N, looks: bool = True, parts: tuple | None = None) -> s
         for g in geoms:
             contact.append(ET.fromstring(f'<pair geom1="ball" geom2="{g}" condim="6" solref="{solref}" '
                                          f'friction="{friction}"/>'))
+    compile_bits(root, n)
     share_meshes(root)
     return ET.tostring(root, encoding="unicode")
+
+
+def compile_bits(root: ET.Element, n: int = R.N) -> None:
+    """The bits contact_bits gives the bat, robot k's glove parts and its throwing hand's box, written into the MJCF
+    (they have none in the robot model) so that the compile puts them in their bodies' bounding-volume trees."""
+    for ge in root.iter("geom"):
+        name = ge.get("name") or ""
+        if name.startswith(R.prefix(R.BATTER) + "bat_"):
+            ct, ca = BAT, 0
+        else:
+            k = next((i for i in range(n) if name.startswith(R.prefix(i))), None)
+            part = None if k is None else name[len(R.prefix(k)):]
+            if part in R.GLOVE_GEOMS:
+                ct, ca = HANDS, (ROBOTS & ~(1 << k)) | BALL
+            elif part == "hand":
+                ct, ca = HANDS, ROBOTS & ~(1 << k)
+            else:
+                continue
+        ge.set("contype", str(ct))
+        ge.set("conaffinity", str(ca))
 
 
 def share_meshes(root: ET.Element) -> None:

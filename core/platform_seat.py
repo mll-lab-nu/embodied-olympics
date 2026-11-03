@@ -48,7 +48,7 @@ import time
 from dataclasses import replace
 
 KIND = "platform"
-TRACK_CPUS = {"athlete": 16, "engineer": 16}   # the official seat size by track (Chi 10-31, SEATCPU B: one L3 domain)
+TRACK_CPUS = {"athlete": 10, "engineer": 10}   # the official seat size by track (Chi 10-31, SEATCPU B: one L3 domain)
 PROGRAM_TIMEOUT_S = 60.0                       # one reply of the program (a stuck program: a technical failure)
 MODES = ("process", "inline")
 

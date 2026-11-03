@@ -315,8 +315,6 @@ class RealtimeService(Service):
                     warm = self.camera_job(s)[0]
                 except Exception:  # noqa: BLE001
                     warm = None
-                if warm is not None and self.cameras:  # the core's camera worker: every tile process draws each
-                    warm = {**warm, "warm": True}      # image size once (core/observe.TilePool.warm)
                 out[s] = FrameStream(make, k, self.obs_latency, lambda: self.m.k,
                                      first_worker=self.workers[("render", s)], warm_job=warm)
             else:                                      # drawn in this process (one at a time): one drawing thread
