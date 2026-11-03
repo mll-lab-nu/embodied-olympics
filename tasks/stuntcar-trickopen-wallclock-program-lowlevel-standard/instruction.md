@@ -49,8 +49,9 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`chase`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`driver`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
+- Camera latency: an `observe` call takes its image at the control step it arrives and returns it two control steps (20 ms of game time) later, up to 0.02 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.01 s of real time).
@@ -77,6 +78,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ### Running programs
 - You may act yourself or run programs that observe and command your robot continuously. `game program start "YOUR_COMMAND"` starts a program in a session of its own (output in `/app/output/program.log`): it keeps running while you think, inspect, develop or do other work, and after your session ends.
 - By hand, the same start is `setsid nohup YOUR_COMMAND > /app/output/program.log 2>&1 < /dev/null &`. A process your session still holds (a command it is still running, or one put in the background with `&` alone) can end with it.
+- Your seat's environment holds the match's address in `SIM_URL` (`http://sim:8000`) and the seat's id in `SEAT`: `game`, `ro_client` and the programs you start reach the match through them.
 
 ### Monitoring and updating
 - `game program status` shows what runs; `game program restart "NEW_COMMAND"` replaces a program: it stops the running program's process group, never your own shell, and starts the new one the same way; `game program stop` stops it; `--name` keeps several programs apart.

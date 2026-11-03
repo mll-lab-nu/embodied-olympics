@@ -57,7 +57,8 @@ TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
 TEAM_ROBOTS = {t: tuple(r for r in ROBOTS if r[0] == t) for t in "AB"}
 N = TEAM_SIZE
-REVISION = "soccer-rc-13"                   # soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
+REVISION = "soccer-rc-17"                   # soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): after a get-up the
+                                            # walking skill steps in place GETUP_STEP_S first; soccer-rc-13 (Chi 2026-11-02, review docs exploitsoccerhsl, hslview, hslfix):
                                             # a robot removed while fallen lies at its penalty spot (LYING_BENCH), spots
                                             # BENCH_SPACING_M apart, one get-up attempt across sink-backs within
                                             # ATTEMPT_MERGE_S, fallen robots not "against the goal", a pushed-over call
@@ -733,13 +734,21 @@ def load_skills(body=BODY_NAME, lo=None, hi=None):
 # reference and the screening levels; since soccer-rc-14 also the strong practice player's team in the practice world) walk on nat_gait.NatGait (rl/scripted/<body>/loco_nat.npz,
 # the GAITNAT P2M0 gait; review docs gaitnat, l3gait) under nat_gait.NatSwitch (public since soccer-rc-14, imported only
 # for those teams): their ball skills (the kick) stay on the body's learned Loco, which takes the joints for the kick
-# itself and for NAT_GETUP_V1_S after a get-up. The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
+# itself and for NAT_GETUP_V1_S after a get-up (stepping in place its first GETUP_STEP_S, soccer-rc-17). The head: L1-L3 "own" (the nat gait's own head, its rest pose; their
 # camera model CamView needs only the trunk's pose); "camera" (the Athlete head hold) stays available for a team whose
 # camera geometry assumes it. A body without loco_nat.npz (the T2) keeps Loco. SOCCER_SCRIPTED_GAIT=v1: the scripted teams on Loco as
 # before (screening). Stand kick from the nat gait's stance (60 walk-up kicks): 48 / 60, launch median 1.84 m/s;
 # on Loco 14 / 60, 0.26 m/s.
 SCRIPTED_GAIT = os.environ.get("SOCCER_SCRIPTED_GAIT", "nat")
 NAT_GETUP_V1_S = 2.0
+# soccer-rc-17 (GETUPFIX 11-03, review doc hslgetupfix): the learned get-up ends standing in a crouch with the waist
+# and hip yaws near their limits (waist -1.0 rad, hips +-1.0 rad) and the trunk about 22 deg forward; standing still
+# from there (a still command, the gait clock off) Loco snaps the yaw joints back and topples within about 0.5 s (single-robot
+# probe: 52/52 on the nat team's bridge, 59/60 on the plain skill layer; 223 such falls in 20 tactic matches). After a get-up the
+# walking skill (Loco: the skill layer's, or the nat team's bridge) therefore first steps in place for GETUP_STEP_S (its
+# command held at zero, its gait clock running): the steps untwist the stance (re-falls within 2 s: 1/316 nat, 10/335 plain
+# Loco). 0 = as up to soccer-rc-16.
+GETUP_STEP_S = 1.0
 
 
 SKILL_NOTES = []                            # ball skills left out (their weights do not match the loco weights)
@@ -1791,10 +1800,15 @@ class World:
                 return skl["getup"].step(quat, w, q, qd)
             return q                                      # limp: the PD only damps
         if sk["mode"] != "loco":                         # up again (or placed): walking afresh
+            got_up = sk["mode"] == "getup"
             skl["loco"].reset()
             sk.update(mode="loco", k0=k, runs=0)
             if getattr(skl["loco"], "is_nat", False):    # the nat gait: Loco takes the robot over from the get-up
                 skl["loco"].hold_k = int(round(NAT_GETUP_V1_S / CONTROL_DT))
+            if got_up and GETUP_STEP_S > 0:              # from the get-up's end pose: Loco steps in place first
+                lo = getattr(skl["loco"], "v1", skl["loco"])
+                if hasattr(lo, "step_k"):
+                    lo.step_k = int(round(GETUP_STEP_S / CONTROL_DT))
         p = self.prog[name]
         nat = skl["loco"] if getattr(skl["loco"], "is_nat", False) else None
         qs, qds = q, qd                                   # what the learned skills read (HEAD_OBS)
