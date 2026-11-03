@@ -1,4 +1,5 @@
-"""SPECLEAK (11-02, stuntcar-11, core 0.5.15): GET /spec gives the chase camera's mount, never a live world pose. Before,
+"""SPECLEAK (11-02, stuntcar-11, core 0.5.15): GET /spec gives the camera's mount, never a live world pose (stuntcar-16:
+the driver's camera, mounted on the body). Before,
 every /spec read called Match.cameras(), whose pose follows the INS estimate (which the state gives anyway: `ins`).
 A few hundred steps of the reference; every number of the seat's /spec and of its whitelisted observation other than
 `ins` (what /observe and /status give) is compared with the car's true position."""
@@ -43,8 +44,8 @@ def test_spec_has_no_true_position_trickopen():
 def test_spec_camera_is_the_mount():
     cfg = MatchConfig(sport="stuntcar", format="trickopen", seats=("A",), seed=1, action_level="low", level=1)
     cam = local.seat_spec(SPORT, cfg, "A", SPORT.build(cfg), plugin=PLUGIN)["cameras"][0]
-    assert cam["name"] == "chase" and not any(k in cam for k in ("pos", "lookat", "up")), cam
-    assert cam["mount"]["behind_m"] > 0 and cam["focal_px"] > 0
+    assert cam["name"] == "driver" and not any(k in cam for k in ("pos", "lookat", "up")), cam
+    assert len(cam["mount"]["position_in_body_m"]) == 3 and cam["focal_px"] > 0
 
 
 if __name__ == "__main__":
