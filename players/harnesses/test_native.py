@@ -1,0 +1,206 @@
+"""Tests of the native-harness adapters (HARNESS7) and the per-user credential plan, with a FAKE environment (no
+container, no install, no model API): each adapter gives its CLI the seat's proxy and a placeholder only, turns the web
+tools off, asks for its player's effort, resumes on its own session; a subscription in the seat copies only the
+user's login files (owner-only) and points the CLI at the proxy; players/credentials.py reads names and paths only.
+
+    <python with harbor> players/harnesses/test_native.py      (e.g. Harbor's uv tool python)
+"""
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent))
+
+from players import credentials  # noqa: E402
+from players.harnesses import native_think  # noqa: E402
+
+PROXY = "http://sim:18090"
+REAL_LOOKING = ("sk-", "xai-", "AIza", "ya29.", "eyJ")
+
+
+class R:
+    def __init__(self, stdout=""):
+        self.stdout, self.stderr, self.return_code = stdout, "", 0
+
+
+class FakeEnv:
+    """Records what an adapter runs and uploads."""
+    default_user = "seat"
+
+    def __init__(self):
+        self.cmds: list[tuple[str, dict]] = []
+        self.uploads: list[tuple[str, str]] = []
+
+    async def exec(self, command, user=None, env=None, cwd=None, timeout_sec=None):
+        self.cmds.append((command, dict(env or {})))
+        if 'printf %s "$HOME' in command:
+            return R("/home/seat" + ("/.kimi-code" if ".kimi-code" in command else ""))
+        return R("")
+
+    async def upload_file(self, src, dst):
+        self.uploads.append((str(src), dst))
+
+    async def upload_dir(self, src, dst):
+        self.uploads.append((str(src), dst))
+
+    def text(self) -> str:
+        return "\n".join(c + " " + " ".join(f"{k}={v}" for k, v in e.items()) for c, e in self.cmds)
+
+
+def make(cls, model, **kw):
+    a = cls(logs_dir=Path(tempfile.mkdtemp()), model_name=model, think_proxy_url=f"{PROXY}/v1", **kw)
+    a._guard_target = None                                   # no guard in a fake environment: the proxy itself
+    return a
+
+
+def run(agent, env, prompt="play the match"):
+    asyncio.run(agent._run_harness(prompt, env, None))
+    return env.text()
+
+
+def no_secret(text: str):
+    assert native_think.PLACEHOLDER in text or "CLOUD_CODE_URL" in text or "KIMI_CODE_BASE_URL" in text, text[:500]
+    for s in REAL_LOOKING:
+        assert s not in text.replace("rcb-think-proxy-placeholder", ""), (s, text[:400])
+
+
+def test_kimi_api_key():
+    from players.harnesses.kimi_think import KimiThink
+    a = make(KimiThink, "moonshot/kimi-k3.1-pro", reasoning_effort="high", disallowed_tools="WebSearch,FetchURL")
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert f"KIMI_MODEL_BASE_URL={PROXY}/v1" in t and "KIMI_MODEL_NAME=kimi-k3.1-pro" in t, t
+    assert "KIMI_MODEL_THINKING_EFFORT=high" in t and '"WebSearch", "FetchURL", "CronCreate"' in t
+    assert "--output-format stream-json" in t and "--continue" not in t
+    a._resume = True
+    assert "--continue" in run(a, FakeEnv())
+
+
+def test_grok_api_key():
+    from players.harnesses.grok_think import GrokThink
+    a = make(GrokThink, "xai/grok-4.7", reasoning_effort="medium")
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert f'base_url = "{PROXY}/v1"' in t and 'model = "grok-4.7"' in t and 'reasoning_effort = "medium"' in t, t
+    assert "--disable-web-search" in t and "--disallowed-tools image_gen" in t and "--model seat" in t
+    assert f"GROK_XAI_API_BASE_URL={PROXY}/v1" in "\n".join(f"{k}={v}" for k, v in a._extra_env.items())
+    a._resume = True
+    assert "--continue" in run(a, FakeEnv())
+
+
+def test_deepseek_harness():
+    from players.harnesses.dsh_think import DshThink
+    a = make(DshThink, "deepseek/deepseek-flash", reasoning_effort="high")
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert f"DEEPSEEK_BASE_URL={PROXY}" in t and "DSH_TELEMETRY_DISABLED=1" in t
+    assert "id: tool-web\n  disabled: true" in t and "reasoningEffort: high" in t
+    assert "--profile headless --json" in t and "sid=; " in t
+    a._resume = True
+    assert "sid=$(cat $HOME/.dsh-seat-session" in run(a, FakeEnv())
+
+
+def test_antigravity_api_key():
+    from players.harnesses.antigravity_think import AntigravityThink
+    a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="medium")
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert f"GOOGLE_GEMINI_BASE_URL={PROXY}" in t and '"modelProvider": "gemini"' in t
+    assert "read_url(*)" in t and "execute_url(*)" in t and '"useG1Credits": false' in t
+    assert "--model gemini-4-argon" in t and "--effort medium" in t and "--continue" not in t
+
+
+def test_antigravity_subscription_in_seat():
+    from players.harnesses.antigravity_think import AntigravityThink
+    login = Path(tempfile.mkdtemp())
+    tok = login / ".gemini/antigravity-cli/antigravity-oauth-token"
+    tok.parent.mkdir(parents=True)
+    tok.write_text("fake-login-for-test")
+    a = make(AntigravityThink, "google/gemini-4-argon", reasoning_effort="medium", auth_mode="subscription",
+             login_dir=str(login), login_files=".gemini/antigravity-cli/antigravity-oauth-token,.gemini/missing")
+    env = FakeEnv()
+    asyncio.run(a.install_login(env))
+    assert env.uploads == [(str(tok), "/home/seat/.gemini/antigravity-cli/antigravity-oauth-token")], env.uploads
+    assert any("chmod -R go-rwx" in c for c, _ in env.cmds)
+    t = run(a, FakeEnv())
+    assert f"CLOUD_CODE_URL={PROXY}" in t and f"HTTPS_PROXY={PROXY}" in t
+    assert "GEMINI_API_KEY" not in t and "modelProvider" not in t and "fake-login-for-test" not in t
+
+
+def test_muse():
+    from players.harnesses.muse_think import MuseThink
+    a = make(MuseThink, "meta/muse-wonder-1.0", reasoning_effort="medium", version="1.4.14-R7309.1")
+    t = run(a, FakeEnv())
+    no_secret(t)
+    assert f"endpoint_transport.base_url='\"{PROXY}/v1\"'" in t and "--disable-web-tools" in t, t
+    assert "--reasoning-effort medium" in t and "--model muse-wonder-1.0" in t and "telemetry.enabled=false" in t
+    a._resume = True
+    assert "sid=$(cat $HOME/.muse-seat-session" in run(a, FakeEnv())
+
+
+def test_credentials_plan():
+    os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
+    p = credentials.plan("moonshot")                       # no user file: the vendor's API key, at the proxy
+    assert (p.mode, p.route, p.env, p.at) == ("api_key", "moonshot", ["MOONSHOT_API_KEY"], "proxy")
+    assert credentials.route_spec(p, "high") == "moonshot;effort=high"
+    login = Path(tempfile.mkdtemp())
+    cfg = {"google": {"mode": "subscription", "login_dir": str(login)}, "xai": {"mode": "subscription"}}
+    try:
+        credentials.plan("google", cfg)
+        raise AssertionError("a login dir without the login must be refused")
+    except ValueError as e:
+        assert "log in first" in str(e)
+    tok = login / ".gemini/antigravity-cli/antigravity-oauth-token"
+    tok.parent.mkdir(parents=True)
+    tok.write_text("x")
+    g = credentials.plan("google", cfg)
+    assert (g.route, g.at, g.env) == ("cloudcode", "seat", [])
+    assert credentials.route_spec(g, "medium", ["gemini-3.1-flash-lite-preview"]) == \
+        "cloudcode;effort=medium;side=gemini-3.1-flash-lite-preview;auth=seat"
+    assert credentials.seat_kwargs(g)["auth_mode"] == "subscription"
+    try:
+        credentials.plan("xai", cfg)
+        raise AssertionError("grok-build has no subscription mode yet")
+    except ValueError as e:
+        assert "no subscription mode" in str(e)
+    assert credentials.plan("meta", {"meta": {"mode": "api_key", "env": "MY_MUSE_KEY"}}).env == ["MY_MUSE_KEY"]
+
+
+def test_players_rows_bind_no_account():
+    from players import players as pl
+    rows = {p["id"]: p for p in pl.load() if p.get("vendor")}
+    assert set(rows) == {"kimi", "grok", "deepseek", "gemini", "muse"}, set(rows)
+    for p in rows.values():
+        text = repr(p)
+        assert "login_dir" not in text and "CODEX_ACCOUNT" not in text and "_2" not in "".join(p["account_env"])
+        assert p["effort"] in ("medium", "high"), p
+    os.environ["EO_CREDENTIALS"] = "/nonexistent/credentials.toml"
+    args = pl.seat_args(rows["gemini"], "A")
+    assert "A:auth_mode=api_key" in args and not any("login_dir" in x for x in args), args
+    assert pl.vendor_route(rows["gemini"]) == "gemini;effort=medium;side=gemini-3.1-flash-lite-preview"
+    assert pl.think_model(rows["deepseek"]) == "deepseek-flash"
+
+
+def main() -> int:
+    tests = [v for k, v in globals().items() if k.startswith("test_")]
+    ok = 0
+    for t in tests:
+        try:
+            t()
+            ok += 1
+            print(f"ok   {t.__name__}")
+        except Exception:  # noqa: BLE001
+            print(f"FAIL {t.__name__}")
+            traceback.print_exc()
+    print(f"{ok}/{len(tests)} passed")
+    return 0 if ok == len(tests) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -282,3 +282,101 @@ play = ["program"]
 disabled_tools = []
 account_env = []
 config_version = "1"
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Native Harness Track (HARNESS7, 2026-11-03): each vendor's model in its vendor's own coding agent. These rows bind no
+# account: `vendor` names whose login the seat uses, and that is the user's own choice, read at run time from
+# ~/.config/eo/credentials.toml (players/credentials.py; template docs/credentials.example.toml; tools/eo_login.py):
+# a subscription (the vendor's own login) or an API key, both reaching the vendor only through the seat's metering
+# proxy (route, model lock, effort cap and tool screen: players/metering/think_proxy.py VENDOR_ROUTES).
+#   effort        the reasoning effort the adapter asks for and the proxy caps every request at: each model's default
+#                 or medium, never max (medium where it exists, else high)
+#   side_models   the harness's own auxiliary models, sent by the proxy as the seat's model (one model per seat)
+#   account_env   the default API-key variable NAME of the vendor (the user's file may name another)
+# Versions: the vendor's latest stable release on 2026-11-03; install pins: npm exact versions (registry sha512
+# integrity), Antigravity / Muse: the release artifact's URL + sha512 / sha256 in their adapters (RELEASES).
+
+# Kimi K3.1 Pro in Kimi Code CLI 2.4.1. Efforts low | high | max (default max): high (no medium).
+[[player]]
+id = "kimi"
+vendor = "moonshot"
+model = "moonshot/kimi-k3.1-pro"
+harness = "kimi-code"
+harness_version = "2.4.1"
+agent_import_path = "players.harnesses.kimi_think:KimiThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { version = "2.4.1", reasoning_effort = "high", disallowed_tools = "WebSearch,FetchURL,CronCreate,CronDelete,CronList" }
+disabled_tools = ["WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList"]
+account_env = ["MOONSHOT_API_KEY"]
+account_scope = "seat"
+config_version = "1"
+
+# Grok 4.7 in Grok Build 1.0.70. Efforts low | medium | high | xhigh (default high): medium.
+[[player]]
+id = "grok"
+vendor = "xai"
+model = "xai/grok-4.7"
+harness = "grok-build"
+harness_version = "1.0.70"
+agent_import_path = "players.harnesses.grok_think:GrokThink"
+play = ["program"]
+effort = "medium"
+agent_kwargs = { version = "1.0.70", reasoning_effort = "medium" }
+disabled_tools = ["web_search", "web_fetch", "image_gen", "image_edit", "image_to_video", "reference_to_video", "send_feedback", "scheduler_create", "scheduler_delete", "scheduler_list"]
+account_env = ["XAI_API_KEY"]
+account_scope = "seat"
+config_version = "1"
+
+# DeepSeek V4.1 Flash (DeepSeek-V4.1-Flash-1017, API name deepseek-flash) in DeepSeek Harness 0.2.1-rc.5 (a developer
+# preview: its newest non-alpha release). Efforts off | low | high | max (default high): high (no medium).
+[[player]]
+id = "deepseek"
+vendor = "deepseek"
+model = "deepseek/deepseek-flash"
+harness = "deepseek-harness"
+harness_version = "0.2.1-rc.5"
+agent_import_path = "players.harnesses.dsh_think:DshThink"
+play = ["program"]
+effort = "high"
+agent_kwargs = { version = "0.2.1-rc.5", reasoning_effort = "high" }
+disabled_tools = ["web_search", "web_fetch"]
+account_env = ["DEEPSEEK_API_KEY"]
+account_scope = "seat"
+config_version = "1"
+
+# Gemini 4 Argon in Antigravity CLI 1.4.12 (Gemini 4 Carbon has no public model: restricted preview). Efforts low |
+# medium | high: medium. Its side model gemini-3.1-flash-lite-preview (titles, checkpoints) is played as Argon.
+[[player]]
+id = "gemini"
+vendor = "google"
+model = "google/gemini-4-argon"
+harness = "antigravity"
+harness_version = "1.4.12"
+agent_import_path = "players.harnesses.antigravity_think:AntigravityThink"
+play = ["program"]
+effort = "medium"
+side_models = ["gemini-3.1-flash-lite-preview"]
+agent_kwargs = { version = "1.4.12", reasoning_effort = "medium" }
+disabled_tools = ["read_url", "execute_url", "search_web"]
+account_env = ["GEMINI_API_KEY"]
+account_scope = "seat"
+config_version = "1"
+
+# Muse Wonder in Muse Code 1.4.14-R7309.1 (muse-wonder-1.0; Muse Wonder Full is served to a Power / Maximum
+# subscription's key: set `model` to the id its catalog lists once a key exists). Efforts none .. ultra (default
+# high): medium.
+[[player]]
+id = "muse"
+vendor = "meta"
+model = "meta/muse-wonder-1.0"
+harness = "muse-code"
+harness_version = "1.4.14-R7309.1"
+agent_import_path = "players.harnesses.muse_think:MuseThink"
+play = ["program"]
+effort = "medium"
+agent_kwargs = { version = "1.4.14-R7309.1", reasoning_effort = "medium" }
+disabled_tools = ["web_search", "web_fetch"]
+account_env = ["META_API_KEY"]
+account_scope = "seat"
+config_version = "1"
