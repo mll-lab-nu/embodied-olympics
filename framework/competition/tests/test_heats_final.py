@@ -139,6 +139,28 @@ class Strategy(unittest.TestCase):
         self.assertEqual([c["entrant"] for c in cls], ["epsilon", "alpha", "zeta", "beta", "delta", "gamma"])
         self.assertEqual(self.hf.advance(ctx), [])
 
+    def test_trial_from_rankless_verdicts(self):
+        """The drone time trial is a solo score Task: its Judge ranks nobody (rank None, the score is the result).
+        Since #607 aggregate.result_from_verdict counts such a valid side by its score; the trial seeding reads it."""
+        st = FakeState()
+        ctx = _ctx(self.comp, self.cat, st)
+        solo = SimpleNamespace(seat_side={"A": "A"}, platform_sides=[])
+        value = {"alpha": 1.2, "beta": 1.9, "gamma": 1.5, "delta": 1.7, "epsilon": 0.1, "zeta": 1.6}
+        for p in self.hf.plan(ctx):
+            e = p.labels["entrant"]
+            row = SimpleNamespace(fixture_id=p.fixture_id, seats=p.seats)
+            v = {"schema": "eo-verdict/1", "fixture_id": p.fixture_id, "run_id": f"{p.fixture_id}/run-1", "valid": True,
+                 "winner": None, "sides": {"A": {"kind": "entrant", "entries": {"A": f"{e}@v1"}, "status": "finished",
+                                                 "rank": None, "score": value[e], "valid": True}}}
+            st.add(p)
+            r = st.rows[p.fixture_id]
+            r.result, r.status, r.terminal = aggregate.result_from_verdict(v, row, solo), "resolved", True
+        self.assertEqual([e for e, _ in self.hf.trial_ranking(ctx)],
+                         ["beta", "delta", "zeta", "gamma", "alpha", "epsilon"])
+        heats = self.hf.advance(ctx)
+        self.assertEqual([list(h.seats.values()) for h in heats],
+                         [["beta", "gamma", "alpha"], ["delta", "zeta", "epsilon"]])
+
 
 class EndToEnd(unittest.TestCase):
     def test_dry_run(self):
