@@ -164,7 +164,7 @@
     "height": 240,
     "history": 1,
     "id": "chase",
-    "latency_steps": 15,
+    "latency_steps": 5,
     "rate_hz": 100.0,
     "width": 320
    }

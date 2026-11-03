@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cf255ab15320a45fc7e93fcc31359ac2b55bb6cef9c661a0029d9fe0c600fed1",
+   "digest": "sha256:8ae9a8d0075e652479d5aa88766cfdfb7fe082406b6395202ef8c9eb43781704",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-15+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:98e3fd4188adffaad6a00cc136541bee69939a016669f5184b5ea29a93fe7e7a",
+   "digest": "sha256:273fc1915e8f681979a39de4eccc1cbdbfe8050267728a16e384357a38534416",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-15+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:5678a99b435597ecf068e28c8645f9cb8e128d41b7dfaa789c1f5baeabd9d3d6",
+   "digest": "sha256:4276fd24411e26dd6e36e226011c7dca17b926cbad592ef7f4052a43e0e302dc",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f761df433010f8615c60ac10c06a6e90a389a0020a0281b6d09372215e93522e",
+   "digest": "sha256:2ace13ea3782308ef8a11bb7872ddebd5b8e4ce0bb55478ddff72cdd5913fa7b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "stuntcar-toolkit@stuntcar-15+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:405b38c98ca47f9ce54da3567ee8ae07e3e8f349ba380e4e574ef9c8ea354068",
+   "digest": "sha256:7d2703a1eda9b19bf2eb58134e53f2fb9babc1a691d7665c9595d6ea81e92435",
    "in": "official_runtime",
    "ref": "stuntcar-world-decl@stuntcar-15+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:b5a76a67ca0693fe28f637d1594a88002437776792f0d044252b4e4fe4724649",
+   "digest": "sha256:64e6414cce22bfa6904d4d89721eacf5311f1759db6072e7e0e6d6a6c3a8938e",
    "in": "official_runtime",
    "ref": "stuntcar-world@stuntcar-15+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:105aacbf5e963dbb8c24410be9dce503929c6216e1147eddaddfa447947c5585",
+  "digest": "sha256:327a182f6ec5a89f4cfb8f1e6f6a6bc9ca82d77c9ed839f67c5081689403bc2d",
   "path": "instruction.md"
  },
  "private": {
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:646c5421546ce7c1f41a33879778a1b2e91eb9183c753721d8d2f4687de89501",
+   "source": "sha256:a419830a5b5404c409302fbdce5663d976cdaf1dc1b0566d8529cf1f5cf46301",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:ea525737f01b54d3f0417bd9d94e364594d9a55f81eae4b11ca8cf7cc21dfaf1",
+  "digest": "sha256:6f727d3b7bb5983ecd318c78bc3571a7e09559626a15b2500e240f6357d9ef57",
   "path": "taskspec.json"
  }
 }
