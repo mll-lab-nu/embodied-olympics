@@ -353,6 +353,8 @@ class Partner:
     SWING_MARGIN = 0.03                  # m: it swings at pitches predicted this far outside the zone (2 strikes: 0.07)
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
+    HIT_MPS = 8.0                        # m/s: mode strong's least sweet-spot speed at contact (the swing's middle: the
+    # ball's impulse takes some 3-5 m/s off it, and a contact slower than 3 m/s is a bunt, a two-strike foul bunt out)
     LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
@@ -734,7 +736,7 @@ class Partner:
             score = dmin + 0.1 * np.abs(SV[n, i] - 0.536) - 0.004 * speed
             if self.swung is not None and self.swung[0] == vi:
                 score[K0 == self.swung[1]] -= 0.02        # keep the swing sent unless another is clearly better
-            score[~np.isfinite(dmin) | (speed < 5.0)] = np.inf
+            score[~np.isfinite(dmin) | (speed < (self.HIT_MPS if self.mode == "strong" else 5.0))] = np.inf
             b = int(np.argmin(score))
             if np.isfinite(score[b]) and (best is None or score[b] < best[0]):
                 best = (float(score[b]), float(dmin[b]), vi, int(K0[b]), int(K0[b]) + 1 + int(J[b, i[b]]))
