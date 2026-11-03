@@ -44,11 +44,11 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cf4d269ef07df7a935236432f0a00567d60fb36608898725de6c4817fc2cfc1d",
+   "digest": "sha256:91202c2427dfde86584b447c7362530dae5531237ea3df262b9ade5899f2273f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:8e42bb7ecb6f0e1bfac50d316d2fd855e70e1f3389ade0ad513722918c12f71c",
+   "digest": "sha256:984582a977e63d10e0364a9459e88d3538bedcbab64a5eb5acba7022e74a3600",
    "in": "seat_runtime",
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
