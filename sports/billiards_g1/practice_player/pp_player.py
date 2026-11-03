@@ -49,26 +49,30 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = os.environ.get("PP_WALL_S")              # s: a turn's wall-clock cap (MODES wall; timeout_s 360), for slow machines
-STRONG_BREAK = ((W / 2 - 0.05, 0.30), 0.0)         # strong's break: the cue ball's place and the aim off the apex
-                                                    # (deg), chosen offline (a stroke is the same on every rack): its
-                                                    # rehearsal (a -0.05) breaks legally in 0.64 of match racks 1-60 at
-                                                    # the match's scatter (pooltool), from (W/2, 0.30) full 0.58
+STRONG_BREAKS = ((W / 2 - 0.05, 0.30), (W / 2 + 0.05, 0.30), (W / 2 - 0.10, 0.30))   # strong's break: the cue
+                                                    # ball's places, full on the apex, the next when no rehearsal at
+                                                    # one breaks this rack legally; the first chosen offline (a stroke
+                                                    # is the same on every rack): its rehearsal (a -0.05) breaks legally
+                                                    # in 0.64 of match racks 1-60 at the match's scatter (pooltool),
+                                                    # from (W/2, 0.30) 0.58
 BREAK_A, BREAK_V_MIN = 0.12, 1.6                    # strong's break: a rehearsal sent with the tip's sideways miss
                                                     # within BREAK_A ball radii, not below the centre, V0 >= V_MIN
                                                     # (pooltool, match racks 1-40, b 0.1: a 0 breaks legally in 29,
                                                     # +-0.3 in 18, +-0.6 in 0-2; a draw, b -0.3, in 0)
-BREAK_REHEARSALS = 12                                # the break's whole strokes rehearsed at most (its speed and line)
+BREAK_REHEARSALS = 6                                # the break's whole strokes rehearsed at most at a place
 TRIES = 10                                          # candidates tried in the stroke stage, best first
 TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to this many strokes that do what they
                                                     # were chosen for, then the best sent; a pot leaving a next pot
                                                     # this likely is sent at once
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
+NEAR_DEG = 2.0                                      # deg: a candidate this near a stroke that could not be built
+                                                    # (from the same place) is not tried
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
-    "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True,
-                   rescue=True, wall=300.0, work=100, break_clean=True, break_cue=STRONG_BREAK[0], break_daim=STRONG_BREAK[1]),
-    "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False, rescue=False,
-               wall=180.0, work=WORK_TURN, break_clean=False, break_cue=BREAK_CUE, break_daim=0.0),
+    "strong": dict(truth=True, hand_above=True, side=True, cue_above=K.CUE_HIGH, break_rehearsals=BREAK_REHEARSALS,
+                   legal_fallback=True, rescue=True, wall=300.0, work=100, break_clean=True, break_cues=STRONG_BREAKS),
+    "l1": dict(truth=False, hand_above=False, side=False, cue_above=K.CUE_ABOVE, break_rehearsals=None,
+               legal_fallback=False, rescue=False, wall=180.0, work=WORK_TURN, break_clean=False, break_cues=(BREAK_CUE,)),
 }                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -98,7 +102,7 @@ class Player:
         if mode != self.mode:
             self.mode, self.M = mode, MODES[mode]
             self.wall = float(WALL_S) if WALL_S else self.M["wall"]
-            K.configure(self.M["hand_above"], self.M["side"])
+            K.configure(self.M["hand_above"], self.M["side"], self.M["cue_above"])
         truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
         self.scatter = (pp.get("truth") or {}).get("scatter") if self.M["truth"] else None
         if truth is not None:                        # the true table (truth_state): no looks
@@ -146,10 +150,8 @@ class Player:
         pos = {b: tuple(p) for b, p in balls.items() if b != "cue"}
         brk = bool(state.get("break_shot"))
         if brk:
-            cue0 = np.array(self.M["break_cue"], float)
-            u = np.array([W / 2, 0.75 * L]) - cue0
-            cands = iter([P.Cand(cue0, None, math.degrees(math.atan2(u[1], u[0])) + self.M["break_daim"], V_BREAK, 0.0,
-                                 {})])
+            cands = iter([P.Cand(np.array(c, float), None, math.degrees(math.atan2(0.75 * L - c[1], W / 2 - c[0])),
+                                 V_BREAK, 0.0, {}) for c in self.M["break_cues"]])
         else:
             if not bih and "cue" not in balls:      # not seen: nothing to aim from (a held stroke)
                 return self._hold(why="cue ball not seen")
@@ -186,16 +188,21 @@ class Player:
         """The candidates in order, each rehearsed (pp_stroke.plan_shot). Its own scatter known (truth.scatter, mode
         strong): each rehearsed stroke is played out as the table will play it (pp_plan.exact), up to TRIAL_K that do
         what they were chosen for are kept and the best outcome is sent (a pot that leaves a next pot at once), as
-        the BOSS tries its best few; the break only when it breaks this rack legally (pp_plan.break_legal). Else
-        the first confirmed one (pp_plan.confirm, at the aim errors). Its act body, or None (self.legal: the first
-        rehearsed one legal in every draw though not confirmed)."""
+        the BOSS tries its best few; the break from the next place while it does not break this rack legally
+        (pp_plan.break_legal), from the first if none does. Else the first confirmed one (pp_plan.confirm, at the aim
+        errors). Its act body, or None (self.legal: the first rehearsed one legal in every draw though not
+        confirmed)."""
         sc = self.scatter
-        trials = []
+        trials, spare, failed = [], None, []
         for c in cands:
             if time.monotonic() - t0 > wall - 10.0 or K.WORK[0] >= w_end:
                 break
             if stroke_key(c) in self.banned:
                 self.note.setdefault("banned", []).append(c.call)
+                continue
+            if any(math.dist(c.cue, q) < 0.005 and abs((c.aim - a + 180.0) % 360.0 - 180.0) < NEAR_DEG
+                   for q, a in failed):
+                self.note["near_failed"] = self.note.get("near_failed", 0) + 1   # its neighbour could not be built
                 continue
             self.note["tried"] += 1
             here = dict(pos, cue=tuple(c.cue))
@@ -214,9 +221,16 @@ class Player:
                                     rehearsals=self.M["break_rehearsals"] if more else K.REHEARSALS)
             if plan is None:
                 self.note.setdefault("fails", []).append(f"{c.call}: {str(out)[:40]} [{fail_steps(log)}]")
+                if out in ("no stroke reaches", "the cue touches another ball"):
+                    failed.append((tuple(c.cue), c.aim))
                 continue
             if brk and sc is not None:
-                self.note["break_legal"] = list(P.break_legal(out, here, sc))
+                bl = P.break_legal(out, here, sc)
+                self.note["break_legal"] = list(bl)
+                self.note.setdefault("break_places", []).append([round(float(c.cue[0]), 3), bool(bl[0])])
+                if not bl[0]:                       # the next place; this one sent if none breaks legally
+                    spare = spare or (0.0, plan, c, out)
+                    continue
             if sc is not None and not brk:
                 ok, val = P.exact(c, out, pos, state, sc)
             else:
@@ -233,6 +247,8 @@ class Player:
             trials.append((val, plan, c, out))
             if sc is None or brk or len(trials) >= TRIAL_K or val >= TRIAL_GOOD:
                 break
+        if not trials and spare is not None and K.check(self._body(spare[1], spare[2])) is None:
+            trials = [spare]
         if not trials:
             return None
         val, plan, c, out = max(trials, key=lambda t: t[0])

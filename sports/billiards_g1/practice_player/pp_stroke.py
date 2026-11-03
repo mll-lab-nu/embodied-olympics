@@ -11,7 +11,7 @@ it, the hand's V block on the rail top.
            the cue ball (its head PRESS into the cloth) or the hand's V on the rail top D_NOTCH["hand"] beyond the
            cushion's nose line (the cue RAIL_CLEAR above the rail's edge, a shorter run-up), the right hand's grip
            point on the line from the ball through the notch, its sleeve along that line
-  path     worked out backwards from the address: the cue CUE_ABOVE up off the V (the hand's block then LIFT off the
+  path     worked out backwards from the address: the cue CFG cue_above up off the V (the hand's block then LIFT off the
            rail), both tools turned upright about the hands (N_TURN steps), the hands to the front, then out to the
            sides; CARRY first; joint interpolation at MOVE_RAD_S, smoothed; a hold; the push: the grip point along the
            cue line, its speed ramped up over RAMP_M (or 0.8 of a shorter run-up)
@@ -56,14 +56,17 @@ RAIL_CLEAR = 0.003                      # m: the cue's shaft above the rail's ed
 TIP_AHEAD = 0.035                       # m: the tip's dome centre at least this far ahead of the hand's V
 B_HAND = (0.0, 0.2, 0.35)               # the hand's tip above the ball's centre (radii): the least whose cue clears the
                                         # rail's edge (a ball near the cushion; a miscue past 0.5, eightball.SPIN_MAX)
-CFG = {"hand_above": True, "side": True}   # the player's mode (configure): the hand's stroke above the ball's centre
-                                        # near a cushion (B_HAND), the cue's line corrected sideways by the tip's miss
 GAP_MIN = 0.03                          # m: the shortest run-up
 SEAT_ABOVE = {"rest": 0.003, "hand": -0.002}   # m: the hand's cue axis this far above the V's seat (the rest: the
                                                 # cue's weight ahead of the grip drops its front in; the hand: behind
                                                 # it, the front tips up in the sleeve: the axis aimed below, the V
                                                 # lifts it)
-CUE_ABOVE = 0.03                        # m: the cue this far above the V while the head comes down
+CUE_ABOVE = 0.03                        # m: the cue this far above the V while the head comes down (mode l1)
+CUE_HIGH = 0.08                         # m: the same, mode strong: it turns down above the balls near the line (at
+                                        # 0.03 its shaft swept the balls beside a clustered cue ball, 11-03)
+CFG = {"hand_above": True, "side": True, "cue_above": CUE_HIGH}   # the player's mode (configure): the hand's stroke
+                                        # above the ball's centre near a cushion (B_HAND), the cue's line corrected
+                                        # sideways by the tip's miss, the cue's height over the V on the way in
 LIFT = 0.06                             # m: the hand's block lifted off the rail (the way in, backwards) before it turns
 GAP0 = 0.16                             # m: the tip behind the ball at the address (the push's run-up)
 RAMP_M = 0.11                           # m: the push reaches its speed over this
@@ -513,7 +516,7 @@ class Builder:
         BOTH = np.concatenate([LEFT, RIGHT])
         back, q = [q_ad], q_ad
         for k in range(1, 4):
-            q, r = S.ik(q, RIGHT, right=Rt(CUE_ABOVE * k / 3), iters=40)
+            q, r = S.ik(q, RIGHT, right=Rt(CFG["cue_above"] * k / 3), iters=40)
             back.append(q)
         if r > 0.005:
             return None, f"no way in ({r:.3f})"
@@ -760,9 +763,10 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
     return None, "no stroke reaches"
 
 
-def configure(hand_above=True, side=True):
-    """The player's mode (CFG): the hand's stroke above the ball's centre near a cushion, the sideways correction."""
-    CFG.update(hand_above=bool(hand_above), side=bool(side))
+def configure(hand_above=True, side=True, cue_above=CUE_HIGH):
+    """The player's mode (CFG): the hand's stroke above the ball's centre near a cushion, the sideways correction,
+    the cue's height over the V on the way in."""
+    CFG.update(hand_above=bool(hand_above), side=bool(side), cue_above=float(cue_above))
 
 
 def reachable(cue_xy, aim_deg, bridges=BRIDGES):

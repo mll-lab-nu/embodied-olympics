@@ -85,6 +85,19 @@ def _behind_clear(cue, u, balls):
     return True
 
 
+def _line_clear(cue, u, balls):
+    """The cue's shaft behind the cue ball clear of the other balls (their centres more than R + CUE_SHAFT off its
+    line, 0.8 m back): the line itself, whatever the stance."""
+    lat = np.array([-u[1], u[0]])
+    for k, p in balls.items():
+        if k == "cue":
+            continue
+        r = np.asarray(p) - cue
+        if -0.8 < float(r @ u) < 0.0 and abs(float(r @ lat)) < R + CUE_SHAFT:
+            return False
+    return True
+
+
 def _sweep_clear(cue, u, balls):
     """Where the cue swings in (to its right) and the rest lies (to its left) on the way in clear of the other balls:
     the zone where its rehearsals touched balls (screen runs, 11-02: the cue up to 0.24 m right, the rest up to 0.16 m
@@ -407,13 +420,17 @@ RESCUE_FRACS = tuple(np.round(np.linspace(-0.9, 0.9, 13), 3))   # of the half-an
 RESCUE_SPEEDS = (0.8, 1.15)
 RESCUE_KICK_SPEEDS = (0.9, 1.25)
 RESCUE_MAX = 12
+CUE_SHAFT = 0.010                                   # m: the cue shaft's radius and a margin (the rescue's line test)
+RESCUE_DIRS = 4                                     # directions of legal direct lines below which kicks are tried too
+RESCUE_APART = 3.0                                  # deg: the rescue's lines from one place at least this far apart
 
 
 def rescue(state, balls, starts):
     """Any legal hit, when the ranked candidates give nothing to send: each legal ball hit at RESCUE_FRACS of its
-    half-angle, and with none legal every degree around at two speeds (kicks), the lines the robot can stand for (no
-    clear-line test: the play-out decides), played out at the aim and speed errors; those legal in every draw, the
-    least chance left to the opponent first (a held stroke is a foul: ball in hand for the opponent)."""
+    half-angle, and with legal ones in fewer than RESCUE_DIRS directions every degree around at two speeds too
+    (kicks), the lines the robot can stand for with the shaft's line clear (_line_clear; the rest's place and the
+    way in: the rehearsal decides), played out at the aim and speed errors; those legal in every draw, the least chance left to the opponent first (a held stroke
+    is a foul: ball in hand for the opponent), the best of each RESCUE_APART of direction."""
     legal = targets(state)
     on_8 = legal == ["8"]
     pos = {k: tuple(p) for k, p in balls.items() if k != "cue"}
@@ -432,13 +449,14 @@ def rescue(state, balls, starts):
             lines += [(math.degrees(math.atan2(c[1], c[0]) + f * half) % 360.0, v) for f in RESCUE_FRACS
                       for v in RESCUE_SPEEDS]
         n0 = len(nominal)
-        for kick in (False, True):                  # no legal direct line (unreachable or blocked): kicks
+        for kick in (False, True):                  # few legal direct lines (unreachable or blocked): kicks too
             if kick:
-                if len(nominal) > n0:
+                if len({round(n[2] / RESCUE_APART) for n in nominal[n0:]}) >= RESCUE_DIRS:
                     break
                 lines = [(float(aim), v) for aim in np.arange(0.0, 360.0, 1.0) for v in RESCUE_KICK_SPEEDS]
             for aim, v in lines:
-                if not K.reachable(cue, aim):
+                u = np.array([math.cos(math.radians(aim)), math.sin(math.radians(aim))])
+                if not (_line_clear(cue, u, pos) and K.reachable(cue, aim)):
                     continue
                 (j, o), = outcomes(pos, cue, aim, v, legal, None, on_8, noise=[(0.0, 1.0)])
                 if j in ("foul", "lose") or o is None or "cue" not in o["rest"]:
@@ -446,8 +464,12 @@ def rescue(state, balls, starts):
                 rest = o["rest"]
                 nominal.append((1.0 - ease(np.asarray(rest["cue"]), rest, _opp_legal(state, rest)), cue, aim, v))
     nominal.sort(key=lambda n: -n[0])
+    picked = []                                     # the best of each direction (a stroke that cannot be built or
+    for n in nominal:                               # touches a ball fails for its neighbours too)
+        if not any(n[1] is p[1] and abs((n[2] - p[2] + 180.0) % 360.0 - 180.0) < RESCUE_APART for p in picked):
+            picked.append(n)
     out = []
-    for val, cue, aim, v in nominal[:3 * RESCUE_MAX]:
+    for val, cue, aim, v in picked[:3 * RESCUE_MAX]:
         r = _rates(outcomes(pos, cue, aim, v, legal, None, on_8))
         legal_rate = 1.0 - r["foul"] - r["lose"]
         out.append(Cand(cue, "safety", aim, v, SAFE_W * val * legal_rate - LOSE_C * r["lose"] - FOUL_C * r["foul"]
