@@ -252,7 +252,10 @@ class Instruction(unittest.TestCase):
                       "carried over", pers)
         self.assertIn("You are asked to review your previous match, check your diagnosis against its recording, "
                       "decide what to improve, and verify each improvement", pers)
-        self.assertIn("How you do it is up to you.", pers)
+        self.assertNotIn("How you do it is up to you.", pers)
+        self.assertIn("before you field it. The practice player is a strong program; losing to it does not by itself "
+                      "show that a change is worse. What counts as an improvement, and what you compare against, is up "
+                      "to you.", pers)
         self.assertIn("gives two post-match steps", pers)
         for x in ("DIAGNOSIS", "/app/series/prev", "two post-match steps"):
             self.assertNotIn(x, fresh)
@@ -262,7 +265,7 @@ class Instruction(unittest.TestCase):
         ctx = {"pkg_open": True, "sidecar_opponents": ["none", "practice_player", "self"],
                "decl": {"devworld": {"set": True}}}
         self.assertEqual(instruction.verify_where(ctx, True),
-                         " in practice, in short scenes you set up or against your own programs")
+                         " in practice, or in short scenes you set up, or against your own programs")
         self.assertEqual(instruction.verify_where({"sidecar_opponents": ["none"]}, True), " in practice")
         self.assertEqual(instruction.verify_where({}, True), "")
         for ts_dir in sorted((REPO / "tasks").glob("*-persistent-*")):
@@ -273,14 +276,13 @@ class Instruction(unittest.TestCase):
             ts = json.loads((ts_dir / "taskspec.json").read_text())
             seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
             self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
-            self.assertEqual("strongest program we have" in md, "the practice player (a program of the platform's" in md,
+            self.assertEqual("The practice player is a strong program" in md, "the practice player (a program of the platform's" in md,
                              ts_dir)
 
     def test_persistent_improvement_line(self):
         """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
         tail = "What counts as an improvement, and what you compare against, is up to you."
-        pp = ("The practice player is the strongest program we have; losing to it does not by itself show that a "
-              "change is worse. ")
+        pp = "The practice player is a strong program; losing to it does not by itself show that a change is worse. "
         self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
                          pp + tail)
         self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "practice_player"]}), pp + tail)
