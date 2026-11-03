@@ -65,6 +65,8 @@ N = K.ROBOTS_PER_TEAM  # robots per team of the division in use (use_division)
 TEAM_OF = {"A": "blue", "B": "yellow"}  # side -> world team (blue = team A, attacks +x in the first half)
 OPP = "opponent"  # the scripted team's side in the match format
 PRACTICE_PLAYER = "practice_player"  # the practice player's opponent name (sport.toml [devworld.practice_player]; the framework's, every sport)
+CHAMPION = "champion"                # its variant (Chi 11-02): TIGERs Sumatra as the strongest practice player
+PRACTICE_PLAYERS = (PRACTICE_PLAYER, *(((DECL.get("devworld") or {}).get(PRACTICE_PLAYER) or {}).get("variants") or {}))
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
@@ -1139,34 +1141,34 @@ class SSLSport:
             if len(cfg.side_list()) < 2:
                 raise Refused("opponent self: only in the duel formats (you drive both teams); here: none")
             return dataclasses.replace(cfg, level=None)
-        if opponent == PRACTICE_PLAYER:
+        if opponent in PRACTICE_PLAYERS:
             fmt = cfg.format
             if len(cfg.side_list()) < 2:                    # a match task: the duel's world of its division
                 fmt = fmt.replace("match", "duel", 1)
                 if fmt not in DECL["formats"] or len(DECL["formats"][fmt].get("seats") or ()) != 2:
-                    raise Refused(f"opponent {PRACTICE_PLAYER}: no duel world for format {cfg.format}", 409)
+                    raise Refused(f"opponent {opponent}: no duel world for format {cfg.format}", 409)
                 me = "A"
             else:
                 if cfg.sides:
-                    raise Refused(f"opponent {PRACTICE_PLAYER}: only in the team-seat formats (one coach per team)", 409)
+                    raise Refused(f"opponent {opponent}: only in the team-seat formats (one coach per team)", 409)
                 me = seat if seat in ("A", "B") else "A"
             pp = "B" if me == "A" else "A"
             f = first if first is not None else (cfg.first or "A")
             f = {"you": me, "opponent": pp}.get(str(f), str(f))
             if f not in ("A", "B"):
                 raise Refused("first must be you, opponent, A or B")
-            params = {**(cfg.params or {}), "practice_opponent": PRACTICE_PLAYER, "practice_seat": me}
+            params = {**(cfg.params or {}), "practice_opponent": opponent, "practice_seat": me}
             return dataclasses.replace(cfg, format=fmt, seats=("A", "B"), sides=None, level=None, first=f,
                                        params=params)
         raise Refused(f"unknown practice opponent {opponent!r}: none (the other team off the field), {PRACTICE_PLAYER} (the "
-                      "practice player, a coach of its own) or, in a duel, self (the scripted levels are official "
+                      f"practice player, a coach of its own), {CHAMPION} (the champion practice player, TIGERs Sumatra) or, in a duel, self (the scripted levels are official "
                       "opponents: never in practice)")
 
     def practice_seats(self, cfg_p, seat):
         pr = cfg_p.params or {}
         if pr.get("practice_opponent") == "none":
             return (cfg_p.seats[0],)
-        if pr.get("practice_opponent") == PRACTICE_PLAYER:
+        if pr.get("practice_opponent") in PRACTICE_PLAYERS:
             return (pr.get("practice_seat") or "A",)
         return tuple(cfg_p.seats)
 

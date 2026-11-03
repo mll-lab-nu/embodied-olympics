@@ -1389,9 +1389,12 @@ class Race:
                       "battery_v, current_a, used_mah, rotor_speed_rad_s (bidirectional DShot RPM telemetry); no "
                       "position and no velocity: like a real racer (A2RL, Swift) your program estimates them from its "
                       "camera and its IMU",
-            timing_system="during a flight the race's timing system gives only the passes of the start / finish gate "
-                          "(gate 1): lap and lap_times; the per-gate calls (gates_passed, next_gate, gate_times) are "
-                          "null until the flight is over")
+            timing_system="during a flight the race's timing system gives the passes of the start / finish gate "
+                          "(gate 1): lap and lap_times, and the referee's count of the gates passed in order: "
+                          "gates_passed (a gate missed, passed out of order or backwards is not counted, so it stays "
+                          "the same until you pass the missed gate) and next_gate (the number of the gate to pass "
+                          "next); the times of the other gates (gate_times) are null until the flight is over; no "
+                          "position, no gate coordinate")
         if self.shared:
             n = len(self.seats)
             out["vehicle"]["start"] = (f"on a start line {self.back:g} m before gate 1, perpendicular to its axis: {n} "
@@ -1418,6 +1421,26 @@ def placing_key(result):
         return (0, result["finish_time_s"], 0.0)
     g = result["gates_passed"]
     return (1, -g, result["last_gate_time_s"] if g else math.inf)
+
+
+PROGRESS_TIME_WEIGHT = 0.5     # an unfinished flight's time term: at most half a gate crossing (revision 16)
+
+
+def course_progress(result, limit):
+    """The score of one flight (revision 16, sport.toml [score]): one number in [0, 2) that orders flights as
+    placing_key does (F9U C.6.3 a, C.6.5: the finishers first, by time; then the others by their progress, then the
+    time of it). A finished flight: 1 + (limit - its time) / limit, in [1, 2). An unfinished one: (g + 0.5 x (limit -
+    the time at its last gate) / limit) / (3 N + 1), below 1, where g = its gate crossings in order (the whole part of
+    the score x (3 N + 1) is g); no gate: 0. A flight disqualified in a shared heat: 0."""
+    if result.get("disqualified"):
+        return 0.0
+    if result["finished"]:
+        return 1.0 + (limit - result["finish_time_s"]) / limit
+    g, total = int(result["gates_passed"]), int(result["gates_total"])
+    if g <= 0 or total <= 0:
+        return 0.0
+    t = min(max(float(result["last_gate_time_s"]), 0.0), limit)
+    return (g + PROGRESS_TIME_WEIGHT * (limit - t) / limit) / total
 
 
 def heat_slots(kind, seats, n, seed):

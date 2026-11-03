@@ -30,42 +30,58 @@ A sport declares it in sport.toml; the framework builds and runs it (tools/gener
                                     # learned; the sidecar's practice world has them all, an Engineer seat only what
                                     # its toolkit declares)
     strength = "..."                # how its strength was measured (screening)
+    [devworld.practice_player.variants.<name>]   # optional (core 0.5.17, Chi 11-02): more practice players of the sport
+    player = "module:Class"         # served by the same container (same directory, network and isolation), each its own
+    level = "low"                   # practice opponent <name>; a variant's keys override
+    every = 2                       # the practice player's (player, level, every, begin_timeout_s, strength); the
+    begin_timeout_s = 120           # container's resources and files are the practice player's, sized for them all
 
 Its opponent name and its directory are always practice_player. The container (image = the sport's official image;
 /srv = environment/practice_player: core/practice_player_server.py + sports/<sport>/practice_player/ + `files`):
 
     python3 /srv/practice_player_server.py serve   # PRACTICE_PLAYER_PORT (8200); PRACTICE_PLAYER_CLASS = module:Class
 
-  POST /begin {"world", "seat", "seed", "spec"}  -> {"ok": true}     a new practice world's robot: Class(spec, seat, seed)
+  POST /begin {"world", "seat", "seed", "spec", "player"?}  -> {"ok": true}   a new practice world's robot: Class(spec, seat,
+                                                     seed) of `player` (a variant's name; default the practice player:
+                                                     PRACTICE_PLAYER_CLASSES = {name: module:Class} of the variants)
   POST /act   {"world", "seat", "view"}          -> {"act": body | null}   view = {"state", "observation"}, as
                                                      core/local.py gives a built-in player
-  POST /end   {"world"}                          -> {"ok": true}
+  POST /end   {"world"}                          -> {"ok": true}   (a player with close() is closed)
   GET  /                                          -> {"practice_player": PRACTICE_PLAYER_CLASS, "worlds": n}
 
 The practice service's side: Client(url) (PRACTICE_PLAYER_URL, set by the generator) and, for tests and in-process
-use, Local(player_class). Every call has a deadline ([devworld.practice_player] timeout_s, else PRACTICE_PLAYER_TIMEOUT_S,
-default 10 s); a practice player that fails or times out acts nothing for that call (a real-time practice world goes on;
-a turn sport's waits for it, asked again at the seat's next /step; the reply's `practice_player` field reports it).
+use, Local(player_class or {name: class}). Every call has a deadline ([devworld.practice_player] timeout_s, else
+PRACTICE_PLAYER_TIMEOUT_S, default 10 s; /begin: the player's begin_timeout_s when it declares one, e.g. a program
+that starts a JVM); a practice player that fails or times out acts nothing for that call (a real-time practice world
+goes on; a turn sport's waits for it, asked again at the seat's next /step; the reply's `practice_player` field
+reports it); a /begin that fails refuses the practice world (/new: 409 with the reason).
 """
 from __future__ import annotations
 
 import importlib
 import json
+import urllib.error
 import urllib.request
 
 from . import taskspec
 
 PORT = 8200
+PRACTICE_PLAYER = "practice_player"      # the practice player's own name (its variants have theirs)
 
 
 class Local:
-    """The practice player in the calling process (tests, in-process checks): the same three calls."""
+    """The practice player in the calling process (tests, in-process checks): the same three calls. cls: the practice
+    player's class, or {name: class} with the practice player under PRACTICE_PLAYER and its variants under their names."""
 
     def __init__(self, cls):
-        self.cls, self.players = cls, {}
+        self.classes = dict(cls) if isinstance(cls, dict) else {PRACTICE_PLAYER: cls}
+        self.cls, self.players = self.classes.get(PRACTICE_PLAYER), {}
 
-    def begin(self, world, seat, seed, spec):
-        self.players[(world, seat)] = self.cls(spec, seat, seed)
+    def begin(self, world, seat, seed, spec, player=None, timeout=None):
+        name = player or PRACTICE_PLAYER
+        if name not in self.classes:
+            raise KeyError(f"no practice player {name!r} here (have {sorted(self.classes)})")
+        self.players[(world, seat)] = self.classes[name](spec, seat, seed)
         return {"ok": True}
 
     def act(self, world, seat, view):
@@ -74,7 +90,10 @@ class Local:
 
     def end(self, world):
         for k in [k for k in self.players if k[0] == world]:
-            self.players.pop(k, None)
+            p = self.players.pop(k, None)
+            close = getattr(p, "close", None)
+            if callable(close):
+                close()
         return {"ok": True}
 
 
@@ -85,14 +104,24 @@ class Client:
         self.url = url.rstrip("/")
         self.timeout = float(timeout if timeout is not None else taskspec.setting("PRACTICE_PLAYER_TIMEOUT_S"))
 
-    def _post(self, path, body):
+    def _post(self, path, body, timeout=None):
         req = urllib.request.Request(self.url + path, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"}, method="POST")
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            return json.loads(r.read())
+        try:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as exc:          # the container's own error (its reason in the body)
+            try:
+                why = json.loads(exc.read()).get("error")
+            except Exception:  # noqa: BLE001
+                why = None
+            raise RuntimeError(why or f"HTTP {exc.code}") from None
 
-    def begin(self, world, seat, seed, spec):
-        return self._post("/begin", {"world": world, "seat": seat, "seed": seed, "spec": spec})
+    def begin(self, world, seat, seed, spec, player=None, timeout=None):
+        body = {"world": world, "seat": seat, "seed": seed, "spec": spec}
+        if player and player != PRACTICE_PLAYER:
+            body["player"] = player
+        return self._post("/begin", body, timeout=timeout)
 
     def act(self, world, seat, view):
         return self._post("/act", {"world": world, "seat": seat, "view": view})
@@ -108,7 +137,9 @@ def connect(url: str | None = None, player: str | None = None, timeout: float | 
     if url:
         return Client(url, timeout)
     player = player or taskspec.setting("PRACTICE_PLAYER_LOCAL")
-    if player:
+    if player:                                     # module:Class, or JSON {name: module:Class} with the variants
+        if player.lstrip().startswith("{"):
+            return Local({k: load(v) for k, v in json.loads(player).items()})
         return Local(load(player))
     return None
 

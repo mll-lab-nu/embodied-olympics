@@ -1,15 +1,20 @@
 """The practice player's strength check (sport.toml [devworld.practice_player] strength): tools/screen/play.py with these hooks,
-high level (the partner's own level).
+high level (the practice player's own level).
 
-  practice_player the practice player (practice_player/partner.py), a black box
-  reference   the camera-only reference unchanged (screen/hooks.py)
-  hover       never acts (a simple baseline)
+  pp_strong       the practice player, mode strong (practice_player/partner.py: the reference's pilot on the true state)
+  pp_moderate     the practice player, mode moderate (practice_player/moderate.py: the partner up to PRACTICEMAX)
+  practice_player = pp_strong
+  tref            the camera reference on the true state (the truth-fed reference: the same pilot as pp_strong, but
+                  with the reference's duel pace variation)
+  reference       the camera-only reference unchanged (camera + IMU, its own estimate; screen/hooks.py)
+  hover           never acts (a simple baseline)
 
-    format racing (default), --level 1-3:    the partner alone (rounds finished, times)
-    format match, --level 1-3:               the partner against the official scripted pilot (practice_player vs L1 / L2 / L3)
-    format duel:                             --variant reference --opp-variant practice_player (the reference on A, the partner
-                                             on B); --variant practice_player --opp-variant hover (the partner against a drone
-                                             that never leaves the start line)
+The practice player's drone reads the true state in a practice world (declared truth_state); here the seats named by
+--opt truth=A,B get it (patch_match: their observation is plugin _observe(truth=True)).
+
+    format racing (default), --level 1-3:    a pilot alone (rounds finished, times)
+    format match, --level 1-3:               a pilot against the official opponent (L1 / L2 scripted, L3 the RL pilot)
+    format duel:                             --variant reference --opp-variant pp_strong --opt truth=B
 """
 from __future__ import annotations
 
@@ -67,9 +72,20 @@ class Hover:
         return None
 
 
+def patch_match(m, variant, opts):
+    """The seats in --opt truth=... read the true state (as the practice player's seat of a practice world)."""
+    seats = {x for x in str((opts or {}).get("truth") or "").split(",") if x}
+    if seats:
+        plain = m.observe
+        m.observe = lambda seat, query=None: m._observe(seat, truth=True) if seat in seats else plain(seat, query)
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
-    if variant == "practice_player":
+    if variant in ("practice_player", "pp_strong", "pp_moderate"):
+        spec = dict(spec, practice_player={"mode": "moderate" if variant == "pp_moderate" else "strong"})
         return Paced(partner.Partner(spec, seat, seed))
+    if variant == "tref":
+        variant = "reference"
     if variant == "hover":
         return Hover()
     return _base().make_player(variant, spec, seat, seed, delay, opts)
@@ -90,7 +106,7 @@ def summary(result, players):
     ev = (result.get("final_fields") or {}).get("event") or {}
     if fmt == "racing":
         rounds = ev.get("rounds") or ev.get("heats") or []
-        return {"won": bool((result.get("scores") or {}).get("A")), "point_share": 0.0,
+        return {"won": float((result.get("scores") or {}).get("A") or 0) >= 1, "point_share": 0.0,
                 "report": {"final": result.get("final_fields", {}).get("standing")}}
     heats = [h for h in ev.get("heats") or [] if h.get("end") != "restart"]
     fin = {s: sum(1 for h in heats if (h.get("results") or {}).get(s, {}).get("finished")) for s in players}

@@ -162,8 +162,9 @@ class StepCosts:
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through"
                " the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
                "...]} carries one act per robot (each names its robot as `entity`; a robot twice: 400; any robot "
-               "whose act would conflict or exceed its in-flight limit: the whole batch is refused) and takes effect"
-               " at one control-step boundary. An act may carry a request_id (1-64 characters of A-Z a-z 0-9 _ -): "
+               "whose act would conflict or exceed its in-flight limit: the whole batch is refused; an act the "
+               "action layer refuses (a bad value 400, a robot that cannot act now 409) is refused alone: its result "
+               "carries the error, the other robots' acts take effect) and takes effect at one control-step boundary. An act may carry a request_id (1-64 characters of A-Z a-z 0-9 _ -): "
                "the same id again (a resend after a lost reply) waits for the first request or gets its reply, "
                "marked duplicate; it never takes effect twice (game and ro_client do this for you). An act received "
                "at step r (the step the world is at when the service admits it: received_step) takes effect at the "
@@ -421,9 +422,12 @@ class RealtimeService(Service):
         return {**core, **self.observation(seat, query, since)}
 
     def status(self, seat, body=None):
+        """The seat's `now` state and (core 0.5.14) `deadlines`: what is left of the current phase (prepare_left_s,
+        review_left_s, match_left_s, wall_cap_left_s; None where it does not apply), as the turn protocol's status and
+        the frozen wait / start replies give it; the instruction sends a seat to `game status` for it."""
         since = self.team_since(body)
         with self.cond:
-            out = self.state(seat, since=since)
+            out = {**self.state(seat, since=since), "deadlines": self.deadlines_now()}
         disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
         if disk:
             out = {**out, "disk": disk}
@@ -496,7 +500,11 @@ class RealtimeService(Service):
         many = batch_of(body)
         if many is not None and not all(isinstance(b.get("entity"), str) and b["entity"] for b in many):
             raise Refused("every act of a batch names its entity (one act per entity)")
-        cmds = []
+        if many is not None:
+            names = [str(b["entity"]) for b in many]
+            if len(set(names)) != len(names):
+                raise Refused("an entity appears twice in the batch: one act per entity")
+        cmds, bad = [], []
         for b in (many if many is not None else [body]):
             try:
                 cmd = parse_action(self.layer, seat, b, self.m, {})
@@ -506,7 +514,16 @@ class RealtimeService(Service):
                         self.plugin_fault(seat, exc)
                     else:
                         self.refused_invalid(seat, exc)
-                raise
+                if many is None or isinstance(exc, PluginFault) or exc.code not in (400, 409):
+                    raise
+                # core 0.5.18 (HSLFIX 11-02): a batch's act that its layer refuses (a malformed act, 400: code
+                # invalid; an entity that cannot act now, e.g. a penalized robot, 409: code refused) is refused alone,
+                # its result carries the error; the other entities' acts go on. Before, one out-of-range value refused
+                # the whole batch: every robot of the seat kept its old command (a model match: 1435 refused acts, a
+                # team without control for 64.5 s)
+                bad.append({"entity": str(b["entity"]), "robot": str(b["entity"]), "error": str(exc),
+                            "code": "invalid" if exc.code == 400 else "refused", "status": exc.code})
+                continue
             cmds.append((cmd, str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""))
         if many is not None:
             ents = [e for _, e in cmds]
@@ -514,7 +531,13 @@ class RealtimeService(Service):
                 raise Refused("every act of a batch names its entity (one act per entity)")
             if len(set(ents)) != len(ents):
                 raise Refused("an entity appears twice in the batch: one act per entity")
-        return self.act_admit(seat, st, cmds, many is not None, time.monotonic())
+            if not cmds:                        # every act refused: the batch is refused as before (400 / 409)
+                raise Refused(bad[0]["error"], bad[0]["status"])
+        code, out, admitted = self.act_admit(seat, st, cmds, many is not None, time.monotonic())
+        if bad and isinstance(out, dict):
+            out = {**out, "results": list(out.get("results") or []) + bad} if "results" in out else \
+                {**out, "refused": bad}
+        return code, out, admitted
 
     def act_admit(self, seat, st, cmds, batch, arrived):
         """Admission (eo-seat/1 9.5): the phase -> the metering -> under the lock the receive step r and the effect
@@ -1073,12 +1096,12 @@ class RealtimeService(Service):
         held the GIL off the world thread (56 000 rows: 42 ms)."""
         if not (self.finalized or self.grading):
             return None
-        with self.ep.lock:
-            rows = list(self.ep.commands)
+        with self.ep.lock:                       # core 0.5.16: the packed fields, not every command row
+            rows = self.ep.reactions.copy()
         seats, delay, plan, replay = self.cfg.seats, self.delay, self.plan, self.replay
 
         def report():
-            out = reaction_report(rows, seats, delay, plan)
+            out = reaction_report(rows.rows(), seats, delay, plan)
             if platform:                         # core 0.5.0: the platform sides' program latency, as the seats'
                 out["platform"] = platform
             rr = (replay or {}).get("reaction")

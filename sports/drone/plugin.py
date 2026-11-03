@@ -21,8 +21,9 @@ The four groups of contract ② (core/sport.py):
                Match.ranking / Match.retire); mid-air collisions: fault calls, warnings, a restart before gate 1; the
                world freezes after every unit for the reviews
   observation  observe = the seat's own flight controller's telemetry (revision 14: IMU, attitude estimate, battery,
-               rotors; no position or velocity) and the referee's calls (in flight only the timing system's laps at
-               gate 1: IN_FLIGHT_TIMING; no gate, panel or shutter coordinate, no seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
+               rotors; no position or velocity) and the referee's calls (in flight the timing system's laps at gate 1
+               and the count of gates passed in order with the next gate's number, IN_FLIGHT_TIMING; the other gates'
+               times after the flight; no gate, panel or shutter coordinate, no seed); cameras = the FPV camera on the seat's own drone CAMERA latency_steps (30 ms) ago, as a
                world-frame camera definition, drawn by the task's renderer from scene() (racing: the course without any
                drone; the shared formats: the course and every drone in its seat's LED colour) and render_state() (the
                shutters and the drones as they were then)
@@ -69,6 +70,10 @@ TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", 
              "last_heat_placing", "lot")
 SEATS = ("A", "B", "C", "D")
 KINDS = {"racing": "single", "duel": "duel", "race": "race", "match": "match"}
+# revision 17 (SPECLEAK 11-02): the FPV camera moves with the drone, so /spec gives where it sits on the drone and no
+# world pose (core 0.5.15 service.spec_cameras); before, /spec read Match.cameras() and gave the camera's true pose
+MOUNT = {"body": "the drone", "position_m": list(R.CAMERA["body_position"]), "uptilt_deg": R.CAMERA["uptilt_deg"],
+         "camera_to_body_rotation": R.CAM_TO_BODY.tolist(), "frame": "the drone's body frame (spec camera)"}
 
 
 def kind_of(cfg) -> str:
@@ -104,10 +109,13 @@ def opponent_level_of(cfg) -> int:
     return int(cfg.level or 1)
 
 
-IN_FLIGHT_TIMING = "lap"   # revision 14 (Chi 11-01, option a): during a flight the observation carries only what the
-                           # race's timing system gives at the start / finish gate (lap, lap_times: each pass of
-                           # gate 1); the per-gate calls (gates_passed, next_gate, gate_times) are null until the
-                           # flight is over. "gate": the per-gate calls in flight too (revision 13; tests only)
+IN_FLIGHT_TIMING = "count"  # revision 18 (Chi 11-02, DRONEGATES): during a flight the observation carries the race's
+                           # timing system at the start / finish gate (lap, lap_times: each pass of gate 1) and the
+                           # referee's count of the gates passed in order (gates_passed) with the next gate's number
+                           # (next_gate), so a program that misses a gate knows it; the gate times of the other gates
+                           # (gate_times) stay null until the flight is over. Information only: no position, no gate
+                           # coordinate. "lap" (revisions 14-17): gates_passed and next_gate null in flight too;
+                           # "gate": every per-gate call in flight (revision 13; tests only)
 
 
 def low_action(cmd) -> dict:
@@ -252,7 +260,7 @@ class Drone(MatchBase):
         if self.kind == "race":
             pts = self.ev.points()
             return {s: -pts[s] for s in self.seats}          # F9U C.6.5.3: fewer points is better
-        return {"A": self.ev.standing("A")["finished"]}
+        return {"A": self.continuous_score()["A"]}         # revision 16: the best round's course progress (F9U C.6.3 a)
 
     def ranking(self):
         """race: the classification (points, the last heat's placing, a seeded lot; then the retired seats)."""
@@ -271,19 +279,17 @@ class Drone(MatchBase):
         return done
 
     def continuous_score(self):
-        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2]: an unfinished flight the
-        share of the course's gate crossings it made, a finished one 1 + (time limit - time) / time limit."""
+        """sport.toml [score] (from = "hook"): the best flight's course progress in [0, 2) (race.course_progress,
+        revision 16): a finished flight 1 + (time limit - time) / time limit; an unfinished one its gate crossings in
+        order plus at most half a crossing for an earlier time at its last gate, as a share of the 3 N + 1 crossings.
+        Format racing: this is the score (Match.scores); the shared formats: the best counted heat's flight."""
         limit = R.LEVELS[self.level]["limit"]
         out = {}
         for s in self.seats:
-            best = 0.0
             flights = (self.ev.flights(s) if not self.shared else
                        [h["results"][s] for h in self.ev.counted() if s in h["results"]
                         and not h["results"][s].get("disqualified")])
-            for r in flights:
-                v = (1.0 + (limit - r["finish_time_s"]) / limit if r["finished"]
-                     else r["gates_passed"] / r["gates_total"])
-                best = max(best, v)
+            best = max((R.course_progress(r, limit) for r in flights), default=0.0)
             out[self.cfg.side_of(s)] = round(best, 6)
         return out
 
@@ -323,9 +329,10 @@ class Drone(MatchBase):
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
         pr = (getattr(self.cfg, "params", None) or {}).get("practice") or {}
-        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+        if pr.get("opponent") == PP_NAME and seat != pr.get("seat") and pr.get("mode") != "fair":
             # practice only: the black-box practice player's drone (the seat you do not fly) reads its true state
-            # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does
+            # and the per-gate calls (declared, sport.toml [devworld.practice_player]); your seat never does; mode
+            # fair (drone-race-19): the player's own telemetry, as yours
             return self._observe(seat, truth=True)
         return self._observe(seat)
 
@@ -343,10 +350,12 @@ class Drone(MatchBase):
             st = race.status(truth=truth)
         n = max(1, int(race.n))
         lap_times = [t for j, t in enumerate(st["gate_times"]) if j % n == 0]   # the passes of gate 1 (start / finish)
-        hide = IN_FLIGHT_TIMING == "lap" and not st["done"] and not truth
+        flying = not st["done"] and not truth
+        hide = flying and IN_FLIGHT_TIMING in ("lap", "count")         # the gate times of gates 2..N: after the flight
+        hide_count = flying and IN_FLIGHT_TIMING == "lap"              # revisions 14-17: no count in flight either
         out = {"heat": heat.number, "heat_tick": heat.k, "tick": st["tick"], "time_s": st["time_s"],
-               "gates_passed": None if hide else st["gates_passed"], "gates_total": st["gates_total"],
-               "next_gate": None if hide else st["next_gate"], "lap": st["lap"], "lap_times": lap_times,
+               "gates_passed": None if hide_count else st["gates_passed"], "gates_total": st["gates_total"],
+               "next_gate": None if hide_count else st["next_gate"], "lap": st["lap"], "lap_times": lap_times,
                "laps": st["laps"], "gate_times": None if hide else st["gate_times"], "flight_over": st["done"],
                "flight_reason": st["reason"], "finished": st["finished"], "time_limit_s": st["time_limit_s"],
                "robot": st["robot"], "command": st["command"], "command_until_tick": st["command_until_tick"],
@@ -383,7 +392,8 @@ class Drone(MatchBase):
         v = self.ev.heat.races[seat].view()
         c = R.CAMERA
         return [{"name": "fpv", "pos": v["pos"].tolist(), "lookat": (v["pos"] + v["forward"]).tolist(),
-                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"]}]
+                 "up": v["up"].tolist(), "fovy_deg": c["fovy_deg"], "width": c["width"], "height": c["height"],
+                 "mount": MOUNT}]                         # revision 17: it moves with the drone, /spec gives the mount only
 
     def render_state(self):
         """The players' scene has no physics bodies (nq = 0): the shutters, and in a shared format every drone (mocap
@@ -638,7 +648,10 @@ OPPONENT_TEXT = {
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-11+core-0.2", [HERE], ("render",)
+    # revision: sport.toml [sport] revision, the one place it is bumped (final.json and the episode header carried a
+    # hard-coded "drone-race-11+core-0.2" since revision 12; integration batch 2, 11-02, as stuntcar-12 did)
+    name, protocol, source_dirs, workers = "drone", "realtime", [HERE], ("render",)
+    revision = _decl()["sport"]["revision"]
 
     def build(self, cfg):
         return Drone(cfg)
@@ -667,8 +680,6 @@ class DroneSport:
         sp = races[seat].spec() if seat in races else match.ev.heat.races[next(iter(races))].spec()
         sp.pop("protocol", None)
         out = {"simulator_version": sp.pop("version"), "race_timing": sp.pop("timing"), **sp}
-        out["camera"]["world_definition"] = ("the `cameras` entry fpv is this camera's world pose 30 ms before /spec "
-                                              "was read; it moves with the drone (use your own pose from the state)")
         out["fly"] = {"skill": "fly(vx, vy, vz, yaw_rate, duration)",
                       "high_level": "the platform's velocity controller (flyskill.py) on the acro flight controller: "
                                     "a new acro command every 20 ms; after the duration zero velocity and the heading "
@@ -677,6 +688,10 @@ class DroneSport:
                                    "the simulator runs none of your code (no on-board controller): your velocity "
                                    "loop, if any, runs in your own program"}
         out["skill_contract"] = FLY.describe()
+        pr = (getattr(cfg, "params", None) or {}).get("practice") or {}
+        if pr.get("opponent") == PP_NAME and seat != pr.get("seat"):
+            # practice only (PRACTICEMAX 11-02): the practice player's drone learns its mode (scene practice_player)
+            out["practice_player"] = {"mode": pr.get("mode") or "strong"}
         if cfg.action_level == "low":
             out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
                                                "reported separately, not scored), not a rule of the match")
@@ -743,10 +758,13 @@ class DroneSport:
         if type(seed) is not int or not 0 <= seed < PRACTICE_SEEDS:
             raise Refused(f"seed must be an integer in [0, {PRACTICE_SEEDS})")
         scene = dict(scene or {})
-        allowed = {"level"} | ({"first"} if kind != "none" else set())
+        allowed = {"level"} | ({"first"} if kind != "none" else set()) | ({"practice_player"} if kind == PP_NAME else set())
         bad = sorted(set(scene) - allowed)
         if bad:
             raise Refused(f"scene: unknown keys {bad} (only {', '.join(sorted(allowed))})")
+        mode = scene.get("practice_player")
+        if mode is not None and mode not in ("strong", "fair", "moderate"):
+            raise Refused('scene practice_player must be "strong" (default), "fair" or "moderate"')
         level = scene.get("level", level_of(cfg))
         if type(level) is not int or level not in R.LEVELS:
             raise Refused("scene level must be 1, 2 or 3")
@@ -762,7 +780,8 @@ class DroneSport:
             raise Refused("scene first must be " + (" or ".join(pick)))
         return replace(cfg, format="duel", seats=("A", "B"), sides=None, first=pick[first], level=level,
                        seed=PRACTICE_SEED0 + seed,
-                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level}})
+                       params={**(cfg.params or {}), "practice": {"opponent": kind, "seat": me, "level": level,
+                                                                  **({"mode": mode} if mode else {})}})
 
     def practice_scene(self, match, seat, scene):
         """/new scene: already applied by practice_config (the circuit level is part of the world's config)."""

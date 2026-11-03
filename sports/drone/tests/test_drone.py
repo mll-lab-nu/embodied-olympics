@@ -463,6 +463,37 @@ def test_exploit_no_draw_tiebreak_chain():
     assert not ev2.over and ev2.heat.number == 4
 
 
+def test_score_ranks_like_the_placing():
+    """Revision 16: the racing score is the best round's course progress (race.course_progress), one number that
+    orders flights as the referee's placing does: every finish above every unfinished flight (score >= 1 iff a
+    round finished: the success line), finishers by time, the others by gate crossings, then the earlier time at
+    the last one; no gate scores 0. The racing hook's score is the continuous score."""
+    limit = 180.0
+
+    def res(g, last=None, fin=None, total=19):
+        return dict(finished=fin is not None, finish_time_s=fin, gates_passed=total if fin else g,
+                    gates_total=total, last_gate_time_s=fin if fin else last)
+    flights = [res(0), res(1, 30.0), res(1, 2.0), res(4, 40.0), res(4, 17.1), res(18, 175.0), res(18, 100.0),
+               res(19, fin=179.0), res(19, fin=120.0), res(19, fin=60.0)]
+    for a, b in zip(flights, flights[1:]):             # worst to best
+        assert race.placing_key(b) < race.placing_key(a)
+        assert race.course_progress(b, limit) > race.course_progress(a, limit)
+    for r in flights:
+        v = race.course_progress(r, limit)
+        assert (v >= 1.0) == r["finished"] and 0.0 <= v < 2.0
+        if not r["finished"]:
+            assert math.floor(v * r["gates_total"]) == r["gates_passed"]
+    assert race.course_progress(dict(res(19, fin=60.0), disqualified=True), limit) == 0.0
+    m = SPORT.build(SINGLE)                             # level 3: 10 gates, 31 crossings
+    lim3 = race.LEVELS[3]["limit"]
+    m.ev.closed = [dict(number=i + 1, end="all_done", results={"A": r}) for i, r in
+                   enumerate([res(3, 20.0, total=31), res(5, 50.0, total=31), res(2, 9.0, total=31)])]
+    want = round(race.course_progress(res(5, 50.0, total=31), lim3), 6)
+    assert m.scores() == m.continuous_score() == {"A": want} and want < 1.0
+    m.ev.closed.append(dict(number=4, end="all_done", results={"A": res(31, fin=90.0, total=31)}))
+    assert m.scores()["A"] == round(1.0 + (lim3 - 90.0) / lim3, 6) >= 1.0
+
+
 def test_exploit_vehicle_limits_hold():
     """Full throttle: no motor beyond its full duty at the battery's (sagging) voltage; the body rates stay within the
     flight controller's; the battery sags under load; the duty never leaves [idle, 1]."""
@@ -662,7 +693,7 @@ def test_practice_hooks():
     assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
     g = r.gates[2]
     assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and r.next_gate() == 3
-    assert m.observe("A")["next_gate"] is None            # revision 14: in flight the timing system's laps only
+    assert m.observe("A")["next_gate"] == 3 and m.observe("A")["gate_times"] is None   # revision 18: the count in flight
     assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
     for _ in range(100):
         m.step()
@@ -763,22 +794,49 @@ def test_practice_player_and_self_worlds():
 
 
 def test_practice_partner_flies_from_its_own_view():
-    """The practice player (practice_player/partner.py) is a player program: it imports neither the simulator nor an official
-    module, and from a practice duel world's own observation (state + FPV image) it sends valid fly commands."""
+    """The practice player (practice_player/: partner.py, the strong pilot pilot.py, the moderate one moderate.py) is a
+    player program: it imports neither the simulator nor an official module, and from a practice duel world's own
+    observation (state + FPV image) it sends valid fly commands in both modes (drone-race-19, PRACTICEMAX: strong by
+    default, scene practice_player moderate); the mode reaches the practice player's /spec only."""
     import ast
     import sys
     if not (HERE / "practice_player" / "partner.py").is_file():
         return                                         # tools/check's simulator holds no practice_player/ (never in a task's sim):
                                                        # run from the sport's checkout (core.testkit tests sports/drone)
-    src = (HERE / "practice_player" / "partner.py").read_text()
-    mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
-    mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
-    assert mods <= {"__future__", "base64", "io", "math", "numpy", "PIL"}, mods
+    for f in ("partner.py", "pilot.py", "moderate.py"):
+        src = (HERE / "practice_player" / f).read_text()
+        mods = {a.name.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+        mods |= {n.module.split(".")[0] for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom) and n.module}
+        assert mods <= {"__future__", "base64", "io", "math", "os", "random", "sys", "time", "threading", "numpy",
+                        "PIL", "pilot", "moderate"}, (f, mods)
+    # (the declaration's checks, framework/task/practice.practice_player_problems, run in the generator's release
+    # step, framework/task/release.py; a sport's tests import no framework module: tools/ci/check-sport-isolation.sh)
     sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     from core import local
     duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
-    c = SPORT.practice_config(duel, "A", "practice_player", 3, None)
+    for scene, mode in ((None, "strong"), ({"practice_player": "fair"}, "fair"), ({"practice_player": "moderate"}, "moderate")):
+        c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
+        m = SPORT.build(c)
+        m.step()
+        assert ("position" in m.observe("B")["robot"]) == (mode != "fair") and "position" not in m.observe("A")["robot"]
+        sp = local.seat_spec(SPORT, c, "B", m, PLUGIN)
+        assert sp["practice_player"] == {"mode": mode} and "practice_player" not in local.seat_spec(SPORT, c, "A", m, PLUGIN)
+        assert partner.Partner(sp, "B", 3).mode == mode
+    try:
+        SPORT.practice_config(duel, "A", "practice_player", 3, {"practice_player": "L3"})
+        raise AssertionError("scene practice_player must be strong or moderate")
+    except Refused:
+        pass
+    for scene in (None, {"practice_player": "fair"}, {"practice_player": "moderate"}):
+        _partner_flies(scene)
+
+
+def _partner_flies(scene):
+    import partner
+    from core import local
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+    c = SPORT.practice_config(duel, "A", "practice_player", 3, scene)
     m = SPORT.build(c)
     views = local.Views(SPORT, c, m, _toml(), True, PLUGIN)
     p = partner.Partner(local.seat_spec(SPORT, c, "B", m, PLUGIN), "B", 3)
@@ -924,8 +982,9 @@ def test_telemetry_is_a_flight_controllers():
     """E21 (revision 14, Chi 11-01): the observation holds what a real racer's flight controller gives: no position,
     no velocity, no true attitude or body rates; the IMU (gyro, accelerometer) agrees with the true motion within its
     declared noise, the attitude estimate is exact on the start line, the noise is seeded (the same world twice gives
-    the same telemetry); in flight only the timing system's laps (gate 1's passes) and no per-gate calls, which come
-    after the flight; the platform's own controllers and the RL opponent read the true state."""
+    the same telemetry); in flight the timing system's laps (gate 1's passes) and (revision 18) the referee's count of
+    the gates passed with the next gate's number, the gate times after the flight; the platform's own controllers and
+    the RL opponent read the true state."""
     import plugin as P
     m = SPORT.build(SINGLE)
     obs = m.observe("A")
@@ -957,12 +1016,13 @@ def test_telemetry_is_a_flight_controllers():
     for k in range(5):
         m3.step()
     assert m2.observe("A")["robot"] == m3.observe("A")["robot"]
-    # in flight: the laps of the timing system only
-    assert obs["gates_passed"] is None and obs["next_gate"] is None and obs["gate_times"] is None
+    # in flight: the laps of the timing system and the referee's count (revision 18), no gate times
+    assert obs["gates_passed"] == 0 and obs["next_gate"] == 1 and obs["gate_times"] is None
     assert obs["lap"] == 0 and obs["lap_times"] == []
     r.passed, r.gate_times = 1, [1.25]
     o = m.observe("A")
-    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] is None
+    assert o["lap"] == 1 and o["lap_times"] == [1.25] and o["gates_passed"] == 1 and o["next_gate"] == 2
+    assert o["gate_times"] is None
     assert m._observe("A", truth=True)["gates_passed"] == 1 and "position" in m._observe("A", truth=True)["robot"]
     assert P.FlyLayer.state("A", m)["robot"]["position"] == r.truth()["position"]   # the platform's fly: true state
     r._finish("time_limit")
@@ -971,6 +1031,41 @@ def test_telemetry_is_a_flight_controllers():
     sp = SPORT.spec(SINGLE, "A", m)
     assert sp["start"]["position_m_by_slot"][0] == [round(float(x), 9) for x in r.start]
     assert sp["sensors_onboard"]["imu"]["history_steps"] == race.IMU["history_steps"]
+
+
+def test_in_flight_count_is_the_referees_with_a_missed_gate():
+    """Revision 18 (DRONEGATES, Chi 11-02): in flight the observation's gates_passed and next_gate are the referee's
+    count of the gates passed in order, at every control step, also when the drone misses a gate: gate 1, then gate 3
+    (gate 2 missed: not counted, the next gate stays 2), gate 2, gate 3, gate 4. The other gates' times stay hidden
+    until the flight is over, and no position is added (E21)."""
+    cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+    m = SPORT.build(cfg)
+    r = m.ev.heat.races["A"]
+    seen = []
+
+    def through(i):                                     # 0.6 m before gate i + 1, 3 m/s along its axis, coast
+        g = r.gates[i]
+        r.data.qpos[r.qa:r.qa + 3] = g.center - 0.6 * g.normal
+        r.data.qvel[r.va:r.va + 6] = 0.0
+        r.data.qvel[r.va:r.va + 3] = 3.0 * g.normal
+        mujoco.mj_forward(r.model, r.data)
+        for k in range(60):
+            if k % 50 == 0:
+                r.act({"throttle": r.command["throttle"], "rates": [0.0, 0.0, 0.0], "duration": 1.0})
+            m.step()
+            assert m.ev.heat.races["A"] is r and not r.done, r.reason
+            o = m.observe("A")
+            assert (o["gates_passed"], o["next_gate"]) == (r.passed, r.next_gate()), (i, k, o["gates_passed"], r.passed)
+            assert o["gate_times"] is None and o["lap"] == r.lap() and len(o["lap_times"]) == r.lap()
+            assert not {"position", "velocity", "quaternion_wxyz"} & set(o["robot"])
+        seen.append((i + 1, o["gates_passed"], o["next_gate"]))
+
+    for i in (0, 2, 1, 2, 3):
+        through(i)
+    assert seen == [(1, 1, 2), (3, 1, 2), (2, 2, 3), (3, 3, 4), (4, 4, 5)], seen
+    r._finish("time_limit")
+    o = m.observe("A")
+    assert o["gates_passed"] == 4 and len(o["gate_times"]) == 4                      # after the flight: every call
 
 
 def test_practice_player_seat_reads_the_true_state():
@@ -982,3 +1077,38 @@ def test_practice_player_seat_reads_the_true_state():
     m.step()
     assert "position" in m.observe("B")["robot"] and "position" not in m.observe("A")["robot"]
     assert _toml()["devworld"]["practice_player"]["truth_state"] is True
+
+
+def test_peer_process_runs_on_the_platform_seat_cpus():
+    """PLATSEAT (Chi 11-02): format match declares a platform seat of its measured size (sport.toml [platform_seat]
+    cpus = 2); the peer pilot's process is pinned to the platform seat's CPUs (RO_PLATFORM_CPUS), which the world's
+    other threads leave; RO_PEER_opponent_CPUS, the deployment's own choice, still wins."""
+    import opponent_pilot
+    ps = _toml()["platform_seat"]
+    assert ps["cpus"] == 2 and ps["measured"].strip() and "formats" not in ps    # the formats with opponent = true
+    assert [f for f, v in _toml()["formats"].items() if v.get("opponent")] == ["match"]
+    have = sorted(os.sched_getaffinity(0))
+    if len(have) < 3:
+        print("skip: fewer than 3 CPUs")
+        return
+    keys = ("RO_PLATFORM_CPUS", "RO_CPUS_ALL", "RO_PEER_opponent_CPUS")
+    old = {k: os.environ.get(k) for k in keys}
+    try:
+        os.environ.pop("RO_PEER_opponent_CPUS", None)
+        os.environ["RO_CPUS_ALL"] = ",".join(map(str, have))
+        os.environ["RO_PLATFORM_CPUS"] = f"{have[-2]},{have[-1]}"
+        assert opponent_pilot.peer_cpus() == have[-2:]
+        os.environ["RO_PEER_opponent_CPUS"] = str(have[0])
+        assert opponent_pilot.peer_cpus() == [have[0]]
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def test_revision_is_the_declared_one():
+    """final.json and the episode header carry sport.toml's revision (it was a hard-coded "drone-race-11+core-0.2")."""
+    with open(HERE / "sport.toml", "rb") as f:
+        assert SPORT.revision == tomllib.load(f)["sport"]["revision"]

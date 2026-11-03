@@ -291,6 +291,69 @@ class Pool(unittest.TestCase):
         self.assertFalse(set(plat) & set(pool_alloc.parse_list(out["RCB_POOL_CPUS_A"])))
         self.assertTrue(set(plat) <= set(pool_alloc.parse_list(out["RCB_SIM_CPUS"])))
 
+    def test_platform_seat_level_cpus(self):
+        """core 0.5.13 (PLATCPU, Chi 11-02): soccer_ssl's level 4 (a held-out opponent, not a task level) has a size of
+        its own ([platform_seat] level_cpus = {"4" = 8}): the match task stays sized for L1-L3 (2) and records
+        by_level; a Run of level 4 reserves 8 (framework backends: platform_vcpu; legacy runners: pool_alloc alloc
+        --platform 8, the world's own CPUs unchanged); level_cpus is validated like cpus."""
+        import io
+        import json
+        import tempfile
+        from contextlib import redirect_stdout
+        from unittest import mock
+        from framework.backends.base import platform_vcpu
+        from framework.run.runner import Runner
+        d = sportlib.decl("soccer_ssl")
+        t = next(x for _, x in g.tasks_of("soccer_ssl") if x["format"] == "match")
+        self.assertEqual(d["platform_seat"]["level_cpus"], {"4": 8})
+        self.assertEqual(g.platform_seat_cpus(d, t), 2)
+        m = g.machine(d, t)
+        self.assertEqual((m["platform_seat"]["vcpu"], m["platform_seat"]["by_level"]), (2, {"4": 8}))
+        from framework.task import spec as task_spec
+        ts = {"machine": m, "seat_resources": {"cpus": m["seats"]["vcpu_each"], "gpus": 0},
+              "slots": {"sides": [{"kind": "entrant", "seats": ["A"]}, {"kind": "platform", "seats": []}]}}
+        self.assertEqual(task_spec.machine_problems(ts), [])
+        bad = {**m, "platform_seat": {**m["platform_seat"], "by_level": {"4": 99}}}
+        self.assertTrue(any("by_level" in x for x in task_spec.machine_problems({**ts, "machine": bad})))
+        self.assertEqual(platform_vcpu({"machine": m}), 2)
+        self.assertEqual(platform_vcpu({"machine": m}, "4"), 8)
+        self.assertEqual(platform_vcpu({"machine": m}, 2), 2)
+        self.assertEqual(platform_vcpu({"machine": {"platform_seat": {"vcpu": 0}}}, "4"), 0)
+        self.assertEqual(Runner._level({"overrides": {"RCB_LEVEL": "4"}, "seed": {"kind": "dev"}}), "4")
+        self.assertEqual(Runner._level({"seed": {"kind": "hidden", "ref": "hidden-pool/match/l4/3"}}), "4")
+        self.assertIsNone(Runner._level({"seed": {"kind": "dev", "value": 1}}))
+        for bad_ps in ({"level_cpus": {"4": 0}}, {"level_cpus": {"4": 17}}, {"level_cpus": {"x": 8}},
+                       {"level_cpus": {"4": 2.5}}, {"level_cpus": {"4": 8}, "measured": ""}):
+            with self.assertRaises(ValueError, msg=bad_ps):
+                g.platform_seat_cpus({**d, "platform_seat": {**d["platform_seat"], **bad_ps}}, t)
+        compose = ('services:\n  sim:\n    cpuset: "${RCB_SIM_CPUS:-1-6,25-30,16,40}"\n'
+                   '    environment:\n      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"\n'
+                   '  player:\n    cpuset: "${RCB_POOL_CPUS_A:-8-15,32-39}"\n')
+        dom = {0: "0-7,24-31", 1: "8-15,32-39", 2: "16-23,40-47"}
+        cores = [{"threads": [c, c + 24], "l3": dom[c // 8]} for c in range(24)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pool_alloc, "LEDGER", Path(tmp) / "ledger.json"), \
+                mock.patch.object(pool_alloc, "topology", lambda: cores), \
+                mock.patch.object(pool_alloc, "docker_pinned", lambda: set()):
+            f = Path(tmp) / "docker-compose.yaml"
+            f.write_text(compose)
+            self.assertEqual(pool_alloc.sizes_from_compose(f)[3], 2)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = pool_alloc.main(["alloc", "--trial", "l4", "--compose", str(f), "--platform", "8", "--json"])
+            self.assertEqual(rc, 0)
+            env = json.loads(out.getvalue())
+            plat = pool_alloc.parse_list(env["RCB_PLATFORM_CPUS"])
+            self.assertEqual(len(plat), 8)
+            self.assertEqual(len(pool_alloc.parse_list(env["RCB_SIM_CPUS"])), 12 + 8)    # the world's 12 + 8
+            self.assertTrue(set(plat) <= set(pool_alloc.parse_list(env["RCB_SIM_CPUS"])))
+            nop = Path(tmp) / "noplat.yaml"
+            nop.write_text(compose.replace('    environment:\n      RO_PLATFORM_CPUS: "${RCB_PLATFORM_CPUS:-16,40}"\n', "")
+                           .replace("1-6,25-30,16,40", "1-6,25-30"))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(pool_alloc.main(["alloc", "--trial", "np", "--compose", str(nop), "--platform", "8"]),
+                                 2)
+
     def test_alloc_whole_cores(self):
         cores = [{"threads": [i, i + 8], "l3": "a" if i < 4 else "b"} for i in range(8)]
         free = set(range(16))

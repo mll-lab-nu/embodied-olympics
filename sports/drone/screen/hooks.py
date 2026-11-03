@@ -243,8 +243,7 @@ def summary(result, players):
     heats = ev.get("heats") or []
     flights = [h["results"]["A"] for h in heats]
     limit = 180.0
-    prog = [(1 + (limit - f["finish_time_s"]) / limit) if f["finished"] else f["gates_passed"] / f["gates_total"]
-            for f in flights]
+    prog = [R.course_progress(f, limit) for f in flights]      # the racing score per round (revision 16)
     fin = sum(1 for f in flights if f["finished"])
     best = min((f["finish_time_s"] for f in flights if f["finished"]), default=None)
     return {"won": fin >= 1, "point_share": round(sum(prog) / max(1, len(prog)) / 2, 4),

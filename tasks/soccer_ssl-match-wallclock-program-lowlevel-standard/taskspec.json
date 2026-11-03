@@ -52,12 +52,15 @@
    "vcpu": 4
   },
   "platform_seat": {
-   "basis": "the engineer track's seat size (not measured)",
-   "vcpu": 16
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): levels L1-L3, 6 matches per size at 1, 2, 4, 8 and 16 vCPU (x1, sslreal/seat-main 20e308c1f): the program 0.6-0.8 ms per 10 ms step (p99 2.4-3.2 ms), replies received 0.007-0.03 steps late on average (p99 1 step) at every size, 30/30 replays identical; level 4 (level_cpus): 8 vCPU, its scores weak at 1-2 vCPU and level from 4 (2 seeds, open)",
+   "by_level": {
+    "4": 8
+   },
+   "vcpu": 2
   },
   "practice_players": {
    "count": 1,
-   "vcpu_each": 1
+   "vcpu_each": 8
   },
   "seats": {
    "count": 1,
@@ -68,7 +71,7 @@
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 47,
+  "total_vcpu": 40,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -93,7 +96,8 @@
    "max_worlds": 2,
    "opponents": [
     "none",
-    "practice_player"
+    "practice_player",
+    "champion"
    ],
    "realtime_rehearsal": true
   }
@@ -349,7 +353,7 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/match@soccer_ssl-10a",
+   "ref": "soccer_ssl/match@soccer_ssl-11",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
   "wall_bound_s": 8700.2

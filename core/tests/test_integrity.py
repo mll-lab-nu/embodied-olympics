@@ -37,10 +37,13 @@ def test_episode_digest_is_kept_as_rows_arrive():
         ev = rnd.choice(["cmd", "observe", "resume", "end", "forfeit", "header", "retire"])
         ep.write(ev, k=i, seat=rnd.choice("AB"), cmd={"v": rnd.random(), "t": (1, 2), "e": None, "s": "x"})
         if i % 37 == 0:
-            assert ep.commands_sha() == sha_json(ep.commands)
+            rows = [{k: v for k, v in r.items() if k not in ("ts", "wall")} for r in read_rows(d / "episode.jsonl")
+                    if r["ev"] in REPLAYED and r["ev"] != "header"]
+            assert ep.commands_sha() == sha_json(rows)
     rows = [{k: v for k, v in r.items() if k not in ("ts", "wall")} for r in read_rows(d / "episode.jsonl")
             if r["ev"] in REPLAYED and r["ev"] != "header"]
-    assert sha_json(rows) == ep.commands_sha() == sha_json(ep.commands)       # the file's rows, the replay's digest
+    assert sha_json(rows) == ep.commands_sha()       # the file's rows, the replay's digest
+    assert ep.n_commands == len(rows)                # core 0.5.16: the count, not the rows (REPLAYOOM)
 
 
 def test_background_episode_writer_writes_the_same_file_and_never_blocks_the_caller():

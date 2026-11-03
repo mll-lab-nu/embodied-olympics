@@ -195,8 +195,7 @@ def practice_exposes(d: dict, ctx: dict) -> str:
     """practice.sidecar.exposes: public_and_practice_player when the sidecar offers the sport's declared black-box practice player
     (sport.toml [devworld.practice_player]), else public_only (framework/task/practice.py checks either)."""
     from . import practice as practice_mod  # noqa: PLC0415
-    n = practice_mod.practice_player_decl(d)
-    offers = n is not None and n["name"] in (ctx.get("sidecar_opponents") or [])
+    offers = any(x in (ctx.get("sidecar_opponents") or []) for x in practice_mod.practice_player_names(d))   # or a variant
     return practice_mod.PUBLIC_AND_PRACTICE_PLAYER if offers else practice_mod.PUBLIC_ONLY
 
 
@@ -290,7 +289,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                                      "lead_s": defaults.get("timing.lead_s")},
                    "prepare_s": tm["prepare_s"], "wall_cap_s": wall_cap,
                    "heartbeat": {"max_stall_s": defaults.get("timing.heartbeat_max_stall_s")},
-                   "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
+                   "grace_s": defaults.get("post_match.persistent_grace_s" if ctx.get("continuity") == "persistent"
+                                           else "timing.grace_s"),
+                   "clock_s": tm["clock_s"] if not realtime else None},
         "termination": termination,
         "action": {"layer_delay_steps": L,
                    "in_flight_per_robot": in_flight(L),
@@ -347,7 +348,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                                    if sc and rng is not None else None)},
         "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
-        "deliverables": deliverables(opts.get("final_program", "optional")),
+        "deliverables": deliverables(opts.get("final_program", "optional"),
+                                     persistent=ctx.get("continuity") == "persistent"),
         # the match machine's vCPUs, each part declared on its own (Chi 10-31; tools/generate.py machine)
         **({"machine": dict(ctx["machine"])} if ctx.get("machine") else {}),
     }
@@ -402,6 +404,9 @@ def machine_problems(ts: dict) -> list[str]:
         out.append("machine.platform_seat.vcpu: at most a player seat's size (or 0: none)")
     if m["platform_seat"]["vcpu"] and not m["platform_seat"].get("basis"):
         out.append("machine.platform_seat.basis: where the platform seat's size comes from")
+    for lv, n in (m["platform_seat"].get("by_level") or {}).items():   # core 0.5.13: a level of its own size
+        if not str(lv).isdigit() or not 1 <= int(n) <= m["seats"]["vcpu_each"]:
+            out.append(f"machine.platform_seat.by_level {lv}: a level and 1 to a player seat's size")
     n = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
     if m["seats"]["count"] != n:
         out.append(f"machine.seats.count {m['seats']['count']} != the slots' {n} entrant seats")
@@ -421,15 +426,23 @@ def machine_parts(m: dict) -> dict:
             "practice_players": int(m["practice_players"]["count"]) * int(m["practice_players"]["vcpu_each"])}
 
 
-def deliverables(final_program: str) -> dict:
+def deliverables(final_program: str, persistent: bool = False) -> dict:
     """TaskSpec `deliverables`: the option final_program, and for post_match (the default, decided 10-24) the
     post-match request the world shows after the final whistle (core 0.4.9): file, window_s, token_budget
-    (defaults.toml [post_match]) and its text (instruction.post_match_text)."""
+    (defaults.toml [post_match]) and its text (instruction.post_match_text). A persistent Task's request also asks for
+    the seat's diagnosis of the match (diagnosis_file; PERSISTIMPL 11-02, mechanism B) in a window of its own
+    (persistent_window_s, time only: Chi 11-02), and its seats live longer after the match (persistent_grace_s)."""
     out = {"final_program": final_program}
     if final_program == "post_match":
         from .instruction import post_match_text  # noqa: PLC0415
-        pm = {"file": str(defaults.get("post_match.file")), "window_s": float(defaults.get("post_match.window_s")),
-              "token_budget": int(defaults.get("post_match.token_budget"))}
+        if persistent:      # Chi 11-02: 10 minutes for both steps, time only (no token budget)
+            pm = {"file": str(defaults.get("post_match.file")),
+                  "window_s": float(defaults.get("post_match.persistent_window_s")),
+                  "diagnosis_file": str(defaults.get("post_match.diagnosis_file"))}
+        else:
+            pm = {"file": str(defaults.get("post_match.file")),
+                  "window_s": float(defaults.get("post_match.window_s")),
+                  "token_budget": int(defaults.get("post_match.token_budget"))}
         pm["text"] = post_match_text(pm)
         out["post_match"] = pm
     return out
@@ -576,20 +589,24 @@ def format_title(slots: dict) -> str:
 def termination_text(d: dict, fmt: str, slots: dict) -> str:
     """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks). A solo
     format with `objective = "maximize"` states the open objective and never its success line (a pass mark the Judge
-    records, not a target)."""
+    records, not a target). A solo format's `result_text` (sport.toml [formats.<format>]) says what its score is; it
+    comes before the success line."""
     f = d["formats"][fmt]
     tb = (d.get("tiebreaks") or {}).get("text")
     entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
     if len(entrants) == 1 and not f.get("opponent"):
         line = f.get("success") or {}
+        own = str(f.get("result_text") or "").strip().rstrip(".;")
+        head = f"You play alone; {own}; " if own else "You play alone; "
         if f.get("objective") == "maximize":       # the score is open-ended: the success line stays the Judge's record
-            return ("You play alone; your objective is to score as high as possible: maximize your total score; "
+            return (head + "your objective is to score as high as possible: maximize your total score; "
                     "there is no target to stop at.")
         if "score_at_least" in line:
-            return f"You play alone; success is a valid, complete match with a score of at least {line['score_at_least']}."
+            return f"{head}success is a valid, complete match with a score of at least {line['score_at_least']}."
         if "score_at_most" in line:
-            return f"You play alone; success is a valid, complete match with a score of at most {line['score_at_most']}."
-        return "You play alone until the sport's rules end the match."
+            return f"{head}success is a valid, complete match with a score of at most {line['score_at_most']}."
+        return f"{head}you play until the sport's rules end the match." if own else \
+            "You play alone until the sport's rules end the match."
     gf = (d.get("spec") or {}).get("game_format")
     if isinstance(gf, str) and gf.strip():
         gf = gf.strip().rstrip(".")

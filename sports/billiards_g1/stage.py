@@ -8,9 +8,10 @@ cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then
 
 pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [0, W], y in [0, L]); stance: (x, y,
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
-it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the cue once
-the cue lies in it: LOOP_GAP above it; on the rail top), "cloth" (the same block on a taller base, standing on the
-cloth: a player's closed bridge) or "rest" (a
+it in the CARRY posture (run() rounds it as the match rounds a stroke command's stance: x, y and the yaw in degrees
+to 6 decimals; match_stance); bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the
+cue once the cue lies in it: LOOP_GAP above it; on the rail top), "cloth" (the same block on a taller base, standing
+on the cloth: a player's closed bridge) or "rest" (a
 mechanical bridge held at its butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the
 notch); grip_m: where the right hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's
 choice per stroke: the weld's pose is
@@ -1015,10 +1016,20 @@ def world(bridge: str, ext_m: float = 0.0) -> World:
     return World(bridge, ext_m)
 
 
+def match_stance(stance) -> list:
+    """stance (x, y, yaw in rad) as the match receives it in a stroke command: x, y (m) and the yaw in degrees rounded
+    to 6 decimals, the yaw back in rad."""
+    x, y, yaw = (float(v) for v in stance)
+    return [round(x, 6), round(y, 6), math.radians(round(math.degrees(yaw), 6))]
+
+
 def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 15.0, record: bool = False,
-        tau=None, grip_m: float | None = None, ext_m: float = 0.0, controller=None) -> dict:
-    """One stroke from CARRY at stance (see the module docstring)."""
-    return world(bridge, ext_m).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, controller=controller)
+        tau=None, grip_m: float | None = None, ext_m: float = 0.0, controller=None, rounded: bool = True) -> dict:
+    """One stroke from CARRY at stance (see the module docstring), the stance rounded as the match rounds a command's
+    (match_stance), so that a rehearsal stands where the match stands; rounded=False: the stance as given (the
+    platform's own strokes, which no command rounds)."""
+    return world(bridge, ext_m).run(pos, match_stance(stance) if rounded else stance, rows, qd, kp, kd, cap_s, record,
+                                    tau, grip_m, controller=controller)
 
 
 def legal_stance(stance, bridge: str, grip_m: float | None = None, ext_m: float = 0.0) -> str | None:

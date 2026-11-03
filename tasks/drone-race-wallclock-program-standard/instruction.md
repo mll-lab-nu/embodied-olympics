@@ -20,7 +20,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Duration: after preparation, the match takes up to 65 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of 1 h 38 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -52,7 +52,7 @@ You are encouraged to study your opponents: observe how they play, find their pa
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives only the timing system's laps at gate 1 (the per-gate results after the flight); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives the timing system's laps at gate 1 and its count of the gates you passed in order with the next gate's number (a missed gate is not counted: the count waits until you pass it); the other gates' times after the flight; no position and no gate coordinate; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 - Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
@@ -99,5 +99,5 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

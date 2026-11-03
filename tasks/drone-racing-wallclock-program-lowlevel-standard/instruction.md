@@ -6,7 +6,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 
 ## 2. Rules & Scoring
 `game rules` is the authority: the complete rules of this match and every deviation from the FAI Sporting Code Section 4 (Aeromodelling), Volume F9 Drone Sports, chapter C, class F9U Drone Racing. Read it before you plan your approach; this chapter does not replace it.
-- How the result is decided: You play alone; success is a valid, complete match with a score of at least 1.
+- How the result is decided: You play alone; your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0; success is a valid, complete match with a score of at least 1.
 - This match belongs to no competition: its result stands on its own, and `game rules` holds the match rules only.
 
 ## 3. Match Setup & Procedure
@@ -18,7 +18,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Duration: after preparation, the match takes up to 25 minutes of real time.
 - Speed: during play the world runs at 1/1 of real speed (one second of game time takes 1 s of real time) and never waits for your computation; it stands still during preparation and in review windows.
 - Safety cap: a wall-clock cap of  56 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, review window, match time where it has a limit, safety cap); `game status` carries the same numbers under `deadlines`.
 
 ### Preparation
 - You have 30 minutes before the match starts; the official match world waits. Develop, train and test your programs.
@@ -49,7 +49,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives only the timing system's laps at gate 1 (the per-gate results after the flight); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`fpv`), 320×240; your flight controller's telemetry, as a real racer has it: an IMU (gyro and accelerometer, the latest 10 ms sample and the last 32) and the flight controller's own attitude estimate, battery and rotor speeds; no position and no velocity: your program localizes itself (from the gates it sees and the IMU); during your flight the referee gives the timing system's laps at gate 1 and its count of the gates you passed in order with the next gate's number (a missed gate is not counted: the count waits until you pass it); the other gates' times after the flight; no position and no gate coordinate; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
 - Camera latency: every camera takes a frame at every control step; an `observe` call returns at once the frame taken two control steps (20 ms of game time) before, one frame per call (the newest you can have; at the start of play and after each placement the first image comes two steps later): an image shows the world as it was, so use its step stamp to account for the delay.
 
@@ -63,6 +63,7 @@ Your goal is the best result you can reach by developing, operating and continuo
 ## 5. Resources & Practice
 ### Practice
 - A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none (no opponent plays)). Read `/opt/practice/README.md`. It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set` (or a world's `set` in `/opt/practice`): your drone's position, heading and speed, such as just before any gate of any lap; then play it for a few seconds. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -100,6 +101,6 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 - Development: `/opt/practice/README.md` · `game practice` · `/opt/drone/toolkit.toml`
 Before you develop or deploy your programs, read `game spec` and `game rules`.

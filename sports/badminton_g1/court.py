@@ -93,13 +93,17 @@ def sh_step(p, v):
 
 
 def net_cross(p, p1, court: Court = COURT):
-    """(x, z) where the step p -> p1 crosses the net plane below the net top between the posts, else None."""
+    """(x, z, outside) where the step p -> p1 crosses the net plane and does not pass over the net: below the net top
+    between the posts, or anywhere outside the posts (BWF Law 13.3.2: passing outside the posts is not passing over
+    the net; G1FIX / D-exg1-d, Chi 11-02; outside: True); else None."""
     if (p[1] > 0) != (p1[1] > 0) and p[1] != p1[1]:
         f = p[1] / (p[1] - p1[1])
         z = p[2] + f * (p1[2] - p[2])
         x = p[0] + f * (p1[0] - p[0])
-        if z < court.NET_TOP and abs(x) <= court.POST_X:
-            return x, z
+        if abs(x) > court.POST_X:
+            return x, z, True
+        if z < court.NET_TOP:
+            return x, z, False
     return None
 
 

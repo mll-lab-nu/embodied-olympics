@@ -19,7 +19,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Timing
 - Turns: you move on your turn; your chess clock (60 minutes) runs only on your turn. Nothing moves while you think.
 - Safety cap: a wall-clock cap of 5 h 9 min counts from the start of preparation over the whole match (preparation, play and reviews). It only stops a match that hangs: reaching it voids the match with no result for either side. It never decides the winner and is no extra time.
-- `game status` shows the current phase and the time left in it.
+- `game time` shows the current phase and the time left in it, in one line with the other clocks that count (preparation, your review window, both chess clocks, safety cap); `game status` carries the same numbers under `deadlines` (your chess clock as `clock_left_s`).
 
 ### Preparation
 - You have 2 hours before the match starts; the official match world waits. Develop, train and test your programs.
@@ -58,6 +58,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ## 5. Resources & Practice
 ### Practice
 - A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: your own program or the practice player (a program of the platform's, not the official opponent; in the practice service `game practice` only, which names its opponent id). It is available before, during and after play.
+- You can reset a practice world and set up a short scene with `game practice set`, against any of the practice opponents; then play on from there. You need not play whole matches.
 - Practice results never count, and the official opponent's code, state and settings are not available in practice.
 
 ### Development tools
@@ -106,6 +107,6 @@ You are free to develop, train, experiment and adapt inside your seat. Not allow
 
 ## 8. References
 - Rules and configuration: `game spec` (match configuration, robots, interfaces, timing, limits, this match's details) · `game rules` (the complete rules)
-- Operation: `game start` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
+- Operation: `game start` · `game time` · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game program`
 - Development: `game practice` · `/opt/robot/toolkit.toml` · `/opt/robot/lib/bodies/gpu/README.md`
 Before you develop or deploy your programs, read `game spec` and `game rules`.
