@@ -1,23 +1,36 @@
 """Javelin's practice player: the black-box practice player (decided 10-21; sport.toml [devworld.practice_player]).
 
+Two modes (MODES; /new scene {"practice_player": ...}, /spec practice_player.mode, mode_of):
+  strong   (the default; Strong) reads its own side's truth, which only its robot's state carries (declared: sport.toml
+           [devworld.practice_player] truth_state; the player's seat never does): the round's wind and its own gripper
+           timing error of this trial (state body.practice_truth). It sends its release that much earlier (the gripper
+           then opens at the technique's time) and throws the technique that adds most to its best mark in that wind
+           (strong.json: its techniques' valid and mark by the wind along and across the runway, without timing error)
+  l1       (Windsock) about level 1: reads the wind off the windsocks in its head camera and throws far or safe
+           (technique.json), as below. Strong without its truth does the same with its own techniques
+
 A player program of its own, written for practice only: none of the official field's levels (the scripted robots of
 the single format) and not the reference player (builtin_players.py); it shares no code or data with either. It runs
 in its own container next to a seat's practice service (core/practice_player.py serves it) and throws for the second seat of a
 practice final (opponent "practice_player": a final of two, sports/_kit/throwing/sport.py practice_config) through the player's
 interface only: its seat's observation (the whitelisted state fields and the camera tiles) and /spec; it acts at the
-low action level (stance, plan). No ground truth, no simulator import.
+low action level (stance, plan). No simulator import.
 
   wind     each trial it first stands ready on its far technique's mark facing down the runway (LOOK_FACING: both
-           windsocks in view; its techniques face 60 deg or more aside, where neither is), and once the image shows
+           windsocks in view; its techniques face 30 deg or more aside, where neither is), and once the image shows
            it there (LOOK control steps on: the camera's latency) reads the windsocks in its robot's head camera tile
            (VIEW; the venue has no camera since 2026-10-29): the orange pixels near each sock's mouth (/spec windsocks,
            projected by the head camera's pinhole model: its mount on torso_link and intrinsics from /spec cameras,
            torso_link where a robot standing ready has it, TORSO_READY) and their centroid, fitted by the centroid a
-           sock would show in each wind (speed 0 to /spec wind_max_m_s by 0.25 m/s, direction by 4 deg; /spec
-           windsocks: it points downwind and droops 90 deg x (1 - speed / full speed))
-  choice   its far technique, or its safe one when it reads a wind down the runway of technique.json tail_m_s or
-           more (a standing throw's javelin turns its nose down too little in a tail wind and lands tail first); then
-           the technique's stance (the robot not moved yet: placed again)
+           sock would show in each wind (along and across the runway by GRID_M_S up to /spec wind_max_m_s; /spec
+           windsocks: it points downwind and droops 90 deg x (1 - speed / full speed)), each sock's centroid less
+           its measured offset and weighted by its measured scatter (SEEN)
+  choice   the technique whose trial adds most to its best mark so far (its standings row): over its techniques
+           (technique.json: each one's share of valid trials and mean valid mark over the gripper's timing errors, by
+           the wind down the runway; found and measured offline), p x max(best, mark) + (1 - p) x best in the wind it
+           read; so it throws a sure one while it has no mark and a bolder, farther one once it has (as an athlete
+           behind in a final takes a risk); without a read, its far one. Then the technique's stance (the robot not
+           moved yet: placed again)
   aim      each technique's facing, turned after each of its trials by GAIN x the heading its robot measured
            (observation body.last_release), so that the next one leaves towards the middle of the sector
   motion   the technique (technique.json: key poses, their times, the release time and the stance; found offline by a
@@ -26,7 +39,8 @@ low action level (stance, plan). No ground truth, no simulator import.
            with their speeds; sent after the stance as plans of PART rows, each at the control step where the one
            before ends (k0)
 
-    Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
+    Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface: the mode's
+                                                                      class)
 
 numpy + Pillow only."""
 from __future__ import annotations
@@ -44,14 +58,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RATE = 100                        # control steps per second (/spec robot.servo control_dt_s)
 PART = 120                        # rows per plan (with their speeds, a request well under 64 KiB)
 LEAD = 12                         # the first plan starts this many control steps after the step it answers
-TAIL = 0.3                        # m/s of wind down the runway, as it reads it, from which it throws its safe
-                                  # technique (default; technique.json tail_m_s, written with the techniques)
+READ_SD = 0.3                     # m/s: how far its read of the wind down the runway is off (SEEN's check: 0.22 on
+                                  # average, 0.47 in 9 of 10)
+FACING_MAX = 90.0                 # deg: the stance's facing (/spec stance facing; TR 38.3)
 GAIN = 0.8                        # the share of its measured release heading it turns its stance by
 SOCK_M, STRIPES = 1.8, 5          # /spec windsocks: 1.8 m long, 5 stripes, orange at the mouth (0, 2, 4)
 MIN_PX = 4                        # orange pixels a view of a sock needs to count
+GRID_M_S = 0.1                    # the winds it fits: (along, across) the runway by this, up to /spec wind_max_m_s
+SEEN = (((-0.55, -1.05), (0.20, 1.37)),          # per windsock (/spec order): how far its orange pixels' centroid
+        ((-0.32, -1.44), (0.29, 1.36)))          # sits from the model's (px, x and y: the lower stripes show less
+                                                 # orange) and its scatter; measured offline in 720 of its own looks
+                                                 # (official finals' seeds 5000-5119, the true winds known; 2026-11-02:
+                                                 # the wind down the runway within 0.22 m/s on average, 0.47 in 9 of
+                                                 # 10, against 0.75 and 2.3 without)
 VIEW = "head"                     # the tile it reads the windsocks from (/spec cameras: its robot's head camera)
 LOOK = 30                         # control steps after its stance before it reads them (the camera's latency: 20)
 LOOK_FACING = 0.0                 # deg: the way it faces to read them (down the runway: /spec images, both in view)
+MODES = ("strong", "l1")          # sport.toml [devworld.practice_player]; plugin.py PP_MODES
 TORSO_READY = ((0.005644, -0.000163, 0.827132),                 # m: torso_link's origin and orientation (rows) in
                ((0.999943, -0.000521, 0.010694),                # the stance's frame (x along its facing, z up, over
                 (0.000552, 0.999996, -0.002869),                # its x, y) while the robot stands ready: the same at
@@ -107,8 +130,10 @@ class Wind:
         self.mouths = [np.asarray(m, float) for m in spec.get("windsocks") or []]
         self.full = float(spec.get("windsock_full_speed_m_s") or 10.0)
         top = float(spec.get("wind_max_m_s") or 5.0)
-        sp, dr = np.meshgrid(np.arange(0.0, top + 1e-9, 0.25), np.radians(np.arange(0.0, 360.0, 4.0)), indexing="ij")
-        self.grid = np.stack([sp.ravel(), dr.ravel()], axis=1)
+        g = np.arange(-top, top + 1e-9, GRID_M_S)
+        wx, wy = (a.ravel() for a in np.meshgrid(g, g, indexing="ij"))
+        keep = np.hypot(wx, wy) <= top + 1e-9
+        self.grid = np.stack([np.hypot(wx[keep], wy[keep]), np.arctan2(wy[keep], wx[keep])], axis=1)
         droop = np.radians(90.0) * (1.0 - np.minimum(1.0, self.grid[:, 0] / self.full))
         self.axis = np.stack([np.cos(droop) * np.cos(self.grid[:, 1]), np.cos(droop) * np.sin(self.grid[:, 1]),
                               -np.sin(droop)], axis=1)                      # each candidate's sock axis (downwind)
@@ -128,7 +153,7 @@ class Wind:
         x0, y0, w, h = (int(tile[k]) for k in ("x", "y", "width", "height"))
         sub = img[y0:y0 + h, x0:x0 + w]
         cost, used = np.zeros(len(self.grid)), 0
-        for m in self.mouths:
+        for m, (off, sd) in zip(self.mouths, SEEN):
             z = lens.depth(m)
             if z <= 1.0:
                 continue
@@ -141,10 +166,10 @@ class Wind:
             ys, xs = np.nonzero(orange(sub[ya:yb, xa:xb]))
             if len(xs) < MIN_PX:
                 continue
-            seen = np.array([xs.mean() + xa, ys.mean() + ya])
+            seen = np.array([xs.mean() + xa, ys.mean() + ya]) - off
             pts = m + self.axis[:, None, :] * self.t[None, :, None]       # (candidates, points, 3)
             pred = (lens.pixel(pts) * self.w[None, :, None]).sum(axis=1) / self.w.sum()
-            cost += ((pred - seen) ** 2).sum(axis=1)
+            cost += (((pred - seen) / sd) ** 2).sum(axis=1)
             used += 1
         if not used:
             return None
@@ -192,17 +217,22 @@ def plans(rows, speeds, release_s, k0) -> list[dict]:
             for i in range(0, len(rows), PART)]
 
 
-class Partner:
-    """The practice player: on each of its trials (one per round) a look down the runway from its far technique's
-    mark, the wind read there, then the stance and the plans of the technique the wind calls for; nothing on another
-    athlete's trial."""
+def mode_of(spec) -> str:
+    m = str((spec.get("practice_player") or {}).get("mode") or "strong")
+    return m if m in MODES else "strong"
+
+
+class Windsock:
+    """Mode l1: on each of its trials (one per round) a look down the runway from its far technique's mark, the wind
+    read there, then the stance and the plans of the technique that wind and its best mark so far call for (choose);
+    nothing on another athlete's trial."""
 
     def __init__(self, spec, seat, seed=0, path=None):
         with open(path or os.path.join(HERE, "technique.json")) as f:
             data = json.load(f)
         self.spec, self.seat, self.seed = spec, seat, int(seed)
-        self.tech = {k: data[k] for k in ("far", "safe")}
-        self.tail = float(data.get("tail_m_s", TAIL))
+        self.tech = {k: t for k, t in data.items() if isinstance(t, dict) and "keys" in t}
+        self.tables(data)
         self.facing = {k: float(t["facing"]) for k, t in self.tech.items()}
         self.motion = {k: expand(t, spec["robot"]) for k, t in self.tech.items()}
         self.wind = Wind(spec)
@@ -224,7 +254,8 @@ class Partner:
                 return None
             w = self.wind.fit(view.get("observation"), self.look())
             tail = None if w is None else w[0] * math.cos(w[1])
-            self.pick = "safe" if tail is not None and tail >= self.tail else "far"
+            best = next((r.get("best") for r in st.get("standings") or [] if r.get("you")), None) or 0.0
+            self.pick = self.choose(tail, float(best))
             self.log.append({"round": self.round, "wind": None if w is None else [round(w[0], 2),
                              round(math.degrees(w[1]), 1)], "pick": self.pick})
             return self.stance(self.pick)
@@ -232,17 +263,108 @@ class Partner:
             self.queue = plans(*self.motion[self.pick], int(st.get("step", 0)) + LEAD)
         return self.queue.pop(0) if self.queue else None
 
+    def tables(self, data: dict):
+        self.winds = np.asarray(data["winds"], float)
+
+    def choose(self, tail, best: float) -> str:
+        """The technique whose trial adds most to its best mark: p x max(best, mark) + (1 - p) x best, with p its share
+        of valid trials and mark its mean valid mark in the wind down the runway it read (technique.json: over the
+        gripper's timing errors, by wind; p averaged over READ_SD of read error). Without a read: the far one."""
+        if tail is None:
+            return "far"
+        wgt = np.exp(-0.5 * ((self.winds - tail) / READ_SD) ** 2)
+
+        def gain(k):
+            t = self.tech[k]
+            p = float(wgt @ np.asarray(t["valid"], float) / wgt.sum())
+            m = float(np.interp(tail, self.winds, np.asarray(t["mark"], float)))
+            return p * max(best, m) + (1.0 - p) * best, p
+        return max(self.tech, key=gain)
+
     def stance(self, pick: str) -> dict:
         t = self.tech[pick]
         return {"type": "stance", "x": t["x"], "y": t["y"], "facing": round(self.facing[pick], 3)}
 
     def look(self) -> dict:
-        """Where it reads the wind: its far technique's mark, facing down the runway."""
+        """Where it reads the wind: its far technique's mark (SEEN was measured at x -1.503 m, y 0: within a few cm of
+        every technique's), facing down the runway."""
         return {**self.stance("far"), "facing": LOOK_FACING}
 
     def learn(self, got):
         """Turn the facing of the technique thrown last by GAIN x the heading its release measured (0 = the middle of
-        the sector), once per release."""
+        the sector), once per release; within FACING_MAX (TR 38.3: never its back towards the arc)."""
         if got and self.pick and got != self.seen:
-            self.facing[self.pick] = max(-180.0, min(180.0, self.facing[self.pick] - GAIN * float(got["heading"])))
+            self.facing[self.pick] = max(-FACING_MAX, min(FACING_MAX, self.facing[self.pick] - GAIN * float(got["heading"])))
         self.seen = got
+
+
+def cell(axis, v) -> tuple[int, float]:
+    """The grid cell (its lower index) of value v on an ascending axis, and v's share of the way across it."""
+    i = int(np.clip(np.searchsorted(axis, v, side="right") - 1, 0, len(axis) - 2))
+    return i, float(np.clip((v - axis[i]) / (axis[i + 1] - axis[i]), 0.0, 1.0))
+
+
+class Strong(Windsock):
+    """Mode strong: its own side's truth (state body.practice_truth: the round's wind, its own gripper timing error)
+    on each of its trials; then the stance and the plans of the technique that wind and its best mark call for,
+    the release sent its timing error earlier. Without its truth (a world that gives none): Windsock's way, with its
+    own techniques."""
+
+    def __init__(self, spec, seat, seed=0, path=None):
+        super().__init__(spec, seat, seed, path or os.path.join(HERE, "strong.json"))
+        self.jitter = 0.0
+
+    def tables(self, data: dict):
+        self.wx, self.wy = (np.asarray(data[k], float) for k in ("wx", "wy"))
+
+    def learn(self, got):
+        """No turn: its tables were measured at each technique's own facing, in the wind across the runway too."""
+        self.seen = got
+
+    def choose(self, tail, best: float) -> str:
+        """Without its truth: the wind it read, as if across the runway calm."""
+        return "far" if tail is None else self.choose_at(tail, 0.0, best)
+
+    def act(self, view):
+        st = view.get("state") or {}
+        truth = (st.get("body") or {}).get("practice_truth")
+        if not (st.get("trial") or {}).get("yours") or truth is None:
+            return super().act(view)
+        if st.get("round") != self.round:                     # a new trial: aim, its truth, the stance
+            self.round, self.queue = st.get("round"), None
+            self.learn((st.get("body") or {}).get("last_release"))
+            best = next((r.get("best") for r in st.get("standings") or [] if r.get("you")), None) or 0.0
+            self.jitter = float(truth.get("jitter_s") or 0.0)
+            self.pick = self.choose_at(*map(float, truth["wind"][:2]), float(best))
+            self.log.append({"round": self.round, "wind": [round(float(w), 2) for w in truth["wind"][:2]],
+                             "jitter_s": self.jitter, "pick": self.pick})
+            return self.stance(self.pick)
+        if self.queue is None:
+            rows, speeds, release_s = self.motion[self.pick]
+            self.queue = plans(rows, speeds, round(release_s - self.jitter, 4), int(st.get("step", 0)) + LEAD)
+        return self.queue.pop(0) if self.queue else None
+
+    def at(self, k: str, wx: float, wy: float) -> tuple[float, float]:
+        """(p, mark) of technique k in wind (wx, wy): p the least valid share of the four grid points around it (a
+        margin for the grid), mark the mean valid mark there (bilinear)."""
+        t = self.tech[k]
+        (i, u), (j, v) = cell(self.wx, wx), cell(self.wy, wy)
+        val, mk = np.asarray(t["valid"], float), np.asarray(t["mark"], float)
+        p = float(val[i:i + 2, j:j + 2].min())
+        m = float((1 - u) * (1 - v) * mk[i, j] + u * (1 - v) * mk[i + 1, j] + (1 - u) * v * mk[i, j + 1]
+                  + u * v * mk[i + 1, j + 1])
+        return p, m
+
+    def choose_at(self, wx: float, wy: float, best: float) -> str:
+        """The technique whose trial adds most to its best mark: p x max(best, mark) + (1 - p) x best (at)."""
+        def gain(k):
+            p, m = self.at(k, wx, wy)
+            return p * max(best, m) + (1.0 - p) * best, p, m
+        return max(self.tech, key=gain)
+
+
+class Partner:
+    """The practice player of the mode its /spec names (mode_of; default strong)."""
+
+    def __new__(cls, spec, seat, seed=0):
+        return (Strong if mode_of(spec) == "strong" else Windsock)(spec, seat, seed)

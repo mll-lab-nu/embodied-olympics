@@ -1,19 +1,23 @@
 """The practice player's technique and strength (sport.toml [devworld.practice_player]; the practice player itself: practice_player/partner.py).
 Platform side only: screen/ is never in the sim, a seat or the practice player's container (tools/sportlib.py NOT_IN_SIM).
 
-  make      the practice player's two techniques, each from a search of its own with the kit's optimizer
-            (kit_offline.throwing.optimize: CMA-ES over its synergies from its hand-made start, scored in the event's world),
-            its own seeds and settings (SEARCHES; the kit's own run: seed 0, sigma 0.3, 60 candidates, 1500
-            generations): far, scored in still air, until its way reaches FAR_M; safe, which must also stay valid in a
-            tail wind of 2.5 m/s, in each of optimize.ROBUST's variants too (10-23: the far technique's timing error
-            is what fails it in a tail wind), 601 generations (from the kit's start it needs far more than that: from
-            the far one, --start far, 300-400 generations, sigma 0.05-0.1, several seeds in parallel); then pick
-  pick      from the searches' ways (every new best valid technique): far = the first whose still-air mark reaches
-            FAR_M, safe = the farthest of the other techniques (of both ways) no farther than far in still air that
-            stays valid in a tail wind of PICK_TAIL m/s, also with a little slower tempo and the gripper's timing error
-            of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds, and the practice player's switch (tail_m_s: the
-            tail wind the far one stands in those variants, less READ_SHORT); writes practice_player/technique.json (with each
-            one's still-air mark and its valid share in a match's winds)
+  make      the practice player's techniques, each from a search of its own with the kit's optimizer
+            (kit_offline.throwing.optimize: CMA-ES over its synergies, scored in the event's world), its own seeds and
+            settings: far (SEARCHES, scored in still air until its way reaches FAR_M) and safe (SEARCHES: also valid in
+            a tail wind of 2.5 m/s in each of optimize.ROBUST's variants), both from the kit's start or warm-started
+            (--start); then pick
+  pick      from the searches' ways (out/way_far.json, way_safe.json): far = the first whose still-air
+            mark reaches FAR_M, safe = the farthest of the other techniques (of far's and safe's ways) no farther than
+            far in still air that stays valid in a tail wind of PICK_TAIL m/s, also with a little slower tempo and the
+            gripper's timing error of a round (optimize.ROBUST), and in SAFE_VALID of a match's rounds; then each one's
+            tables (as `table`) into practice_player/technique.json
+  table     practice_player/technique.json from named techniques (NAME=FILE:KEY, a techniques.json-form file, e.g. a
+            way): each one's share of valid trials and mean valid mark by the wind down the runway (WINDS, over the
+            gripper's timing errors JIT_MS weighted as its sigma) and in 100 match draws (library.match_validity): what
+            the practice player chooses by (partner.choose)
+  strong    practice_player/strong.json (mode strong) from named techniques (NAME=FILE:KEY): each one's mark by the
+            wind along and across the runway (STRONG_WX x STRONG_WY) without timing error (it cancels its own),
+            thrown with the practice player's own messages at its own timing (sent_of): what Strong.choose_at reads
   strength  the practice player as the player of the official single format against level L's scripted robots (core/local.py
             play with its images drawn: it reads the wind), seeds 1..N: its wins, its best marks, the field's best,
             each scripted robot's best and how many of the robots it out-threw (a final of two in practice is the
@@ -21,12 +25,17 @@ Platform side only: screen/ is never in the sim, a seat or the practice player's
 
     python3 sports/javelin/screen/practice_player.py make [--workers 32] [--out DIR]       (regenerates practice_player/technique.json)
     python3 sports/javelin/screen/practice_player.py pick --out DIR                                    (again from DIR's ways)
+    python3 sports/javelin/screen/practice_player.py table far=FILE:KEY safe=FILE:KEY [--workers 32]
+    python3 sports/javelin/screen/practice_player.py strong NAME=FILE:KEY ... [--workers 64]
     python3 sports/javelin/screen/practice_player.py strength [--level 1] [--seeds 10] [--workers 4]
 PYTHONPATH: the repository, framework/, sports/javelin and a directory holding kit -> sports/_kit (as the sim has
-them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 30
-core-hours (an hour on 32 cluster A cores); `pick` and `strength` a few core-minutes each.
+them) and kit_offline -> sports/_kit_offline (the search; sports/_kit_offline/__init__.py). `make` is about 40
+core-hours (an hour or two on 32 cluster A cores per search; run them apart with --only, then pick); `pick` and `table` 1-2
+core-hours (WINDS x JIT_MS + 100 throws a technique), `strong` 153 throws a technique (about a minute on 64
+cores for 14), `strength` a few core-minutes.
 After a change of the event's physics or rules, run `make` again (other seeds: --only far|safe --seed S), then
-`strength`, and record it in sport.toml [devworld.practice_player] strength.
+`strength` and the pairwise strength (the reference against it, sport.toml [devworld.practice_player] strength),
+and record it there.
 """
 from __future__ import annotations
 
@@ -44,13 +53,17 @@ SPORT = os.path.dirname(HERE)
 PLUGIN = os.path.join(SPORT, "plugin.py")
 OUT = os.path.join(SPORT, "practice_player", "technique.json")
 LAM = 48                          # candidates per generation (the kit's: 60)
-FAR_M = 12.2                      # the far technique: the first on its way to reach this in still air (2026-11-01,
-                                  # the implicit PD: 16/40 against level 1, whose robots' best marks are 12.16 m on average)
+FAR_M = 12.7                      # the far technique: the first on its way to reach this in still air (2026-11-02:
+                                  # 12.70 m, valid in ~0.9 of the timing errors from 2.5 m/s of head to 4 of tail wind)
 PICK_TAIL = 3.0                   # the safe technique: must stand this tail wind (m/s down the runway) ...
 SAFE_VALID = 0.95                 # ... and be valid in this share of a match's rounds (library.match_validity), the
 SAFE_TOP = 8                      # farthest of the SAFE_TOP farthest that stand the tail wind (each costs 30 throws)
-TAIL_STEP = 0.25                  # the far technique's tail-wind tolerance, measured in these steps (m/s)
-READ_SHORT = 0.4                  # the practice player reads a tail wind about this much short (median, 40 rendered rounds)
+WINDS = tuple(x / 2 for x in range(-8, 9))   # the tables: m/s of wind down the runway (+ = tail)
+JIT_MS = tuple(range(-6, 7))      # ... over these gripper timing errors (ms; 3 sigma), weighted as JIT_SIGMA_MS
+JIT_SIGMA_MS = 2.0                # sport.toml [spec] release_jitter_s
+STRONG_WX = tuple(x / 2 for x in range(-8, 9))   # mode strong's tables (strong.json): m/s down the runway ...
+STRONG_WY = tuple(float(x) for x in range(-4, 5))   # ... and across it; no timing error (it cancels its own)
+STRONG = os.path.join(SPORT, "practice_player", "strong.json")
 SEARCHES = {"far": {"seed": 37, "sigma": 0.35, "tail": 0.0, "gens": 1500, "until": FAR_M},   # (10-21: seeds 11, 44,
             "safe": {"seed": 23, "sigma": 0.35, "tail": 2.5, "gens": 601}}   # 51, 58 were slower to get there; 10-22: 11, 44, 51)
 STRENGTH_SEED0 = 1                # strength: official single finals of seeds 1.. (never practice seeds)
@@ -104,6 +117,7 @@ def search_class():
     return Windy
 
 
+
 def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | None = None, **over) -> str:
     """One search (SEARCHES[name], `over` replacing its seed, sigma or gens) from the kit's start (or from the
     technique `start` (a key of practice_player/technique.json, or FILE:KEY): a warm start, optimize.x_of), its way written to
@@ -145,8 +159,165 @@ def run_search(name: str, workers: int, out: str, lam: int = LAM, start: str | N
 
 
 # ----------------------------------------------------------------------------------------------------------- pick
-def pick(out: str) -> dict:
-    """practice_player/technique.json from out/way_far.json and out/way_safe.json."""
+ABOUT = ("the practice player's techniques (practice_player/partner.py), each found by a search of its own with the kit's "
+         "optimizer (kit_offline.throwing.optimize's search space and CMA-ES; sports/javelin/screen/practice_player.py make, "
+         "pick, table; search: the search and its way's entry) and measured offline in the event's world, warm-started "
+         "from its earlier techniques. Key poses (the /spec robot.joints order), their times (s), the release time (s), "
+         "the stance (x, y, facing); still_air_m, valid_share (in 100 match draws: library.match_validity); and by the "
+         "wind down the runway (winds, m/s, + = tail): valid, its share of valid trials over the gripper's timing errors "
+         "(-6..6 ms by 1, weighted as its 2 ms sigma), mark, its mean valid mark (m)")
+_T = None
+
+
+def _tinit():
+    global _T
+    from core.episode import load_plugin
+    from kit.throwing.world import World
+    ev = load_plugin(PLUGIN).ev
+    _T = (ev, World(ev))
+
+
+def _cell(job):
+    """A technique's marks in one wind down the runway over JIT_MS (0 = not valid), or (wind None) its share of
+    valid trials in 100 match draws."""
+    from kit.throwing import library
+    from kit.throwing.sport import judge
+    name, t, wx = job
+    ev, w = _T
+    if wx is None:
+        return name, None, library.match_validity(ev, t, world=w)
+    s, p = t.commands(ev.robot)
+    start = (s["x"], s["y"], math.radians(s["facing"]))
+    return name, wx, [judge(ev, w.throw(p["rows"], p["release_s"], start, np.array([wx, 0.0, 0.0]), j / 1000,
+                                         qd=p["qd"]))[0] or 0.0 for j in JIT_MS]
+
+
+def tables(techs: dict, workers: int) -> dict:
+    """Each technique's still-air mark, its share of valid match draws, and by WINDS its share of valid trials over
+    the gripper's timing errors (JIT_MS weighted as JIT_SIGMA_MS) and its mean valid mark."""
+    jobs = [(n, t, wx) for n, t in techs.items() for wx in (None,) + WINDS]
+    with mp.get_context("spawn").Pool(min(workers, len(jobs)), initializer=_tinit) as pool:
+        got = pool.map(_cell, jobs, chunksize=1)
+    wj = np.exp(-0.5 * (np.asarray(JIT_MS) / JIT_SIGMA_MS) ** 2)
+    wj /= wj.sum()
+    out = {}
+    for n in techs:
+        cell = {wx: np.asarray(v) for nn, wx, v in got if nn == n and wx is not None}
+        valid = [float(wj @ (cell[wx] > 0)) for wx in WINDS]
+        out[n] = {"still_air_m": round(float(cell[0.0][JIT_MS.index(0)]), 2),
+                  "valid_share": round(next(v for nn, wx, v in got if nn == n and wx is None), 2),
+                  "valid": [round(v, 3) for v in valid],
+                  "mark": [round(float((wj * (cell[wx] > 0)) @ cell[wx] / v), 2) if v > 0 else 0.0
+                           for wx, v in zip(WINDS, valid)]}
+    return out
+
+
+def write(techs: dict, searches: dict, workers: int) -> dict:
+    """practice_player/technique.json: the techniques (name -> kit Technique; far and safe needed) with their tables."""
+    tab = tables(techs, workers)
+    data = {"about": ABOUT, "winds": list(WINDS)}
+    for name, t in techs.items():
+        data[name] = {"search": searches[name], "still_air_m": tab[name]["still_air_m"],
+                      "valid_share": tab[name]["valid_share"], "x": t.x, "y": t.y, "facing": t.facing,
+                      "release_s": t.release_s, "times": list(t.times), "keys": [list(r) for r in t.keys],
+                      "valid": tab[name]["valid"], "mark": tab[name]["mark"]}
+    with open(OUT, "w") as f:
+        f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in data.items()) + "\n}\n")
+    print("wrote", OUT, {k: (v["search"], v["still_air_m"], v["valid_share"]) for k, v in data.items()
+                         if isinstance(v, dict)})
+    return data
+
+
+def load_one(path: str, key: str):
+    """A kit Technique from a techniques.json-form file or practice_player/technique.json."""
+    from kit.throwing import technique
+    with open(path) as f:
+        t = json.load(f)[key]
+    return technique.Technique(tuple(map(tuple, t["keys"])), tuple(t["times"]), t["release_s"], t["x"], t["y"],
+                               t["facing"])
+
+
+def table(specs: list, workers: int) -> dict:
+    """practice_player/technique.json from NAME=FILE:KEY techniques (how the 2026-11-02 one was written: far and safe
+    from the ways of its searches)."""
+    techs, searches = {}, {}
+    for spec in specs:
+        name, _, src = spec.partition("=")
+        path, _, key = src.rpartition(":")
+        with open(path) as f:
+            known = json.load(f)[key].get("search")           # an entry of technique.json keeps its search's name
+        techs[name], searches[name] = load_one(path, key), known or f"{os.path.basename(path)} {key}"
+    return write(techs, searches, workers)
+
+
+def _cell2(job):
+    """A technique's mark in wind (wx, wy) without timing error (0 = not valid): the practice player's own messages
+    replayed (World.replay of `sent`, sent_of)."""
+    from kit.throwing.sport import judge
+    name, sent, wx, wy = job
+    ev, w = _T
+    return name, wx, wy, judge(ev, w.replay(sent, np.array([wx, wy, 0.0]), 0.0))[0] or 0.0
+
+
+def sent_of(t, robot: dict, every: int) -> list:
+    """What the practice world takes from the practice player in mode strong on a trial of technique t, at its
+    timing: its stance at control step 0, then its plans (partner.expand, partner.plans), one every `every` steps
+    (sport.toml [devworld.practice_player] every), the first LEAD steps ahead of the step it answers. (11-02: the
+    kit's World.throw starts the motion at once and a technique within 0.05 deg of D6 was valid there, a foul in the
+    practice world, which stands the robot 17 steps first; replayed this way, its release state matched the
+    practice world's to the digit.)"""
+    sys.path.insert(0, os.path.join(SPORT, "practice_player"))
+    import partner
+    rows, qd, release_s = partner.expand({"keys": t.keys, "times": t.times, "release_s": t.release_s}, robot)
+    out = [(0, "place", ((t.x, t.y, math.radians(round(t.facing, 3))),))]
+    for i, pl in enumerate(partner.plans(rows, qd, release_s, every + partner.LEAD)):
+        k = every * (i + 1)
+        out.append((k, "set_plan", (pl["rows"], pl["release_s"] if pl["release_s"] >= 0 else None, None,
+                                    pl["k0"] - k, pl["qd"], None, tuple(pl["groups"].split(",")))))
+    return out
+
+
+def strong(specs: list, workers: int) -> dict:
+    """practice_player/strong.json (mode strong) from NAME=FILE:KEY techniques: each one's mark by the wind along
+    (STRONG_WX) and across (STRONG_WY) the runway without timing error, thrown as the practice player throws it
+    (sent_of); valid 1 where it is valid, mark there."""
+    techs, searches = {}, {}
+    for spec in specs:
+        name, _, src = spec.partition("=")
+        path, _, key = src.rpartition(":")
+        with open(path) as f:
+            known = json.load(f)[key].get("search")
+        techs[name], searches[name] = load_one(path, key), known or f"{os.path.basename(path)} {key}"
+    from core.episode import load_plugin
+    from core.local import seat_spec
+    from core.sport import MatchConfig
+    sport = load_plugin(PLUGIN)
+    robot = seat_spec(sport, MatchConfig(sport=sport.name, format="single", seats=("A",), seed=1, first="A",
+                                         action_level="low"), "A", plugin=PLUGIN)["robot"]
+    every = int(sport.decl["devworld"]["practice_player"]["every"])
+    sent = {n: sent_of(t, robot, every) for n, t in techs.items()}
+    jobs = [(n, sent[n], wx, wy) for n in techs for wx in STRONG_WX for wy in STRONG_WY]
+    with mp.get_context("spawn").Pool(min(workers, len(jobs)), initializer=_tinit) as pool:
+        got = {(n, wx, wy): m for n, wx, wy, m in pool.map(_cell2, jobs, chunksize=4)}
+    data = {"about": ("the practice player's techniques in mode strong (practice_player/partner.py Strong; "
+                      "sports/javelin/screen/practice_player.py strong): key poses (the /spec robot.joints order), their "
+                      "times (s), the release time (s), the stance (x, y, facing); still_air_m; by the wind along (wx, m/s, "
+                      "+ = tail) and across (wy) the runway, without timing error (it sends its release its own timing "
+                      "error earlier): valid (1 or 0) and mark (m)"),
+            "wx": list(STRONG_WX), "wy": list(STRONG_WY)}
+    for n, t in techs.items():
+        mk = [[round(float(got[n, wx, wy]), 2) for wy in STRONG_WY] for wx in STRONG_WX]
+        data[n] = {"search": searches[n], "still_air_m": round(float(got[n, 0.0, 0.0]), 2), "x": t.x, "y": t.y,
+                   "facing": t.facing, "release_s": t.release_s, "times": list(t.times), "keys": [list(r) for r in t.keys],
+                   "valid": [[int(m > 0) for m in row] for row in mk], "mark": mk}
+    with open(STRONG, "w") as f:
+        f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in data.items()) + "\n}\n")
+    print("wrote", STRONG, {n: (data[n]["still_air_m"], sum(map(sum, data[n]["valid"]))) for n in techs})
+    return data
+
+
+def pick(out: str, workers: int) -> dict:
+    """practice_player/technique.json from out/way_far.json and way_safe.json."""
     from core.episode import load_plugin
     from kit.throwing import library, technique
     from kit.throwing.sport import judge
@@ -163,7 +334,7 @@ def pick(out: str) -> dict:
     def stands(t, tail):
         """Valid in this tail wind, nominal and in the variants a technique must stay valid in (optimize.ROBUST)."""
         return all(mark(t, (tail, 0.0), tempo, jitter) for tempo, jitter in ((1.0, 0.0),) + tuple(optimize.ROBUST))
-    ways = {k: technique.load(os.path.join(out, f"way_{k}.json")) for k in SEARCHES}
+    ways = {k: technique.load(os.path.join(out, f"way_{k}.json")) for k in ("far", "safe")}
     still = {(k, n): mark(t) or 0.0 for k, way in ways.items() for n, t in way.items()}
     if not ways["far"]:
         raise SystemExit("the far search found no valid technique: run it longer")
@@ -177,25 +348,9 @@ def pick(out: str) -> dict:
     if safe is None:
         raise SystemExit(f"no technique on the ways other than far stays valid in a {PICK_TAIL} m/s tail wind and in "
                          f"{SAFE_VALID:.0%} of a match's rounds")
-    stands_to = 0.0                                    # the tail wind the far technique stands, by TAIL_STEP
-    while stands_to < PICK_TAIL and stands(ways[far[0]][far[1]], stands_to + TAIL_STEP):
-        stands_to += TAIL_STEP
-    data = {"about": "the practice player's techniques (practice_player/partner.py): found by its own searches with the kit's "
-                     "optimizer (sports/javelin/screen/practice_player.py make); key poses (the /spec robot.joints order), their "
-                     "times (s), the release time (s), the stance (x, y, facing); tail_m_s: the tail wind, as it "
-                     "reads it, from which it throws the safe one (what the far one stands, less READ_SHORT)",
-            "tail_m_s": round(max(0.0, stands_to - READ_SHORT), 2)}
-    for name, (k, n) in (("far", far), ("safe", safe)):
-        t = ways[k][n]
-        data[name] = {"search": f"{k} {n}", "still_air_m": round(still[(k, n)], 2),
-                      "valid_share": round(library.match_validity(ev, t, world=w), 2),
-                      "x": t.x, "y": t.y, "facing": t.facing, "release_s": t.release_s, "times": list(t.times),
-                      "keys": [list(r) for r in t.keys]}
-    with open(OUT, "w") as f:
-        f.write("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(v)}" for k, v in data.items()) + "\n}\n")
-    print("pick:", {k: (v["search"], v["still_air_m"], v["valid_share"]) for k, v in data.items()
-                    if k in ("far", "safe")}, "tail_m_s", data["tail_m_s"])
-    return data
+    techs = {"far": ways[far[0]][far[1]], "safe": ways[safe[0]][safe[1]]}
+    searches = {"far": f"{far[0]} {far[1]}", "safe": f"{safe[0]} {safe[1]}"}
+    return write(techs, searches, workers)
 
 
 # ------------------------------------------------------------------------------------------------------- strength
@@ -247,7 +402,8 @@ def strength(level: int, seeds: int, workers: int) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=("make", "pick", "strength"))
+    ap.add_argument("cmd", choices=("make", "pick", "table", "strong", "strength"))
+    ap.add_argument("techs", nargs="*", help="table: NAME=FILE:KEY (far, safe)")
     ap.add_argument("--gens", type=int, help="make --only: generations (default: SEARCHES)")
     ap.add_argument("--lam", type=int, default=LAM, help="make: candidates per generation")
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
@@ -262,12 +418,17 @@ def main():
     a = ap.parse_args()
     if a.cmd == "strength":
         return strength(a.level, a.seeds, a.workers)
+    if a.cmd == "strong":
+        return strong(a.techs, a.workers)
+    if a.cmd == "table":
+        return table(a.techs, a.workers)
     os.makedirs(a.out, exist_ok=True)
     if a.cmd == "make":
         for name in ([a.only] if a.only else SEARCHES):
             run_search(name, a.workers, a.out, a.lam, a.start, seed=a.seed, sigma=a.sigma, gens=a.gens)
-    if all(os.path.exists(os.path.join(a.out, f"way_{k}.json")) for k in SEARCHES):
-        pick(a.out)
+    if all(os.path.exists(os.path.join(a.out, f"way_{k}.json")) for k in ("far", "safe")):
+        pick(a.out, a.workers)
+
 
 
 if __name__ == "__main__":

@@ -14,17 +14,17 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1c608f74b147573ebc2e405a0e416fc82adf6a0f61a40fd5b0170019ef4bbf90",
+   "digest": "sha256:11e410ddaaeb3966d3b39bd5478fe2ccddedd096ffda91cd0f96f6e685648289",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
   "practice_player": {
-   "digest": "sha256:5f1812c52f4a8c3d45b989f7308151956c6886f17038450eb8cd73b4b0820ebb",
+   "digest": "sha256:45b1fe5d977fc9248d6bf44dde542d9e3402516df08d55059f08bc212d30621b",
    "in": "official_runtime",
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:df6e90c46051bd8792c04949483732cb9169e89c9ad04fc8bb68a74cee587bd2",
+   "digest": "sha256:6e5645a3b58a9751965f1e288a74b038fad9f83bea152baaf80cbe7071e8dc51",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
@@ -39,12 +39,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0140a8b3ada07115ffda6cecfd233790995799f6a668630b097ac2b5bb8890b3",
+   "digest": "sha256:cb2c76e2e635a7089d4d16c12306e100a0a1e8e51e67d0125593c88c14d70624",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cd985f49ec08e9188ffb41a8079deacfb69a59d7a930af8c9c6480f5383929a3",
+   "digest": "sha256:6d1a7949e44f3ddea80124a2b6497642bddd4a0b996c21c01ab8f494ef90d9c8",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "javelin-toolkit@javelin-23"
   },
   "world_decl": {
-   "digest": "sha256:9170b221b062bf49c49b28d9152eed7b3f4f106abf2058490d660abf905d140b",
+   "digest": "sha256:a981995cd276f70923ab0675052d1b295efb5e523834197dd2d4d12f727cb541",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-23"
   },
   "world_plugin": {
-   "digest": "sha256:d9e8c8c078ea609b32db057e6b7c0c54cec6e66c29596e61095120cfda9beccf",
+   "digest": "sha256:e31aceaf4876785ba6337899d6afdd586d161e61b7bda6b7c2a08d1ac0ba0fac",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-23"
   }

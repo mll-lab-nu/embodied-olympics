@@ -8,12 +8,16 @@ shoulder and along its axis (kit.throwing.style), and the scripted athletes' tec
 track is open robot control with nothing given (sport.toml [modes.low], [seat.low] policies = []): the low level's /spec
 has no library of throws and no walking policy (ThrowEvent.walking False: the legs are always under a plan; the rig's
 walker is the kit's stand-in, kit/throwing/stand.py). A fall is the fall rule of our sports (D1, [spec] fall_rule); a
-trial over the robot's whole-body power cap is a foul (D13, [spec] power: final.json power).
+trial over the robot's whole-body power cap is a foul (D13, [spec] power: final.json power). The practice player's mode
+(/new scene {"practice_player": "strong" | "l1"}, default strong) and, in mode strong, its own side's truth (C3.3):
+Javelin.practice_config, Final.observe.
 """
 from __future__ import annotations
 
+import dataclasses
 import os
 
+from core.sport import Refused
 from core.spec import load
 from bodies import load_body
 from kit import aero, throwing
@@ -78,20 +82,65 @@ EVENT = throwing.ThrowEvent(
     boss=make_boss if os.path.exists(os.path.join(HERE, "boss.json")) else None)
 
 
+PP = "practice_player"            # sport.toml [devworld.practice_player]: its opponent name
+PP_MODES = ("strong", "l1")       # its modes (practice_player/partner.py MODES): strong (default), l1
+
+
+def pp_side(cfg, seat) -> dict | None:
+    """The practice world's {"opponent", "seat" (the player's), "mode"} when `seat` is the practice player's robot."""
+    pr = (cfg.params or {}).get("practice") or {}
+    return pr if pr.get("opponent") == PP and seat != pr.get("seat") else None
+
+
 class Final(throwing.sport.Throws):
     def continuous_score(self):
         """sport.toml [score]: each side's best valid mark / the reference's mark in still air, 0 without one."""
         return self.mark_vs_reference()
 
+    def observe(self, seat, query=None):
+        """The kit's observation; on its own trial in a practice world against the practice player in mode strong, the
+        practice player's robot (never the player's) also reads its own side's truth (declared: sport.toml
+        [devworld.practice_player] truth_state): body.practice_truth, the round's wind (m/s, x down the runway, y
+        across) and its own gripper timing error of this trial (s)."""
+        out = super().observe(seat, query)
+        pr = pp_side(self.cfg, seat)
+        if pr and pr.get("mode") == "strong" and self.current is not None and self.on_turn(seat):
+            wind, jitter = self.conditions(*self.current)
+            out["body"]["practice_truth"] = {"wind": [round(float(w), 4) for w in wind[:2]],
+                                             "jitter_s": round(float(jitter), 6)}
+        return out
+
 
 class Javelin(throwing.sport.ThrowSport):
     def spec(self, cfg, seat, match):
         """The kit's /spec; at the low level (open robot control) without the high level's library of throws (the
-        platform's skill: toolkit.toml [forbidden])."""
+        platform's skill: toolkit.toml [forbidden]); the practice player's robot learns its mode."""
         out = super().spec(cfg, seat, match)
         if cfg.action_level == "low":
             out.pop("throws")
+        pr = pp_side(cfg, seat)
+        if pr:
+            out["practice_player"] = {"mode": pr["mode"]}
         return out
+
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """The kit's practice world; with opponent practice_player, scene {"practice_player": "strong" | "l1"} picks
+        its mode (default strong; sport.toml [devworld.practice_player])."""
+        scene = dict(scene or {})
+        mode = scene.pop("practice_player", "strong")
+        if scene or (mode != "strong" and opponent != PP):
+            raise Refused(f"scene: only practice_player, with opponent {PP}")
+        if mode not in PP_MODES:
+            raise Refused('scene practice_player must be "strong" (default) or "l1"')
+        out = super().practice_config(cfg, seat, opponent, seed, None, first)
+        if opponent != PP:
+            return out
+        return dataclasses.replace(out, params={**(out.params or {}),
+                                                "practice": {"opponent": PP, "seat": seat, "mode": mode}})
+
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config (the practice player's mode is part of the world's config)."""
+        return None
 
 
 SPORT = Javelin(HERE, EVENT, DECL)
