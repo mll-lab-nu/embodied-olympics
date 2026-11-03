@@ -93,8 +93,7 @@
    "opponents": [
     "none",
     "self",
-    "practice_player",
-    "champion"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }

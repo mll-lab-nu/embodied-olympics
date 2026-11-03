@@ -1,25 +1,24 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:bce40e3c8c96116a6d5f190f518d4454f10b1d67c3383d59980242cf6c0da051",
+ "source": "sha256:d3e81075ace2333fa0d860717f82222b39e6c5f0ef2a8f4cbe1f542b5cc51bac",
  "sport": "badminton_g1",
  "tasks": {
-  "badminton_g1-duel-program-lowlevel-standard": {
+  "badminton_g1-duel-program-lowlevel-persistent-standard": {
    "camera_job": true,
    "control_dt": 0.01,
    "layer_delay_steps": 0,
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -86,8 +85,164 @@
       "plan",
       "toss",
       "none",
-      "stance",
-      "service"
+      "stance"
+     ],
+     "cameras": [
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_left",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      },
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_right",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "image",
+      "joint_layer",
+      "joints",
+      "lowlevel",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket_contact",
+      "ready_arms",
+      "revision",
+      "robot",
+      "seat",
+      "serve",
+      "shuttle",
+      "side",
+      "tiebreaks",
+      "walking",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     1920,
+     720
+    ],
+    "view_steps": [
+     42,
+     48,
+     54,
+     60
+    ]
+   }
+  },
+  "badminton_g1-duel-program-lowlevel-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "badminton-g1-7+core-0.4",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "toss",
+      "none",
+      "stance"
+     ],
+     "cameras": [
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_left",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      },
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_right",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "image",
+      "joint_layer",
+      "joints",
+      "lowlevel",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket_contact",
+      "ready_arms",
+      "revision",
+      "robot",
+      "seat",
+      "serve",
+      "shuttle",
+      "side",
+      "tiebreaks",
+      "walking",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "plan",
+      "toss",
+      "none",
+      "stance"
      ],
      "cameras": [
       {
@@ -170,7 +325,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -178,8 +333,7 @@
       "toss",
       "move",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -247,8 +401,7 @@
       "toss",
       "move",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -331,15 +484,14 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -422,15 +574,14 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -513,7 +664,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -521,8 +672,7 @@
       "toss",
       "move",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
@@ -605,7 +755,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-8+core-0.4",
+   "revision": "badminton-g1-7+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -613,8 +763,7 @@
       "toss",
       "move",
       "none",
-      "stance",
-      "service"
+      "stance"
      ],
      "cameras": [
       {
