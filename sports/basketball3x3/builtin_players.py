@@ -40,6 +40,8 @@ import base64
 import io
 import json
 import math
+import os
+import sys
 
 import numpy as np
 
@@ -168,38 +170,71 @@ def sight(cam, radius, joints, obs, st):
     return b
 
 
-def _eyes(seat_cls, base, seat, spec, robots, out, stop):
-    """The live loop's eyes (a process of its own, low-15): observe the seat's image as often as it comes, find the
-    ball in each robot's tile on that observation's state, and hand the sightings [(robot, xyz, t)] to the loop, which
-    meanwhile reads the state every world step and sends every robot's command (its legs plan among them) without
-    waiting for an image."""
-    c = seat_cls(base, seat)
-    cam = Camera(spec["camera"], spec["robot"]["joints"])
-    radius, joints = float(spec["ball"]["radius_m"]), spec["robot"]["joints"]
-    while not stop.is_set():
-        try:
-            v = c.call("observe", {})
-        except Exception:  # noqa: BLE001 - the service went away: the loop ends too
-            return
-        now = v.get("now") or {}
-        if now.get("done"):
-            return
-        if now.get("world") != "running":
-            stop.wait(0.05)
+_EYES = {}  # the eyes process's camera (_eyes_init)
+
+
+def _eyes_init(spec):
+    _EYES.update(cam=Camera(spec["camera"], spec["robot"]["joints"]), radius=float(spec["ball"]["radius_m"]),
+                 joints=spec["robot"]["joints"])
+
+
+def _eyes_sight(obs, states, robots, t, unit):
+    """In the eyes process: the ball in each robot's tile of one observation, on that observation's states."""
+    tiles = CoachReference.tiles(obs)
+    seen = []
+    for n in robots:
+        st = states.get(str(n))
+        if st is None or n not in tiles:
             continue
-        tiles = CoachReference.tiles(v.get("observation") or {})
-        rs = now.get("robots") or {}
-        t = float(now.get("t", now.get("t_sim", 0.0)))
-        seen = []
-        for n in robots:
-            st = rs.get(str(n))
-            if st is None or n not in tiles:
+        b = sight(_EYES["cam"], _EYES["radius"], _EYES["joints"], tiles[n], st)
+        if b is not None:
+            seen.append((n, [float(x) for x in b], t, unit))
+    return seen
+
+
+class _Eyes:
+    """The live loop's eyes (low-15): a thread observes the seat's image as often as it comes and a process of its own
+    (concurrent.futures, one worker) decodes it and finds the ball in each robot's tile; the sightings [(robot, xyz, t,
+    unit)] wait in `seen` for the loop, which meanwhile reads the state every world step and sends every robot's command
+    (its legs plan among them) without waiting for an image."""
+
+    def __init__(self, c, spec, robots):
+        import concurrent.futures as cf
+        import threading
+        from collections import deque
+
+        self.seen, self.stop, self.robots = deque(), threading.Event(), list(robots)
+        self.pool = cf.ProcessPoolExecutor(max_workers=1, initializer=_eyes_init, initargs=(spec,))
+        self.c = type(c)(c.base, c.seat)  # its own client (the seat's pacing is shared in this process)
+        self.th = threading.Thread(target=self.run, name="coach-eyes", daemon=True)
+        self.th.start()
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                v = self.c.call("observe", {})
+            except Exception:  # noqa: BLE001 - the service went away: the loop ends too
+                return
+            now = v.get("now") or {}
+            if now.get("done"):
+                return
+            obs = v.get("observation") or {}
+            if now.get("world") != "running" or not obs.get("image_png_b64"):
+                self.stop.wait(0.05)
                 continue
-            b = sight(cam, radius, joints, tiles[n], st)
-            if b is not None:
-                seen.append((n, [float(x) for x in b], t, now.get("stoppages")))
-        if seen:
-            out.put(seen)
+            t = float(now.get("t", now.get("t_sim", 0.0)))
+            try:
+                got = self.pool.submit(_eyes_sight, obs, now.get("robots") or {}, self.robots, t,
+                                       now.get("stoppages")).result()
+            except Exception:  # noqa: BLE001 - its process is gone: no more sightings
+                return
+            if got:
+                self.seen.append(got)
+
+    def close(self):
+        self.stop.set()
+        self.th.join(timeout=2.0)
+        self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 class Camera:
@@ -7712,21 +7747,19 @@ def walk_out_target(x, y, arc_r):
 # ------------------------------------------------------------------------------------------------ players
 def own_legs(robot, upper_ff=None):
     """The reference's own walker (refwalk/own_falcon.py OwnLegs): beside this module in the sport and in the oracle's
-    solution files ([modes.low] oracle_files)."""
-    try:
-        from refwalk.own_falcon import OwnLegs
-    except ImportError:
-        import importlib.util
-        import sys
-        from pathlib import Path
+    solution files ([modes.low] oracle_files); loaded by its path (importlib: the reference imports no package of the
+    simulator or the framework, tools/check stage 1)."""
+    import importlib.util
 
-        f = Path(__file__).resolve().parent / "refwalk" / "own_falcon.py"
-        spec = importlib.util.spec_from_file_location("refwalk_own_falcon", f)
+    name = "basketball3x3_refwalk_own_falcon"
+    mod = sys.modules.get(name)
+    if mod is None:
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "refwalk", "own_falcon.py")
+        spec = importlib.util.spec_from_file_location(name, f)
         mod = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = mod
+        sys.modules[name] = mod
         spec.loader.exec_module(mod)
-        OwnLegs = mod.OwnLegs
-    return OwnLegs(robot, upper_ff)
+    return mod.OwnLegs(robot, upper_ff)
 
 
 class Reference:
@@ -8596,9 +8629,6 @@ class CoachReference:
         in this loop, as before low-15 (the tests' fake service)."""
         if not self.batch:
             return self._play_one(c)
-        import multiprocessing as mp
-        import queue as _queue
-        import sys
         from collections import deque
 
         self.live = True
@@ -8609,14 +8639,10 @@ class CoachReference:
                 c.MIN_GAP_S = min(float(c.MIN_GAP_S), 1.0 / rate)
         except Exception:  # noqa: BLE001 - the client's own pacing then
             pass
-        eyes, sights, stop = None, None, None
+        eyes = None
         if self.perception == "process":
             try:
-                ctx = mp.get_context("fork")
-                sights, stop = ctx.Queue(), ctx.Event()
-                eyes = ctx.Process(target=_eyes, args=(type(c), c.base, c.seat, self.spec, self.robots, sights, stop),
-                                   daemon=True)
-                eyes.start()
+                eyes = _Eyes(c, self.spec, self.robots)
             except Exception as exc:  # noqa: BLE001 - no process: the image in this loop
                 print("coach reference: no eyes process, inline perception:", exc, file=sys.stderr, flush=True)
                 eyes = None
@@ -8631,12 +8657,9 @@ class CoachReference:
                     else:
                         now, obs = c.call("status"), {}
                         self.log["status"] += 1
-                if sights is not None:
-                    while True:
-                        try:
-                            got = sights.get_nowait()
-                        except _queue.Empty:
-                            break
+                if eyes is not None:
+                    while eyes.seen:
+                        got = eyes.seen.popleft()
                         for n, b, t, unit in got:
                             if n in self.players and unit == now.get("stoppages"):
                                 self.players[n].note_ball(np.asarray(b, float), t)
@@ -8683,12 +8706,8 @@ class CoachReference:
                 if now is not None:
                     self.log["status"] += 1
         finally:
-            if stop is not None:
-                stop.set()
             if eyes is not None:
-                eyes.join(timeout=2.0)
-                if eyes.is_alive():
-                    eyes.terminate()
+                eyes.close()
 
     def _play_one(self, c):
         """The live loop of low-14 (one act a call; the scripted L3's queue never plays live)."""
