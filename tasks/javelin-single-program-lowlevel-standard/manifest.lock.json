@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7bee95e5dc7b0131896a2ae1d8ba873355f3cb3f35440684cb4d6d37d516933",
+   "digest": "sha256:08bae00b4d7231654911a1c199fa0c602c5b70d297d6274fc319ba6e2f037e85",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:c01d9a01ec3d7e16015b3d975937d3794f838ab128f53fd0faef89e272ff0935",
+   "digest": "sha256:87d06061a4567fc50c07b682e8524dc96060de3ef76779c975891e93b6d1de7e",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:7124cf592c0b61503c588e6b1cf78f95eb11315c8849bc2b95ba1db8a5375b36",
@@ -34,7 +34,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ec6a47ead6324e737c6ad926ec6214fca603565d242dde0b56d78a7f548baf2b",
+   "digest": "sha256:c63a90ba4da6cc6b1a64d24d6fd6e74fdbd3abe94a53ea1826c952dfb72ceabd",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:52e6af7ae28f314447bfae5eeb18155272c1b41eb7eb8478cf6d8b7f92d0f4e1",
+  "digest": "sha256:7e913b0662e4fe7fb7d5e96a893288df93cebc7896fa5b8af56d77d4b81ed4f8",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:750bf18c1730bd9009f1d1a34542b4d81a0eb9cce822abc89d018188943fd342",
+  "digest": "sha256:00b068379c8511987b2cd7fea77c2ca6647061a53010658a22b86539dea17e98",
   "path": "taskspec.json"
  }
 }

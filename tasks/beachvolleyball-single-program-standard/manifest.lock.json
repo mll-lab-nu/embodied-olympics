@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c3b64ed7dde76126191699de81afba677095fa6d48c73d358288ce85437ea165",
+   "digest": "sha256:7f043e4148ba525ee8e57c208448b9721786e8d1ecbc5c495e5788c981e6c2b8",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:c41ea7acaab8666045eb52e857002edb6982e2a8d61a983fc181d581fa193b3f",
+   "digest": "sha256:abebf1ec9686aaf852b36d27292e52f1fdd39e1bfc8926509c9d530242d82d7a",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:04f3a7d4f572e7ddeb293b03237e8f2929f26cb1e070274a0bbb6bfba8ab6774",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:43697bfaff9520c38fd37e691c55260ea9622e2849f3105e33cfb6779c789eca",
+   "digest": "sha256:c26eba5d6014189dfc13f07a28851253b7c57598b852c5cc68ae86ef6e88b111",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1dc9a7bf1a01ac9bd524472b8d7513d97e229d8e1ff3d02c067e20a4351bc821",
+  "digest": "sha256:4ca6115f011fe4a0219c1b2435847409f1fced5294cbf499564468aa094e650a",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -145,7 +145,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-athlete",
  "taskspec": {
-  "digest": "sha256:9d7289eca8e2df6ed2f65481accce73eb5b77e5beddbb0ee282015dc9e06e6cc",
+  "digest": "sha256:365359375d46562836d36013a8a3c476e684393663282a0aab450723f9283db8",
   "path": "taskspec.json"
  }
 }

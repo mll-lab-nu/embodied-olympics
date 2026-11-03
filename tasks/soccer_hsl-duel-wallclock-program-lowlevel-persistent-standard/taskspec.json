@@ -64,8 +64,8 @@
   },
   "seats": {
    "count": 2,
-   "l3_domain": true,
-   "vcpu_each": 16
+   "l3_domain": false,
+   "vcpu_each": 10
   },
   "status": "set",
   "system": {
@@ -79,8 +79,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 10,
-   "vcpu": 12
+   "render": 22,
+   "vcpu": 24
   }
  },
  "practice": {
@@ -149,7 +149,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 16,
+  "cpus": 10,
   "disk": "20GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {

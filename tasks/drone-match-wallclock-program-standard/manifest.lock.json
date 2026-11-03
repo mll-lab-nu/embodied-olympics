@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f1d0f86e0fd10c657e4c52b72defb2cc6fec8c9e17c6881bb75e5c8f05f0e085",
+   "digest": "sha256:5c6070b30987c4e5fbe1ee0a2ae1f724ad05526422ac9d32b716b3078ae2341a",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:e3836ae35de4daed12effa7a047bd5d69b8dee19dd4a24992082b0d3a34ab7a3",
+   "digest": "sha256:6c28aa03c3ba35fdd0e096977814fd9b894c0f46f3574d3f0e1ba07f89be13f5",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:68b5da2055e09f26a80f806741f788d1d79730afa8848f8b22419777b62bfe4d",
+   "digest": "sha256:489bc015f3050e6be68b5ad02932b0f6fc4208fdd9dc3c1582caeb0631a9cae2",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -39,7 +39,7 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:75abfe01ac059b1b19c99da7a0f0bb7aa8ad805358ce8efdb8a94005a9a14b28",
+   "digest": "sha256:a41652831c6e21304951d2d84a1e6e8ce6d559f7181ed0a6e7ff22a40e2f786e",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6444c3c2d8109ebe8cbb0d67a34d36cf16b54e94a3b2e75ab0fefeb68e9f2096",
+  "digest": "sha256:216c91fdf88e5bf87ec6a0a777599ad8d100c593320c84cc33437b1b086dc96d",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -127,7 +127,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:51abe99f2337f81474a9f9cce40af7080805a49a01dbac47541a831a85580773",
+  "digest": "sha256:9028f930575fc6ac5e13ec0e373d64eec5592121bfe335ea4159d0ccdd6e8b08",
   "path": "taskspec.json"
  }
 }

@@ -65,14 +65,14 @@
   },
   "seats": {
    "count": 1,
-   "l3_domain": true,
-   "vcpu_each": 16
+   "l3_domain": false,
+   "vcpu_each": 10
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 33,
+  "total_vcpu": 39,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -80,8 +80,8 @@
    "plan": 0,
    "plan_vcpu_per_seat": 0,
    "plan_workers_per_seat": 0,
-   "render": 10,
-   "vcpu": 12
+   "render": 22,
+   "vcpu": 24
   }
  },
  "practice": {
@@ -143,7 +143,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 16,
+  "cpus": 10,
   "disk": "40GiB",
   "gpu_class": null,
   "gpu_slice": null,

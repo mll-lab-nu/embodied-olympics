@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b5afc1e8a5c36f805bd456c91855a3af4d2cd67be6185825deb8e2d77b281cdd",
+   "digest": "sha256:1bd05fa3284b52b0b4c38aa6cabb1537e718b5692e530870e871ea53697a2ff7",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.22"
   },
   "judge": {
-   "digest": "sha256:c217316ec8d1cb5ae237a08ef0338d1378cc720d95e35f09757503ec7670180f",
+   "digest": "sha256:4e3948ca0ab2b122ae5102fe263dacffe21301c8bc92b958185c6bc8151ba8ec",
    "ref": "soccer_ssl-judge@soccer_ssl-11"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:52e982506d89511f7d8aab3daaa490b66756ee6a058a60621bf218bfc500e500",
+   "digest": "sha256:0e4dad8d08f38e3021f1aa2dc35a62f74b1d102446953b309600dea4742b5300",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -30,10 +30,10 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.22"
   },
   "robot_assets": {
-   "digest": "sha256:04635a4424e6c66db6788dc78266bec877e9da5937d03111afd65df9beb21a32",
+   "digest": "sha256:e2162f7e28649fb9ed91926f7e0dbcf75a3f2b94d60b7026cc93dda840a3abaa",
    "in": "official_runtime",
    "ref": "ssl_robot"
   },
@@ -43,7 +43,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c9004153bf6cc8dabe9114d5f089f514838c39ff5d0f74c2cdbabc49357e8fc3",
+   "digest": "sha256:634f79a659fcc045eaca012219a6a168cf7a2e3765cb14aa0ef1254d5aad5d33",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -63,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:36c73a7d3744a91b2d7f143d5448591db3c34aeb13bb82bb201944e53747f898",
+  "digest": "sha256:ff7b72111bdccb4b56f902b4717ae4e8c801a40e58195153f5d98e6f290df523",
   "path": "instruction.md"
  },
  "private": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.22",
   "declared": [
    {
     "declared": "no seat camera: the format's perception is 'vision'",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:3b8c5187d9e4e1d3680e2d718428a55d64ae936e70d754419bb3467e5a4a8aa6",
+  "digest": "sha256:15102bb12d590f943f15e49d727819e1db76bccaab209af19ca95d802ab7dd62",
   "path": "taskspec.json"
  }
 }
