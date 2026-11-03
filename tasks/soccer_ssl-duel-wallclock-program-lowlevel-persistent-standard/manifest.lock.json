@@ -138,7 +138,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:e07239d026b51c62fe991ee414126f46c02805e16a993ade072054846eec98d8",
+  "digest": "sha256:6790e4ed2f5e5735784a71b3c3a03a5e7587a4c530bde84d7600a233c54e32d2",
   "path": "taskspec.json"
  }
 }

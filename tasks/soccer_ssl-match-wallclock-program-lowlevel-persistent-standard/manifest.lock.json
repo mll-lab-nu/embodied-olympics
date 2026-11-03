@@ -150,7 +150,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:bd56102321c7f37dce6c9c1b2490cb007b45a9e3cb9471a87b730100b8ff7c71",
+  "digest": "sha256:e46cc098ee15661f03edef517fd499cdad41e5b4f01820477233b42bc0862fcc",
   "path": "taskspec.json"
  }
 }

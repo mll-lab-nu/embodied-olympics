@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1b6a5522bf6ba0a22e65c346a115db46ac5be02296afe517c0ce9581894b62df",
+  "digest": "sha256:f98212c0f89a8e6e1e9c67b32bad98e6daa4a639ec9fc531de7d8c66b5b72936",
   "path": "taskspec.json"
  }
 }
