@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:29079c04a4f4fb769bfff3b8029e532f7f6470d2ef9d17dfa899e50d5da1b2cf",
+   "digest": "sha256:9666fd0043be65b8b7e57f8828c32e4bd4ea6a3c435a8e965add4a404b36ff18",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
   "practice_world": {
-   "digest": "sha256:d82f664f8ba69bda6356d976b0a3650c376d018584a0dbf4623346a7de8cfa72",
+   "digest": "sha256:44004f3215e7df4174770fb30c065af5f458b0415c5589da18b9911de468e96a",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8c43738d20583e0416d0ab333b2d67d3d01845a045b388daf5cfbbfd87e052a0",
+   "digest": "sha256:37edbd52f877c5f75ba34a77f1bbdafe89e6b5b691bcefff9a33978fa02fd7b9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
   "world_decl": {
-   "digest": "sha256:051a69dabffd250d16e73ebeeb9775fc928fb8512ef9d541912fd3df9b2f30a6",
+   "digest": "sha256:6a31dd988313da41f7aeae798629aa253e38a156fe8cafe42c4eb3ab9778caa5",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:ec37bb8296ce196e66b6f000eeabc23c6f7ed7f8c660b6595a70ba970c8b78b8",
+   "digest": "sha256:107cde5e6a1a13c0310112259531fc4343cd7e63504640c3cf23b76183cb26ba",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:92dfdff7125bd1f541a78def0b7ebbabac29a4737a2edd27ae08c1bafbc65d57",
+  "digest": "sha256:f9a76c69c17f8db2e50c1b8d74f092f1a878701d0e1f81952921c872af8a7ba4",
   "path": "instruction.md"
  },
  "private": {
@@ -121,7 +121,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:ec344fc00ad4a67c0c98c53c53ae81f838a691b5936a989f61857b0a53eb6d92",
+   "source": "sha256:04eae5bf198581f5467f948e80c8388b7a2a406f30c368fbfa3c6ca8115f801e",
    "stale": null
   },
   "resolver": "framework.task.lock",

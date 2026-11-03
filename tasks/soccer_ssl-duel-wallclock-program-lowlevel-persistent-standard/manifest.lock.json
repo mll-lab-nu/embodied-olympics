@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e3f59dbfd889a721a04276737afc5bd42f06d9f404c149d15370717940468c95",
+   "digest": "sha256:3f197f452d9887cdbc8c261298da1f88ac1f378ec1854503b5a3ccdf2be48da0",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
   "practice_world": {
-   "digest": "sha256:6a08cba7b94455dae06814a698dfd90acc168b5ce2b04aa2f46912154d8c7205",
+   "digest": "sha256:627d26005053c7147e873e3a2497b7caaaa3b2ec4f4226d3ca31c9da5db673b2",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
@@ -44,7 +44,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:72f07d76a137fbd9f2302a6bdc82eca3b79617f7296d4dcf56eeea4020815ba6",
+   "digest": "sha256:4d1b2407d4b8f3163ab13094cc69a16bed1ff6a1d974fc36d8ff6e1eba1aabda",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
   "world_decl": {
-   "digest": "sha256:051a69dabffd250d16e73ebeeb9775fc928fb8512ef9d541912fd3df9b2f30a6",
+   "digest": "sha256:6a31dd988313da41f7aeae798629aa253e38a156fe8cafe42c4eb3ab9778caa5",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:ec37bb8296ce196e66b6f000eeabc23c6f7ed7f8c660b6595a70ba970c8b78b8",
+   "digest": "sha256:107cde5e6a1a13c0310112259531fc4343cd7e63504640c3cf23b76183cb26ba",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2b09b2b9545a4d67e900d94e6bf4aa51a4e9893e92d5f4cb7ae873b0709a677f",
+  "digest": "sha256:ea92e632318d30bbcfd2e1812364c4e9b4a18cdb5eea56afdd9ab2118a8c02c5",
   "path": "instruction.md"
  },
  "private": {
@@ -121,7 +121,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:ec344fc00ad4a67c0c98c53c53ae81f838a691b5936a989f61857b0a53eb6d92",
+   "source": "sha256:04eae5bf198581f5467f948e80c8388b7a2a406f30c368fbfa3c6ca8115f801e",
    "stale": null
   },
   "resolver": "framework.task.lock",
