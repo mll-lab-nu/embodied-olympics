@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:d3e81075ace2333fa0d860717f82222b39e6c5f0ef2a8f4cbe1f542b5cc51bac",
+ "source": "sha256:b0ba3603dc1bd82b51a956c7051dd6a204bbe61bf9d9c99261f5de8fa7a8940b",
  "sport": "badminton_g1",
  "tasks": {
   "badminton_g1-duel-program-lowlevel-persistent-standard": {
@@ -11,14 +11,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -85,7 +86,8 @@
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -168,14 +170,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -242,7 +245,8 @@
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -325,7 +329,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -333,7 +337,8 @@
       "toss",
       "move",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -401,7 +406,8 @@
       "toss",
       "move",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -484,14 +490,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -574,14 +581,15 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
       "plan",
       "toss",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -664,7 +672,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -672,7 +680,8 @@
       "toss",
       "move",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
@@ -755,7 +764,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "badminton-g1-7+core-0.4",
+   "revision": "badminton-g1-8+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -763,7 +772,8 @@
       "toss",
       "move",
       "none",
-      "stance"
+      "stance",
+      "service"
      ],
      "cameras": [
       {
