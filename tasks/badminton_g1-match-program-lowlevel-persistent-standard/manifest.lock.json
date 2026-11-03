@@ -124,7 +124,7 @@
   },
   "legacy_task_id": "badminton_g1-match-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:c9d5247a21fc99cd93cee9e3f32e559e3370ea3e4fbc8e1fad81da18080c3437",
+   "source": "sha256:d3e81075ace2333fa0d860717f82222b39e6c5f0ef2a8f4cbe1f542b5cc51bac",
    "stale": null
   },
   "resolver": "framework.task.lock",
