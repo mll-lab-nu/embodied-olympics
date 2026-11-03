@@ -423,7 +423,7 @@ class PracticeWorld(Views):
         from .stream import FrameStream
         self.lag_ring, self.lag_sent, self.lag_unit0, self.lag_seen, self.lag_want = {}, {}, {}, set(), {}
         if (self.protocol != "realtime" or self.obs_latency is None
-                or camera_model(taskspec.load(), self.decl, os.environ) != "stream"):
+                or camera_model(taskspec.load(), self.decl) != "stream"):
             return {}
         if not self.cameras:                     # a sport's own camera_job: a job of this step's frame only
             try:
