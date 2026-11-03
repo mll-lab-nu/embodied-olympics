@@ -48,7 +48,7 @@
    "ref": "badminton_g1-toolkit@badminton-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:1b8ae0a6ce3b5148a57c554fc78d9ce4b81443a7098bc2ea7332273fb87f1929",
+   "digest": "sha256:3187b163a3bc1de0c8297907f6b1c59d4fd8a75a9cf18e86a47e0e1164a24773",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
@@ -111,8 +111,8 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:81b37663adbf1c5e7e7a1745ea0ab435cb89553659bf8555fbd2d52f58625ae6",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:a5ef01ae4842ac1f5a8b3f15be6e0e1fa95467039bb8e466c60b4f4e7a5ec973",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-7+core-0.4"
