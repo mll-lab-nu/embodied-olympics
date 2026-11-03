@@ -1,9 +1,166 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:02f261609337042b2d676de557d0ab93aac11efa7cc813b99edfc8917cff0f19",
+ "source": "sha256:c9d5247a21fc99cd93cee9e3f32e559e3370ea3e4fbc8e1fad81da18080c3437",
  "sport": "badminton_g1",
  "tasks": {
+  "badminton_g1-duel-program-lowlevel-persistent-standard": {
+   "camera_job": true,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "badminton-g1-7+core-0.4",
+   "seats": {
+    "A": {
+     "actions": [
+      "plan",
+      "toss",
+      "none",
+      "stance"
+     ],
+     "cameras": [
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_left",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      },
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_right",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "image",
+      "joint_layer",
+      "joints",
+      "lowlevel",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket_contact",
+      "ready_arms",
+      "revision",
+      "robot",
+      "seat",
+      "serve",
+      "shuttle",
+      "side",
+      "tiebreaks",
+      "walking",
+      "world"
+     ]
+    },
+    "B": {
+     "actions": [
+      "plan",
+      "toss",
+      "none",
+      "stance"
+     ],
+     "cameras": [
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_left",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      },
+      {
+       "baseline_m": 0.05,
+       "focal_px": 324.73,
+       "fovy_deg": 58.0,
+       "height": 360,
+       "image_right": "forward x up",
+       "mount": "the G1's head (fixed to the torso)",
+       "name": "head_right",
+       "poses": "per frame in observation.view_cameras: pos, forward, up (your frame)",
+       "tilt_up_deg": 22.9,
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "B",
+     "skills_available": [],
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "cameras",
+      "court",
+      "duel",
+      "format",
+      "frame",
+      "image",
+      "joint_layer",
+      "joints",
+      "lowlevel",
+      "match",
+      "observation",
+      "opponent",
+      "play",
+      "protocol",
+      "racket_contact",
+      "ready_arms",
+      "revision",
+      "robot",
+      "seat",
+      "serve",
+      "shuttle",
+      "side",
+      "tiebreaks",
+      "walking",
+      "world"
+     ]
+    }
+   },
+   "view": {
+    "image_px": [
+     1920,
+     720
+    ],
+    "view_steps": [
+     42,
+     48,
+     54,
+     60
+    ]
+   }
+  },
   "badminton_g1-duel-program-lowlevel-standard": {
    "camera_job": true,
    "control_dt": 0.01,
