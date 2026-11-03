@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b482d1083581de34976a215ed7d9062afdfac760571ccf19a00ce1944b45ddd7",
+   "digest": "sha256:50f2ca3330cbacf5a0c713456571a5dd4c3f25598ce440d70707415ab24d32f7",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -28,7 +28,7 @@
    "ref": "eao-internal/ssl-tigers"
   },
   "practice_world": {
-   "digest": "sha256:7397d381048cc29e9a435188c8349b8375f8e92bccd0d8bbbe195fff571e49ea",
+   "digest": "sha256:f2962dc93c2be5eb18e0ef736a48e73be349ac73c8199b3c695b620bedfe9e31",
    "in": "official_runtime",
    "ref": "soccer_ssl-practice-world@soccer_ssl-11"
   },
@@ -48,7 +48,7 @@
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:deb387412e91fb703a6f2a1a58253ede8640917c6d4d1258021aed8e189f07ab",
+   "digest": "sha256:f0fb22d2ee1af8ba911b230273369ad81c2b1c35a82d3eb96426467a6bb73c83",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -57,12 +57,12 @@
    "ref": "soccer_ssl-toolkit@soccer_ssl-11"
   },
   "world_decl": {
-   "digest": "sha256:987d0a49c4021b614bd3e6e06bee28c54bb5c0c52bb2d3198ba3c8a020fbc512",
+   "digest": "sha256:fb7bae7475eb926df02c98d0ce765f7bfdd4c2ee1ceb5de3400f2cd4c75cd219",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:27afdabfe2ff74632cd9ed12361c29f7adc20cd327af3d1721a99f4430f3a309",
+   "digest": "sha256:6888538c35f0aac05b0f99332fa3cbb724f9b19c139e38cb7c0e2b624e94fcd6",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -73,7 +73,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2b09b2b9545a4d67e900d94e6bf4aa51a4e9893e92d5f4cb7ae873b0709a677f",
+  "digest": "sha256:ea92e632318d30bbcfd2e1812364c4e9b4a18cdb5eea56afdd9ab2118a8c02c5",
   "path": "instruction.md"
  },
  "private": {
@@ -129,7 +129,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:1b4d6b203f5717b37d3d6403f80935e965191afe0097c9616b31951a82dcf3f5",
+   "source": "sha256:36087d2f68739215d74286a9a011c1fb72714776e1af5cc605000eee2812a3df",
    "stale": null
   },
   "resolver": "framework.task.lock",

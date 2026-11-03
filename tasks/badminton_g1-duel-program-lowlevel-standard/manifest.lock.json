@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:31f53c3abdaebf13fee00d21bf9427e632002b7c415582a15c0417ef5405c6ef",
+   "digest": "sha256:a1e15e479f1cbd2f36b6874b4b943355b2a3de1db27f4018892b2999528c94d6",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-7+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-7+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:f59a72c130a247f672674061ac0b2afd505f31b2f8b4dc68d6765b5b4e9efd05",
+   "digest": "sha256:a9a4bf00d622ad5d840f799578b91763559be581dcd52238c28b3e00fb7b0a8d",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-7+core-0.4"
   },
@@ -44,7 +44,7 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fa928311da4e890bf5620eb2785a39140f9e7f12452f4c815341a5fc7307fcaf",
+   "digest": "sha256:01185e0766d493ff83b5e277d5190f9583ca30da4314487612eb2afdb7925553",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:e09555fb82e77f26361ab436d3b21e2380b1febe76e033f6430b8c9ff1f67395",
+   "digest": "sha256:b67bc973248a78e9e6c2883eec44f399da14afc0dc271f67540481209a929881",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:788399057e407726be579fae76e35d4fb4fb15a95a2c32b236db7b491d3fb859",
+   "digest": "sha256:78a0263ade336dfd55ed0ecfc65b74e31cfa603cec12f3376277f442a3e50df4",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-7+core-0.4"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:d139916e324bb2a9681767668a828d29c99f88237b84522f6da6013006485d32",
+   "source": "sha256:d48f33c7ff8debe0fb1e9c96f82c8cc6d06616049cf547629d0365805da775d4",
    "stale": null
   },
   "resolver": "framework.task.lock",
