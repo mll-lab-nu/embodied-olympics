@@ -269,6 +269,24 @@ class Instruction(unittest.TestCase):
             md = (ts_dir / "instruction.md").read_text()
             self.assertIn("From your second match on, you start with", md, ts_dir)
             self.assertIn("You are asked to review your previous match", md, ts_dir)
+            self.assertIn("What counts as an improvement, and what you compare against, is up to you.", md, ts_dir)
+            ts = json.loads((ts_dir / "taskspec.json").read_text())
+            seats = sum(len(s["seats"]) for s in ts["slots"]["sides"] if s["kind"] == "entrant")
+            self.assertEqual("- Preparation ends when" in md, seats > 1, ts_dir)   # duel: when both have started
+            self.assertEqual("strongest program we have" in md, "the practice player (a program of the platform's" in md,
+                             ts_dir)
+
+    def test_persistent_improvement_line(self):
+        """PERSISTBRIEF (Chi 11-03, option B): the practice player clause only where practice offers it."""
+        tail = "What counts as an improvement, and what you compare against, is up to you."
+        pp = ("The practice player is the strongest program we have; losing to it does not by itself show that a "
+              "change is worse. ")
+        self.assertEqual(instruction.improvement_line({"pkg_open": True, "sandbox_opponents": ["practice_player"]}),
+                         pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "practice_player"]}), pp + tail)
+        self.assertEqual(instruction.improvement_line({"sidecar_opponents": ["none", "self"]}), tail)
+        self.assertEqual(instruction.improvement_line({"sandbox_opponents": ["practice_player"]}), tail)  # not open
+        self.assertEqual(instruction.improvement_line({}), tail)
 
     def test_compose(self):
         d, t, ctx, ts, _ = built()
