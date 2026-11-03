@@ -448,13 +448,14 @@ def _slabs(prefix, pts, width, rgba, keep_first=False, th=2.0, trim=True):
     return out
 
 
-def _car_visual(paint="0.86 0.30 0.07 1"):
+def _car_visual(paint="0.86 0.30 0.07 1", canopy=True):
+    """canopy=False (stuntcar-16, the onboard scene): without the glass canopy, which the driver's camera sits in and
+    looks through."""
     L, W = CAR["L"], CAR["W"]
     glass, dark = "0.06 0.08 0.12 1", "0.05 0.05 0.06 1"
     g = [f'<geom type="box" pos="0 0 -0.10" size="{L/2 - 0.08:.3f} {W/2 - 0.03:.3f} 0.17" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="1.15 0 0.02" size="1.05 0.96 0.19" rgba="{paint}" class="vis"/>',
          f'<geom type="ellipsoid" pos="-1.20 0 0.05" size="1.00 0.97 0.23" rgba="{paint}" class="vis"/>',
-         f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>',
          f'<geom type="box" pos="-2.12 0 0.04" size="0.05 0.86 0.05" rgba="1.0 0.15 0.10 1" class="vis"/>',
          f'<geom type="box" pos="2.10 0 -0.04" size="0.05 0.80 0.03" rgba="0.95 0.95 0.9 1" class="vis"/>',
          f'<geom type="box" pos="0 {W/2 - 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>',
@@ -463,6 +464,8 @@ def _car_visual(paint="0.86 0.30 0.07 1"):
         ex = -np.array(d, float)
         g.append(f'<geom type="cylinder" pos="{p[0]} {p[1]} {p[2]}" size="0.06 0.04" zaxis="{ex[0]} {ex[1]} {ex[2]}" '
                  f'rgba="0.35 0.35 0.38 1" class="vis"/>')
+    if canopy:
+        g.append(f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>')
     return g
 
 
@@ -493,9 +496,21 @@ def _arena(c):
     return out
 
 
-def scene_xml(c, physics=True):
+# stuntcar-16 (STUNTCAM 11-03): the seat's onboard (driver's) image draws the floor without its mirror reflection
+# (MuJoCo draws a reflective plane's scene twice: about 11 of the 27 ms of a 320 x 240 image on 12 llvmpipe CPUs) and
+# with a coarser concrete repeat, so its speckle stays visible as a ground reference; the car has no glass canopy (the
+# camera sits in it) and the near plane is 5 cm (the bonnet in view). Look only: contact, geometry and the spectators'
+# scene (videos) unchanged; the MSAA and floor grid cuts are sport.toml [observation.camera_lod].
+FLOOR = dict(texrepeat="80 30", reflectance=0.08)
+FLOOR_ONBOARD = dict(texrepeat="16 6", reflectance=0.0)
+ONBOARD_NEAR_M = 0.05
+
+
+def scene_xml(c, physics=True, onboard=False):
     """The course (kickers, parked rows, landing decks / hills / pad, arena) and the car. physics=True: the simulated
-    car (free chassis, suspended wheels); False: the players' render scene (car and wheels as mocap bodies)."""
+    car (free chassis, suspended wheels); False: the render scene (car and wheels as mocap bodies). onboard=True (with
+    physics=False): the players' scene of the driver's camera (stuntcar-16): FLOOR_ONBOARD, no canopy, near plane
+    ONBOARD_NEAR_M."""
     world = []
     hw = c["corridor_half_w"]
     for i, j in enumerate(c["jumps"]):
@@ -537,7 +552,8 @@ def scene_xml(c, physics=True):
     lights = "".join(f'<light pos="{xx} -10 34" dir="0.0 0.25 -1" cutoff="60" exponent="4" diffuse="0.75 0.75 0.70" '
                      f'specular="0.15 0.15 0.15" castshadow="false"/>'
                      for xx in np.arange(-60.0, c["arena"]["x1"] - 20, 35.0))
-    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml()
+    onboard = onboard and not physics
+    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml(canopy=not onboard)
     sensors = '<sensor><accelerometer name="acc" site="imu"/></sensor>' if physics else ""
     act = ""
     if physics:
@@ -545,6 +561,11 @@ def scene_xml(c, physics=True):
                                      for w in WHEELS) + "".join(f'<position name="steer_{w}" joint="steer_{w}" kp="3000" '
                                                                 f'ctrlrange="-{STEER_MAX} {STEER_MAX}"/>' for w in ("fl", "fr")) + "</actuator>"
     floor_x = max(200.0, c["arena"]["x1"] + 10)
+    fl = FLOOR_ONBOARD if onboard else FLOOR
+    znear = "0.02"
+    if onboard:                             # MuJoCo's near plane is relative to the model's extent
+        ext = mujoco.MjModel.from_xml_string(scene_xml(c, physics=False)).stat.extent
+        znear = f"{ONBOARD_NEAR_M / ext:.6g}"
     return f"""<mujoco model="stuntcar">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{DT / SUB}" integrator="implicitfast" cone="elliptic" density="1.2"/>
@@ -553,12 +574,12 @@ def scene_xml(c, physics=True):
     <global offwidth="1280" offheight="720" fovy="40"/>
     <quality shadowsize="2048" offsamples="4"/>
     <headlight ambient="0.32 0.32 0.34" diffuse="0.40 0.40 0.40" specular="0.05 0.05 0.05"/>
-    <map znear="0.02" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
+    <map znear="{znear}" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
     <rgba haze="0.05 0.05 0.06 1" fog="0.05 0.05 0.06 1"/>
   </visual>
   <asset>
     <texture name="concrete" type="2d" builtin="flat" rgb1="0.30 0.30 0.31" rgb2="0.26 0.26 0.27" width="256" height="256" mark="random" random="0.08" markrgb="0.36 0.36 0.37"/>
-    <material name="floor" texture="concrete" texrepeat="80 30" reflectance="0.08"/>
+    <material name="floor" texture="concrete" texrepeat="{fl['texrepeat']}" reflectance="{fl['reflectance']}"/>
     <material name="lamp" emission="2.0" rgba="1 1 0.95 1"/>
   </asset>
   <default>
@@ -646,9 +667,9 @@ def car_xml(setup=None):
     </body>"""
 
 
-def car_mocap_xml():
+def car_mocap_xml(canopy=True):
     r, w = CAR["r_wheel"], CAR["w_wheel"]
-    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual())}</body>'
+    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual(canopy=canopy))}</body>'
     for nm in WHEELS:
         out += f'<body name="wh_{nm}" mocap="true">{"".join(_wheel_visual(r, w))}</body>'
     return out

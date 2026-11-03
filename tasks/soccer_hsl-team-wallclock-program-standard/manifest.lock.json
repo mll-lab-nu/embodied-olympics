@@ -112,7 +112,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:11ad907e13a343e3d5e261de8d4dba09e57706bb4734c426b0b61919ecccfe1c",
+  "digest": "sha256:b935eaebf9a0d07894d63d2de0209baca328c63443d2059d6ccabe03f8de6e55",
   "path": "taskspec.json"
  }
 }
