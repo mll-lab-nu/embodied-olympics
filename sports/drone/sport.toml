@@ -153,6 +153,8 @@ opponent = false                      # solo: success = at least one finished ro
 success = { score_at_least = 1 }
 result_text = "your score is your best round's course progress: a finished round (3 laps, then gate 1) scores 1 + (180 s - its time) / 180 s, so every finish beats every unfinished round and a faster finish scores more; an unfinished round scores (its gate crossings in order + 0.5 x (180 s - the time at the last of them) / 180 s) / (3 N + 1), where N is the circuit's number of gates and 3 N + 1 the crossings of a full flight, below 1: more gates first, at equal gates the earlier time; a round without a gate scores 0"
 levels = [1, 2, 3]                    # the circuit level (RCB_LEVEL; default 1)
+official_level = 2                    # Chi 11-03: the official time trial (fresh and persistent) draws from racing/L2,
+                                      # the level of the heats and the final (TaskSpec seeds.cell racing/L2)
 [formats.duel]                        # successive final races, level 2, one shared airspace
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER starts from the left slot in heat 1; heat 2 swapped, then a seeded lot
@@ -570,6 +572,13 @@ id = "drone-race-wallclock-program-lowlevel-standard"
 format = "race"
 action_level = "low"
 [[tasks]]
+track = "engineer"                # DRONELOCK (Chi 11-03, KOSTRAT #635): the final's persistent release for the Persistent
+                                  # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
+id = "drone-race-wallclock-program-lowlevel-persistent-standard"
+format = "race"
+action_level = "low"
+continuity = "persistent"
+[[tasks]]
 track = "athlete"
 id = "drone-heat-wallclock-program-standard"
 format = "heat"
@@ -579,6 +588,13 @@ track = "engineer"
 id = "drone-heat-wallclock-program-lowlevel-standard"
 format = "heat"
 action_level = "low"
+[[tasks]]
+track = "engineer"                # DRONELOCK (Chi 11-03, KOSTRAT #635): the heat's persistent release for the Persistent
+                                  # Championship (heats_final@1 persistent: each entrant's work carried from run to run)
+id = "drone-heat-wallclock-program-lowlevel-persistent-standard"
+format = "heat"
+action_level = "low"
+continuity = "persistent"
 [[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-match-wallclock-program-standard"

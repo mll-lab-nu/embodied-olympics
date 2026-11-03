@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:da0d030d378efd32f6f4a303d9b5fe608fd7854e606483446e6278a4d38f183f",
+   "digest": "sha256:95d7442ef4d0dd41efe7a12fd1bf6d587c3927a19146102bf99c00ac31b531b4",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9cc5c45a06e3dce3a06bd80fa1243644e83ee30053f52a8720d452c47269661a",
+   "digest": "sha256:f2684c63db26860411fb0fe0e21d643df95317a4c34a3590e2b9564340f820d3",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:adcf9e6e969be2eb953faa8d1af622a1b2f5df51213b261911e97911ad712b96",
+   "digest": "sha256:c5fb2cf8c6a07a318b0234d546649f1316e62d9ff7630f08fa26e3e9a1edbd74",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-heat-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f0fcd0f49d4985609e55a8cf565ffc82a16786389e16d69ac27c2fc9ef55c1c5",
+   "digest": "sha256:6d6b7a66f798f080007cc302dc3127e8d2cad57535c2a1af52776babf14db780",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-21+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:1f1b7602842cfc9d497beac9ba98c3cdccfeefb2ed92922f7499cce542289341",
+   "digest": "sha256:720db7a060bad7b5c8f58e695716c240aed945d6633701b8d060daa982b42c41",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d120d85d26829e64a861603f82bb74bc9bcb99f59b5967d01812a4fe7e9a1399",
+   "digest": "sha256:02ceafcc6cab4079e4537888c46f784334cfba27c9c1e76478af686ab979670c",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21+core-0.2"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-heat-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c7b6155a28f0d64d918fec03039027a04096937bfeda4b9790cc358167037072",
+   "source": "sha256:55c93d8672b805ce7e6770a3c69466992bff23f3d990ddeaf57fa06ee161d039",
    "stale": null
   },
   "resolver": "framework.task.lock",

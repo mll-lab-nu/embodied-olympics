@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "drone-heat-engineer-persistent/f275295190a6",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:b828315cee0997d5e77027c031826c67bb7015e3aba67d86989f38f010915528",
+  "lock": "sha256:122557cf827d0cfdbf75475631c08b9834a54da012335444f1a2a218f620f92c",
+  "taskspec": "sha256:6f0cf4eafc6871224f14ebb546d02bbfd73954bcc979f8cc849155ca3ddfe715"
+ },
+ "release": "sha256:f275295190a6381bd71959d7bdf452646389cf4d6ffe573baf83ed30160dc352",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "drone-heat-engineer-persistent"
+}

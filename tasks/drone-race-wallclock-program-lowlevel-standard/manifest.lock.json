@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:dbdf8f8f29b5782d3049cbe314811b5f0d17c88da47d75f702ead6570beb70c8",
+   "digest": "sha256:893de02b5c36a7984f16b7775ef491044722ff4f358a071519b111bf00907cef",
    "ref": "drone-judge@drone-race-21+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c7e25977a4ddf6498e673c0438f78276179407752560514596425317bfbb4c71",
+   "digest": "sha256:cb3601ba4eae89817241bdb43214c533add97d50d4d2ed4008b4f3231af15ea3",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "drone-practice-player@drone-race-21+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:d8eb230ebd2c290270edc5a924debd771c1f025d08f7c569bd0838c89c703e07",
+   "digest": "sha256:c4ca2cd853d75346b3bed1477aeed8e5063adc0601f1473646214efd85dfd1c8",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-21+core-0.2"
   },
@@ -44,7 +44,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4f0c536d020e64fff8d0d89cf4c099b065e9138f6222edafe60f14cff5311fe9",
+   "digest": "sha256:287ad33d061f9c47cd840ed9338c2ad1aa2788f30fd7158dbb51e2593ee7dac8",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,12 +53,12 @@
    "ref": "drone-toolkit@drone-race-21+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:48588dc360007bc37ba2722e6314c88cc3d1f34f5a65735aa072047472a66942",
+   "digest": "sha256:7ad613bf264a924b8e7012617a412dc934cd3a4f2d57f8d90e391fb0ca3d4e5c",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d120d85d26829e64a861603f82bb74bc9bcb99f59b5967d01812a4fe7e9a1399",
+   "digest": "sha256:02ceafcc6cab4079e4537888c46f784334cfba27c9c1e76478af686ab979670c",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21+core-0.2"
   }
@@ -116,7 +116,7 @@
   },
   "legacy_task_id": "drone-race-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:c7b6155a28f0d64d918fec03039027a04096937bfeda4b9790cc358167037072",
+   "source": "sha256:55c93d8672b805ce7e6770a3c69466992bff23f3d990ddeaf57fa06ee161d039",
    "stale": null
   },
   "resolver": "framework.task.lock",
