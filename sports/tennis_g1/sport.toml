@@ -3,7 +3,7 @@
 # ball physics, referee and cameras of tennis_h1. The venue (sim/court.py VENUE_ID "red_g1") is the owner's decision of
 # 2026-10-27 (option A): 11.0 x 5.5 m (inside the ITF red court's range), the net 0.80 m flat, the yellow ball, the
 # drop serve (D13) on: the court on which our trained controller (an RL fine-tune of ATHLETE's G1 tennis policy on
-# this body; trained/, LICENCE PENDING) passed the court ladder and B9 (tests/b9_record.json). The red, orange,
+# this body; trained/, licence trained/LICENSE.athlete) passed the court ladder and B9 (tests/b9_record.json). The red, orange,
 # athlete and full courts are switches. Revision 3: the official opponents are the trained players
 # (sim/platform_side.py, trained/g1player.py): L1-L3 at a seat's parity (cameras, D, joints), the BOSS on the true ball.
 
@@ -56,12 +56,12 @@ revision = "tennis_g1-7+core-0.5.19"  # tennis_g1-7 (2026-11-03, the owner's D10
 physics = "MuJoCo 3.3.7, 1 ms implicitfast steps: two Unitree G1s of the robot library (bodies/unitree_g1 g1-7: MuJoCo Menagerie's model with Unitree's armature per motor, Unitree's motor torque-speed curves and URDF limits, self-collision pairs, the PD's damping integrated implicitly, the joint sensors' model of bodies/sensing.py seeded by the match) each with the ATHLETE G1 tennis robot's racket (seat/lib/rackets/tennis_racket_athlete.xml: 0.30 kg at the head centre, on a 3D-printed wrist connector; self-collision pairs planned by the library with the racket as the arm's tool) rigidly on the right wrist, a solid net and posts; each robot through bodies/control/opencontrol.py (OpenArbiter, gains capped: any non-negative kp / kd, kp within the simulator's stability bound) with FALCON as an optional walker for the opponent's robot only (the seat's robot: no walker; plain joint PD at the interface's default gains holds it at each placement); the ball integrated beside the physics at 1 ms (drag, Magnus lift, Cross's court bounce, the net cord), struck by a swept string-plane test with a two-body impact against the robot's effective mass at the contact point and the reaction impulse applied to the racket"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = true                        # tennis_g1-7 (B5, 11-03): the release tasks are generated into tasks/ (the
-                                      # coordinator's request: the Sport Card reads tasks/<id>/taskspec.json). The
-                                      # licence of the trained weights (ATHLETE, trained/*.npz) still blocks any PR or
-                                      # merge: this branch is local; a pushed copy is squashed without the weights
-                                      # (as cb0f9f9ff). Was false: "not until the real opponents, the practice player
-                                      # and the weights' licence"
+publish = true                        # the release (tennis_g1-7, 11-03): the release tasks are published in tasks/
+                                      # (B5). The trained weights (trained/*.npz, fine-tuned from ATHLETE's m14_11) ship
+                                      # with the repository: ATHLETE's authors gave written permission on 2026-11-03,
+                                      # no further conditions (D5; trained/LICENSE.athlete, cite arXiv 2610.13572). Was
+                                      # false until then: "not until the real opponents, the practice player and the
+                                      # weights' licence"
 category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control libraries

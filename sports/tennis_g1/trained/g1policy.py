@@ -1,4 +1,4 @@
-"""The trained G1 tennis controllers (weights.toml; LICENCE PENDING: LICENCE-PENDING.txt): their weights, loaded only
+"""The trained G1 tennis controllers (weights.toml; licence and citation: LICENSE.athlete): their weights, loaded only
 here, and their numpy forward pass with the ATHLETE student observation (631 numbers) and action map. Pure numpy
 (float64, one thread: the same inputs give the same outputs bit for bit), no torch, no onnxruntime: the joint order,
 default pose, action scale and gains of ATHLETE's m14_11 ONNX metadata are in meta.json.

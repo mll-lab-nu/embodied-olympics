@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b85b0e91560009b83fd04a7168618ca0cea615c96868f2c1dc5f5115658e01ae",
+   "digest": "sha256:f8e00eaeed3f6e5e450afecf44094ba86b6ffb643c06f155f5fbe2d26dd0429d",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-7+core-0.5.19"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-7+core-0.5.19"
   },
   "practice_world": {
-   "digest": "sha256:55898968ce45367caec4def2803bbc6932d03f6cb6d3b307ea550beaaddd153f",
+   "digest": "sha256:3e55bfd1c8fd35c9f207b2efa2a1163c203204bed838d713050433fd21c48bf9",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-7+core-0.5.19"
   },
@@ -44,7 +44,7 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:504f78fad55fdd3ee9563095aefc4d66196a071300297b6fffdaf1f933d4c916",
+   "digest": "sha256:a23b796b6357120ebc5263a7f53b8e2b92a2d80865ad8768fb1f968b3d2ed11c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-7+core-0.5.19"
   },
   "world_plugin": {
-   "digest": "sha256:a618e9942beee1c7a8254c3222bf274f9ec13df849ceac65a89b7a7cf385eacc",
+   "digest": "sha256:59069e101d9c65008a973cf07289d6bc0cac7defde43ffd3908452a37decc0eb",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-7+core-0.5.19"
   }
@@ -74,7 +74,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:026e61885f2cf87ddbe684aaa47692c0d02baae8d4a2416c22ccbaf12470dc8a",
+   "digest": "sha256:55c55858d73067377a109c088bdae313b26c0e5c62ce31973f0a17a380ec3603",
    "ref": "private://tennis_g1/opponent"
   }
  },
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:b1f764bbbbc8069327c303636345269527ba1ab93a7df78bccd33d4f9b547ee5",
+   "source": "sha256:748a4e4a4b3a4fcd806f343181bcad8a4ae11017b440157d1d7a137943a0f9e0",
    "stale": null
   },
   "resolver": "framework.task.lock",

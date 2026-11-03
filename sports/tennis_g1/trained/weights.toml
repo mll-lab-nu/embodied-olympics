@@ -1,10 +1,10 @@
 # tennis_g1: the trained G1 tennis controllers (numpy actors, np.load(allow_pickle=False)). The ONE place the weights
 # are named: code loads them only through this manifest, so a later swap (e.g. to weights trained without ATHLETE's)
 # changes this file and the .npz files, nothing else (the loader: g1policy.py).
-# LICENCE PENDING (LICENCE-PENDING.txt): derived from ATHLETE's released weights, whose licence is unclear. Local
-# branch only; sport.toml publish = false; the owner decides about any push.
+# Licence (LICENSE.athlete): fine-tuned from ATHLETE's released m14_11 (arXiv 2610.13572); ATHLETE's authors gave
+# written permission to redistribute them with this benchmark (email to the owner, 2026-11-03), no further conditions.
 schema = "tennis_g1-weights/1"
-licence = "PENDING (LICENCE-PENDING.txt)"
+licence = "permission of the ATHLETE authors (2026-11-03), cite arXiv 2610.13572 (LICENSE.athlete)"
 architecture = "the ATHLETE actor (arXiv 2610.13572: a transformer over the proprioceptive and ball history), our numpy forward pass (eo/train/harness/np_actor.py); the joint order, default pose, action scale and gains come from ATHLETE's m14_11 ONNX metadata (eo/train/harness/athlete_policy.py)"
 derived_from = "ATHLETE's released G1 tennis policy m14_11 (deploy/policies/m14_11/model_36499.onnx), fine-tuned with RL (PPO) in our MuJoCo Warp environment with OUR G1 (bodies/unitree_g1 g1-4: Unitree's motor torque-speed curves and URDF limits, 544 self-collision pairs with ATHLETE's racket), owner-approved 2026-10-22"
 training_log = "eo/train/WORKLOG.md (the training session's log; outside the repository)"

@@ -1,5 +1,5 @@
 """The platform's side of format match (robot B): a G1 driven through the same joint interface as a player's by our
-trained players (trained/g1player.py; weights trained/weights.toml, LICENCE PENDING), planned OFF the world thread
+trained players (trained/g1player.py; weights trained/weights.toml, licence trained/LICENSE.athlete), planned OFF the world thread
 in a process of its own (core 0.4.1 Match.platform_commands; core 0.4.7 parity: decided_step / info_steps).
 
     level 1 (L1)   rally network F1 + the S1C2 drop serve, the ball from its two cameras

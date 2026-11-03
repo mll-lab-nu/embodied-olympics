@@ -1,5 +1,5 @@
 {
- "source": "ATHLETE m14_11 deploy/policies/m14_11/model_36499.onnx custom metadata (read with onnxruntime 2026-10-27); LICENCE PENDING with the weights",
+ "source": "ATHLETE m14_11 deploy/policies/m14_11/model_36499.onnx custom metadata (read with onnxruntime 2026-10-27); licence: LICENSE.athlete",
  "joint_names": [
   "left_hip_pitch_joint",
   "left_hip_roll_joint",
