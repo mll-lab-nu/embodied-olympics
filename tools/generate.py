@@ -2135,6 +2135,7 @@ def compose(d, t) -> str:
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
     lines += [f"      {k}: null" for k in FLOAT_ENV]          # the Runner's float mode, passed through when set
+    sim_url = core_taskspec().ENV["SIM_URL"].default    # the seat's match address (the compose service `sim`)
     for s in seats:
         name = "player" if single else f"seat_{s.lower()}"
         lines += [f"  {name}:", "    build:", f"      context: {'.' if single else './seat'}", "    depends_on: [sim]",
@@ -2149,6 +2150,8 @@ def compose(d, t) -> str:
                 lines.append(f"    volumes: [output_{s.lower()}:/app/output]")
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]
         lines += ["    environment:", f"      SEAT: {s}",
+                  f"      SIM_URL: {json.dumps(sim_url)}",     # the match service, as `game` and ro_client reach it:
+                                                               # a program reads it from $SIM_URL (core/taskspec.py ENV)
                   f'      RO_AGENT_SHELLS: "${{RO_AGENT_SHELLS_{s}:-}}"']   # the harness's shell markers (core/client.py;
                                                                              # the runner: players/adapters.toml)
     if il is not None:

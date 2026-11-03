@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0f3aacad448f9148d32ece7531fc9b2fc504906403ff8d0cfb9ab1a39ae8cd2a",
+   "digest": "sha256:dc5dba824fb07a567fe6c35b6accb392a60cb76d4daddff07abb09bb724ae244",
    "in": "official_runtime",
    "ref": "eo-host@0.5.19"
   },
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:a6531c73f6ecd3c7f792dd7bc7c153590e97a88456d74d4d92c19ef292d4c942",
+  "digest": "sha256:5e5144e56539ab9bfc4f8880589b6b2f8640010537646446bea88cc31a1c03f7",
   "path": "instruction.md"
  },
  "private": {
