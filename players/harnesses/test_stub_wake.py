@@ -261,7 +261,7 @@ def test_practice_loop_records_worlds_and_refusals():
             return {"id": f"w{body['seed']}"}
         if a[:2] == ("practice", "step"):
             k = sum(1 for c in calls if c[:2] == ("practice", "step"))
-            return {"now": {"t": 0.5 * k, "ref": {"score": {"us": 0, "them": k // 3}}},
+            return {"now": {"t_sim": 0.5 * k, "ref": {"score": {"us": 0, "them": k // 3}}},
                     "practice_player": {"name": "champion", "acts": k}, "done": k == 4,
                     **({"result": {"winner": "B"}} if k == 4 else {})}
         return {}

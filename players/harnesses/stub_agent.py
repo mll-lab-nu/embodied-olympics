@@ -206,7 +206,7 @@ def practice_loop(opponent: str, seconds: float, n: int, out_dir: str = PRACTICE
                 w["error"] = {k: s.get(k) for k in ("error", "http_status") if k in s} or {"reply": str(s)[:300]}
                 rec["errors"].append(w["error"])
                 break
-            t = now.get("t")
+            t = now.get("t_sim", now.get("t"))       # the realtime status's match time (core/realtime.py)
             if isinstance(t, (int, float)):
                 if w["first_t"] is None:
                     w["first_t"] = t
