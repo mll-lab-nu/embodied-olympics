@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:4e72a7093cf645637ea8c385ee327d4c9a5f09d6620ab797c5e66c93004d5f60",
+   "digest": "sha256:c79897dfd48cb31517d2748b90df3d4ed659e3f4b9f7090df2b9c515ac4bb75a",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -38,21 +38,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:b8004a52f97425018794b87606f79724f835573537a20de4bba63dba5c524a8d",
+   "digest": "sha256:062ed6f42a117d2f868cbe8cb4192f6f737ef16c369f1c0de8c9b37a52c7c202",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3394a9267ff9161a0b2abd0aea3c0aaa69684e71cb4f6239444827656a2c06f9",
+   "digest": "sha256:c1ad6f648f596551fd3068ea2cc2b80debbd8195dfeba9c045d59c0a6bb31aa4",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:8042ce685c80e91ba6321f94e43b1092ba41441becfa3eb2fa80f368013a9b48",
+   "digest": "sha256:b859b1a4fa9effb22c2ef06703062d9edc4454fa3f6aa1f3fa5c1a3d96ae3012",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-11"
   },
   "world_plugin": {
-   "digest": "sha256:ae4b0aaf53ccfb05837eb0a3ade0db479c97c026dc43d7c0a5c844bd1c148bb6",
+   "digest": "sha256:65072d6b1cec635fda2d55894f988cb0db97b66c403eacfa65f0ce4395286ae8",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-11"
   }
@@ -63,7 +63,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:5860b6c59c614219ba54d4cb73101cdd5301547fd020103763a767f63d59dc2a",
+  "digest": "sha256:1a2417cb09afff9a613c028e837c3d54213d7d5de38e436a8780af42a9d196f4",
   "path": "instruction.md"
  },
  "private": {
@@ -123,7 +123,7 @@
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:6fa7c514fbb9e68b3a87f565f03182c5fb3be4958cd4f15e7ce3c7f381cf8b66",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11"

@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9881950deeadb8bd70a98a8f2f14a67377ccff08c71b261d698423457594162d",
+   "digest": "sha256:6ce228188259d317f69eea49e697c1d47f7fae6ad08fc76e33a8a3642da3e7e0",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-7+core-0.4"
   },
@@ -34,12 +34,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:bbeddf4fb87366b8833fe02d53ec2432f88de0665daf5f2dd6991309013f4c93",
+   "digest": "sha256:9dfb5da14db3b9496e7676ca76e8e36c9471e60d78e6873b8ff909cb9d0f8cba",
    "in": "seat_runtime",
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:aefc271a2ff252c6e4298af38452f483fa5e1c67feea215e783097db285ad7e9",
+   "digest": "sha256:075c551f99be72f8a8d5705847704a355b56d76dc37cd0906849bbe7c723def6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "badminton_g1-toolkit@badminton-g1-7+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:3726c181ae53458d4d1a74ebd3f9f2bf1943acff26ecaae7eaa1962dc32ae418",
+   "digest": "sha256:c4f9700150924807acbf6d72854f875299455aa5a3044314e5d0261e31852eb2",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-7+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:33d03a9163ef28711105d17d866e829adc5b0569543e7ae3802181bed5d0b6da",
+   "digest": "sha256:0da45ffaf4efc7a8e7875670dbe000bd2f2c4bfe74aa45135629352565fff0af",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-7+core-0.4"
   }
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2a534094a3968bbcb5e8cb08009efc3b616a476433fb49accc6ab5b3d2a4c00f",
+  "digest": "sha256:c354d1e1d0b72a4b6a86da69a492b58d5a23d5a14be869d295e1e5b620f06d3a",
   "path": "instruction.md"
  },
  "private": {
@@ -112,7 +112,7 @@
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
    "source": "sha256:d3e81075ace2333fa0d860717f82222b39e6c5f0ef2a8f4cbe1f542b5cc51bac",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "badminton-g1-7+core-0.4"

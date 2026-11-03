@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:5ed5fc46e4f41f3e4bd087c92e41856854c0e0f4dff0cc85a3a6d94938024394",
+   "digest": "sha256:e7a331ebe19833f7fe1893b32da33fdcb23f4e113450039165dc86840b051b5a",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-21+core-0.2"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-robot"
   },
   "rules": {
-   "digest": "sha256:0793f2d9c6be0c1476882f2dc4f3b2397611e0f45762165ac8f820150ff3f0b9",
+   "digest": "sha256:585280db2df28b843f9b445b52649bea7ec556d04ae1266e46b1530d89b31e69",
    "in": "seat_runtime",
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4bb99252dad69ec9134d71bd93811bef5d85f25376b167e8e4fbbd64e020c6cc",
+   "digest": "sha256:ba2aa7be7b694ac7fef5fa3346a243d23ec8d84416323310ccae2135382a185b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:acee5b4cb685c877b27391734fb2cedd2de4c54065e94f2707921d88196f3111",
+   "digest": "sha256:58b86ca01abc16357cd9b36c8d05aa6887b638c622c70df31364eb2a60cf244d",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-21+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:faa7b9159d75ce11b6b0f9146269c2984b9a0d9395f61ed9477e3f1a7f05f5de",
+   "digest": "sha256:08273fbece8671fd901443191ba0b18eb471525fdee29b3f25ac72a1a02a9185",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-21+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:64d50331c2446f4a4af86befcfd1ff52daff273c46ecc5886b924c606cf09711",
+  "digest": "sha256:5754ebef949ca02c1ddc5fad554a082d0c3aadf9040c81639ba772b30e1d1ae9",
   "path": "instruction.md"
  },
  "private": {
@@ -107,7 +107,7 @@
   "legacy_task_id": "drone-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:d985d6a6bb46232f4fe49ec580b8232954001dce4a270c936791af2a61d9bbb7",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-21+core-0.2"
