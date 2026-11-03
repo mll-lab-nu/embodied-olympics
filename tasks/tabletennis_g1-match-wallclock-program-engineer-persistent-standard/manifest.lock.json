@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c2c482e50f2e93f38fa8e999a02017ab876dbe67f42222bcef3cf400c03969ad",
+   "digest": "sha256:ac019d460ff75b5378bc66a3c8771927658fa7ed3cc5a28f8fc83dba847c64c6",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:7b8c0889fba855bf3db7cc7f3929d3a56cfb4455d6c0c4b2c2fc23de6b978dfc",
+   "digest": "sha256:3fe1ac013010b225c973506da8dacf36deb938101c3181ee23200f718c93cc18",
    "ref": "tabletennis_g1-judge@g1tt-10+core-0.5"
   },
   "official_runtime": {
@@ -14,27 +14,27 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:42135828c4ea9314f1554d9574d7c373f56743b8bd64af570a89b4f44c95f1ce",
+   "digest": "sha256:b3ac5d3095fc8c96357c7ef54655a0813f7387266a3c8585249577484f66686d",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-10+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:97123f4877dfa3578b15a220d25abe867b70ff5bb1c25997bab7f02904ebd684",
+   "digest": "sha256:7240c352687b627b84a800bc76816d81512e5c46f28a92f696bc7517ab3984e3",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-player@g1tt-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:2c35af3c88f5a8bb166a869735370efd473e11b907e4fe08fc8d9fc7dacf89d3",
+   "digest": "sha256:72e4dfd1991ce82929ae292664815b3a6b503e7506c559ed24bfe871bc92a734",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-10+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:033a89e14cff80718ca6790c640dd0ef0e8038d9a88878c978ca737f7baa2f8a",
+   "digest": "sha256:bc8dcedd904ec9c28b4bd2c20b20f3738b44575a4a072afe389ffdf28cef398c",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "tabletennis-g1-match-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:c77f22597e4ab90e6b6bfcb8fa6941230897d9df499a4fcd3f6982155827a201",
+   "digest": "sha256:3d7261dcb2ea89589e021581c685cebcc4a7a8d70873c3d0711b91a1066c0cec",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:96ede944cd1cd8d5a84f22bd7481ee2d681ace710e3f2b5fc28df6e34c8dae02",
+   "digest": "sha256:f7377b71f6e98915d497611fe8842ac1d81d48554b2f7a7f043099175596dde0",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:78ba76e7500e3f428631300a8611e50f6320c763093fffcf0ea36a559f12dcd6",
+   "digest": "sha256:7e1864068e7610386a283f5e0cabc42a1528d1133969f04985b4704d182037c9",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:4f540f62e07474b71710eacbafa5b16784f1a734a5e62b4c521ecf820be5155a",
+   "digest": "sha256:7d1a1704bd2b4f58116e60a34cd31140a70300822aa07abb793df5819fee5f04",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-10+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:6f4570728cec9dd5d8be34088a0969c670b5235d57b150493ea8f7d5864d60af",
+  "digest": "sha256:7f11c26659ee54919b727bca24750094135835bad5670156e5c1243b7c6b7700",
   "path": "instruction.md"
  },
  "private": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -129,7 +129,7 @@
   "legacy_task_id": "tabletennis_g1-match-wallclock-program-engineer-persistent-standard",
   "plugin_facts": {
    "source": "sha256:b8321b109acffdbe04a05f5a46d4e081e4c39d0360658bbed279c69cb1f3b4ff",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-10+core-0.5"
@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-match-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:1cef686b87cf7bcea99b9258c77cbef91e9ebaaf4fbc6e27e4d55cfe5c43dc44",
+  "digest": "sha256:5d17e0aad1c327487c3b3dad7c506e8cc1c9b457b8f5c2edf915bcb66007207d",
   "path": "taskspec.json"
  }
 }

@@ -202,8 +202,8 @@ prepare_timeout_s = 1800
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with the body holding the robot at the ready pose. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
 video_timeout_s = 1200
 
-[pool]                                # the seat: its track's vCPU budget (framework/task/defaults.toml [seat.cpus]); g1tt-9: cpus = 6
-memory = "16g"
+[pool]                                # the seat: its track's vCPU budget, memory and pids (framework/task/defaults.toml [seat]);
+                                      # g1tt-9: cpus = 6; up to g1tt-10: memory = "16g" (below the Engineer floor 32g, R.2)
 gpus = 1                              # GPU mode (v0.1 1.6, 6 step 5): the Engineer seat's half RTX PRO 6000 ([seat.gpu])
 
 [devworld]                            # the practice world (core/practice.py; sim/devworld.py): public opponents and the declared non-official practice player only
@@ -298,6 +298,9 @@ msaa = 0                              # no multisampling
 formats = ["match"]                   # its program (plugin.OpponentProgram: perception, the striker, the planning) in a
                                       # process of its own on the Engineer seat budget, its view after every step at the
                                       # seat's latencies (Match.platform_observe), its commands received like a seat's acts
+cpus = 6                              # R.5: the measured size (core/platform_seat.py: a real-time match refuses to start when
+                                      # pinned to fewer)
+measured = "PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1-L4, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 vCPU replies p99 23 steps late, 27 dropped, the player won 12/12; at 2 vCPU 5/8; from 4 vCPU the program p99 7-8 ms, replies p99 3-7 steps late and the player 2-3/8 at every size (knee 4, + 2 headroom)"
 
 [machine]                             # for outside users (v0.1 1.1): the fewest world vCPU at which the matches run stably
 min_world_vcpu = "VCPUMIN"            # (x1, L = 2, CPU rendering) and the render config there; never the official setting

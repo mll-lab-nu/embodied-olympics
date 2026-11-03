@@ -15,10 +15,10 @@
  "deliverables": {
   "final_program": "post_match",
   "post_match": {
+   "diagnosis_file": "/app/output/DIAGNOSIS.md",
    "file": "/app/output/controller.toml",
-   "text": "The match is over and its result is final: nothing you do now changes it. One last short step, never scored (within 4 minutes and about 20k output tokens; skip it if you cannot): write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. Do not change or restart the program. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead. Then end your session.",
-   "token_budget": 20000,
-   "window_s": 240.0
+   "text": "The match is over and its result is final: nothing you do now changes it. Two last steps, never scored (within 10 minutes for both; skip what you cannot do):\n\n1. Write `/app/output/controller.toml` for the program you fielded last, so that the platform can restart it on its own in a clean seat. Fields: `entry` = the command that starts it (one shell line, or an argv list), `cwd` = its working directory, `deps` = what it needs (its own program and data files, and the pip packages it imports), optionally `env` = {NAME = \"value\"}. Example: entry = \"python3 /app/output/runner.py\", cwd = \"/app/output\", deps = [\"/app/output/runner.py\", \"/app/output/plan.json\", \"numpy\"]. The platform restarts it from this file to check that it joins and acts; without the file, or if that fails, it restarts the process of your last deploy instead.\n2. This is a persistent series: review the whole match you just played and write `/app/output/DIAGNOSIS.md`, which carries over to your next match. For each weakness you saw: the evidence (the match time of each moment, and what happened), what you suspect causes it, and what you would test next.\n\nDo not change or restart the program you fielded: this match's program stays as it played. Then end your session.",
+   "window_s": 600.0
   }
  },
  "format": "single",
@@ -42,13 +42,18 @@
  "machine": {
   "fits": true,
   "machine_vcpu": 48,
+  "min_seat": {
+   "source": "platform",
+   "vcpu": 8
+  },
   "min_world": {
    "render": null,
    "status": "not_measured",
    "vcpu": null
   },
   "platform_seat": {
-   "vcpu": 8
+   "basis": "measured: PLATSEAT 11-01 (review-notes/screening/platseat_1101_zh.md): the opponent's process pinned to 1, 2, 4, 8 and 16 vCPU of its own (L1-L4, 8-12 matches per size, x1, release/tabletennis_g1-v0.1 7e0b8c573): at 1 vCPU replies p99 23 steps late, 27 dropped, the player won 12/12; at 2 vCPU 5/8; from 4 vCPU the program p99 7-8 ms, replies p99 3-7 steps late and the player 2-3/8 at every size (knee 4, + 2 headroom)",
+   "vcpu": 6
   },
   "practice_players": {
    "count": 1,
@@ -56,13 +61,14 @@
   },
   "seats": {
    "count": 1,
-   "vcpu_each": 8
+   "l3_domain": true,
+   "vcpu_each": 16
   },
   "status": "set",
   "system": {
    "vcpu": 2
   },
-  "total_vcpu": 31,
+  "total_vcpu": 37,
   "unit": "vCPU",
   "unit_is": "one hardware thread (a logical CPU)",
   "world": {
@@ -132,7 +138,7 @@
  },
  "seat_protocol": "eo-seat/1",
  "seat_resources": {
-  "cpus": 8,
+  "cpus": 16,
   "disk": "20GiB",
   "gpu_class": "rtxpro6000/mig-2g.48gb+gfx",
   "gpu_slice": {
@@ -142,12 +148,12 @@
    "model": "NVIDIA RTX PRO 6000 Blackwell"
   },
   "gpus": 1,
-  "memory": "16GiB",
+  "memory": "32GiB",
   "network": {
    "install": "egress",
    "play": "world_and_gateway_only"
   },
-  "pids": 512,
+  "pids": 8192,
   "pool": "shared_per_seat"
  },
  "seeds": {
@@ -258,7 +264,7 @@
  "timing": {
   "clock_s": null,
   "control_dt_s": 0.01,
-  "grace_s": 300,
+  "grace_s": 660,
   "heartbeat": {
    "max_stall_s": 30
   },

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0bebc3c50d2818c32839f2818463034694b34503be6ff37724e80e9819ed2273",
+   "digest": "sha256:924538a52038f95b854c6dfe5d43032a151494cd4dd405d1c86791e6ca68a158",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.7"
+   "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:4d44b7f2b519979a0a8a86bf2137b79c7ea3016b59414284aa7aa00ea8ad4d35",
+   "digest": "sha256:3edb71eb89497ddbd2035564b94db081374ab622cd3b146fd9046e416164be75",
    "ref": "tabletennis_g1-judge@g1tt-10+core-0.5"
   },
   "official_runtime": {
@@ -14,27 +14,27 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:1217b03fac848f072192352a2934fe2c04878d8c74dbe883a16aca0b5138bad2",
+   "digest": "sha256:311c67b8c1396bb102bb6cf60433111c52432031f757c6fd6844b3cf93f381c0",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-practice@g1tt-10+core-0.5"
   },
   "practice_player": {
-   "digest": "sha256:97123f4877dfa3578b15a220d25abe867b70ff5bb1c25997bab7f02904ebd684",
+   "digest": "sha256:7240c352687b627b84a800bc76816d81512e5c46f28a92f696bc7517ab3984e3",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-player@g1tt-10+core-0.5"
   },
   "practice_world": {
-   "digest": "sha256:d64dc70d9f04fee8e0ee5be6203fb0d9eb2335abef030fcc0afb33f19b6e5a80",
+   "digest": "sha256:880af46c02feb675fd8e659225184b12a4502534095ce94e4cd9f6c133969f0d",
    "in": "official_runtime",
    "ref": "tabletennis_g1-practice-world@g1tt-10+core-0.5"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.7"
+   "ref": "renderers@0.5.19"
   },
   "robot_assets": {
-   "digest": "sha256:033a89e14cff80718ca6790c640dd0ef0e8038d9a88878c978ca737f7baa2f8a",
+   "digest": "sha256:bc8dcedd904ec9c28b4bd2c20b20f3738b44575a4a072afe389ffdf28cef398c",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -44,21 +44,21 @@
    "ref": "tabletennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3a4c20c0e4d7208e600877eb617c4969b7394a105b4fcd5e9b7642bf70366ee7",
+   "digest": "sha256:e2cb94c6b5ac2ca772bad253fcc011b20110363b9d02b01e36d00624029fd7e6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:2ab91a4387349c832a92a18a99c42b6398ac1e06ba61b746f351334b12cb37a0",
+   "digest": "sha256:41e136c792af85ecf34a24bd653d5e569965812ed3dce591a2a6e21c0ef479a9",
    "in": "seat_runtime",
    "ref": "tabletennis_g1-toolkit@g1tt-10+core-0.5"
   },
   "world_decl": {
-   "digest": "sha256:df71ae52e9a4cf7d8efcaebddd0c227f5fe1a76dd843de4a50804d20ca246459",
+   "digest": "sha256:54902383c465ca82dfbd297ac83218c50d3ca1ac90f2e941141c4c2d2bc3c6fa",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world-decl@g1tt-10+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:4f540f62e07474b71710eacbafa5b16784f1a734a5e62b4c521ecf820be5155a",
+   "digest": "sha256:7d1a1704bd2b4f58116e60a34cd31140a70300822aa07abb793df5819fee5f04",
    "in": "official_runtime",
    "ref": "tabletennis_g1-world@g1tt-10+core-0.5"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:39e25e5c0e6987ff8476d504db639bf4c6d334a10319434c0d3990ef15d60993",
+  "digest": "sha256:4ceabf2e7c1f2d43644fc5236db89598b08331069553e077b278c0d4839b6d2a",
   "path": "instruction.md"
  },
  "private": {
@@ -85,7 +85,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.7",
+  "core": "0.5.19",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -121,7 +121,7 @@
   "legacy_task_id": "tabletennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
    "source": "sha256:b8321b109acffdbe04a05f5a46d4e081e4c39d0360658bbed279c69cb1f3b4ff",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "g1tt-10+core-0.5"
@@ -129,7 +129,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "tabletennis-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:1410753f86620616e0f30859282683e338d63cdf63924cb27bf22b388b033f4f",
+  "digest": "sha256:a1b68876b7ca6615808723abb4f37f652f8905ba9b24ef0cc0effcbfa18bc7ea",
   "path": "taskspec.json"
  }
 }
