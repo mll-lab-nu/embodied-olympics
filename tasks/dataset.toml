@@ -385,3 +385,23 @@ digest = "sha256:7d5882f227babf9a12e3465d179c61918471f1b3bc46c227edcbac2c891bbd4
 name = "robot-coding-bench/drone-heat-wallclock-program-standard"
 digest = "sha256:5e6bb1141ceb6f7910756590dabfc9c3d48ab28833675be2bfbf859077f732a1"
 
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-persistent-standard"
+digest = "sha256:fee75f74a2ddd7df25e054077ec3fc0bac0f2e5a45ba6e8a7347876627d38495"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:d941dc2bf10acd7a8a7cbfb8b30d7389c7f38b2b9518c3973ae800ebe6e7b776"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-duel-wallclock-program-standard"
+digest = "sha256:a60aae53162f8ce1f62e9beb7aa2f1729218702b337e53f8c18440e9cd18ecef"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-match-wallclock-program-lowlevel-standard"
+digest = "sha256:a4cf0b04b2d36b82b4f5a027314456a9b587f9eb53fa51062f5b48e2a81e0676"
+
+[[tasks]]
+name = "robot-coding-bench/flagfootball-match-wallclock-program-standard"
+digest = "sha256:cf30d271d6545b85e96ab2698a7a22a56997c7716a65f52274e10e6b37040845"
+
