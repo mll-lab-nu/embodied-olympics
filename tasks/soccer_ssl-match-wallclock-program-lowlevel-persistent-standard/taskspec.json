@@ -96,8 +96,7 @@
    "max_worlds": 2,
    "opponents": [
     "none",
-    "practice_player",
-    "champion"
+    "practice_player"
    ],
    "realtime_rehearsal": true
   }

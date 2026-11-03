@@ -1,6 +1,9 @@
-"""soccer_ssl's black-box practice player (sport.toml [devworld.practice_player], practice_player/coach.py): the practice opponent "practice_player" puts the
-coach on the other team of the duel's world; it plays from a seat's observation (state + overhead cameras) through the
-skill level only; its directory is no official file and imports no official module.
+"""soccer_ssl's practice worlds against a black-box practice player (sport.toml [devworld.practice_player]): the practice
+opponent "practice_player" puts the practice player on the other team of the duel's world. Since Chi 11-03 that player
+is TIGERs Sumatra (practice_player/champion.py; tests/test_champion.py); the scripted coach (practice_player/coach.py,
+a screening baseline, never offered) is loaded here in its place (PRACTICE_PLAYER_LOCAL) to check the practice world's
+player interface: it plays from a seat's observation through the skill level only; its directory is no official file
+and imports no official module.
 
 Run: python3 sports/soccer_ssl/tests/test_practice_player.py [name ...]   (in the sport's image: mujoco, numpy, Pillow)"""
 
@@ -65,6 +68,11 @@ def test_practice_player_plays_practice_world():
     from core import practice, taskspec
     os.environ["PRACTICE_PLAYER_LOCAL"] = "coach:Coach"
     taskspec.reset()
+    decl_of = practice.practice_player_decl
+    # the coach in the declared practice player's place (Sumatra, the Engineer level every 2 steps): its own level and
+    # timing, the skill level every 5 control steps
+    practice.practice_player_decl = lambda decl, name=None: (
+        None if decl_of(decl, name) is None else {**decl_of(decl, name), "level": "high", "every": 5})
     try:
         w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 2, first="opponent")
         assert w.mine == ("A",) and w.pp_seats == ("B",), (w.mine, w.pp_seats)
@@ -86,6 +94,7 @@ def test_practice_player_plays_practice_world():
         assert coach.ball.p is not None
         w.close()
     finally:
+        practice.practice_player_decl = decl_of
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
         taskspec.reset()
 
