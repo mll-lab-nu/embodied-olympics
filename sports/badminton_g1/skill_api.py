@@ -146,12 +146,18 @@ STANCE = {"stance": {
     "left": {"type": "vector", "len": 2, "optional": True,
              "doc": "the same for your left service court (-X < x < 0); null: back to the spot"}}}
 LOW_SCHEMA.update(STANCE)
+# badminton-g1-8 (BWF Law 6, D7): the toss's winner chooses to serve or receive first; at both layers
+SERVICE = {"service": {
+    "choice": {"type": "string", "doc": "serve or receive: the toss's winner's choice (state.serve.toss.won), before "
+                                        "the first point's serve opens (state.serve.toss.choose_until_s); once; "
+                                        "without it the winner serves first"}}}
+LOW_SCHEMA.update(SERVICE)
 
 
 def low_describe() -> dict:
     return {"commands": LOW_SCHEMA, "rate_hz": 100, "max_rows": MAX_ROWS, "groups": dict(GROUP_WIDTH),
             "given": "every joint is your program's from the moment the robot is placed (commands: plan, toss, "
-                     "stance, none)",
+                     "stance, service, none)",
             "execution": "each row is the robot's target from the next 10 ms control step (the last row stays the "
                          "goal until your next plan); saturated, never refused, at the joint ranges and at each "
                          "joint's speed limit from the previous step's target (qd at the speed limits, tau at "

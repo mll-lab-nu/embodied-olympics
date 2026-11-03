@@ -1027,3 +1027,91 @@ def test_twinstroke_practice_player():
         assert all(np.isfinite(body["q"][0]))
     assert pl.active and pl.tstats["takeovers"] == 1 and pl.thr[TS.PLAN_Z, 2] > 0
     assert sorted(ts)[len(ts) // 2] < 0.005             # the median control call (the first holds the descent)
+
+
+def test_toss_for_service_follows_law_6():
+    """badminton-g1-8 (BWF Law 6, D7): the toss is drawn from the match seed, not the seat: over seeds each side wins
+    it, the same seed gives the same toss, the two orders of a seed mirror it; the winner serves unless it chooses to
+    receive (service, before the first serve opens; once; only the winner); practice worlds have no toss."""
+    for fmt, named in (("duel", "A"), ("match", "A")):
+        won = {}
+        for seed in range(1, 41):
+            m = SPORT.build(cfg(fmt, seed=seed))
+            w = m.names[m.g.coin["winner"]]
+            won[seed] = w
+            assert m.g.first == m.g.coin["winner"] and m.g.leg["server"] == m.g.coin["winner"]   # default: it serves
+            assert m.names[m.g.coin["winner"]] == SPORT.build(cfg(fmt, seed=seed)).names[
+                SPORT.build(cfg(fmt, seed=seed)).g.coin["winner"]]                               # same seed, same toss
+            if fmt == "duel":                                        # the other order of the seed: the other side
+                assert SPORT.build(cfg(fmt, seed=seed, first="B")).names[
+                    SPORT.build(cfg(fmt, seed=seed, first="B")).g.coin["winner"]] != w
+        assert len(set(won.values())) == 2, (fmt, won)               # both outcomes over seeds
+        assert 10 <= sum(v == named for v in won.values()) <= 30, (fmt, won)
+    # the winner chooses to receive: the other side serves, both robots placed again (the first point anew)
+    seed = next(s for s in range(1, 41) if SPORT.build(cfg("duel", seed=s)).g.coin["winner"] == 0)
+    m = SPORT.build(cfg("duel", seed=seed))
+    g = m.g
+    assert g.serve_view(0)["toss"]["won"] and not g.serve_view(1)["toss"]["won"]
+    assert "rejected" in m.apply("B", {"type": "service", "choice": "serve"})           # not the winner's
+    run_until(m, lambda m: m.k >= 20, platform=False)
+    r = m.apply("A", {"type": "service", "choice": "receive"})
+    assert r["toss"]["first_server"] == "opponent" and g.first == 1 and g.leg["server"] == 1, r
+    assert len(g.legs) == 1 and g.leg["ready"] == g.k + C.READY_STEPS                    # the first point anew
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "serve"})           # once
+    assert g.serve_view(1)["toss"] == {"won": False, "choice": "receive", "first_server": "you"}
+    # too late: once the first point's serve opened, the winner serves
+    m = SPORT.build(cfg("duel", seed=seed))
+    run_until(m, lambda m: m.k >= m.g.leg["ready"] + 1, platform=False)
+    assert "rejected" in m.apply("A", {"type": "service", "choice": "receive"}) and m.g.first == 0
+    # parsing at both layers; practice worlds (they name who serves first) have no toss
+    for level in ("high", "low"):
+        m = SPORT.build(cfg("duel", level=level, seed=seed))
+        layer = SPORT.action_layer(level)
+        assert layer.parse("A", {"type": "service", "choice": "receive"}, m, None)["choice"] == "receive"
+        assert refused(lambda: layer.parse("A", {"type": "service", "choice": "end"}, m, None))
+    pc = SPORT.practice_config(cfg("duel"), "A", "practice_player", 4, None)
+    assert SPORT.build(pc).g.coin is None
+
+
+def test_practice_world_draws_the_match_camera():
+    """core 0.5.21 (PCAM 11-03): with the task's every-step camera (sensors.delivery every_step) a practice world serves
+    the match's observation: one frame of the two head cameras side by side (2 x 480 x 360, the match's image), the
+    frame of step k - L (L = the declared latency, 2) with its available step k. Before, it drew the request model's
+    4 frames per camera (1920 x 720). A duel task's machine world (opponent none: one seat) keeps the duel's keys."""
+    import base64
+    import io
+    import os
+    from PIL import Image
+    from core import practice, taskspec
+    ts = Path(PLUGIN).parents[2] / "tasks" / "badminton_g1-duel-program-lowlevel-standard" / "taskspec.json"
+    old = os.environ.get("RO_TASKSPEC")
+    os.environ["RO_TASKSPEC"] = str(ts)
+    taskspec.reset()
+    try:
+        cams = json.loads(ts.read_text())["sensors"]["cameras"]
+        L = int(cams[0]["latency_steps"])
+        for opp, c in (("none", cfg("match", level="low")), ("none", cfg("duel", level="low")),
+                       ("self", cfg("duel", level="low"))):
+            w = practice.PracticeWorld(PLUGIN, c, "A", opp, 3)
+            try:
+                assert w.m.camera_model == "stream"
+                w.step({"n": 7})
+                r = w.observe({"seat": "A"})
+                o = r["observation"]
+                assert ("opponent_level" in r["now"]) == (c.format == "match"), (opp, c.format)   # the format's keys
+                img = Image.open(io.BytesIO(base64.b64decode(o["image_png_b64"])))
+                assert img.size == (sum(x["width"] for x in cams), cams[0]["height"]), (opp, img.size)
+                k = w.m.k
+                assert o["view_steps"] == [k - L] and o["latency_steps"] == L, (opp, o["view_steps"], k)
+                assert [f["available_step"] for f in o["frames"]] == [k, k] and o["image_layout"] == P.IMAGE_LAYOUT_STREAM
+            finally:
+                w.close() if hasattr(w, "close") else None
+        for fmt in ("match", "duel"):            # a practice-player world (two robots) keeps its task format's keys
+            m = SPORT.build(SPORT.practice_config(cfg(fmt, level="low"), "A", "practice_player", 4, None))
+            assert ("opponent_level" in m.observe("A")) == (fmt == "match"), fmt
+    finally:
+        if old is None:
+            os.environ.pop("RO_TASKSPEC", None)
+        else:
+            os.environ["RO_TASKSPEC"] = old
+        taskspec.reset()
