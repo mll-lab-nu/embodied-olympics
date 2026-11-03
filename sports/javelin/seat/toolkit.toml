@@ -10,7 +10,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "2.0.0"   # 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
+version = "2.0.1"   # 2.0.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 2.0.0 (2026-11-01, v0.1 1.6, the user 10-31): no walking policy ([seat.low] policies = []): none of the walkers' code, parameters or weights, no walk command; 1.0.1 (2026-10-30): the walkers' code and parameters in their own files (unitree_walk.py, *.toml), none in body.py / body.toml; was
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -267,11 +267,11 @@ license = "the repository's"
 [[tools]]
 name = "gpu_rl"
 kind = "library"
-version = "0.1.0"
+version = "0.2.0"
 file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
-sha256 = "4a41d6f338fb5b70b521de1c68fb9c4ecd3078522568a7c17acb6be27dd67fd9"
-api = ["TwinEnv(twin) (rsl_rl VecEnv)", "WalkTask(twin) (an example task)", "runner(env, log_dir, iters)", "export(runner, env, path)", "python -m bodies.gpu.rl --model M --chain C --envs 4096 --iters 300 --out DIR"]
+sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
+api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 module = "bodies.gpu.rl"
 license = "the repository's"
 
