@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8ee6b5797ae98651cb251807fa08a3952b334a0faa726d94c46e54f93d85701f",
+   "digest": "sha256:b59340f1ea5367d8634eedaf95533cb5008f5ffcb17de9ebccb71e10989297d4",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.20"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.20"
   },
   "practice_world": {
-   "digest": "sha256:78c925f7af834d2b2e43effd3edeba37e712c07ffed1b4ad74532ba0c2711e81",
+   "digest": "sha256:0ee43f1b7710d45d7979a002370c44961f2b01aece22446284df78888fa05ee9",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.20"
   },
@@ -44,11 +44,11 @@
    "ref": "tennis-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bfc87c03744d19ddf6eafe98291b01cf789c2aa491c2d8480a6de16a277f127f",
+   "digest": "sha256:9f1225da7b6cae926277247a7286f1e8a35b0ebe69ce6ffd933af3fc42dee29f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:79452425793292fa63ef1eef10aa629f6eab60d71fec6654ea6c77fd0f1d3f9f",
+   "digest": "sha256:c10c69720ecf9e1eac13662646f2c34ff76fbb99105532ecda015a8f9356c3e4",
    "in": "seat_runtime",
    "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.20"
   },
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:6e7498d1423a7183b80e8bd1e344a27368502eb749f75a37b73cdf7b3d150566",
+   "digest": "sha256:0faec98858136612488a1aa62a4729d989bc461626d60202693775024abfd9e4",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-8+core-0.5.20"
   }
@@ -109,7 +109,7 @@
   },
   "legacy_task_id": "tennis_g1-duel-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:b76b9b1f5fea60f7782364737b56aa1c0bf5b769a82c3c086c037c4ae9bb5af4",
+   "source": "sha256:5619eeba17a8817cba5e850ad5d9e46404e09da1ba6c25fd8847c62c642ba0a5",
    "stale": null
   },
   "resolver": "framework.task.lock",

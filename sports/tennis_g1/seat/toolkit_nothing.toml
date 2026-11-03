@@ -101,7 +101,7 @@ file = "/opt/robot/lib/bodies/gpu/rl.py"
 source = "../../bodies/gpu/rl.py"
 sha256 = "ca945ff4186a919c04d1e151c0e023776f26c4995a0d0fa0b94cd5655ec5d9e2"
 version = "0.2.0"
-api = ["TwinEnv(twin) (rsl_rl VecEnv; no task: observations, rewards, terminations and resets are the caller's)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
+api = ["TwinEnv(twin) (rsl_rl VecEnv; it holds no task)", "runner(env, log_dir, iters)", "export(runner, env, path)"]
 
 [[tools]]
 name = "gpu_mjlab"

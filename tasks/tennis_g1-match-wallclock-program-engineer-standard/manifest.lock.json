@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:12b74749e157731778811fbf8f0fafe58c85a537e94b1add7f9f2da7206df075",
+   "digest": "sha256:88b029aebb690b884849296c6232e4c8c5dea5f0e9a42936781d4c4e4fc6fe43",
    "in": "seat_runtime",
    "ref": "tennis_g1-practice@tennis_g1-8+core-0.5.20"
   },
@@ -24,7 +24,7 @@
    "ref": "tennis_g1-practice-player@tennis_g1-8+core-0.5.20"
   },
   "practice_world": {
-   "digest": "sha256:b84cb39d4802bbb4b0fc80afa5a9ebc55b5f20617d70147f0b6c010618e4afc6",
+   "digest": "sha256:855cd161abd8a0eb98e21fb0224b7cd5924834fe00777eda88290b8554d7cd2d",
    "in": "official_runtime",
    "ref": "tennis_g1-practice-world@tennis_g1-8+core-0.5.20"
   },
@@ -44,11 +44,11 @@
    "ref": "tennis-g1-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7193f4425dc5d3c439339ce3c58ae434e9cb8d2c9c4b4064650481f29352c45e",
+   "digest": "sha256:798b23c1db242f6ce72681347edfb3b1e7442a8a5afe0068f58cb33b036e6119",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:fe1346c37cdd1a6ae4d24368f9383f13b1a6435e061d3186a72910cfcc328d98",
+   "digest": "sha256:3a0a63b52c334e58f2467e550c5563addcd6af2f5164dfdc2799ced461f08b3b",
    "in": "seat_runtime",
    "ref": "tennis_g1-toolkit@tennis_g1-8+core-0.5.20"
   },
@@ -58,7 +58,7 @@
    "ref": "tennis_g1-world-decl@tennis_g1-8+core-0.5.20"
   },
   "world_plugin": {
-   "digest": "sha256:6e7498d1423a7183b80e8bd1e344a27368502eb749f75a37b73cdf7b3d150566",
+   "digest": "sha256:0faec98858136612488a1aa62a4729d989bc461626d60202693775024abfd9e4",
    "in": "official_runtime",
    "ref": "tennis_g1-world@tennis_g1-8+core-0.5.20"
   }
@@ -118,7 +118,7 @@
   },
   "legacy_task_id": "tennis_g1-match-wallclock-program-engineer-standard",
   "plugin_facts": {
-   "source": "sha256:b76b9b1f5fea60f7782364737b56aa1c0bf5b769a82c3c086c037c4ae9bb5af4",
+   "source": "sha256:5619eeba17a8817cba5e850ad5d9e46404e09da1ba6c25fd8847c62c642ba0a5",
    "stale": null
   },
   "resolver": "framework.task.lock",
