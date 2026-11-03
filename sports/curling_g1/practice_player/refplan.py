@@ -725,7 +725,7 @@ def _aim(tx, ty, v_at, spin, kd):
     return _AIMS[key]
 
 
-def shots(stones, team, fgz, last, kd, level="mine"):
+def shots(stones, team, fgz, last, kd, level="mine", fine=False):
     """Candidate shots [(kind, (speed, angle, spin))] of `team` (0 = me, 1 = them), both spins, and a throw-away.
     level "mine": draws around the button, guards (not with the end's last stone), and at each stone in play hits
     (off-centre for rolls and doubles, from a tap to a firm takeout), a freeze in front of it and draws behind it.
@@ -736,11 +736,17 @@ def shots(stones, team, fgz, last, kd, level="mine"):
     if not last:
         tg += [("guard", (x, TEE_Y + y), 0.0) for x, y in GUARD_SPOTS]
     if level == "mine":
+        offs, vas = ((-0.14, -0.1, -0.05, 0.0, 0.05, 0.1, 0.14), (0.5, 0.8, 1.2, 1.6, 2.1, 2.6)) if fine else \
+            ((-0.1, 0.0, 0.1), (0.8, 1.6, 2.6))              # fine: the practice player, its draw cancelled
         for x, y, t in stones:
             tg += [("freeze", (x, y - 2 * R - 0.02), 0.0), ("tap", (x, y), 0.3)]
+            if fine:
+                tg += [("freeze", (x + dx, y - 2 * R - 0.02), 0.0) for dx in (-0.08, 0.08)] + [("tap", (x, y), 0.6)]
             if y < TEE_Y - HOUSE_R:
                 tg += [("around", (x, y + 1.0), 0.0), ("around", (x, TEE_Y), 0.0)]
-            tg += [("hit", (x + off, y), va) for off in (-0.1, 0.0, 0.1) for va in (0.8, 1.6, 2.6)]
+                if fine:
+                    tg += [("around", (x + dx, y + 0.6), 0.0) for dx in (-0.15, 0.15)]
+            tg += [("hit", (x + off, y), va) for off in offs for va in vas]
     else:
         other = sorted((dist_tee(x, y), x, y) for x, y, t in stones if t != team)
         for d, x, y in other:
@@ -794,7 +800,7 @@ def search(stones, fgz, kd, c):
     def bonus(st1):                                  # my stone in play and nothing else moved: the ice learns from it
         return info if len(st1) == len(stones) + 1 and st1[:-1] == stones else 0.0
 
-    cand = shots(stones, 0, fgz, last, kd)
+    cand = shots(stones, 0, fgz, last, kd, fine=bool(c.get("fine")))
     one = []
     for kind, s in cand:
         st1 = model_throw(stones, 0, s, fgz, kd)
