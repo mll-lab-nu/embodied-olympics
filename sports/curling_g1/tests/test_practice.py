@@ -53,11 +53,12 @@ def test_exploit_practice_world_public_only():
     import re
     from core import spec as spec_mod
     from core.observe import filter_fields
-    # the declaration: none and self, no practice player (a turn sport), no scripted level for any task (the framework's release
-    # check, framework/task/practice.py, and the package's import boundary, tools/gen_package.py, run on the tasks)
+    # the declaration: none, our practice player (a non-official black box: test_practice_player) and self, no scripted
+    # level for any task (the framework's release check, framework/task/practice.py, and the package's import boundary,
+    # tools/gen_package.py, run on the tasks)
     dw = DECL["devworld"]
-    assert dw["opponents"] == ["none", "self"] and "practice_player" not in dw
-    assert dw["opponents_by_format"] == {"match": ["none"], "duel": ["self"]}   # each world has its task's shape
+    assert dw["opponents"] == ["none", "practice_player", "self"] and dw["practice_player"]["official"] is False
+    assert dw["opponents_by_format"] == {"match": ["none", "practice_player"], "duel": ["practice_player", "self"]}
     assert not [x for x in dw["opponents"] if re.match(r"^L\d+$", x) or x in ("opponent", "boss", "reference")]
     assert dw["levels"] == ["low"] and {t["action_level"] for t in DECL["tasks"]} == {"low"}   # Engineer only
     pk = DECL["package"]
@@ -65,13 +66,14 @@ def test_exploit_practice_world_public_only():
               "calibration.json", "slide_pose.json"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
     # config: the practice seed, no level; scripted levels, the BOSS and anything else refused
-    for opp, fmt, seats in (("none", "match", ("A",)), ("self", "duel", ("A", "B"))):
+    for opp, fmt, seats, mine in (("none", "match", ("A",), ("A",)), ("self", "duel", ("A", "B"), ("A", "B")),
+                                  ("practice_player", "duel", ("A", "B"), ("A",))):
         cfg = SPORT.practice_config(L2, "A", opp, 7212, None)
         assert (cfg.format, cfg.seats, cfg.seed, cfg.level) == (fmt, seats, 1_007_212, None), cfg
-        assert SPORT.practice_seats(cfg, "A") == seats
+        assert SPORT.practice_seats(cfg, "A", opponent=opp) == mine
         m = SPORT.build(cfg)
         assert m.g.opponent is None and m.g.kd != SPORT.build(L2).g.kd
-    for bad in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "practice_player"), (1, "opponent"), (1, "reference"),
+    for bad in ((1, "L1"), (1, "L2"), (1, "L3"), (1, "L4"), (1, "boss"), (1, "opponent"), (1, "reference"),
                 (-1, "none"), (1_000_000, "none"), (True, "none"), (3.0, "none")):
         try:
             SPORT.practice_config(L2, "A", bad[1], bad[0], None)
@@ -88,7 +90,7 @@ def test_exploit_practice_world_public_only():
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
             "c = MatchConfig(sport='curling_g1', format='match', seats=('A',), seed=7404, action_level='low', level=4)\n"
-            "for opp in ('none', 'self'):\n"
+            "for opp in ('none', 'self', 'practice_player'):\n"
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None))\n"
             "    lay = S.action_layer('low')\n"
             "    s = m.to_move()\n"
@@ -160,6 +162,79 @@ def test_exploit_practice_world_public_only():
     truth = w.truth_of()
     assert truth["kd"] == w.m.g.kd and set(truth["last_release"]) == {"0" if s0 == "A" else "1"}, truth
     w.close()
+
+
+def test_practice_player():
+    """Opponent practice_player: the duel world, your seat against our practice player (practice_player/player.py, in
+    process: PRACTICE_PLAYER_LOCAL), which plays its turns inside /new and /step at the low level, as a seat: a G1
+    delivery with a handle turn (a spin, no delivery fault); framework/task/practice.py finds no problem (not official,
+    no official module or file). Its mode (/new scene {"practice_player": MODE}): strong by default, its own seat's
+    state carries its truth (the practice ice's kd, the stones in play, its own next draw), never yours; l1 gets the
+    mode only; another mode, or the key with another opponent, is refused. A duel seat B gets seat A's practice player."""
+    from core import practice as P, taskspec
+    from framework.task import practice as task_practice
+    assert task_practice.practice_player_problems("curling_g1", DECL) == []
+    nd = DECL["devworld"]["practice_player"]
+    assert (nd["player"], nd["level"], nd["toolkit"], nd["files"], nd["truth_state"]) == (
+        "player:Player", "low", True, ["curling.py"], True)
+    sys.path.insert(0, str(HERE / "practice_player"))
+    os.environ["PRACTICE_PLAYER_LOCAL"] = nd["player"]
+    taskspec.reset()
+    try:
+        low = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7212, first="A", action_level="low")
+        w = P.PracticeWorld(PLUGIN, low, "A", "practice_player", 5, first="opponent")
+        assert w.mine == ("A",) and w.pp_seats == ("B",) and w.pp_info["acts"] == 1 and w.on_turn == "A"
+        deliver = {"type": "deliver", "accel": [9.1] * 14 + [3.6], "angle": 1.0, "release_s": 3.3}
+        for i in range(2):
+            r = w.step({"acts": [deliver]})
+            assert "error" not in r["results"][0] and "waiting_for" not in r, r
+            assert r["practice_player"] == {"name": "practice_player", "seats": ["B"], "acts": 2 + i, "refused": 0,
+                                            "faults": 0}, r["practice_player"]
+            theirs = [h for h in r["now"]["throws_since_your_last"] if h["by"] == "opponent"]
+            assert len(theirs) == 1 and theirs[0]["spin"] in ("ccw", "cw"), theirs
+            assert not any("delivery fault" in x for x in theirs[0]["removed_why"]), theirs
+            assert "practice_player" not in r["now"] and "practice_player" not in w.pp_view("A")["state"]
+            mine = w.pp_view("B")["state"]["practice_player"]
+            truth = w.truth_of()
+            assert mine["mode"] == "strong" and mine["truth"]["kd"] == truth["kd"], mine
+            assert sorted((round(t["x"], 6), round(t["y"], 6)) for t in mine["truth"]["stones"]) == sorted(
+                (round(t["x"], 6), round(t["y"], 6)) for t in truth["stones"])
+            assert mine["truth"]["noise"] == [float(z) for z in w.m.g._noise(1)], mine    # its own next draw
+        assert next(iter(w.pp.players.values())).mode == "strong"
+        w.close()
+        w = P.PracticeWorld(PLUGIN, low, "A", "practice_player", 5, first="opponent", scene={"practice_player": "l1"})
+        r = w.step({"acts": [deliver]})
+        assert r["practice_player"]["acts"] == 2 and r["practice_player"]["faults"] == 0, r["practice_player"]
+        assert w.pp_view("B")["state"]["practice_player"] == {"mode": "l1"}
+        assert next(iter(w.pp.players.values())).mode == "l1"
+        w.close()
+        for opp, scene in (("practice_player", {"practice_player": "boss"}), ("none", {"practice_player": "l1"})):
+            try:
+                P.PracticeWorld(PLUGIN, low, "A", opp, 5, scene=scene)
+            except P.Refused:
+                continue
+            raise AssertionError(f"{opp} {scene} was not refused")
+        duel = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+        w = P.PracticeWorld(PLUGIN, duel, "B", "practice_player", 6, first="you")
+        assert w.mine == ("B",) and w.pp_seats == ("A",) and w.pp_info["acts"] == 0 and w.on_turn == "B"
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+
+
+def test_practice_player_planner():
+    """Mode strong's planner (practice_player/refplan.py) is the reference player's (builtin_players.py): the same
+    shot on the same stones, ice and match state."""
+    sys.path.insert(0, str(HERE / "practice_player"))
+    import builtin_players as B
+    import refplan
+    stones = [(0.1, 38.2, "red"), (-0.5, 37.9, "yellow"), (0.3, 35.0, "red"), (0.9, 39.1, "yellow")]
+    for kd, k in ((0.85, 4), (1.05, 9)):
+        ctx = {"hammer": True, "k": k, "left_me": 5 - (k + 1) // 2, "left_opp": 5 - k // 2, "d": -1, "end": 2,
+               "ends": 4, "tie": 0.5, "kd_sd": 0.0, "kd_fits": 99, "opp_noise": B.NOISE_ME}
+        assert refplan.plan(stones, "yellow", False, kd, dict(ctx))[:3] == B.plan(stones, "yellow", False, kd,
+                                                                                dict(ctx))[:3]
 
 
 def test_termination_bound():
