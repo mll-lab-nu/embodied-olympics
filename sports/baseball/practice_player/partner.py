@@ -732,27 +732,33 @@ class Partner:
                 "q": self.variants[vi]["rows"].tolist(), "k0": int(k0)}
 
     def running(self, g, robots) -> list:
-        """The runners: the batter-runner to first, a forced runner to the next base, one that must retouch back;
+        """The runners, the lead runner first: the batter-runner to first, a forced runner to the next base, one that
+        must retouch back, another to the next base while the ball is far from it and the runners ahead leave it;
         each goal once (the navigator stands it there)."""
         out = []
-        runners = g.get("runners") or []
+        runners = sorted(g.get("runners") or [], key=lambda r: -int(r["base"]))
         live = g.get("phase") == "live" and (g.get("batted") is not None   # a batted ball, or a batter-runner
                                              or any(int(r["base"]) == 0 for r in runners))   # (a dropped third strike)
+        ends: set = set()                                 # the bases the runners ahead will hold
         for r in runners:
             name = r["name"]
-            if name not in robots or robots[name].get("fallen"):
-                continue
             base = int(r["base"])
+            if name not in robots or robots[name].get("fallen"):
+                ends.add(base)
+                continue
             goal = None
             if r.get("must_retouch") and base >= 1:
                 goal = base
             elif live and (r.get("forced") or base == 0) and g.get("batted") != "caught" and base < 4:
                 goal = base + 1
-            elif live and g.get("batted") == "fair" and 1 <= base < 4 and self.ball_far(base + 1):
-                goal = base + 1                           # the next base while the ball is far from it (at time a
-                                                          # runner off its base goes back: D6; only a tag or a force
-                                                          # puts it out)
-            if goal is None or self.goals.get(name, (None,))[-1] == goal:
+            elif live and g.get("batted") == "fair" and 1 <= base < 3 and self.ball_far(base + 1) and \
+                    base + 1 not in ends or live and g.get("batted") == "fair" and base == 3 and self.ball_far(4):
+                goal = base + 1                           # the next base while the ball is far from it and no runner
+                                                          # ahead holds it (at time a runner off its base goes back,
+                                                          # D6, and the following of two on one base is out)
+            held = self.goals.get(name, (None,))[-1]
+            ends.add(goal if goal is not None else held if held is not None else base)
+            if goal is None or held == goal:
                 continue
             x, y = self.field.bases[goal]
             self.goals[name] = (x, y, goal)               # (the batter-runner: on through first, steer)
