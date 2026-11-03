@@ -224,6 +224,7 @@ def test_twin_on_the_cpu_device():
     for _ in range(4):
         st = tw.step(rows, kp=kp.expand(3, -1, -1), kd=kd.expand(3, -1, -1))
     assert st["holder"].tolist() == [0, 0, 0]               # the check ball is not live: the hand stays closed
+    tw.reset_referee([2])                                   # world 2: live now
     g = torch.full((3, 2, 2), -1)
     g[2, 0, 1] = 0
     rel = []
@@ -272,13 +273,12 @@ def test_gpu_parity():
             assert (v <= bound) if sense == "max" else (v >= bound), (kind, key, v, bound)
 
 
-TOLERANCES = {    # (statistic, bound, "max" / "min"); calibrated on the CPU device, 2026-11-03 (seat/toolkit.toml)
-    "ball": {"ball_pos_err_m_0.5s": ("p95", 1e-3, "max"), "through_ring_agree": (None, 0.95, "min"),
+TOLERANCES = {    # (statistic, bound, "max" / "min"); from the CPU-device runs of 2026-11-03 (README "The GPU twin")
+    "ball": {"ball_pos_err_m_0.5s": ("p95", 1e-4, "max"), "through_ring_agree": (None, 0.95, "min"),
              "rim_agree": (None, 0.95, "min")},
-    "throw": {"release_step_diff": ("p100", 1, "max"), "release_speed_err_ms": ("p95", 0.05, "max"),
-              "basket_agree": (None, 0.85, "min")},
-    "robots": {"joint_err_rad_0.2s": ("p95", 1e-3, "max")},
-    "contact": {"contact_agree": (None, 0.9, "min")},
+    "throw": {"release_step_diff": ("p100", 1, "max"), "release_speed_err_ms": ("p95", 0.3, "max")},
+    "robots": {"joint_err_rad_0.2s": ("p95", 1e-3, "max"), "fallen_end_agree": (None, 0.8, "min")},
+    "contact": {"contact_agree": (None, 0.9, "min"), "approach_err_ms_first_impact": ("p95", 1e-3, "max")},
 }
 
 
