@@ -1,6 +1,6 @@
 """A turn-protocol game against a platform side, for the turn platform seat (core/platform_seat.py TurnSeat; our
-branch): format `match` has one seat A against the scripted side P, which answers inside A's action (as a curling
-match's scripted team does). Each A move adds v to A's score; P then adds its program's answer, a function of the
+branch): format `match` has one seat A against the scripted side P, which answers inside A's action (as a scripted
+team of a turn sport does). Each A move adds v to A's score; P then adds its program's answer, a function of the
 state (and of the level) only, so a program in its own process plays the in-process match. TURNS moves each."""
 import copy
 import os
