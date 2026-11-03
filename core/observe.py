@@ -16,7 +16,9 @@ generator; renderers/presentation.players_scene): the same kinematics, finer vis
 scene is refused (spectators only)."""
 from __future__ import annotations
 
+import base64
 import copy
+import pickle
 import struct
 import zlib
 from pathlib import Path
@@ -304,4 +306,10 @@ class CameraWorker:
         """Any job of the core's camera worker: a reply job (frames) or an observation (state + cameras)."""
         if "frames" in job:
             return self.draw_frames(job)
-        return self.draw(job["state"], job["cams"], job.get("columns", 2))
+        out = self.draw(job["state"], job["cams"], job.get("columns", 2))
+        if job.get("b64") and out.get("png"):
+            # X1RT 11-02 (a stream frame, core/realtime.py take_frames): the image's base64 text made here, in the
+            # camera worker, and sent out of band (core/workers._send): the world's process neither encodes it nor
+            # copies it (a 2 MB image cost that process ~10 ms of the GIL: base64, its str and the JSON scan)
+            out["png_b64"] = pickle.PickleBuffer(base64.b64encode(out.pop("png")))
+        return out
