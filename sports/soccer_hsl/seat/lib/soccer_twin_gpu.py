@@ -20,8 +20,7 @@ pairs, each robot's contact bits) with the robots this twin fields; the ball's r
 match applies it every physics step (soccer.World._rolling_resistance). Every robot (team A attacks +x, team B -x;
 world frame) takes one row of joint targets per 20 ms control step through the match's chain (the robot's chain JSON,
 once per robot): the row limiter, the 20 ms action latency, the platform's PD every 5 ms, the vendor's torque-speed
-curves and torque limits. The rows of team B's robots are whatever the caller gives: the same policy (self-play), another
-one, or fixed targets.
+curves and torque limits. The rows of team B's robots are the caller's, as are team A's.
 
 state(): torch tensors, num_envs first, robots second (the order of tw.robots):
   joint_pos, joint_vel, row (num_envs, R, n_joints); trunk_pos, trunk_quat (wxyz), trunk_vel (world), trunk_ang_vel

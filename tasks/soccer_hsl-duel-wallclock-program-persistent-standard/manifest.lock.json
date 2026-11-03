@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0516c1566eaba11b6b31e589b3359c200ff70cbbea198452affd5bf67bc793c2",
+   "digest": "sha256:da3f51a19fad782d0cabe26b3fe6f499ef16526389c6fca42c8bd3f9f1596882",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:289ff946ad92a9127acc781cad1ae0dfc8e30affbc8f6afb427c5514dfd6370c",
+   "digest": "sha256:8f36a786033a89b6b59bf93f7698f69b29eedc5afcf5860c91e9f0b51753e179",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9a9c36f93200b66ec7f0f3ee85c94e8bd2d90da90c6bd4af6d70d929fc96ab80",
+  "digest": "sha256:42bc4b5cc6502e36b4451408918f9a4a70db0b5e98a9067aacbb7d8da55c4185",
   "path": "instruction.md"
  },
  "private": {
@@ -103,7 +103,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:139e138d2ac7213d507ea935370fab66c6a29ab87b3fffe112c1788ada065c0c",
+   "source": "sha256:31e6169d03a7b29d0794822ba10c0f2a1d04353c1c9ee21fa4f22fa8ce1a32e8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

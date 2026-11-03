@@ -34,21 +34,21 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0f3289526a6d47fd080e64788707f9c5a9bd219ee82480a4c5cb627159c85567",
+   "digest": "sha256:8f5c74fa1e7e2b2c8ded20d0cbc8489e0cd593dfaf9fb1827e08e0a10e202ce4",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:277020eace2848844e8845b0c72544289954ff6751a4fe83525174d76a185791",
+   "digest": "sha256:25798489a001ba8a1d9da228cd127bb2e431aeef146b59e6024a77cf658427db",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-17+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:5426d774e1cfe75417d0d410dd9cd2563f01f06bb2431deae118ac15c8e417d2",
+   "digest": "sha256:627aa2db71539a9798a11e759b3c825cb9ba6ff2ba1bcd764e3192d69003e06d",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:289ff946ad92a9127acc781cad1ae0dfc8e30affbc8f6afb427c5514dfd6370c",
+   "digest": "sha256:8f36a786033a89b6b59bf93f7698f69b29eedc5afcf5860c91e9f0b51753e179",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -104,7 +104,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:139e138d2ac7213d507ea935370fab66c6a29ab87b3fffe112c1788ada065c0c",
+   "source": "sha256:31e6169d03a7b29d0794822ba10c0f2a1d04353c1c9ee21fa4f22fa8ce1a32e8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

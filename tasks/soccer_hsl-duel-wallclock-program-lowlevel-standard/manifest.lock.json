@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:6a7f365db64af2b4ba01a1afa389fb30433120dff083ef775504a4c51ad699da",
+   "digest": "sha256:96b2e8b2a56e9cf6015f188f2e6a92993b78d1e51a9c16058ed3ae9ef2ddf0ca",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-17+core-0.2"
   },
@@ -24,7 +24,7 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-17+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:3a3a0a76e6438e16741fb0039c86a5e4166a69cd207fd4d39203f3d678856563",
+   "digest": "sha256:78f2a76dd4d69e917f7d073917da9b79e63fc4356519a3a89c237b3dd3586fd3",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-17+core-0.2"
   },
@@ -44,21 +44,21 @@
    "ref": "soccer-hsl-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5dc6c21bd4ca9e2a2681bbaefc205537696cca694ce58485234460836940aef",
+   "digest": "sha256:9fb6dbb3f3acee14bc13701b68d1f00cf56d45ed1fb57426590a6856f51f7f64",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:277020eace2848844e8845b0c72544289954ff6751a4fe83525174d76a185791",
+   "digest": "sha256:25798489a001ba8a1d9da228cd127bb2e431aeef146b59e6024a77cf658427db",
    "in": "seat_runtime",
    "ref": "soccer_hsl-toolkit@soccer-rc-17+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:af01a0c8eee1423cb27e7fd9fceaf2c1cb2d1d95494f677256dc46d368cd3d84",
+   "digest": "sha256:6d96313286f2042e7c0a090fe6f8e53cc618a2340ad53a8aac66e115ef936db9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-17+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:289ff946ad92a9127acc781cad1ae0dfc8e30affbc8f6afb427c5514dfd6370c",
+   "digest": "sha256:8f36a786033a89b6b59bf93f7698f69b29eedc5afcf5860c91e9f0b51753e179",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-17+core-0.2"
   }
@@ -115,7 +115,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:139e138d2ac7213d507ea935370fab66c6a29ab87b3fffe112c1788ada065c0c",
+   "source": "sha256:31e6169d03a7b29d0794822ba10c0f2a1d04353c1c9ee21fa4f22fa8ce1a32e8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",

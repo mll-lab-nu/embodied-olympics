@@ -223,7 +223,7 @@ name = "soccer_twin_gpu"
 kind = "library"
 file = "/opt/robot/lib/soccer_twin_gpu.py"
 source = "seat/lib/soccer_twin_gpu.py"
-sha256 = "c7840ab418ac0a2dd537b012ba8fc45c533f00a068a0699f1155fd831a4743b6"
+sha256 = "a382e32245a3f756d32a994f5d48d7cd1857b4f056be2d791ae9ec914ae7d622"
 version = "1.0.0"
 api = ["SoccerTwin(body, team_a=1..3, team_b=0..3, num_envs=1024, device='cuda:0').reset(env_ids=None, kickoff='A', jitter=False) -> state (torch tensors: num_envs first, robots second)", "SoccerTwin.place_robots(env_ids, robots, x, y, yaw, q=None, hold_s=1.0), SoccerTwin.place_ball(env_ids, pos, vel=None, ang_vel=None) -> state (world frame)", "SoccerTwin.step(rows, n=1) -> state: rows (num_envs, robots, n_joints), one row per robot of both teams for one 20 ms control step through the match's execution chain; state['events']: goal, ball_out, touch, ball_contact, ball_impulse, robot_impulse, goal_contact, ball_post, fell, off_carpet", "SoccerTwin.robots (A1.., B1..), SoccerTwin.team, SoccerTwin.overflow(), throughput(twin), bench(): environment steps per second on this GPU"]
 module = "soccer_twin_gpu"
