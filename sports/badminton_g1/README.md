@@ -190,7 +190,7 @@ The Engineer seat's GPU kit (`docs/gpu_training_kit.md`) has the official twin o
 | net, floor, body | below the net top between the posts or outside the posts; the floor; the robot's collision geoms (MuJoCo Warp's ray cast) | `court.net_cross`, `rally.Shuttle.substep` (mj_ray) |
 | lines | a hit's return flown to its end at once (`fly`, float64, one Warp kernel) and judged | `court.Court.in_court` |
 | `ShotSampler` | legal serves into a service court (from the server's spot, hit below `SERVE_MAX_Z`, upwards) and rally shots into your half (landing areas as arguments: deep, short, wide), kept by their exact flights | `court.Court.spot` / `in_service`, Law 9.1 |
-| shots between worlds | `hit['p_out']`, `hit['v_out']`, `hit['time']` (a world's shot and its time), `advance` (flown on), `mirror` (to the other half), `launch(ids, p, v, at_step=k)` (the incoming shuttle of any world at its control step k): one world's return is another world's incoming shot | the match's two worlds share one shuttle (`rally.to_side`) |
+| cross-world state transfer | `hit['p_out']`, `hit['v_out']`, `hit['time']` (a world's shot and its time), `advance` (flown on), `mirror` (to the other half), `launch(ids, p, v, at_step=k)` (the incoming shuttle of any world at its control step k): one world's return is another world's incoming shot | the match's two worlds share one shuttle (`rally.to_side`) |
 
 Parity (`seat/shuttle_parity.py`, `tests/test_gpu_kit.py test_shuttle_parity`): the twin against the match's own code
 (`world.World` in the joint mode + `rally.Shuttle`, MuJoCo 3.3.7) from the same initial conditions: incoming flights

@@ -149,7 +149,7 @@ def test_shuttle_flight():
     import court as C
     import shuttle_gpu as SG
     dev = "cuda:0" if torch.cuda.is_available() else "cpu"
-    s = SG.ShotSampler(device=dev, seed=3).sample(64)
+    s = SG.ShotSampler(device=dev, seed=3).sample(64, serve_share=0.5)
     f = SG.fly(s["p"], s["v"])
     assert bool((f["kind"] == SG.LAND).all())
     assert bool(SG.judge(f["kind"], f["end"], far=False).all())          # every sampled shot lands in your half

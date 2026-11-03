@@ -40,9 +40,9 @@ name = "gpu_shuttle"
 kind = "library"
 file = "/opt/ro/lib/shuttle_gpu.py"
 source = "seat/shuttle_gpu.py"
-sha256 = "b19ab8ddc8972d5820fc7e6b3c0ac6b0ae69d943709f6c08e9043d1ed44ec279"
+sha256 = "da84d2f0774fc0404a5815f2189aa0ea38074a616c37e44be167ca4778789e86"
 version = "1.0.0"
-api = ["ShuttleTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs): GpuTwin with the match's shuttle in every world: .launch(ids, p, v) / .step(rows, ...) / .event, .hit, .ret, .d_min (the flight of court.py, the contact of contact.py, the net, the floor, the body, the court's lines)", "ShotSampler(device, seed).serves(n, right) / .rally(n) / .sample(n, serve_share): legal incoming shots in your frame", "fly(p, v): batched flights to the floor or the net (float64, Warp)", "judge(kind, end): inside the far / your court's lines", "mirror(x), advance(p, v, n), .launch(ids, p, v, at_step=k), .hit['p_out'|'v_out'|'time']: a world's shot as another world's incoming shuttle"]
+api = ["ShuttleTwin('/opt/robot/g1_badminton_robot_only.xml', '/opt/robot/g1_badminton_chain.json', num_envs): GpuTwin with the match's shuttle in every world: .launch(ids, p, v) / .step(rows, ...) / .event, .hit, .ret, .d_min (the racket head's closest approach to the shuttle since its launch, m) (the flight of court.py, the contact of contact.py, the net, the floor, the body, the court's lines)", "ShotSampler(device, seed).serves(n, right) / .rally(n) / .sample(n, serve_share): legal incoming shots in your frame", "fly(p, v): batched flights to the floor or the net (float64, Warp)", "judge(kind, end): inside the far / your court's lines", "mirror(x), advance(p, v, n), .launch(ids, p, v, at_step=k), .hit['p_out'|'v_out'|'time']: cross-world state transfer: a world's shot as another world's incoming shuttle"]
 module = "shuttle_gpu"
 class = "ShuttleTwin"
 
