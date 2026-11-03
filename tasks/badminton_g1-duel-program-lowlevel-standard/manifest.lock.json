@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b86fa388bae06f1c5a576389d57ba48b3fd00aeeb4ec02f33e6958ba8f76e853",
+   "digest": "sha256:8d8cb002c5ea662b6779c7182561866c64f6b50d2073b832906d91156448d654",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-6+core-0.4"
   },
@@ -24,7 +24,7 @@
    "ref": "badminton_g1-practice-player@badminton-g1-6+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:54723baacd05c2b05e67ff38c61eb6e532ed7601ab6f073e3dfb74ca18e4154a",
+   "digest": "sha256:2090b0dbe02ac42d0456f50fab57978bac1c00432eada266399ad6b831869794",
    "in": "official_runtime",
    "ref": "badminton_g1-practice-world@badminton-g1-6+core-0.4"
   },
@@ -44,21 +44,21 @@
    "ref": "badminton-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f5d4f745936aaea89e3a1fa2c73c0c7f8299242f334043fb70dcabfa3dd4e276",
+   "digest": "sha256:d85e1b562ed5eaa2d611c53b3803fc17ebbd168829aaca22ac1a70159e03c401",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:4df0f536ae192b1a7a3c170df42df045025d465fe4b98eea418fbba13ba1cbcd",
+   "digest": "sha256:738ccc26e6e0c3af48857bb84e5063caf495157f417a9b9808598bf964ffa7cc",
    "in": "seat_runtime",
    "ref": "badminton_g1-toolkit@badminton-g1-6+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:ccd39d12d15a247e368a21e4e649b49023b3eb76107e81106ba7a0145e998d36",
+   "digest": "sha256:001a2769eae7f300fe6cf87c2c4260681804f54024f8820d5e13f9ff1b0d0bdc",
    "in": "official_runtime",
    "ref": "badminton_g1-world-decl@badminton-g1-6+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:7236a89df8017c66ceb70c4730004a058113b19c605ddc48f167672f68937288",
+   "digest": "sha256:ee0f54a028cede373b62edcf6565403f9cc8d8129c074367f660a6d72af8ee34",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-6+core-0.4"
   }
@@ -69,7 +69,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:dec658ab2ff4832b7a70e46c5b60d45f6588da804fa7004495722ab2ff039ee7",
+  "digest": "sha256:0656a9fb4ff47357ef4f5642ded5927c846f63ba619a78f7caeea939cebfbaf5",
   "path": "instruction.md"
  },
  "private": {
