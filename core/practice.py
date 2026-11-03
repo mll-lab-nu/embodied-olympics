@@ -664,6 +664,16 @@ class _RTService:
             draw_images = bool(images)           # core 0.5.4: False = a world without cameras (state only)
 
             def finalize(self):                  # practice: nothing graded, replayed or filmed
+                # X1RT 11-03: but one last final.json (not graded) with the whole match's timing (phase over;
+                # integrity and sim_lag recomputed now, not the reporter's percentiles of up to HEAVY_EVERY_S ago:
+                # a short practice match kept those of step 0, and the reporter's write after the end raced with
+                # this finalizer), so a practice world's x1 can be measured as a match's is
+                try:
+                    with self.cond:
+                        self.heavy["t"] = None
+                    self.write_final()
+                except Exception as exc:  # noqa: BLE001
+                    self.errors.append({"where": "practice_final", "error": str(exc)[:300]})
                 with self.cond:
                     self.finalized = True
                     self.cond.notify_all()
