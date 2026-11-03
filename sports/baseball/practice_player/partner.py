@@ -378,6 +378,9 @@ class Partner:
         self.swing = mot["swing" if self.mode == "strong" else "swing_l1"]
         self.variants = [{**v, "traj": np.asarray(v["traj"], float), "rows": np.asarray(v["rows"], float)}
                          for v in self.swing["variants"]]
+        cells = (mot.get("catch") or {}).get("cells") or []
+        self.catch_q = np.asarray([c["q"] for c in cells], float) if cells else None    # the catcher's table:
+        self.catch_p = np.asarray([c["pocket"] for c in cells], float) if cells else None   # targets, settled pockets
         self.legs = RunLegs(spec)
         self.aim_bias = np.zeros(2)      # m (y, z): where its pitches have crossed off its aim, learned (learn_pitch)
         self.pitched = None              # (y, z): the aim of the pitch it sent last, until it has learned from it
@@ -399,6 +402,7 @@ class Partner:
         self.t_cross = None
         self.crossing = None
         self.truth = []                  # mode strong: the pitch's true states (t, velocity) so far
+        self.glove = None                # mode strong: the catcher's pocket sent this pitch (world x, y, z)
 
     def context(self, g) -> tuple:
         return (g.get("inning"), g.get("half"), g.get("outs"), g.get("balls"), g.get("strikes"), g.get("batter"),
@@ -430,6 +434,8 @@ class Partner:
         if g.get("stage") in ("pitch", "play"):
             if ball is not None:                          # mode strong: the ball's truth at every observation
                 self.see_truth(g, ball, t)
+                if g.get("stage") == "pitch" and g.get("batting") != "you":
+                    cmds += self.catching(robots, t)
             if look:
                 if ball is None:
                     self.see(g, robots, self.eyes.rays(view), t)
@@ -774,6 +780,41 @@ class Partner:
         return math.hypot(p[0] - x, p[1] - y) >= self.GO_M
 
     # ------------------------------------------------------------------ fielding
+    CATCH_LEAD = 0.06                    # s: the catcher's glove there this long before the pitch
+    CATCH_MOVE = (0.12, 0.35)            # s: the glove's move, its shortest and longest
+    CATCH_RESEND = 0.04                  # m: a new pocket this far from the one sent: sent again
+
+    def catching(self, robots, t) -> list:
+        """Mode strong: the catcher's waist and glove arm to the table's cell (fit.py catch: targets and where its
+        pocket settles, from the crouch) whose pocket the pitch's true flight passes nearest, arriving CATCH_LEAD
+        before the ball (a minimum-jerk move, then held); again when the flight's estimate moves the best pocket
+        CATCH_RESEND. A pitch it holds is a strike caught (a third strike: out) and no passed ball."""
+        tr, st = self.track, robots.get("catcher")
+        if self.catch_q is None or tr is None or not getattr(tr, "true", False) or st is None or st.get("fallen"):
+            return []
+        W = self.catch_p + (st["x"], st["y"], 0.0)          # the cells' pockets in the world
+        p, v, tt, pts = tr.p0.copy(), tr.v0.copy(), tr.t0, []
+        x_end = float(W[:, 0].min()) - 0.1
+        while p[0] > x_end and tt < tr.t0 + 1.5 and p[2] > 0.0:
+            p, v = fly(p, v, 0.005, 0.005, tr.acc)
+            tt += 0.005
+            pts.append((tt, p))
+        if not pts:
+            return []
+        T = np.array([q for q, _ in pts])
+        P = np.array([q for _, q in pts])
+        d = np.linalg.norm(W[:, None, :] - P[None, :, :], axis=2)         # cell x flight point
+        j = int(np.argmin(d.min(axis=1)))
+        t_at = float(T[int(np.argmin(d[j]))])
+        if t_at - t < self.CATCH_MOVE[0] or (self.glove is not None and
+                                              np.linalg.norm(W[j] - self.glove) < self.CATCH_RESEND):
+            return []
+        self.glove = W[j]
+        sec = float(np.clip(t_at - t - self.CATCH_LEAD, *self.CATCH_MOVE))
+        start = np.asarray((st.get("targets") or st["joints"])[12:], float)
+        q = keyrows(start, [(self.catch_q[j], sec), (self.catch_q[j], 0.5)])
+        return [{"type": "plan", "entity": "catcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist()}]
+
     def fielding(self, g, robots, k, t) -> list:
         """While a batted ball is live its fielders keep off the base paths a runner may still take: a fielder nearer
         than CLEAR_PATH to one steps straight away from it, once a play (it never fields the ball, so a fielder there
