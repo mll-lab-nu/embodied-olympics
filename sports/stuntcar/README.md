@@ -6,7 +6,9 @@ over 80 kN, one down at each corner, two front yaw; COPV tanks of 200 L and 400 
 task is the trick show (`trickopen`, Engineer track, real time x1): the FIS Big Air rule, 2 practice + 3 scored runs,
 the best two scored jumps of different tricks count (judged by novelty: the rotation profile, and a substantial
 hold, 1.0 s or more at 75 deg or more, with its share of the content; revision 17: a hold is worth 0.3 per s up to 2 s
-x (1 + tilt / 90 deg), at most 1.2 per jump, screening/stunthold_1103_zh.md), the difficulty measured from the attitude trajectory in
+x (1 + tilt / 90 deg), at most 1.2 per jump; harder tricks worth much more: 0.8 per turn for 3 turns then 0.4,
+2.5 per reversal, 3.0 per axis change, 3.0 per combo turn, a link needs a stop between its rotations;
+screening/stunthold_1103_zh.md), the difficulty measured from the attitude trajectory in
 the air, the execution from the landing (load, sink, attitude, the heading to the course axis: 0.02 per deg up to
 10 deg, 0.1 beyond, 0 beyond 45 deg). A vehicle of the row is cleared only when the car lifted off before the row and
 flew over it (revision 12, screening/stuntfix_1102_zh.md). A rotation's turns are the attitude's net turn about its
