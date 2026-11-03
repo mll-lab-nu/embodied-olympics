@@ -494,6 +494,7 @@ episodes = "golden"
 track = "engineer"                # one action layer: the G1's 100 Hz joint targets (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 format = "team"                   # PREVIEW (2026-10-22)
 action_level = "low"
+agent_timeout_s = 26520           # D15: the same rule as the release tasks (the generator's default 7200 s is under the 4 h preparation)
 [[tasks]]                         # the official coach match (the owner, 2026-10-22): one seat, team A's three robots, against the scripted team
 track = "engineer"
 format = "match"
