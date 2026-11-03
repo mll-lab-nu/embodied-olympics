@@ -251,7 +251,10 @@ text = "If you send nothing, nothing moves and your chess clock runs on your tur
 [observation]                      # billiards_g1-3: the players' only camera is the G1's head camera (headcam.py)
 fields = ["shot_number", "balls_on_table", "cue_ball_on_table", "breaker", "your_group", "opponent_group",
           "your_balls_left", "opponent_balls_left", "your_shots", "opponent_shots", "max_shots",
-          "shots_since_your_last", "break_shot", "ball_in_hand", "on_the_8", "call_required", "result"]
+          "shots_since_your_last", "break_shot", "ball_in_hand", "on_the_8", "call_required", "result",
+          "practice_player"]          # practice_player: the practice player's own seat only, in a practice world with
+                                      # opponent practice_player (its mode, its truth: [devworld.practice_player]
+                                      # truth_state); never a practising seat's, never a match's
 renderer = "mujoco"                   # the sport draws its own images with MuJoCo (headcam.py via Match.camera_job ->
                                       # worker_call): the stroke stage's world dressed as a light arena, a model of its own
 frame_budget_ms = 1000                # one 1280 x 720 head image: MuJoCo (OSMesa) 0.22-0.24 s + PNG 0.19-0.23 s, one cluster A core
@@ -369,7 +372,7 @@ opponents_by_format = { eightball = ["none", "practice_player"], duel = ["self",
                                       # the eightball tasks' one-seat world (none), the duel tasks' two-seat world (self),
                                       # and for both the duel world against the practice player (its now has the match's
                                       # fields: tools/practice_check.py)
-set = "opponent none: set the table: {\"balls\": {\"cue\"?: [x, y], \"1\".. \"15\": [x, y]} (with the 8; each on the cloth, clear of the pockets and of the others), \"groups\"?: {\"you\": \"solids\" | \"stripes\"}}; the table becomes exactly these balls, the break is over and it is your shot (no cue ball: ball in hand anywhere; with groups the table is closed). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you (opponent none: you always break) | opponent | A | B (opponent self: who breaks; default you)"
+set = "opponent none: set the table: {\"balls\": {\"cue\"?: [x, y], \"1\".. \"15\": [x, y]} (with the 8; each on the cloth, clear of the pockets and of the others), \"groups\"?: {\"you\": \"solids\" | \"stripes\"}}; the table becomes exactly these balls, the break is over and it is your shot (no cue ball: ball in hand anywhere; with groups the table is closed). The reply is {ok} and the match-shaped state: no coordinates (look with /observe, as in the match). /new also takes them as scene, plus first: you (opponent none: you always break) | opponent | A | B (opponent self: who breaks; default you), practice_player: strong (the default: the strongest practice player we have, it reads its own true table) | l1 (about level 1, from its head camera) (opponent practice_player)"
 max_worlds = 2
 note = "a practice world is the match's world (the same G1 stroke in MuJoCo, table, rules, execution scatter and cameras, at your task's action level) on a seed of its own (1 000 000 + S): its rack is drawn like a match's from that seed, never the match's. Opponent none (the eightball tasks): a one-seat world whose opponent never shoots (its turns pass), so you break and every act is a shot of yours; a foul of yours leaves you ball in hand. Opponent self (the duel tasks): a duel world, seats A and B both yours (acts {\"A\": [...]} or {\"B\": [...]}, the seat on turn). Opponent practice_player (every task): a duel world, your seat yours and the other seat the practice player's, a camera-only player program of the platform's own in its own container (a black box): it looks at the table from both long sides, calls a ball and a pocket by plain geometry (no position play, no spin) and strokes with the mechanical bridge at the low level, about as strong as the scripted opponent's level 1; it plays its turns inside your /new and /step (first: you | opponent: who breaks). The official scripted opponent (any level, the BOSS included) is not available in practice. Your toolkit's stroke stage (/opt/robot/stage.py) runs a stroke alone, without the table's rules"
 
@@ -378,7 +381,11 @@ official = false                      # its own code (practice_player/: pp_eyes.
                                       # rest or, the cue ball near a cushion behind it, the hand's V on the rail top, pp_plan.py its shot choice with its own look-ahead on the image's pooltool (pp_sim.py),
                                       # pp_player.py its turns); it reads nothing of its opponent's; framework/task/practice.py
                                       # refuses a practice player that is official, holds an official file or imports an official module
-player = "pp_player:Player"
+player = "pp_player:Player"           # C3 (main 76d8c58b5, 11-02), its modes (/new scene {"practice_player": MODE}):
+                                      # strong (default), the strongest program we have: the true table (truth_state)
+                                      # and the platform reference's shot choice (pp_ref.py, a copy), its own strokes;
+                                      # l1, about level 1: the head camera's looks, its own shot choice (pp_plan.py),
+                                      # plain strokes (the 11-02 version 3a21e5a77)
 level = "low"                         # whole strokes of joint rows, as a low-level seat (the high level's stroke skill is private)
 looks = 12                            # head-camera looks a turn (it takes 6: both long sides); the sport's own limit is 12 a shot
 timeout_s = 240                       # one call: its looks' perception, its look-ahead, then its candidates rehearsed in the toolkit's
@@ -386,6 +393,8 @@ timeout_s = 240                       # one call: its looks' perception, its loo
                                       # stage runs) and a 180 s wall-clock cap (pp_player.WALL_S)
 resources = { cpus = 1, memory = "2g", pids = 64 }
 toolkit = true                        # the low-level seat's toolkit as /srv/robot (stage.py, stroke_codec.py, kit/, bodies/)
+truth_state = true                    # C3 11-02: mode strong, in a practice world with opponent practice_player, its own
+                                      # seat (never yours) reads every ball's true position (state.practice_player.truth)
 strength = "STRENGTH"
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)

@@ -1,16 +1,24 @@
 """billiards_g1's practice player (sport.toml [devworld.practice_player]): our own black-box player program, not an
-official opponent level. It plays a practice world's other seat at the low level, as a seat would: it sees the table
-only through its head camera's looks (pp_eyes), chooses its shot with its own look-ahead (pp_plan: called pots with
-position play, safeties and ball-in-hand places, each played out on pooltool from the balls it saw, pp_sim), and
-sends one whole stroke of joint rows with the mechanical bridge (pp_stroke: inverse kinematics and rehearsals in the
-toolkit's stroke stage). It uses the seat's public toolkit (/srv/robot in its container: stage.py, stroke_codec.py,
-kit/, bodies/) and the image's pooltool only, imports no official code and reads nothing of its opponent's.
+official opponent level. It plays a practice world's other seat at the low level, as a seat would, and sends one whole
+stroke of joint rows with the mechanical bridge (pp_stroke: inverse kinematics and rehearsals in the toolkit's stroke
+stage). It uses the seat's public toolkit (/srv/robot in its container: stage.py, stroke_codec.py, kit/, bodies/) and
+the image's pooltool only, imports no official code and reads nothing of its opponent's.
 
-A turn: the first call asks for LOOKS (6 views from both long sides); the second perceives the balls and sends the
-stroke: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
+Its modes (C3 11-02: the default is the strongest program we have, a weaker one stays selectable; the seat picks
+one with /new scene {"practice_player": MODE}, its view's state.practice_player.mode):
+  strong  (default) the table's true state (sport.toml truth_state: the practice world gives its own seat every
+          ball's position, state.practice_player.truth) and the platform reference's shot choice (pp_ref.py, a copy:
+          position play, safeties, ball in hand, defence), played with its own strokes
+  l1      about level 1 (the version of 11-02 3a21e5a77): the head camera's looks (pp_eyes: 6 views from both long
+          sides), its own shot choice (pp_plan: pooltool look-ahead), its plain strokes
+  (screening only, PP_MODE: own, the true state and its own shot choice; t7c, t160: the 11-02 versions 7c76838a3,
+  1603ebe53)
+A turn: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
 measured cue state played out again (pp_plan.confirm) and checked as the arbiter checks it (stage.check_plan); the
-first that passes is sent; else a held stroke (a foul) so the game goes on. Asked again for the same shot (its act
-was refused), or on an error of its own, it sends the held stroke.
+first that passes is sent; else the first rehearsed one legal in every draw; else a held stroke (a foul) so the game
+goes on. A stroke sent from a table that is still there at its next turn did not play (a foul: the stroke not played)
+and is not sent again from it. Asked again for the same shot (its act was refused), or on an error of its own, it
+sends the held stroke.
 """
 from __future__ import annotations
 
@@ -27,6 +35,7 @@ import numpy as np  # noqa: E402
 
 import pp_eyes as E  # noqa: E402
 import pp_plan as P  # noqa: E402
+import pp_ref as RP  # noqa: E402
 import pp_stroke as K  # noqa: E402
 
 W, L, R = E.W, E.L, E.R
@@ -39,7 +48,18 @@ BREAK_CUE = (W / 2, 0.30)                           # rest stroke lands it from 
 WORK_TURN, WORK_CAND = 60, 20                       # a turn's and a candidate's rehearsal work at most (pp_stroke.WORK:
                                                     # builds and stage runs; 2.5 s each on one core of a loaded desktop)
 WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap (timeout_s 240), for slow machines
+BREAK_REHEARSALS = 6                                # the break's whole strokes rehearsed at most (its speed and line)
 TRIES = 10                                          # candidates tried in the stroke stage, best first
+SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
+MODES = {                                           # truth: the true table (else the looks); planner: pp_ref or pp_plan;
+    "strong": dict(truth=True, planner="ref", hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS,
+                   legal_fallback=True),            # the executor's improvements of 11-02 (7c76838a3, 1603ebe53, 38779c34c)
+    "own": dict(truth=True, planner="own", hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS,
+                legal_fallback=True),
+    "l1": dict(truth=False, planner="own", hand_above=False, side=False, break_rehearsals=None, legal_fallback=False),
+    "t7c": dict(truth=False, planner="own", hand_above=False, side=True, break_rehearsals=None, legal_fallback=True),
+    "t160": dict(truth=False, planner="own", hand_above=True, side=True, break_rehearsals=None, legal_fallback=True),
+}                                                   # (t7c, t160: the 11-02 versions 7c76838a3 and 1603ebe53, screening)
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
 
@@ -48,21 +68,35 @@ class Player:
 
     def __init__(self, spec, seat, seed=0):
         self.seat, self.rng = seat, np.random.default_rng(seed)
+        self.mode, self.M = None, None                 # its mode (MODES), from its view
+        RP.set_table(spec["table"])
+        RP.set_robot(spec)
         self.B = None                                # the stroke builder (the stage's model), made on first use
         self.log = []                                # one line a stroke: what it sent and why (screen/ reads it)
         self.last_k = None                           # the shot number of its last act
+        self.sent = None                             # (the table it sent its last stroke from, that stroke's key)
+        self.banned = set()                          # strokes that did not play from this table: not sent again
 
     def act(self, view):
         state = view.get("state") or {}
         if state.get("result") is not None or state.get("game_over"):
             return None
-        obs = view.get("observations")
-        if not obs:
-            return {"observe": [dict(q) for q in LOOKS]}
         on_table = list(state.get("balls_on_table") or [])
         if state.get("cue_ball_on_table", True) and not state.get("ball_in_hand"):
             on_table = ["cue"] + on_table
-        balls = E.table(obs, on_table)
+        pp = state.get("practice_player") or {}         # (the practice world's, its own seat's only)
+        mode = os.environ.get("PP_MODE") or pp.get("mode") or "strong"
+        if mode != self.mode:
+            self.mode, self.M = mode, MODES[mode]
+            K.configure(self.M["hand_above"], self.M["side"])
+        truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
+        if truth is not None:                        # the true table (truth_state): no looks
+            balls = {b: (float(truth[b][0]), float(truth[b][1])) for b in on_table if b in truth}
+        else:
+            obs = view.get("observations")
+            if not obs:
+                return {"observe": [dict(q) for q in LOOKS]}
+            balls = E.table(obs, on_table)
         if self.B is None:
             self.B = K.Builder()
         self.note = {"seen": len(balls), "expected": len(on_table), "cue_seen": "cue" in balls, "tried": 0}
@@ -92,45 +126,93 @@ class Player:
         hold_call = None if state.get("break_shot") else "safety"
         if again:
             return self._hold(hold_at, call=hold_call, why="asked again (its last act refused)")
+        if self.sent is not None and same_table(self.sent[0], balls):
+            self.banned.add(self.sent[1])           # its last stroke did not play (a foul): not from here again
+        elif self.sent is not None:
+            self.banned.clear()
+        self.sent, self.table_now = None, dict(balls)
         pos = {b: tuple(p) for b, p in balls.items() if b != "cue"}
-        if state.get("break_shot"):
+        brk = bool(state.get("break_shot"))
+        if brk:
             u = np.array([W / 2, 0.75 * L]) - np.array(BREAK_CUE)
-            cands = [P.Cand(np.array(BREAK_CUE), None, math.degrees(math.atan2(u[1], u[0])), V_BREAK, 0.0, {})]
+            cands = iter([P.Cand(np.array(BREAK_CUE), None, math.degrees(math.atan2(u[1], u[0])), V_BREAK, 0.0, {})])
         else:
             if not bih and "cue" not in balls:      # not seen: nothing to aim from (a held stroke)
                 return self._hold(why="cue ball not seen")
-            cands = P.rank(state, balls)
-            self.note.update(cands=len(cands), best=[repr(c) for c in cands[:3]], ranked_s=round(time.monotonic() - t0, 1))
+            if self.M["planner"] == "ref":
+                cands = self._ref_cands(state, balls)
+            else:
+                ranked = P.rank(state, balls)
+                self.note.update(cands=len(ranked), best=[repr(c) for c in ranked[:3]])
+                cands = iter(ranked[:TRIES])
+            self.note.update(ranked_s=round(time.monotonic() - t0, 1),
+                             cue=None if bih else [round(float(x), 3) for x in balls["cue"]])
+        more = brk and self.M["break_rehearsals"] is not None   # the break: the turn's work and more rehearsals
         w0 = K.WORK[0]
-        for c in cands[:TRIES]:
+        legal = None                                # a rehearsed stroke not confirmed but legal in every draw
+        for c in cands:
             if time.monotonic() - t0 > WALL_S - 10.0 or K.WORK[0] - w0 >= WORK_TURN:
                 break
+            if stroke_key(c) in self.banned:
+                self.note.setdefault("banned", []).append(c.call)
+                continue
             self.note["tried"] += 1
             plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
-                                    deadline=t0 + WALL_S, work_cap=min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
-                                    far_ok=c.call is not None or bool(state.get("break_shot")),
-                                    accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)))
+                                    deadline=t0 + WALL_S,
+                                    work_cap=w0 + WORK_TURN if more else min(w0 + WORK_TURN, K.WORK[0] + WORK_CAND),
+                                    far_ok=c.call is not None or brk,
+                                    accept=None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)),
+                                    rehearsals=self.M["break_rehearsals"] if more else K.REHEARSALS)
             if plan is None:
                 continue
             if c.call is not None and not P.confirm(c, out, pos, state):
                 self.note.setdefault("unconfirmed", []).append(c.call)
+                if legal is None and self.M["legal_fallback"] and P.confirm(c, out, pos, state, legal_only=True):
+                    legal = (plan, c)
                 continue
-            body = self._command(plan, c.cue, c.call, place=bih is not None)
+            body = self._command(plan, c)
             why = K.check(body)
             if why is None:
                 self.note.update(value=round(c.value, 2), work=K.WORK[0] - w0)
                 return body
             self.note.setdefault("refusable", []).append(why[:80])
         self.note["work"] = K.WORK[0] - w0
+        if legal is not None:                       # better than a held stroke (a foul): sent as it is
+            plan, c = legal
+            body = self._command(plan, c)
+            if K.check(body) is None:
+                self.note.update(value=round(c.value, 2), fallback=True)
+                return body
         return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
 
-    def _command(self, plan, cue, call, place):
-        self.note["sent"] = call or "break"
+    def _ref_cands(self, state, balls):
+        """The reference's shot choice (pp_ref), up to TRIES decisions: each one its strokes could not play is left
+        out of the next (pp_ref.REFUSED: that stroke's cell and direction)."""
+        kind = {b: "eight" if b == "8" else ("solid" if int(b) < 8 else "stripe") for b in balls if b != "cue"}
+        table = {"cue": balls.get("cue"), "balls": {b: balls[b] for b in kind}, "kind": kind}
+        RP.REFUSED.clear()
+        seen = set()
+        for _ in range(TRIES):
+            dec = RP.decide_plan(table, state)
+            cue = (dec["cue_x"], dec["cue_y"]) if "cue_x" in dec else balls["cue"]
+            c = P.Cand(np.array(cue, float), dec.get("call") or "safety", float(dec["aim_deg"]), float(dec["speed"]),
+                       0.0, {"plan": dec.get("plan")})
+            if stroke_key(c) in seen:               # the same decision again: nothing new to try
+                return
+            seen.add(stroke_key(c))
+            self.note.setdefault("best", []).append(repr(c))
+            yield c
+            for da in (-2.5, 0.0, 2.5):             # (resumed: that one did not do) its direction's cells: the
+                RP.REFUSED.add(RP._stroke_bin(cue, c.aim + da))   # planner's ghost-ball line is a little off its aim
+
+    def _command(self, plan, c):
+        self.note["sent"] = c.call or "break"
+        self.sent = (self.table_now, stroke_key(c))
         extra = {}
-        if call is not None:
-            extra["call"] = call
-        if place:
-            extra.update(cue_x=round(float(cue[0]), 5), cue_y=round(float(cue[1]), 5))
+        if c.call is not None:
+            extra["call"] = c.call
+        if "cue" not in self.table_now:             # ball in hand: where it places the cue ball
+            extra.update(cue_x=round(float(c.cue[0]), 5), cue_y=round(float(c.cue[1]), 5))
         return K.command(plan, extra)
 
     def _hold(self, cue=None, call="safety", why=""):
@@ -143,3 +225,13 @@ class Player:
         if cue is not None:
             body.update(cue_x=round(float(cue[0]), 5), cue_y=round(float(cue[1]), 5))
         return body
+
+
+def stroke_key(c):
+    """A candidate's stroke as the table sees it: where the cue ball is, the direction, the call."""
+    return (round(float(c.cue[0]), 2), round(float(c.cue[1]), 2), round(float(c.aim) % 360.0), c.call)
+
+
+def same_table(a, b):
+    """The same balls, each within SAME_M of where it was."""
+    return set(a) == set(b) and all(math.dist(a[k], b[k]) <= SAME_M for k in a)

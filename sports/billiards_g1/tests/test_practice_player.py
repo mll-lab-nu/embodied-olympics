@@ -51,8 +51,7 @@ def test_practice_config_pp():
 def test_practice_player_plays_practice_world():
     """A practice world against the practice player in process (core/practice.py, core/practice_player.py Local): it
     breaks in /new (first: opponent), then plays each of its turns after your held strokes (fouls: it has ball in
-    hand); every act passes the low-level layer (none refused, no fault), it asks for its looks first, and its
-    strokes reach the cue ball."""
+    hand); every act passes the low-level layer (none refused, no fault), and its strokes reach the cue ball."""
     from core import practice, taskspec
     os.environ["PRACTICE_PLAYER_LOCAL"] = "pp_player:Player"
     taskspec.reset()
@@ -80,13 +79,57 @@ def test_practice_player_plays_practice_world():
         taskspec.reset()
 
 
+def test_truth_modes_fixes():
+    """C3 (11-02): the default mode is the strongest (the true table, the reference's shot choice), l1 (scene
+    practice_player) the head camera's; the practice world gives the practice player's seat its mode and, strong, the
+    true table, yours never; a stance is
+    rehearsed as the match plays it (rounded, degrees back to radians); a stroke whose table is still there at the
+    next turn did not play and is not sent again from it."""
+    import math
+    from core import practice, taskspec
+    import pp_player as PP
+    import pp_stroke as K
+    pp = DECL["devworld"]["practice_player"]
+    assert pp["player"] == "pp_player:Player" and pp["truth_state"] is True
+    assert PP.MODES["strong"]["truth"] and PP.MODES["strong"]["planner"] == "ref" and not PP.MODES["l1"]["truth"]
+    from core.episode import load_plugin
+    from core.sport import Refused
+    sp = load_plugin(PLUGIN)
+    c = sp.practice_config(_cfg(), "A", "practice_player", 6, {"practice_player": "l1"})
+    assert c.params["practice"]["mode"] == "l1", c
+    for scene, opp in (({"practice_player": "x"}, "practice_player"), ({"practice_player": "l1"}, "self")):
+        try:
+            sp.practice_config(_cfg(), "A", opp, 6, scene)
+            raise AssertionError(scene)
+        except Refused:
+            pass
+    os.environ["PRACTICE_PLAYER_LOCAL"] = "pp_player:Player"
+    taskspec.reset()
+    try:
+        w = practice.PracticeWorld(PLUGIN, _cfg(), "A", "practice_player", 6, first="you")
+        assert "practice_player" not in w.observe_seat("A", {})["now"]
+        o = w.pp_view("B")["state"]["practice_player"]                                  # its view, as it gets it
+        assert o["mode"] == "strong" and set(o["truth"]["balls"]) == set(w.m.g.pos) and len(w.m.g.pos) == 16, o
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_PLAYER_LOCAL", None)
+        taskspec.reset()
+    import plugin as plug                                                            # stance_rad: the match's
+    st = K.as_sent((0.123456789123, 2.098765432123, 1.234567891234))
+    sent = [round(st[0], 6), round(st[1], 6), round(math.degrees(st[2]), 6)]           # pp_stroke.command
+    assert tuple(plug.stance_rad(sent)) == st, (plug.stance_rad(sent), st)
+    a = {"cue": (0.5, 0.5), "3": (0.2, 1.0)}
+    assert PP.same_table(a, {"cue": (0.51, 0.5), "3": (0.2, 1.01)})
+    assert not PP.same_table(a, {"cue": (0.53, 0.5), "3": (0.2, 1.0)}) and not PP.same_table(a, {"cue": (0.5, 0.5)})
+
+
 def test_look_ahead():
     """Its own look-ahead (pp_sim, pp_plan): a straight pot plays out as a pot, the 8 down early loses, a scratch
     fouls; rank() puts that pot first and only offers shots the robot can stand for."""
     import pp_plan as P
     import pp_sim as S
     pos = {"cue": (0.30, 0.30), "3": (0.50, 0.50), "8": (0.70, 1.50), "12": (0.80, 1.80)}
-    o = S.play(pos, 45.0, 1.0, P.theta_of((0.30, 0.30), 45.0))        # straight on the side pocket rc
+    o = S.play(pos, 45.0, 1.0, P.tilt_of((0.30, 0.30), 45.0)[0])     # straight on the side pocket rc
     assert S.judge(o, P.SOLIDS, ("3", "rc"), False) == "pot", o
     assert S.judge({"first": "8", "potted": {"8": "rt"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "lose"
     assert S.judge({"first": "3", "potted": {"cue": "lb"}, "rail": True, "rest": {}}, ["3"], ("3", "rt"), False) == "foul"

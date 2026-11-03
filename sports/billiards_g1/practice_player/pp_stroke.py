@@ -20,8 +20,9 @@ it, the hand's V block on the rail top.
            bridge: its grip is ahead of the cue's balance point, so the cue tips up in the sleeve (the axis is aimed
            below the V, SEAT_ABOVE), and the cue's butt and the right arm behind the robot lean it back about its
            ankles (the ankles' targets tipped forward by the pelvis's measured pitch, LEAN0)
-  rehearse whole strokes: the aim and the speed corrected by the measured stroke (at most REHEARSALS); the best one is
-           sent (compact columns, stroke_codec)
+  rehearse whole strokes: the aim, the speed and the cue's line (sideways, by the tip's miss of the ball's centre)
+           corrected by the measured stroke (at most REHEARSALS; the break more); the best one is sent (compact
+           columns, stroke_codec)
 """
 from __future__ import annotations
 
@@ -53,6 +54,10 @@ PRESS = {"rest": 0.004, "hand": 0.002}  # m: the head's feet or the block's base
                                         # arm presses it down)
 RAIL_CLEAR = 0.003                      # m: the cue's shaft above the rail's edge at the address (the hand on the rail)
 TIP_AHEAD = 0.035                       # m: the tip's dome centre at least this far ahead of the hand's V
+B_HAND = (0.0, 0.2, 0.35)               # the hand's tip above the ball's centre (radii): the least whose cue clears the
+                                        # rail's edge (a ball near the cushion; a miscue past 0.5, eightball.SPIN_MAX)
+CFG = {"hand_above": True, "side": True}   # the player's mode (configure): the hand's stroke above the ball's centre
+                                        # near a cushion (B_HAND), the cue's line corrected sideways by the tip's miss
 GAP_MIN = 0.03                          # m: the shortest run-up
 SEAT_ABOVE = {"rest": 0.003, "hand": -0.002}   # m: the hand's cue axis this far above the V's seat (the rest: the
                                                 # cue's weight ahead of the grip drops its front in; the hand: behind
@@ -68,7 +73,9 @@ GRIPS = {"rest": (1.3, 1.15), "hand": (0.65,)}   # m: grip points tried (behind 
 STANCE = {"rest": (-0.1, 0.17), "hand": (-0.3, 0.12)}   # m: the grip point behind the pelvis (- : ahead), to its right
 STANCE_OUT = {"rest": 0.17, "hand": 0.05}   # m: the pelvis at least this far outside the table's outline
 REHEARSALS = 4                          # whole strokes rehearsed at most
-PHI_OK, V_OK = 0.5, 0.15                # deg, relative: a rehearsed stroke this near the shot may be sent
+PHI_OK, V_OK, A_OK = 0.5, 0.15, 0.2    # deg, relative, ball radii (the tip off the ball's centre, sideways): a
+                                        # rehearsed stroke this near the shot may be sent
+A_W, A_DONE = 2.0, 0.1                  # the sideways miss's weight in a stroke's cost; near enough to stop
 SETTLE_N, SETTLE_G = 0.002, 0.03        # m: the notch's and the grip point's errors that need no correction
 SETTLE_ITERS = 4                        # rehearsals that bring the address onto the line
 HOLD = 50                               # rows: the hold at the address before the push
@@ -360,29 +367,56 @@ def to_nose(xy, u):
 
 
 def geometry(cue_xy, aim_deg, d_notch, gap, grip, bridge="rest"):
-    """The cue line of a centre-ball shot: the notch (the rest: on the cloth, d_notch behind the ball; the hand: on
-    the rail top, d_notch beyond the nose line), the cue's direction, the grip point gap behind contact (the hand: a
-    shorter run-up when the V is near), the bridge frame (pitched with the cue)."""
+    """The cue line of a shot: the notch (the rest: on the cloth, d_notch behind the ball; the hand: on the rail top,
+    d_notch beyond the nose line), the cue's direction (the hand: through the point b ball radii above the ball's
+    centre, the least of B_HAND whose cue clears the rail's edge; the rest: through the centre), the grip point gap
+    behind contact (the hand: a shorter run-up when the V is near), the bridge frame (pitched with the cue)."""
     phi = math.radians(aim_deg)
     u = np.array([math.cos(phi), math.sin(phi), 0.0])
     ball = np.array([cue_xy[0], cue_xy[1], ST.BALL_Z])
     if bridge == "rest":                               # the head's feet (HEAD_H below the notch axis) on the cloth
-        back, nz = d_notch, ST.CLOTH_Z + ST.HEAD_H - PRESS["rest"]
-    else:                                              # the block's base on the rail top (its lower edge, pitched)
-        back = to_nose(ball[:2], u[:2]) + d_notch
-        nz = ST.RAIL_TOP + BLOCK_H - PRESS[bridge]
-        for _ in range(2):
-            pitch = math.atan2(nz - ST.BALL_Z, back)
-            nz = ST.RAIL_TOP + BLOCK_H * math.cos(pitch) + BLOCK_HALF * math.sin(pitch) - PRESS[bridge]
-        gap = min(gap, back - ST.R - ST.TIP_R - TIP_AHEAD)
-    n_xy = ball[:2] - back * u[:2]
-    notch = np.array([n_xy[0], n_xy[1], nz])
-    c = ball - notch
-    u3 = c / np.linalg.norm(c)
-    tip0 = ball - (ST.R + ST.TIP_R + gap) * u3        # the dome centre gap behind contact
+        return _line(ball, u, d_notch, ST.CLOTH_Z + ST.HEAD_H - PRESS["rest"], gap, grip, bridge, 0.0)
+    back = to_nose(ball[:2], u[:2]) + d_notch
+    nz = ST.RAIL_TOP + BLOCK_H - PRESS[bridge]         # the block's base on the rail top (its lower edge, pitched)
+    for _ in range(2):
+        pitch = math.atan2(nz - ST.BALL_Z, back)
+        nz = ST.RAIL_TOP + BLOCK_H * math.cos(pitch) + BLOCK_HALF * math.sin(pitch) - PRESS[bridge]
+    gap = min(gap, back - ST.R - ST.TIP_R - TIP_AHEAD)
+    for b in (B_HAND if CFG["hand_above"] else (0.0,)):
+        g = _line(ball, u, back, nz, gap, grip, bridge, b)
+        if _edge_clear(g):
+            break
+    return g
+
+
+def _line(ball, u, back, nz, gap, grip, bridge, b):
+    """The cue line from the notch (back behind the ball, at height nz) through the point b radii above the ball's
+    centre (perpendicular to the cue); the tip's dome touching the ball, gap behind it the dome's centre."""
+    notch = np.array([ball[0] - back * u[0], ball[1] - back * u[1], nz])
+    aim_pt = ball
+    for _ in range(3):
+        u3 = (aim_pt - notch) / np.linalg.norm(aim_pt - notch)
+        right = np.cross(u3, (0.0, 0.0, 1.0))
+        up = np.cross(right / np.linalg.norm(right), u3)
+        aim_pt = ball + b * ST.R * up
+    u3 = (aim_pt - notch) / np.linalg.norm(aim_pt - notch)
+    if b == 0.0:                                       # through the centre
+        tip0 = ball - (ST.R + ST.TIP_R + gap) * u3     # the dome centre gap behind contact
+    else:
+        foot = notch + ((ball - notch) @ u3) * u3      # the ball's centre on the cue's axis
+        d = float(np.linalg.norm(ball - foot))
+        tip0 = foot - (math.sqrt((ST.R + ST.TIP_R) ** 2 - d * d) + gap) * u3
     grip_p = tip0 - grip * u3
-    return {"u": u, "u3": u3, "ball": ball, "notch": notch, "R": _frame(u3), "grip": grip_p, "tip": tip0,
-            "gap": gap, "back": back, "bridge": bridge}
+    return {"u": u, "u3": u3, "ball": ball, "aim_pt": aim_pt, "b": b, "notch": notch, "R": _frame(u3), "grip": grip_p,
+            "tip": tip0, "gap": gap, "back": back, "bridge": bridge}
+
+
+def _edge_clear(g):
+    """The cue's shaft clear of the rail's edge (the nose line) by RAIL_CLEAR."""
+    c = to_nose(g["ball"][:2], g["u"][:2])             # the nose line's distance from the ball
+    z0 = g["aim_pt"][2]
+    edge_z = z0 + c * (g["notch"][2] - z0) / g["back"]  # the cue's axis above the rail's edge
+    return edge_z - ST.R_TIP >= ST.RAIL_TOP + RAIL_CLEAR
 
 
 def stance_for(g, grip):
@@ -391,7 +425,14 @@ def stance_for(g, grip):
     left = np.array([-u[1], u[0]])
     back, side = STANCE[g["bridge"]]
     p = g["grip"][:2] - back * u + side * left
-    return (float(p[0]), float(p[1]), math.atan2(u[1], u[0]))
+    return as_sent((float(p[0]), float(p[1]), math.atan2(u[1], u[0])))
+
+
+def as_sent(stance):
+    """The stance (x, y, yaw rad) the match plays from the act's: x, y and the facing in degrees rounded to 6 digits
+    (plugin.stroke_command), the facing back in radians (plugin.decision). Rehearsed from it, a stroke is the match's
+    bit for bit (a stance 0.26 micrometres off moved one hand stroke's cue out of the V)."""
+    return (round(stance[0], 6), round(stance[1], 6), math.radians(round(math.degrees(stance[2]), 6)))
 
 
 def in_table(xy, margin):
@@ -406,9 +447,7 @@ def notch_ok(g):
     if g["bridge"] == "rest":
         return 0.05 < x < ST.W - 0.05 and 0.05 < y < ST.L - 0.05
     on_rail = not (-0.02 < x < ST.W + 0.02 and -0.02 < y < ST.L + 0.02) and in_table((x, y), -0.03)
-    c = to_nose(g["ball"][:2], g["u"][:2])                             # the nose line's distance from the ball
-    edge_z = ST.BALL_Z + c * (g["notch"][2] - ST.BALL_Z) / g["back"]    # the cue's axis above the rail's edge
-    return on_rail and g["gap"] >= GAP_MIN and edge_z - ST.R_TIP >= ST.RAIL_TOP + RAIL_CLEAR
+    return on_rail and g["gap"] >= GAP_MIN and _edge_clear(g)
 
 
 WORK = [0]                              # its work so far: inverse-kinematics builds and stroke-stage runs (a budget's unit)
@@ -612,7 +651,7 @@ def measure(plan, pos):
 
 
 def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadline=None, far_ok=False,
-              work_cap=None, accept=None):
+              work_cap=None, accept=None, rehearsals=REHEARSALS):
     """The stroke command of a shot (the cue ball at cue_xy as seen, the others in pos for the touches): the first
     stance that reaches, its targets corrected by rehearsals (the notch onto the aim line, the grip point onto the
     line from the ball through the notch; then the aim and the speed by the measured stroke). -> (Plan, report) or
@@ -676,7 +715,8 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
         if plan is None:
             continue
         best = clean = None
-        for _ in range(REHEARSALS):                # the stroke: its direction and speed
+        side = 0.0                                 # m: the cue line moved left by the tip's measured miss to the right
+        for _ in range(rehearsals):                # the stroke: its direction, speed and line
             if late():
                 break
             out = rehearse(plan, pos)
@@ -690,17 +730,27 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
             e_phi = (out["phi"] - aim_deg + 180.0) % 360.0 - 180.0
             e_v = out["V0"] / speed - 1.0
             log.append(("stroke", round(e_phi, 3), round(e_v, 3), round(out["a"], 3), round(out["b"], 3)))
-            near = abs(e_phi) < PHI_OK and abs(e_v) < V_OK
-            if near and (best is None or abs(e_phi) + 5 * abs(e_v) < best[0]):
-                best = (abs(e_phi) + 5 * abs(e_v), plan, out)
-            if clean is None or abs(e_phi) + 5 * abs(e_v) < clean[0]:
-                clean = (abs(e_phi) + 5 * abs(e_v), plan, out)
+            e_a = out["a"] if CFG["side"] else 0.0   # the tip's centre right of the ball's (ball radii)
+            near = abs(e_phi) < PHI_OK and abs(e_v) < V_OK and abs(e_a) < A_OK
+            cost = abs(e_phi) + 5 * abs(e_v) + A_W * abs(e_a)
+            if near and (best is None or cost < best[0]):
+                best = (cost, plan, out)
+            if clean is None or cost < clean[0]:
+                clean = (cost, plan, out)
             if accept is not None and accept(out):
                 return plan, out
-            if abs(e_phi) < 0.08 and abs(e_v) < 0.03:
+            if abs(e_phi) < 0.08 and abs(e_v) < 0.03 and abs(e_a) < A_DONE:
                 break
             aim, v = aim - e_phi, v / (1.0 + e_v)
-            plan, why = B.build(cue_xy, aim, v, dn, grip, dN, dG, dU, bridge, lean, push)
+            lat = np.array([-math.sin(math.radians(aim)), math.cos(math.radians(aim)), 0.0])
+            for f in ((1.0, 0.5, 0.0) if CFG["side"] else (0.0,)):   # the whole sideways step, half, none (the way in
+                                                                       # may touch)
+                s = side + f * e_a * ST.R
+                plan, why = B.build(cue_xy, aim, v, dn, grip, dN + s * lat, dG + s * lat, dU, bridge, lean, push)
+                if plan is not None:
+                    side = s
+                    break
+                log.append(("rebuild", f, why))
             if plan is None:
                 break
         if best is None and far_ok:
@@ -710,26 +760,36 @@ def plan_shot(B, cue_xy, aim_deg, speed, pos, bridges=BRIDGES, log=None, deadlin
     return None, "no stroke reaches"
 
 
+def configure(hand_above=True, side=True):
+    """The player's mode (CFG): the hand's stroke above the ball's centre near a cushion, the sideways correction."""
+    CFG.update(hand_above=bool(hand_above), side=bool(side))
+
+
 def reachable(cue_xy, aim_deg, bridges=BRIDGES):
     """The first bridge of the shot whose notch has its place and with some grip puts the robot where it may stand
     (outside the table, 1 cm clear of it in CARRY: stage.legal_stance), without building the stroke; None if none."""
+    return _reach(cue_xy, aim_deg, bridges)[0]
+
+
+def _reach(cue_xy, aim_deg, bridges=BRIDGES):
+    """(bridge, geometry) of reachable's first fit, or (None, None)."""
     for bridge in bridges:
         for grip in GRIPS[bridge]:
             for dn in D_NOTCH[bridge]:
                 g = geometry(cue_xy, aim_deg, dn, GAP0, grip, bridge)
                 stance = stance_for(g, grip)
                 if not in_table(stance[:2], STANCE_OUT[bridge]) and notch_ok(g) and ST.legal_stance(stance, bridge, grip) is None:
-                    return bridge
-    return None
+                    return bridge, g
+    return None, None
 
 
-def theta(cue_xy, aim_deg):
-    """The cue's elevation (deg) of the shot's stroke with its first reachable bridge (0 if none)."""
-    bridge = reachable(cue_xy, aim_deg)
-    if bridge is None:
-        return 0.0
-    g = geometry(cue_xy, aim_deg, D_NOTCH[bridge][0], GAP0, GRIPS[bridge][0], bridge)
-    return max(0.0, math.degrees(math.asin(-float(g["u3"][2]))))
+def cue_tilt(cue_xy, aim_deg):
+    """The cue's elevation (deg) and the tip's height above the ball's centre (radii) of the shot's stroke with
+    reachable's first fit ((0, 0) if none)."""
+    _, g = _reach(cue_xy, aim_deg)
+    if g is None:
+        return 0.0, 0.0
+    return max(0.0, math.degrees(math.asin(-float(g["u3"][2])))), g["b"]
 
 
 def check(body):

@@ -6,6 +6,9 @@
                          alternating with the seed (first: you on even seeds, opponent on odd)
   --vs L1 .. L4          in the match (format eightball, level 1-3: the official scripted opponent; L4: the BOSS), as
                          a comparison
+  --pp-vs L1 .. L4       the practice player itself on seat A of that match (its looks drawn as the practice world
+                         draws them; a truth mode reads the match's true table, put in its view by this harness)
+  --pp MODE              the practice player's mode (pp_player.MODES: strong, own, l1, t7c, t160; PP_MODE)
 
 and writes one JSON line per game (seed, winner, shots, balls left, the practice player's faults and refusals). In
 the sport's image (pooltool) with the repository at its own path and the seat's toolkit on PYTHONPATH (kit/, bodies/):
@@ -140,6 +143,55 @@ def vs_level(seed, level, spec_of):
             "scores": m.scores(), "shots": g.k, "reference_acts": acts, "reference_refused": refused}
 
 
+def pp_vs_level(seed, level, spec_of):
+    import base64
+    from core.episode import load_plugin
+    from core.sport import FINISHED, MatchConfig, parse_action
+    from core import local
+    from core import spec as spec_mod
+    import pp_player
+    sport = load_plugin(PLUGIN)
+    cfg = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=seed, first="A",
+                      action_level="low", level=level)
+    m = sport.build(cfg)
+    layer = sport.action_layer("low")
+    seat = "A"
+    pl = pp_player.Player(spec_of(sport, cfg, seat), seat, seed)
+    views = local.Views(sport, cfg, m, spec_mod.load(PLUGIN), False, PLUGIN)
+
+    def look(q):
+        job, meta = m.camera_job(seat, q)
+        img = sport.worker_call(None, "render", job)
+        return {"image_png_b64": base64.b64encode(img["png"]).decode(), **meta}
+    acts = refused = 0
+    while m.phase().state != FINISHED:
+        v = views.view(seat, {"phase": "play", "turn": "you", "your_turn": True, "done": False})
+        v["state"]["practice_player"] = {"mode": os.environ.get("PP_MODE", "strong"), "truth": {"balls": {
+            k: [round(float(p[0]), 6), round(float(p[1]), 6)] for k, p in sorted(m.g.pos.items())}}}
+        body = pl.act(v)
+        if isinstance(body, dict) and set(body) == {"observe"}:
+            v["observations"] = [look(q) for q in body["observe"]]
+            body = pl.act(v)
+        try:
+            cmd = parse_action(layer, seat, body, m, {"clock_left_s": {seat: CLOCK}})
+        except Exception:  # noqa: BLE001
+            refused += 1
+            if refused > 20:
+                break
+            continue
+        m.apply(seat, layer.lower(seat, cmd, None, m)[0])
+        acts += 1
+    g = m.g
+    mine = [s for s in g.shots if s["player"] == 0]
+    log = list(pl.log)
+    return {"vs": f"pp-L{level}", "mode": pl.mode, "seed": seed, "finished": m.phase().state == FINISHED,
+            "winner": ("A" if g.winner == 0 else "OPPONENT") if m.phase().state == FINISHED else None,
+            "scores": m.scores(), "shots": g.k, "pp_acts": acts, "pp_refused": refused,
+            "pp_fouls": sum(1 for s in mine if s.get("foul")), "pp_shots": len(mine),
+            "pp_turns": [{"call": s.get("call"), "foul": s.get("foul"), "potted": s.get("potted"),
+                          **(log[i] if i < len(log) else {})} for i, s in enumerate(mine)]}
+
+
 def summary(paths):
     for p in paths:
         rows = [json.loads(x) for x in open(p) if x.strip()]
@@ -147,7 +199,10 @@ def summary(paths):
         won = sum(1 for r in done if r["winner"] == "A")
         line = {"file": p, "games": len(rows), "finished": len(done), "reference_won": won,
                 "reference_win_rate": round(won / max(1, len(done)), 3)}
-        if rows and rows[0]["vs"] == "practice_player":
+        if rows and str(rows[0]["vs"]).startswith("pp-"):
+            line = {"file": p, "games": len(rows), "finished": len(done), "pp_won": won,
+                    "pp_win_rate": round(won / max(1, len(done)), 3)}
+        if rows and (rows[0]["vs"] == "practice_player" or str(rows[0]["vs"]).startswith("pp-")):
             pp = [r for r in rows if r.get("pp_shots")]
             turns = [t for r in pp for t in r.get("pp_turns", [])]
             sent = {}
@@ -164,21 +219,26 @@ def summary(paths):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vs", choices=["practice_player", "L1", "L2", "L3", "L4"])
+    ap.add_argument("--pp-vs", choices=["L1", "L2", "L3", "L4"])
+    ap.add_argument("--pp", help="the practice player's mode (pp_player.MODES)")
     ap.add_argument("--seeds", default="1-40")
     ap.add_argument("--out")
     ap.add_argument("--summary", nargs="*")
     a = ap.parse_args()
     if a.summary:
         return summary(a.summary)
+    if a.pp:
+        os.environ["PP_MODE"] = a.pp                 # read when pp_player is imported (Player.MODE)
     from core import local
     spec_of = lambda sport, cfg, seat: local.seat_spec(sport, cfg, seat, plugin=PLUGIN)  # noqa: E731
     for seed in _ranges(a.seeds):
         t0 = time.time()
         try:
-            row = vs_practice_player(seed, spec_of) if a.vs == "practice_player" else \
-                vs_level(seed, int(a.vs[1:]), spec_of)
+            row = pp_vs_level(seed, int(a.pp_vs[1:]), spec_of) if a.pp_vs else \
+                vs_practice_player(seed, spec_of) if a.vs == "practice_player" else vs_level(seed, int(a.vs[1:]), spec_of)
         except Exception as e:  # noqa: BLE001  (one game's crash is recorded, the next goes on)
-            row = {"vs": a.vs, "seed": seed, "finished": False, "winner": None, "error": repr(e)[:400]}
+            row = {"vs": a.vs or "pp-" + a.pp_vs, "seed": seed, "finished": False, "winner": None, "error": repr(e)[:400]}
+        row["pp_mode"] = os.environ.get("PP_MODE", "strong")
         row["wall_s"] = round(time.time() - t0, 1)
         with open(a.out, "a") as f:
             f.write(json.dumps(row) + "\n")
