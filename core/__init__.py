@@ -26,7 +26,7 @@ VERSION = "0.5.22"  # 0.5.22 (X1RT 11-03, task 44): the world's vCPUs lent to th
 # [devworld.practice_player] images_every: the practice player's images only at those steps. (9) While the world steps,
 # final.json's percentiles are over each list's last MID_LAST (6000) samples (percentiles_of_last; maxima and counts:
 # whole match; the graded final.json: whole match) and a frame stream's ready_steps percentiles come from its histogram:
-# the reporter's 30 s refresh grew with the match (baseball duel: 104 ms world stalls at step 90 000). With task 43's
+# the reporter's 30 s refresh grew with the match (a 9-robot duel: 104 ms world stalls at step 90 000). With task 43's
 # PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or score changes.
 # 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
 # request_max_kib = N (a whole number of KiB from 64 to 1024) with `measured` (where the measurement is: the x1 latency
