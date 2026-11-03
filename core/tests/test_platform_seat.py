@@ -165,7 +165,7 @@ def test_cpu_layout_is_exclusive():
     d = {"formats": {"match": {"seats": ["A"], "opponent": True}, "duel": {"seats": ["A", "B"]}},
          "platform_seat": {}}
     assert platform_seat.cpus_for(d, "match", "engineer") == platform_seat.TRACK_CPUS["engineer"] == 10   # local (task 31): seats 10
-    assert platform_seat.cpus_for(d, "match", "athlete") == platform_seat.TRACK_CPUS["athlete"] == 16
+    assert platform_seat.cpus_for(d, "match", "athlete") == platform_seat.TRACK_CPUS["athlete"] == 10   # local (task 31): seats 10
     assert platform_seat.cpus_for(d, "duel", "athlete") is None
     d["platform_seat"] = {"formats": ["match"], "cpus": 6}
     assert platform_seat.cpus_for(d, "match", "athlete") == 6
