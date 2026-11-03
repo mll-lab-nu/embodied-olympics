@@ -107,14 +107,31 @@ def foot_on(m, i, b):
     m.W.settle()
 
 
+def test_extra_inning_places_its_runner_on_second():
+    """D3: level after the two innings, the extra inning's first pitch is placed with a robot on 2nd (the half's last
+    due batter, LL Tournament Rule 14) and the next batter at the plate."""
+    m = match()
+    g = m.game
+    for _ in range(4 * 3 * 3):                          # 0-0 after the two innings: every batter struck out looking
+        for e in ("pitch_released", "pitch_reached_batter", ("pitch_result", "called_strike"), ("catcher_caught", True),
+                  "time"):
+            m.report(t(m), *((e,) if isinstance(e, str) else e))
+    assert (g.over, g.inning, g.top, g.runs) == (False, 3, True, {"A": 0, "B": 0})
+    m.reset()
+    (base, rid), = [(b, r) for b, r in enumerate(g.bases(), 1) if r is not None]
+    assert base == 2 and rid == (g.next_batter() - 1) % rules.LINEUP
+    s = m.slots[rid]
+    assert np.linalg.norm(m.W.team.pos(s) - np.asarray(F.base_xy(2))) < 0.6 and m.slots[g.next_batter()] != s
+
+
 # ---------------------------------------------------------------------------------------------- exploits
 def test_exploit_walks_are_capped():
-    """E1: walking every batter gives the batting side 4 runs and ends the half-inning (rules.py D1)."""
+    """E1: walking every batter gives the batting side 5 runs and ends the half-inning (rules.py D1)."""
     m = match()
     side = m.batting()
-    for _ in range(7):                                  # three load the bases, four score
+    for _ in range(8):                                  # three load the bases, five score
         walk(m)
-    assert m.game.runs[m.inv(side)] == rules.RUN_CAP == 4 and m.batting() != side and "half_over" in kinds(m)
+    assert m.game.runs[m.inv(side)] == rules.RUN_CAP == 5 and m.batting() != side and "half_over" in kinds(m)
     assert list(m.slots) == [m.game.batter]                # its robots left the field: the new side bats
 
 
@@ -1300,9 +1317,10 @@ def test_half_inning_time_limit():
         m.step()
     assert m.k - m.half_k0 <= int(round(M.HALF_S / DT))     # the half's steps (with the review's) within HALF_S
     T = M.DECL["termination"]
-    assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (4, M.HALF_S, 4 * M.HALF_S)
+    assert (T["max_units"], T["max_unit_sim_s"], T["max_sim_s"]) == (8, M.HALF_S, 8 * M.HALF_S)   # 2 + 2 extra innings
     assert M.DECL["timing"]["slowdown"] == 1 and M.DECL["timing"]["ready_timeout_s"] == 120
-    assert M.HALF_S == 650.0 and rules.PITCH_CAP == 28     # D15: 28 pitches at the real 15 / 18 s timer fit in 650 s
+    assert M.HALF_S == 745.0 and rules.PITCH_CAP == 32     # D15: 32 pitches at the real 15 / 18 s timer fit in 745 s
+    assert T["max_units"] == 2 * (rules.INNINGS + rules.EXTRA_INNINGS)
 
 
 def test_power_meter():

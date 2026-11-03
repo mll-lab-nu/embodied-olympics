@@ -582,26 +582,26 @@ def test_run_counts_when_a_runner_is_doubled_off_for_the_third_out():
 
 
 # ---------------------------------------------------------------------- the run cap (D1)
-def test_run_cap_stops_the_play_at_the_fourth_run():
+def test_run_cap_stops_the_play_at_the_fifth_run():
     g = R.Game()
-    for _ in range(4):
-        walk(g)                                       # 1 run, bases loaded
+    for _ in range(5):
+        walk(g)                                       # 2 runs, bases loaded
     hit(g, 2)                                         # 2 more; runners on 2nd and 3rd
-    assert (g.runs["A"], g.bases()) == (3, [None, 4, 3])
+    assert (g.runs["A"], g.bases()) == (4, [None, 0, 4])
     batted(g)
     ev(g, "fair")
-    d = run(g, 3, 1)                                  # the 4th run: the half is over at once
-    assert g.runs["A"] == 4 and kinds(d, "half_over")[0]["rule"] == "D1" and g.batting() == "B"
-    assert run(g, 4, 2) == [] and g.runs["A"] == 4    # the runner behind does not score
+    d = run(g, 4, 1)                                  # the 5th run: the half is over at once
+    assert g.runs["A"] == 5 and kinds(d, "half_over")[0]["rule"] == "D1" and g.batting() == "B"
+    assert run(g, 0, 2) == [] and g.runs["A"] == 5    # the runner behind does not score
 
 
 def test_run_cap_voids_the_later_runs_of_a_home_run():
     g = R.Game()
-    for _ in range(4):
-        walk(g)                                       # 1 run, bases loaded
+    for _ in range(5):
+        walk(g)                                       # 2 runs, bases loaded
     batted(g)
     d = ev(g, "out_of_play", "home_run")
-    assert g.runs["A"] == 4 and len(kinds(d, "run")) == 3 and [x["who"] for x in kinds(d, "run_void")] == [4]
+    assert g.runs["A"] == 5 and len(kinds(d, "run")) == 3 and [x["who"] for x in kinds(d, "run_void")] == [0]
     assert (g.top, g.hits["A"]) == (False, 1)
 
 
@@ -731,11 +731,12 @@ def test_walk_off_ends_the_game():
     assert raises(RuntimeError, g.pitch_released, g.t + 1) and ev(g, "base_touched", 0, 1) == []
 
 
-def test_level_after_two_innings_more_hits_wins():
+def test_level_after_the_extra_innings_more_hits_wins():
     g = R.Game()
     hit(g, 1)                                         # A's single, stranded
-    to_the_end(g)
-    assert (g.runs, g.hits, g.inning, g.top) == ({"A": 0, "B": 0}, {"A": 1, "B": 0}, 2, False)
+    to_the_end(g)                                     # 0-0: two extra innings, each half with a runner on 2nd
+    assert (g.runs, g.hits, g.inning, g.top) == ({"A": 0, "B": 0}, {"A": 1, "B": 0}, 2 + R.EXTRA_INNINGS, False)
+    assert len(kinds(g.log, "placed_runner")) == 2 * R.EXTRA_INNINGS and len(kinds(g.log, "half_over")) == 8
     assert (g.winner(), g.tiebreak) == ("A", "hits")
     assert kinds(g.log, "game_over")[0]["tiebreak"] == "hits"
 
@@ -744,22 +745,50 @@ def test_level_in_runs_and_hits_goes_to_the_lot():
     for lot in "AB":
         seed = next(s for s in range(100) if R.draw_lot(s) == lot)
         g = to_the_end(R.Game(seed=seed))
-        assert (g.winner(), g.tiebreak, g.inning, g.runs) == (lot, "lot", 2, {"A": 0, "B": 0})
+        assert (g.winner(), g.tiebreak, g.inning, g.runs) == (lot, "lot", 4, {"A": 0, "B": 0})
 
 
-def test_no_extra_inning_is_played():
-    g = R.Game()
+def level_after_two(g):
+    """1-1 after the two innings (2 hits each): the first extra inning's top half begins."""
     hit(g, 2)
     hit(g, 2)                                         # A 1-0
     for _ in range(3):
         strikeout(g)
     hit(g, 2)
     hit(g, 2)                                         # B ties in the 1st: not a walk-off
+    for _ in range(9):
+        strikeout(g)                                  # the rest of the 1st and the whole 2nd
+    return g
+
+
+def test_extra_innings_begin_with_the_last_due_batter_on_second():
+    g = level_after_two(R.Game())
+    assert (g.over, g.inning, g.top, g.runs) == (False, 3, True, {"A": 1, "B": 1})
+    p = kinds(g.log, "placed_runner")
+    assert len(p) == 1 and p[0]["rule"] == "LL Tournament Rule 14 (D3)" and p[0]["base"] == 2
+    assert p[0]["who"] == (g.batter - 1) % g.lineup and g.bases() == [None, p[0]["who"], None]
+    hit(g, 2)                                         # the placed runner scores (no hit for it): A 2-1
+    assert (g.runs["A"], g.hits["A"]) == (2, 3)
+    for _ in range(3):
+        strikeout(g)
+    assert (g.inning, g.top, g.bases()[1]) == (3, False, kinds(g.log, "placed_runner")[1]["who"])
     to_the_end(g)
-    assert (g.inning, g.top, g.runs, g.hits) == (2, False, {"A": 1, "B": 1}, {"A": 2, "B": 2})
+    assert (g.winner(), g.tiebreak, g.inning) == ("A", "runs", 3)
+    assert kinds(g.log, "game_over")[0]["rule"] == "OBR 7.01(g)"
+
+
+def test_extra_inning_walk_off_and_the_last_extra_inning():
+    g = level_after_two(R.Game())
+    for _ in range(3):
+        strikeout(g)                                  # the top of the 3rd: nothing
+    assert g.bases()[1] is not None and not g.top
+    d = hit(g, 2)                                     # the placed runner scores: B wins at once
+    assert (g.over, g.winner(), g.tiebreak, g.runs) == (True, "B", "runs", {"A": 1, "B": 2})
+    assert kinds(d, "game_over")[0]["rule"] == "OBR 7.01(g)(3)"
+    g = to_the_end(level_after_two(R.Game()))        # level after both extra innings: no third one
+    assert (g.inning, g.top, g.runs, g.hits) == (4, False, {"A": 1, "B": 1}, {"A": 2, "B": 2})
     assert (g.winner(), g.tiebreak) == (g.lot, "lot") and kinds(g.log, "game_over")[0]["rule"] == "D3"
-    assert len(kinds(g.log, "half_over")) == 4 and not kinds(g.log, "extra_runner")
-    assert raises(TypeError, R.Game, max_extra=3) and "max_extra" not in g.state()
+    assert len(kinds(g.log, "half_over")) == 8 and len(kinds(g.log, "placed_runner")) == 4
 
 
 # ---------------------------------------------------------------------- the time limit of a half-inning (D13)
@@ -844,19 +873,19 @@ def test_time_limit_on_a_pending_third_strike_decides_nothing():
 
 def test_time_limit_run_cap():
     g = R.Game()
-    for _ in range(4):
-        walk(g)                                       # 1 run, bases loaded
-    hit(g, 2)                                         # 3 runs; 4 on 2nd, 3 on 3rd
+    for _ in range(5):
+        walk(g)                                       # 2 runs, bases loaded
+    hit(g, 2)                                         # 4 runs; 0 on 2nd, 4 on 3rd
     strikeout(g)
     strikeout(g)                                      # 2 out
-    batted(g)
-    ev(g, "fair")                                     # 2 runs to 1st
-    run(g, 3, 1)                                      # the 4th run crosses: pending
-    run(g, 4, 1)
-    assert g.runs["A"] == 3
+    b = batted(g)
+    ev(g, "fair")                                     # b runs to 1st
+    run(g, 4, 1)                                      # the 5th run crosses: pending
+    run(g, 0, 1)
+    assert g.runs["A"] == 4
     d = ev(g, "time_limit")
-    assert g.runs["A"] == 4 and [x["rule"] for x in kinds(d, "half_over")] == ["D1"] and g.batting() == "B"
-    assert [x["who"] for x in kinds(d, "hit")] == [2]
+    assert g.runs["A"] == 5 and [x["rule"] for x in kinds(d, "half_over")] == ["D1"] and g.batting() == "B"
+    assert [x["who"] for x in kinds(d, "hit")] == [b]
 
 
 def test_time_limit_walk_off_and_a_tie_at_the_end():
@@ -886,8 +915,12 @@ def test_time_limit_walk_off_and_a_tie_at_the_end():
     batted(g)
     ev(g, "fair")
     run(g, 4, 1)                                      # the tying run crosses: pending
-    d = ev(g, "time_limit")                           # 1-1: no walk-off; the end of the game, B on hits
-    assert [x["rule"] for x in kinds(d, "half_over")] == ["D13"] and kinds(d, "game_over")[0]["rule"] == "D3"
+    d = ev(g, "time_limit")                           # 1-1: no walk-off; extra innings (D3), then B on hits
+    assert [x["rule"] for x in kinds(d, "half_over")] == ["D13"] and not kinds(d, "game_over")
+    assert (g.over, g.inning, g.top) == (False, 3, True) and kinds(d, "placed_runner")
+    ev(g, "time")                                     # the ball back with the pitcher: the 3rd's first pitch
+    to_the_end(g)
+    assert kinds(g.log, "game_over")[0]["rule"] == "D3"
     assert (g.over, g.runs, g.hits, g.winner(), g.tiebreak) == \
            (True, {"A": 1, "B": 1}, {"A": 2, "B": 3}, "B", "hits")
 
@@ -1025,20 +1058,21 @@ def test_bad_events_are_refused():
 
 
 # ---------------------------------------------------------------------- the pitch cap (D15), walks in a tie (D3)
-def test_pitch_cap_ends_the_half_after_its_28th_pitch():
+def test_pitch_cap_ends_the_half_after_its_32nd_pitch():
+    assert R.PITCH_CAP == 32 == 4 * (R.RUN_CAP + 3)
     g = R.Game()
-    for _ in range(6):
-        walk(g)                                       # 24 pitches: bases loaded, 3 runs forced in
-    assert (g.half_runs, g.half_pitches, g.top) == (3, 24, True)
+    for _ in range(7):
+        walk(g)                                       # 28 pitches: bases loaded, 4 runs forced in
+    assert (g.half_runs, g.half_pitches, g.top) == (4, 28, True)
     for _ in range(3):
         call(g, "ball")
     assert g.top and g.count() == (3, 0, 0)
-    d = call(g, "ball")                               # the 28th: the 7th walk forces in the cap's 4th run (D1)
-    assert g.runs["A"] == 4 and not g.top and kinds(d, "half_over")[0]["rule"] == "D1"
+    d = call(g, "ball")                               # the 32nd: the 8th walk forces in the cap's 5th run (D1)
+    assert g.runs["A"] == 5 and not g.top and kinds(d, "half_over")[0]["rule"] == "D1"
     g = R.Game()
-    for _ in range(27):
+    for _ in range(31):
         call(g, "foul") if g.strikes < 2 else call(g, "ball") if g.balls < 3 else call(g, "foul")
-    d = call(g, "foul")                               # the 28th pitch's play over: the half too
+    d = call(g, "foul")                               # the 32nd pitch's play over: the half too
     h = kinds(d, "half_over")
     assert h and h[0]["rule"] == "D15" and not g.top and g.half_pitches == 0
     assert g.batter == 0 and g.pa["A"] == 0          # A's at-bat abandoned: it leads off A's next half
