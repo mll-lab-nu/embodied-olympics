@@ -54,6 +54,7 @@ You are encouraged to study your opponent: observe how it plays, find its patter
 ### Control timing and latency
 - Control: one action at a time, on your turn.
 - Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.
+- One request's JSON body may be up to 256 KiB (`game spec`: request_limits.body_max_kib); a larger one is refused.
 
 ## 5. Resources & Practice
 ### Practice
