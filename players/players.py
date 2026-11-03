@@ -30,7 +30,8 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
+HARNESSES = ("claude-code", "codex", "kimi-code", "grok-build", "deepseek-harness", "antigravity", "muse-code",
+             "minish", "testseat", "builtin")   # minish: the minimal shell agent (FWTEST2 test
 # branch); testseat: the re-wake's platform test seat (players/harnesses/stub_wake.py, no model)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
@@ -38,7 +39,16 @@ ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (c
 # takes the list (agent_kwargs). validate() checks every player against it, so every run script's seats carry the ban.
 REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
                                      "RemoteTrigger"),
-                     "codex": ("web_search",)}
+                     "codex": ("web_search",),
+                     # the native harnesses (HARNESS7): their adapters turn the web tools off by themselves; these
+                     # are the tools that would wake the session later or call the vendor's own services
+                     "kimi-code": ("WebSearch", "FetchURL", "CronCreate", "CronDelete", "CronList"),
+                     "grok-build": ("web_search", "web_fetch", "image_gen", "image_edit", "image_to_video",
+                                    "reference_to_video", "send_feedback", "scheduler_create", "scheduler_delete",
+                                    "scheduler_list"),
+                     "deepseek-harness": ("web_search", "web_fetch"),
+                     "antigravity": ("read_url", "execute_url", "search_web"),
+                     "muse-code": ("web_search", "web_fetch")}
 PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play
 REQUIRED = ("id", "model", "harness", "agent_import_path", "play", "config_version")
 BUILTIN_PATHS = ("oracle", "nop")
@@ -53,6 +63,11 @@ GATEWAY_CREDENTIALS = {
     "azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY"),
     "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY"),
     "chatgpt": ("CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"),
+    # the native-harness vendor routes (think_proxy.py VENDOR_ROUTES; the user's own key, players/credentials.py)
+    "moonshot": ("MOONSHOT_API_KEY",), "xai": ("XAI_API_KEY",), "deepseek": ("DEEPSEEK_API_KEY",),
+    "meta": ("META_API_KEY",), "gemini": ("GEMINI_API_KEY",),
+    # subscriptions whose login the seat holds (auth=seat): the proxy needs no key
+    "cloudcode": (), "kimi_code": (),
     "none": (),
 }
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|sk-ant-|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}|/home/|/data/|/Users/)")
@@ -172,10 +187,40 @@ def seat_args(p: dict, seat: str) -> list[str]:
         out = ["--seat", f"{seat}={p['agent_import_path']}@{p['model']}"]
         for k, v in (p.get("agent_kwargs") or {}).items():
             out += ["--seat-kwarg", f"{seat}:{k}={v}"]
+        if p.get("vendor"):                      # whose account: the user's own file (players/credentials.py)
+            for k, v in vendor_kwargs(p).items():
+                out += ["--seat-kwarg", f"{seat}:{k}={v}"]
     bad = [x for x in out if re.search(r"\s", x)]
     if bad:
         raise ValueError(f"{p.get('id')}: seat arguments with whitespace: {bad}")
     return out
+
+
+def vendor_plan(p: dict):
+    """The user's auth plan for a native-harness player (players/credentials.py; names and paths only)."""
+    try:
+        from players import credentials
+    except ImportError:                          # run as a script from players/
+        import credentials
+    return credentials.plan(p["vendor"])
+
+
+def vendor_kwargs(p: dict) -> dict:
+    try:
+        from players import credentials
+    except ImportError:
+        import credentials
+    return credentials.seat_kwargs(vendor_plan(p))
+
+
+def vendor_route(p: dict) -> str:
+    """THINK_OPENAI_ROUTE_<seat> of a native-harness player: the user's route with the player's effort cap and the
+    harness's auxiliary models (players.toml `effort`, `side_models`)."""
+    try:
+        from players import credentials
+    except ImportError:
+        import credentials
+    return credentials.route_spec(vendor_plan(p), p.get("effort"), p.get("side_models"))
 
 
 def entry(p: dict) -> dict:

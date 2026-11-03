@@ -105,6 +105,7 @@ class CodexChatGPTThink(GuardedModelRequests, Codex):
         # ChatGPT login turns on Codex's "apps" (ChatGPT connectors: a remote MCP server at chatgpt.com, provider-run
         # tools past the meter). Off: no tool reaches outside the game (Codex 0.158.0 tries it at start otherwise).
         config.setdefault("features", {})["apps"] = False
+        config["features"]["cli_daybreak"] = False   # Codex 0.163+: "Daybreak" (cyber access programs) stays off
         config.setdefault("model_providers", {})["chatgpt_think"] = {
             "name": "ChatGPT subscription via the think proxy",
             "base_url": self.guarded(f"{_think_url(self._think_proxy_url)}/backend-api/codex"),
