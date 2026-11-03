@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "badminton-g1-match-engineer/d8f625a6e6a0",
+  "class": "badminton-g1-match-engineer/7ec7c2bac281",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:a86cb5b353c25e2b859135686b6ae10bcf8451296cf1cd0b06bacbadf7bb787c",
-  "lock": "sha256:d8b03a4c26f7519bd61fab7621baf172122f971cd68bac1e303388581e7f647f",
+  "lock": "sha256:f81aba529b89dc3b023b334064a0fb3aa7e9d8764958908f6f8733360d187e8c",
   "taskspec": "sha256:413479281a4f89624d3830b8f239445f57cb499067f2f19fe6091ee55c2a7af3"
  },
- "release": "sha256:d8f625a6e6a09530bd7de5ab0cb4454f54e54e436d8aeb3686103987b62cf714",
+ "release": "sha256:7ec7c2bac281e111d1c9f8470a62329811deb114d64921b64c9e523663f6ce10",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

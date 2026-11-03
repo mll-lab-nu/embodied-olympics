@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:219827a30631baf835e589c636460c98fcde25b13082bec6afbc5c2ab8262405",
+   "digest": "sha256:f33c3ce000bb394dcd0f95259cff84ca529b1a33e068a292b01fa9839526a440",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.20"
+   "ref": "eo-host@0.5.21"
   },
   "judge": {
-   "digest": "sha256:68d3b4e12fa6c76f338410b7631e035992927d83a9085e35b67dd546cf9ff7e4",
+   "digest": "sha256:d80d40d338f95e54896e19868745c0f71a311c1090847f94b4adac32588f8c00",
    "ref": "badminton_g1-judge@badminton-g1-8+core-0.4"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:262dedb17e141126d45ed60aee328781d1fd5587a73096efadd1997994fcf723",
+   "digest": "sha256:1b87f94060d461f2fe0c719d413ebfc037fb53ad3f0dab488134f60e7d32b0ac",
    "in": "seat_runtime",
    "ref": "badminton_g1-practice@badminton-g1-8+core-0.4"
   },
@@ -26,7 +26,7 @@
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.20"
+   "ref": "renderers@0.5.21"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -39,7 +39,7 @@
    "ref": "badminton-g1-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f3bb8b0cca944846d9159c95094b5b598ab0ea8584783b556579d643d4a1bad3",
+   "digest": "sha256:8ecde18610dbd5c13b028b19694d611f44986f0d39b20b1827af3db31a7c9a03",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -53,7 +53,7 @@
    "ref": "badminton_g1-world-decl@badminton-g1-8+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:64f9081a6bd6075d09ad964d941a357effba3ce82afa8e1b024d6d93f4e5a089",
+   "digest": "sha256:895a316a8ad77ace5822d5f8bca2a01190c91466f371f472383cfcdc02c0214d",
    "in": "official_runtime",
    "ref": "badminton_g1-world@badminton-g1-8+core-0.4"
   }
@@ -80,7 +80,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.20",
+  "core": "0.5.21",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
@@ -111,7 +111,7 @@
   },
   "legacy_task_id": "badminton_g1-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:0d731bd007d3ab87b87cc0fc156ecabcf23fc47c0085c755952e7c9e0e61827d",
+   "source": "sha256:bce40e3c8c96116a6d5f190f518d4454f10b1d67c3383d59980242cf6c0da051",
    "stale": null
   },
   "resolver": "framework.task.lock",
