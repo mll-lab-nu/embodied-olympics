@@ -243,6 +243,15 @@ passes the strict windows by the same margins (open 4e-4 rad).
 
 Adopted: soccer_hsl (Booster T1 / T2) and badminton_g1 (G1 + racket).
 
+A sport may add its own objects to the twin in its seat library. badminton_g1 does it for the shuttle
+(`sports/badminton_g1/seat/shuttle_gpu.py`, in the seat `/opt/ro/lib/shuttle_gpu.py`): `ShuttleTwin` subclasses
+`GpuTwin` and runs the match's shuttle after every physics step (the flight, net, floor and court lines of `court.py`,
+the racket contact of `contact.py` with the racket's velocity and effective mass from the twin's own kinematics and mass
+matrix, the shuttle touching the robot's body by MuJoCo Warp's ray cast). Its parity test runs the match's own shuttle
+code (`rally.py`, `world.py`) from the same initial conditions (`seat/shuttle_parity.py`). One robot per world; cross-world
+state transfer: a hit's shot (launch state and time) can be mirrored and launched as another world's incoming shuttle
+at a chosen control step.
+
 ## 7. MuJoCo Warp feature audit of the 16 core sports
 
 Each world's MJCF was compiled with MuJoCo 3.11 and put on MuJoCo Warp (`put_model`, `put_data`, 4 worlds). It was
@@ -252,7 +261,7 @@ counts). The MJCF had no blocker in any sport. What remains is the Python physic
 | Sport (branch checked) | MJCF under MuJoCo Warp | Verdict | What needs work |
 |---|---|---|---|
 | Table tennis G1 (#421) | runs; the ball's fluid drag and Magnus match C (bounce 0.2466 m both) | needs work | the G1 chain (kit), referee contact scans, serve writes |
-| Badminton G1 (#415) | runs | needs work | the shuttle is Python (drag, net, floor); the racket impact uses `mj_jac` / `solve_m` per world |
+| Badminton G1 (#415) | runs | **works** (with the kit's G1 chain and `seat/shuttle_gpu.py`, G1TWIN 11-03) | the shuttle's flight, net, floor, body touch and the racket impact (`J qvel`, `solve_m`) are batched; no referee or opponent robot |
 | Tennis (no G1 world yet; H1-2 audited) | runs | needs work | build the G1 world; the ball is all Python (drag, Magnus, bounce, racket test) |
 | RoboCup HSL 3v3 T1/T2 (#408) | runs from the reset state | needs work (adopted for the robot) | ball rolling resistance (`xfrc_applied`), referee writes |
 | Beach volleyball G1 (#386) | runs | needs work (largest) | the ball is a mocap body with Python flight; ball–robot impulses in Python; FALCON |
@@ -280,7 +289,7 @@ Cross-cutting:
 
 ## 8. Known gaps
 
-- The twin is the robot alone. Balls, shuttles and opponents are the sport's to add. Where a sport's physics lives
+- The twin is the robot alone. Balls, shuttles and opponents are the sport's to add (badminton_g1 has its shuttle: section 6). Where a sport's physics lives
   in Python between `mj_step` calls (drag, impacts, vehicle models), it must be ported to batched torch before it
   can run on the GPU (section 7).
 - The legs of a robot walked by a policy (e.g. FALCON in badminton) are held in the twin. The policy is not ported.

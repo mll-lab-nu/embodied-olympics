@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:c602aff150f9547c9a8bae95297f11a5a131c8768ccc27f0fa9ca2ffc0086f1b",
+ "source": "sha256:dccf0aa97f13aab7f196af17c56bac726f06b374a3a31c2e21b100b15c506498",
  "sport": "drone",
  "tasks": {
   "drone-duel-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -154,7 +154,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -295,7 +295,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -504,7 +504,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -710,7 +710,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -787,7 +787,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -863,7 +863,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1138,7 +1138,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1409,7 +1409,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1485,7 +1485,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [
@@ -1561,7 +1561,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "drone-race-21+core-0.2",
+   "revision": "drone-race-21a+core-0.2",
    "seats": {
     "A": {
      "actions": [

@@ -11,7 +11,6 @@ the Engineer track's path); the referee is switched off (physics only: the calle
 """
 from __future__ import annotations
 
-import math
 import sys
 
 import numpy as np
@@ -112,55 +111,6 @@ class OfficialWorld:
         x, y, z = (float(a) for a in self.w.ball.pos)
         g = self.F.in_goal(x, y, z)
         return g, (g == 0 and self.F.outside_field(x, y))
-
-
-def numpy_obs(ow: OfficialWorld, team_idx, ball=None, others=None, half_l=6.0, half_w=4.5, speed=3.0,
-              yaw_rate=20.0):
-    """SSLTwinEnv's observation vector (env.py _obs, blue team) built from the official world: own robots from
-    their own sensors (exact pose, velocity, break beam, charge), the ball and the other robots from `ball` / `others`
-    (the tracker's view by default). Pure numpy: a program that reads the twin's observation runs here unchanged."""
-    w = ow.w
-    if ball is None:
-        trk_ball, trk_rob = ow.tracked()
-    else:
-        trk_ball, trk_rob = ball, others or {}
-    out = []
-    for i in team_idx:
-        rid = ow.ids[i]
-        (x, y, yaw), _ = w.robot_pose(rid)
-        st = w.rigs[rid].state()
-        vb = st["vel_body"]
-        c, s = math.cos(yaw), math.sin(yaw)
-        if trk_ball is None:
-            bx = by = bvx = bvy = 0.0
-            ok = 0.0
-        else:
-            bx, by, bvx, bvy = trk_ball
-            ok = 1.0
-        rx, ry = bx - x, by - y
-        gx, gy = half_l - x, -y
-        f = [x / half_l, y / half_w, c, s, vb[0] / speed, vb[1] / speed, vb[2] / yaw_rate,
-             float(st["ball_in_beam"] or st["dribbler_engaged"]), float(st["kicker_charge"]),
-             (c * rx + s * ry) / 3.0, (-s * rx + c * ry) / 3.0, bx / half_l, by / half_w, bvx / 5.0, bvy / 5.0, ok,
-             (c * gx + s * gy) / 6.0, (-s * gx + c * gy) / 6.0]
-        mine = [j for j in range(len(ow.ids)) if j != i]
-        team = rid[0]
-        mine = [j for j in mine if ow.ids[j][0] == team] + [j for j in mine if ow.ids[j][0] != team]
-        for j in mine:
-            oj = ow.ids[j]
-            if oj[0] == team:
-                (ox, oy, _), (ovx, ovy, _) = w.robot_pose(oj)
-                okj = 1.0
-            elif oj in trk_rob:
-                ox, oy, _, ovx, ovy, _ = trk_rob[oj]
-                okj = 1.0
-            else:
-                ox = oy = ovx = ovy = 0.0
-                okj = 0.0
-            dx, dy = ox - x, oy - y
-            f += [(c * dx + s * dy) / 3.0, (-s * dx + c * dy) / 3.0, ovx / 3.0, ovy / 3.0, okj]
-        out.append(f)
-    return np.array(out, float)
 
 
 def base_mass_properties() -> dict:
