@@ -108,6 +108,14 @@ def parse(spec, *, pool_size: int | None = None, cell: str | None = None) -> lis
                     "must be revealed before the plan)")
 
 
+def in_cell(cell: str, task_cell: str) -> bool:
+    """A seed reference's cell belongs to the task's cell: the same, or one of its sub-cells (`racing/l1` of `racing`:
+    a sport that registers its hidden seeds per level, sport.toml [official.hidden_seeds] counts "racing/L1", while the
+    task's lock commits to the whole cell). Case does not matter (the registry names levels L1, references l1)."""
+    c, t = str(cell).lower(), str(task_cell).lower()
+    return c == t or c.startswith(t + "/")
+
+
 def problems(seeds: list[dict], *, official: bool, task=None) -> list[str]:
     """Why these seed bindings do not fit the competition (official: hidden only, from the task's cell and within
     its pool; unofficial: the task's public dev seeds only)."""
@@ -122,7 +130,7 @@ def problems(seeds: list[dict], *, official: bool, task=None) -> list[str]:
             continue
         if s["kind"] == "hidden":
             m = HIDDEN.match(s["ref"])
-            if task.seed_cell and m.group("cell") != task.seed_cell:
+            if task.seed_cell and not in_cell(m.group("cell"), task.seed_cell):
                 bad.append(f"seed {s['ref']} is not from the task's cell {task.seed_cell} ({task.key})")
             if task.pool_size and int(m.group("index")) >= task.pool_size:
                 bad.append(f"seed {s['ref']}: the cell has {task.pool_size} seeds, indices 0..{task.pool_size - 1} "

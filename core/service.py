@@ -370,6 +370,7 @@ class Service(Views, PhaseRules):
             self.cfg = cfg = dataclasses.replace(cfg, seed=self.hidden["world"])
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
+        self.request_max = spec_mod.request_max_bytes(self.decl)   # core 0.5.20: [limits] request_max_kib (core/http.py)
         # core 0.4.7 (core/parity.py): the seat's timing, which a platform side plays under, in the match config
         # (so the episode header carries it and a replay builds the same platform side)
         self.cfg = cfg = parity_mod.with_timing(cfg, self.decl, self.ts, self.protocol or "realtime")
@@ -1086,15 +1087,21 @@ class Service(Views, PhaseRules):
                                       "and available_step; `late` when the drawing missed it); its state (`now`) is the "
                                       "world's when delivered"}
         lim = (getattr(self, "limits", None) or {}).get(seat)
+        kib = int(getattr(self, "request_max", 0) or spec_mod.REQUEST_KIB_DEFAULT << 10) >> 10   # core 0.5.20
         if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits);
             # request_limits, not limits: several sports' /spec has its own `limits` (the robot's joint limits)
             k_cap = lim.get("in_flight_per_robot", lim.get("in_flight_per_entity", 1))
             out["request_limits"] = {"rate_per_s": lim["rate_per_s"], "open_requests": lim["open_requests"],
                              "in_flight_per_robot": k_cap, "in_flight_per_entity": k_cap, "robots": lim["robots"],
+                             "body_max_kib": kib,
                              "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
                                      f"open_requests open requests; at most {k_cap} act(s) per robot received and "
                                      "not yet in effect (429 in_flight); a request over a limit gets a bare 429 "
-                                     "(retry it: game and ro_client do)"}
+                                     f"(retry it: game and ro_client do); a request body is at most {kib} KiB "
+                                     "(body_max_kib; a larger one is refused, 400)"}
+        else:                                    # core 0.5.20: the request body limit, stated for every seat
+            out["request_limits"] = {"body_max_kib": kib, "rule": f"a request body is at most {kib} KiB (a larger "
+                                                                  "one is refused, 400)"}
         out["taskspec"] = {"id": self.ts.id, "options": dict(self.ts.options)}      # core 0.3.0
         out["session"] = self.session_rule()
         if self.channel.enabled:
