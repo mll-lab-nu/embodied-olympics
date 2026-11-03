@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:b98de89f0d3a1aa53c29532dd85b742f0643b52e9e89d18d10af39b760af43f9",
+   "digest": "sha256:b7ff0e3c5ec10ac7af8d8f6020ea90d0f42586d3c21b3fd0cc52780f5e25bf9f",
    "ref": "drone-judge@drone-race-19+core-0.2"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8add40f420d9eac64dcf837a396c6498d1a41e472f78d2c1a54d8360c5008090",
+   "digest": "sha256:ad7e62b90612a8abb433624d3cc9209e0f34cea205673a21fb3afa41d306ee37",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-19+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:da643f9036abf531ca042066d318e6ecac89dfde3052e92a98c8e651a5ad688a",
+   "digest": "sha256:8848ced177ead3fa8330ff0ca19e3276e8146f8835a671f04fdde4f86f029f94",
    "in": "official_runtime",
    "ref": "drone-practice-world@drone-race-19+core-0.2"
   },
@@ -39,7 +39,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2176c7e85739816cb1fd17c4fdf581ed21fb8fcd6772c248501c60d1e1439560",
+   "digest": "sha256:b23674e06239ef7a08745db9103e303ff74fc94dae8ae19fb8bb9bb843985e2c",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -48,12 +48,12 @@
    "ref": "drone-toolkit@drone-race-19+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:6335ecb0517a29fbe03a4993c2110a39cc4e73487cb62713862da0035a2bc2b4",
+   "digest": "sha256:4f9570b5b0071237b11890545d17a8290f34214812eaae22d183c294cc1bf98d",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-19+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:96333f3f862e90a34e96d9340da009e4f3e6df370a99db3fbdcac132b37e8d0d",
+   "digest": "sha256:e9bc06a073e2b6cf76bc6b212bb74c510dead02cf99266b4523dc80c5591d213",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-19+core-0.2"
   }
@@ -81,22 +81,22 @@
  },
  "provenance": {
   "core": "0.5.19",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
-   {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/drone/fullload.json)"
    }
   ],
   "generator": "gen-2",
@@ -112,7 +112,7 @@
   "legacy_task_id": "drone-racing-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:075f45f9282e918b2e358ad9b310098500946ed15e87476e998d2a4bd3594185",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "drone-race-19+core-0.2"
@@ -120,7 +120,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-engineer",
  "taskspec": {
-  "digest": "sha256:73856b98bf2a1f8c4a4fce97dd3d5d2b2fd919dd8e85c769a21aa5d13fc13f47",
+  "digest": "sha256:7a190ff717cda29f386fd2704c60b4abc0ca6f4f15106529e191dcd1050862b3",
   "path": "taskspec.json"
  }
 }

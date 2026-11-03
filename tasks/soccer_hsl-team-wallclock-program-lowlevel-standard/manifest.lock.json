@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:300bfdf74dbac1ffec95ff0a626d58ad9d5680d7f797dd446575fcdfd7846c04",
+   "digest": "sha256:358f03f5e445296f6d21cf8eefad761631b1462ee2ff3a5c8bc22c44af8952f2",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-15+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:c7d8a28b6407ff5a82812460467162ec1e98d71abc5bb95d65611860bb6aa70b",
+   "digest": "sha256:b09223ce9e9a0870d06a6ee2680232c0f875f5a6c6698ee893f50730016462bd",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-15+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:9e54bc459e58dba046c6da132be951b3f424137901659efa6c47d62d85a65413",
+   "digest": "sha256:080a7a5745e476b20349320a48abdbdf38070caaec2482a016047857812b8dc2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-15+core-0.2"
   }
@@ -76,18 +76,17 @@
  },
  "provenance": {
   "core": "0.5.19",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
   "gaps": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
-   {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -114,7 +113,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-engineer",
  "taskspec": {
-  "digest": "sha256:c65d9fab7639d689ef8c38092369cc4589eb4c21b44eccf3402d3a1f43a6797e",
+  "digest": "sha256:02c8528a3c6d0fc94f3ed118e75f86d9937341ec3fb666b1d218f57be11f903c",
   "path": "taskspec.json"
  }
 }

@@ -1264,6 +1264,13 @@ def toolkit_kinds(d) -> dict:
             if x.get("name")}
 
 
+def _read_json(path: Path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
     persistent_seating(d, t)
@@ -1315,6 +1322,9 @@ def task_context(d, t, tid) -> dict:
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),
         "core_version": core_version(), "generator": GENERATOR,
+        # the sport's legal full-load record (sports/<sport>/fullload.json, tools/fullload.py): its passing row for a
+        # Task closes the integrity.tolerance gap (framework/task/spec.py fullload_row)
+        "fullload": _read_json(sportlib.SPORTS / d["sport"]["name"] / task_spec.FULLLOAD_FILE),
         # the Engineer seat's preset platform policies (sport.toml [seat.low] policies, bodies/policies.toml)
         **policy_context(d, t, list(seat0.get("actions") or [])),
     }

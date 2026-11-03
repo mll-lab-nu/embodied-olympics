@@ -6,7 +6,7 @@
    "ref": "eo-host@0.5.19"
   },
   "judge": {
-   "digest": "sha256:4b2355ae6c0a00549b5fe74e6d04af05b0919b1f8d7966f92bb2ecb3b83d5214",
+   "digest": "sha256:fe82f5ce71732c2e2328483cd2cdf853957f255a73bbe285dbd668db01fcc964",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c71f7e4f8ae49293c84a4f702791d9fb9ee7a7ba22eba7daeac6b92f41cd0283",
+   "digest": "sha256:b041a5ae2882a9a30de9f5345e06c9f7f848671e62669f9f0d40c0417c71b1bb",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-15+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:9e54bc459e58dba046c6da132be951b3f424137901659efa6c47d62d85a65413",
+   "digest": "sha256:080a7a5745e476b20349320a48abdbdf38070caaec2482a016047857812b8dc2",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-15+core-0.2"
   }
@@ -71,22 +71,21 @@
  },
  "provenance": {
   "core": "0.5.19",
-  "gaps": [
+  "declared": [
    {
-    "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
-   },
+    "declared": "soft cap: the carried paths are measured at the carry-out and nothing over the cap is carried (defaults.toml [series]); no quota is enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   }
+  ],
+  "gaps": [
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/soccer_hsl/fullload.json)"
    },
    {
     "path": "practice",
@@ -113,7 +112,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete-persistent",
  "taskspec": {
-  "digest": "sha256:8ec5d6a38895efc6d63febfe0402fab7e3a980234663fbfe026a0aba36049493",
+  "digest": "sha256:4f3dd28fe9b6f64019cf056e3dec184d626322d314d62d92eac5bfcd3dad9537",
   "path": "taskspec.json"
  }
 }
