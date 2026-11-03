@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:90dbb50653ac72addeeca2d2359d90bc50db74988a456f17c97cd2f46c885e72",
+   "digest": "sha256:1999fb88d5f070517d04573b3df518d8d832cc42d156438fba78e41b0099b125",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:fe8e4d525f2914ae8aefe8456622dde42fec8c9de1e41a87b035a498e311557d",
+   "digest": "sha256:508fdc78a1b81ba1e3a807c556cfd2ef8f0b3936a92bb18bc99181e654bcef0d",
    "ref": "billiards_g1-judge@billiards_g1-8"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:299d14552f3a93dc57dc2b29c7cababd10deb192900bc131b51e60bb9a188296",
+   "digest": "sha256:8f38cd1f243058d61ca8917f2c3d71d4de695793b9997394d7fa55f494d7b034",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-8"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -34,21 +34,21 @@
    "ref": "billiards-g1-eightball-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:93293c9907d4f88731e9c199d74415983c600018814aa8d031c4e5624d4648d0",
+   "digest": "sha256:cf921fe290462272ee0814abe194fa74ba34325ee588a807e0d1876f98a81beb",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:96a2caf89347e1b9619f851d83103b633e08d6c870309a95eadbeda79f4226c7",
+   "digest": "sha256:446620e6f8969b241b13f15f7f732362761da6db788132bea8595acb7e5a2cb0",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-8"
   },
   "world_decl": {
-   "digest": "sha256:aff64e26580fdcadae21b5cd4ccd5192100f5f51671260910dda8d3a79cb6012",
+   "digest": "sha256:e811186f9627f07b77db840ab4d2257df8152d42b53ffc610f0a4248a7c48eab",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-8"
   },
   "world_plugin": {
-   "digest": "sha256:b4da4bda960278f3a83c1792d330800a94acb0e5789ae917b8a3c04d59a8fe9d",
+   "digest": "sha256:a14d8a083f69cc3e8fc96e041427a5a1439a3da3bb94f2031476aa0e83ec7872",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-8"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:003b513c0dac1de9496a2a6752e9f0d8155128e3939183c48a7e2d774a408fb8",
+  "digest": "sha256:c06ca39647bd710cfef9ec2df8e4d036d9bef7899857085ab3767d321b8d4bbe",
   "path": "instruction.md"
  },
  "private": {
@@ -69,7 +69,19 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -77,7 +89,7 @@
    },
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "sensors.cameras[head].rate_hz",
@@ -85,15 +97,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/billiards_g1/fullload.json)"
    },
    {
     "path": "practice.package",
