@@ -5,10 +5,10 @@ persistent line gets its previous match's statistics and recording, as informati
                                       when), the public events of both sides per robot (falls, get-up attempts and
                                       successes, removals and their durations, fouls, cards, ... whatever the world
                                       recorded), the sport's own extra statistics (an optional hook), and of this seat
-                                      only: its program versions and restarts, its reviews, its invalid acts, its model
-                                      usage. Nothing of the opponent's seat beyond what the world showed (no program,
+                                      only: its program versions and restarts, its reviews, its acts (the world's
+                                      counts) and its refused acts by reason, its model usage. Nothing of the opponent's seat beyond what the world showed (no program,
                                       file, review, setting or usage of theirs).
-    /app/series/prev/stats.md         the same, short, for reading
+    /app/series/prev/stats.md         the same, short, for reading (the sport's statistics as bullets and tables)
     /app/series/prev/replay.jsonl.gz  the recording (eo-series-replay/1, core/replayworld.py): the match's episode
                                       reduced to the rows a replay reads, the header naming the world seed the match
                                       played (never the hidden seed or its salt) and the seat this seat played. `game
@@ -40,6 +40,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -58,6 +59,7 @@ WORLD_SEED_SCHEME = "ro-world-seed/1"     # = core/seeds.py WORLD (the framework
 WORLD_BITS = 62
 REPO = Path(__file__).resolve().parents[2]
 SPORT_FIELDS_MAX = 256 << 10
+MD_SPORT_MAX = 8000                    # stats.md: the sport statistics part (the rest: stats.json)
 
 
 def world_seed(sport: str, seed: int, salt: str = "") -> int:
@@ -374,6 +376,8 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     missing = [r.get("unit") for r in p.rows["review_missing"] if r.get("seat") == seat]
     refused = [r for r in p.rows["refused_invalid"] if r.get("seat") == seat]
     ref_kinds = Counter(str(r.get("error"))[:120] for r in refused)
+    seat_counts = ((final.get("seats") or {}).get(seat) or {}) if isinstance(final.get("seats"), dict) else {}
+    acts = {k: seat_counts[k] for k in ACT_COUNTS if isinstance(seat_counts.get(k), int)}
     usage = canon.read_json(p.run_dir / "world" / f"think_usage_{seat}.json") or {}
     usage = {k: usage[k] for k in ("model_calls_completed", "input_tokens", "cached_input_tokens", "output_tokens",
                                    "reasoning_tokens", "failed_model_calls") if k in usage}
@@ -418,7 +422,9 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
             "launches_in_match": sum(1 for x in launches if (x.get("wall_since_start_s") or -1) > 0),
             "other_programs_launched": dict(other.most_common(20)),
             "reviews": reviews, "reviews_missing": missing,
+            "acts": acts,
             "invalid_acts": {"count": len(refused), "kinds": dict(ref_kinds.most_common(10)),
+                             **refusal_reasons(refused, p.t_of),
                              "first": [{"k": r.get("k"), "error": r.get("error")} for r in refused[:5]]},
             "model_usage": usage,
         },
@@ -436,6 +442,68 @@ def build_stats(p: _Pass, seat: str, *, position=None, run_id=None) -> dict:
     extra = sport_extra(p, seat, smap, final)
     if extra is not None:
         out["sport_stats"] = extra
+    return out
+
+
+# The refused acts' reasons (PERSISTBRIEF, Chi 11-03): the world's own refusal text (core.sport.Refused, written per
+# refused act as episode `refused_invalid`), grouped. A reason is the text with its indices generalized (`q[7]` ->
+# `q[i]`, `robot 3` -> `robot N`); its exact texts are kept per reason. The class is a coarse reading of that text
+# (the core's own messages and the common refusals of every sport); a text no class matches is "other".
+ACT_COUNTS = ("attempts", "applied", "refused", "refused_invalid", "dropped")
+REFUSAL_CLASSES = (
+    ("robot unavailable (penalized, removed or fallen)",
+     r"penali[sz]ed|\bremoved\b|\bfallen\b|\bis down\b|off the (pitch|field|court|table)|not in play|\bretired\b|"
+     r"\bdisabled\b|\bincapable\b"),
+    ("value out of range",
+     r"must be (in|within|between|at most|at least|positive|non-negative|<=?|>=?)[\s\[(]|out of range|\bexceeds\b|"
+     r"\btoo (large|small|high|low|fast|far|long|short)\b"),
+    ("malformed",
+     r"invalid action|could not read|must be an? |unknown (field|command|kind|type|robot|entity)|\bmissing\b|"
+     r"\brequired\b|malformed|\bexpected\b|not a (number|list)|you command robot"),
+    ("not at this moment",
+     r"not your turn|the match is over|not started|in flight|\bbusy\b|too many|wrong time|\bwhile\b"),
+)
+REASONS_MAX = 20
+
+
+def refusal_class(text: str) -> str:
+    for name, rx in REFUSAL_CLASSES:
+        if re.search(rx, text, re.IGNORECASE):
+            return name
+    return "other"
+
+
+def refusal_reason(text: str) -> str:
+    s = re.sub(r"\[\d+\]", "[i]", text)
+    return re.sub(r"\b(robot|player|entity|joint|car|drone|arm) \d+\b", r"\1 N", s)
+
+
+def refusal_reasons(refused: list, t_of) -> dict:
+    """{"by_class": {class: count}, "by_reason": [{reason, class, count, t_first, t_last, exact?}]} of a seat's
+    refused acts (episode rows `refused_invalid`), the most frequent reasons first."""
+    by: dict = {}
+    for r in refused:
+        err = str(r.get("error") or "(no reason recorded)")[:200]
+        key = refusal_reason(err)
+        x = by.get(key)
+        if x is None:
+            x = by[key] = {"reason": key, "class": refusal_class(err), "count": 0, "t_first": t_of(r.get("k")),
+                           "t_last": None, "exact": Counter()}
+        x["count"] += 1
+        x["t_last"] = t_of(r.get("k"))
+        x["exact"][err] += 1
+    rows = sorted(by.values(), key=lambda x: -x["count"])
+    for x in rows:
+        ex = x.pop("exact")
+        if len(ex) > 1 or next(iter(ex)) != x["reason"]:
+            x["exact"] = dict(ex.most_common(8))
+    classes = Counter()
+    for x in rows:
+        classes[x["class"]] += x["count"]
+    out = {"by_class": dict(classes.most_common()), "by_reason": rows[:REASONS_MAX]}
+    if len(rows) > REASONS_MAX:
+        out["other_reasons"] = {"reasons": len(rows) - REASONS_MAX,
+                                "count": sum(x["count"] for x in rows[REASONS_MAX:])}
     return out
 
 
@@ -509,12 +577,99 @@ def stats_md(st: dict) -> str:
               f"{len(ys.get('deploys') or [])}; launches of the match program {len(ys.get('launches') or [])} "
               f"({ys.get('launches_in_match', 0)} after the start).",
               f"- Reviews written: {len(ys.get('reviews') or [])}; missing: {len(ys.get('reviews_missing') or [])}.",
-              f"- Invalid acts refused: {(ys.get('invalid_acts') or {}).get('count', 0)}."]
+              f"- Invalid acts refused: {_n((ys.get('invalid_acts') or {}).get('count', 0))}"
+              + (" (by reason below)." if (ys.get("invalid_acts") or {}).get("by_reason") else ".")]
+    acts = dict(ys.get("acts") or {})
+    if acts.get("refused") == acts.get("refused_invalid"):
+        acts.pop("refused_invalid", None)
+    if acts:
+        lines.append("- Acts, the world's counts: " + ", ".join(f"{_label(k)} {_n(v)}" for k, v in acts.items())
+                     + " (attempts: acts that passed the checks; refused: acts refused before that).")
+    ia = ys.get("invalid_acts") or {}
+    if ia.get("by_reason"):
+        lines += ["", "## Your refused acts by reason", "",
+                  "- By kind: " + "; ".join(f"{k} {_n(v)}" for k, v in (ia.get("by_class") or {}).items()) + "."]
+        for x in ia["by_reason"]:
+            t0_, t1_ = x.get("t_first"), x.get("t_last")
+            when = ("" if t0_ is None or t1_ is None else f", at t = {_n(t0_)} s" if t0_ == t1_ else
+                    f", t = {_n(t0_)} to {_n(t1_)} s")
+            ex = x.get("exact") or {}
+            lines.append(f"- {_n(x['count'])} × `{x['reason']}` ({x['class']}{when})"
+                         + ((": " + "; ".join(f"`{e}` {_n(c)}" for e, c in ex.items())) if ex else ""))
+        if ia.get("other_reasons"):
+            o = ia["other_reasons"]
+            lines.append(f"- {_n(o['count'])} more in {o['reasons']} other reasons (stats.json has the first ones).")
     if st.get("sport_stats"):
-        lines += ["", "## Sport statistics", "", "```json", json.dumps(st["sport_stats"], indent=1)[:4000], "```"]
+        lines += ["", "## Sport statistics", ""] + md_block(st["sport_stats"])
     lines += ["", "Details: stats.json. The recording: `game replay open`, then `game replay seek T`, `step N`, "
               "`observe`, `view`, `truth` (see `game` help)."]
     return "\n".join(lines) + "\n"
+
+
+def _n(v) -> str:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return str(v)
+    if isinstance(v, float):
+        return f"{v:.2f}".rstrip("0").rstrip(".")
+    return f"{v:,}"
+
+
+def _scalar(v) -> bool:
+    return v is None or isinstance(v, (str, int, float, bool))
+
+
+def _label(k) -> str:
+    return str(k).replace("_", " ")
+
+
+def _table(rows: list[tuple[str, dict]], first: str) -> list[str]:
+    cols = []
+    for _, r in rows:
+        cols += [c for c in r if c not in cols]
+    out = ["| " + " | ".join([first] + [_label(c) for c in cols]) + " |", "|" + "---|" * (len(cols) + 1)]
+    for name, r in rows:
+        out.append("| " + " | ".join([str(name)] + ["" if r.get(c) is None else _n(r[c]) for c in cols]) + " |")
+    return out
+
+
+def md_block(obj, level: int = 3, budget: int = MD_SPORT_MAX) -> list[str]:
+    """A sport hook's statistics (any JSON) as Markdown, generically: scalars as one bullet line, a dict of flat
+    dicts or a list of flat dicts as a table, a deeper dict as a heading per key; what does not fit the budget
+    is left to stats.json."""
+    lines: list[str] = []
+    if isinstance(obj, dict):
+        flat = {k: v for k, v in obj.items() if _scalar(v)}
+        if flat:
+            lines.append("- " + ", ".join(f"{_label(k)}: {_n(v)}" for k, v in flat.items()))
+        for k, v in obj.items():
+            if _scalar(v):
+                continue
+            if isinstance(v, list) and all(_scalar(x) for x in v):
+                lines.append(f"- {_label(k)}: " + ", ".join(_n(x) for x in v))
+                continue
+            lines += ["", "#" * min(level, 6) + f" {_label(k)}", ""]
+            if isinstance(v, dict) and v and all(isinstance(x, dict) and all(_scalar(y) for y in x.values())
+                                                 for x in v.values()):
+                lines += _table(list(v.items()), "")
+            elif isinstance(v, list) and v and all(isinstance(x, dict) and all(_scalar(y) for y in x.values())
+                                                   for x in v):
+                lines += _table([(str(i + 1), x) for i, x in enumerate(v)], "#")
+            else:
+                sub = md_block(v, level + 1, budget)
+                lines += sub[1:] if sub[:1] == [""] else sub
+    elif isinstance(obj, list):
+        lines += ["- " + (_n(x) if _scalar(x) else json.dumps(x, default=str)) for x in obj]
+    else:
+        lines.append(f"- {_n(obj)}")
+    if sum(len(x) + 1 for x in lines) > budget:
+        keep, n = [], 0
+        for x in lines:
+            n += len(x) + 1
+            if n > budget:
+                break
+            keep.append(x)
+        lines = keep + ["", "(more in stats.json `sport_stats`)"]
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------- the feed of a seat

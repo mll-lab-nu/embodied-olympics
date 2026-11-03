@@ -189,10 +189,24 @@ def _mb(v, default_mb: int) -> int:
     return int(b // (1 << 20)) if b else default_mb
 
 
+OWN_IMAGE = "image:"                # the SIF key of a sidecar's own compose image: "image:<compose image>"
+
+
+def own_images(task) -> list[str]:
+    """The compose images of the task's sidecars that are not the world's (e.g. the practice player's own image,
+    sport.toml [devworld.practice_player] image): each needs its SIF under sifs[OWN_IMAGE + image]."""
+    comp = load_compose(Path(task.path) / "environment" / "docker-compose.yaml")
+    svcs = comp.get("services") or {}
+    world = (svcs.get("sim") or {}).get("image")
+    seat_svcs = set((task.services or {}).values()) | {"main"}
+    return sorted({str(s["image"]) for n, s in svcs.items() if n != "sim" and n not in seat_svcs
+                   and not s.get("build") and s.get("image") and s.get("image") != world})
+
+
 def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, video: bool = False,
           adapters: dict | None = None) -> Bundle:
     """The job of one Run. task: TaskView; plan: backends.base.Plan; sifs: {"world": path, "seat": path, per-seat
-    "seat:<S>" (an installed seat image), "driver"}; entry_kinds: {seat: oracle | nop | adapter}; egress: {seat:
+    "seat:<S>" (an installed seat image), "driver", "image:<ref>" per own_images(task)}; entry_kinds: {seat: oracle | nop | adapter}; egress: {seat:
     [host:port]} for the model seats; adapters: {seat: (driver spec, instruction)} for the model seats."""
     comp_path = Path(task.path) / "environment" / "docker-compose.yaml"
     comp = load_compose(comp_path)
@@ -231,6 +245,8 @@ def build(task, plan, *, sifs: dict, entry_kinds: dict, egress: dict, site, vide
             role = "sidecar"
         if s.get("build"):
             image = f"seat:{seat}" if role == "seat" else "seat"
+        elif role == "sidecar" and s.get("image") and s.get("image") != svcs["sim"].get("image"):
+            image = OWN_IMAGE + str(s["image"])          # a sidecar with an image of its own (the practice player's)
         else:
             image = "world" if role != "seat" else f"seat:{seat}"
         env = env_of(s, vars_)
