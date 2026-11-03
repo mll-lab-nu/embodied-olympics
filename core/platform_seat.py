@@ -425,8 +425,8 @@ class TurnSeat:
 def turn_seat(plugin: str, cfg, side: str, sport=None, timeout_s: float | None = None):
     """The TurnSeat of `side` when the match plays it as a platform seat (cfg.platform_seat, set by config()), else
     None. `sport`: the plugin's Sport, for mode "inline" (else loaded from `plugin`). `timeout_s`: one decision's
-    limit (default PROGRAM_TIMEOUT_S, a real-time sport's; a turn sport's planner may think longer, e.g. billiards'
-    trial shots), past it a technical failure."""
+    limit (default PROGRAM_TIMEOUT_S, a real-time sport's; a turn sport's planner may think longer, e.g. one that
+    plays trial shots), past it a technical failure."""
     ps = getattr(cfg, "platform_seat", None)
     if not ps:
         return None
