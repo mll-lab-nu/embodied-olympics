@@ -60,14 +60,14 @@ config_version = "3"
 id = "astra"
 model = "openrouter/openai/gpt-6-astra"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
-config_version = "1"
+config_version = "2"
 
 # sol: GPT-6.1 SOL on a second Azure resource (Azure AI Services, Responses API), route azure_sol: the metering proxy
 # of its seat alone gets AZURE_SOL_* (run_duel.sh reads them from SOL_ENV_FILE, never from .env, so the other seat's
@@ -79,14 +79,14 @@ id = "sol"
 model = "openrouter/openai/gpt-6-sol"
 deployment = "gpt-6.1-sol"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]
 route = "azure_sol"
-config_version = "2"
+config_version = "3"
 
 # astra-sub: GPT-6 Astra on a ChatGPT (Pro) subscription instead of Azure. Codex 0.158.0 is logged in "with ChatGPT"
 # through a placeholder auth.json and talks to its seat's metering proxy at <think_proxy_url>/backend-api/codex; the proxy
@@ -98,15 +98,15 @@ config_version = "2"
 id = "astra-sub"
 model = "openai/gpt-6-astra"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "3"
+config_version = "4"
 
 # sol-sub / luna-sub: GPT-6.1 SOL and GPT-6 Luna on the same ChatGPT subscription, configured as astra-sub. sol-sub
 # MUST play GPT-6.1 SOL: Codex 0.158.0 has metadata for the family slug "gpt-6-sol" only, so the seat sends that slug
@@ -118,42 +118,42 @@ id = "sol-sub"
 model = "openai/gpt-6-sol"
 deployment = "gpt-6.1-sol"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "3"
+config_version = "4"
 
 [[player]]
 id = "luna-sub"
 model = "openai/gpt-6-luna"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "3"
+config_version = "4"
 
 [[player]]
 id = "luna"
 model = "openrouter/openai/gpt-6-luna"
 harness = "codex"
-harness_version = "0.158.0"
+harness_version = "0.166.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+agent_kwargs = { version = "0.166.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
-config_version = "1"
+config_version = "2"
 
 # luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
 # test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
