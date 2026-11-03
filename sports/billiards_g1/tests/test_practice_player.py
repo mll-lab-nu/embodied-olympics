@@ -80,7 +80,7 @@ def test_practice_player_plays_practice_world():
 
 
 def test_truth_modes_fixes():
-    """C3 (11-02): the default mode is the strongest (the true table, the reference's shot choice), l1 (scene
+    """C3 (11-02): the default mode is the strongest (the true table, its own shot choice), l1 (scene
     practice_player) the head camera's; the practice world gives the practice player's seat its mode and, strong, the
     true table, yours never; a stance is
     rehearsed as the match plays it (rounded, degrees back to radians); a stroke whose table is still there at the
@@ -91,7 +91,7 @@ def test_truth_modes_fixes():
     import pp_stroke as K
     pp = DECL["devworld"]["practice_player"]
     assert pp["player"] == "pp_player:Player" and pp["truth_state"] is True
-    assert PP.MODES["strong"]["truth"] and PP.MODES["strong"]["planner"] == "ref" and not PP.MODES["l1"]["truth"]
+    assert PP.MODES["strong"]["truth"] and PP.MODES["strong"]["side"] and not PP.MODES["l1"]["truth"]
     from core.episode import load_plugin
     from core.sport import Refused
     sp = load_plugin(PLUGIN)

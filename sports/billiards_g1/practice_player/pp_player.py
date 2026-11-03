@@ -7,12 +7,14 @@ the image's pooltool only, imports no official code and reads nothing of its opp
 Its modes (C3 11-02: the default is the strongest program we have, a weaker one stays selectable; the seat picks
 one with /new scene {"practice_player": MODE}, its view's state.practice_player.mode):
   strong  (default) the table's true state (sport.toml truth_state: the practice world gives its own seat every
-          ball's position, state.practice_player.truth) and the platform reference's shot choice (pp_ref.py, a copy:
-          position play, safeties, ball in hand, defence), played with its own strokes
+          ball's position, state.practice_player.truth), its own shot choice (pp_plan: pooltool look-ahead) and its
+          strokes with the 11-02 improvements (the side correction, the hand above the ball's centre near a cushion,
+          the break rehearsed, a legal stroke rather than a held one). Measured 11-02 on cluster A, 40 games each, it
+          beat the platform reference's shot choice played with the same strokes (a copy, then dropped) against the
+          reference and levels 1-3 (sport.toml strength)
   l1      about level 1 (the version of 11-02 3a21e5a77): the head camera's looks (pp_eyes: 6 views from both long
-          sides), its own shot choice (pp_plan: pooltool look-ahead), its plain strokes
-  (screening only, PP_MODE: own, the true state and its own shot choice; t7c, t160: the 11-02 versions 7c76838a3,
-  1603ebe53)
+          sides), its own shot choice, its plain strokes
+  (PP_MODE in the environment overrides the view's mode: screen/practice_player_strength.py --pp)
 A turn: the candidates best first, each rehearsed in the stroke stage (the cue in the V, the contact clean), its
 measured cue state played out again (pp_plan.confirm) and checked as the arbiter checks it (stage.check_plan); the
 first that passes is sent; else the first rehearsed one legal in every draw; else a held stroke (a foul) so the game
@@ -35,7 +37,6 @@ import numpy as np  # noqa: E402
 
 import pp_eyes as E  # noqa: E402
 import pp_plan as P  # noqa: E402
-import pp_ref as RP  # noqa: E402
 import pp_stroke as K  # noqa: E402
 
 W, L, R = E.W, E.L, E.R
@@ -51,15 +52,10 @@ WALL_S = float(os.environ.get("PP_WALL_S", "180"))  # s: a turn's wall-clock cap
 BREAK_REHEARSALS = 6                                # the break's whole strokes rehearsed at most (its speed and line)
 TRIES = 10                                          # candidates tried in the stroke stage, best first
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
-MODES = {                                           # truth: the true table (else the looks); planner: pp_ref or pp_plan;
-    "strong": dict(truth=True, planner="ref", hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS,
-                   legal_fallback=True),            # the executor's improvements of 11-02 (7c76838a3, 1603ebe53, 38779c34c)
-    "own": dict(truth=True, planner="own", hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS,
-                legal_fallback=True),
-    "l1": dict(truth=False, planner="own", hand_above=False, side=False, break_rehearsals=None, legal_fallback=False),
-    "t7c": dict(truth=False, planner="own", hand_above=False, side=True, break_rehearsals=None, legal_fallback=True),
-    "t160": dict(truth=False, planner="own", hand_above=True, side=True, break_rehearsals=None, legal_fallback=True),
-}                                                   # (t7c, t160: the 11-02 versions 7c76838a3 and 1603ebe53, screening)
+MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
+    "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True),
+    "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False),
+}                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
 
@@ -69,8 +65,6 @@ class Player:
     def __init__(self, spec, seat, seed=0):
         self.seat, self.rng = seat, np.random.default_rng(seed)
         self.mode, self.M = None, None                 # its mode (MODES), from its view
-        RP.set_table(spec["table"])
-        RP.set_robot(spec)
         self.B = None                                # the stroke builder (the stage's model), made on first use
         self.log = []                                # one line a stroke: what it sent and why (screen/ reads it)
         self.last_k = None                           # the shot number of its last act
@@ -139,12 +133,9 @@ class Player:
         else:
             if not bih and "cue" not in balls:      # not seen: nothing to aim from (a held stroke)
                 return self._hold(why="cue ball not seen")
-            if self.M["planner"] == "ref":
-                cands = self._ref_cands(state, balls)
-            else:
-                ranked = P.rank(state, balls)
-                self.note.update(cands=len(ranked), best=[repr(c) for c in ranked[:3]])
-                cands = iter(ranked[:TRIES])
+            ranked = P.rank(state, balls)
+            self.note.update(cands=len(ranked), best=[repr(c) for c in ranked[:3]])
+            cands = iter(ranked[:TRIES])
             self.note.update(ranked_s=round(time.monotonic() - t0, 1),
                              cue=None if bih else [round(float(x), 3) for x in balls["cue"]])
         more = brk and self.M["break_rehearsals"] is not None   # the break: the turn's work and more rehearsals
@@ -184,26 +175,6 @@ class Player:
                 self.note.update(value=round(c.value, 2), fallback=True)
                 return body
         return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
-
-    def _ref_cands(self, state, balls):
-        """The reference's shot choice (pp_ref), up to TRIES decisions: each one its strokes could not play is left
-        out of the next (pp_ref.REFUSED: that stroke's cell and direction)."""
-        kind = {b: "eight" if b == "8" else ("solid" if int(b) < 8 else "stripe") for b in balls if b != "cue"}
-        table = {"cue": balls.get("cue"), "balls": {b: balls[b] for b in kind}, "kind": kind}
-        RP.REFUSED.clear()
-        seen = set()
-        for _ in range(TRIES):
-            dec = RP.decide_plan(table, state)
-            cue = (dec["cue_x"], dec["cue_y"]) if "cue_x" in dec else balls["cue"]
-            c = P.Cand(np.array(cue, float), dec.get("call") or "safety", float(dec["aim_deg"]), float(dec["speed"]),
-                       0.0, {"plan": dec.get("plan")})
-            if stroke_key(c) in seen:               # the same decision again: nothing new to try
-                return
-            seen.add(stroke_key(c))
-            self.note.setdefault("best", []).append(repr(c))
-            yield c
-            for da in (-2.5, 0.0, 2.5):             # (resumed: that one did not do) its direction's cells: the
-                RP.REFUSED.add(RP._stroke_bin(cue, c.aim + da))   # planner's ghost-ball line is a little off its aim
 
     def _command(self, plan, c):
         self.note["sent"] = c.call or "break"

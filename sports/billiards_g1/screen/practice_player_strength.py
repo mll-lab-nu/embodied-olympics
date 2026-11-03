@@ -8,7 +8,7 @@
                          a comparison
   --pp-vs L1 .. L4       the practice player itself on seat A of that match (its looks drawn as the practice world
                          draws them; a truth mode reads the match's true table, put in its view by this harness)
-  --pp MODE              the practice player's mode (pp_player.MODES: strong, own, l1, t7c, t160; PP_MODE)
+  --pp MODE              the practice player's mode (pp_player.MODES: strong, l1; PP_MODE)
 
 and writes one JSON line per game (seed, winner, shots, balls left, the practice player's faults and refusals). In
 the sport's image (pooltool) with the repository at its own path and the seat's toolkit on PYTHONPATH (kit/, bodies/):
