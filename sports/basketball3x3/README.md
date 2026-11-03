@@ -12,7 +12,7 @@ separately, never scored.
 
 ## low-14 (the owner, 2026-11-03)
 
-Revision `basketball3x3-low-14+core-0.5.19`: no physics change (the throw data's world marker moved to low-14: the
+Revision `basketball3x3-low-14+core-0.5.20`: no physics change (the throw data's world marker moved to low-14: the
 low-12 table, walk-in data and B9 throws carry over).
 
 * **The official slowdown is x5** (D16; x10 up to low-13): the world runs at 1/5 of real speed. On the official VM
@@ -24,7 +24,7 @@ low-12 table, walk-in data and B9 throws carry over).
 * **The scripted team's brain on CPUs of its own** (`[platform_seat]`, the platform domain; agent BJ's fix from the x1
   rounds): started while the seats prepare, its process on the platform CPUs from its first instruction, so it no
   longer stalls the world at the match start.
-* **Main's core 0.5.19 merged** (origin/main 7de9d955d): each seat 16 vCPU, 32 GB and the platform's pids (the
+* **Main's core 0.5.20 merged** (origin/main ec68935ee): each seat 16 vCPU, 32 GB and the platform's pids (the
   sport's `[pool]` memory and pids, now below the platform's, removed); the toolkit 3.0.1 (main's
   `bodies/selfcollision.py` and `bodies/servo.py` in the seat).
 * **The duels' seats get half an RTX PRO 6000** (one MIG 2g.48gb+gfx instance, `framework/task/defaults.toml`
