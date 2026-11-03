@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "badminton-g1-match-athlete/2e7fe340db1c",
+  "class": "badminton-g1-match-athlete/efe893d7c916",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
-  "instruction": "sha256:333c788866b871b44d574c7014c3794b463590cb5cec8e00217929651a966f3a",
-  "lock": "sha256:6dc044cba153c7a36f195d0d844d984037ae09c0baebc8e53ee190528a17f495",
-  "taskspec": "sha256:2f4e33fe1c4a77662a06d6a2197e972c14f796e3d8b418b4b9cee1bfb21cc0da"
+  "instruction": "sha256:4dac1caf4b396b679e59c4f77563a4b7a21f9cb6ffc4af20fa1455841c9f251c",
+  "lock": "sha256:9cdb1d8c262cecbf55fb41e35753f84be827fb5cc24697742fa20e74c058ae0f",
+  "taskspec": "sha256:f469a652fcb53ec51760a226d16c9f5673a9f9504eb84d8d81bb6a89e1b47ece"
  },
- "release": "sha256:2e7fe340db1ca5d9c2dd0aca12630e86bf3f77df73615a1b5b2a535127666388",
+ "release": "sha256:efe893d7c91675133f36d66c9feefd652be564d2df11a78f8c9b5ece13a53551",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,
