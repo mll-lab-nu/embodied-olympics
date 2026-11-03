@@ -57,6 +57,30 @@ class Refused(RuntimeError):
     """The pre-start check refused the match (the Run is `refused`; nothing was started)."""
 
 
+
+SERIES_DIR = "/app/series/prev"     # a persistent seat's previous-match feed (framework/run/series_feed.py SEAT_DIR)
+
+
+def series_tar(local_dir) -> bytes:
+    """A seat's previous-match feed as a tar for `docker cp - CONTAINER:/`: app/series and app/series/prev (never an
+    entry for /app itself), owned by root, directories 0755 and files 0644, so the seat reads it and cannot change
+    it."""
+    import io  # noqa: PLC0415
+    import tarfile  # noqa: PLC0415
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        for d in ("app/series", "app/series/prev"):
+            ti = tarfile.TarInfo(d)
+            ti.type, ti.mode, ti.uid, ti.gid = tarfile.DIRTYPE, 0o755, 0, 0
+            tf.addfile(ti)
+        for f in sorted(Path(local_dir).iterdir()):
+            if f.is_file():
+                ti = tarfile.TarInfo(f"app/series/prev/{f.name}")
+                ti.size, ti.mode, ti.uid, ti.gid = f.stat().st_size, 0o644, 0, 0
+                with open(f, "rb") as x:
+                    tf.addfile(ti, x)
+    return buf.getvalue()
+
 @dataclass
 class Plan:
     run_id: str
@@ -73,6 +97,8 @@ class Plan:
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
     controllers: dict | None = None                # controller checkpoints (framework/ckpt config()); None: off
+    series_feed: dict = field(default_factory=dict)  # seat -> local dir: its previous match's feed (persistent, from
+    #                                                  match 2 on; framework/run/series_feed.py), put at SERIES_DIR
     wall_cap_s: float = 7200.0
     grace_s: float = 120.0
     inject: list = field(default_factory=list)     # fault injections: [{"fault", "after_s"}] (tests)
