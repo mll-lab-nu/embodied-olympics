@@ -70,7 +70,7 @@ def test_player_row_matches_the_runners():
         for key in ("harness_version", "agent_import_path", "agent_kwargs", "disabled_tools", "account_env"):
             assert re.search(key + r" = .*", b).group(0) == re.search(key + r" = .*", sub).group(0), (pid, key)
         assert cli("seat-args", pid, "B").split()[1] == f"B={seat}{model}", pid
-        assert "B:reasoning_effort=medium" in cli("seat-args", pid, "B").split(), pid
+        assert "B:reasoning_effort=high" in cli("seat-args", pid, "B").split(), pid
     assert 'deployment = "gpt-6.1-sol"' in blocks["sol-sub"]
     import importlib  # noqa: PLC0415
     sys.path.insert(0, str(REPO))
