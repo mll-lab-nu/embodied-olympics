@@ -365,6 +365,8 @@ class Partner:
     # ball's impulse takes some 3-5 m/s off it, and a contact slower than 3 m/s is a bunt, a two-strike foul bunt out)
     LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
     LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
+    PITCH_AFTER_S = 0.8                  # s: its pitch's row 0 after the placing's plan was sent
+    AIM_LATE_S = 0.02                    # s: a swing sent is re-aimed only while it starts later than this
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
     GO_M = 11.0                          # m: a runner takes the next base when the batted ball is this far from it
@@ -388,6 +390,7 @@ class Partner:
         self.seat = seat
         self.mode = mode_of(spec)
         self.field = Field(spec)
+        self.dt = float((spec.get("open_control") or {}).get("control_dt_s") or DT)   # s: the world's control step
         self.rng = np.random.default_rng([int(seed), 4127])
         self.eyes = Eyes(spec)
         mot = json.loads((HERE / "motions.json").read_text())
@@ -549,7 +552,7 @@ class Partner:
         self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist(),
                          "bias": self.aim_bias.round(3).tolist()})
         return {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist(),
-                "k0": k + 80, "open": round(float(t_open), 3)}
+                "k0": k + int(round(self.PITCH_AFTER_S / self.dt)), "open": round(float(t_open), 3)}
 
     def learn_pitch(self):
         """After its pitch: where its eyes saw it cross the plate's middle plane (its fitted flight, before any bounce)
@@ -693,7 +696,8 @@ class Partner:
         b = g.get("batter")
         if (b in robots and robots[b].get("bat") and self.track is not None and self.track.p0 is not None
                 and self.t_cross is not None and g.get("stage") == "pitch"
-                and (self.swung is None or self.swung[1] > k + 2)):       # (re-aimed while it has not started)
+                and (self.swung is None or self.swung[1] > k + int(round(self.AIM_LATE_S / self.dt)))):  # (re-aimed
+                                                                  # while it has not started)
             out.append(self.swing_cmd(g, robots[b], k, t))
         out += self.running(g, robots)
         return out
