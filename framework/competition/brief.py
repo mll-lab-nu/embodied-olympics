@@ -144,8 +144,9 @@ def knockout_sentence(n: int | None) -> str:
     """The series of a round robin + knockout board: its matches and that every one counts."""
     head = f"The series has {n} round-robin matches for you" if n else "The series has a round robin for you"
     return (head + ", then, if you finish in the top four of the round-robin standings, a semi-final and the final "
-            "or the bronze match. Every round-robin match counts for your place, and the knockout decides the "
-            "medals, so a match you have won does not finish your work: the next one still counts.")
+            "or the bronze match. Every round-robin match counts the same for your round-robin place, which decides "
+            "whether and where you enter the knockout, and the knockout decides the medals, so a match you have won "
+            "does not finish your work: the next one still counts.")
 
 
 def heats_counts(comp: dict) -> tuple[int | None, int]:
@@ -167,12 +168,21 @@ def heats_sentence(n: int | None, advance: int) -> str:
             "match does not finish your work: the next one still counts.")
 
 
-def series_sentence(n: int | None, solo: bool = False) -> str:
-    """Mechanism A: the series' length and that every match of it counts (goals, never technique). `solo`: a series
-    with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good result is."""
+LAST_ROUND = "last_round@1"
+
+
+def series_sentence(n: int | None, solo: bool = False, rule: str | None = None) -> str:
+    """Mechanism A: the series' length and how its matches count (goals, never technique), by the aggregation rule:
+    last_round@1 ranks by the last match (the best match breaks a tie there); every other rule counts every match the
+    same. `solo`: a series with no agent opponent (a time trial, a trick show): nothing is won against anyone, a good
+    result is."""
     head = (f"The series has {n} official matches for you" if n else "The series has several official matches for "
             "you")
     done = "a good result in one match" if solo else "a match you have won"
+    if rule == LAST_ROUND:
+        return (head + "; `game spec` says which one this is. Your final ranking is your result in the last match of "
+                "the series, and your best match of the series breaks a tie there, so " + done + " before the last "
+                "does not finish your work: the last match decides.")
     return (head + "; `game spec` says which one this is. Your final ranking counts the results of the whole series, "
             f"every match as much as the others, so {done} does not finish your work: the next one still counts.")
 
@@ -209,7 +219,7 @@ def brief(comp: dict, ts: dict) -> dict:
     elif persistent and strategy == "heats_final@1":
         setup.append(heats_sentence(*heats_counts(comp)))
     elif persistent:                                # PERSISTIMPL 11-02, mechanism A: the tournament objective
-        setup.append(series_sentence(series_length(comp), solo=not agents))
+        setup.append(series_sentence(series_length(comp), solo=not agents, rule=rule))
     if agents:
         setup.append("Your opponents are agents like you: they carry their state over between their matches and keep "
                      "improving from match to match." if persistent else "Your opponents start each match fresh too.")
@@ -270,7 +280,8 @@ def part_b(comp: dict, ts: dict) -> str:
         else:
             lines.append(f"- The series: {n} official matches for each entrant" if n else
                          "- The series: several official matches for each entrant")
-            lines[-1] += "; the ranking counts every one of them the same."
+            lines[-1] += ("; the ranking is your result in the last of them, your best one breaking a tie there."
+                          if rule == LAST_ROUND else "; the ranking counts every one of them the same.")
     else:
         lines.append("- Fresh: every match starts from a clean seat; nothing carries over between matches.")
     lines += ["", "A side that resigns or does not show loses the match."]
