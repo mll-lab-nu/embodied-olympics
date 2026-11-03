@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:44216cba6ceee00c6cefbaf884f36398aa76b3c380085cd4c3d6f45192eacd75",
+   "digest": "sha256:434de80826fbbe888924bcd755f8c7c25fb171f0daa3a7bf9b7fec2093bf0e08",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:af3f9eeaa7cf8e28678fcd2d749eedb1e3a71749c8da3b4cbd13d957ebc96bdb",
+   "digest": "sha256:82ed5f8b4e5299b3cb821fe284ab1a1ae3cbe7b1dd1eca161da0e3f2343b5353",
    "ref": "soccer_hsl-judge@soccer-rc-15+core-0.2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
   },
   "practice": {
-   "digest": "sha256:9b5ecea1725a58af8df35be9ca65232d70d51bc96b9d8eeff076b05682191756",
+   "digest": "sha256:0e66eb77e5afbb7fb4aa697d8b7fe97fd15be80e51a99a2f9b0a0db4034277dd",
    "in": "seat_runtime",
    "ref": "soccer_hsl-practice@soccer-rc-15+core-0.2"
   },
@@ -24,14 +24,14 @@
    "ref": "soccer_hsl-practice-player@soccer-rc-15+core-0.2"
   },
   "practice_world": {
-   "digest": "sha256:5e854e1bc395e1e84c61354f4f38bf3631350db3c4d3c61acc44c1891d84535a",
+   "digest": "sha256:f90317b6a74830f4e567059cf0c0c87b8815fc90e0248c5e59dade4fe4802eab",
    "in": "official_runtime",
    "ref": "soccer_hsl-practice-world@soccer-rc-15+core-0.2"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:c4277c526043a48a78b42646dab47fa643c3ba437141a8b4ab06f71fb4112090",
@@ -44,7 +44,7 @@
    "ref": "soccer-hsl-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:8cbe62daed6540993a6e10a8456601de0ce41423de6f99dd6f06f6cf0ddf1455",
+   "digest": "sha256:fc0701720ebbc287e5000ad2f92640794f792d04cd0b5e500fd3ee1cb1b24e7b",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
   "declared": [
    {
     "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",

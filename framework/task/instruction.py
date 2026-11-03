@@ -869,6 +869,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     else:
         ctl.append("- Control: one action at a time, on your turn.")
     ctl.append("- Exact command formats, observation fields, coordinate frames, limits and timing: `game spec`.")
+    kib = request_kib(d)
+    if kib is not None:                            # core 0.5.20: only a sport that declares its own request limit
+        ctl.append(f"- One request's JSON body may be up to {kib} KiB (`game spec`: request_limits.body_max_kib); "
+                   "a larger one is refused.")
 
     # 5 Resources & Practice
     prac = []
@@ -1031,6 +1035,15 @@ def toolkit_line(ts: dict, ctx: dict) -> str:
     if ctx.get("toolkit_path"):
         line += f" The full list is in `{ctx['toolkit_path']}`."
     return line
+
+
+def request_kib(d: dict) -> int | None:
+    """core 0.5.20 (REQLIMIT): sport.toml [limits] request_max_kib when the sport declares a limit other than the
+    core's default (core/spec.py REQUEST_KIB_DEFAULT; validated by the generator), else None (no line: the default
+    is stated by `game spec` only, as before)."""
+    from core import spec as spec_mod
+    kib = spec_mod.request_max_kib(d)
+    return None if kib == spec_mod.REQUEST_KIB_DEFAULT else kib
 
 
 def seat_default(name: str) -> str:
