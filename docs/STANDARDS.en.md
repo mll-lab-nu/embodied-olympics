@@ -351,6 +351,23 @@ examples (e.g. WalkTask, PPO example scripts), reward functions, curricula or dr
 not. As before, Engineer seats get no pretrained skill policies (walking, kicking, ...; [C1](#c1)). Instruction and doc
 text states what the environment supports and never recommends a method.
 
+**[11-03] Twin support principle** (Chi): the training twin contains everything that physically exists in the official
+match, and none of the decisions a competitor makes. Four layers:
+
+| Layer | What | Rule |
+|---|---|---|
+| 1 Body | the robot batched on the GPU, executed as in the match, with parity tests | must provide |
+| 2 What exists in the match | ball / shuttle, net, field, the other robots' bodies, contacts; rule events (goal, out, fault) as data; a placement / reset API | should provide (re-implementing match physics is not what we measure) |
+| 3 Neutral utilities | state read / inject, coordinate mirror, time advance, legal-state samplers with range arguments (no recommended distribution) | may provide |
+| 4 Methods | self-play schedulers, opponent pools, pairing / orchestration wrappers, rewards, curricula, training loops, example policies | never |
+
+Three questions per tool: does the real match contain it (provide); is it a neutral multi-use utility (may provide);
+does it make a training decision for the competitor (do not provide). Seat text states what the twin contains and can
+do, never recommends a method; utilities are not named after a method (no "SelfPlay API"; a neutral name such as
+cross-world state transfer). Sports whose players physically interact (soccer) keep all robots in one world; sports
+where the only coupling is the ball over a net (badminton) may use one robot per world plus state transfer, which is
+physically equivalent.
+
 <a id="d"></a>
 ## D. Fairness & integrity
 
