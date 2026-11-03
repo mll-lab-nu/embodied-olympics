@@ -19,7 +19,7 @@
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
   "practice_player": {
-   "digest": "sha256:d43f10f84717216a79e6d9266bf9803499dbe9837064dc31e0be24555eb20ae3",
+   "digest": "sha256:be85f401f52b28542a6c4c648dfffc5481cc95eaff3c35b9780261f7416b4933",
    "in": "practice_player_runtime",
    "ref": "soccer_ssl-practice-player@soccer_ssl-11"
   },
@@ -129,8 +129,8 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:bca4179a3868ad194044b0920e33235b35c4938e707d0b03e3ac91f143ca481d",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:794e90bcba7e964bce68b44ee16f219ea8f3712de459dcc3068cec5e6c6c6c38",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-11"
