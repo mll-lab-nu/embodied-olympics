@@ -2,7 +2,8 @@
 its default 7-ft pocket table, /spec table): a shot played out with the event solver from the balls where its eyes
 put them, and what that shot means under the rules of 8-ball as the player reads them (/spec rules).
 
-    play(pos, phi, V0, theta, a, b) -> {first, potted {ball: pocket}, rail, rest {ball: xy}} or None (solver failed)
+    play(pos, phi, V0, theta, a, b) -> {first, potted {ball: pocket}, rail, cushioned, rest {ball: xy}} or None
+                                       (solver failed; cushioned: the object balls that met a cushion)
     judge(outcome, legal, call, on_8) -> "win" | "lose" | "foul" | "pot" | "miss"
 """
 from __future__ import annotations
@@ -24,16 +25,19 @@ def play(pos, phi, V0, theta=0.0, a=0.0, b=0.0):
         pt.simulate(s, inplace=True)
     except Exception:  # noqa: BLE001  (pooltool's assertions on rare contacts)
         return None
-    first, t1, potted, rail = None, None, {}, False
+    first, t1, potted, rail, cushioned = None, None, {}, False, set()
     for e in s.events:
         if e.event_type == EventType.BALL_BALL and first is None and "cue" in e.ids:
             first, t1 = (e.ids[1] if e.ids[0] == "cue" else e.ids[0]), e.time
         elif e.event_type == EventType.BALL_POCKET:
             potted[e.ids[0]] = e.ids[1]
-        elif e.event_type in CUSHIONS and t1 is not None and e.time >= t1:
-            rail = True
+        elif e.event_type in CUSHIONS:
+            if e.ids[0] != "cue":
+                cushioned.add(e.ids[0])
+            if t1 is not None and e.time >= t1:
+                rail = True
     rest = {k: (float(x.state.rvw[0][0]), float(x.state.rvw[0][1])) for k, x in s.balls.items() if k not in potted}
-    return {"first": first, "potted": potted, "rail": rail, "rest": rest}
+    return {"first": first, "potted": potted, "rail": rail, "cushioned": cushioned, "rest": rest}
 
 
 def judge(o, legal, call, on_8):

@@ -19,6 +19,7 @@ for d in (ROOT, os.path.join(ROOT, "framework"), SPORT_DIR, os.path.join(SPORT_D
         sys.path.insert(0, d)
 
 from core.sport import MatchConfig  # noqa: E402
+import eightball as E8  # noqa: E402  (the test reads the table's scatter as shoot() draws it)
 
 PLUGIN = os.path.join(SPORT_DIR, "plugin.py")
 with open(os.path.join(SPORT_DIR, "sport.toml"), "rb") as _f:
@@ -110,6 +111,8 @@ def test_truth_modes_fixes():
         assert "practice_player" not in w.observe_seat("A", {})["now"]
         o = w.pp_view("B")["state"]["practice_player"]                                  # its view, as it gets it
         assert o["mode"] == "strong" and set(o["truth"]["balls"]) == set(w.m.g.pos) and len(w.m.g.pos) == 16, o
+        sc = E8.scatter(w.m.g.seed, w.m.g.k)                       # its own coming shot's scatter, as shoot() draws it
+        assert [o["truth"]["scatter"][k] for k in ("phi_deg", "speed_rel", "a", "b")] == [round(x, 6) for x in sc], o
         w.close()
     finally:
         os.environ.pop("PRACTICE_PLAYER_LOCAL", None)

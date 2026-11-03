@@ -455,6 +455,52 @@ def rescue(state, balls, starts):
     return sorted(out, key=lambda c: -c.value)[:RESCUE_MAX]
 
 
+SPIN_MAX = 0.5                                      # the tip's offset (radii) the table clips to (/spec rules: miscue)
+EXACT_NOISE = ((0.0, 1.0), (0.03, 1.0), (-0.03, 1.0))   # deg: about the exact play-out (the sent rows' rounding)
+
+
+def at_contact(out, scatter):
+    """The rehearsed stroke's cue state at contact as the table will play it: the measured one plus its own scatter
+    (truth.scatter, mode strong) -> (phi, V0, theta, a, b)."""
+    a, b = out.get("a", 0.0) + scatter["a"], out.get("b", 0.0) + scatter["b"]
+    r = math.hypot(a, b)
+    if r > SPIN_MAX:
+        a, b = a * SPIN_MAX / r, b * SPIN_MAX / r
+    return (out["phi"] + scatter["phi_deg"], out["V0"] * (1.0 + scatter["speed_rel"]), out.get("theta", 0.0), a, b)
+
+
+def exact(c, out, pos, state, scatter):
+    """The rehearsed stroke played out as the table will play it (at_contact; three draws a hair apart): (ok, value).
+    ok: a pot in 2 of 3 (a safety: legal in all 3); value: a pot 1 + POS_W x the next pot's chance from where the
+    cue ball stops (+ WIN_V on the 8), a safety SAFE_W x (1 - the opponent's chance it leaves)."""
+    legal = targets(state)
+    call = None if c.call == "safety" else tuple(c.call.split(":"))
+    phi, v, th, a, b = at_contact(out, scatter)
+    res = outcomes(pos, c.cue, phi, v, legal, call, legal == ["8"], noise=EXACT_NOISE, theta=th, a=a, b=b)
+    js = [j for j, _ in res]
+    o = res[0][1]
+    if call is None:
+        if any(j in ("foul", "lose") for j in js) or o is None:
+            return False, 0.0
+        return True, SAFE_W * (1.0 - chance(o["rest"], _opp_legal(state, o["rest"]), reach=False))
+    if sum(j in ("pot", "win") for j in js) < 2 or js[0] not in ("pot", "win"):
+        return False, 0.0
+    if js[0] == "win":
+        return True, 1.0 + WIN_V
+    return True, 1.0 + POS_W * chance(o["rest"], _next_legal(state, call, o["rest"], legal))
+
+
+def break_legal(out, pos, scatter):
+    """The break's rehearsed stroke played out on this rack as the table will play it: a ball potted (not the cue
+    ball) or at least 4 object balls at a cushion -> (legal, a ball potted)."""
+    phi, v, th, a, b = at_contact(out, scatter)
+    o = S.play(dict(pos), phi, v, th, a, b)
+    if o is None or "cue" in o["potted"]:
+        return False, False
+    potted = [k for k in o["potted"] if k != "cue"]
+    return bool(potted) or len(o["cushioned"]) >= 4, bool(potted) and "8" not in potted
+
+
 def confirm(c, out, pos, state, legal_only=False):
     """The rehearsed stroke's measured cue state (pp_stroke.plan_shot's report) played out: does it still do what the
     candidate was chosen for (a pot: 2 of 3 draws pot; a safety, or legal_only: all legal)?"""

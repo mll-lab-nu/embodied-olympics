@@ -151,6 +151,7 @@ def pp_vs_level(seed, level, spec_of):
     from core import spec as spec_mod
     import pp_player
     sport = load_plugin(PLUGIN)
+    pp_truth = type(sport).build.__globals__["pp_truth"]   # the practice world's truth for its seat (plugin.py)
     cfg = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=seed, first="A",
                       action_level="low", level=level)
     m = sport.build(cfg)
@@ -166,8 +167,7 @@ def pp_vs_level(seed, level, spec_of):
     acts = refused = 0
     while m.phase().state != FINISHED:
         v = views.view(seat, {"phase": "play", "turn": "you", "your_turn": True, "done": False})
-        v["state"]["practice_player"] = {"mode": os.environ.get("PP_MODE", "strong"), "truth": {"balls": {
-            k: [round(float(p[0]), 6), round(float(p[1]), 6)] for k, p in sorted(m.g.pos.items())}}}
+        v["state"]["practice_player"] = {"mode": os.environ.get("PP_MODE", "strong"), "truth": pp_truth(m.g)}
         body = pl.act(v)
         if isinstance(body, dict) and set(body) == {"observe"}:
             v["observations"] = [look(q) for q in body["observe"]]

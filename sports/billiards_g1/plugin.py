@@ -254,6 +254,14 @@ def look_of(query) -> dict | None:
     return look
 
 
+def pp_truth(g) -> dict:
+    """The practice player's own truth (sport.toml [devworld.practice_player] truth_state; mode strong, its own seat
+    only): every ball's true position and its own coming shot's scatter at contact (eightball.scatter, shot g.k)."""
+    dphi, dv, da, db = E8.scatter(g.seed, g.k)
+    return {"balls": {k: [round(float(v[0]), 6), round(float(v[1]), 6)] for k, v in sorted(g.pos.items())},
+            "scatter": {"phi_deg": round(dphi, 6), "speed_rel": round(dv, 6), "a": round(da, 6), "b": round(db, 6)}}
+
+
 class BilliardsMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0                            # k: the players' shots (commands) so far
@@ -584,9 +592,7 @@ class BilliardsMatch(MatchBase):
         pr = self.practice
         if pr.get("opponent") == "practice_player" and seat != pr.get("seat"):     # the practice player's own seat
             mode = pr.get("mode") or PP_MODES[0]                                    # (never yours): its mode and,
-            out["practice_player"] = {"mode": mode, **({"truth": {"balls": {        # strong, the true table
-                k: [round(float(v[0]), 6), round(float(v[1]), 6)] for k, v in sorted(g.pos.items())}}}
-                if mode == "strong" else {})}
+            out["practice_player"] = {"mode": mode, **({"truth": pp_truth(g)} if mode == "strong" else {})}
         return out
 
     def stand(self, seat) -> dict:

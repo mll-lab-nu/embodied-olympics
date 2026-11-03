@@ -59,13 +59,16 @@ BREAK_A, BREAK_V_MIN = 0.12, 1.6                    # strong's break: a rehearsa
                                                     # +-0.3 in 18, +-0.6 in 0-2; a draw, b -0.3, in 0)
 BREAK_REHEARSALS = 12                                # the break's whole strokes rehearsed at most (its speed and line)
 TRIES = 10                                          # candidates tried in the stroke stage, best first
+TRIAL_K, TRIAL_GOOD = 3, 1.0 + 0.9 * P.POS_W        # its scatter known: up to this many strokes that do what they
+                                                    # were chosen for, then the best sent; a pot leaving a next pot
+                                                    # this likely is sent at once
 RESCUE_S, RESCUE_WORK, RESCUE_SPOTS = 60.0, 40, 4   # s, work, places: the rescue's (pp_plan.rescue) share of a turn
 SAME_M = 0.02                                       # m: a table "still there" (each ball within this of where it was)
 MODES = {                                           # truth: the true table (else the looks); the strokes' 11-02
     "strong": dict(truth=True, hand_above=True, side=True, break_rehearsals=BREAK_REHEARSALS, legal_fallback=True,
-                   rescue=True, wall=300.0, break_clean=True, break_cue=STRONG_BREAK[0], break_daim=STRONG_BREAK[1]),
+                   rescue=True, wall=300.0, work=100, break_clean=True, break_cue=STRONG_BREAK[0], break_daim=STRONG_BREAK[1]),
     "l1": dict(truth=False, hand_above=False, side=False, break_rehearsals=None, legal_fallback=False, rescue=False,
-               wall=180.0, break_clean=False, break_cue=BREAK_CUE, break_daim=0.0),
+               wall=180.0, work=WORK_TURN, break_clean=False, break_cue=BREAK_CUE, break_daim=0.0),
 }                                                   # improvements (7c76838a3, 1603ebe53, 38779c34c) on or off
 HOLD_STANCE = [-0.8, L / 2, 0.0]                    # the held stroke's stance (a foul: no contact)
 
@@ -76,6 +79,7 @@ class Player:
     def __init__(self, spec, seat, seed=0):
         self.seat, self.rng = seat, np.random.default_rng(seed)
         self.mode, self.M = None, None                 # its mode (MODES), from its view
+        self.scatter = None                          # its coming shot's scatter at contact (truth, mode strong)
         self.B = None                                # the stroke builder (the stage's model), made on first use
         self.log = []                                # one line a stroke: what it sent and why (screen/ reads it)
         self.last_k = None                           # the shot number of its last act
@@ -96,6 +100,7 @@ class Player:
             self.wall = float(WALL_S) if WALL_S else self.M["wall"]
             K.configure(self.M["hand_above"], self.M["side"])
         truth = (pp.get("truth") or {}).get("balls") if self.M["truth"] else None
+        self.scatter = (pp.get("truth") or {}).get("scatter") if self.M["truth"] else None
         if truth is not None:                        # the true table (truth_state): no looks
             balls = {b: (float(truth[b][0]), float(truth[b][1])) for b in on_table if b in truth}
         else:
@@ -157,7 +162,7 @@ class Player:
         rescue = self.M["rescue"] and not brk
         w0 = K.WORK[0]
         self.legal = None                           # a rehearsed stroke not confirmed but legal in every draw
-        body = self._try(cands, pos, state, t0, self.wall - (RESCUE_S if rescue else 0.0), w0 + WORK_TURN, more, brk)
+        body = self._try(cands, pos, state, t0, self.wall - (RESCUE_S if rescue else 0.0), w0 + self.M["work"], more, brk)
         if body is None and self.legal is not None:   # better than a held stroke (a foul): sent as it is
             plan, c = self.legal
             body = self._command(plan, c)
@@ -178,8 +183,14 @@ class Player:
         return self._hold(hold_at, call=hold_call, why="no candidate rehearsed well")
 
     def _try(self, cands, pos, state, t0, wall, w_end, more, brk):
-        """The candidates in order, each rehearsed (pp_stroke.plan_shot) until one passes: its act body, or None
-        (self.legal: the first rehearsed one legal in every draw though not confirmed)."""
+        """The candidates in order, each rehearsed (pp_stroke.plan_shot). Its own scatter known (truth.scatter, mode
+        strong): each rehearsed stroke is played out as the table will play it (pp_plan.exact), up to TRIAL_K that do
+        what they were chosen for are kept and the best outcome is sent (a pot that leaves a next pot at once), as
+        the BOSS tries its best few; the break only when it breaks this rack legally (pp_plan.break_legal). Else
+        the first confirmed one (pp_plan.confirm, at the aim errors). Its act body, or None (self.legal: the first
+        rehearsed one legal in every draw though not confirmed)."""
+        sc = self.scatter
+        trials = []
         for c in cands:
             if time.monotonic() - t0 > wall - 10.0 or K.WORK[0] >= w_end:
                 break
@@ -187,28 +198,49 @@ class Player:
                 self.note.setdefault("banned", []).append(c.call)
                 continue
             self.note["tried"] += 1
-            plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, dict(pos, cue=tuple(c.cue)),
+            here = dict(pos, cue=tuple(c.cue))
+            if brk:
+                accept = (lambda o: P.break_legal(o, here, sc)[0]) if sc is not None else \
+                    self._break_ok if self.M["break_clean"] else None
+            elif sc is not None:
+                accept = lambda o, c=c: P.exact(c, o, pos, state, sc)[0]   # noqa: E731
+            else:
+                accept = None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state))
+            log = []
+            plan, out = K.plan_shot(self.B, (float(c.cue[0]), float(c.cue[1])), c.aim, c.v, here, log=log,
                                     deadline=t0 + wall,
                                     work_cap=w_end if more else min(w_end, K.WORK[0] + WORK_CAND),
-                                    far_ok=c.call is not None or brk,
-                                    accept=self._break_ok if brk and self.M["break_clean"] else
-                                    None if c.call is None else (lambda o, c=c: P.confirm(c, o, pos, state)),
+                                    far_ok=c.call is not None or brk, accept=accept,
                                     rehearsals=self.M["break_rehearsals"] if more else K.REHEARSALS)
             if plan is None:
-                self.note.setdefault("fails", []).append(f"{c.call}: {str(out)[:40]}")
+                self.note.setdefault("fails", []).append(f"{c.call}: {str(out)[:40]} [{fail_steps(log)}]")
                 continue
-            if c.call is not None and not P.confirm(c, out, pos, state):
+            if brk and sc is not None:
+                self.note["break_legal"] = list(P.break_legal(out, here, sc))
+            if sc is not None and not brk:
+                ok, val = P.exact(c, out, pos, state, sc)
+            else:
+                ok, val = c.call is None or P.confirm(c, out, pos, state), c.value
+            if not ok:
                 self.note.setdefault("unconfirmed", []).append(c.call)
                 if self.legal is None and self.M["legal_fallback"] and P.confirm(c, out, pos, state, legal_only=True):
                     self.legal = (plan, c)
                 continue
-            body = self._command(plan, c)
-            why = K.check(body)
-            if why is None:
-                self.note["value"] = round(c.value, 2)
-                return body
-            self.note.setdefault("refusable", []).append(why[:80])
-        return None
+            why = K.check(self._body(plan, c))
+            if why is not None:
+                self.note.setdefault("refusable", []).append(why[:80])
+                continue
+            trials.append((val, plan, c, out))
+            if sc is None or brk or len(trials) >= TRIAL_K or val >= TRIAL_GOOD:
+                break
+        if not trials:
+            return None
+        val, plan, c, out = max(trials, key=lambda t: t[0])
+        self.note.update(value=round(val, 2), trials=[f"{t[2].call}={t[0]:.2f}" for t in trials])
+        if sc is not None:                          # what it expects the table to do (screen/ compares)
+            o = P.S.play(dict(pos, cue=tuple(c.cue)), *P.at_contact(out, sc))
+            self.note["pred"] = None if o is None else sorted(o["potted"])
+        return self._command(plan, c)
 
     @staticmethod
     def _break_ok(out):
@@ -216,15 +248,18 @@ class Player:
         not below the centre (a draw breaks illegally), near full speed."""
         return abs(out.get("a", 1.0)) <= BREAK_A and out.get("b", -1.0) >= 0.0 and out.get("V0", 0.0) >= BREAK_V_MIN
 
-    def _command(self, plan, c):
-        self.note["sent"] = c.call or "break"
-        self.sent = (self.table_now, stroke_key(c))
+    def _body(self, plan, c):
         extra = {}
         if c.call is not None:
             extra["call"] = c.call
         if "cue" not in self.table_now:             # ball in hand: where it places the cue ball
             extra.update(cue_x=round(float(c.cue[0]), 5), cue_y=round(float(c.cue[1]), 5))
         return K.command(plan, extra)
+
+    def _command(self, plan, c):
+        self.note["sent"] = c.call or "break"
+        self.sent = (self.table_now, stroke_key(c))
+        return self._body(plan, c)
 
     def _hold(self, cue=None, call="safety", why=""):
         """A stroke that never reaches the ball (a foul), so that the game goes on."""
@@ -236,6 +271,24 @@ class Player:
         if cue is not None:
             body.update(cue_x=round(float(cue[0]), 5), cue_y=round(float(cue[1]), 5))
         return body
+
+
+def fail_steps(log):
+    """A failed plan_shot's log in short: each build, settle and stroke step that failed (bridge: why), counted."""
+    out = {}
+    for x in log:
+        if x[0] in K.BRIDGES:
+            k = f"{x[0]} build: {str(x[3])[:30]}" if x[3] is not None else None
+        elif x[0] in ("settle", "rebuild"):
+            k = f"{x[0]}: {str(x[-1])[:30]}"
+        elif x[0] == "stroke" and isinstance(x[-1], dict):
+            k = "stroke: " + ",".join(f for f, v in x[-1].items() if v not in (None, True, False, 0, 0.0, [])
+                                      or (f in ("contact", "in_groove") and not v))
+        else:
+            k = None
+        if k:
+            out[k] = out.get(k, 0) + 1
+    return "; ".join(f"{k} x{n}" for k, n in out.items())
 
 
 def stroke_key(c):

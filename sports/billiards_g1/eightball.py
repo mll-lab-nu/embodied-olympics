@@ -144,6 +144,14 @@ def rack(seed: int) -> dict:
     return pos
 
 
+def scatter(seed: int, k: int) -> tuple:
+    """Shot k's scatter at contact (EXEC_SIGMA; Game.shoot draws it): (phi deg, speed relative, a, b)."""
+    rng = np.random.default_rng([int(seed), 7919, int(k)])
+    S = EXEC_SIGMA
+    return (float(rng.normal(0.0, S["phi_deg"])), float(rng.normal(0.0, S["speed_rel"])),
+            float(rng.normal(0.0, S["spin"])), float(rng.normal(0.0, S["spin"])))
+
+
 def simulate(pos: dict, phi: float, V: float, a: float, b: float, continuous: bool = False, head_check: bool = False,
              theta: float = 0.0):
     """One shot from resting positions; theta: the cue's elevation (deg). head_check: also report whether the cue
@@ -445,12 +453,11 @@ class Game:
         if stroke_foul:
             s, out = None, still(self.pos)
         else:
-            rng = np.random.default_rng([self.seed, 7919, self.k])           # the scatter at contact (EXEC_SIGMA)
-            S = EXEC_SIGMA
+            dphi, dv, da, db = scatter(self.seed, self.k)                    # the scatter at contact (EXEC_SIGMA)
             miscue = math.hypot(st["a"], st["b"]) > SPIN_MAX                 # D13: clipped to the miscue limit
-            ap = (st["phi"] + rng.normal(0.0, S["phi_deg"])) % 360.0
-            aV = float(np.clip(st["V0"] * (1.0 + rng.normal(0.0, S["speed_rel"])), 0.01, V_RANGE[1]))
-            aa, ab = st["a"] + rng.normal(0.0, S["spin"]), st["b"] + rng.normal(0.0, S["spin"])
+            ap = (st["phi"] + dphi) % 360.0
+            aV = float(np.clip(st["V0"] * (1.0 + dv), 0.01, V_RANGE[1]))
+            aa, ab = st["a"] + da, st["b"] + db
             th = float(st["theta"])
             r = math.hypot(aa, ab)
             if r > SPIN_MAX:
