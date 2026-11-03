@@ -268,7 +268,7 @@ class Game:
             self.done = True
             return
         self._start_point(self.k)
-        self.review_due = True
+        self.review_due = winner is not None            # g1tt-11 (A4.3): a let opens no review window (plugin.phase)
 
     # ------------------------------------------------------------------ commands
     def install(self, side, cmd) -> dict:

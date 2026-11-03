@@ -191,6 +191,32 @@ def test_exploit_serve_rules():
     assert j.verdict == "fault" and j.code == "wide"
 
 
+def test_let_opens_no_review_window():
+    """g1tt-11 (A4.3): a let (here D12's service let, ended as the referee does) scores nothing and opens no review
+    window: the phase stays playing and the next serve follows; a scored point after it opens one review."""
+    S, m = _build(fmt="duel")
+    g = m.g
+    while g.k < g.rs["serve"]["open_k"]:
+        m.step()
+    g._end_point(None, "let: the service touched the net assembly (Law 2.9.1.1)")
+    n = len(g.points)
+    while len(g.points) == n:
+        m.step()
+    assert g.points[-1]["let"] and g.score == {"A": 0, "B": 0}
+    assert m.phase().state == "playing" and not g.review_due, m.phase()
+    open_k = g.rs["serve"]["open_k"]
+    while g.k < open_k:                                  # the next point's serve opens without a review
+        m.step()
+        assert m.phase().state == "playing"
+    srv = g.rs["server"]
+    g._end_point(srv, "serve_fault:undue_delay: test")
+    while len(g.points) == n + 1:
+        m.step()
+    assert m.phase().state == "unit_over" and g.review_due
+    m.resume()
+    assert m.phase().state == "playing"
+
+
 def test_exploit_reflex_and_fall_refuse_commands():
     S, m = _build()
     g = m.g

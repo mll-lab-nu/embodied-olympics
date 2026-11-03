@@ -48,7 +48,7 @@ DECL = tomllib.loads((HERE / "sport.toml").read_text())
 DT = GW.CONTROL_DT
 SEATS = ("A", "B")
 OPPONENT = "opponent"                                     # the platform side of format match (robot B)
-REVISION = "g1tt-10+core-0.5"                             # = sport.toml revision
+REVISION = "g1tt-11+core-0.5"                             # = sport.toml revision
 N_JOINTS = 29
 N_UPPER = 17
 MAX_ROWS = 300
@@ -254,6 +254,12 @@ class G1TT(MatchBase):
         if g.done:
             return Phase(FINISHED, reason="match_over")
         if len(g.points) > self.reviewed:
+            # g1tt-11 (A4.3, STANDARDS 11-02): a let (a service let, D7's simultaneous faults) scores nothing and
+            # opens no review window: a server could otherwise buy up to 2 reviews a point with deliberate net
+            # services (D12). The next point's serve follows on the world's clock; a scored point after lets
+            # reviews them all.
+            if all(p.get("let") for p in g.points[self.reviewed:]):
+                return Phase(PLAYING)
             return Phase(UNIT_OVER, review=tuple(self.cfg.seats), reason=g.points[-1]["how"])
         return Phase(PLAYING)
 
@@ -323,7 +329,7 @@ class G1TT(MatchBase):
                         view_times=[round((sn["k"] - sn["played_k"]) * DT, 3)], wall_mono=time.monotonic(),
                         image_layout=IMAGE_LAYOUT)
             return {"seat": _side(g, seat), "snaps": [sn], "layout": "row", "solo": self.machine is not None}, meta
-        reviewing = len(g.points) > self.reviewed and not g.done
+        reviewing = self.phase().state == UNIT_OVER     # g1tt-11: a let opens no review (phase)
         hist = list(g.review_hist if reviewing and hasattr(g, "review_hist") else g.hist)
         if not hist:
             hist = [g._snap()]

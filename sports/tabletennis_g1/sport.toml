@@ -11,7 +11,10 @@ name = "tabletennis_g1"
 title = "Table tennis (G1)"
 summary = "robot table tennis by two Unitree G1 humanoids (29 joints within Unitree's URDF limits and the motors' torque-speed curves, physical self-collision, falls), each holding a real racket, in a continuous world running in real time; Engineer track: your program drives every joint of your G1 itself (joint position targets at 100 Hz with your own PD gains (any non-negative kp / kd, clipped at the simulator's stability bound) on the joint sensors' noisy reading; no walking service: the legs are the program's too) and sees the ball only through two cameras (a frame every 10 ms control step, 20 ms old); one game to 5 points (lead by 2 from 4:4, at 6:6 the next point wins); the players' robots serve by the ITTF service laws with a toss device (a service must bounce at least 0.3 m from the net and at most 0.6 m from the centre line); format match: you against a G1 opponent driven by the platform (levels 1-3 and a BOSS level 4, the same joint interface), format duel: two players"
 protocol = "realtime"
-revision = "g1tt-10+core-0.5"        # g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10),
+revision = "g1tt-11+core-0.5"        # g1tt-11 (2026-11-02, the STANDARDS audit): a let opens no review window (A4.3:
+                                      # deliberate net services bought reviews), preparation 2 h (C1: the humanoid
+                                      # Engineer default; the 11-02 sweep 1 / 2 / 4 h), wall caps recomputed.
+                                      # g1tt-10 (2026-11-01, framework v0.1, docs/UPDATE_v0.1.md): real time x1 (was x10),
                                       # the every-step camera at L = 2 (was 4 frames on request at L = 6), the opponent a
                                       # platform seat (core 0.5.6; was planned off the world thread inside the world), no
                                       # walking service ([seat.low] policies = []: FALCON gone; the legs the program's from
@@ -131,7 +134,7 @@ affects_result = true
 [[deviations]]
 id = "D12"
 rule = "ITTF 2.9.1.1 (let), 2.13.3; ITTF chapter 3: 3.4.4.1, 3.5.2.1-3.5.2.3"
-text = "a service that touches the net assembly and is otherwise good is a let, at most 2 in a row: the server's third service let since the last point scored is a failed service (serve_fault:repeated_let), in place of chapter 3's sanctions for delaying play (a program could replay a net-clipping service indefinitely)"
+text = "a service that touches the net assembly and is otherwise good is a let, at most 2 in a row: the server's third service let since the last point scored is a failed service (serve_fault:repeated_let), in place of chapter 3's sanctions for delaying play (a program could replay a net-clipping service indefinitely); a let opens no review window (the next service follows 0.8 s later)"
 affects_result = true
 [[deviations]]
 id = "D13"
@@ -196,9 +199,9 @@ forbidden = ["hit"]                   # no task skill: no stroke, no striker, no
 [timing]
 slowdown = 1                          # real time (framework v0.1, docs/UPDATE_v0.1.md 1.2; g1tt-10). Up to g1tt-9: 10
 layer_delay_steps = { joint = 0 }     # the joint layer plans nothing: an act takes effect at the step it is received (core 0.5.0: e = r + L; the reaction delay D = 1 of g1tt-1 to g1tt-8 was removed)
-start_timeout_s = 1800
+start_timeout_s = 7200                # g1tt-11: 2 h (C1); up to g1tt-10 1800
 ready_timeout_s = 300
-prepare_timeout_s = 1800
+prepare_timeout_s = 7200              # g1tt-11: 2 h (C1, the humanoid Engineer track; 11-02 sweep 1 / 2 / 4 h: 0:5, 1:5, 7:6)
 failure_rule = "If your program stops sending commands, your robot keeps its last joint targets (a joints command's last row); every point starts with the body holding the robot at the ready pose. Each serve you do not toss within 5 s is a failed service, and the third one loses the match."
 video_timeout_s = 1200
 
@@ -402,28 +405,30 @@ max_units = 16
 max_unit_sim_s = 30.81                # 0.81 s + 30 s (g1tt-8 declared 30.82: 16 x 30.82 > max_sim_s, the bound test failed)
 max_sim_s = 492.96                    # 16 x 30.81 s (= max_units x max_unit_sim_s)
 
-# agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 1800 s start limit + the 0.2 s
-# barrier lead + a 300 s review per point (16) + max_sim_s x slowdown 1 = 7093.2 s; g1tt-10 at x1 (up to g1tt-9 at x10:
-# 11529.8 s, agent_timeout_s 13300); the Runner's safety cap is ceil(1.05 x that) = 7448 s; 1.15 x 7093.2 = 8157.2 -> 8160. g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
+# agent_timeout_s: at least 1.15 x the worst-case session (termination.wall_bound_s = the 7200 s start limit + the 0.2 s
+# barrier lead + a 300 s review per unit (16; framework/task/spec.wall_bound counts every unit, though a let reviews
+# nothing since g1tt-11: an upper bound) + max_sim_s x slowdown 1 = 12493.2 s; the Runner's safety cap is
+# ceil(1.05 x that) = 13118 s; 1.15 x 12493.2 = 14367.2 -> 14370 (g1tt-11, 2 h preparation; g1tt-10: 7093.2 / 7448 /
+# 8160 with 1800 s; g1tt-9 at x10: 11529.8 s, 13300). g1tt-7 declared none: the cap was the 7200 s agent limit, and a slow legal game with every
 # review used (and lets up to the old 40-point guard) could run past it and void (the wall-cap check, 2026-10-28)
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-standard"
-agent_timeout_s = 8160
+agent_timeout_s = 14370
 format = "match"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-duel-wallclock-program-engineer-standard"
-agent_timeout_s = 8160
+agent_timeout_s = 14370
 format = "duel"
 action_level = "low"
 play = "program"
 [[tasks]]
 track = "engineer"
 id = "tabletennis_g1-match-wallclock-program-engineer-persistent-standard"
-agent_timeout_s = 8160
+agent_timeout_s = 14370
 format = "match"
 action_level = "low"
 play = "program"

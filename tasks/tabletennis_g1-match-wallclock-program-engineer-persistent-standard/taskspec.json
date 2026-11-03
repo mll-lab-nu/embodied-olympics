@@ -256,10 +256,10 @@
   "max_unit_sim_s": 30.81,
   "max_units": 16,
   "rule": {
-   "ref": "tabletennis_g1/match@g1tt-10+core-0.5",
+   "ref": "tabletennis_g1/match@g1tt-11+core-0.5",
    "text": "The winner: a player's third undue-delay fault loses it the match; else the first player to 5 points with a lead of 2, or the first to 7, wins the game (the match); a let scores no point (at most 2 service lets in a row); if 16 points (lets included) are played, the player ahead wins and at a level score the player who won the last point (last resort, not from the rulebook); there are no draws."
   },
-  "wall_bound_s": 7093.2
+  "wall_bound_s": 12493.2
  },
  "timing": {
   "clock_s": null,
@@ -269,13 +269,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 7200.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7448.0
+  "wall_cap_s": 13118.0
  },
  "title": "Table tennis (G1) · Fixed opponent · Engineer",
  "tools": {
