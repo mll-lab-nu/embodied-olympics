@@ -362,6 +362,9 @@ class Partner:
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
     LEAD_M = 0.8                         # m: the batter-runner's goal this far ahead of it along the line to first
     OVERRUN = 1.5                        # m: the batter-runner's goal past first along the line (the lane: 2.5 m)
+    LANE = 0.2                           # m: mode strong's way to first this far off the line to the foul side: on
+    # the line its run drifts some 0.1 m inside (a bench: 72 of 72 runs on the bag, the pelvis 0.03-0.06 m from its
+    # centre), and in a match 0.3 m inside into the first baseman covering 0.9 m inside: bumped off the bag, out at time
     AIMS = ((-0.17, 0.60, 0.3), (-0.24, 0.50, 0.25), (-0.23, 0.42, 0.25), (-0.20, 0.70, 0.2))
     # its spots (y, z at the zone's plane, m; the batter stands at +y) and their shares: along the away edge, middle
     # height, low, lower, high
@@ -888,14 +891,18 @@ class Partner:
 
     def through_first(self, name, st, x, y) -> tuple[float, float]:
         """The batter-runner's goal: the point of the line from home through first's bag (x, y) LEAD_M ahead of where
-        it is along it, at most OVERRUN past the bag (it may overrun first): it comes onto the line and runs over the
-        bag (a goal at the bag or past it, its way from the box curving, led it beside the bag or round it)."""
+        it is along it, at most OVERRUN past the bag (it may overrun first): it comes onto the line (mode strong: a way
+        LANE to its foul side) and runs over the bag (a goal at the bag or past it, its way from the box curving, led
+        it beside the bag or round it)."""
         hx, hy = self.field.home
         L = math.hypot(x - hx, y - hy)
         ux, uy = (x - hx) / L, (y - hy) / L
         s = (st["x"] - hx) * ux + (st["y"] - hy) * uy
         a = min(max(s, 0.0) + self.LEAD_M, L + self.OVERRUN)
-        return hx + a * ux, hy + a * uy
+        if self.mode != "strong":
+            return hx + a * ux, hy + a * uy
+        nx, ny = uy, -ux                                  # mode strong: LANE to the line's foul side
+        return hx + a * ux + self.LANE * nx, hy + a * uy + self.LANE * ny
 
 
 ARRIVE, LEAVE = 0.12, 0.6                # m: a robot is there this near its goal, and walks again only this far off
