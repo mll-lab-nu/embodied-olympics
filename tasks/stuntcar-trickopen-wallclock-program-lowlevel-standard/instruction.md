@@ -49,9 +49,9 @@ Your goal is the best result you can reach by developing, operating and continuo
 - Send commands with `game act`.
 
 ### Observations
-- What you see: one camera (`chase`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- What you see: one camera (`driver`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 - `game status` returns your robot's state at once, without images; `game observe` adds the camera images.
-- Camera latency: an `observe` call takes its image at the control step it arrives and returns it five control steps (50 ms of game time) later, up to 0.05 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
+- Camera latency: an `observe` call takes its image at the control step it arrives and returns it two control steps (20 ms of game time) later, up to 0.02 s of real time: an image shows the world as it was, so use its step stamp to account for the delay.
 
 ### Control timing and latency
 - Control step: 10 ms of game time (0.01 s of real time).

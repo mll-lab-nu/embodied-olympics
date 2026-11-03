@@ -1,27 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8b456a0816b5d9bb843eb0312b97cb8027adcdd5d0c4d6cbd71793332de600ab",
+   "digest": "sha256:6ef88d4d59e6a88c14f09fc8678a3b173ec194dbb19bddc904fbc9e426e944fc",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:992d388bfe58fc0e737d251e9c45f8f79656b8899fb2e33b8aa8881a2477fc5c",
-   "ref": "stuntcar-judge@stuntcar-15+core-0.4"
+   "digest": "sha256:7e033955b33ef7769999ad905106709e8f20f98d1f40329a783b70f628a175d7",
+   "ref": "stuntcar-judge@stuntcar-16+core-0.4"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:8ae9a8d0075e652479d5aa88766cfdfb7fe082406b6395202ef8c9eb43781704",
+   "digest": "sha256:5311bd4fba4902cd6590ed100226ec30dab9a0af92445d882618bc1f0b7f253d",
    "in": "seat_runtime",
-   "ref": "stuntcar-practice@stuntcar-15+core-0.4"
+   "ref": "stuntcar-practice@stuntcar-16+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:273fc1915e8f681979a39de4eccc1cbdbfe8050267728a16e384357a38534416",
+   "digest": "sha256:7a61e33cda0b2d2a136f999c31004eb0b49e5c8ff0ecde87ab4cab341bc2ccdb",
    "in": "official_runtime",
-   "ref": "stuntcar-practice-world@stuntcar-15+core-0.4"
+   "ref": "stuntcar-practice-world@stuntcar-16+core-0.4"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
@@ -34,28 +34,28 @@
    "ref": "stuntcar-robot"
   },
   "rules": {
-   "digest": "sha256:4276fd24411e26dd6e36e226011c7dca17b926cbad592ef7f4052a43e0e302dc",
+   "digest": "sha256:812662e49f26a06420126f306a77ee0118638932ba6f592463dd57d1ec5c5673",
    "in": "seat_runtime",
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:2ace13ea3782308ef8a11bb7872ddebd5b8e4ce0bb55478ddff72cdd5913fa7b",
+   "digest": "sha256:a36f16f58601dad59bcab9d6f138fb53d323903b7bb77e480f8c4aec5d357772",
    "ref": "build:environment"
   },
   "toolkit": {
    "digest": "sha256:8abd8d86834ca3f3f91c9b3edf09cab05a2203435193956bef48bc659ecf7c55",
    "in": "seat_runtime",
-   "ref": "stuntcar-toolkit@stuntcar-15+core-0.4"
+   "ref": "stuntcar-toolkit@stuntcar-16+core-0.4"
   },
   "world_decl": {
-   "digest": "sha256:7d2703a1eda9b19bf2eb58134e53f2fb9babc1a691d7665c9595d6ea81e92435",
+   "digest": "sha256:1b6d64bde754d8638b08e5efbfbfd1b2d34ca214e419d65c1f1ea56f5a34ab84",
    "in": "official_runtime",
-   "ref": "stuntcar-world-decl@stuntcar-15+core-0.4"
+   "ref": "stuntcar-world-decl@stuntcar-16+core-0.4"
   },
   "world_plugin": {
-   "digest": "sha256:64e6414cce22bfa6904d4d89721eacf5311f1759db6072e7e0e6d6a6c3a8938e",
+   "digest": "sha256:f4cf8571cff7ccf8019457235182402b0227162b1433f5ab9100a5d9cf35b217",
    "in": "official_runtime",
-   "ref": "stuntcar-world@stuntcar-15+core-0.4"
+   "ref": "stuntcar-world@stuntcar-16+core-0.4"
   }
  },
  "compat": {
@@ -64,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:327a182f6ec5a89f4cfb8f1e6f6a6bc9ca82d77c9ed839f67c5081689403bc2d",
+  "digest": "sha256:178c7530bf9a4aefef5cb0021ddd6cc8866bcd013d2bd0b7c158d9ac1cd7847a",
   "path": "instruction.md"
  },
  "private": {
@@ -111,16 +111,16 @@
   },
   "legacy_task_id": "stuntcar-trickopen-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:a419830a5b5404c409302fbdce5663d976cdaf1dc1b0566d8529cf1f5cf46301",
+   "source": "sha256:cec6d5d1ae0bc4daff965a418c80d47e83c926529f3151690d1d666458505624",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "stuntcar-15+core-0.4"
+  "sport_revision": "stuntcar-16+core-0.4"
  },
  "schema": "eo-task-lock/1",
  "task_key": "stuntcar-trickopen-engineer",
  "taskspec": {
-  "digest": "sha256:6f727d3b7bb5983ecd318c78bc3571a7e09559626a15b2500e240f6357d9ef57",
+  "digest": "sha256:5da55601c90d985c43ca63d1c9cff3cfea62f33f84b7f559d1cb685e79c05e80",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:a419830a5b5404c409302fbdce5663d976cdaf1dc1b0566d8529cf1f5cf46301",
+ "source": "sha256:cec6d5d1ae0bc4daff965a418c80d47e83c926529f3151690d1d666458505624",
  "sport": "stuntcar",
  "tasks": {
   "stuntcar-trickopen-wallclock-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "stuntcar-15+core-0.4",
+   "revision": "stuntcar-16+core-0.4",
    "seats": {
     "A": {
      "actions": [
@@ -20,10 +20,10 @@
      ],
      "cameras": [
       {
-       "focal_px": 257.34083046114705,
-       "fovy_deg": 50,
+       "focal_px": 159.99940452907674,
+       "fovy_deg": 73.74,
        "height": 240,
-       "name": "chase",
+       "name": "driver",
        "width": 320
       }
      ],
@@ -35,7 +35,6 @@
       "actions",
       "cameras",
       "car",
-      "chase_camera",
       "distanceflight",
       "distanceflight_format",
       "distanceflight_rules",
@@ -46,6 +45,7 @@
       "level",
       "nozzles",
       "observation",
+      "onboard_camera",
       "play",
       "protocol",
       "ramp_scoring",
