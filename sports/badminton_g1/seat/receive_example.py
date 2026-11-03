@@ -38,7 +38,8 @@ import numpy as np  # noqa: E402
 
 LEG_KP, LEG_KD = 300.0, 6.0
 ACT_IDX = list(range(12, 15)) + list(range(22, 29))     # waist (yaw, roll, pitch), right arm (7): Unitree's order
-ACT_SCALE = [0.8, 0.25, 0.3] + [1.2] * 7                 # rad per unit action, around the rest pose
+ACT_SCALE = [0.8, 0.08, 0.08] + [1.2] * 7                # rad per unit action, around the rest pose (the waist's roll
+                                                         # and pitch kept small: the stiff leg row does not balance)
 CONTACT_Z = 1.1                                          # m: the prediction's height
 EPISODE_S = 3.0
 OBS_DIM = 3 + 3 + 10 + 10 + 3 + 3 + 3 + 3 + 4 + 1 + 10
@@ -180,6 +181,14 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
             self.last_actions = torch.zeros_like(self.actions)
             self._obs = self.observations()
 
+        @property
+        def common_step_counter(self) -> int:
+            return int(self.tw.k.max().item())
+
+        @common_step_counter.setter
+        def common_step_counter(self, v):          # the runner restores it on load: the twin keeps its own
+            pass
+
         def _u(self, n, lo, hi):
             return lo + (hi - lo) * torch.rand(n, generator=self.gen, device=self.device)
 
@@ -204,7 +213,7 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
             j = torch.randint(0, nb, (k,), generator=self.gen, device=self.device)
             self.pend_p[ids] = torch.where(right[:, None], b[True]["p"][j], b[False]["p"][j])
             self.pend_v[ids] = torch.where(right[:, None], b[True]["v"][j], b[False]["v"][j])
-            self.t_launch[ids] = torch.randint(20, 100, (k,), generator=self.gen, device=self.device)
+            self.t_launch[ids] = torch.randint(10, 40, (k,), generator=self.gen, device=self.device)
             self.launched[ids] = False
             self.resolved[ids] = False
             c_, _ = self.tw.racket()
@@ -255,7 +264,8 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
             self.rk_prev = c_
             self.episode_length_buf += 1
             tw = self.tw
-            done_shot = self.launched & ~tw.live | tw.hit_now
+            low = tw.live & tw.turn & (tw.shuttle_pos[:, 2] < 0.3)              # gone below any reach: a miss
+            done_shot = self.launched & ~tw.live | tw.hit_now | low
             fell = (self.st["root_pos"][:, 2] < 0.5) | (tw.tilt_deg() > 45.0)
             rew, terms = self.rewards(done_shot, fell)
             trunc = self.episode_length_buf >= self.max_episode_length
@@ -293,8 +303,9 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
             vo = tw.hit["v_out"]
             a, la = self.actions, self.last_actions
             terms = {
-                "near": 0.02 * mine.float() * torch.exp(-(d / 0.3) ** 2),
-                "closest": 1.0 * (done_shot & ~hit).float() * torch.exp(-(tw.d_min / 0.15) ** 2),
+                "near": 0.05 * mine.float() * torch.exp(-(d / 0.3) ** 2),
+                "closest": (done_shot & ~hit).float() * (torch.exp(-(tw.d_min / 0.4) ** 2) +
+                                                         torch.exp(-(tw.d_min / 0.12) ** 2)),
                 "hit": 2.0 * hit.float(),
                 "forward": 1.0 * hit.float() * ((vo[:, 1] / 6.0).clamp(-1, 1) + (vo[:, 2] / 6.0).clamp(-0.5, 0.5)),
                 "good": 4.0 * good.float(),
@@ -302,6 +313,7 @@ def make_env(num_envs: int, device: str = "cuda:0", seed: int = 0, **kw):
                 "body": -1.0 * (done_shot & (tw.event == SG.BODY)).float(),
                 "fell": -5.0 * fell.float(),
                 "act_rate": -0.002 * ((a - la) ** 2).sum(-1),
+                "tilt": -0.002 * tw.tilt_deg(),
             }
             return sum(terms.values()), terms
 
@@ -325,7 +337,7 @@ def runner(env, log_dir, iters, seed=0):
         seed=seed, num_steps_per_env=24, max_iterations=iters, save_interval=50, experiment_name="receive",
         logger="tensorboard", upload_model=False,
         actor=RslRlModelCfg(hidden_dims=(256, 256, 128), activation="elu", obs_normalization=True,
-                            distribution_cfg={"class_name": "GaussianDistribution", "init_std": 0.5,
+                            distribution_cfg={"class_name": "GaussianDistribution", "init_std": 0.2,
                                               "std_type": "scalar"}),
         critic=RslRlModelCfg(hidden_dims=(256, 256, 128), activation="elu", obs_normalization=True),
         algorithm=RslRlPpoAlgorithmCfg(entropy_coef=0.003, learning_rate=3e-4, schedule="adaptive",

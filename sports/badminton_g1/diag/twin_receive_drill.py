@@ -62,6 +62,7 @@ w = PracticeWorld(PLUGIN, cfg, "A", "practice_player", a.seed)
 g = w.m.g
 MT.MAX_POINTS = 10 ** 6
 MT.MAX_HITS = 10 ** 6
+MT.WIN_POINTS = MT.CAP_POINTS = 10 ** 6                    # no game end: the drill counts serves
 g.next_server = lambda: 1                                 # the practice player serves every point
 if a.stance:
     x, y = (float(v) for v in a.stance.split(","))

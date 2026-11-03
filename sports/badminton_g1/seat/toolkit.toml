@@ -51,7 +51,7 @@ name = "gpu_receive_example"
 kind = "library"
 file = "/opt/ro/lib/receive_example.py"
 source = "seat/receive_example.py"
-sha256 = "2669e0bdff894c0aaccf019f70337c125f4343547afa680bda97bac70ad1f7b2"
+sha256 = "e803a23859769d07279a3fff3935fbf495fc80eb0b6b737a2f20ff51ee1ecf8c"
 version = "1.0.0"
 api = ["/opt/train/bin/python receive_example.py --envs 4096 --minutes 20 --out DIR: PPO (rsl_rl) on ShuttleTwin, receiving a serve (an example; no trained policy)", "obs_actor(state, last_action) / rows_of(action, rest) / NumpyActor(policy.npz): the same observation and rows in numpy for a match program"]
 
