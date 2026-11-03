@@ -583,6 +583,19 @@ checked = true                        # with the [[asymmetry]] declarations); th
 [isolation]                            # weights / skill isolation without a public package (tools/gen_package.py learned_paths)
 skill_code = ["../../bodies/unitree_g1/unitree_walk.py", "../../bodies/unitree_g1/unitree_walk.toml", "../../bodies/unitree_g1/falcon.py", "../../bodies/unitree_g1/falcon.toml", "../../bodies/unitree_g1/agile.py", "../../bodies/unitree_g1/agile.toml", "../../bodies/unitree_g1/kick.py"]   # the robot library's walkers and kick (code and parameters): an Engineer seat holds them only where its toolkit declares them (Chi 10-30; framework/task/practice.py kind "skills")
 
+[platform_seat]                       # low-14 (the owner 2026-11-03; PLATSEAT option A, as badminton_g1 / drone): the match
+                                      # format's scripted team (coach.ScriptedTeam: L1-L3) stays in the world, its brain
+                                      # (`python3 coach.py peer`: its three players and their cameras) gets CPUs of its own
+                                      # in the world's container (RO_PLATFORM_CPUS; the world's other threads and processes
+                                      # leave them, core/workers.leave_platform_cpus): coach.brain_cpus pins its process there
+                                      # from its first instruction and the live match service starts it while the seats
+                                      # prepare (plugin BasketballMatch.prestart). No `cpus`: not measured on its own, so the
+                                      # track's seat size (core/platform_seat.py TRACK_CPUS, one L3 domain). Why (agent BJ,
+                                      # the official VM layout, x1 2026-11-02 / 03): started at its first decision on the
+                                      # world's CPUs, its start-up stalled the world thread 100-170 ms at the match start
+                                      # (x1c); on a domain of its own from before the match, no stall (x1e: world lag p99
+                                      # 6-7 ms, both games valid)
+
 [machine]                             # for outside users (Chi 10-31): the fewest world vCPU (one vCPU = one hardware
                                       # thread) at which this sport's matches run stably (the VCPUMIN measurement: x1,
                                       # L = 2, CPU rendering on EPYC Turin) and the render config at that minimum
