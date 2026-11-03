@@ -30,6 +30,8 @@ A sport declares it in sport.toml; the framework builds and runs it (tools/gener
                                     # learned; the sidecar's practice world has them all, an Engineer seat only what
                                     # its toolkit declares)
     strength = "..."                # how its strength was measured (screening)
+    images_every = 4                # optional (X1RT 11-03): control steps between the observations that carry the
+                                    # images (default: every observation; 0: never; the others: the state only)
     [devworld.practice_player.variants.<name>]   # optional (core 0.5.17, Chi 11-02): more practice players of the sport
     player = "module:Class"         # served by the same container (same directory, network and isolation), each its own
     level = "low"                   # practice opponent <name>; a variant's keys override

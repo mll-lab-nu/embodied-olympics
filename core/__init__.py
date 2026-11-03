@@ -4,7 +4,31 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.5.20"  # 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
+VERSION = "0.5.22"  # 0.5.22 (X1RT 11-03, task 44): the world's vCPUs lent to the practice services in the
+# preparation (core/lend.py; sport.toml [devworld] lend_world_cpus): a seat's practice service holds its pool plus a
+# share of the world's whole cores (RCB_PRACTICE_CPUS_<seat>, tools/pool_alloc.py); before the world first runs it asks
+# every one back (POST /lend/return: the service pins its whole process tree to the seat's own vCPUs and checks each
+# task), records the replies (final.json integrity.lend) and a share not given back within lend.RETURN_S is a technical
+# failure. Only platform code runs in a practice container; a seat's own container never holds a world vCPU.
+# A realtime practice world draws the every-step frames of the practising seat only (stream_seats; the other side's,
+# which nobody drives, were drawn every step for nobody).
+# 0.5.21 (X1RT 11-03, task 44): real time at x1 for the G1 sports. (1) A stream observation whose
+# frame of k - L is drawn takes it and composes its state in the same world-lock section (realtime.observe_stream): a
+# right frame is no longer handed over a step late (beach volleyball duel's late observations 0.07-0.32 % -> 0). (2) A
+# stream frame's base64 is made in the camera worker and passed out of band (pickle 5), written into the reply as it is
+# (http.JsonRaw). (3) serve.py pins the host threads (pin_host_threads, 0.5.5); no drawing process on the world's
+# physical core (RO_WORLD_CORE). (4) No automatic full garbage collection in the world process during a match
+# (RO_WORLD_GC = young; final.json integrity.gc): one took 18-84 ms holding the GIL. (5) The development-world gate's
+# file write precedes the run's time anchor (a 70 ms write was lag). (6) A realtime practice world writes one last
+# final.json with the whole timing; after the end every final.json has the last step's percentiles. (7) A stepped
+# practice world of a stream camera task gives the match's frame timing (the frame of k - L, none in a unit's first L
+# steps; core.practice --check checks it) and draws with the sport's [observation] render_procs and png_level. (8)
+# [devworld.practice_player] images_every: the practice player's images only at those steps. (9) While the world steps,
+# final.json's percentiles are over each list's last MID_LAST (6000) samples (percentiles_of_last; maxima and counts:
+# whole match; the graded final.json: whole match) and a frame stream's ready_steps percentiles come from its histogram:
+# the reporter's 30 s refresh grew with the match (baseball duel: 104 ms world stalls at step 90 000). With task 43's
+# PNG by ISA-L's deflate (observe.png; zlib when the sim image has no isal). No match, replay or score changes.
+# 0.5.20 (REQLIMIT 11-02, Chi): a per-sport request size limit. sport.toml [limits]
 # request_max_kib = N (a whole number of KiB from 64 to 1024) with `measured` (where the measurement is: the x1 latency
 # with the largest request, the post-match replay memory of the longest match); undeclared: 64 KiB, every sport's
 # limit before. core/spec.request_max_kib reads it; the match service (core/http.py, Service.request_max) and the
