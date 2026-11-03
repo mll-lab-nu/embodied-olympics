@@ -5,7 +5,7 @@
                                             the fixtures and seal the playable ones
     eo comp status STATE [--public]         fixture states, runs, lines, codes (hidden with --public until revealed)
     eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor|apptainer] [--max N]
-                [--scheduler slurm|local] [--site SITE.toml] [--env-file FILE] [--keep] [--video]
+                [--scheduler slurm|local] [--site SITE.toml] [--env-file FILE] [--credentials FILE] [--keep] [--video]
                                             hand playable fixtures to the Runner, record, advance, until none is left;
                                             every backend gives each seat the competition's brief in its instruction
                                             and Part B in `game rules`; apptainer: one job per fixture under the
@@ -87,11 +87,14 @@ def _runner(a, d: Driver):
             faults.setdefault(fid, {})[int(n)] = (cls, code or "injected")
         return SimulatedRunner(Path(a.runs or d.dir / "runs-dryrun"), d.catalog, faults=faults,
                                void_all=set(a.void_all or []))
-    from .runner_port import FrameworkRunner  # noqa: PLC0415
+    from .runner_port import FrameworkRunner, load_credentials  # noqa: PLC0415
     # the competition's definition rides to the backends: they compose its brief into each seat's instruction and
     # add its Part B to `game rules` (framework/competition/brief.py; the unified instruction of 10-30)
+    creds = load_credentials(a.credentials) if getattr(a, "credentials", None) else None
+    recs = [i.record for i in d.entry_infos().values() if i is not None and i.record]
     return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"),
-                           options={"competition": d.comp.rec}, backend_options=backend_options(a))
+                           options={"competition": d.comp.rec}, backend_options=backend_options(a),
+                           credentials=creds, entry_records=recs)
 
 
 def backend_options(a) -> dict:
@@ -411,6 +414,9 @@ def add_commands(p: argparse.ArgumentParser) -> None:
     q.add_argument("--site", default=None, help="apptainer: the site file (TOML; template "
                    "framework/backends/apptainer_site.example.toml; default $EO_APPTAINER_SITE)")
     q.add_argument("--env-file", default=None, help="the credentials file of the model seats (names only are read here)")
+    q.add_argument("--credentials", default=None, metavar="FILE",
+                   help="compose / apptainer: each entrant's own credentials, JSON entrant -> [\"VAR=FILE[:VARIABLE]\""
+                   ", ...] (or a list of such sets, used in turn); every seat gets only its entrant's")
     q.add_argument("--keep", action="store_true", help="compose: leave each stack up; apptainer: keep the remote run "
                    "directories")
     q.add_argument("--video", action="store_true", help="render the spectator video")
