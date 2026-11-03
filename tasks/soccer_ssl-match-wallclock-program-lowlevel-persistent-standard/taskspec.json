@@ -352,10 +352,10 @@
   "max_unit_sim_s": 3600,
   "max_units": 10,
   "rule": {
-   "ref": "soccer_ssl/match@soccer_ssl-11",
+   "ref": "soccer_ssl/match@soccer_ssl-11a",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, in a fixture that allows a draw (a round-robin match: /spec result.draws) the match is a draw, otherwise a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; a match ends as a draw only in a fixture that allows one (game spec result.draws); every other match is decided."
   },
-  "wall_bound_s": 8700.2
+  "wall_bound_s": 10500.2
  },
  "timing": {
   "clock_s": null,
@@ -365,13 +365,13 @@
    "max_stall_s": 30
   },
   "period_s": 0.01,
-  "prepare_s": 1800.0,
+  "prepare_s": 3600.0,
   "slowdown": 1.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 9136.0
+  "wall_cap_s": 11026.0
  },
  "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Fixed opponent · Engineer",
  "tools": {
