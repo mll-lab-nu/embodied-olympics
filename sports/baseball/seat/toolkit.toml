@@ -15,7 +15,7 @@
 
 [toolkit]
 id = "baseball-g1-low"
-version = "5.2.0"                            # 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
+version = "5.2.0"                            # 5.2.0 (2026-11-03, C4 layer 2): the field twin (field_gpu.py, umpire_gpu.py, g1_field_twin.xml: nine G1s, the ball, the bat and the field per world; the umpire's calls as events; ball_gpu.py, ball_numbers.json: the ball's air, the bat's hands and impact, the holds, a pitch sampler); 5.1.1 (2026-11-03, standard C4, Chi 11-03): gpu_rl as main's 0.2.0, the kit's rl.py without the WalkTask example and its PPO script (environments and general libraries only); 5.1.0: the match's 2 ms physics step with the elliptic
                                              # cone (g1-11, the user's decision of 2026-11-01): the role
                                              # models, robot_sim (five physics steps per control step),
                                              # the twins and chains (kp_max a quarter of 1 ms's: 4 I / h^2);
@@ -423,6 +423,32 @@ source = "seat/g1_field_twin.xml"
 sha256 = "a38abced4b5b912a013955ccf50187da2c14aecded1720321273d2244113a993"
 api = ["MJCF of the match's whole world as one self-contained file for the GPU training kit (nine G1s with the bat, the glove and the throwing hand, the ball, the ground, the fence, the backstop net; the match's contact bits; collision meshes inline, visual meshes dropped), written by seat/make_twin.py; the ball's pairs with the fence and the net roll with friction 1e-5 (0 in the match); actuators as torque motors (the chains apply the PD)"]
 license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
+
+[[tools]]
+name = "field_ball"
+kind = "library"
+file = "/opt/ro/lib/ball_gpu.py"
+source = "seat/ball_gpu.py"
+sha256 = "e410485bc898bb6abf05d3146965c9670900af61c41919d3bb28b542ba5c621e"
+version = "1.0.0"
+api = ["BallMixin: the match's ball, bat and holds on FieldTwin, per world and per 2 ms physics step (class BallTwin(BallMixin, FieldTwin); FullTwin(UmpireMixin, BallMixin, FieldTwin): with the umpire's calls): the air's drag, lift and spin decay on a free ball; the bat held by its two equality constraints switched per world; the ball off the bat (the swept touch, the rigid-body impulse with the bat's restitution and friction); the glove's catch weld drawn into the pocket, spills, the throwing hand's slips, the transfer, drops on a fall, scheduled releases with their timing scatter",
+       ".arm_bat(ids, slot) / .drop_bat(ids) / .give(ids, robot, side) / .schedule_release(ids, robot, step, error) / .launch(ids, p, v, w, at_step, robot): the match's World and Hands calls on worlds ids",
+       ".ev events bat, catch, transfer, release, slip, drop, ball_ground, ball_fence, ball_net, ball_robot (ev_n, ev_who); .holder, .hold_side, .bat_slot (N,); .hit (the last bat contact: n, s, cor, exit, point, impulse); .released (robot, n, v)",
+       "PitchSampler(device, seed): incoming pitches from the pitcher's hand aimed to cross the plate's plane in the ranges given (strikes(n), balls(n), sample(n, strike_share); defaults the practice world's pitching machine's bounds); to_plane(p, v, w): where a ball crosses x = ZONE_X; aero, ball_step, swept_touch, impulse: the laws on tensors"]
+module = "ball_gpu"
+class = "FullTwin"
+needs = ["/opt/train/bin/python", "field_twin", "field_umpire", "field_ball_numbers"]
+algorithm = "the match's Python around MuJoCo (world.py World._air, World._off_the_bat, ball.py aero and impact, hands.py Hands) rewritten as batched torch (float64 for the impact and the holds) on MuJoCo Warp's per-world fields: xfrc_applied, eq_active, eq_data and eq_solref (the holds' welds); the releasing robot's glove and hands made soft per world for CLEAR_S (geom solimp, solref, solmix: MuJoCo Warp cannot switch a geom's contact bits per world)"
+license = "the repository's"
+notes = "Agreement with the match's world: seat/ball_numbers.json holds the match's numbers; parity in the train_kit notes"
+
+[[tools]]
+name = "field_ball_numbers"
+kind = "data"
+file = "/opt/ro/lib/ball_numbers.json"
+source = "seat/ball_numbers.json"
+sha256 = "5d51474bda653d99cadf459d3e2169e54925bead2b4f5e163f7fdc5abb370187"
+api = ["the match's numbers that ball_gpu.py uses (the ball's mass, size, drag and lift; the bat's dimensions, grip and restitution; the holds' radii, speeds, forces and times; the field's zone, plate and mound; the legal release; the pitching machine's ranges), read from the simulator's files by the sport's seat/ball_numbers.py"]
 
 [[tools]]
 name = "gpu_training_env"

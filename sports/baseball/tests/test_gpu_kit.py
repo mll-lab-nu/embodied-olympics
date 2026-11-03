@@ -3,7 +3,8 @@ are the match's (seat/make_twin.py), each twin's robot is the match world's robo
 CPU chain steps the match's open-control arbiter bit for bit (the joint sensing on), the toolkit manifest's sha256
 hold, and the GPU twins agree with the CPU chain on the match's MuJoCo within the kit's tolerances
 (bodies/gpu/parity.py); the field twin (seat/field_gpu.py, umpire_gpu.py: nine G1s, the ball, the bat, the field per
-world) is the match's world and agrees with it (seat/field_parity.py). Run: python3 tests/test_gpu_kit.py (the parity part needs the kit's Python with a GPU,
+world) is the match's world and agrees with it (seat/field_parity.py); the ball's physics on it (seat/ball_gpu.py)
+uses the match's numbers and laws and agrees with the match's world (seat/ball_parity.py). Run: python3 tests/test_gpu_kit.py (the parity part needs the kit's Python with a GPU,
 /opt/train/bin/python, and RO_MATCH_PYTHON = a Python with MuJoCo 3.3.7; it skips otherwise)."""
 from __future__ import annotations
 
@@ -300,6 +301,167 @@ def test_gpu_parity():
         print(json.dumps({role: {t: {k: v for k, v in r.items() if "strict" in k or "first" in k}
                                  for t, r in rep["trials"].items()}}))
         assert rep["failures"] == [], (role, rep["failures"])
+
+
+# ------------------------------------------------------------------ the ball's physics (seat/ball_gpu.py)
+def _kit() -> bool:
+    try:
+        import torch  # noqa: F401
+        import mujoco_warp  # noqa: F401
+    except ImportError:
+        print("  (not the kit's Python: skipped)")
+        return False
+    return True
+
+
+def test_ball_numbers_are_the_match():
+    """seat/ball_numbers.json = what seat/ball_numbers.py reads from the match's files now (rerun it when ball.py,
+    world.py, hands.py, robot_model.py, field.py, referee.py or devworld.py change)."""
+    if _skip():
+        return
+    import ball_numbers as BN
+    with open(BN.PATH) as fh:
+        assert fh.read() == BN.text(), "seat/ball_numbers.json is stale: rerun seat/ball_numbers.py"
+
+
+def test_ball_laws():
+    """ball_gpu's laws on tensors are the match's: ball.aero, ball.cor, world.bat_radius, world.swept_touch and
+    ball.impact (its J M^-1 J' from MuJoCo against the twin's analytic collision matrix of two free bodies)."""
+    if not _kit():
+        return
+    import numpy as np
+    import torch
+    import ball as BL
+    import world as W
+    import ball_gpu as BG
+    rng = np.random.default_rng(0)
+    tt = lambda x: torch.as_tensor(np.asarray(x), dtype=torch.float64)  # noqa: E731
+    v, w = rng.normal(0, 15, (256, 3)), rng.normal(0, 150, (256, 3))
+    w[:16] = 0.0
+    f, tau = BG.aero(tt(v), tt(w))
+    for i in range(256):
+        fi, ti = BL.aero(v[i], w[i])
+        assert np.allclose(f[i].numpy(), fi, rtol=1e-9, atol=1e-12) and np.allclose(tau[i].numpy(), ti, atol=1e-15)
+    L = BG.BT["length"]
+    s = rng.uniform(0.0, L, 512)
+    assert np.allclose(BG.cor(tt(s)).numpy(), [BL.cor(x, BG.BT["SWEET"]) for x in s])
+    assert np.allclose(BG.bat_radius(tt(s)).numpy(), [W.bat_radius(x) for x in s])
+    # swept touch: a ball passing the bat within a step, the bat moving and turning a little
+    n = 2048
+    a0 = rng.normal(size=(n, 3))
+    a0 /= np.linalg.norm(a0, axis=1, keepdims=True)
+    a1 = a0 + rng.normal(0, 0.03, (n, 3))
+    a1 /= np.linalg.norm(a1, axis=1, keepdims=True)
+    k0 = rng.normal(0, 0.3, (n, 3))
+    k1 = k0 + rng.normal(0, 0.03, (n, 3))
+    side = rng.normal(size=(n, 3))
+    side -= (side * a0).sum(1, keepdims=True) * a0
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    c0 = k0 + rng.uniform(-0.05, L + 0.05, n)[:, None] * a0 + rng.uniform(0.03, 0.12, n)[:, None] * side
+    c1 = c0 - rng.uniform(0.0, 0.08, n)[:, None] * side + rng.normal(0, 0.01, (n, 3))
+    ok, tau, sg, gap = BG.swept_touch(*(tt(x) for x in (c0, k0, a0, c1, k1, a1)))
+    hits = 0
+    for i in range(n):
+        r = W.swept_touch(c0[i], k0[i], a0[i], c1[i], k1[i], a1[i])
+        assert (r is not None) == bool(ok[i]), i
+        if r is not None:
+            hits += 1
+            assert abs(r[0] - float(tau[i])) < 1e-9 and abs(r[1] - float(sg[i])) < 1e-9
+            assert np.allclose(r[2], gap[i].numpy(), atol=1e-9)
+    assert 0.2 * n < hits < 0.9 * n, hits
+    # the impulse: two free bodies of the ball's and the bat's mass properties
+    import mujoco
+    m = mujoco.MjModel.from_xml_string(f"""<mujoco><option gravity="0 0 0"/><worldbody>
+      <body name="ball"><freejoint/><geom type="sphere" size="{BG.B['RADIUS']}" mass="{BG.B['MASS']}"/></body>
+      <body name="bat"><freejoint/><geom type="capsule" fromto="0 0 0 0 0 {L}" size="0.03" mass="{BG.BT['mass']}"/>
+      </body></worldbody></mujoco>""")
+    d = mujoco.MjData(m)
+    for _ in range(256):
+        for b in range(2):
+            q = rng.normal(size=4)
+            d.qpos[7 * b:7 * b + 7] = np.r_[rng.normal(0, 0.3, 3), q / np.linalg.norm(q)]
+        d.qvel[:] = rng.normal(0, 5, 12)
+        mujoco.mj_forward(m, d)
+        point, nrm = rng.normal(0, 0.3, 3), rng.normal(size=3)
+        nrm /= np.linalg.norm(nrm)
+        e = float(rng.uniform(0.3, 0.6))
+        J = BL._jac(m, d, 1, point) - BL._jac(m, d, 2, point)
+        u = J @ d.qvel
+        K = 0.0
+        for b in (1, 2):
+            Ri = d.ximat[b].reshape(3, 3)
+            Iinv = Ri @ np.diag(1.0 / m.body_inertia[b]) @ Ri.T
+            K = K + BG.collision_matrix(tt([m.body_mass[b]]), tt(Iinv[None]), tt((point - d.xipos[b])[None]))
+        okP, P = BG.impulse(tt(u[None]), tt(nrm[None]), K, tt([e]))
+        Pm = BL.impact(m, d, 1, 2, point, nrm, e)
+        assert (Pm is not None) == bool(okP[0])
+        if Pm is not None:
+            assert np.allclose(P[0].numpy(), Pm, rtol=1e-7, atol=1e-10)
+
+
+def test_pitch_sampler():
+    """PitchSampler: each pitch released towards home faster than referee.SLIP_MPS, at a speed within the range
+    asked; strikes cross the zone in the air (field.in_zone), balls do not or touch the ground first; the crossing
+    (to_plane: the twin's flight, the match world's within 0.1 mm: test_ball_parity) is the aimed point's within
+    max_miss."""
+    if not _kit():
+        return
+    import numpy as np
+    import torch
+    import ball as BL
+    import field as F
+    import ball_gpu as BG
+    dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+    ps = BG.PitchSampler(device=dev, seed=1)
+    d = ps.sample(256, strike_share=0.5, strike={"spin": (0.0, 200.0)}, ball={"spin": (0.0, 200.0)})
+    v = d["v"].double().cpu().numpy()
+    lo, hi = BG.MC["bounds"]["speed"]
+    sp = np.linalg.norm(v, axis=1)
+    assert np.all(-v[:, 0] >= BG.RL["SLIP_MPS"]) and np.all((sp >= lo - 1e-4) & (sp <= hi + 1e-4))
+    cross, strike, ground = d["cross"].cpu().numpy(), d["strike"].cpu().numpy(), d["ground"].cpu().numpy()
+    kind = d["kind"].cpu().numpy()
+    for i in range(256):
+        assert bool(strike[i]) == F.in_zone(cross[i, 1], cross[i, 2], BL.RADIUS)
+        assert (kind[i] == 1) == (bool(strike[i]) and not bool(ground[i]))
+    miss = np.abs(cross[:, 1:] - d["target"].cpu().numpy()).max(1)
+    assert miss.max() <= 0.005 + 1e-4, miss.max()
+
+
+def test_ball_parity():
+    """The twin's ball against the match world's, the same initial conditions and commands (seat/ball_parity.py:
+    flight, bat, catch, release): needs the kit's Python with a GPU and RO_MATCH_PYTHON (MuJoCo 3.3.7); skips
+    otherwise."""
+    if not _kit():
+        return
+    import torch
+    if not torch.cuda.is_available() or not os.environ.get("RO_MATCH_PYTHON"):
+        print("  (no GPU or no RO_MATCH_PYTHON: skipped)")
+        return
+    import ball_parity as BP
+    rep = BP.run(n=int(os.environ.get("BALL_PARITY_N", "256")), procs=int(os.environ.get("BALL_PARITY_PROCS", "8")))
+    assert rep["failures"] == [], rep["failures"]
+
+
+def test_ball_in_the_seat():
+    """ball_gpu as the seat has it (/opt/ro/lib/ball_gpu.py and ball_numbers.json beside field_gpu.py and
+    umpire_gpu.py): FullTwin imports, builds, places, takes pitches from PitchSampler and steps."""
+    if not _kit():
+        return
+    import subprocess
+    import tempfile
+    import torch
+    with tempfile.TemporaryDirectory() as root:
+        paths = _seat_tree(root)
+        dev = "cuda:0" if torch.cuda.is_available() else "cpu"
+        code = (f"import sys; sys.path[:0] = {paths!r}; import torch, ball_gpu as BG\n"
+                f"tw = BG.FullTwin(num_envs=2, device={dev!r}); tw.place()\n"
+                f"p = BG.PitchSampler(device=tw.dev, seed=0).sample(2, strike_share=1.0)\n"
+                f"tw.launch(torch.arange(2), p['p'], p['v'], p['w'])\n"
+                f"rows = torch.as_tensor(tw.rest9, device=tw.device).expand(2, -1, -1)\n"
+                f"for _ in range(60): st = tw.step(rows)\n"
+                f"assert torch.isfinite(st['joint_pos']).all() and (tw.bat_slot == 0).all(); print('ok')")
+        r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, cwd=root)
+        assert r.returncode == 0 and "ok" in r.stdout, r.stderr[-2000:]
 
 
 if __name__ == "__main__":
