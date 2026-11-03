@@ -49,9 +49,13 @@
    "vcpu": 8
   },
   "min_world": {
-   "render": null,
-   "status": "not_measured",
-   "vcpu": null
+   "render": {
+    "procs": 1,
+    "threads": 2,
+    "workers": 2
+   },
+   "status": "measured",
+   "vcpu": 6
   },
   "platform_seat": {
    "vcpu": 0
@@ -135,7 +139,11 @@
    ]
   },
   "hook": "judge",
-  "points": null,
+  "points": [
+   1,
+   2,
+   3
+  ],
   "result": "ranking"
  },
  "seat_protocol": "eo-seat/1",

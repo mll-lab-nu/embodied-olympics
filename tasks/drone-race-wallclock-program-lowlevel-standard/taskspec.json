@@ -139,7 +139,12 @@
    ]
   },
   "hook": "judge",
-  "points": null,
+  "points": [
+   1,
+   2,
+   3,
+   4
+  ],
   "result": "ranking"
  },
  "seat_protocol": "eo-seat/1",
