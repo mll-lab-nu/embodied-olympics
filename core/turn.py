@@ -17,10 +17,16 @@ on the clock retires while the others play on (the one exit rule, core/phases.py
 Images (core 0.2.8): the observation's cameras and an action's reply images (Match.reply_views) are snapshotted under
 the lock and drawn after it is released, so drawing never blocks the other seats; the seat's clock stands still
 while its images are drawn. The core tells the sport whose review is due (Match.awaiting_review).
+Status without the lock (our branch): a status that does not get the lock within STATUS_WAIT_S (another call holds it:
+an action and its consequences are played under it, e.g. a platform opponent's whole turn) does not wait on: it gets
+the seat's own newest snapshot (the state of its last reply, kept per seat: a seat's state is its own view) with
+`stale_s`, saying that its state, clock_left_s and deadlines are as of the snapshot; before a seat's first reply it
+waits as before.
 """
 from __future__ import annotations
 
 import base64
+import copy
 import threading
 import time
 import traceback
@@ -35,6 +41,7 @@ from .realtime import query_of
 from .sport import FINISHED, PluginFault, Refused, parse_action
 
 WAIT_MAX_S = 60.0
+STATUS_WAIT_S = 1.0      # our branch: a status waits this long for the lock (a short call, the watchdog), then stale
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration`.
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
                "the same act endpoint under the same rules: no other or faster channel. One action may be in flight "
@@ -76,6 +83,7 @@ class TurnService(Service):
         # program in its own process that the plugin asks on its side's turn; reported in final.json, closed at the end
         from .platform_seat import TurnSeats
         self.pseats = TurnSeats(self.m)
+        self.snaps = {}      # our branch: seat -> its newest reply's state under the lock (stale_status)
 
     def routes(self, post):
         fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
@@ -117,6 +125,19 @@ class TurnService(Service):
         def run(seat, body):
             if ep == "spec":
                 return fn(seat, body)
+            if ep != "status":
+                return locked(seat, body)
+            if not self.cond.acquire(timeout=STATUS_WAIT_S):  # our branch: the lock is held (an action is played)
+                stale = self.stale_status(seat)
+                if stale is not None:
+                    return stale
+                self.cond.acquire()                     # the seat's first call: no snapshot yet, wait as before
+            try:
+                return locked(seat, body)
+            finally:
+                self.cond.release()
+
+        def locked(seat, body):
             st = self.seats[seat]
             if ep == "act" and not st.act_lock().acquire(blocking=False):
                 with self.cond:
@@ -137,6 +158,7 @@ class TurnService(Service):
                         if ep not in ("wait", "status"):
                             self.busy(seat, t)
                             self.write_final()
+                    self.snap(seat, res[1])
                     if len(res) == 2 or res[2] is None:
                         return res[:2]
                     st.freeze(time.time())
@@ -145,6 +167,30 @@ class TurnService(Service):
                 if ep == "act":
                     st.act_lock().release()
         return run
+
+    def snap(self, seat, out):
+        """With the lock held (our branch): keep the seat's newest state (any reply that carries one) and the deadlines
+        of this moment, for a status that finds the lock held (stale_status). Per seat: a state is its seat's view."""
+        if isinstance(out, dict) and isinstance(out.get("state"), dict):
+            self.snaps[seat] = (time.monotonic(), time.time(), copy.deepcopy(out["state"]),
+                                copy.deepcopy(out.get("deadlines") or self.deadlines_now()))
+
+    def stale_status(self, seat):
+        """Off the lock (our branch): the seat's own newest snapshot as the status reply, None before its first reply.
+        Its state, clock_left_s and deadlines are those of the snapshot (stale_s ago); your_action_in_flight: the
+        seat's own action is the call being played."""
+        snap = self.snaps.get(seat)
+        if snap is None:
+            return None
+        t, epoch, state, deadlines = snap
+        age = round(time.monotonic() - t, 1)
+        out = {"state": copy.deepcopy(state), "deadlines": copy.deepcopy(deadlines), "stale_s": age,
+               "as_of": round(epoch, 3),
+               "stale": (f"the match service is busy (an action is being played): this is your state of {age} s ago; "
+                         "its state, clock_left_s and deadlines are as of then, not now")}
+        if self.seats[seat].act_lock().locked():
+            out["your_action_in_flight"] = True
+        return 200, out
 
     def finish_images(self, ep, seat, code, out, job):
         """Off the lock: draw `job` and attach it (observe: the camera images; act: the result of the action)."""
