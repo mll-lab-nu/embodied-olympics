@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a0357ea7067c3f9726bee29686d97c9472af84339ac1fea7da48d02b7049e830",
+   "digest": "sha256:2423b3ff6e3fa22de61bb4cec1cb05f8bd19918b8196e41e3e27a6d5ced08a99",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:37966dbe0028479294cdec8881f16de1c6a3a34424e72bf7f78b4be691b5b183",
+   "digest": "sha256:a5da7073dcf049d58024ea6bd7fc764edcaea55d6002d737bb128e41a6995208",
    "ref": "curling_g1-judge@curling_g1-13"
   },
   "official_runtime": {
@@ -14,24 +14,24 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:000bf85fc9005a43f550a44bd566e1171583afab045b44e292dc20db7d628c95",
+   "digest": "sha256:87e7cb23cafcb9d85ac95ba42bb7c331558ef8d9d5e0024870cef9540bafbf0b",
    "in": "seat_runtime",
    "ref": "curling_g1-practice@curling_g1-13"
   },
   "practice_player": {
-   "digest": "sha256:c8f4254fa779d13d03c48fc130db54f57fa3552f97f2d3cb62c130c682f8bd97",
+   "digest": "sha256:7891224ed459e69d74d54deabe943c3eb770643a273e6d43b1579e511bc729ee",
    "in": "official_runtime",
    "ref": "curling_g1-practice-player@curling_g1-13"
   },
   "practice_world": {
-   "digest": "sha256:650df65f62239d5572702b21347602c0689b57cadf3e28638d9262e399eb9b61",
+   "digest": "sha256:f4bb88e606ff2ef40a4afe207cc2a852ebb3dcfc25a0eb9545f1e62a272f1461",
    "in": "official_runtime",
    "ref": "curling_g1-practice-world@curling_g1-13"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:be7e12b045f665279e7151f9a531b3d8bfc6fd42e7f8cb83daebd9b4c716815d",
@@ -44,21 +44,21 @@
    "ref": "curling-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3fe0ca52fcd4039ffa35e796005754191a130dbfec7b76f623c86a34c58edfb1",
+   "digest": "sha256:42634e2eff575c636d85a77113cde529a0ade22c3110b1767a7e67f568477ed9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:e552fa9be56bd5e3ba8bbc6b4031500b08cc56f126ae45ec41c10ac0c6e6a93f",
+   "digest": "sha256:4fef3cfe22e9c83f81c5831327c4e721dcafce059ebeded52385665f9ae66624",
    "in": "seat_runtime",
    "ref": "curling_g1-toolkit@curling_g1-13"
   },
   "world_decl": {
-   "digest": "sha256:9be0f04347dd2c30e4b5cb957e8cea183fd0e9bdbc0328d946867ccce2be52a5",
+   "digest": "sha256:e79284a5f7eb0aa44d632c1eebb96674e9e65a4b443bb99bd74a561409b8435c",
    "in": "official_runtime",
    "ref": "curling_g1-world-decl@curling_g1-13"
   },
   "world_plugin": {
-   "digest": "sha256:733f5bd6ad4a6875eecf02d0954a5733fddee858d53dd8385410f90d6874ef8a",
+   "digest": "sha256:cb6befea96bb425bfceb6de76306109ed59d7f84294d8ccaa12ea4e7d96a1dc2",
    "in": "official_runtime",
    "ref": "curling_g1-world@curling_g1-13"
   }
@@ -69,16 +69,28 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:fff2c7d65c79ca2105514bf6d4775141e3531bf640f53483bd2623e283d9c87d",
+  "digest": "sha256:c8b780baae32e0e6f23bb54b7f0c0409b245eca5b0a11c1586c5dc03e6b9f7cd",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
+  "declared": [
+   {
+    "declared": "the declared size (defaults.toml [seat] disk); measured, not enforced while the match runs",
+    "path": "seat_resources.disk",
+    "source": "decisions 9 and 14 (10-21); release rule 11-02"
+   },
+   {
+    "declared": "split per container (player + practice), each cap enforced, their sum the seat's memory: never more than the declared memory in total",
+    "path": "seat_resources.memory",
+    "source": "sport.toml [pool] memory_mib; release rule 11-03"
+   }
+  ],
   "gaps": [
    {
     "path": "slots.first.meaning",
-    "why": "not declared by the sport: a generic sentence"
+    "why": "not declared by the sport (sport.toml [formats.<format>] first_meaning): a generic sentence"
    },
    {
     "path": "action.safe_action",
@@ -94,15 +106,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
-   },
-   {
-    "path": "seat_resources.disk",
-    "why": "defaults.toml [seat] disk; no quota is enforced today"
-   },
-   {
-    "path": "seat_resources.memory",
-    "why": "split per container today (player + practice), not one pool per seat"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet (sports/curling_g1/fullload.json)"
    },
    {
     "path": "private.seed_pool",
