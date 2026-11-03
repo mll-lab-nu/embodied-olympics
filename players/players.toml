@@ -36,25 +36,25 @@ schema_version = "1"
 id = "opus"
 model = "anthropic/claude-opus-5-5"
 harness = "claude-code"
-harness_version = "2.1.284"
+harness_version = "2.1.311"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+agent_kwargs = { version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
 disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2"]
-config_version = "2"
+config_version = "3"
 
 [[player]]
 id = "fable"
 model = "anthropic/claude-fable-5-1"
 harness = "claude-code"
-harness_version = "2.1.284"
+harness_version = "2.1.311"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
 play = ["program"]
-agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
+agent_kwargs = { version = "2.1.311", disallowed_tools = "WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger" }
 disabled_tools = ["WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList", "RemoteTrigger"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
-config_version = "2"
+config_version = "3"
 
 [[player]]
 id = "astra"
