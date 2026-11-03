@@ -43,6 +43,39 @@ def platform_vcpu(taskspec: dict | None, level=None) -> int:
     return n
 
 
+def compose_platform_vcpu(task) -> int:
+    """The platform seat's size its compose file declares (the world's RO_PLATFORM_CPUS default:
+    "${RCB_PLATFORM_CPUS:-16,40}" -> 2 CPUs, "${RCB_PLATFORM_CPUS:?4 vCPU: ...}" -> 4); 0 without one."""
+    import re  # noqa: PLC0415
+    try:
+        text = (Path(task.path) / "environment" / "docker-compose.yaml").read_text()
+    except (AttributeError, OSError, TypeError):
+        return 0
+    m = re.search(r"RO_PLATFORM_CPUS:\s*\"?\$\{RCB_PLATFORM_CPUS(:-|-|:\?|\?)([^}\"]*)\}", text)
+    if not m:
+        return 0
+    if m.group(1).endswith("?"):
+        n = re.match(r"\s*(\d+)", m.group(2))
+        return int(n.group(1)) if n else 0
+    from framework.run import alloc  # noqa: PLC0415
+    try:
+        return len(alloc.parse(m.group(2)))
+    except ValueError:
+        return 0
+
+
+def platform_env(task, env: dict, level=None) -> dict:
+    """RCB_PLATFORM_CPUS for a task whose world runs a platform seat when the deployment gave none (no reservation:
+    EO_POOL off, a backend without a pool): "last:N", the world container's last N CPUs (core/workers.py
+    platform_cpus), never the compose default, which names CPUs of the reference 48-vCPU machine and lies outside
+    the world's CPUs on any other host (then the seat gets no CPU and the match refuses to start). {} when not
+    needed."""
+    if env.get("RCB_PLATFORM_CPUS"):
+        return {}
+    n = platform_vcpu(getattr(task, "taskspec", None), level) or compose_platform_vcpu(task)
+    return {"RCB_PLATFORM_CPUS": f"last:{n}"} if n else {}
+
+
 class BackendError(RuntimeError):
     """A backend failure during provision / start / collect (the Run is aborted, sealed, judged, cleaned up)."""
 
@@ -424,7 +457,8 @@ class Backend(abc.ABC):
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
                 # the platform seat: its Run's level's size (core 0.5.13: by_level), else the task's
-                plat = platform_vcpu(getattr(task, "taskspec", None), request.get("level"))
+                plat = platform_vcpu(getattr(task, "taskspec", None), request.get("level")) or \
+                    compose_platform_vcpu(task)        # a task whose TaskSpec does not size it: its compose's
                 env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
                                     request["world"]["cpus"], gpu_seats, platform=plat)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
