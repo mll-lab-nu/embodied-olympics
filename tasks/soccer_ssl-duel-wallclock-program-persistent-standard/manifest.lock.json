@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c5199a7e0cdfff75de60f843feb5b8587bd196e31e85d8c8cf8ec7479ae6a4b9",
+   "digest": "sha256:2c7cb95e28549fd0ec0873a94e1edc3d5112f0cf2129eeabc7c0fecc39f2bf6a",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:936e3686d0147d39d456db62e8d048940145e89f7b48e62d5ffcd8db2bbfdd4d",
+   "digest": "sha256:5db6a0b001a4c9c552059c3351895443ae56ede08ec75b7a3e79f1e762538a23",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-11"
   },
@@ -39,7 +39,7 @@
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:dd426ae13e5f39e269660f4a1caaf02369616dada8c6fa8f135e97d8af8dbd87",
+   "digest": "sha256:da3518a046c3abdd431a2bc2f84bef02a411260ce12756908f3254abe9c46365",
    "ref": "build:environment/seat"
   },
   "world_decl": {

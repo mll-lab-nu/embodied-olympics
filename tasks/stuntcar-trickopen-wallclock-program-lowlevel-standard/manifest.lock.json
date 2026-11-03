@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:be1727d1f6791f3b2cbff59e872c3e36b5d12f4a5079ef4778ccbc6b9b0fd097",
+   "digest": "sha256:614c40c16cfb650a5cae011a74861d0a99643af6fd75b919674a8edee9aece60",
    "in": "official_runtime",
    "ref": "eo-host@0.5.20"
   },
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:89c3da73527f8f06f3db49d90aaa6f88eeaa707ef9ff4de6035e82b50577ce4c",
+   "digest": "sha256:7d9894a9c4a469d4cd1baf906377e5513b7d3b46c1d481414d87af4a01446e5a",
    "in": "seat_runtime",
    "ref": "stuntcar-practice@stuntcar-14+core-0.4"
   },
   "practice_world": {
-   "digest": "sha256:daf6c5afd8c309fc774cf34e9e50e4bd1bd53d7f60fee4a6b39f9aefe17ecf12",
+   "digest": "sha256:d9313f0a74a0c73f579de6643a82be96f634de146ffcce7e62db944e971db9a1",
    "in": "official_runtime",
    "ref": "stuntcar-practice-world@stuntcar-14+core-0.4"
   },
@@ -39,7 +39,7 @@
    "ref": "stuntcar-trickopen-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:530e3ebb2360ccff527467a86959496dfe293e2852a2a5cbbcc246adf19c2dd0",
+   "digest": "sha256:65ba6719193f84676f2e5e9acc77675f740840c2bd01d4fba43099e676c29daf",
    "ref": "build:environment"
   },
   "toolkit": {

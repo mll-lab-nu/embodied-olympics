@@ -175,6 +175,29 @@ class FrameStream:
         with self.cond:
             return self.unit_first.get(unit)
 
+    def _poll(self, target: int, unit, final: bool):
+        """With self.cond held: (k, out) as get() answers it, or None while the frame of `target` is being drawn
+        (unless `final`: then the newest drawn frame of the unit before it)."""
+        hit = self.ready.get(target)
+        if hit is not None and hit[1] == unit:
+            return target, hit[0]
+        first = self.unit_first.get(unit)
+        if first is None or target < first:
+            return None, None
+        if not final and target in self.queued and not self.closed:     # being drawn
+            return None
+        ks = [k for k, (_, u) in self.ready.items() if u == unit and first <= k <= target]
+        return (max(ks), self.ready[max(ks)][0]) if ks else (None, None)
+
+    def now(self, target: int, unit):
+        """(k, out, meta) as get() answers it without waiting, or None while the frame of `target` is being drawn
+        (X1RT 11-02: an observation then takes the frame in the same world-lock section as its step)."""
+        with self.cond:
+            r = self._poll(target, unit, final=False)
+            if r is None:
+                return None
+            return r[0], r[1], (dict(self.metas.get(r[0]) or {}) if r[0] is not None else {})
+
     def get(self, target: int, unit, timeout: float) -> tuple:
         """(k, out, waited_s): the frame of step `target` (of `unit`), waiting while it is being drawn (at most
         `timeout` s); a frame that will never be drawn (dropped, failed): the newest drawn frame of the unit before it.
@@ -183,23 +206,12 @@ class FrameStream:
         end = t0 + timeout
         with self.cond:
             while True:
-                hit = self.ready.get(target)
-                if hit is not None and hit[1] == unit:
+                r = self._poll(target, unit, final=time.monotonic() >= end)
+                if r is not None:
                     waited = time.monotonic() - t0
-                    if waited > 0.0005:
+                    if r[0] == target and waited > 0.0005:
                         self.wait_s.append(waited)
-                    return target, hit[0], waited
-                first = self.unit_first.get(unit)
-                if first is None or target < first:
-                    return None, None, 0.0
-                gone = target not in self.queued                 # dropped, failed, or never taken
-                if gone or self.closed or time.monotonic() >= end:
-                    ks = [k for k, (_, u) in self.ready.items() if u == unit and first <= k <= target]
-                    waited = time.monotonic() - t0
-                    if not ks:
-                        return None, None, waited
-                    k = max(ks)
-                    return k, self.ready[k][0], waited
+                    return r[0], r[1], waited
                 self.cond.wait(min(0.05, max(0.001, end - time.monotonic())))
 
     def meta_of(self, k) -> dict:

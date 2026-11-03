@@ -134,6 +134,28 @@ def test_realtime_delayed_effect_and_unit_drop():
     w.close()
 
 
+def test_realtime_practice_world_writes_its_last_final_json_with_the_whole_timing():
+    """X1RT 11-03: a realtime practice world's finalize writes one last final.json (not graded): phase over, its timing
+    (integrity, sim_lag) over the whole match, never the reporter's percentiles of step 0."""
+    from core.episode import load_plugin
+    cfg = rt_cfg(("A",), fmt="single")
+    os.environ["PLAYER_MODE_A"] = "oracle"
+    data = Path(tempfile.mkdtemp(prefix="practice-final-"))
+    svc = practice._RTService.make(load_plugin(FIXTURE), FIXTURE, cfg, data, images=False)
+    threading.Thread(target=svc.loop, daemon=True).start()
+    svc.routes(True)["start"]("A", {})
+    t0 = time.monotonic()
+    while svc.run_steps < 60 and time.monotonic() - t0 < 30:
+        time.sleep(0.02)
+    svc.end("collected")
+    while not svc.finalized and time.monotonic() - t0 < 30:
+        time.sleep(0.02)
+    fin = json.loads((data / "final.json").read_text())
+    assert fin["phase"] == "over" and svc.finalized, fin.get("phase")
+    assert fin["integrity"]["as_of_step"] >= 60 and fin["sim_lag"]["as_of_step"] >= 60, fin["integrity"]["as_of_step"]
+    assert fin["integrity"]["costs"]["step"]["n"] >= 60
+
+
 def test_self_opponent():
     cfg = rt_cfg(("A", "B"), fmt="duel")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "self", 0)

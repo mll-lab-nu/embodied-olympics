@@ -65,6 +65,7 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
+from .http import JsonRaw
 from .service import CAMERA_KIND, Later, Service, camera_ids, camera_latency, camera_model, frame_stamps
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
@@ -312,6 +313,8 @@ class RealtimeService(Service):
                     warm = self.camera_job(s)[0]
                 except Exception:  # noqa: BLE001
                     warm = None
+                if warm is not None and self.cameras:  # the core's camera worker: every tile process draws each
+                    warm = {**warm, "warm": True}      # image size once (core/observe.TilePool.warm)
                 out[s] = FrameStream(make, k, self.obs_latency, lambda: self.m.k,
                                      first_worker=self.workers[("render", s)], warm_job=warm)
             else:                                      # drawn in this process (one at a time): one drawing thread
@@ -339,6 +342,8 @@ class RealtimeService(Service):
             except Exception as exc:  # noqa: BLE001  (a sport's camera hook: never stop the world for a picture)
                 self.diag("frame_failed", seat=s, k=k, error=repr(exc)[:200])
                 continue
+            if job is not None and self.cameras:    # X1RT 11-02: the core's camera worker sends the image's base64
+                job["b64"] = True                   # text out of band (observe_stream splices it into the reply)
             fs.submit(k, unit, job, meta)
 
     def platform_observe(self):
@@ -765,32 +770,31 @@ class RealtimeService(Service):
                 st.count("observe_busy")
             return 429, {"error": "one observation per seat may be in flight"}
         try:
+            L = int(self.obs_latency)
+            fs = self.streams[seat]
             with self.cond:
                 if self.phase == "over":
                     return 409, {"error": "the match is over", "now": self.state(seat, since=since)}
                 st.count("observations")
                 obs_id = st.stats["observations"]
                 k_obs, unit = self.m.k, self.m.unit()
-            L = int(self.obs_latency)
-            fs = self.streams[seat]
-            k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
-            with self.cond:
-                k_out, wall_out = self.m.k, time.time()
-                now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
-                late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
-                if k_f is not None:
-                    st.count("frames_delivered")
-                    st.sample("obs_age_steps", k_out - k_f)
-                    if late:
-                        st.count("frames_late")
-                else:
-                    st.count("frames_unavailable")
-                self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
-                              view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
-                              **({"late": True} if late else {}))
-                self.acts.observed(seat, obs_id)
-            meta = fs.meta_of(k_f) if k_f is not None else {}      # a sport's own frame metadata (core 0.5.5:
-            meta.pop("wall_mono", None)                             # e.g. its cameras' poses at that frame)
+                # X1RT 11-02: a frame already drawn is taken, and the reply's state composed, in this same lock
+                # section, so the world cannot step in between: it used to be taken after the lock was let go and
+                # the state composed under a second lock, and a world step in between (the world holds the lock ~80 %
+                # of each period at x1) made an on-time frame a late observation (beach volleyball duel 0.07-0.32 %,
+                # baseball 26-35 %: every late one a right frame handed over a step late)
+                hit = fs.now(k_obs - L, unit)
+                if hit is not None:
+                    k_f, out, meta = hit
+                    waited = 0.0
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+            if hit is None:                                         # still being drawn: wait for it off the lock
+                k_f, out, waited = fs.get(k_obs - L, unit, timeout=max(1.0, 8 * L * self.period))
+                meta = fs.meta_of(k_f) if k_f is not None else {}
+                with self.cond:
+                    now, late, k_out, wall_out = self.stream_delivered(seat, st, obs_id, query, since, k_obs, k_f, L)
+            meta.pop("wall_mono", None)                             # a sport's own frame metadata (core 0.5.5:
+                                                                    # e.g. its cameras' poses at that frame)
             obs = {**meta, "obs_id": obs_id, "step": k_out, "latency_steps": L, "delivered_step": k_out,
                    "delivered_wall_s": round(wall_out, 3), "camera_model": "stream"}
             if k_f is None:
@@ -799,7 +803,9 @@ class RealtimeService(Service):
                 return 200, {"call": "observe", "now": now, "observation": obs}
             obs.update(frames=frame_stamps(self.camera_ids, [k_f], L, bool(late)), render_wall_s=out.get("worker_s", 0.0),
                        wait_wall_s=round(waited, 4))
-            if out.get("png"):
+            if out.get("png_b64") is not None:          # X1RT 11-02: written into the reply as it is (core/http.py)
+                obs["image_png_b64"] = JsonRaw(out["png_b64"])
+            elif out.get("png"):
                 obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
             if out.get("tiles"):
                 obs["tiles"] = out["tiles"]
@@ -808,6 +814,25 @@ class RealtimeService(Service):
             return 200, {"call": "observe", "now": now, "observation": obs}
         finally:
             st.view_lock.release()
+
+    def stream_delivered(self, seat, st, obs_id, query, since, k_obs, k_f, L):
+        """With the lock held: a stream observation's delivery (its state `now`, the counts, the observe row) ->
+        (now, late, k_out, wall_out). Late: the frame is older than k_obs - L, or the world stepped after k_obs."""
+        k_out, wall_out = self.m.k, time.time()
+        now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
+        late = None if k_f is None else (k_f < k_obs - L or k_out > k_obs)
+        if k_f is not None:
+            st.count("frames_delivered")
+            st.sample("obs_age_steps", k_out - k_f)
+            if late:
+                st.count("frames_late")
+        else:
+            st.count("frames_unavailable")
+        self.ep.write("observe", seat=seat, obs_id=obs_id, query=query, k=k_obs,
+                      view_steps=[] if k_f is None else [k_f], delivered_step=k_out,
+                      **({"late": True} if late else {}))
+        self.acts.observed(seat, obs_id)
+        return now, late, k_out, wall_out
 
     def observe_request(self, seat, body=None):
         st = self.seats[seat]
@@ -941,8 +966,9 @@ class RealtimeService(Service):
 
     def loop(self):
         threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
-        from .workers import pin_world_thread
+        from .workers import hold_gil_in_physics, pin_world_thread
         self.world_cpu = pin_world_thread()                             # core 0.5.10: RO_WORLD_CPU (None: not pinned)
+        self.world_gil = hold_gil_in_physics()                          # X1RT 11-02: RO_WORLD_GIL (default hold)
         try:
             while True:
                 with self.cond:
@@ -1211,6 +1237,7 @@ class RealtimeService(Service):
                     **({"platform_seat": pseat} if pseat else {}),       # core 0.5.6: the platform seats
                     **({"plan_workers": plan_workers_report(planw_raw)} if planw_raw else {}),   # core 0.5.6
                     "world_cpu": getattr(self, "world_cpu", None),       # core 0.5.10: the world thread's own CPU
+                    "world_gil": getattr(self, "world_gil", None),       # X1RT 11-02: hold / release (mj_step)
                     **({"camera_stream": {s: fs.report() for s, fs in streams.items()}} if streams else {})}
             if mid:
                 out = heavy["integrity"] = dict(out, as_of_step=as_of)

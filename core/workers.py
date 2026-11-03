@@ -15,29 +15,61 @@ import time
 
 
 def _send(f, obj):
-    b = pickle.dumps(obj, protocol=pickle.HIGHEST_PROTOCOL)
-    f.write(struct.pack("<Q", len(b)) + b)
+    """One message: its pickle and (X1RT 11-02) its out-of-band buffers (pickle protocol 5: a pickle.PickleBuffer in
+    obj, e.g. a camera frame's image), each written as it is: the reader takes them without a copy."""
+    bufs: list = []
+    b = pickle.dumps(obj, protocol=5, buffer_callback=bufs.append)
+    raws = [x.raw() for x in bufs]
+    f.write(struct.pack("<QI", len(b), len(raws)) + b"".join(struct.pack("<Q", r.nbytes) for r in raws) + b)
+    for r in raws:
+        f.write(r)
     f.flush()
 
 
+PIPE_BYTES = 1 << 20                # a worker's reply pipe (Linux F_SETPIPE_SZ; at most fs.pipe-max-size, 1 MiB by default)
+
+
 def _read(f, n, deadline):
-    buf = b""
-    fd = f.fileno()
-    while len(buf) < n:
+    """n bytes read into one buffer (not re-copied per chunk: a camera frame is up to a few MB)."""
+    buf = bytearray(n)
+    view = memoryview(buf)
+    fd, got = f.fileno(), 0
+    while got < n:
         if deadline is not None:
             left = deadline - time.monotonic()
             if left <= 0 or not select.select([fd], [], [], left)[0]:
                 raise TimeoutError("worker timed out")
-        chunk = os.read(fd, n - len(buf))
-        if not chunk:
+        k = os.readv(fd, [view[got:]])
+        if not k:
             raise EOFError("worker closed")
-        buf += chunk
+        got += k
     return buf
 
 
+def _big_pipe(f):
+    """Make a worker's reply pipe PIPE_BYTES large (Linux; elsewhere, or refused, it stays as it is). A pipe holds
+    64 KiB by default, so a frame of 1 MB arrived in ~16 reads, and each read gives up the GIL and waits for it while
+    the world thread runs Python; with 1 MiB it arrives in 1-2 reads."""
+    try:
+        import fcntl
+        try:
+            with open("/proc/sys/fs/pipe-max-size") as fh:
+                size = min(PIPE_BYTES, int(fh.read()))
+        except (OSError, ValueError):
+            size = PIPE_BYTES
+        fcntl.fcntl(f.fileno(), getattr(fcntl, "F_SETPIPE_SZ", 1031), size)
+    except (ImportError, OSError):
+        pass
+
+
 def _recv(f, deadline=None):
-    (n,) = struct.unpack("<Q", _read(f, 8, deadline))
-    return pickle.loads(_read(f, n, deadline))
+    n, k = struct.unpack("<QI", _read(f, 12, deadline))
+    sizes = struct.unpack(f"<{k}Q", _read(f, 8 * k, deadline)) if k else ()
+    head = _read(f, n, deadline)
+    # X1RT 11-02: the out-of-band buffers (a frame's image) are read into buffers of their own and handed to the
+    # unpickler as they are: an image of a few MB is never copied again in this process (each copy held the GIL that
+    # the world thread waits for when its physics step returns)
+    return pickle.loads(head, buffers=[_read(f, m, deadline) for m in sizes])
 
 
 def _cpu_list(v: str) -> set:
@@ -55,7 +87,8 @@ def affinity(name: str, kind: str | None = None, seat: str | None = None):
     ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS); else a plan worker (kind "plan", core 0.5.6) to its seat's own plan CPUs
     (plan_cpus, when RO_PLAN_CPUS gives them); else, with the world on its own CPU (core 0.5.5, RO_WORLD_CPU), to
     every CPU of the world's container (container_cpus) but the world's, the host threads' (host_cpus), a platform
-    side's planner CPUs and every seat's plan CPUs (when any other is left)."""
+    side's planner CPUs and every seat's plan CPUs (when any other is left); X1RT 11-02: the world's whole core
+    (world_core: its SMT siblings too) is left free."""
     from . import taskspec
     v = taskspec.setting(name) or ""
     if v:
@@ -72,7 +105,7 @@ def affinity(name: str, kind: str | None = None, seat: str | None = None):
         keep -= c
     w = world_cpu()
     if w is not None:
-        keep -= {w} | host_cpus()
+        keep -= world_core() | host_cpus()
     if keep and keep != set(os.sched_getaffinity(0)):
         os.sched_setaffinity(0, keep)
 
@@ -170,11 +203,42 @@ def world_cpu() -> int | None:
     return c if c in aff and len(aff) > 1 else None
 
 
+def smt_siblings(c: int) -> set:
+    """X1RT 11-02: the CPUs sharing CPU c's physical core (Linux sysfs thread_siblings_list; {c} where unknown)."""
+    try:
+        with open(f"/sys/devices/system/cpu/cpu{int(c)}/topology/thread_siblings_list") as fh:
+            return _cpu_list(fh.read().strip()) | {c}
+    except (OSError, ValueError):
+        return {c}
+
+
+def world_core() -> set:
+    """X1RT 11-02: with the world thread on its own CPU (RO_WORLD_CPU), the CPUs of the world's process: the world's
+    CPU and, with RO_WORLD_CORE = 1 (the default), its SMT siblings within the container (they hold the host threads,
+    host_cpus: no drawing process shares the world's physical core), when at least 4 other CPUs are left; else the
+    world's CPU only. Empty when the world is not pinned."""
+    from . import taskspec
+    w = world_cpu()
+    if w is None:
+        return set()
+    if (taskspec.setting("RO_WORLD_CORE") or "1").strip() == "0":
+        return {w}
+    try:
+        allc = container_cpus()
+    except (AttributeError, OSError):
+        return {w}
+    core = smt_siblings(w) & allc | {w}
+    rest = allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - core
+    return core if len(rest) >= 4 else {w}
+
+
 def host_cpus() -> set:
     """core 0.5.5 (BMX1 10-31): with the world thread on its own CPU, the CPUs of the world process's other threads
     (the HTTP handlers, the frame threads, the reporter, the episode writer, a sport's helper threads): the
     container's next RO_HOST_CPUS CPUs after the world's (not a platform planner's), when at least 3 others remain
-    for the workers; else none (those threads then share the workers' CPUs)."""
+    for the workers; else none (those threads then share the workers' CPUs). X1RT 11-02: first the world's SMT
+    siblings (world_core: the world's physics keeps the GIL, so these threads run mostly between its steps), then
+    whole cores after it, up to RO_HOST_CPUS CPUs."""
     from . import taskspec
     w = world_cpu()
     if w is None:
@@ -184,11 +248,17 @@ def host_cpus() -> set:
         n = max(1, int(taskspec.setting("RO_HOST_CPUS") or 1))
     except (AttributeError, OSError, ValueError):
         return set()
-    others = sorted(allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - {w})
-    if len(others) < n + 3:
-        return set()
+    out = world_core() - {w}
+    others = sorted(allc - platform_cpus(allc) - set().union(*plan_cpus(allc).values()) - world_core())
     later = [c for c in others if c > w] + [c for c in others if c < w]
-    return set(later[:n])
+    for c in later:
+        if len(out) >= n:
+            break
+        if c not in out:
+            out |= smt_siblings(c) & set(others) | {c}
+    if len(others) - len(out - world_core()) < 3:
+        return set()
+    return out
 
 
 def pin_host_threads() -> list | None:
@@ -258,12 +328,47 @@ def pin_world_thread() -> int | None:
     return c
 
 
+def hold_gil_in_physics() -> str:
+    """X1RT 11-02: with RO_WORLD_GIL = hold (the default), mujoco.mj_step in this process (the world's) runs without
+    releasing Python's GIL: the same C function (libmujoco's mj_step through ctypes.PyDLL, so the same bits), called
+    on the model's and data's addresses. Why: the binding releases the GIL for every physics step (5-10 per control
+    step) and must take it back after each; with any other thread of the process busy in Python (the HTTP handlers,
+    the frame threads, the reporter) each take waited up to the switch interval (5 ms): a 9-G1 control step of 1.8 ms
+    took 28 ms beside one busy thread (3.0 ms with the GIL held; core-x1 report). The other threads then run between
+    the world's steps, or after the switch interval. -> "hold" or "release" (as asked or as it fell back)."""
+    from . import taskspec
+    if (taskspec.setting("RO_WORLD_GIL") or "hold").strip() != "hold":
+        return "release"
+    try:
+        import ctypes
+        import glob
+        import mujoco
+        if getattr(mujoco.mj_step, "_ro_holds_gil", False):
+            return "hold"
+        libs = sorted(glob.glob(os.path.join(os.path.dirname(mujoco.__file__), "libmujoco.so*")))
+        fn = ctypes.PyDLL(libs[0]).mj_step                  # PyDLL: the GIL is kept during the call
+        fn.argtypes, fn.restype = [ctypes.c_void_p, ctypes.c_void_p], None
+    except (ImportError, OSError, IndexError, AttributeError):
+        return "release"
+    bound = mujoco.mj_step
+
+    def mj_step(m, d, nstep=1):
+        if not isinstance(m, mujoco.MjModel) or not isinstance(d, mujoco.MjData):
+            return bound(m, d, nstep)
+        for _ in range(int(nstep)):
+            fn(m._address, d._address)
+    mj_step._ro_holds_gil = True
+    mujoco.mj_step = mj_step
+    return "hold"
+
+
 class ProcessWorker:
     def __init__(self, plugin: str, kind: str, seat: str, cfg: dict, timeout: float = 30.0):
         self.timeout, self.lock = timeout, threading.Lock()
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.proc = subprocess.Popen([sys.executable, "-m", "core.workers", plugin, kind, seat, json.dumps(cfg)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root)
+        _big_pipe(self.proc.stdout)
         if _recv(self.proc.stdout, time.monotonic() + 120) != "ready":
             self.close()
             raise RuntimeError("worker startup failed")
