@@ -31,6 +31,7 @@ import numpy as np
 import batting
 import fielding
 import robots as R
+import simplify
 import skill_api as API
 import throwing
 from core.sport import Refused
@@ -39,7 +40,7 @@ from match import FIELDING, LINEUP
 from world import DT
 
 MOVE_EASE_S = 0.8                           # s: a move's upper body back to the ready pose
-SQUARE_HOLD = 20                            # control steps a square's legs are held before FALCON takes them
+SQUARE_HOLD = simplify.steps(0.2)           # control steps a square's legs are held before FALCON takes them
 
 ENT = FIELDING + LINEUP
 

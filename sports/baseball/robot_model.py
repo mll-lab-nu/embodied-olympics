@@ -22,6 +22,7 @@ robots.py's, not here.
 from __future__ import annotations
 
 import copy
+import copy
 import dataclasses
 import math
 import xml.etree.ElementTree as ET
@@ -33,6 +34,22 @@ from bodies.control.arbiter import layout
 B = load_body("unitree_g1")
 PHYS_S, CONE = 0.002, "elliptic"             # the match's physics step (s) and friction cone (the release's: simplify.py,
                                              # the user's decision of 2026-11-01): the seat's models and robot_sim
+CTRL_S = 0.02                                # s: the match's control step, one plan row a step (simplify.py's default)
+_LL0 = copy.deepcopy(B.decl["lowlevel"])     # body.toml's [lowlevel]: its step counts of row_dt_s (10 ms) each
+
+
+def set_control_step(dt: float):
+    """Every rig's arbiter at control steps of dt s (one plan row a step, held over it): body.toml's [lowlevel] step
+    counts (of its row_dt_s) kept in seconds: a plan at most every 20 ms, the legs' handover blend 0.3 s, its stability
+    window 0.4 s and its timeout 2 s (bodies/control/arbiter.py); max_rows stays a count of rows."""
+    LL, f = B.decl["lowlevel"], float(_LL0["row_dt_s"]) / dt
+    B.dt = LL["row_dt_s"] = dt
+    LL["min_plan_interval_steps"] = max(1, round(_LL0["min_plan_interval_steps"] * f))
+    for k in ("blend_steps", "stable_window", "timeout_steps"):
+        LL["handover"][k] = max(1, round(_LL0["handover"][k] * f))
+
+
+set_control_step(CTRL_S)
 JOINTS = layout(B)[0]                        # the arbiter's order: legs (left, right), waist, left arm, right arm
 N = 9
 BATTER, PITCHER, FIELDERS, CATCHER = 0, 1, (2, 3, 4), 5   # robot 0: the first offence slot (the batter of the small

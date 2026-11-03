@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE / "screen"))
 
 import receiving as RV  # noqa: E402
 import robots as R  # noqa: E402
-from world import World  # noqa: E402
+from world import DT, World  # noqa: E402
 
 
 def test_predict_follows_the_world_ball_through_a_hop():
@@ -34,9 +34,9 @@ def test_predict_follows_the_world_ball_through_a_hop():
     tr = RV.predict(p, v, spin, t_max=2.5, h=0.005)
     hop = float(tr[np.argmax(tr[:, 4] > 0), 0])
     P = []
-    for _ in range(int((hop + 0.4) / 0.01)):
+    for _ in range(int((hop + 0.4) / DT)):
         w.step()
-        P.append((w.k * 0.01, *w.ball_pos()))
+        P.append((w.k * DT, *w.ball_pos()))
     P = np.array(P)
     at = lambda t: np.array([np.interp(t, tr[:, 0], tr[:, c]) for c in (1, 2, 3)])   # noqa: E731
     pre = max(np.linalg.norm(P[j, 1:] - at(P[j, 0])) for j in range(len(P)) if P[j, 0] < hop - 0.02)

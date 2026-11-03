@@ -15,12 +15,13 @@ PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 
 import builtin_players as BP  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
+from world import DT  # noqa: E402
 import reference_check as RC  # noqa: E402
 import referee  # noqa: E402
 import scripted  # noqa: E402
 
-LATE = 40                        # control steps past its plan's step: the first pitch's reply comes then
-STEPS = 900
+LATE = round(0.4 / DT)           # control steps past its plan's step: the first pitch's reply comes then
+STEPS = round(9.0 / DT)
 
 
 class LateFirstPitch(RC._Recorded):

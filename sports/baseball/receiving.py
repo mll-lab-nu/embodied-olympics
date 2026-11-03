@@ -400,7 +400,7 @@ CROUCH_C0 = (0.012, 0.0)         # m: FALCON's standing centre of mass as its le
 TILT_ABORT = math.radians(10.0)  # rad: planted legs pitching more than this from their stance's (as it came in force)
                                  # in spite of the balance go back to the walker (it steps)
 SETTLE_STEPS = int(round(0.05 / DT))     # control steps (50 ms) after a held stance comes in force its tilt is taken
-BALANCE, BALANCE_EVERY = (1.0, 0.5, 0.1, 0.2), 2   # the crouch's balance: ankle and hip pitch per rad of the pelvis's
+BALANCE, BALANCE_EVERY = (1.0, 0.5, 0.1, 0.2), max(1, round(0.02 / DT))   # the crouch's balance: ankle and hip pitch per rad of the pelvis's
                                  # pitch from the crouch's, per rad/s of its rate, at most (rad); every this many steps
                                  # (held legs tipped forwards slowly with the glove out low: 10 degrees in 0.5 s)
 TURN_ON, TURN_OFF, TURN_GAIN, TURN_RATE = 0.2, 0.08, 2.5, 1.0   # rad, rad, 1/s, rad/s: the walker turns the robot to

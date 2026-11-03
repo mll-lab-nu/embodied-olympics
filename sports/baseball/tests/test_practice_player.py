@@ -201,7 +201,9 @@ def test_partner_reads_field_from_spec():
     sys.path.insert(0, str(HERE / "practice_player"))
     import partner
     import field as F
-    spec = {"field": DECL["spec"]["field"], "zone": DECL["spec"]["zone"], "cameras": []}
+    import world
+    spec = {"field": DECL["spec"]["field"], "zone": DECL["spec"]["zone"], "cameras": [],
+            "open_control": {"control_dt_s": world.DT}}
     p = partner.Partner(spec, "A", 1)
     for b in (1, 2, 3):
         assert np.allclose(p.field.bases[b], F.base_xy(b), atol=1e-3), (b, p.field.bases[b], F.base_xy(b))

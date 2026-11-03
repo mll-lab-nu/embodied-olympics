@@ -13,8 +13,8 @@
                              Neither file has the ball, the bat, the fence, the net or the ball's holds.
   seat/g1_<role>_chain.json  the match's execution chain of a player's commands (bodies/gpu/chain.py from_arbiter) on
                              that role's open-control arbiter (g1team.OwnLegs: OpenArbiter, gains "capped",
-                             feed-forward on, the joint sensing on): rows of all 29 joints held over the 10 ms control
-                             step (five 2 ms physics steps), the joint ranges and speed limits, kp up to the simulator's
+                             feed-forward on, the joint sensing on): rows of all 29 joints held over the 20 ms control
+                             step (ten 2 ms physics steps), the joint ranges and speed limits, kp up to the simulator's
                              stability bound and any kd, feed-forward torques, Unitree's torque-speed curves and URDF
                              torques, the PD's damping implicit; a command without gains runs at the platform's
                              (OpenArbiter open_kp / open_kd); no action latency (a command acts at the next control

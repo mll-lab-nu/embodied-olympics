@@ -11,7 +11,7 @@ bit, from the same state.
     sim = Practice("pitcher", open=True)   # or "batter": your robot is that one
     sim.act(cmd)                     # a low-level command of your robot (walk, plan, release, walk_plan, joints; a
                                      # plan's `open`): None, or why it was refused (nothing changes then)
-    events = sim.step(n)             # n control steps of 10 ms: the world's events (release, bat, touch, fall, ...)
+    events = sim.step(n)             # n control steps of 20 ms: the world's events (release, bat, touch, fall, ...)
     sim.state()                      # your robot as the match observes it (observation robots entry), with t (s) and
                                      # k (the control step, the count a plan's k0 refers to)
     sim.ball()                       # practice only: the ball's position and velocity

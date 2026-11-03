@@ -41,7 +41,7 @@ def test_twin_files_are_the_match():
         shipped = Chain.from_json(MT.CHAIN[role])
         assert shipped.same_as(MT.chain_of(role)) == [], role
         assert shipped.prefix == "" and sum(shipped.agent) == 29 and shipped.latency_physics_steps == 0
-        assert shipped.control_dt == 0.01 and shipped.physics_dt == S.H and shipped.sensing is not None
+        assert shipped.control_dt == MT.R.B.dt and shipped.physics_dt == S.H and shipped.sensing is not None
 
 
 def test_twin_robot_is_the_match_robot():

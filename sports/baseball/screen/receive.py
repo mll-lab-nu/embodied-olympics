@@ -162,7 +162,7 @@ def run(w, rec, base, legs, k_stop, frm, to_xy, path0=None, thrower=None, qt=Non
     """The receiver's catch from now (the ball in flight, or thrown by qt): the trial's record."""
     team = w.team
     rc = RV.catch_throw(team, rec, R.POSITIONS.get(rec, "r"), team.k, legs, height_fn(w, rec, legs), face_from=frm)
-    path, caught_k, fell, events, stepms, plans = [], None, False, [], [], []
+    path, caught_k, fell, events, stepms, plans, vel = [], None, False, [], [], [], []
     peak, sust, released = 0.0, 0.0, qt is None
     bag_catch = None
     for _ in range(k_stop):
@@ -208,6 +208,7 @@ def run(w, rec, base, legs, k_stop, frm, to_xy, path0=None, thrower=None, qt=Non
         if released and w.hands.holder is None:
             b = w.ball_pos()
             path.append((team.k * DT, *b, 0))
+            vel.append(w.ball_vel())
         if caught_k is not None and team.k - caught_k >= round(HOLD_END / DT):
             break
         if caught_k is None and released and path and len(path) > 30 and w.ball_pos()[2] <= BL.RADIUS + 0.005 and \
@@ -220,14 +221,16 @@ def run(w, rec, base, legs, k_stop, frm, to_xy, path0=None, thrower=None, qt=Non
         P[:, 4] = np.cumsum(np.r_[0, (low[1:] & ~low[:-1])])
     cross = crossing(P, frm, to_xy) if len(P) else None
     if cross is None and len(P):                    # caught before the plane: the rest of its flight predicted
-        v = (P[-1, 1:4] - P[-2, 1:4]) / DT if len(P) > 1 else np.zeros(3)
+        v = vel[-1]                                 # the ball's own velocity at its last free sample
         rest = RV.predict(P[-1, 1:4], v, w.ball_spin())
         rest[:, 0] += P[-1, 0]
         rest[:, 4] = np.where(rest[:, 4] > 0, P[-1, 4] + rest[:, 4], P[-1, 4])
         cross = crossing(np.vstack([P, rest]), frm, to_xy)
     if path0 is not None and cross is None:
         cross = crossing(path0, frm, to_xy)
-    return {"cross": cross, "kind": classify(cross), "reach15": in_reach(cross, 0.15), "reach45": in_reach(cross, 0.45),
+    aim = crossing(path0, frm, to_xy) if path0 is not None else cross   # a launch: its own flight's (the receiver's
+    #                                                                     touches before the catch deflect the path)
+    return {"cross": cross, "kind": classify(aim), "reach15": in_reach(aim, 0.15), "reach45": in_reach(aim, 0.45),
             "caught": caught_k is not None, "held": bool(held and caught_k is not None), "fell": bool(fell),
             "fall_at": fell or None,
             "bag_catch": bag_catch, "bag_end": on_bag(w, rec, base), "peak_w": round(peak), "sust_w": round(sust),
@@ -266,7 +269,7 @@ def launch_trial(task: str, legs: str, seed: int) -> dict:
     frm = bag + D * np.array([math.cos(bearing), math.sin(bearing)])
     w, rec, _, base, bag = make_world(task, legs, frm, g, thrower=False)
     w.settle()
-    for _ in range(100):                                                     # the walker settles
+    for _ in range(round(1.0 / DT)):                                         # the walker settles (1 s)
         w.step()
     start = np.r_[frm, z0]
     left = np.array([-math.sin(bearing + math.pi), math.cos(bearing + math.pi), 0.0])
@@ -275,7 +278,7 @@ def launch_trial(task: str, legs: str, seed: int) -> dict:
     v, info = aim_launch(start, to, speed, spin, want)
     w.put_ball(start, v, spin)
     path0 = RV.predict(start, v, spin, t_max=3.0, h=0.002)
-    out = run(w, rec, base, legs, 450, frm, to, path0=path0)
+    out = run(w, rec, base, legs, round(4.5 / DT), frm, to, path0=path0)
     return {"mode": "launch", "task": task, "legs": legs, "seed": seed, "want": {k: (round(float(x), 3) if
             not isinstance(x, str) else x) for k, x in want.items()}, "speed": round(speed, 2), **info, **out}
 
@@ -308,7 +311,7 @@ def quick_trial(task: str, legs: str, seed: int) -> dict:
     head = {"mode": "quick", "task": task, "legs": legs, "seed": seed, "D": round(float(np.linalg.norm(to - frm)), 2)}
     if qt is None:
         return {**head, "why": why, "caught": False, "held": False, "reach15": False, "reach45": False, "kind": "none"}
-    out = run(w, rec, base, legs, 700, frm, to, thrower=thr, qt=qt)
+    out = run(w, rec, base, legs, round(7.0 / DT), frm, to, thrower=thr, qt=qt)
     return {**head, "p": round(qt.p, 3), **out}
 
 

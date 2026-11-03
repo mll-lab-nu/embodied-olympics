@@ -1,6 +1,6 @@
 """The practice partner's motions, fitted offline in the public world (world.py, match.py, lowcmd.py: the files a
 seat's practice sandbox holds; never imported by the partner itself): its pitch and its swings, each a joint plan of its own design driven through the low level's commands, as a player's.
-Writes practice_player/motions.json (the partner reads only that).
+Writes practice_player/motions.json (10 ms control steps) or motions_20ms.json (20 ms; the partner reads only that).
 
     python3 sports/baseball/practice_player/fit.py pitch|swing|all [--out practice_player/motions.json]
 
@@ -23,7 +23,9 @@ for p in (REPO / "framework", REPO, SPORT):
 
 import numpy as np  # noqa: E402
 
-DT = 0.01
+from world import DT  # noqa: E402  (the control step: s)
+from partner import motions_file  # noqa: E402
+PLAN_GAP = max(1, int(round(0.02 / DT)))         # control steps between a robot's plans (20 ms)
 _BASE: dict = {}
 
 
@@ -193,7 +195,7 @@ def pitch_trial(waist: float, t_open: float, swing_s: float | None = None) -> di
     """One pitch of the plan with its hand opening t_open s after row 0 (no scatter): the release and the crossing."""
     import robots as R
     sport, m = base("A")
-    for _ in range(2):                               # the placing's own plan: one plan per 2 control steps
+    for _ in range(PLAN_GAP):                        # the placing's own plan: one plan per 20 ms
         m.step()
     q = pitch_rows(waist, swing_s=swing_s)
     act(sport, m, "B", {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": q.tolist(),
@@ -289,7 +291,7 @@ def hold_comp(P, start, its=3, entity_seat="A") -> tuple[np.ndarray, float]:
     err = None
     for _ in range(its):
         sport, m = base("A")
-        for _ in range(2):                           # one plan per 2 control steps: the placing's comes first
+        for _ in range(PLAN_GAP):                    # one plan per 20 ms: the placing's comes first
             m.step()
         q = rows([(T, 0.6), (T, 0.8)], start)
         act(sport, m, "A", batter_plan(m, q))
@@ -328,7 +330,7 @@ def swing_record(S0, T, th, turn_s) -> dict:
 
     def clearance():                                 # the bat's distance from the placed catcher (its body, glove)
         return min(mujoco.mj_geomDistance(W.model, W.data, a, b, 0.5, None) for a in bat for b in them)
-    for _ in range(2):                               # one plan per 2 control steps: the placing's comes first
+    for _ in range(PLAN_GAP):                        # one plan per 20 ms: the placing's comes first
         m.step()
     pre = load_rows(S0)
     act(sport, m, "A", batter_plan(m, pre))
@@ -381,7 +383,7 @@ def fit_swings(procs=None) -> dict:
 
 
 def main(argv):
-    out = HERE / "motions.json"
+    out = HERE / motions_file(DT)
     if "--out" in argv:
         out = Path(argv[argv.index("--out") + 1])
     data = json.loads(out.read_text()) if out.is_file() else {}

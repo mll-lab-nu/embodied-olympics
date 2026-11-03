@@ -64,7 +64,7 @@
   "m_right_wrist_pitch_joint",
   "m_right_wrist_yaw_joint"
  ],
- "control_dt": 0.01,
+ "control_dt": 0.02,
  "physics_dt": 0.002,
  "latency_physics_steps": 0,
  "lo": [

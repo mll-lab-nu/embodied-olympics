@@ -42,6 +42,7 @@ import numpy as np  # noqa: E402
 import lowcmd  # noqa: E402
 import plugin as PL  # noqa: E402
 import robots as R  # noqa: E402
+import simplify  # noqa: E402
 import skills  # noqa: E402
 from core.sport import MatchConfig, Refused  # noqa: E402
 from match import OPEN  # noqa: E402
@@ -49,7 +50,7 @@ from practice_world import Practice  # noqa: E402
 from skill_api import CONTRACTS, SWING_MIN_MPS  # noqa: E402, F401  (CONTRACTS: a hook)
 from world import DT  # noqa: E402
 
-STILL = 30                        # control steps standing before the call
+STILL = simplify.steps(0.3)       # control steps standing before the call
 WATCH_S = 3.0                     # s: a pitch's release watched for this long after the call
 WINDOW_S = 0.15                   # s: a swing's pass counted this near t
 PLATE_X = (0.0, 0.5)              # m: ... and over the plate

@@ -47,16 +47,16 @@ optional = true                              # every tool but the joint interfac
 [[tools]]
 name = "joint_interface"
 kind = "interface"
-api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 10 ms control step, <= 300), qd, tau, kp, kd, open}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits; kp / kd one number or one per joint, any non-negative value (kp above the simulator's stability bound clipped to it), default the platform's; tau fed forward (clipped to the effort); open: the hand lets the ball go that long after the next step starts. There is no walking policy: walk, walk_plan and the legs' release are refused; your program drives the legs (29 targets)",
-       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter's plan (its refusal checks; kp / kd any non-negative, default the platform's); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 2 ms resolution: the physics step; its timing scattered, N(0, 1.5 ms), D9)",
+api = ["act joints {entity, q: 29 or 17 (waist and arms) joint targets, one row or rows (one per 20 ms control step, <= 300), qd, tau, kp, kd, open}: open robot control (bodies/control/opencontrol.py OpenArbiter.command): targets saturated at the ranges and speed limits; kp / kd one number or one per joint, any non-negative value (kp above the simulator's stability bound clipped to it), default the platform's; tau fed forward (clipped to the effort); open: the hand lets the ball go that long after the next step starts. There is no walking policy: walk, walk_plan and the legs' release are refused; your program drives the legs (29 targets)",
+       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 20 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter's plan (its refusal checks; kp / kd any non-negative, default the platform's); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 2 ms resolution: the physics step; its timing scattered, N(0, 1.5 ms), D9)",
        "act release {entity, group: waist | arms, k0}: the waist / arms held by the body where they are",
        "act drop_bat {entity, k0}: the batter's hands let the bat go",
        "act align {stations}: fielder1-3's stations from the next pitch on (D11)",
        "act batch {cmds}: up to 9 of these at one step, in order",
        "observe: your robots (pose, velocity, joints, IMU, the 29 targets, gains and feed-forward torques in force, the groups' owners, saturations, what it holds, the batter's bat, fallen), the referee's information (+ the cameras)"]
-rate = "commands take effect at the next 10 ms control step (a plan: from k0); rows every 10 ms; the PD at 500 Hz (the 2 ms physics step); one plan per 20 ms (joints: any step)"
-checks = ["joints: targets saturated at the joint ranges and at the speed limits x 10 ms from the previous step's target; qd at the speed limits; malformed commands refused",
-          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target; at most 300 rows; a plan of past steps only is refused",
+rate = "commands take effect at the next 20 ms control step (a plan: from k0); rows every 20 ms; the PD at 500 Hz (the 2 ms physics step); one plan per 20 ms (joints: any step)"
+checks = ["joints: targets saturated at the joint ranges and at the speed limits x 20 ms from the previous step's target; qd at the speed limits; malformed commands refused",
+          "plan: joint ranges (the model's), consecutive rows within the joint speed limits x 20 ms (bodies/unitree_g1 body.toml), the first row within that of the group's current target; at most 300 rows; a plan of past steps only is refused",
           "gains: any non-negative kp / kd; kp above the simulator's numerical-stability bound (/spec open_control pd kp_max = 4 I / h^2) clipped to it and reported; tau clipped to the URDF effort",
           "placing: at every pitch each of your robots is placed with its legs yours, held at the stance gains (1000 / 20) with the stance's static leg torques fed forward, until your command replaces it"]
 servo = "tau = kp (q_target - q) + kd (qd_target - qd) + tau_ff at your gains (default the platform's: the legs Unitree's walking PD, body.toml [walk]; the waist and arms the body's default gains, [lowlevel.default]: Unitree's walking deployment, the waist kp 300, kd 3), no gravity compensation on the joints you command; the hold gains with gravity compensation (groups held by the body); then Unitree's motor torque-speed curve and the URDF effort (bodies/servo.py Actuators)"
@@ -91,7 +91,7 @@ name = "robot_sim"
 kind = "library"
 file = "/opt/ro/lib/robot_sim.py"
 source = "seat/lib/robot_sim.py"
-sha256 = "63dcbf109addc44c2886efd1952fbe211e5abf6f3aef92917989c50b32f93b38"
+sha256 = "10efc8ba48678268e61d9597044226e13438b40f55ac8861c5411167dd9c4534"
 version = "4.1.0"
 api = ["RobotSim(role='batter' | 'pitcher' | 'catcher' | 'fielder', x, y, yaw, joints=None, hold=True): one G1 of that role as this sport mounts it (the batter's bat in both hands, a fielder's glove and throwing hand), alone on flat ground, standing in the body's stance with the rest pose, or placed with the 29 joints given (its soles' sites FOOT_Z = 0.035 m above the ground); its legs yours, held there as the match's placing holds them (hold False: at the platform's gains, no torques); robot-only physics: the robot library's rig with no walking policy (rig_without_walker: Stance, body.toml [legs], stands in for the walker the seat does not hold), OpenArbiter with your gains and feed-forward torques, the servo, the match's steps; no ball", "command(q, qd, tau, kp, kd): as the joints action", "plan(groups, Q, QD, TAU, kp, kd): as the plan action", "step(n)", "observe(): OpenArbiter.observe", "site(name): a site's position and velocity", "model, data, arb"]
 
@@ -100,7 +100,7 @@ name = "sim_robots"
 kind = "library"
 file = "/opt/ro/sim/robot_model.py"
 source = "robot_model.py"
-sha256 = "8aabc28f7f8e8d2a043150e10e6861bbd8eb1f3e31773891c85aeb416d4cc1d4"
+sha256 = "f611dd3c63fa9c19cd70b7b81059ca23dccfce0c8885f89af5e453f406482b7a"
 version = "2.1.0"
 api = ["the sport's assembly of the G1 (robot_sim's): nine slots (OFFENCE, DEFENCE, POSITIONS), the bat, the glove, the throwing hand, their self-collision pairs (mount, bat_body, bat_equalities), robot_only_xml(role) (the role models), static_leg_torques(role, q) (a flat-footed stance's static leg torques: the match's placing feeds them forward)"]
 
@@ -207,7 +207,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "ee822d7295fcba6fd7fd9e77980b81a686cc22addf40ec87778b93c065c2dbbd"
+sha256 = "8fea1b46db240c5779ac54cf6c6386803e5087bda527b9b590e60c6ec6dd102b"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk, plan, release, the plan checks: the base of the match's joint interface (OpenArbiter)"]
 
@@ -216,7 +216,7 @@ name = "opencontrol"
 kind = "controller"
 file = "/opt/robot/bodies/control/opencontrol.py"
 source = "../../bodies/control/opencontrol.py"
-sha256 = "17dc0d151b35ab79c4a2f26ffc154be3b11a1e0800aca69219afd4932ae4f411"
+sha256 = "be12db530bec2be93c0c345a17e7a8b798620ef600325a32688ab56325eb94c7"
 version = "g1-4"
 api = ["OpenArbiter(rig, gains='capped', feedforward=True): the library's open robot control, under the match's joint interface (g1team.OwnLegs: no walker, walk refused): command(d, q, qd, tau, kp, kd) every control step, targets saturated, observe(), spec()", "walker_usage(arb): the record of the walker's use (always none here)"]
 
@@ -234,7 +234,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "50e48e1a78c2e715d44c4a93dff797a6697973a6d8ab62c9ba9d827408a96c4f"
+sha256 = "e6562f693ff9c925a0a2ad66f1116e57f75fc666d4d640985d59bf275e9d267d"
 version = "g1-4"
 api = ["G1Body: mount, rig, robot_only_xml; G1Rig: place (the seat holds no walker's module: robot_sim.rig_without_walker builds a rig without one)"]
 
@@ -307,7 +307,7 @@ name = "execution_chain_batter"
 kind = "data"
 file = "/opt/ro/g1_batter_chain.json"
 source = "seat/g1_batter_chain.json"
-sha256 = "5a55ae636515ec840df472facfbd564802733e9496ff2c442c28bd8826e9ab27"
+sha256 = "b50bf39bd45230b5ec1016ed0674dfc0b9b30437aa00748025ec4219ba6ecbcf"
 api = ["the match's execution chain of your batter robot's commands as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 2 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; through the open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains capped, feed-forward on); a command without gains runs at the platform's (the legs Unitree's deployment PD, body.toml [legs]; the waist and arms [lowlevel.default]); the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency; the rest pose and base_z the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground); written by seat/make_twin.py"]
 license = "the repository's"
 
@@ -316,7 +316,7 @@ name = "execution_chain_fielder"
 kind = "data"
 file = "/opt/ro/g1_fielder_chain.json"
 source = "seat/g1_fielder_chain.json"
-sha256 = "f4bc9ba57098f77552fc82791d7e5ac90309e7109bd2c88cbae59a7a9e1fbf01"
+sha256 = "3bbdeba4a228805fd6d58d498002fd31f8b2bfacc63232783d31df85d2060d2b"
 api = ["the match's execution chain of your fielder robot's commands as data (bodies/gpu/chain.py Chain, schema eo-gpu-chain/1): rows of all 29 joints through bodies/control/arbiter.py (10 ms rows held over the 2 ms physics steps, the joint ranges and speed limits, gains up to the simulator's stability bound, feed-forward torques), Unitree's torque-speed curves and URDF torques, the PD's damping implicit; through the open-control arbiter (bodies/control/opencontrol.py OpenArbiter, gains capped, feed-forward on); a command without gains runs at the platform's (the legs Unitree's deployment PD, body.toml [legs]; the waist and arms [lowlevel.default]); the joint sensing on (the encoders' quantum and noise, bodies/sensing.py); no action latency; the rest pose and base_z the role's placing without a stance (the legs' stance, the role's ready pose, the soles on the ground); written by seat/make_twin.py"]
 license = "the repository's"
 
@@ -394,7 +394,7 @@ skills = ["pitch: our implementation (skills.py, throwing.py: the hand throws ca
           "throw: the fielders' throw (throwing.py, throws_fielder.json): not given at this level",
           "reach: the platform's IK of the glove's pocket (fielding.py Reacher): the high level's, not a low-level command",
           "kick: the robot library's kick skill (bodies/unitree_g1/kick.py; OpenArbiter refuses it)"]
-modules = ["skills.py", "throwing.py", "batting.py", "fielding.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "throws_fielder.json", "swings.json", "throws_2ms.json", "throws_fielder_2ms.json", "swings_2ms.json", "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference"]
+modules = ["skills.py", "throwing.py", "batting.py", "fielding.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "throws_fielder.json", "swings.json", "throws_2ms.json", "throws_fielder_2ms.json", "swings_2ms.json", "throws_20ms.json", "throws_fielder_20ms.json", "swings_20ms.json", "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference"]
 develop = "open robot control: whatever the player needs for the match (standing and walking with the legs' joints: there is no walking policy; pitching from the rubber with the ball in the throwing hand; swinging the bat at a pitch; fielding, throwing and running) from the joint interface and these tools, decomposed as the player likes; optionally pitch(speed, elevation, azimuth) and swing(t, height, y) of the contract (skill_api.py) as a diagnostic (reported separately, not scored)"
 
 [boundary]

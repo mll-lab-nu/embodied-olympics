@@ -18,9 +18,10 @@ PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 
 import builtin_players as BP  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
+from world import DT  # noqa: E402
 
-LATE = 40                        # control steps past its k0: the first pitch's first part reaches the world then
-STEPS = 2000
+LATE = round(0.4 / DT)           # control steps past its k0: the first pitch's first part reaches the world then
+STEPS = round(20.0 / DT)
 
 
 def test_a_refused_pitch_is_pitched_again():

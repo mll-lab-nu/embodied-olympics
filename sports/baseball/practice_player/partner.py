@@ -32,7 +32,7 @@ public world).
               the zone it picks the recorded swing (variant and start step) whose barrel meets the predicted flight,
               else takes the pitch; after contact it drops the bat and runs through first
   runners     forced runners run to the next base, others while the batted ball is far from it
-  timing      it observes every 2 control steps (its legs' 50 Hz) and reads the images every 4
+  timing      it observes every 20 ms (its legs' 50 Hz) and reads the images every 40 ms
 
     Partner(spec, seat, seed=0).act(view) -> an act body or None     (core/local.py's player interface)
 """
@@ -49,7 +49,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-DT = 0.01
+PLAN_GAP_S = 0.02                 # s: the least time between two plans of a robot (/spec lowlevel: 20 ms)
 G = 9.81
 DRAG = 0.0061                     # 1/m: the ball's deceleration ~ DRAG |v| v in the air (its own estimate)
 HEAD = (0.0576235, 0.01753, 0.41987, 42.5, 320, 180)   # a head camera: the D435i forward, left, up on the trunk,
@@ -318,19 +318,30 @@ class Track:
         return True
 
 
-def minjerk(q0, q1, sec):
-    """Rows (one per 10 ms control step) of a minimum-jerk move from q0 to q1 over sec s."""
-    n = max(1, int(math.ceil(sec / DT - 1e-9)))
-    s = np.minimum(1.0, np.arange(1, n + 1) * DT / sec)[:, None]
+def control_dt(spec) -> float:
+    """The control step (s) as /spec states it (open_control.control_dt_s): one plan row per step."""
+    return float(spec["open_control"]["control_dt_s"])
+
+
+def motions_file(dt: float) -> str:
+    """Its motions' file for control steps of dt s (fit.py writes it): motions.json at 10 ms, motions_20ms.json at
+    20 ms."""
+    return "motions.json" if round(dt * 1000) == 10 else f"motions_{round(dt * 1000)}ms.json"
+
+
+def minjerk(q0, q1, sec, dt):
+    """Rows (one per control step of dt s) of a minimum-jerk move from q0 to q1 over sec s."""
+    n = max(1, int(math.ceil(sec / dt - 1e-9)))
+    s = np.minimum(1.0, np.arange(1, n + 1) * dt / sec)[:, None]
     f = 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
     return np.asarray(q0, float) + (np.asarray(q1, float) - np.asarray(q0, float)) * f
 
 
-def keyrows(start, keys) -> np.ndarray:
+def keyrows(start, keys, dt) -> np.ndarray:
     """Rows from `start` through keyframes [(q, seconds), ...]."""
     out, q = [], np.asarray(start, float)
     for qk, sec in keys:
-        out.append(minjerk(q, qk, sec))
+        out.append(minjerk(q, qk, sec, dt))
         q = np.asarray(qk, float)
     return np.vstack(out)
 
@@ -354,7 +365,7 @@ class Partner:
     BAT_S = (0.43, 0.686)                # the barrel along the bat from the knob (m)
     BEHIND = 0.1                         # m: the latest contact behind the plate's middle plane (the catcher behind)
     LIFT_N = 20                          # mode strong: the latest true states (20 ms apart) its lift is fitted from
-    LOOK = 4                             # control steps between the images it reads (it observes every 2: its legs)
+    LOOK_S = 0.04                        # s between the images it reads (it observes every 20 ms: its legs)
     HOLD_WAIT_S = 4.0                    # s: how long after a placing it waits for a robot to settle before holding it
     CLEAR_PATH = 1.8                     # m: its fielders' least distance off a base path a runner may take
     GO_M = 6.0                           # m: a runner takes the next base when the batted ball is this far from it
@@ -369,10 +380,13 @@ class Partner:
     def __init__(self, spec, seat, seed=0, lead=None):
         self.seat = seat
         self.mode = mode_of(spec)
+        self.dt = control_dt(spec)
+        self.look = max(1, int(round(self.LOOK_S / self.dt)))      # control steps between the images it reads
+        self.plan_gap = max(1, int(round(PLAN_GAP_S / self.dt)))   # control steps between a robot's plans
         self.field = Field(spec)
         self.rng = np.random.default_rng([int(seed), 4127])
         self.eyes = Eyes(spec)
-        mot = json.loads((HERE / "motions.json").read_text())
+        mot = json.loads((HERE / motions_file(self.dt)).read_text())
         self.pitch = mot["pitch"]
         self.ptab = np.asarray(self.pitch["table"]["rows"], float)
         self.swing = mot["swing" if self.mode == "strong" else "swing_l1"]
@@ -421,11 +435,11 @@ class Partner:
             self.reset()
             self.legs.state.clear()
             self.legs.policy.mem.clear()
-            self.place_at = k + 2                         # (the placing's own plan: one plan per 2 control steps)
+            self.place_at = k + self.plan_gap             # (the placing's own plan: one plan per 20 ms)
         if self.place_at is not None and k >= self.place_at and g.get("stage") == "ready":
             self.place_at = None
             cmds += self.placed(g, robots, k)
-        look = k % self.LOOK == 0                         # the images every LOOK steps (its legs every observation)
+        look = k % self.look == 0                         # the images every LOOK_S (its legs every observation)
         ball = (g.get("practice_truth") or {}).get("ball") if self.mode == "strong" else None
         if g.get("stage") in ("pitch", "play"):
             if ball is not None:                          # mode strong: the ball's truth at every observation
@@ -457,7 +471,7 @@ class Partner:
             if b in robots:                               # the bat to the slot from where the arms are
                 T = self.swing["times"]
                 start = (robots[b].get("targets") or robots[b]["joints"])[12:]    # (a plan continues its targets)
-                q = keyrows(start, [(self.swing["slot"], T["load_s"] + 0.15), (self.swing["slot"], 1.0)])
+                q = keyrows(start, [(self.swing["slot"], T["load_s"] + 0.15), (self.swing["slot"], 1.0)], self.dt)
                 out.append({"type": "plan", "entity": b, "groups": ["waist", "arms"], "q": np.round(q, 4).tolist()})
             return out
         if "pitcher" in robots:
@@ -470,12 +484,12 @@ class Partner:
         out = []
         for e, k0 in list(self.to_hold.items()):
             st = robots.get(e)
-            if st is None or st.get("fallen") or e in self.goals or (k - k0) * DT > self.HOLD_WAIT_S:
+            if st is None or st.get("fallen") or e in self.goals or (k - k0) * self.dt > self.HOLD_WAIT_S:
                 self.to_hold.pop(e)
                 continue
             q = st["joints"]
             alike = abs(q[3] - q[9]) < 0.06 and abs(q[0] - q[6]) < 0.06 and abs(q[4] - q[10]) < 0.06
-            if (k - k0) * DT >= 0.5 and alike and math.hypot(st["vx"], st["vy"]) < 0.05:
+            if (k - k0) * self.dt >= 0.5 and alike and math.hypot(st["vx"], st["vy"]) < 0.05:
                 self.to_hold.pop(e)
                 out.append(self.legs.hold(e, st))
         return out
@@ -516,7 +530,7 @@ class Partner:
             q[10:17] = [sp, a["sr"], a["sy"], a["el"], a["wr"], 0.0, 0.0]
             return q
         T = P["times"]
-        q = keyrows(start, [(arm(P["back"]), T[0]), (arm(P["fwd"]), swing_s), (arm(P["fwd"]), T[2])])
+        q = keyrows(start, [(arm(P["back"]), T[0]), (arm(P["fwd"]), swing_s), (arm(P["fwd"]), T[2])], self.dt)
         self.log.append({"k": k, "pitch": [round(y, 3), round(z, 3)], "entry": tab[i].round(3).tolist(),
                          "bias": self.aim_bias.round(3).tolist()})
         return {"type": "plan", "entity": "pitcher", "groups": ["waist", "arms"], "q": np.round(q, 4).tolist(),
@@ -697,9 +711,9 @@ class Partner:
             kn = np.c_[st["x"] + c * tj[:, 0] - s * tj[:, 1], st["y"] + s * tj[:, 0] + c * tj[:, 1], tj[:, 2]]
             ax = np.c_[c * tj[:, 3] - s * tj[:, 4], s * tj[:, 3] + c * tj[:, 4], tj[:, 5]]
             sw = kn + 0.536 * ax
-            spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / DT]   # the sweet spot's speed per row
-            for k0 in range(k + 1, k + 60):
-                f = (ts / DT) - (k0 + 1)                  # the bat's row (fraction) at each time
+            spd = np.r_[0.0, np.linalg.norm(np.diff(sw, axis=0), axis=1) / self.dt]   # the sweet spot's speed per row
+            for k0 in range(k + 1, k + int(round(0.6 / self.dt))):
+                f = (ts / self.dt) - (k0 + 1)                  # the bat's row (fraction) at each time
                 ok = (f >= 0) & (f < len(tj) - 1)
                 if not ok.any():
                     continue
@@ -902,8 +916,9 @@ class RunLegs:
     SPEED = 3.0                          # m/s (2 ms: home to first in 5.4 s, no fall; its power at most 1.2 kW over a
     STOP_S = 1.0                         # control step and 0.51 kW over 1 s, the caps 2.7 and 1.0)
 
-    def __init__(self, spec=None):
+    def __init__(self, spec):
         self.policy = LegPolicy()
+        self.dt = control_dt(spec)
         self.kp, self.kd = [1000.0] * 12, [20.0] * 12
         self.state: dict = {}                            # robot -> "run" | ("stop", k) | "held"
 
@@ -917,7 +932,7 @@ class RunLegs:
             return {"type": "joints", "entity": name, "q": [round(float(a), 5) for a in [*legs, *upper]]}
         if now == "run":                                 # there: its legs run a zero command STOP_S
             now = self.state[name] = ("stop", k)
-        if isinstance(now, tuple) and (k - now[1]) * DT >= self.STOP_S:
+        if isinstance(now, tuple) and (k - now[1]) * self.dt >= self.STOP_S:
             self.policy.forget(name)
             return self.hold(name, st)                   # then its legs held still where they are
         if isinstance(now, tuple):

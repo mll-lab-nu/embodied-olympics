@@ -15,9 +15,10 @@ PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 
 import builtin_players as BP  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
+from world import DT  # noqa: E402
 import reference_check as RC  # noqa: E402
 
-STEPS = 2600                     # L3 seed 1 against the truth reference: 6 moves refused this far before 11-01
+STEPS = round(26.0 / DT)         # L3 seed 1 against the truth reference: 6 moves refused this far before 11-01
 
 
 class Watched(RC._Recorded):

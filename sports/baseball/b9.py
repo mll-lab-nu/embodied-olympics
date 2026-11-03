@@ -34,6 +34,7 @@ import batting
 import field as F
 import hands
 import robots as R
+import simplify
 import throwing
 from world import FENCE, GROUND, NET
 from world import DT, SUB, World
@@ -53,8 +54,8 @@ SPEEDS = (8.0, 8.75, 9.5)                      # m/s: the pitching speeds from t
 FAIR_DEG = 40.0                                # deg: the upper-bound batter's fair spray (fair: 45)
 LAUNCH_DEG = 15.0                              # deg: and its launch, a line drive
 GROUNDER_AT = (F.ZONE_X + 0.3, 0.0, 0.5)       # a ground ball's start: off the bat just in front of the plate
-GROUNDER_STEPS = 3000                          # control steps a ground ball's play is followed at most (30 s)
-GROUNDER_SETTLE = 50                           # control steps the batter and the pitcher stand on their walking legs
+GROUNDER_STEPS = simplify.steps(30.0)          # control steps a ground ball's play is followed at most (30 s)
+GROUNDER_SETTLE = simplify.steps(0.5)          # control steps the batter and the pitcher stand on their walking legs
                                                # before the ground ball
 
 
@@ -531,7 +532,7 @@ def fielding_shares(n: int = 24) -> dict:
 
 CATCHER_FOLLOW_S = (1.0, 4.0)                  # s after the catch: still held then (a catch and hold); not fallen
                                                # by then (the arm brought in, the catcher stood up, its legs walking)
-CATCHER_STEPS = 800                            # control steps a pitch is followed at most from its send
+CATCHER_STEPS = simplify.steps(8.0)            # control steps a pitch is followed at most from its send
 
 
 def catcher_match(seed: int = 1):

@@ -5,7 +5,7 @@ the library's rest pose, or with the 29 joints you give it (e.g. those a pitch p
 robots[R].joints), its legs yours, held where they stand as the match's placing holds them (the stance gains 1000 /
 20 with the stance's static torques fed forward), driven by the robot library code the match runs (bodies: the rig
 with no walking policy, OpenArbiter with your gains and feed-forward torques, the servo's motor curves and torque
-limits) at the match's steps (10 ms control steps of five 2 ms physics steps, MuJoCo's implicitfast, the elliptic
+limits) at the match's steps (20 ms control steps of ten 2 ms physics steps, MuJoCo's implicitfast, the elliptic
 friction cone). No field, ball, other robot or umpire: the match's world runs in the simulator, not in your container.
 
     from robot_sim import RobotSim

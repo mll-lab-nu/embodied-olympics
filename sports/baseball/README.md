@@ -22,7 +22,7 @@ swing rig.
 | `match.py` | world, referee | the stages of a pitch, the robots' slots and placing, the rules engine's decisions acted on, the reviews between half-innings, observation, cameras, `apply` |
 | `field.py` | world | the field's geometry (scaled diamond, plate, zone, boxes, fence, backstop, the infield, the play area; where fielders may stand: D11) |
 | `robots.py`, `scene.py`, `scenery.py` | world | the nine G1 slots with the bat, gloves and hands; the MJCF and its contact bits; the park's looks (visual only) |
-| `world.py`, `g1team.py` | world | MuJoCo stepping (1 ms physics, 10 ms control), the arbiters (a low-level player's: OpenArbiter), parked slots, the bat's slot, falls |
+| `world.py`, `g1team.py` | world | MuJoCo stepping (2 ms physics, 20 ms control), the arbiters (a low-level player's: OpenArbiter), parked slots, the bat's slot, falls |
 | `ball.py`, `hands.py` | world | the ball's flight and the bat's impulse; the gloves' catches and holds, the transfer to the throwing hand, its releases |
 | `walkplan.py`, `navigate.py`, `waiting.py` | world | walk_plan, goal navigation and k0 queueing (the same in every G1 sport) |
 | `referee.py`, `rules.py` | referee | the umpire: the world's physics as the rules engine's events (the pitch, the batted ball, the runners' bases, force, tag, contact, out of play, time); the rules engine (pure Python): counts, outs, runners, runs, the game |

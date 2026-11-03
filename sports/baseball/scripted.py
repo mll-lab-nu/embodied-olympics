@@ -56,6 +56,7 @@ import receiving
 import referee
 import robots as R
 import rules
+import simplify
 import skills
 import tactics
 import throwing
@@ -126,7 +127,7 @@ RUNNER_LAG = (0.45, 0.65, 0.3)                  # s: the navigator's model of it
 LOWER_H, LOWER_S = 0.55, 0.5                    # m, s: v2's pelvis height before a scoop's crouch (the runner study,
                                                 # _local/bbfeas/runner tests2.py "h55": 30 of 30 scoops, no fall, no
                                                 # FALCON squaring; v1 needed the squaring) and the time it takes
-REPLAN = 10                                     # control steps between fielding plans
+REPLAN = simplify.steps(0.1)                    # control steps between fielding plans (0.1 s)
 FIELD_ROLES = ("pitcher", "first", "short", "centre", "catcher")
 R_OF = POS_ROBOT
 ROLE_OF = R.POSITIONS
@@ -1587,8 +1588,8 @@ CHASE_TOL, NEAR_SPOT = (0.5, 0.6), 1.0          # m, rad; m: a chaser farther th
                                                 # only for a change this large (each move restarts the walk)
 EASE_S = 0.8                                    # s: a thrower's waist and arms back to the ready pose (eases)
 FAST_REFINE = 6                                 # FastReach's iterations with the self-collision avoidance
-REPITCH_AFTER = 50                              # control steps past its plan's step: a pitch not taken by then is sent again
-REPITCH_LEAD = 100                              # control steps: each try's plan this much later than the last's (its
+REPITCH_AFTER = simplify.steps(0.5)             # control steps past its plan's step: a pitch not taken by then is sent again
+REPITCH_LEAD = simplify.steps(1.0)              # control steps: each try's plan this much later than the last's (its
                                                 # reply as late again still before its step)
 REPITCH_S = 3.0                                 # s: a pitch's plan to its release and more (a try only with the time)
 AIM_SNAP = (0.04, 0.02)                         # m, rad: a pitcher this near its settled pose aims from that pose (its
@@ -1700,8 +1701,8 @@ CATCHER_FIELDS = 6.0                            # m: the catcher chases a batted
 
 
 # ============================================================================================ levels 1-3: the peers
-LOOK = 5                        # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
-LAT = 3                         # control steps a look of a Sight alone is old (PeerTeam's: your images' age, the seat's
+LOOK = max(1, simplify.steps(0.05))   # control steps between looks (50 ms: the camera reference's view rate, VIEW_S)
+LAT = max(1, simplify.steps(0.03))    # control steps a look of a Sight alone is old (30 ms) (PeerTeam's: your images' age, the seat's
                                 # camera latency: camera_latency; up to g1-10 3, your frames then 9 steps old)
 SIGMA_PX = 0.6                  # px: an image point's error at L3 (fitted: screen/fit_sight.py)
 MISS = 0.12                     # a camera's look missed by chance (fitted: the reference saw 77 % of a pitch's looks)
@@ -2275,7 +2276,7 @@ class PeerTeam(Team):
 
 # ============================================================================================ level 4: the BOSS
 SWING_YAW = 0.5                 # rad: rows turning the batter's waist this much are a swing
-AHEAD = 10                      # control steps: rows running on this far past the pitch's time are committed
+AHEAD = simplify.steps(0.1)     # control steps: rows running on this far past the pitch's time are committed
 FALSE_READS = 2                 # committed swings read that never came (the bat never square): read no more
 
 

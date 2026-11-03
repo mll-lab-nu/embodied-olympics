@@ -18,6 +18,11 @@ CTRL_MS = int((os.environ.get("RCB_BB_CTRL_MS") or ("10" if PHYS_MS == 1 else "2
 assert CTRL_MS in (10, 20) and (CTRL_MS, PHYS_MS) != (20, 1), f"RCB_BB_CTRL_MS {CTRL_MS}: 10, or 20 at 2 ms physics"
 CTRL_S = CTRL_MS / 1000.0                           # s: the control step (world.DT)
 PHYS_S = 0.001 if PHYS_MS == 1 else 0.002          # s: the physics step (0.001: the literal of scene.H)
+
+
+def steps(seconds: float) -> int:
+    """Control steps nearest to `seconds`."""
+    return int(round(seconds / CTRL_S))
 CONE = "pyramidal" if PHYS_MS == 1 else "elliptic"  # the friction cone: at 2 ms the pyramidal cone lets the feet
                                                     # turn on the ground about twice as far as at 1 ms (condim 3: a
                                                     # foot resists a turn through its contact points' friction only):
