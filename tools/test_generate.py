@@ -516,5 +516,38 @@ class Policies(unittest.TestCase):
         self.assertIsNone(g.task_context(d, t, tid)["policies"])
 
 
+
+class RequestLimit(unittest.TestCase):
+    def test_request_max_kib(self):
+        """core 0.5.20 (REQLIMIT, Chi 11-02): sport.toml [limits] request_max_kib. Undeclared: 64 KiB and no
+        instruction line (every task as before); declared with `measured` (64 to 1024): one instruction line with the
+        value; above the cap, below 64 or without `measured`: the generator refuses the sport (no task written)."""
+        d, t = tt()
+        self.assertEqual(g.request_max_kib(d), 64)
+        self.assertNotIn("request's JSON body", instruction_of(d, t, TT_HIGH))
+        d2 = {**copy.deepcopy(d), "limits": {"request_max_kib": 256, "measured": "R-1: x1 lag p99 3 ms at 250 KiB"}}
+        self.assertEqual(g.request_max_kib(d2), 256)
+        self.assertIn("- One request's JSON body may be up to 256 KiB (`game spec`: request_limits.body_max_kib); "
+                      "a larger one is refused.", instruction_of(d2, t, TT_HIGH))
+        d64 = {**copy.deepcopy(d), "limits": {"request_max_kib": 64, "measured": "x"}}
+        self.assertNotIn("request's JSON body", instruction_of(d64, t, TT_HIGH))
+        for bad, says in (({"request_max_kib": 2048, "measured": "x"}, "1024"),
+                          ({"request_max_kib": 32, "measured": "x"}, "from 64"),
+                          ({"request_max_kib": 256}, "measured"),
+                          ({"request_max_kib": 256, "measured": ""}, "measured")):
+            with self.assertRaises(ValueError, msg=bad) as cm:
+                g.request_max_kib({**d, "limits": bad})
+            self.assertIn(says, str(cm.exception))
+            self.assertIn(TT, str(cm.exception))
+        import generate as gen_mod                 # write_task refuses before writing anything
+        orig = sportlib.decl
+        try:
+            gen_mod.sportlib.decl = lambda name: {**orig(name), "limits": {"request_max_kib": 4096, "measured": "x"}}
+            with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+                g.write_task(TT, TT_HIGH, t, Path(tmp))
+        finally:
+            gen_mod.sportlib.decl = orig
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:98938f8bf3d025531959cd75bfa18f05ac00b4ca8782ebea1e61f973a3fe9dc3",
+   "digest": "sha256:32ac6d0e8205e706eb092a8dc27c94ffce95f66f7ba5e41d63f841138f28a2de",
    "in": "official_runtime",
-   "ref": "eo-host@0.5.19"
+   "ref": "eo-host@0.5.20"
   },
   "judge": {
-   "digest": "sha256:08109e0af082e6ccffbd792a9b6aa6c9084ba95ecbe47d8ebe5ff538f61a20bc",
+   "digest": "sha256:a2b3b30c82b75d3a4341a65425b7a224aa2cda41e3fd77fa1d53394a2e8c6ac6",
    "ref": "javelin-judge@javelin-23"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:11e410ddaaeb3966d3b39bd5478fe2ccddedd096ffda91cd0f96f6e685648289",
+   "digest": "sha256:8a17456af8d906d6d37dd7f93bcac4d12432a29df4b916626add3339bc703018",
    "in": "seat_runtime",
    "ref": "javelin-practice@javelin-23"
   },
@@ -24,14 +24,14 @@
    "ref": "javelin-practice-player@javelin-23"
   },
   "practice_world": {
-   "digest": "sha256:6e5645a3b58a9751965f1e288a74b038fad9f83bea152baaf80cbe7071e8dc51",
+   "digest": "sha256:5740a541745ebd68f8fb53c2b198d715c366f65c22928c75eab8c04c93cf2510",
    "in": "official_runtime",
    "ref": "javelin-practice-world@javelin-23"
   },
   "renderer": {
    "digest": "sha256:f26020b07d275993c657089adcce61c71b4f4fde45834f7b7bb2298ad069e89b",
    "in": "official_runtime",
-   "ref": "renderers@0.5.19"
+   "ref": "renderers@0.5.20"
   },
   "robot_assets": {
    "digest": "sha256:abe4d14cd4f52a5138689674ded14c44e998d95ab1ebfc706bf9920006daa4ea",
@@ -44,7 +44,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:6d1a7949e44f3ddea80124a2b6497642bddd4a0b996c21c01ab8f494ef90d9c8",
+   "digest": "sha256:6424c4a4782b019840c865a874cbc6c0d9c29ff6619c786d9320e25dbf7adc56",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -89,7 +89,7 @@
   }
  },
  "provenance": {
-  "core": "0.5.19",
+  "core": "0.5.20",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
