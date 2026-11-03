@@ -548,6 +548,13 @@ id = "drone-racing-wallclock-program-lowlevel-standard"
 format = "racing"
 action_level = "low"
 [[tasks]]
+track = "engineer"                # PERSIST4 (Chi 11-03): the time trial's persistent release for the Persistent
+                                  # Championship (a solo series: one line per entrant, its work carried from run to run)
+id = "drone-racing-wallclock-program-lowlevel-persistent-standard"
+format = "racing"
+action_level = "low"
+continuity = "persistent"
+[[tasks]]
 track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-duel-wallclock-program-standard"
 format = "duel"
