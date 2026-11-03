@@ -188,12 +188,20 @@ text = "If your program sends nothing, the last drive command stays in force (th
                                       # two units (runs or attempts), each ended by its rules or at the latest by world.MAX_RUN_S /
                                       # MAX_ATTEMPT_S (hard caps above the rule time limits for any plan lap up to 60 s; 200 circuits: 45.6-54.4 s)
 max_units = 2
+typical_sim_s = 230                   # B2.3: the instructions' "about N" (framework/task/instruction.py match_duration) for
+typical_units = 1                     # both tasks until the per-format tables below are read (match_duration looks them up
+                                      # by the TaskSpec's competition format, "single", not the sport's format): a time
+                                      # trial's 230 s, which is also a passing match at levels 3-4 (two full attempts)
 [termination.time_trial]              # a run: two timed laps from rest, DNF, stopped 10 s, or 3.6 x the plan lap + 30 s (<= 250 s)
 max_unit_sim_s = 250
 max_sim_s = 500
+typical_sim_s = 230                   # two runs of two laps: median 230.5 s over 24 x1 reference matches; one review
+typical_units = 1
 [termination.passing]                 # an attempt: the defender's two laps, a pass, a loss, or 5 plan laps / its pace (<= 380 s)
 max_unit_sim_s = 380
 max_sim_s = 760
+typical_sim_s = 135                   # B2.3: median over 93 x1 reference matches at levels 1-4 (L1 32 s: a pass in
+typical_units = 1                     # attempt 1; L2 106 s; L3 / L4 220-224 s: two full attempts); one review
 
 [[asymmetry]]                         # racing-full-3 (core 0.4.7, core/parity.py): what the scripted defender knows that a seat does not
 id = "RFP1"

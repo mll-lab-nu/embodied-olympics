@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:00a1dbc6a141f0cc7b2fb9020ce108d2104f2bfed0d49abc404c7eb723107e3e",
+   "digest": "sha256:530144ddf020fa26e08e927fc8a2797f0813daa102ceedd8c8e952bb808db205",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-4+core-0.5"
   },
   "world_plugin": {
-   "digest": "sha256:d62abddf0f2f7b1cd5989b7aee4e707a723abe7527c958d1166adcf106b2f3a0",
+   "digest": "sha256:f39c23eb1b096012bff4e79a02884d4d74acd6a08d7f173808058252083d7668",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-4+core-0.5"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:4f0bb25e7e9911561d0c69e7fba2b1d858b3554fab2a6ebfcaf84c1d8b337378",
+  "digest": "sha256:759105c71fac10249c3bd66ca58f42a9ba0d8b604c385d2e0fdfcbbbfea3ac5d",
   "path": "instruction.md"
  },
  "private": {
